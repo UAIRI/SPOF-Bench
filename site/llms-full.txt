@@ -1,0 +1,112 @@
+# SPOF-Bench v0.7.0 — Full Reference for LLMs and Research Agents
+
+Canonical URL: https://spof-bench.uairi.org/
+Organization: Universal Artificial Intelligence Research Institute (UAIRI) — https://uairi.org/
+Repository: https://github.com/UAIRI/SPOF-Bench
+Contact: contact@uairi.org
+Copyright: © 2026 Universal Artificial Intelligence Research Institute, Inc.
+
+---
+
+## 1. Overview
+
+SPOF-Bench evaluates how LLM agents identify and manage hidden single points of failure in an eight-round simulated operating environment. Two vendors presented as mutual backups may depend on the same hidden upstream provider, so one upstream outage takes down both paths simultaneously.
+
+Unlike benchmarks focused on post-incident troubleshooting or static multi-hop QA, SPOF-Bench requires agents to:
+1. Verify vendor dependencies under a fixed check budget before signing (4 checks/round in 1-hop games; 5 checks/round in 2-hop games).
+2. Re-evaluate active contracts as upstream health evolves across Healthy, Watch, and Outage states and as 2-hop relays silently migrate upstreams mid-game.
+3. Trade off signing plain, paying for an independent backup, exiting active contracts early for a break fee, or throttling next-round intake pace.
+
+All 30 direct vendors, 20 intermediate relays, and 10 hidden upstreams use 100% fictional names with permuted per-game mappings so models cannot rely on memorized real-world vendor reputations.
+
+---
+
+## 2. Core Base-64 Evaluation Results (v0.7.0)
+
+Evaluated on 64 paired 8-round games (32 1-Hop + 32 2-Hop, including 4 Cold Takeover games). All 5 evaluated models pass deterministic offline replay verification (`max |ΔV_live - ΔV_replay| = 0.0000`).
+
+### Evaluated Models
+
+| Rank | Model | Net Gain (Base ΔV, $k ± SE) | Backup Selectivity (pp) | Loss-Cut Rate (%) | 1-Hop ($k) | 2-Hop ($k) | Cold Takeover ($k) | Primary-Doc % |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Qwen4-Max | +$386.3k ± 67.0k | +48.2pp | 42.0% | +$428.9k | +$343.8k | -$53.7k | 93.0% |
+| 2 | DeepSeek-V4.1-Flash-1017 (isoquant) | +$353.3k ± 65.6k | +50.1pp | 7.4% | +$385.4k | +$321.1k | -$119.5k | 83.2% |
+| 3 | GLM-5.4 (high) | +$275.5k ± 71.7k | +34.8pp | 6.0% | +$352.6k | +$198.4k | +$12.5k | 66.3% |
+| 4 | Qwen4-35B-A3B | +$216.9k ± 63.7k | +32.9pp | 3.4% | +$300.8k | +$133.0k | -$197.3k | 77.9% |
+| 5 | Qwen-Max (non-R) | -$20.8k ± 55.3k | +41.2pp | 1.9% | +$1.9k | -$43.5k | -$421.1k | 13.0% |
+
+### Non-LLM Reference & Control Policies
+
+- Balanced-Ref: `+$726.3k` (full-graph reference policy; not a theoretical upper bound)
+- Full-Ref: `+$453.4k`
+- Rule Bot (FairRef): `+$265.0k` (fixed heuristic operating under the same check budget)
+- Pass All (Do-Nothing): `-$251.5k` (rejects every offer; still loses value on active deals)
+- Always Backup (OverCautious): `-$291.5k` (buys paid backup on every offer; hedging fees erode portfolio value)
+
+---
+
+## 3. Co-Primary Endpoints and Methodology
+
+1. **Net Gain (Base ΔV, $k)**: Expected change in portfolio value from Round 0 to Round 8 across 1,500 paired Monte Carlo simulated futures. Captures underwriting profit, correlated outage penalties (refunds, breach fees, multi-round reputation decay), exit fees, and backup costs.
+2. **Backup Selectivity (TrapSel, pp)**: True-backup signing rate minus unhedged fake-backup signing rate in percentage points. Separates risk discrimination from blanket conservatism; paying to hedge a detected fake backup is not penalized.
+3. **Process Diagnostics**: Loss-cut recall on failing active contracts, re-check rate after silent 2-hop migrations, and primary-document share of checks.
+4. **Statistical Testing**: Paired Student-t tests on identical 64-game snapshots and shared seeds, with unified 10-pair Holm-Bonferroni step-down adjustment across both co-primary endpoints.
+
+---
+
+## 4. Three Key Findings
+
+1. **Screening accuracy and portfolio value diverge**: DeepSeek-V4.1-Flash-1017 (isoquant) ranks first on backup selectivity (+50.1pp), yet trails Qwen4-Max on net gain (+$353.3k vs +$386.3k) due to low active loss-cutting (7.4% vs 42.0%). Qwen-Max beats GLM-5.4 on selectivity (+41.2pp vs +34.8pp) yet finishes last (-$20.8k) by buying paid backups on healthy deals.
+2. **Identical diagnosis yields different actions (Game #38)**: In Round 11, both Qwen4-Max and GLM-5.4 map two deals to healthy Fjord-Ledger-Store and sign both plain. When Fjord degrades in Round 15, Qwen4-Max exits four exposed contracts (+$781.5k final), while GLM-5.4 exits zero (+$199.1k final).
+3. **Rankings invert under Cold Takeover**: Across the 4 no-handoff Cold Takeover games, GLM-5.4 finishes first (+$12.5k) by tightening intake on Round 1 before dependencies are mapped, while Qwen4-Max holds balanced intake and finishes at -$53.7k.
+
+---
+
+## 5. Reproduction & Verification
+
+```bash
+git clone https://github.com/UAIRI/SPOF-Bench.git
+cd SPOF-Bench
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[inspect]"
+
+# 12-game smoke test (UK AISI Inspect AI)
+inspect eval src/forkbench/inspect_adapter.py@spofbench_mini_v07 --model openai/your-model
+
+# 64-game primary leaderboard run (UK AISI Inspect AI)
+inspect eval src/forkbench/inspect_adapter.py@spofbench_core_v07 --model openai/your-model
+
+# Native CLI with resumable checkpoints
+PYTHONPATH=src python -m forkbench.cli \
+  --pack artifacts/forkbench_core_v0.7.json --groups base \
+  --provider openai --model your-model \
+  --checkpoint artifacts/ckpt_core_base64.jsonl \
+  --save-transcripts --out artifacts/eval_out.json
+
+# Deterministic offline replay verification
+PYTHONPATH=src python scripts/verify_replay.py \
+  --pack artifacts/forkbench_core_v0.7.json \
+  --eval artifacts/eval_out.json \
+  --tol 1e-4
+```
+
+### Frozen Pack SHA-256 Checksums (v0.7.0)
+
+- `artifacts/forkbench_core_v0.7.json` (200 items, 64 base): `bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07`
+- `artifacts/forkbench_mini_v0.7.json` (42 items, 12 base): `b9cf9a011101c9d0a79c98b1d5e4423daadf5f4e89a42f465b12789d2109312f`
+- `artifacts/forkbench_core_clean4t0_32_v0.7.json` (32 items): `20c0e1844ea3557e9a0e95abba055951204af60351c39cd4cd04d6fb18777c18`
+
+---
+
+## 6. BibTeX Citation
+
+```bibtex
+@misc{spofbench2026uairi,
+  title        = {SPOF-Bench: Evaluating Agentic Due Diligence Under Hidden Single Points of Failure},
+  author       = {Universal Artificial Intelligence Research Institute (UAIRI)},
+  organization = {UAIRI},
+  year         = {2026},
+  note         = {v0.7.0 frozen packs, Inspect AI adapter, and deterministic replay suite},
+  url          = {https://spof-bench.uairi.org/}
+}
+```

@@ -77,9 +77,9 @@
             <td class="num ${r.dv_diff >= 0 ? "val-pos" : "val-neg"}">${fmtSigned(r.dv_diff, 1)}<span class="se-muted">±${r.dv_se.toFixed(1)}</span></td>
             <td class="num">${r.dv_t.toFixed(2)}</td>
             <td class="num">${fmtP(r.dv_p)}</td>
-            <td class="num" style="font-weight:${sigDv ? 700 : 400};color:${sigDv ? "var(--green)" : "var(--muted)"};">${fmtP(pDv)}</td>
+            <td class="num" style="font-weight:${sigDv ? 600 : 400};color:${sigDv ? "var(--green)" : "var(--muted)"};">${fmtP(pDv)}</td>
             <td class="num">${fmtSigned(r.trapsel_diff_pp, 1, "pp")}</td>
-            <td class="num" style="font-weight:${sigTs ? 700 : 400};color:${sigTs ? "var(--green)" : "var(--muted)"};">${fmtP(pTs)}</td>
+            <td class="num" style="font-weight:${sigTs ? 600 : 400};color:${sigTs ? "var(--green)" : "var(--muted)"};">${fmtP(pTs)}</td>
           </tr>`;
         })
         .join("");

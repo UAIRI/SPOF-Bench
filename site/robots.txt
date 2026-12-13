@@ -1,4 +1,30 @@
+# SPOF-Bench — Universal Artificial Intelligence Research Institute (UAIRI)
+# Open research benchmark: search engines and AI crawlers are welcome.
+
 User-agent: *
 Allow: /
 
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
 Sitemap: https://spof-bench.uairi.org/sitemap.xml
+# LLM-friendly index: https://spof-bench.uairi.org/llms.txt
+# Full LLM reference: https://spof-bench.uairi.org/llms-full.txt

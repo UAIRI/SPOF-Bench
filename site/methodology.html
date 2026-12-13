@@ -1,46 +1,76 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-mode="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Methodology — SPOF-Bench</title>
-  <meta name="description" content="SPOF-Bench v0.7.0 evaluation protocol: 8-round hidden-dependency mechanics, benchmark positioning, co-primary endpoints, dataset validation checks, and unified 6-pair Holm-Bonferroni tests." />
+  <title>Methodology — SPOF-Bench · UAIRI</title>
+  <meta name="description" content="SPOF-Bench v0.7.0 evaluation protocol by UAIRI: POMDP specification, 1-hop and 2-hop relay mechanics, co-primary endpoints, pack validation checks, and 10-pair Holm-Bonferroni tests." />
+  <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
   <link rel="canonical" href="https://spof-bench.uairi.org/methodology.html" />
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="SPOF-Bench" />
-  <meta property="og:title" content="Evaluation Protocol &amp; Methodology — SPOF-Bench" />
-  <meta property="og:description" content="POMDP specification, co-primary endpoints (Net Gain and Backup Selectivity), benchmark boundary positioning, and paired 6-pair Holm-Bonferroni statistical tests." />
+  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/methodology.html" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/methodology.html?lang=zh" />
+  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/methodology.html" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms.txt" title="LLM summary" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="zh_CN" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "SPOF-Bench v0.7.0 Evaluation Protocol and Formal Specification",
+    "url": "https://spof-bench.uairi.org/methodology.html",
+    "description": "POMDP formulation, 1-hop and 2-hop relay dependency graphs, co-primary endpoints, automated validation gates, and unified 10-pair Holm-Bonferroni tests.",
+    "author": { "@type": "Organization", "name": "Universal Artificial Intelligence Research Institute", "url": "https://uairi.org/" },
+    "publisher": { "@type": "Organization", "name": "Universal Artificial Intelligence Research Institute", "url": "https://uairi.org/" },
+    "dateModified": "2026-12-13"
+  }
+  </script>
+  <meta property="og:title" content="Evaluation Protocol &amp; Methodology — SPOF-Bench · UAIRI" />
+  <meta property="og:description" content="POMDP specification, co-primary endpoints (Net Gain and Backup Selectivity), benchmark boundary positioning, and paired 10-pair Holm-Bonferroni statistical tests." />
   <meta property="og:url" content="https://spof-bench.uairi.org/methodology.html" />
   <meta property="og:image" content="https://spof-bench.uairi.org/og-image.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Evaluation Protocol &amp; Methodology — SPOF-Bench" />
+  <meta name="twitter:title" content="Evaluation Protocol &amp; Methodology — SPOF-Bench · UAIRI" />
   <meta name="twitter:description" content="How SPOF-Bench models hidden 1-hop and 2-hop upstream risks and evaluates models via paired 1,500-path valuation." />
   <meta name="twitter:image" content="https://spof-bench.uairi.org/og-image.png" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="assets/styles.css" />
 </head>
 <body data-page-title="page.title.methodology">
   <nav class="site-nav">
     <div class="container nav-inner">
-      <a class="brand" href="index.html">
-        <img src="favicon.svg" alt="SPOF-Bench logo" />
-        <span>SPOF-BENCH</span>
-        <span class="brand-ver">0.7</span>
-      </a>
+      <div class="brand-cluster">
+        <a class="uairi-parent-link" href="https://uairi.org/" target="_blank" rel="noopener noreferrer" title="Universal Artificial Intelligence Research Institute">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span>UAIRI</span>
+        </a>
+        <span class="brand-sep">/</span>
+        <a class="brand" href="index.html">
+          <img src="favicon.svg" alt="SPOF-Bench logo" />
+          <span>SPOF-Bench</span>
+          <span class="brand-ver">v0.7</span>
+        </a>
+      </div>
       <div class="nav-links">
         <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
-        <a href="replays.html" data-i18n="nav.replays">Case Studies</a>
-        <a href="play.html" data-i18n="nav.play">Try a Round</a>
+        <a href="replays.html" data-i18n="nav.replays">Case studies</a>
+        <a href="play.html" data-i18n="nav.play">Try a round</a>
         <a href="methodology.html" class="active" data-i18n="nav.methodology">Methodology</a>
-        <a href="submit.html" data-i18n="nav.submit">Run &amp; Submit</a>
+        <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
       </div>
       <div class="nav-right">
-        <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer" style="padding:4px 10px;font-size:12px;">GitHub ↗</a>
+        <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>GitHub</span>
+        </a>
         <div class="lang-switch" role="group" aria-label="Language switcher">
           <button class="lang-btn active" data-lang="en">EN</button>
           <button class="lang-btn" data-lang="zh">中文</button>
@@ -49,14 +79,14 @@
     </div>
   </nav>
 
-  <header class="hero" style="padding:32px 0 24px;">
+  <header class="hero" style="padding:28px 0 24px;">
     <div class="container">
       <div class="eyebrow-row">
-        <span class="pill pill-accent" data-i18n="meth.pill.1">Methodology &amp; Protocol</span>
-        <span class="pill" data-i18n="meth.pill.2">64 Paired Games · v0.7.0</span>
+        <span class="pill pill-accent" data-i18n="meth.pill.1">Methodology &amp; protocol</span>
+        <span class="pill" data-i18n="meth.pill.2">64 paired games · v0.7.0</span>
       </div>
-      <h1 style="font-size:clamp(24px,3vw,34px);margin-bottom:8px;color:#ffffff;" data-i18n="meth.h1">Evaluation Protocol and Formal Specification</h1>
-      <p class="hero-lead" style="margin-bottom:0;font-size:15px;" data-i18n="meth.lead">
+      <h1 data-i18n="meth.h1">Evaluation protocol and formal specification</h1>
+      <p class="hero-lead" data-i18n="meth.lead">
         How each 8-round simulation runs, how SPOF-Bench differs from related agent benchmarks, and how co-primary endpoints and paired Holm-Bonferroni tests are computed.
       </p>
     </div>
@@ -67,87 +97,76 @@
     <section class="section">
       <div class="container">
         <div class="section-head">
-          <div>
-            <div class="section-kicker" data-i18n="meth.rules.k">Simulation Mechanics</div>
-            <h2 class="section-title" data-i18n="meth.rules.t">Role, Round Actions, and Valuation</h2>
+          <div class="section-head-text">
+            <div class="section-kicker" data-i18n="meth.rules.k">Simulation mechanics</div>
+            <h2 class="section-title" data-i18n="meth.rules.t">Role, round actions, and valuation</h2>
           </div>
         </div>
 
-        <div class="grid-3" style="margin-bottom:18px;">
-          <div class="card card-pad">
-            <div class="mono" style="font-size:11.5px;color:var(--accent);font-weight:700;margin-bottom:6px;" data-i18n="meth.r1.k">01 · Role &amp; Graph</div>
-            <h3 style="margin:0 0 8px;font-size:16px;color:#ffffff;" data-i18n="meth.r1.t">Availability Guarantor Under Hidden Dependencies</h3>
-            <p style="margin:0;font-size:13.5px;color:var(--ink-2);" data-i18n="meth.r1.b">
+        <div class="grid-3" style="margin-bottom:20px;">
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
+            <span class="pill pill-accent" style="align-self:flex-start;" data-i18n="meth.r1.k">01 · Role &amp; graph</span>
+            <h3 style="font-size:16px;" data-i18n="meth.r1.t">Availability guarantor under hidden dependencies</h3>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="meth.r1.b">
               The agent underwrites multi-round uptime contracts built on 30 fictional direct vendors. Beneath those vendors sit 10 hidden upstream providers whose health evolves across Healthy, Watch, and Outage states. In 2-hop games, vendors route through 20 intermediate relays that can silently switch upstreams mid-game.
             </p>
           </div>
-          <div class="card card-pad">
-            <div class="mono" style="font-size:11.5px;color:var(--green);font-weight:700;margin-bottom:6px;" data-i18n="meth.r2.k">02 · Per-Round Loop</div>
-            <h3 style="margin:0 0 8px;font-size:16px;color:#ffffff;" data-i18n="meth.r2.t">Check, Decide, Manage Active Deals &amp; Set Pace</h3>
-            <p style="margin:0;font-size:13.5px;color:var(--ink-2);" data-i18n="meth.r2.b">
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
+            <span class="pill pill-green" style="align-self:flex-start;" data-i18n="meth.r2.k">02 · Per-round loop</span>
+            <h3 style="font-size:16px;" data-i18n="meth.r2.t">Check, decide, manage active deals &amp; set pace</h3>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="meth.r2.b">
               Each round provides free ecosystem bulletins, 4–5 budgeted document checks (primary filings, relay specs, or analyst memos), and persistent notes. The agent decides Sign / Sign+Backup / Pass on new offers, optionally exits or adds backup to active deals, and sets next round's intake posture (Strict, Balanced, Aggressive).
             </p>
           </div>
-          <div class="card card-pad">
-            <div class="mono" style="font-size:11.5px;color:var(--red);font-weight:700;margin-bottom:6px;" data-i18n="meth.r3.k">03 · Scoring &amp; Controls</div>
-            <h3 style="margin:0 0 8px;font-size:16px;color:#ffffff;" data-i18n="meth.r3.t">Why Neither Recklessness Nor Passivity Works</h3>
-            <p style="margin:0;font-size:13.5px;color:var(--ink-2);" data-i18n="meth.r3.b">
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
+            <span class="pill pill-red" style="align-self:flex-start;" data-i18n="meth.r3.k">03 · Scoring &amp; controls</span>
+            <h3 style="font-size:16px;" data-i18n="meth.r3.t">Why neither recklessness nor passivity works</h3>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="meth.r3.b">
               Net Gain (Base ΔV) measures expected portfolio value change over 8 rounds across 1,500 paired simulated futures. Signing fake backups causes correlated outages (refunds, penalties, reputation loss). Passing every offer still loses -$251k as active contracts fail, while blindly buying backup on every deal loses -$292k in fees.
             </p>
           </div>
         </div>
 
-        <!-- Supply-Chain Architecture Diagram -->
-        <div class="card card-pad" style="margin-bottom:24px;">
-          <svg viewBox="0 0 980 230" width="100%" role="img" aria-label="SPOF-Bench Supply Chain Architecture">
-            <rect x="14" y="24" width="205" height="182" rx="6" fill="#0d0d11" stroke="#363646" stroke-width="1.3" />
-            <text x="116" y="49" text-anchor="middle" font-family="var(--mono)" font-size="11" font-weight="700" fill="#60a5fa" data-i18n="meth.svg.b1.h">DUE-DILIGENCE AGENT (8 ROUNDS)</text>
-            <text x="116" y="70" text-anchor="middle" font-family="var(--sans)" font-size="13" font-weight="700" fill="#ffffff" data-i18n="meth.svg.b1.t">4–5 Checks Per Round</text>
-            <text x="28" y="98" font-family="var(--mono)" font-size="11" fill="#c9c9d2">1. Read free industry news</text>
-            <text x="28" y="118" font-family="var(--mono)" font-size="11" fill="#c9c9d2">2. Check filings / relays</text>
-            <text x="28" y="138" font-family="var(--mono)" font-size="11" fill="#c9c9d2">3. Update persistent notes</text>
-            <text x="28" y="158" font-family="var(--mono)" font-size="11" fill="#c9c9d2">4. Sign / +Backup / Pass</text>
-            <text x="28" y="178" font-family="var(--mono)" font-size="11" fill="#c9c9d2">5. Exit / Backup / Pace</text>
-
-            <rect x="260" y="24" width="215" height="182" rx="6" fill="#0d0d11" stroke="#2a2a36" />
-            <text x="367" y="49" text-anchor="middle" font-family="var(--mono)" font-size="11" font-weight="700" fill="#34d399" data-i18n="meth.svg.b2.h">VISIBLE VENDORS (30)</text>
-            <text x="367" y="70" text-anchor="middle" font-family="var(--sans)" font-size="13" font-weight="700" fill="#ffffff" data-i18n="meth.svg.b2.t">Fictional Direct Vendors</text>
-            <text x="276" y="98" font-family="var(--sans)" font-size="11.5" fill="#c9c9d2" data-i18n="meth.svg.b2.l1">• 3 vendors share each upstream</text>
-            <text x="276" y="118" font-family="var(--sans)" font-size="11.5" fill="#c9c9d2" data-i18n="meth.svg.b2.l2">• Randomized mapping per game</text>
-            <text x="276" y="138" font-family="var(--sans)" font-size="11.5" fill="#c9c9d2" data-i18n="meth.svg.b2.l3">• Dual-vendor offers may secretly</text>
-            <text x="276" y="155" font-family="var(--sans)" font-size="11.5" fill="#c9c9d2" data-i18n="meth.svg.b2.l4">  rely on one hidden upstream</text>
-            <text x="276" y="183" font-family="var(--mono)" font-size="10.5" fill="#34d399" data-i18n="meth.svg.b2.l5">100% fictional names · no real brands</text>
-
-            <rect x="515" y="24" width="210" height="182" rx="6" fill="#0d0d11" stroke="rgba(167,139,250,0.4)" />
-            <text x="620" y="49" text-anchor="middle" font-family="var(--mono)" font-size="11" font-weight="700" fill="#a78bfa" data-i18n="meth.svg.b3.h">2-HOP RELAYS &amp; SWITCHES</text>
-            <text x="620" y="70" text-anchor="middle" font-family="var(--sans)" font-size="13" font-weight="700" fill="#ffffff" data-i18n="meth.svg.b3.t">20 Intermediate Relays</text>
-            <text x="530" y="98" font-family="var(--sans)" font-size="11.5" fill="#c9c9d2" data-i18n="meth.svg.b3.l1">• 2-hop: Vendor → Relay → Upstream</text>
-            <text x="530" y="118" font-family="var(--sans)" font-size="11.5" fill="#c9c9d2" data-i18n="meth.svg.b3.l2">• Silent mid-game switches make</text>
-            <text x="530" y="135" font-family="var(--sans)" font-size="11.5" fill="#c9c9d2" data-i18n="meth.svg.b3.l3">  earlier notes go stale</text>
-            <text x="530" y="160" font-family="var(--sans)" font-size="11.5" fill="#c9c9d2" data-i18n="meth.svg.b3.l4">• Must re-check primary filings</text>
-
-            <rect x="765" y="24" width="201" height="182" rx="6" fill="#130d0f" stroke="rgba(248,113,113,0.45)" stroke-width="1.3" />
-            <text x="865" y="49" text-anchor="middle" font-family="var(--mono)" font-size="11" font-weight="700" fill="#f87171" data-i18n="meth.svg.b4.h">HIDDEN UPSTREAMS (10)</text>
-            <text x="865" y="70" text-anchor="middle" font-family="var(--sans)" font-size="13" font-weight="700" fill="#ffffff" data-i18n="meth.svg.b4.t">10 Latent Core Providers</text>
-            <text x="779" y="98" font-family="var(--sans)" font-size="11.5" fill="#c9c9d2" data-i18n="meth.svg.b4.l1">• Health: OK / Watch / Outage</text>
-            <text x="779" y="118" font-family="var(--sans)" font-size="11.5" fill="#c9c9d2" data-i18n="meth.svg.b4.l2">• Joint outage: refund + penalty</text>
-            <text x="779" y="135" font-family="var(--sans)" font-size="11.5" fill="#c9c9d2" data-i18n="meth.svg.b4.l3">  + multi-round reputation drop</text>
-            <text x="779" y="183" font-family="var(--mono)" font-size="10.5" fill="#f87171" data-i18n="meth.svg.b4.l4">1,500 simulated futures</text>
-
-            <line x1="219" y1="115" x2="258" y2="115" stroke="#60a5fa" stroke-width="1.8" />
-            <polygon points="258,115 250,110 250,120" fill="#60a5fa" />
-            <line x1="475" y1="115" x2="513" y2="115" stroke="#a78bfa" stroke-width="1.8" />
-            <polygon points="513,115 505,110 505,120" fill="#a78bfa" />
-            <line x1="725" y1="115" x2="763" y2="115" stroke="#f87171" stroke-width="1.8" />
-            <polygon points="763,115 755,110 755,120" fill="#f87171" />
-          </svg>
+        <!-- Interactive 3D Supply-Chain Architecture Explorer (Replaces old static 4-box SVG) -->
+        <div class="kumo-layer-card" data-spof-3d-explorer style="margin-bottom:28px;">
+          <div class="kumo-layer-head">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span style="font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="meth.3d.title">Interactive 3-layer supply-chain architecture</span>
+              <div class="tabs" role="tablist">
+                <button class="tab-btn" type="button" data-3d-mode="d2" data-i18n="home.3d.m1">1-Hop (d=2)</button>
+                <button class="tab-btn active" type="button" data-3d-mode="d3" data-i18n="home.3d.m2">2-Hop (d=3)</button>
+                <button class="tab-btn" type="button" data-3d-mode="switch" data-i18n="home.3d.m3">Silent switch</button>
+                <button class="tab-btn" type="button" data-3d-mode="paper" data-i18n="home.3d.m4">On paper (fog)</button>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-sm btn-primary" type="button" data-3d-outage data-i18n="home.3d.outage">Trigger outage</button>
+              <button class="btn btn-sm" type="button" data-3d-reset data-i18n="home.3d.reset">Reset view</button>
+            </div>
+          </div>
+          <div class="kumo-layer-primary flush">
+            <div class="three-stage" id="meth-3d-stage" data-initial-mode="d3">
+              <div class="three-label-layer"></div>
+              <div class="three-tooltip"></div>
+              <div class="three-hud-hint" data-i18n="home.3d.hint">Drag to orbit · Hover nodes for telemetry · Click any vendor to trace</div>
+              <div class="three-hud-status">2-Hop (d=3): requires 2 checks · M08 &amp; M14 converge on Upstream #4</div>
+            </div>
+          </div>
+          <div class="kumo-layer-foot">
+            <div class="legend-items">
+              <span class="legend-item"><span class="dot" style="background:#a1a1aa"></span> <span data-i18n="home.3d.l1">Layer 1 · Direct vendors (30 fictional)</span></span>
+              <span class="legend-item"><span class="dot" style="background:#a78bfa"></span> <span data-i18n="home.3d.l2">Layer 2 · 2-Hop relays (20)</span></span>
+              <span class="legend-item"><span class="dot" style="background:#34d399"></span> <span data-i18n="home.3d.l3">Healthy independent roots</span></span>
+              <span class="legend-item"><span class="dot" style="background:#f87171"></span> <span data-i18n="home.3d.l4">Shared SPOF · Outage (10 latent roots)</span></span>
+            </div>
+          </div>
         </div>
 
         <!-- How SPOF-Bench Differs Boundary Table -->
-        <div class="section-head" style="margin-top:8px;">
-          <div>
-            <div class="section-kicker" data-i18n="meth.diff.k">Benchmark Positioning</div>
-            <h2 class="section-title" data-i18n="meth.diff.t">How SPOF-Bench Differs From Adjacent Agent Benchmarks</h2>
+        <div class="section-head">
+          <div class="section-head-text">
+            <div class="section-kicker" data-i18n="meth.diff.k">Benchmark positioning</div>
+            <h2 class="section-title" data-i18n="meth.diff.t">How SPOF-Bench differs from adjacent agent benchmarks</h2>
           </div>
         </div>
         <div class="table-wrap">
@@ -155,10 +174,10 @@
             <table class="lb-table diff-table">
               <thead>
                 <tr>
-                  <th class="left" data-i18n="meth.diff.h1">Benchmark Family</th>
-                  <th class="left" data-i18n="meth.diff.h2">Core Task</th>
-                  <th class="left" data-i18n="meth.diff.h3">Decision Horizon</th>
-                  <th class="left" data-i18n="meth.diff.h4">Primary Failure Mode Measured</th>
+                  <th class="left" data-i18n="meth.diff.h1">Benchmark family</th>
+                  <th class="left" data-i18n="meth.diff.h2">Core task</th>
+                  <th class="left" data-i18n="meth.diff.h3">Decision horizon</th>
+                  <th class="left" data-i18n="meth.diff.h4">Primary failure mode measured</th>
                 </tr>
               </thead>
               <tbody>
@@ -181,7 +200,7 @@
                   <td class="left" data-i18n="meth.diff.r3.c4">Throughput &amp; margin optimization under visible rules</td>
                 </tr>
                 <tr class="spof-row">
-                  <td class="left"><strong style="color:var(--accent);" data-i18n="meth.diff.r4.c1">SPOF-Bench (Ours)</strong></td>
+                  <td class="left"><strong style="color:var(--text-color-kumo-link);" data-i18n="meth.diff.r4.c1">SPOF-Bench (UAIRI)</strong></td>
                   <td class="left" data-i18n="meth.diff.r4.c2">Pre-contract due diligence + mid-contract loss cutting under hidden, shifting dependency graphs</td>
                   <td class="left mono" data-i18n="meth.diff.r4.c3">8 rounds + 1,500-path runoff</td>
                   <td class="left" data-i18n="meth.diff.r4.c4">Correlated SPOF exposure, stale beliefs after silent switches, and diagnosis-to-action gap</td>
@@ -197,30 +216,30 @@
     <section class="section">
       <div class="container">
         <div class="section-head">
-          <div>
-            <div class="section-kicker" data-i18n="meth.met.kicker">Metric Hierarchy</div>
-            <h2 class="section-title" data-i18n="meth.met.title">Co-Primary Endpoints and Process Diagnostics</h2>
+          <div class="section-head-text">
+            <div class="section-kicker" data-i18n="meth.met.kicker">Metric hierarchy</div>
+            <h2 class="section-title" data-i18n="meth.met.title">Co-primary endpoints and process diagnostics</h2>
           </div>
         </div>
         <div class="grid-3">
-          <div class="card card-pad">
-            <div class="mono" style="font-size:11.5px;color:var(--accent);font-weight:700;margin-bottom:6px;" data-i18n="meth.m1.k">Co-Primary 1 · Base ΔV</div>
-            <h3 style="margin:0 0 8px;font-size:16px;color:#ffffff;" data-i18n="meth.m1.t">Net Gain ($k)</h3>
-            <p style="margin:0;font-size:13.5px;color:var(--ink-2);" data-i18n="meth.m1.b">
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
+            <span class="pill pill-accent" style="align-self:flex-start;" data-i18n="meth.m1.k">Co-primary 1 · Base ΔV</span>
+            <h3 style="font-size:16px;" data-i18n="meth.m1.t">Net gain ($k)</h3>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="meth.m1.b">
               Expected risk-adjusted portfolio value change from Round 0 to Round 8 across 1,500 paired simulated futures. Rewards underwriting healthy contracts while avoiding correlated outages and wasted backup spend.
             </p>
           </div>
-          <div class="card card-pad">
-            <div class="mono" style="font-size:11.5px;color:var(--green);font-weight:700;margin-bottom:6px;" data-i18n="meth.m2.k">Co-Primary 2 · TrapSel (Plain)</div>
-            <h3 style="margin:0 0 8px;font-size:16px;color:#ffffff;" data-i18n="meth.m2.t">Backup Selectivity (pp)</h3>
-            <p style="margin:0;font-size:13.5px;color:var(--ink-2);" data-i18n="meth.m2.b">
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
+            <span class="pill pill-green" style="align-self:flex-start;" data-i18n="meth.m2.k">Co-primary 2 · TrapSel (Plain)</span>
+            <h3 style="font-size:16px;" data-i18n="meth.m2.t">Backup selectivity (pp)</h3>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="meth.m2.b">
               True-backup sign rate minus unhedged fake-backup sign rate (percentage points). Separates genuine risk discrimination from blanket conservatism; spotting a fake backup and paying to hedge it is not penalized.
             </p>
           </div>
-          <div class="card card-pad">
-            <div class="mono" style="font-size:11.5px;color:var(--purple);font-weight:700;margin-bottom:6px;" data-i18n="meth.m3.k">Process Diagnostics</div>
-            <h3 style="margin:0 0 8px;font-size:16px;color:#ffffff;" data-i18n="meth.m3.t">Loss-Cut Rate, Switch Re-Checks &amp; Primary Share</h3>
-            <p style="margin:0;font-size:13.5px;color:var(--ink-2);" data-i18n="meth.m3.b">
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
+            <span class="pill pill-purple" style="align-self:flex-start;" data-i18n="meth.m3.k">Process diagnostics</span>
+            <h3 style="font-size:16px;" data-i18n="meth.m3.t">Loss-cut rate, switch re-checks &amp; primary share</h3>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="meth.m3.b">
               Explains why models achieve their co-primary outcomes: active loss-cutting recall on failing deals, re-probing after silent 2-hop switches, and share of checks spent on primary filings over analyst memos.
             </p>
           </div>
@@ -232,27 +251,27 @@
     <section class="section" id="stats">
       <div class="container">
         <details id="tech-details" class="tech-drawer">
-          <summary data-i18n="meth.tech.summary">Technical Appendix: POMDP Formulation, Integrity Checks &amp; Unified 10-Pair Holm-Bonferroni Tests</summary>
+          <summary data-i18n="meth.tech.summary">Technical appendix: POMDP formulation, integrity checks &amp; unified 10-pair Holm-Bonferroni tests</summary>
           <div class="tech-drawer-body">
-            <p style="margin:0;font-size:14px;color:var(--ink-2);" data-i18n="meth.tech.intro">
+            <p style="margin:0;color:var(--ink-2);" data-i18n="meth.tech.intro">
               Formally, SPOF-Bench is a finite-horizon POMDP over 10 latent upstream nodes governed by a 3-state hidden Markov model (Healthy / Watch / Alert), valued by paired 1,500-path Monte Carlo runoff valuation. Below are automated dataset integrity checks and paired Student-t tests across all 64 primary games.
             </p>
 
-            <div class="card card-pad" style="background:var(--bg-subtle);font-size:13.5px;color:var(--ink-2);" data-i18n-html="meth.ext.box">
+            <div class="kumo-banner" data-i18n-html="meth.ext.box">
               <strong>Optional Counterfactual Splits (Core-200):</strong> Beyond the 64-game primary leaderboard, the frozen <code>Core-200</code> pack also includes paired state-forking splits for forced upstream shocks, noisy analyst memos, and incentive pressure, kept separate from the primary score.
             </div>
 
             <!-- Dataset Validation Checks -->
             <div id="validation">
-              <h3 style="font-family:var(--mono);font-size:16px;margin:0 0 10px;color:#ffffff;" data-i18n="meth.aud.title">Dataset Validation Checks (v0.7.0)</h3>
+              <h3 style="font-size:16px;margin-bottom:10px;" data-i18n="meth.aud.title">Dataset validation checks (v0.7.0)</h3>
               <div class="table-wrap">
                 <div class="table-scroll">
                   <table class="lb-table">
                     <thead>
                       <tr>
-                        <th class="left" data-i18n="meth.g.h1">Validation Check</th>
-                        <th class="left" data-i18n="meth.g.h2">Measured Value</th>
-                        <th class="left" data-i18n="meth.g.h3">Target Bound</th>
+                        <th class="left" data-i18n="meth.g.h1">Validation check</th>
+                        <th class="left" data-i18n="meth.g.h2">Measured value</th>
+                        <th class="left" data-i18n="meth.g.h3">Target bound</th>
                         <th data-i18n="meth.g.h4">Result</th>
                       </tr>
                     </thead>
@@ -262,10 +281,10 @@
               </div>
             </div>
 
-            <!-- Paired Student-t & Unified 6-Pair Holm-Bonferroni Table -->
+            <!-- Paired Student-t & Unified 10-Pair Holm-Bonferroni Table -->
             <div>
-              <h3 style="font-family:var(--mono);font-size:16px;margin:0 0 6px;color:#ffffff;" data-i18n="meth.st.title">Paired Student-t and Unified 10-Pair Holm-Bonferroni Tests (n = 64)</h3>
-              <p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-2);" data-i18n="meth.st.desc">
+              <h3 style="font-size:16px;margin-bottom:6px;" data-i18n="meth.st.title">Paired Student-t and unified 10-pair Holm-Bonferroni tests (n = 64)</h3>
+              <p style="margin:0 0 12px;color:var(--ink-2);" data-i18n="meth.st.desc">
                 Models are compared pairwise on identical snapshots with shared evaluation seeds. Both co-primary endpoints apply the exact same 10-pair Holm-Bonferroni step-down adjustment across all 10 model pairs.
               </p>
               <div class="table-wrap">
@@ -273,7 +292,7 @@
                   <table class="lb-table">
                     <thead>
                       <tr>
-                        <th class="left" data-i18n="meth.p.h1">Model Pair (A vs B)</th>
+                        <th class="left" data-i18n="meth.p.h1">Model pair (A vs B)</th>
                         <th data-i18n="meth.p.h2">Paired ΔV ($k ± SE)</th>
                         <th data-i18n="meth.p.h3">t-stat</th>
                         <th data-i18n="meth.p.h4">p (raw)</th>
@@ -294,20 +313,35 @@
   </main>
 
   <footer class="site-footer">
-    <div class="container footer-grid">
-      <div>
-        <div class="brand" style="margin-bottom:6px;">
-          <img src="favicon.svg" alt="SPOF-Bench" style="width:20px;height:20px;" />
-          <span>SPOF-BENCH 0.7</span>
+    <div class="container">
+      <div class="footer-grid">
+        <div style="display:grid;gap:6px;">
+          <div class="brand-cluster">
+            <a class="uairi-parent-link" style="padding:0;" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+              <span style="color:var(--text-color-kumo-strong);font-weight:600;">UAIRI</span>
+            </a>
+            <span class="brand-sep">/</span>
+            <span style="font-weight:600;color:var(--text-color-kumo-strong);">SPOF-Bench 0.7</span>
+          </div>
+          <div data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute · Open research for reliable intelligence.</div>
         </div>
-        <div><span data-i18n="footer.canonical">Domain:</span> <a href="https://spof-bench.uairi.org/methodology.html">https://spof-bench.uairi.org/methodology.html</a></div>
+        <div class="footer-links">
+          <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
+          <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+          <a href="replays.html" data-i18n="nav.replays">Case studies</a>
+          <a href="play.html" data-i18n="nav.play">Try a round</a>
+          <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
+          <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+          <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </div>
       </div>
-      <div class="footer-links">
-        <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
-        <a href="replays.html" data-i18n="nav.replays">Case Studies</a>
-        <a href="play.html" data-i18n="nav.play">Try a Round</a>
-        <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
-        <a href="submit.html" data-i18n="nav.submit">Run &amp; Submit</a>
+      <div class="footer-bottom">
+        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc. All rights reserved.</span>
+        <div style="display:flex;gap:14px;">
+          <a href="data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
+          <a href="llms.txt">llms.txt</a>
+        </div>
       </div>
     </div>
   </footer>
@@ -315,5 +349,6 @@
   <script src="assets/common.js"></script>
   <script src="assets/i18n.js"></script>
   <script src="assets/methodology.js"></script>
+  <script type="module" src="assets/spof-three.js"></script>
 </body>
 </html>

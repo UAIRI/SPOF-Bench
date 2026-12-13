@@ -1,0 +1,35 @@
+# SPOF-Bench
+
+> An eight-round simulated operations benchmark by UAIRI (Universal Artificial Intelligence Research Institute) for evaluating whether LLM agents detect and manage hidden single points of failure under a fixed check budget.
+
+- Canonical URL: https://spof-bench.uairi.org/
+- Parent Organization: https://uairi.org/ (Universal Artificial Intelligence Research Institute, Inc.)
+- Source Repository: https://github.com/UAIRI/SPOF-Bench
+- Version: v0.7.0 (frozen evaluation packs with deterministic offline replay)
+- Full documentation in one file: https://spof-bench.uairi.org/llms-full.txt
+
+## Primary Leaderboard (Core Base-64, v0.7.0)
+
+| Rank | Model | Net Gain (Base ΔV, $k ± SE) | Backup Selectivity (pp) | Loss-Cut Rate (%) | 1-Hop ($k) | 2-Hop ($k) | Cold Takeover ($k) | Primary-Doc % |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Qwen4-Max | +$386.3k ± 67.0k | +48.2pp | 42.0% | +$428.9k | +$343.8k | -$53.7k | 93.0% |
+| 2 | DeepSeek-V4.1-Flash-1017 (isoquant) | +$353.3k ± 65.6k | +50.1pp | 7.4% | +$385.4k | +$321.1k | -$119.5k | 83.2% |
+| 3 | GLM-5.4 (high) | +$275.5k ± 71.7k | +34.8pp | 6.0% | +$352.6k | +$198.4k | +$12.5k | 66.3% |
+| 4 | Qwen4-35B-A3B | +$216.9k ± 63.7k | +32.9pp | 3.4% | +$300.8k | +$133.0k | -$197.3k | 77.9% |
+| 5 | Qwen-Max (non-R) | -$20.8k ± 55.3k | +41.2pp | 1.9% | +$1.9k | -$43.5k | -$421.1k | 13.0% |
+
+Reference policies (non-LLM): Balanced-Ref `+$726.3k` (full-graph reference, not a theoretical upper bound), Rule Bot `+$265.0k`, Pass All `-$251.5k`, Always Backup `-$291.5k`.
+
+## Site Pages
+
+- [Leaderboard](https://spof-bench.uairi.org/): Core Base-64 results, split filters (All / 1-Hop / 2-Hop / Cold Takeover), 2D and 3D capability views, findings, and citation.
+- [Case Studies & Replays](https://spof-bench.uairi.org/replays.html): Round-by-round trajectories, tool calls, agent notes, and verbatim reasoning for Games #004, #038, #051, and #025.
+- [Try a Round](https://spof-bench.uairi.org/play.html): Interactive 60-second due-diligence round with four budgeted checks and five contract offers.
+- [Methodology](https://spof-bench.uairi.org/methodology.html): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks, and 10-pair Holm-Bonferroni tests.
+- [Run & Submit](https://spof-bench.uairi.org/submit.html): Local Inspect AI and native CLI commands, offline replay verification, token budget estimator, and frozen pack SHA-256 hashes.
+
+## Machine-Readable Data
+
+- [Leaderboard JSON](https://spof-bench.uairi.org/data/benchmark_data.json): Full per-model and per-split metrics, baselines, validation checks, and pairwise tests.
+- [Replays JSON](https://spof-bench.uairi.org/data/replays_data.json): Round-by-round equity series, probed documents, portfolio actions, and reasoning excerpts.
+- [Full LLM Reference](https://spof-bench.uairi.org/llms-full.txt): Complete specification, metrics, findings, and reproduction commands in plain Markdown.

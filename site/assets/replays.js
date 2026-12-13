@@ -188,7 +188,7 @@
         </div>
       </div>
       <div style="margin-bottom:12px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
-        <span style="font-size:12px;font-weight:700;color:var(--muted);margin-right:4px;">${zh ? "开局异常上游：" : "Stressed Upstreams at Start:"}</span>
+        <span style="font-size:12px;font-weight:600;color:var(--muted);margin-right:4px;">${zh ? "开局异常上游：" : "Stressed Upstreams at Start:"}</span>
         ${stressedHtml}
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
@@ -325,8 +325,8 @@
       svg += `<line x1="${W - pad.right}" x2="${tagX - 2}" y1="${yAt(tg.val).toFixed(1)}" y2="${tg.y.toFixed(1)}" stroke="${tg.m.color}" stroke-width="1" stroke-dasharray="2,2" opacity="0.6" />`;
       svg += `<rect x="${tagX}" y="${(tg.y - 9.5).toFixed(1)}" width="162" height="19" rx="3" fill="#14141c" stroke="${tg.m.color}" stroke-width="1.2" />`;
       svg += `<circle cx="${tagX + 8}" cy="${tg.y.toFixed(1)}" r="3" fill="${tg.m.color}" />`;
-      svg += `<text x="${tagX + 16}" y="${(tg.y + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="9.5" font-weight="700" fill="#ffffff">${esc(shortName)}</text>`;
-      svg += `<text x="${tagX + 157}" y="${(tg.y + 3.5).toFixed(1)}" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="700" fill="${tg.val >= 0 ? "#34d399" : "#f87171"}">${fmtSigned(tg.val, 0, "k")}</text>`;
+      svg += `<text x="${tagX + 16}" y="${(tg.y + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#ffffff">${esc(shortName)}</text>`;
+      svg += `<text x="${tagX + 157}" y="${(tg.y + 3.5).toFixed(1)}" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="${tg.val >= 0 ? "#34d399" : "#f87171"}">${fmtSigned(tg.val, 0, "k")}</text>`;
     }
 
     for (let i = 0; i < nSteps; i++) {
@@ -523,25 +523,25 @@
           </div>
         </div>
         <div>
-          <div style="font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:6px;">
+          <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:6px;">
             ${zh ? `调查文档清单 (${per.probes.length})` : `Probed Documents (${per.probes.length})`}
           </div>
           <div class="chip-list">${probesHtml}</div>
         </div>
         <div>
-          <div style="font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:6px;">
+          <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:6px;">
             ${zh ? `存量合同处置（退单 ${per.early_exit_ids.length} · 补备份 ${per.mitigate_active_ids.length}）` : `Active Portfolio Actions (${per.early_exit_ids.length} Exits · ${per.mitigate_active_ids.length} Backups)`}
           </div>
           <div class="chip-list">${activeOps.length ? activeOps.join("") : `<span style="color:var(--muted);font-size:12px;">${zh ? "无操作" : "None"}</span>`}</div>
         </div>
         <div>
-          <div style="font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:6px;">
+          <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:6px;">
             ${zh ? `新报价决策（签 ${per.decision_counts.accept} · 加备份 ${per.decision_counts.awr} · 拒签 ${per.decision_counts.reject}）` : `New Offer Decisions (${per.decision_counts.accept} Sign · ${per.decision_counts.awr} +Backup · ${per.decision_counts.reject} Pass)`}
           </div>
           <div class="chip-list">${decHtml}</div>
         </div>
         <div>
-          <div style="font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:6px;">
+          <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:6px;">
             ${zh ? "原始推理摘录（逐字保留）" : "Verbatim Reasoning Excerpt"}
           </div>
           <div class="cot-box">${esc(per.cot_excerpt || (zh ? "（直接发起工具调用，无扩展思考文本）" : "(Direct tool call without extended reasoning text)"))}</div>

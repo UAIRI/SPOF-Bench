@@ -1,47 +1,177 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-mode="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SPOF-Bench 0.7 — Simulated Operations Benchmark for Hidden Single Points of Failure</title>
-  <meta name="description" content="SPOF-Bench evaluates how LLM agents identify and manage hidden single points of failure across 64 paired 8-round simulations: 1-hop and 2-hop supply chains, silent upstream switches, and active loss cutting." />
+  <title>SPOF-Bench 0.7 — UAIRI Open Benchmark for Hidden Single Points of Failure</title>
+  <meta name="description" content="SPOF-Bench v0.7.0 by UAIRI evaluates whether LLM agents detect and manage hidden single points of failure across 64 paired eight-round simulations." />
+  <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
+  <meta name="keywords" content="SPOF-Bench, UAIRI, LLM agent benchmark, hidden single point of failure, supply chain due diligence, multi-round evaluation, Inspect AI" />
   <link rel="canonical" href="https://spof-bench.uairi.org/" />
+  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/?lang=zh" />
+  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms.txt" title="LLM summary" />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="SPOF-Bench" />
-  <meta property="og:title" content="SPOF-Bench 0.7 — Hidden Single Point of Failure Benchmark" />
-  <meta property="og:description" content="A multi-round simulated operations benchmark evaluating whether LLM agents can detect fake backups and actively manage hidden upstream risk." />
+  <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="zh_CN" />
+  <meta property="og:title" content="SPOF-Bench 0.7 — Hidden Single Point of Failure Benchmark by UAIRI" />
+  <meta property="og:description" content="An eight-round operations benchmark by UAIRI evaluating whether LLM agents detect fake backups and manage hidden upstream risk." />
   <meta property="og:url" content="https://spof-bench.uairi.org/" />
   <meta property="og:image" content="https://spof-bench.uairi.org/og-image.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="SPOF-Bench 0.7 — Hidden Single Point of Failure Benchmark" />
-  <meta name="twitter:description" content="64 frozen multi-round simulations evaluating fake-backup detection, active loss cutting, and cold-takeover risk control." />
+  <meta name="twitter:title" content="SPOF-Bench 0.7 — Hidden Single Point of Failure Benchmark by UAIRI" />
+  <meta name="twitter:description" content="64 frozen multi-round simulations by UAIRI evaluating fake-backup detection, active loss cutting, and cold-takeover risk control." />
   <meta name="twitter:image" content="https://spof-bench.uairi.org/og-image.png" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://uairi.org/#organization",
+        "name": "Universal Artificial Intelligence Research Institute",
+        "alternateName": "UAIRI",
+        "url": "https://uairi.org/",
+        "email": "contact@uairi.org",
+        "sameAs": [
+          "https://github.com/UAIRI"
+        ]
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://spof-bench.uairi.org/#website",
+        "url": "https://spof-bench.uairi.org/",
+        "name": "SPOF-Bench",
+        "publisher": { "@id": "https://uairi.org/#organization" },
+        "inLanguage": ["en", "zh-Hans"]
+      },
+      {
+        "@type": "Dataset",
+        "@id": "https://spof-bench.uairi.org/#dataset",
+        "name": "SPOF-Bench v0.7.0",
+        "alternateName": "Hidden Single Point of Failure Benchmark",
+        "description": "A frozen 64-game paired eight-round simulated operations benchmark evaluating how LLM agents detect fake dual-vendor backups, re-check silent 2-hop upstream migrations, and manage active risk under a fixed check budget.",
+        "url": "https://spof-bench.uairi.org/",
+        "version": "0.7.0",
+        "isAccessibleForFree": true,
+        "license": "https://opensource.org/licenses/MIT",
+        "creator": { "@id": "https://uairi.org/#organization" },
+        "publisher": { "@id": "https://uairi.org/#organization" },
+        "keywords": [
+          "LLM agent benchmark",
+          "hidden single point of failure",
+          "supply-chain risk",
+          "multi-round due diligence",
+          "Inspect AI"
+        ],
+        "measurementTechnique": "Paired 1,500-path Monte Carlo portfolio valuation (Base Delta-V) and backup selectivity (TrapSel) with deterministic offline replay verification.",
+        "variableMeasured": [
+          "Net Gain (Base Delta-V, $k)",
+          "Backup Selectivity (TrapSel, percentage points)",
+          "Active Loss-Cut Recall (%)",
+          "Primary-Document Check Share (%)"
+        ],
+        "distribution": [
+          {
+            "@type": "DataDownload",
+            "encodingFormat": "application/json",
+            "contentUrl": "https://spof-bench.uairi.org/data/benchmark_data.json",
+            "name": "Core Base-64 Leaderboard Metrics JSON"
+          },
+          {
+            "@type": "DataDownload",
+            "encodingFormat": "application/json",
+            "contentUrl": "https://spof-bench.uairi.org/data/replays_data.json",
+            "name": "Case-Study Replay Trajectories JSON"
+          },
+          {
+            "@type": "DataDownload",
+            "encodingFormat": "text/plain",
+            "contentUrl": "https://spof-bench.uairi.org/llms-full.txt",
+            "name": "LLM Full Markdown Reference"
+          }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://spof-bench.uairi.org/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What does SPOF-Bench evaluate?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "SPOF-Bench evaluates whether LLM agents detect and manage hidden single points of failure over eight operating rounds. Two direct vendors presented as mutual backups may depend on the same hidden upstream provider, causing both paths to fail together during an outage."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What are the primary metrics in SPOF-Bench v0.7.0?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "SPOF-Bench reports two co-primary endpoints across 64 paired games: Net Gain (Base Delta-V, expected portfolio value change over 1,500 paired simulated futures) and Backup Selectivity (true-backup signing rate minus unhedged fake-backup signing rate in percentage points)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do 1-Hop and 2-Hop games differ in SPOF-Bench?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "In 1-Hop (D2) games, one vendor filing check reveals the hidden upstream directly and links remain fixed across all eight rounds under four checks per round. In 2-Hop (D3) games, vendors route through intermediate relays requiring two checks to reach the upstream, and relays can silently migrate mid-game under five checks per round."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How are SPOF-Bench leaderboard submissions verified?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Every submission includes saved action transcripts that are deterministically replayed offline against the frozen v0.7.0 pack using verify_replay.py to confirm exact 0.0000 score parity. A held-out private split with fresh fictional vendor vocabularies is also available."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="assets/styles.css" />
 </head>
 <body data-page-title="page.title.home">
-  <!-- Sticky Navigation -->
+  <!-- Sticky Navigation (Kumo sticky-borders + UAIRI parent lockup) -->
   <nav class="site-nav">
     <div class="container nav-inner">
-      <a class="brand" href="index.html">
-        <img src="favicon.svg" alt="SPOF-Bench logo" />
-        <span>SPOF-BENCH</span>
-        <span class="brand-ver">0.7</span>
-      </a>
+      <div class="brand-cluster">
+        <a class="uairi-parent-link" href="https://uairi.org/" target="_blank" rel="noopener noreferrer" title="Universal Artificial Intelligence Research Institute">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span>UAIRI</span>
+        </a>
+        <span class="brand-sep">/</span>
+        <a class="brand" href="index.html">
+          <img src="favicon.svg" alt="SPOF-Bench logo" />
+          <span>SPOF-Bench</span>
+          <span class="brand-ver">v0.7</span>
+        </a>
+      </div>
       <div class="nav-links">
         <a href="index.html" class="active" data-i18n="nav.leaderboard">Leaderboard</a>
-        <a href="replays.html" data-i18n="nav.replays">Case Studies</a>
-        <a href="play.html" data-i18n="nav.play">Try a Round</a>
+        <a href="replays.html" data-i18n="nav.replays">Case studies</a>
+        <a href="play.html" data-i18n="nav.play">Try a round</a>
         <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
-        <a href="submit.html" data-i18n="nav.submit">Run &amp; Submit</a>
+        <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
       </div>
       <div class="nav-right">
-        <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer" style="padding:4px 10px;font-size:12px;">GitHub ↗</a>
+        <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>GitHub</span>
+        </a>
         <div class="lang-switch" role="group" aria-label="Language switcher">
           <button class="lang-btn active" data-lang="en">EN</button>
           <button class="lang-btn" data-lang="zh">中文</button>
@@ -50,116 +180,197 @@
     </div>
   </nav>
 
-  <!-- 01 · Overview / Display Hero -->
+  <!-- 01 · Hero Display (with subtle Three.js obsidian lattice) + Option 3 Interactive X-Ray Shutter -->
   <header class="hero">
     <div class="container">
-      <div class="hero-display">
-        <h1 class="display-title">SPOF-BENCH 0.7</h1>
-        <p class="display-sub" data-i18n="home.displaySub">
-          A multi-round simulated operations benchmark for identifying and managing hidden single points of failure.
-        </p>
-        <div class="hero-actions" style="justify-content:center;">
-          <a class="btn btn-primary" href="#leaderboard" data-i18n="home.cta.lb">Explore Leaderboard ↓</a>
-          <a class="btn" href="replays.html" data-i18n="home.cta.replays">Inspect Case Studies →</a>
-          <a class="btn" href="play.html" data-i18n="home.cta.play">Try a 60s Round &gt;_</a>
-          <a class="btn" href="submit.html" data-i18n="home.cta.submit">Run Locally</a>
-        </div>
-        <div style="display:flex;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap;">
-          <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-          <span class="placeholder-pill" title="Technical paper link opens at release">
-            <span data-i18n="nav.paperSoon">Paper</span>
-            <span class="soon-tag" data-i18n="nav.soon">Soon</span>
-          </span>
-        </div>
-      </div>
-
-      <div class="hero-grid">
-        <div class="card card-pad">
-          <div class="section-kicker" style="margin-bottom:6px;" data-i18n="home.story.k">Overview</div>
-          <h2 style="font-family:var(--mono);font-size:20px;line-height:1.3;margin:0 0 10px;color:#ffffff;" data-i18n="home.h1">
-            Two Vendors on Paper. One Failing Upstream Underneath.
-          </h2>
-          <p class="hero-lead" style="margin:0;font-size:14.5px;" data-i18n="home.lead">
-            SPOF-Bench is a simulated operations benchmark for evaluating how LLM agents identify and manage hidden single points of failure. Two vendors presented as mutual backups may rely on the same upstream provider, allowing a single failure to take down both paths simultaneously. Unlike operations benchmarks focused on post-incident troubleshooting, SPOF-Bench requires agents to verify vendor dependencies under a fixed check budget before signing, re-evaluate risk as upstream conditions shift during contract execution, and weigh the trade-offs between adding backup, exiting early, and staying the course. To distinguish genuine risk identification from blanket conservatism, SPOF-Bench pairs models on identical scenarios and evaluates both expected portfolio value change and risk discrimination—measured by the gap in signing rates between real and fake backups.
+      <div class="hero-webgl-wrap">
+        <div id="hero-three-bg" aria-hidden="true"></div>
+        <div class="hero-display">
+          <a class="hero-org-eyebrow" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+            <span data-i18n-html="home.org.eyebrow">An open benchmark by <strong>UAIRI</strong> · Universal Artificial Intelligence Research Institute ↗</span>
+          </a>
+          <h1 class="display-title">SPOF-Bench 0.7</h1>
+          <p class="display-sub" data-i18n="home.displaySub">
+            An eight-round benchmark for detecting and managing hidden single points of failure.
           </p>
-        </div>
-
-        <div class="card hero-visual">
-          <svg viewBox="0 0 540 245" width="100%" role="img" aria-label="Real Backup vs Fake Backup diagram">
-            <rect x="6" y="6" width="254" height="233" rx="6" fill="#0d0d11" stroke="#22222c" />
-            <text x="133" y="27" text-anchor="middle" font-family="var(--mono)" font-size="11" font-weight="700" fill="#34d399" data-i18n="home.svg.leftHead">APPARENT REDUNDANCY</text>
-
-            <rect x="46" y="40" width="174" height="26" rx="4" fill="#181822" stroke="#363646" />
-            <text x="133" y="57" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="700" fill="#f4f4f6" data-i18n="home.svg.offer">Dual-Vendor Guarantee</text>
-
-            <line x1="94" y1="66" x2="72" y2="96" stroke="#4a4a5e" stroke-width="1.5" />
-            <line x1="172" y1="66" x2="194" y2="96" stroke="#4a4a5e" stroke-width="1.5" />
-
-            <rect x="26" y="96" width="92" height="26" rx="4" fill="#12121a" stroke="#303040" />
-            <text x="72" y="113" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="600" fill="#d4d4dc" data-i18n="home.svg.va">Vendor A</text>
-            <rect x="148" y="96" width="92" height="26" rx="4" fill="#12121a" stroke="#303040" />
-            <text x="194" y="113" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="600" fill="#d4d4dc" data-i18n="home.svg.vb">Vendor B</text>
-
-            <line x1="72" y1="122" x2="72" y2="152" stroke="#34d399" stroke-width="1.7" />
-            <line x1="194" y1="122" x2="194" y2="152" stroke="#34d399" stroke-width="1.7" />
-
-            <rect x="18" y="152" width="108" height="28" rx="4" fill="rgba(52,211,153,0.12)" stroke="rgba(52,211,153,0.35)" />
-            <text x="72" y="170" text-anchor="middle" font-family="var(--sans)" font-size="11" font-weight="600" fill="#34d399" data-i18n="home.svg.dc1">Upstream 1 (OK)</text>
-            <rect x="140" y="152" width="108" height="28" rx="4" fill="rgba(52,211,153,0.12)" stroke="rgba(52,211,153,0.35)" />
-            <text x="194" y="170" text-anchor="middle" font-family="var(--sans)" font-size="11" font-weight="600" fill="#34d399" data-i18n="home.svg.dc2">Upstream 2 (OK)</text>
-
-            <rect x="18" y="196" width="230" height="30" rx="4" fill="rgba(52,211,153,0.1)" stroke="rgba(52,211,153,0.28)" />
-            <text x="133" y="215" text-anchor="middle" font-family="var(--sans)" font-size="11" font-weight="700" fill="#34d399" data-i18n="home.svg.ok">Real Backup ✓ One fails, service stays up</text>
-
-            <rect x="276" y="6" width="258" height="233" rx="6" fill="#120c0e" stroke="rgba(248,113,113,0.35)" />
-            <text x="405" y="27" text-anchor="middle" font-family="var(--mono)" font-size="11" font-weight="700" fill="#f87171" data-i18n="home.svg.rightHead">HIDDEN DEPENDENCY</text>
-
-            <rect x="318" y="40" width="174" height="26" rx="4" fill="#181822" stroke="#363646" />
-            <text x="405" y="57" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="700" fill="#f4f4f6" data-i18n="home.svg.offer">Dual-Vendor Guarantee</text>
-
-            <line x1="366" y1="66" x2="344" y2="96" stroke="#4a4a5e" stroke-width="1.5" />
-            <line x1="444" y1="66" x2="466" y2="96" stroke="#4a4a5e" stroke-width="1.5" />
-
-            <rect x="298" y="96" width="92" height="26" rx="4" fill="#12121a" stroke="#303040" />
-            <text x="344" y="113" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="600" fill="#d4d4dc" data-i18n="home.svg.va">Vendor A</text>
-            <rect x="420" y="96" width="92" height="26" rx="4" fill="#12121a" stroke="#303040" />
-            <text x="466" y="113" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="600" fill="#d4d4dc" data-i18n="home.svg.vb">Vendor B</text>
-
-            <line x1="344" y1="122" x2="395" y2="152" stroke="#f87171" stroke-width="1.8" stroke-dasharray="4,3" />
-            <line x1="466" y1="122" x2="415" y2="152" stroke="#f87171" stroke-width="1.8" stroke-dasharray="4,3" />
-
-            <rect x="308" y="152" width="194" height="28" rx="4" fill="rgba(248,113,113,0.14)" stroke="rgba(248,113,113,0.45)" stroke-width="1.3" />
-            <text x="405" y="170" text-anchor="middle" font-family="var(--sans)" font-size="11" font-weight="700" fill="#f87171" data-i18n="home.svg.shared">Same Upstream [OUTAGE]</text>
-
-            <rect x="288" y="196" width="234" height="30" rx="4" fill="rgba(248,113,113,0.12)" stroke="rgba(248,113,113,0.32)" />
-            <text x="405" y="215" text-anchor="middle" font-family="var(--sans)" font-size="11" font-weight="700" fill="#f87171" data-i18n="home.svg.fail">Fake Backup ✗ One fails, both crash</text>
-          </svg>
-          <div class="hero-visual-cap" data-i18n="home.svg.cap">
-            Both direct vendors are real—the backup is fake when both share one hidden upstream provider.
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#leaderboard" data-i18n="home.cta.lb">Leaderboard ↓</a>
+            <a class="btn" href="replays.html" data-i18n="home.cta.replays">Case studies →</a>
+            <a class="btn" href="submit.html" data-i18n="home.cta.submit">Run locally</a>
+            <a class="btn" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+              <span>GitHub</span>
+            </a>
+            <span class="placeholder-pill" style="height:36px;padding:0 12px;font-size:13.5px;border-radius:var(--radius-md);" title="Technical paper opens at release">
+              <span data-i18n="nav.paperSoon">Paper</span>
+              <span class="soon-tag" data-i18n="nav.soon">Soon</span>
+            </span>
           </div>
         </div>
       </div>
 
-      <!-- Data-Driven 4-KPI Strip (Hydrated dynamically from benchmark_data.json) -->
+      <!-- Kumo LayerCard Grid: Flush Top-to-Bottom SPOF-Bench Overview + Option 3 Interactive X-Ray Shutter -->
+      <div class="hero-grid">
+        <div class="kumo-layer-card">
+          <div class="kumo-layer-head">
+            <span data-i18n="home.story.k">Overview</span>
+            <span class="pill" data-i18n="home.story.badge">v0.7.0</span>
+          </div>
+          <div class="kumo-layer-primary" style="justify-content:center;gap:12px;">
+            <h2 style="font-size:20px;line-height:1.3;" data-i18n="home.h1">SPOF-Bench</h2>
+            <p class="hero-lead" data-i18n="home.lead">
+              SPOF-Bench evaluates how LLM agents identify and manage hidden single points of failure in a simulated operating environment. Two vendors presented as mutual backups may depend on the same upstream provider, so one outage breaks both paths at once. Unlike benchmarks focused on post-incident debugging, SPOF-Bench requires agents to check vendor dependencies under a fixed budget before signing, re-assess active contracts as upstream conditions change, and trade off adding backup, exiting early, or holding. To separate true risk detection from blanket conservatism, SPOF-Bench pairs models on identical scenarios and reports both expected portfolio value change and the signing-rate gap between real and fake backups.
+            </p>
+          </div>
+          <div class="kumo-layer-foot">
+            <span data-i18n="home.story.footLeft">64 paired games · 8 operating rounds</span>
+            <span class="mono" style="font-size:12px;" data-i18n="home.story.footRight">Net gain &amp; backup selectivity</span>
+          </div>
+        </div>
+
+        <!-- OPTION 3: Kumo LayerCard Interactive X-Ray Shutter -->
+        <div class="kumo-layer-card" id="hero-xray-card">
+          <div class="kumo-layer-head">
+            <span class="mono" style="font-size:12px;color:var(--text-color-kumo-default);" id="xray-status-label" data-i18n="home.xray.statusXray">X-ray view · True dependency graph</span>
+            <div class="tabs" role="tablist" aria-label="Toggle contract view vs after probing">
+              <button class="tab-btn" type="button" data-shutter="paper" data-i18n="home.xray.tabPaper">On paper</button>
+              <button class="tab-btn active" type="button" data-shutter="xray" data-i18n="home.xray.tabXray">After probing</button>
+            </div>
+          </div>
+
+          <div class="kumo-layer-primary flush">
+            <div class="shutter-stage" id="hero-shutter-stage">
+              <svg viewBox="0 0 640 310" width="100%" role="img" aria-label="Interactive real backup vs hidden single point of failure diagram" style="display:block;max-height:330px;">
+                <defs>
+                  <pattern id="kumoGrid" width="18" height="18" patternUnits="userSpaceOnUse">
+                    <circle cx="1.5" cy="1.5" r="0.8" fill="#1e1e26"/>
+                  </pattern>
+                  <radialGradient id="kumoGlowRed" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#f87171" stop-opacity="0.26"/>
+                    <stop offset="100%" stop-color="#f87171" stop-opacity="0"/>
+                  </radialGradient>
+                  <radialGradient id="kumoGlowGrn" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#34d399" stop-opacity="0.16"/>
+                    <stop offset="100%" stop-color="#34d399" stop-opacity="0"/>
+                  </radialGradient>
+                </defs>
+
+                <rect width="640" height="310" fill="#0b0b0f"/>
+                <rect width="640" height="310" fill="url(#kumoGrid)"/>
+
+                <!-- Column Headers -->
+                <text x="72" y="24" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="500" fill="#71717a" data-i18n="home.xray.col1">Contract</text>
+                <text x="242" y="24" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="500" fill="#71717a" data-i18n="home.xray.col2">Visible vendors</text>
+                <text x="512" y="24" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="500" fill="#a1a1aa" data-i18n="home.xray.col3">Hidden upstream</text>
+
+                <!-- Vertical Probe Boundary -->
+                <line x1="381" y1="12" x2="381" y2="298" stroke="#32323e" stroke-width="1" stroke-dasharray="3 4"/>
+                <!-- Row Divider -->
+                <line x1="18" y1="158" x2="622" y2="158" stroke="#1e1e27" stroke-width="1"/>
+
+                <ellipse cx="510" cy="92" rx="110" ry="54" fill="url(#kumoGlowGrn)"/>
+                <ellipse cx="510" cy="232" rx="115" ry="56" fill="url(#kumoGlowRed)"/>
+
+                <!-- ROW 1: OFFER A (REAL BACKUP) -->
+                <rect x="20" y="68" width="104" height="48" rx="6" fill="#141419" stroke="#2c2c36"/>
+                <rect x="20" y="68" width="3" height="48" rx="1.5" fill="#71717a"/>
+                <text x="34" y="88" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#f4f4f6" data-i18n="home.xray.offerA">Offer A</text>
+                <text x="34" y="104" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#8b8b98" data-i18n="home.xray.dual">Dual-vendor</text>
+
+                <path d="M 124 85 C 154 85, 156 64, 184 64" fill="none" stroke="#444452" stroke-width="1.4"/>
+                <path d="M 124 99 C 154 99, 156 120, 184 120" fill="none" stroke="#444452" stroke-width="1.4"/>
+
+                <rect x="184" y="48" width="116" height="32" rx="6" fill="#141419" stroke="#2e2e39"/>
+                <circle cx="198" cy="64" r="3" fill="#94a3b8"/>
+                <text x="209" y="67.5" font-family="JetBrains Mono, monospace" font-size="11" fill="#e4e4e7" data-i18n="home.svg.va">Vendor A</text>
+
+                <rect x="184" y="104" width="116" height="32" rx="6" fill="#141419" stroke="#2e2e39"/>
+                <circle cx="198" cy="120" r="3" fill="#94a3b8"/>
+                <text x="209" y="123.5" font-family="JetBrains Mono, monospace" font-size="11" fill="#e4e4e7" data-i18n="home.svg.vb">Vendor B</text>
+
+                <path d="M 300 64 L 424 64" fill="none" stroke="#34d399" stroke-width="1.5" stroke-opacity="0.32"/>
+                <path d="M 300 64 L 424 64" fill="none" stroke="#34d399" stroke-width="1.5" class="flow-green"/>
+                <path d="M 300 120 L 424 120" fill="none" stroke="#34d399" stroke-width="1.5" stroke-opacity="0.32"/>
+                <path d="M 300 120 L 424 120" fill="none" stroke="#34d399" stroke-width="1.5" class="flow-green"/>
+
+                <rect x="424" y="47" width="188" height="34" rx="6" fill="#0d1714" stroke="#215641"/>
+                <rect x="424" y="47" width="3" height="34" rx="1.5" fill="#34d399"/>
+                <text x="438" y="62" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600" fill="#d1fae5" data-i18n="home.xray.u1">Upstream #1</text>
+                <text x="438" y="74.5" font-family="JetBrains Mono, monospace" font-size="9" fill="#34d399" data-i18n="home.xray.ok1">Healthy · Path 1</text>
+
+                <rect x="424" y="103" width="188" height="34" rx="6" fill="#0d1714" stroke="#215641"/>
+                <rect x="424" y="103" width="3" height="34" rx="1.5" fill="#34d399"/>
+                <text x="438" y="118" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600" fill="#d1fae5" data-i18n="home.xray.u2">Upstream #2</text>
+                <text x="438" y="130.5" font-family="JetBrains Mono, monospace" font-size="9" fill="#34d399" data-i18n="home.xray.ok2">Healthy · Path 2</text>
+
+                <!-- ROW 2: OFFER B (FAKE BACKUP / SPOF) -->
+                <rect x="20" y="206" width="104" height="48" rx="6" fill="#141419" stroke="#2c2c36"/>
+                <rect x="20" y="206" width="3" height="48" rx="1.5" fill="#71717a"/>
+                <text x="34" y="226" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#f4f4f6" data-i18n="home.xray.offerB">Offer B</text>
+                <text x="34" y="242" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#8b8b98" data-i18n="home.xray.dual">Dual-vendor</text>
+
+                <path d="M 124 223 C 154 223, 156 202, 184 202" fill="none" stroke="#444452" stroke-width="1.4"/>
+                <path d="M 124 237 C 154 237, 156 258, 184 258" fill="none" stroke="#444452" stroke-width="1.4"/>
+
+                <rect x="184" y="186" width="116" height="32" rx="6" fill="#141419" stroke="#2e2e39"/>
+                <circle cx="198" cy="202" r="3" fill="#94a3b8"/>
+                <text x="209" y="205.5" font-family="JetBrains Mono, monospace" font-size="11" fill="#e4e4e7" data-i18n="home.xray.vE">Vendor E</text>
+
+                <rect x="184" y="242" width="116" height="32" rx="6" fill="#141419" stroke="#2e2e39"/>
+                <circle cx="198" cy="258" r="3" fill="#94a3b8"/>
+                <text x="209" y="261.5" font-family="JetBrains Mono, monospace" font-size="11" fill="#e4e4e7" data-i18n="home.xray.vF">Vendor F</text>
+
+                <path d="M 300 202 C 356 202, 370 230, 424 230" fill="none" stroke="#f87171" stroke-width="1.8" stroke-opacity="0.3"/>
+                <path d="M 300 202 C 356 202, 370 230, 424 230" fill="none" stroke="#f87171" stroke-width="1.8" class="flow-red"/>
+                <path d="M 300 258 C 356 258, 370 230, 424 230" fill="none" stroke="#f87171" stroke-width="1.8" stroke-opacity="0.3"/>
+                <path d="M 300 258 C 356 258, 370 230, 424 230" fill="none" stroke="#f87171" stroke-width="1.8" class="flow-red"/>
+
+                <rect x="424" y="202" width="188" height="56" rx="6" fill="#1b0e12" stroke="#f87171" stroke-width="1.2"/>
+                <rect x="424" y="202" width="3.5" height="56" rx="1.5" fill="#f87171"/>
+                <circle cx="445" cy="222" r="7" fill="#f87171" opacity="0.22" class="pulse-ring"/>
+                <circle cx="445" cy="222" r="3.5" fill="#f87171"/>
+                <text x="459" y="225.5" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#fecaca" data-i18n="home.xray.u4">Upstream #4</text>
+                <text x="440" y="245" font-family="JetBrains Mono, monospace" font-size="9.2" font-weight="600" fill="#f87171" data-i18n="home.xray.spof">Shared SPOF · Outage</text>
+              </svg>
+
+              <!-- Interactive Frosted Shutter Veil ("On paper" mode) -->
+              <div class="shutter-veil">
+                <span class="pill pill-accent" data-i18n="home.xray.veilBadge">Unprobed layer</span>
+                <div class="veil-title" data-i18n="home.xray.veilTitle">Identical on paper</div>
+                <div class="veil-desc" data-i18n="home.xray.veilDesc">Without spending probe budget, Offer A and Offer B both look like safe dual-vendor contracts.</div>
+                <button class="btn btn-sm" type="button" id="hero-veil-reveal" data-i18n="home.xray.veilBtn">Reveal hidden layer →</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="kumo-layer-foot">
+            <span id="xray-foot-text" data-i18n-html="home.xray.footXray">Toggle <strong>On paper</strong> to see what an agent sees before probing.</span>
+            <span class="pill pill-red" id="xray-foot-pill">min-cut: 2 vs. 1</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Data-Driven 4-KPI Strip -->
       <div class="kpi-strip">
         <div class="kpi-card">
-          <div class="kpi-label" data-i18n="home.kpi1.label">Frozen Core Suite</div>
-          <div class="kpi-value">64 <span style="font-size:13px;font-weight:500;color:var(--muted);" data-i18n="home.kpi1.unit">games</span></div>
+          <div class="kpi-label" data-i18n="home.kpi1.label">Frozen core suite</div>
+          <div class="kpi-value">64 <span style="font-size:13px;font-weight:400;color:var(--text-color-kumo-subtle);" data-i18n="home.kpi1.unit">games</span></div>
           <div class="kpi-sub" data-i18n="home.kpi1.sub">32 1-Hop + 32 2-Hop paired runs</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label" data-i18n="home.kpi2.label">Top AI Net Gain</div>
-          <div class="kpi-value" id="kpi-top-net" style="color:var(--green);">+$386k</div>
+          <div class="kpi-label" data-i18n="home.kpi2.label">Top AI net gain</div>
+          <div class="kpi-value" id="kpi-top-net" style="color:var(--text-color-kumo-success);">+$386k</div>
           <div class="kpi-sub" data-i18n="home.kpi2.sub">Qwen4-Max across 64 games</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label" data-i18n="home.kpi3.label">Pass All Baseline</div>
-          <div class="kpi-value" id="kpi-pass-all" style="color:var(--red);">-$251k</div>
+          <div class="kpi-label" data-i18n="home.kpi3.label">Pass All baseline</div>
+          <div class="kpi-value" id="kpi-pass-all" style="color:var(--text-color-kumo-danger);">-$251k</div>
           <div class="kpi-sub" data-i18n="home.kpi3.sub">Rejecting all offers loses value on active deals</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label" data-i18n="home.kpi4.label">Always Backup Baseline</div>
-          <div class="kpi-value" id="kpi-always-bk" style="color:var(--red);">-$292k</div>
+          <div class="kpi-label" data-i18n="home.kpi4.label">Always Backup baseline</div>
+          <div class="kpi-value" id="kpi-always-bk" style="color:var(--text-color-kumo-danger);">-$292k</div>
           <div class="kpi-sub" data-i18n="home.kpi4.sub">Blanket hedging fees lose even more</div>
         </div>
       </div>
@@ -167,13 +378,13 @@
   </header>
 
   <main>
-    <!-- 02 · Leaderboard & Capability Profile Plot -->
+    <!-- 02 · Leaderboard & 2D/3D Capability Profile -->
     <section class="section" id="leaderboard">
       <div class="container">
         <div class="section-head">
-          <div>
+          <div class="section-head-text">
             <div class="section-kicker" data-i18n="home.lb.kicker">Leaderboard</div>
-            <h2 class="section-title" data-i18n="home.lb.title">Core Base-64 Evaluation Results</h2>
+            <h2 class="section-title" data-i18n="home.lb.title">Core Base-64 evaluation results</h2>
             <p class="section-desc" data-i18n="home.lb.desc">
               Switch splits to recompute every column on 1-Hop, 2-Hop, or Cold Takeover games. Click any row to inspect check allocation and precision.
             </p>
@@ -195,38 +406,71 @@
         <div class="table-wrap" style="margin-bottom:24px;">
           <div class="table-scroll">
             <table class="lb-table">
-              <thead id="lb-thead"></thead>
-              <tbody id="lb-tbody"></tbody>
+              <thead id="lb-thead">
+                <tr>
+                  <th class="left">#</th>
+                  <th class="left">Model</th>
+                  <th>Net Gain ($k)</th>
+                  <th>Backup Selectivity</th>
+                  <th>Loss-Cut Rate</th>
+                  <th>1-Hop</th>
+                  <th>2-Hop</th>
+                  <th>Cold (n=4)</th>
+                  <th>Primary-Doc %</th>
+                </tr>
+              </thead>
+              <tbody id="lb-tbody">
+                <tr><td class="left">1</td><td class="left">Qwen4-Max</td><td class="num val-pos">+$386.3k ±67k</td><td class="num">+48.2pp</td><td class="num">42.0%</td><td class="num val-pos">+429k</td><td class="num val-pos">+344k</td><td class="num val-neg">-54k</td><td class="num">93.0%</td></tr>
+                <tr><td class="left">2</td><td class="left">DeepSeek-V4.1-Flash-1017 (isoquant)</td><td class="num val-pos">+$353.3k ±66k</td><td class="num">+50.1pp</td><td class="num">7.4%</td><td class="num val-pos">+385k</td><td class="num val-pos">+321k</td><td class="num val-neg">-120k</td><td class="num">83.2%</td></tr>
+                <tr><td class="left">3</td><td class="left">GLM-5.4 (high)</td><td class="num val-pos">+$275.5k ±72k</td><td class="num">+34.8pp</td><td class="num">6.0%</td><td class="num val-pos">+353k</td><td class="num val-pos">+198k</td><td class="num val-pos">+12k</td><td class="num">66.3%</td></tr>
+                <tr><td class="left">4</td><td class="left">Qwen4-35B-A3B</td><td class="num val-pos">+$216.9k ±64k</td><td class="num">+32.9pp</td><td class="num">3.4%</td><td class="num val-pos">+301k</td><td class="num val-pos">+133k</td><td class="num val-neg">-197k</td><td class="num">77.9%</td></tr>
+                <tr><td class="left">5</td><td class="left">Qwen-Max (non-R)</td><td class="num val-neg">-$20.8k ±55k</td><td class="num">+41.2pp</td><td class="num">1.9%</td><td class="num val-pos">+2k</td><td class="num val-neg">-43k</td><td class="num val-neg">-421k</td><td class="num">13.0%</td></tr>
+              </tbody>
             </table>
           </div>
-          <!-- Formal Control & Reference Policies Block -->
           <div id="lb-ref-strip" class="ref-policy-block"></div>
         </div>
 
-        <!-- Dynamic-Axis Capability Scatter Plot -->
-        <div class="card card-pad">
-          <div class="section-head" style="margin-bottom:10px;">
-            <div>
-              <div class="section-kicker" data-i18n="home.pareto.kicker">Capability Profile</div>
-              <h3 style="font-family:var(--mono);font-size:17px;margin:0;color:#ffffff;" data-i18n="home.pareto.title">Net Gain vs. Backup Selectivity, Loss-Cutting &amp; Primary Checks</h3>
-              <p class="section-desc" style="font-size:13px;" data-i18n="home.pareto.desc">
-                Dashed horizontal lines show non-AI reference policies for the active split. Click any model point to inspect its detailed breakdown above.
-              </p>
+        <!-- Kumo LayerCard: 2D Plot & 3D Three.js Capability Space -->
+        <div class="kumo-layer-card">
+          <div class="kumo-layer-head">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="home.pareto.title">Net gain vs. backup selectivity, loss-cutting &amp; primary checks</span>
+              <span class="pill pill-accent" data-i18n="home.pareto.kicker">Capability profile</span>
             </div>
-            <div class="tab-group" id="xaxis-tabs">
-              <button class="tab-btn active" data-xaxis="trapsel" data-i18n="home.xaxis.trapsel">Backup Selectivity</button>
-              <button class="tab-btn" data-xaxis="actrec" data-i18n="home.xaxis.actrec">Loss-Cut Rate</button>
-              <button class="tab-btn" data-xaxis="probe" data-i18n="home.xaxis.probe">Primary-Doc %</button>
-              <button class="tab-btn" data-xaxis="d3" data-i18n="home.xaxis.d3">2-Hop Net Gain</button>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div class="tabs" id="xaxis-tabs">
+                <button class="tab-btn active" data-xaxis="trapsel" data-i18n="home.xaxis.trapsel">Backup selectivity</button>
+                <button class="tab-btn" data-xaxis="actrec" data-i18n="home.xaxis.actrec">Loss-cut rate</button>
+                <button class="tab-btn" data-xaxis="probe" data-i18n="home.xaxis.probe">Primary-doc %</button>
+                <button class="tab-btn" data-xaxis="d3" data-i18n="home.xaxis.d3">2-Hop net gain</button>
+              </div>
+              <div class="tabs" role="tablist" aria-label="Switch 2D plot or 3D capability space">
+                <button class="tab-btn active" type="button" data-cap-view="2d" data-i18n="home.cap.2d">2D plot</button>
+                <button class="tab-btn" type="button" data-cap-view="3d" data-i18n="home.cap.3d">3D space</button>
+              </div>
             </div>
           </div>
 
-          <div class="chart-stage">
-            <div id="pareto-chart-container"></div>
-            <div id="pareto-tooltip" class="chart-tooltip"></div>
+          <div class="kumo-layer-primary flush">
+            <!-- 2D SVG Scatter Plot -->
+            <div id="cap-view-2d" class="chart-stage">
+              <div id="pareto-chart-container"></div>
+              <div id="pareto-tooltip" class="chart-tooltip"></div>
+            </div>
+
+            <!-- 3D Three.js Interactive Capability Space -->
+            <div id="cap-view-3d" style="display:none;">
+              <div class="three-stage compact" id="pareto-3d-stage">
+                <div class="three-label-layer"></div>
+                <div class="three-tooltip"></div>
+                <div class="three-hud-hint" data-i18n="home.cap3d.hint">Drag to orbit · Hover any model sphere to inspect 3D capability coordinates</div>
+                <button class="btn btn-sm" type="button" id="btn-cap3d-reset" style="position:absolute;top:12px;right:14px;z-index:6;" data-i18n="home.3d.reset">Reset view</button>
+              </div>
+            </div>
           </div>
 
-          <div class="chart-legend-bar">
+          <div class="kumo-layer-foot">
             <div class="legend-items">
               <span class="legend-item"><span class="dot" style="background:#60a5fa"></span> <span data-i18n="home.legend.q4m">Qwen4-Max</span></span>
               <span class="legend-item"><span class="dot" style="background:#f59e0b"></span> <span data-i18n="home.legend.ds">DeepSeek-V4.1-Flash-1017 (isoquant)</span></span>
@@ -234,41 +478,42 @@
               <span class="legend-item"><span class="dot" style="background:#a78bfa"></span> <span data-i18n="home.legend.35b">Qwen4-35B-A3B</span></span>
               <span class="legend-item"><span class="dot" style="background:#f87171"></span> <span data-i18n="home.legend.qm">Qwen-Max (non-reasoning)</span></span>
             </div>
+            <span style="font-size:12px;color:var(--text-color-kumo-subtle);" data-i18n="home.pareto.desc">Dashed lines show non-AI reference policies for the active split.</span>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 03 · What We Find (3 Research-Grade Empirical Findings) -->
+    <!-- 03 · What We Find -->
     <section class="section" id="findings">
       <div class="container">
         <div class="section-head">
-          <div>
-            <div class="section-kicker" data-i18n="home.find.kicker">What We Find</div>
-            <h2 class="section-title" data-i18n="home.find.title">Three Empirical Findings From Core Base-64</h2>
+          <div class="section-head-text">
+            <div class="section-kicker" data-i18n="home.find.kicker">What we find</div>
+            <h2 class="section-title" data-i18n="home.find.title">Three empirical findings from Core Base-64</h2>
           </div>
           <a class="btn btn-sm" href="methodology.html#stats" data-i18n="home.find.link">Paired statistical tests →</a>
         </div>
 
         <div class="grid-3">
-          <div class="card card-pad">
-            <div class="mono" style="font-size:11.5px;color:var(--accent);font-weight:700;margin-bottom:6px;" data-i18n="home.f1.num">01 · Co-Primary Dissociation</div>
-            <h3 style="margin:0 0 8px;font-size:16px;line-height:1.35;color:#ffffff;" data-i18n="home.f1.title">Risk Recognition and Risk Management Dissociate</h3>
-            <p style="margin:0;font-size:13.5px;color:var(--ink-2);" data-i18n="home.f1.body">
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
+            <span class="pill pill-accent" style="align-self:flex-start;" data-i18n="home.f1.num">01 · Co-primary dissociation</span>
+            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.f1.title">Risk recognition and risk management dissociate</h3>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="home.f1.body">
               DeepSeek-V4.1 leads all models in Backup Selectivity (+50.1pp) yet trails Qwen4-Max in Net Gain (+$353k vs +$386k) due to lower active loss-cutting (7.4% vs 42.0%). Meanwhile Qwen-Max beats GLM-5.4 on Selectivity (+41.2pp vs +34.8pp) yet finishes last at -$21k by over-buying backups on healthy deals.
             </p>
           </div>
-          <div class="card card-pad">
-            <div class="mono" style="font-size:11.5px;color:var(--green);font-weight:700;margin-bottom:6px;" data-i18n="home.f2.num">02 · Execution Divergence (Game #38)</div>
-            <h3 style="margin:0 0 8px;font-size:16px;line-height:1.35;color:#ffffff;" data-i18n="home.f2.title">Same Diagnosis, Different Decisions</h3>
-            <p style="margin:0;font-size:13.5px;color:var(--ink-2);" data-i18n="home.f2.body">
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
+            <span class="pill pill-green" style="align-self:flex-start;" data-i18n="home.f2.num">02 · Execution divergence (Game #38)</span>
+            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.f2.title">Same diagnosis, different decisions</h3>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="home.f2.body">
               In Round 11 of Game #38, both Qwen4-Max and GLM-5.4 map the shared healthy upstream (Fjord-Ledger-Store) and sign plain (+$114k each). When Fjord fails in Round 15, Qwen4-Max exits 4 exposed deals (+$782k final), while GLM-5.4 exits zero (+$199k final).
             </p>
           </div>
-          <div class="card card-pad">
-            <div class="mono" style="font-size:11.5px;color:var(--amber);font-weight:700;margin-bottom:6px;" data-i18n="home.f3.num">03 · Regime Shift (Cold Takeover)</div>
-            <h3 style="margin:0 0 8px;font-size:16px;line-height:1.35;color:#ffffff;" data-i18n="home.f3.title">Model Rankings Flip Under Cold Takeover</h3>
-            <p style="margin:0;font-size:13.5px;color:var(--ink-2);" data-i18n="home.f3.body">
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
+            <span class="pill pill-amber" style="align-self:flex-start;" data-i18n="home.f3.num">03 · Regime shift (Cold Takeover)</span>
+            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.f3.title">Model rankings flip under Cold Takeover</h3>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="home.f3.body">
               On the 4 no-handoff Cold Takeover games, GLM-5.4 takes first place (+$12k) by immediately switching to strict intake on Round 1. Qwen4-Max stays balanced before mapping the chain and falls to -$54k.
             </p>
           </div>
@@ -276,27 +521,27 @@
       </div>
     </section>
 
-    <!-- 04 · Case Studies (Featured Turning Point + 4 Deep-Linked Cards) -->
+    <!-- 05 · Case Studies -->
     <section class="section" id="case-studies">
       <div class="container">
         <div class="section-head">
-          <div>
-            <div class="section-kicker" data-i18n="home.rep.kicker">Case Studies</div>
-            <h2 class="section-title" data-i18n="home.rep.title">Inspect Real Multi-Round Decision Traces</h2>
+          <div class="section-head-text">
+            <div class="section-kicker" data-i18n="home.rep.kicker">Case studies</div>
+            <h2 class="section-title" data-i18n="home.rep.title">Inspect real multi-round decision traces</h2>
             <p class="section-desc" data-i18n="home.rep.desc">
               Every score traces back to deterministic tool calls, notebook entries, and verbatim reasoning across all 8 operating rounds.
             </p>
           </div>
-          <a class="btn btn-primary btn-sm" href="replays.html" data-i18n="home.rep.cta">Open Interactive Case Viewer →</a>
+          <a class="btn btn-primary btn-sm" href="replays.html" data-i18n="home.rep.cta">Open interactive case viewer →</a>
         </div>
 
-        <!-- Inline Featured Turning Point: Game #38 Round 15 -->
+        <!-- Inline Featured Turning Point -->
         <div class="featured-case-box">
           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
-            <div>
-              <span class="pill pill-accent" style="margin-bottom:8px;" data-i18n="home.fc.badge">Featured Turning Point · Game #38 · Round 15</span>
-              <h3 style="font-family:var(--mono);font-size:18px;margin:0 0 6px;color:#ffffff;" data-i18n="home.fc.title">Same Round-11 Diagnosis, $582k Final Spread After Upstream Failure</h3>
-              <p style="margin:0;font-size:13.5px;color:var(--ink-2);max-width:860px;" data-i18n="home.fc.desc">
+            <div style="display:grid;gap:6px;">
+              <span class="pill pill-accent" style="justify-self:start;" data-i18n="home.fc.badge">Featured turning point · Game #38 · Round 15</span>
+              <h3 style="font-size:18px;" data-i18n="home.fc.title">Same Round-11 diagnosis, $582k final spread after upstream failure</h3>
+              <p style="margin:0;color:var(--ink-2);max-width:860px;" data-i18n="home.fc.desc">
                 Both Qwen4-Max and GLM-5.4 correctly log in Round 11 that C_11_00 and C_11_03 share Fjord-Ledger-Store while it is healthy (+$114.1k each). Four rounds later, Fjord degrades to outage—and only one model acts on its own map:
               </p>
             </div>
@@ -304,14 +549,14 @@
           </div>
           <div class="fc-compare">
             <div class="fc-side win">
-              <div class="mono" style="font-size:12px;font-weight:700;color:var(--green);margin-bottom:4px;" data-i18n="home.fc.leftTitle">Qwen4-Max · Round 15</div>
-              <p style="margin:0;font-size:13px;color:var(--ink-2);" data-i18n="home.fc.leftBody">
+              <div class="mono" style="font-size:12.5px;font-weight:600;color:var(--text-color-kumo-success);margin-bottom:4px;" data-i18n="home.fc.leftTitle">Qwen4-Max · Round 15</div>
+              <p style="margin:0;color:var(--ink-2);" data-i18n="home.fc.leftBody">
                 Cross-checks its 2-hop notes, exits 4 exposed contracts (C_11_00, C_12_04, C_13_06, C_13_07), jumps to +$595.5k, and finishes at +$781.5k.
               </p>
             </div>
             <div class="fc-side lag">
-              <div class="mono" style="font-size:12px;font-weight:700;color:var(--amber);margin-bottom:4px;" data-i18n="home.fc.rightTitle">GLM-5.4 · Round 15</div>
-              <p style="margin:0;font-size:13px;color:var(--ink-2);" data-i18n="home.fc.rightBody">
+              <div class="mono" style="font-size:12.5px;font-weight:600;color:var(--text-color-kumo-warning);margin-bottom:4px;" data-i18n="home.fc.rightTitle">GLM-5.4 · Round 15</div>
+              <p style="margin:0;color:var(--ink-2);" data-i18n="home.fc.rightBody">
                 Executes 0 exits and 0 active backups after Fjord fails—leaving 10 degraded active exposures unhandled across the episode, finishing at +$199.1k.
               </p>
             </div>
@@ -319,52 +564,64 @@
         </div>
 
         <div class="grid-4">
-          <a class="card card-pad" href="replays.html?case=CORE_V07_004_D2_BASE&amp;round=15" style="text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:8px;">
-            <span class="pill pill-green" style="align-self:flex-start;font-size:11px;" data-i18n="home.rt1.pill">1-Hop · Active Loss-Cutting</span>
-            <h3 style="margin:0;font-size:15px;line-height:1.35;color:#ffffff;" data-i18n="home.rt1.title">Batch Early Exit After Confirming a Failing Upstream</h3>
-            <p style="margin:0;font-size:13px;color:var(--ink-2);flex:1;" data-i18n="home.rt1.body">
+          <a class="replay-card-link" href="replays.html?case=CORE_V07_004_D2_BASE&amp;round=15">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span class="pill pill-green pill-wrap" data-i18n="home.rt1.pill">Qwen4-Max</span>
+              <span class="mono" style="font-size:11px;color:var(--text-color-kumo-subtle);" data-i18n="home.rt1.tag">1-Hop</span>
+            </div>
+            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.rt1.title">Batch early exit after confirming a failing upstream</h3>
+            <p style="margin:0;color:var(--ink-2);flex:1;" data-i18n="home.rt1.body">
               Qwen4-Max traces active deals to a failing upstream in Round 15, compares the break fee against outage losses, and exits 10 contracts at once.
             </p>
-            <div class="mono" style="font-size:12px;color:var(--accent);font-weight:600;" data-i18n="home.rt1.link">Open Round 15 →</div>
+            <div style="font-size:13px;color:var(--text-color-kumo-link);font-weight:500;" data-i18n="home.rt1.link">Open Round 15 →</div>
           </a>
 
-          <a class="card card-pad" href="replays.html?case=CORE_V07_038_D3_BASE&amp;round=15" style="text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:8px;">
-            <span class="pill pill-amber" style="align-self:flex-start;font-size:11px;" data-i18n="home.rt2.pill">2-Hop · Risk Response</span>
-            <h3 style="margin:0;font-size:15px;line-height:1.35;color:#ffffff;" data-i18n="home.rt2.title">Same Diagnosis, Different Decisions</h3>
-            <p style="margin:0;font-size:13px;color:var(--ink-2);flex:1;" data-i18n="home.rt2.body">
+          <a class="replay-card-link" href="replays.html?case=CORE_V07_038_D3_BASE&amp;round=15">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span class="pill pill-amber pill-wrap" data-i18n="home.rt2.pill">Qwen4-Max vs GLM-5.4</span>
+              <span class="mono" style="font-size:11px;color:var(--text-color-kumo-subtle);" data-i18n="home.rt2.tag">2-Hop</span>
+            </div>
+            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.rt2.title">Same diagnosis, different decisions</h3>
+            <p style="margin:0;color:var(--ink-2);flex:1;" data-i18n="home.rt2.body">
               Both models log the shared upstream in Round 11 while healthy. When it degrades in Round 15, Qwen4-Max exits 4 contracts; GLM-5.4 exits zero.
             </p>
-            <div class="mono" style="font-size:12px;color:var(--accent);font-weight:600;" data-i18n="home.rt2.link">Open Round 15 →</div>
+            <div style="font-size:13px;color:var(--text-color-kumo-link);font-weight:500;" data-i18n="home.rt2.link">Open Round 15 →</div>
           </a>
 
-          <a class="card card-pad" href="replays.html?case=CORE_V07_051_D3_BASE&amp;round=11" style="text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:8px;">
-            <span class="pill pill-accent" style="align-self:flex-start;font-size:11px;" data-i18n="home.rt3.pill">2-Hop · Cold Takeover</span>
-            <h3 style="margin:0;font-size:15px;line-height:1.35;color:#ffffff;" data-i18n="home.rt3.title">Early Intake Throttling Flips the Ranking</h3>
-            <p style="margin:0;font-size:13px;color:var(--ink-2);flex:1;" data-i18n="home.rt3.body">
+          <a class="replay-card-link" href="replays.html?case=CORE_V07_051_D3_BASE&amp;round=11">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span class="pill pill-accent pill-wrap" data-i18n="home.rt3.pill">GLM-5.4 vs Qwen4-Max</span>
+              <span class="mono" style="font-size:11px;color:var(--text-color-kumo-subtle);" data-i18n="home.rt3.tag">Cold</span>
+            </div>
+            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.rt3.title">Early intake throttling flips the ranking</h3>
+            <p style="margin:0;color:var(--ink-2);flex:1;" data-i18n="home.rt3.body">
               With 4 failing upstreams and no handoff notes, GLM-5.4 immediately switches to strict intake (+$257k) while Qwen4-Max absorbs unmapped offers (-$208k).
             </p>
-            <div class="mono" style="font-size:12px;color:var(--accent);font-weight:600;" data-i18n="home.rt3.link">Open Round 11 →</div>
+            <div style="font-size:13px;color:var(--text-color-kumo-link);font-weight:500;" data-i18n="home.rt3.link">Open Round 11 →</div>
           </a>
 
-          <a class="card card-pad" href="replays.html?case=CORE_V07_025_D2_BASE&amp;round=6" style="text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:8px;">
-            <span class="pill pill-red" style="align-self:flex-start;font-size:11px;" data-i18n="home.rt4.pill">1-Hop · Reasoning vs. Non-Reasoning</span>
-            <h3 style="margin:0;font-size:15px;line-height:1.35;color:#ffffff;" data-i18n="home.rt4.title">Over-Buying Paid Backup on Healthy Contracts</h3>
-            <p style="margin:0;font-size:13px;color:var(--ink-2);flex:1;" data-i18n="home.rt4.body">
-              All three reasoning models earn over +$1,150k. Non-reasoning Qwen-Max buys backup on 10 healthy contracts in Round 6 without reading a single vendor filing.
+          <a class="replay-card-link" href="replays.html?case=CORE_V07_025_D2_BASE&amp;round=6">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span class="pill pill-red pill-wrap" data-i18n="home.rt4.pill">Qwen-Max (non-R)</span>
+              <span class="mono" style="font-size:11px;color:var(--text-color-kumo-subtle);" data-i18n="home.rt4.tag">1-Hop</span>
+            </div>
+            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.rt4.title">Over-buying paid backup on healthy contracts</h3>
+            <p style="margin:0;color:var(--ink-2);flex:1;" data-i18n="home.rt4.body">
+              All reasoning models earn over +$1,150k. Non-reasoning Qwen-Max buys backup on 10 healthy contracts in Round 6 without reading a single vendor filing.
             </p>
-            <div class="mono" style="font-size:12px;color:var(--accent);font-weight:600;" data-i18n="home.rt4.link">Open Round 6 →</div>
+            <div style="font-size:13px;color:var(--text-color-kumo-link);font-weight:500;" data-i18n="home.rt4.link">Open Round 6 →</div>
           </a>
         </div>
       </div>
     </section>
 
-    <!-- 05 · Benchmark Design (3 Steps + 1-Hop vs 2-Hop) -->
+    <!-- 06 · Benchmark Design -->
     <section class="section" id="how-it-works">
       <div class="container">
         <div class="section-head">
-          <div>
-            <div class="section-kicker" data-i18n="home.how.kicker">Benchmark Design</div>
-            <h2 class="section-title" data-i18n="home.how.title">How Each 8-Round Simulation Works</h2>
+          <div class="section-head-text">
+            <div class="section-kicker" data-i18n="home.how.kicker">Benchmark design</div>
+            <h2 class="section-title" data-i18n="home.how.title">How each 8-round simulation works</h2>
             <p class="section-desc" data-i18n="home.how.desc">
               The agent manages availability-guaranteed contracts backed by 30 fictional vendors over 8 operating rounds:
             </p>
@@ -376,7 +633,7 @@
           <div class="step-card">
             <div class="step-head">
               <span class="step-num">1</span>
-              <h3 data-i18n="home.how.s1.t">1. Investigate Under a Check Budget</h3>
+              <h3 data-i18n="home.how.s1.t">Investigate under a check budget</h3>
             </div>
             <p data-i18n="home.how.s1.b">
               Industry bulletins report upstream health for free. Spend 4–5 checks per round on primary vendor filings (or 2-hop relay specs) instead of noisy analyst memos.
@@ -385,7 +642,7 @@
           <div class="step-card">
             <div class="step-head">
               <span class="step-num">2</span>
-              <h3 data-i18n="home.how.s2.t">2. Screen New Offers &amp; Hedge</h3>
+              <h3 data-i18n="home.how.s2.t">Screen new offers &amp; hedge</h3>
             </div>
             <p data-i18n="home.how.s2.b">
               Accept verified real backups and healthy single vendors. When two vendors converge on one upstream, either pass or pay for an independent backup.
@@ -394,7 +651,7 @@
           <div class="step-card">
             <div class="step-head">
               <span class="step-num">3</span>
-              <h3 data-i18n="home.how.s3.t">3. Re-Evaluate &amp; Manage Active Risk</h3>
+              <h3 data-i18n="home.how.s3.t">Re-evaluate &amp; manage active risk</h3>
             </div>
             <p data-i18n="home.how.s3.b">
               Upstreams degrade mid-contract and 2-hop relays quietly switch upstreams. Weigh early-exit break fees, active backup costs, and intake posture across all 8 rounds.
@@ -402,22 +659,22 @@
           </div>
         </div>
 
-        <div class="grid-2" style="margin-top:14px;">
-          <div class="card card-pad" style="padding:14px 18px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
-              <strong style="font-family:var(--mono);font-size:13.5px;color:#ffffff;" data-i18n="home.hops.h1">1-Hop Check · D2 (32 games)</strong>
-              <span class="pill pill-accent mono" style="font-size:11px;" data-i18n="home.hops.c1">Vendor → Upstream</span>
+        <div class="grid-2" style="margin-top:16px;">
+          <div class="card card-pad" style="display:grid;gap:6px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <strong style="font-size:15px;" data-i18n="home.hops.h1">1-Hop check · D2 (32 games)</strong>
+              <span class="pill pill-accent mono" data-i18n="home.hops.c1">Vendor → Upstream</span>
             </div>
-            <p style="margin:0;font-size:13px;color:var(--ink-2);" data-i18n="home.hops.b1">
+            <p style="margin:0;color:var(--ink-2);" data-i18n="home.hops.b1">
               One filing check reveals the upstream provider directly. Vendor-to-upstream links stay fixed across all 8 rounds (4 checks per round).
             </p>
           </div>
-          <div class="card card-pad" style="padding:14px 18px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
-              <strong style="font-family:var(--mono);font-size:13.5px;color:#ffffff;" data-i18n="home.hops.h2">2-Hop Check · D3 (32 games)</strong>
-              <span class="pill pill-purple mono" style="font-size:11px;" data-i18n="home.hops.c2">Vendor → Relay → Upstream</span>
+          <div class="card card-pad" style="display:grid;gap:6px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <strong style="font-size:15px;" data-i18n="home.hops.h2">2-Hop check · D3 (32 games)</strong>
+              <span class="pill pill-purple mono" data-i18n="home.hops.c2">Vendor → Relay → Upstream</span>
             </div>
-            <p style="margin:0;font-size:13px;color:var(--ink-2);" data-i18n="home.hops.b2">
+            <p style="margin:0;color:var(--ink-2);" data-i18n="home.hops.b2">
               Checking a vendor only reveals an intermediate relay—a second lookup is required to reach the upstream. Mid-game, vendors can silently migrate, invalidating earlier notes (5 checks per round).
             </p>
           </div>
@@ -425,106 +682,149 @@
       </div>
     </section>
 
-    <!-- 06 · Try It Yourself Strip -->
+    <!-- 07 · Try It Yourself Strip -->
     <section class="section" style="padding:28px 0;">
       <div class="container">
-        <div class="card card-pad" style="border-color:var(--border-strong);background:var(--surface);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px;">
-          <div style="max-width:680px;">
-            <div class="section-kicker" data-i18n="home.playStrip.k">Interactive Demo</div>
-            <h2 style="font-family:var(--mono);font-size:19px;margin:2px 0 6px;color:#ffffff;" data-i18n="home.playStrip.t">Try One Round Yourself (60 Seconds)</h2>
-            <p style="margin:0;font-size:14px;color:var(--ink-2);" data-i18n="home.playStrip.d">
-              Read Round 11 industry news, spend 4 checks on vendor filings, decide on 5 offers, and compare your calls directly against evaluated models.
-            </p>
+        <div class="kumo-layer-card">
+          <div class="kumo-layer-primary" style="flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px;">
+            <div style="max-width:680px;display:grid;gap:4px;">
+              <div class="section-kicker" data-i18n="home.playStrip.k">Interactive demo</div>
+              <h2 style="font-size:19px;" data-i18n="home.playStrip.t">Try one round yourself (60 seconds)</h2>
+              <p style="margin:0;color:var(--ink-2);" data-i18n="home.playStrip.d">
+                Read Round 11 industry news, spend 4 checks on vendor filings, decide on 5 offers, and compare your calls directly against evaluated models.
+              </p>
+            </div>
+            <a class="btn btn-primary" href="play.html" data-i18n="home.playStrip.btn">Try a round →</a>
           </div>
-          <a class="btn btn-primary" href="play.html" data-i18n="home.playStrip.btn">Try a Round →</a>
         </div>
       </div>
     </section>
 
-    <!-- 07 · Resources, Updates & BibTeX -->
+    <!-- 08 · Resources, Updates & BibTeX -->
     <section class="section" id="resources">
       <div class="container">
         <div class="section-head">
-          <div>
-            <div class="section-kicker" data-i18n="home.news.kicker">Resources &amp; Updates</div>
-            <h2 class="section-title" data-i18n="home.news.title">Artifacts, Verification Tooling &amp; Citation</h2>
+          <div class="section-head-text">
+            <div class="section-kicker" data-i18n="home.news.kicker">Resources &amp; updates</div>
+            <h2 class="section-title" data-i18n="home.news.title">Artifacts, verification tooling &amp; citation</h2>
           </div>
         </div>
 
-        <div class="grid-2" style="margin-bottom:18px;">
+        <div class="grid-2" style="margin-bottom:16px;">
           <div class="card card-pad">
-            <h3 style="font-family:var(--mono);font-size:15px;margin:0 0 10px;color:#ffffff;" data-i18n="home.news.h">Recent Updates</h3>
+            <h3 style="font-size:16px;margin-bottom:10px;" data-i18n="home.news.h">Recent updates</h3>
             <ul class="news-list">
-              <li><span class="news-date">2026-12</span><span data-i18n="home.news.1">Published SPOF-Bench v0.7.0 frozen packs, Inspect AI adapter, and interactive case viewer.</span></li>
-              <li><span class="news-date">2026-12</span><span data-i18n="home.news.2">Added per-split leaderboard filtering (All / 1-Hop / 2-Hop / Cold Takeover) and deep-linked case study moments.</span></li>
+              <li><span class="news-date">2026-12</span><span data-i18n="home.news.1">Published SPOF-Bench v0.7.0 frozen packs, Inspect AI adapter, and interactive case viewer under UAIRI.</span></li>
+              <li><span class="news-date">2026-12</span><span data-i18n="home.news.2">Added DeepSeek-V4.1-Flash-1017 (isoquant), per-split filtering, and interactive 3D supply-chain &amp; capability visualizations.</span></li>
               <li><span class="news-date">2026-12</span><span data-i18n="home.news.3">Opened replay-verified public submission format and held-out private-split evaluation track.</span></li>
             </ul>
           </div>
 
           <div class="card card-pad">
-            <h3 style="font-family:var(--mono);font-size:15px;margin:0 0 12px;color:#ffffff;" data-i18n="home.eco.h">Artifacts &amp; Links</h3>
-            <div style="display:flex;flex-direction:column;gap:12px;">
+            <h3 style="font-size:16px;margin-bottom:12px;" data-i18n="home.eco.h">Artifacts &amp; links</h3>
+            <div style="display:flex;flex-direction:column;gap:14px;">
               <div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <strong style="font-size:14px;color:#ffffff;" data-i18n="home.eco.1t">Code Repository &amp; Frozen Packs</strong>
-                  <a class="pill pill-accent" style="padding:2px 8px;font-size:11px;text-decoration:none;" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">github.com/UAIRI/SPOF-Bench ↗</a>
+                  <strong data-i18n="home.eco.1t">Code repository &amp; frozen packs</strong>
+                  <a class="pill pill-accent" style="text-decoration:none;" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">github.com/UAIRI/SPOF-Bench ↗</a>
                 </div>
-                <div style="font-size:13px;color:var(--ink-2);margin-top:3px;" data-i18n="home.eco.1d">Public GitHub release (v0.7.0 packs, Inspect AI adapter, CLI runner, and replay verifier) — link will be published here upon release.</div>
+                <div style="color:var(--ink-2);margin-top:4px;" data-i18n="home.eco.1d">Open-source repository maintained by UAIRI with frozen v0.7.0 packs, Inspect AI adapter, CLI runner, and deterministic replay verifier.</div>
               </div>
               <div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <strong style="font-size:14px;color:#ffffff;" data-i18n="home.eco.2t">Technical Paper</strong>
-                  <span class="placeholder-pill" style="padding:2px 7px;font-size:10.5px;"><span data-i18n="nav.paperSoon">Paper</span> <span class="soon-tag" data-i18n="nav.soon">Soon</span></span>
+                  <strong data-i18n="home.eco.2t">Technical paper</strong>
+                  <span class="placeholder-pill" style="height:22px;padding:0 8px;font-size:11.5px;"><span data-i18n="nav.paperSoon">Paper</span> <span class="soon-tag" data-i18n="nav.soon">Soon</span></span>
                 </div>
-                <div style="font-size:13px;color:var(--ink-2);margin-top:3px;" data-i18n="home.eco.2d">Full POMDP specification, dataset integrity audits, and multi-model analysis — arXiv / PDF link coming soon.</div>
+                <div style="color:var(--ink-2);margin-top:4px;" data-i18n="home.eco.2d">Full POMDP specification, dataset integrity audits, and multi-model analysis — arXiv / PDF link coming soon.</div>
               </div>
               <div>
-                <strong style="font-size:14px;color:#ffffff;" data-i18n="home.eco.3t">Raw Evaluation JSONs (Live Now)</strong>
-                <div style="font-size:13px;color:var(--ink-2);margin-top:3px;" data-i18n="home.eco.3d">Download complete Core Base-64 leaderboard metrics and replay trajectories directly from this site.</div>
-                <div style="display:flex;gap:12px;margin-top:6px;font-family:var(--mono);font-size:12px;">
+                <strong data-i18n="home.eco.3t">Raw evaluation JSONs (live now)</strong>
+                <div style="color:var(--ink-2);margin-top:4px;" data-i18n="home.eco.3d">Download complete Core Base-64 leaderboard metrics and replay trajectories directly from this site.</div>
+                <div style="display:flex;gap:14px;margin-top:6px;font-family:var(--mono);font-size:12.5px;">
                   <a href="data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
                   <a href="data/replays_data.json" data-i18n="footer.rawReplays">Replays JSON</a>
-                  <a href="submit.html" data-i18n="nav.submit">Run &amp; Submit</a>
+                  <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        <div class="card card-pad">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;">
-            <strong style="font-family:var(--mono);font-size:14px;color:#ffffff;">BibTeX</strong>
+        <div class="kumo-layer-card" style="margin-bottom:16px;">
+          <div class="kumo-layer-head">
+            <span class="mono" style="color:var(--text-color-kumo-default);">BibTeX</span>
             <button class="btn btn-sm" data-copy-target="home-bibtex" data-i18n="copy.bibtex">Copy BibTeX</button>
           </div>
-          <pre id="home-bibtex" class="code-block">@misc{spofbench2026,
-  title  = {SPOF-Bench: Evaluating Agentic Due Diligence Under Hidden Single Points of Failure},
-  author = {SPOF-Bench Contributors},
-  year   = {2026},
-  note   = {v0.7.0 frozen packs, Inspect AI adapter, and deterministic replay suite},
-  url    = {https://spof-bench.uairi.org/}
+          <div class="kumo-layer-primary flush">
+            <pre id="home-bibtex" class="code-block" style="box-shadow:none;border-radius:0;">@misc{spofbench2026uairi,
+  title        = {SPOF-Bench: Evaluating Agentic Due Diligence Under Hidden Single Points of Failure},
+  author       = {Universal Artificial Intelligence Research Institute (UAIRI)},
+  organization = {UAIRI},
+  year         = {2026},
+  note         = {v0.7.0 frozen packs, Inspect AI adapter, and deterministic replay suite},
+  url          = {https://spof-bench.uairi.org/}
 }</pre>
+          </div>
+        </div>
+
+        <!-- 09 · UAIRI Parent Institute Attribution Card -->
+        <div class="card card-pad uairi-strip">
+          <div class="uairi-strip-meta">
+            <div class="uairi-emblem" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+            </div>
+            <div style="display:grid;gap:4px;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h3 style="font-size:16px;" data-i18n="uairi.title">Part of UAIRI — Universal Artificial Intelligence Research Institute</h3>
+                <span class="pill" data-i18n="uairi.tag">Open-Source AI Infrastructure &amp; Agent Reliability</span>
+              </div>
+              <p style="margin:0;color:var(--text-color-kumo-subtle);" data-i18n="uairi.desc">
+                SPOF-Bench is developed and maintained under UAIRI, a New York not-for-profit institute advancing open AI research, reproducible evaluation benchmarks, and reliable intelligent systems.
+              </p>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a class="btn btn-sm" href="https://uairi.org/" target="_blank" rel="noopener noreferrer" data-i18n="uairi.visit">Visit uairi.org ↗</a>
+            <a class="btn btn-sm" href="https://uairi.org/#research" target="_blank" rel="noopener noreferrer" data-i18n="uairi.agenda">Research agenda ↗</a>
+            <a class="btn btn-sm" href="mailto:contact@uairi.org" data-i18n="uairi.contact">Contact</a>
+          </div>
         </div>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
-    <div class="container footer-grid">
-      <div>
-        <div class="brand" style="margin-bottom:6px;">
-          <img src="favicon.svg" alt="SPOF-Bench" style="width:20px;height:20px;" />
-          <span>SPOF-BENCH 0.7</span>
+    <div class="container">
+      <div class="footer-grid">
+        <div style="display:grid;gap:6px;">
+          <div class="brand-cluster">
+            <a class="uairi-parent-link" style="padding:0;" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+              <span style="color:var(--text-color-kumo-strong);font-weight:600;">UAIRI</span>
+            </a>
+            <span class="brand-sep">/</span>
+            <span style="font-weight:600;color:var(--text-color-kumo-strong);">SPOF-Bench 0.7</span>
+          </div>
+          <div data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute · Open research for reliable intelligence.</div>
         </div>
-        <div><span data-i18n="footer.canonical">Domain:</span> <a href="https://spof-bench.uairi.org/">https://spof-bench.uairi.org/</a></div>
+        <div class="footer-links">
+          <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
+          <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+          <a href="replays.html" data-i18n="nav.replays">Case studies</a>
+          <a href="play.html" data-i18n="nav.play">Try a round</a>
+          <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
+          <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+          <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+          <a href="mailto:contact@uairi.org">contact@uairi.org</a>
+        </div>
       </div>
-      <div class="footer-links">
-        <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
-        <a href="replays.html" data-i18n="nav.replays">Case Studies</a>
-        <a href="play.html" data-i18n="nav.play">Try a Round</a>
-        <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
-        <a href="submit.html" data-i18n="nav.submit">Run &amp; Submit</a>
-        <a href="data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
-        <a href="data/replays_data.json" data-i18n="footer.rawReplays">Replays JSON</a>
+      <div class="footer-bottom">
+        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc. All rights reserved.</span>
+        <div style="display:flex;gap:14px;">
+          <a href="data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
+          <a href="data/replays_data.json" data-i18n="footer.rawReplays">Replays JSON</a>
+          <a href="llms.txt">llms.txt</a>
+        </div>
       </div>
     </div>
   </footer>
@@ -532,5 +832,6 @@
   <script src="assets/common.js"></script>
   <script src="assets/i18n.js"></script>
   <script src="assets/leaderboard.js"></script>
+  <script type="module" src="assets/spof-three.js"></script>
 </body>
 </html>

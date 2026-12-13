@@ -104,9 +104,70 @@
   }
 
   function fmtRoundK(v) {
-    const n = Math.round(Number(v));
-    if (Number.isNaN(n)) return "—";
-    return n >= 0 ? `+$${n}k` : `-$${Math.abs(n)}k`;
+    const num = Number(v);
+    if (Number.isNaN(num)) return "—";
+    const mag = Math.round(Math.abs(num));
+    return num >= 0 ? `+$${mag}k` : `-$${mag}k`;
+  }
+
+  function syncCap3D() {
+    if (!DATA) return;
+    window.__SPOF_LATEST_CAP_DATA__ = {
+      models: DATA.v07_models,
+      baselines: DATA.offline_baselines,
+      split: state.split,
+    };
+    if (window.SPOF_CAP_3D && typeof window.SPOF_CAP_3D.setData === "function") {
+      window.SPOF_CAP_3D.setData(DATA.v07_models, DATA.offline_baselines, state.split);
+    }
+  }
+
+  function initHeroXrayShutter() {
+    const card = document.getElementById("hero-xray-card");
+    const stage = document.getElementById("hero-shutter-stage");
+    if (!card || !stage) return;
+    let mode = "xray";
+    const tabs = card.querySelectorAll("[data-shutter]");
+    const status = document.getElementById("xray-status-label");
+    const foot = document.getElementById("xray-foot-text");
+    const pill = document.getElementById("xray-foot-pill");
+    const revealBtn = document.getElementById("hero-veil-reveal");
+
+    function renderShutter() {
+      const t = window.SPOF_I18N ? window.SPOF_I18N.t : (k, f) => f;
+      stage.classList.toggle("mode-paper", mode === "paper");
+      tabs.forEach((b) => b.classList.toggle("active", b.getAttribute("data-shutter") === mode));
+      if (mode === "paper") {
+        if (status) status.textContent = t("home.xray.statusPaper", "Contract view · Unprobed offers");
+        if (foot) foot.innerHTML = t("home.xray.footPaper", "Both offers look identical until the agent spends checks on vendor filings.");
+        if (pill) {
+          pill.textContent = t("home.xray.pillPaper", "Unverified · Looks identical");
+          pill.className = "pill pill-accent";
+        }
+      } else {
+        if (status) status.textContent = t("home.xray.statusXray", "X-ray view · True dependency graph");
+        if (foot) foot.innerHTML = t("home.xray.footXray", "Toggle <strong>On paper</strong> above to see what an agent observes before spending its 4–5 checks.");
+        if (pill) {
+          pill.textContent = "min-cut: 2 vs. 1";
+          pill.className = "pill pill-red";
+        }
+      }
+    }
+
+    tabs.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        mode = btn.getAttribute("data-shutter");
+        renderShutter();
+      });
+    });
+    if (revealBtn) {
+      revealBtn.addEventListener("click", () => {
+        mode = "xray";
+        renderShutter();
+      });
+    }
+    window.addEventListener("spof:langchange", renderShutter);
+    renderShutter();
   }
 
   function scoreBarPct(val) {
@@ -252,7 +313,7 @@
       ly = Math.max(pad.top + 14, Math.min(H - pad.bottom - 20, ly));
       placedLabels.push({ lx, ly });
 
-      svg += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="11.5" font-weight="700" fill="#ffffff">${esc(shortChartLabel(m.label))}</text>`;
+      svg += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="#ffffff">${esc(shortChartLabel(m.label))}</text>`;
       svg += `<text x="${lx.toFixed(1)}" y="${(ly + 14).toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} ${s.underlying_probe_pct}%</text>`;
     }
 
@@ -333,43 +394,43 @@
 
     const cards = [
       {
-        name: zh ? "参考策略 (Balanced-Ref)" : "Reference Policy (Balanced-Ref)",
+        name: zh ? "参考策略 · Balanced-Ref" : "Reference · Balanced-Ref",
         val: refVal,
         color: "var(--green)",
-        sub: zh ? "知晓完整依赖图的高参考策略（非理论上限）" : "Full-graph reference policy (reference benchmark, not theoretical bound)",
+        sub: zh ? "知晓完整依赖图的高参考策略，非理论上限" : "Full-graph reference policy; not a theoretical upper bound",
       },
       {
-        name: zh ? "规则策略 (FairRef)" : "Rule Bot (FairRef)",
+        name: zh ? "规则策略 · FairRef" : "Rule Bot · FairRef",
         val: botVal,
         color: "#818cf8",
-        sub: zh ? "仅靠有限查档的确定性启发式基线" : "Deterministic heuristic operating under the same probe budget",
+        sub: zh ? "在同等查档预算下运行的固定规则基线" : "Fixed heuristic operating under the same check budget",
       },
       {
-        name: zh ? "全部拒签 (Do-Nothing)" : "Pass All (Do-Nothing)",
+        name: zh ? "全部拒签 · Do-Nothing" : "Pass All · Do-Nothing",
         val: dnVal,
         color: "var(--red)",
-        sub: zh ? "拒绝所有新报价，仍会因存量合同违约亏损" : "Rejects every new offer; still loses value as active deals fail",
+        sub: zh ? "拒绝所有新报价，仍因存量合同违约亏损" : "Rejects every offer; still loses value as active deals fail",
       },
       {
-        name: zh ? "全加备份 (OverCautious)" : "Always Backup (OverCautious)",
+        name: zh ? "全加备份 · OverCautious" : "Always Backup · OverCautious",
         val: ocVal,
         color: "var(--muted)",
-        sub: zh ? "盲目给所有合同加购备份，费用拖垮收益" : "Buys paid backup on every offer; hedging fees erode net gain",
+        sub: zh ? "为每单购买备份，保费支出拖低净收益" : "Buys paid backup on every offer; fees erode net gain",
       },
     ];
 
     const splitNote =
       state.split === "cold"
-        ? (zh ? "当前显示：冷接管子集（n = 4 局，样本量较小，结果仅供参考）" : "Active filter: Cold Takeover subset (n = 4 games; exploratory small-sample slice)")
+        ? (zh ? "当前子集：冷接管，共 4 局，样本量较小" : "Active split: Cold Takeover, 4 games")
         : state.split === "d2"
-        ? (zh ? "当前显示：一层穿透子集（n = 32 局），表格全部指标已按该子集重算" : "Active filter: 1-Hop subset (n = 32 games); all table columns reflect this split")
+        ? (zh ? "当前子集：一层穿透，共 32 局，全列已重算" : "Active split: 1-Hop, 32 games; all columns recomputed")
         : state.split === "d3"
-        ? (zh ? "当前显示：两层穿透子集（n = 32 局），表格全部指标已按该子集重算" : "Active filter: 2-Hop subset (n = 32 games); all table columns reflect this split")
-        : (zh ? "点击任意模型行展开调查来源与动作分解；净收益与备份签约选择性为双核心主指标" : "Click any model row to inspect check allocation & actions. Net Gain and Backup Selectivity are co-primary.");
+        ? (zh ? "当前子集：两层穿透，共 32 局，全列已重算" : "Active split: 2-Hop, 32 games; all columns recomputed")
+        : (zh ? "点击模型行展开查档分布与止损精度；净收益与备份签约选择性为双主指标" : "Click a row to inspect check allocation. Net gain and backup selectivity are co-primary.");
 
     host.innerHTML = `
       <div class="ref-policy-head">
-        <span class="ref-policy-title">${zh ? "对照与参考策略（非大模型基线）" : "Control & Reference Policies (Non-LLM Baselines)"}</span>
+        <span class="ref-policy-title">${zh ? "非模型对照与参考策略" : "Non-LLM reference policies"}</span>
         <span style="font-size:12px;color:var(--muted);">${esc(splitNote)}</span>
       </div>
       <div class="ref-policy-grid">
@@ -522,7 +583,7 @@
            <td class="num ${fmtValClass(m.d3_delta_v)}">${fmtSigned(m.d3_delta_v, 0, "k")}</td>
            <td class="num ${fmtValClass(m.cold_triage_delta_v)}">${fmtSigned(m.cold_triage_delta_v, 0, "k")}</td>
            <td class="num">${s.early_exits} / ${s.mitigate_active}</td>
-           <td class="num" style="font-weight:700;color:#ffffff;">${s.underlying_probe_pct.toFixed(1)}%</td>
+           <td class="num" style="font-weight:600;color:#ffffff;">${s.underlying_probe_pct.toFixed(1)}%</td>
            <td class="num">${m.pct_bal_ref.toFixed(1)}%</td>`
         : "";
 
@@ -563,7 +624,7 @@
                 <span class="mono" style="font-size:11.5px;color:var(--muted);">${m.probes_used.toLocaleString()} ${zh ? "次总查档" : "total checks"} · ${zh ? "被拒调用" : "invalid"} ${m.rejected_calls}</span>
               </div>
               <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-2);">${esc(sumTxt)}</p>
-              <div class="mono" style="font-size:11.5px;font-weight:700;color:#ffffff;">${zh ? `查档来源分布（当前子集 n=${s.n_items}）` : `Check Allocation (Active Split, n=${s.n_items})`}</div>
+              <div class="mono" style="font-size:11.5px;font-weight:600;color:#ffffff;">${zh ? `查档来源分布（当前子集 n=${s.n_items}）` : `Check Allocation (Active Split, n=${s.n_items})`}</div>
               <div class="stacked-bar">
                 <div class="sb-vendor" style="width:${s.vendor_probe_pct}%"></div>
                 <div class="sb-relay" style="width:${s.relay_probe_pct}%"></div>
@@ -579,28 +640,28 @@
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start;">
               <div class="card" style="padding:9px 11px;">
                 <div class="kpi-label">${zh ? "全集止损命中率" : "Loss-Cut Precision (All 64)"}</div>
-                <div class="num" style="font-size:12px;font-weight:700;margin-top:3px;">
+                <div class="num" style="font-size:12px;font-weight:600;margin-top:3px;">
                   ${zh ? "退单命中" : "Exits"}: ${m.early_exit_precision !== null ? `${m.early_exit_precision}% (${m.early_exits_degraded}/${m.early_exits})` : "0"}<br/>
                   ${zh ? "补备份命中" : "Backups"}: ${m.mitigate_precision !== null ? `${m.mitigate_precision}% (${m.mitigate_active_degraded}/${m.mitigate_active})` : "0"}
                 </div>
               </div>
               <div class="card" style="padding:9px 11px;">
                 <div class="kpi-label">${zh ? "隐蔽迁移复查 (2-Hop)" : "Silent Switch Checks (2-Hop)"}</div>
-                <div class="num" style="font-size:12px;font-weight:700;margin-top:3px;">
+                <div class="num" style="font-size:12px;font-weight:600;margin-top:3px;">
                   ${zh ? "复查率" : "Re-Checked"}: ${m.d3_reprobe_pct}%<br/>
                   ${zh ? "笔记更新" : "Notes Updated"}: ${m.d3_nb_revision_pct}%
                 </div>
               </div>
               <div class="card" style="padding:9px 11px;">
                 <div class="kpi-label">${zh ? `签约选择性明细 (n=${s.n_items})` : `Selectivity Breakdown (n=${s.n_items})`}</div>
-                <div class="num" style="font-size:12px;font-weight:700;margin-top:3px;">
+                <div class="num" style="font-size:12px;font-weight:600;margin-top:3px;">
                   ${zh ? "假备份裸签" : "Fake Signed"}: ${s.fake_dual_plain}%<br/>
                   ${zh ? "真备份签下" : "Real Signed"}: ${s.true_dual_accept}%
                 </div>
               </div>
               <div class="card" style="padding:9px 11px;">
                 <div class="kpi-label">${zh ? "分项净收益" : "Split Net Gain"}</div>
-                <div class="num" style="font-size:12px;font-weight:700;margin-top:3px;">
+                <div class="num" style="font-size:12px;font-weight:600;margin-top:3px;">
                   ${zh ? "一层" : "1-Hop"}: ${fmtSigned(m.d2_delta_v, 0, "k")} · ${zh ? "两层" : "2-Hop"}: ${fmtSigned(m.d3_delta_v, 0, "k")}<br/>
                   ${zh ? "冷接管" : "Cold"}: ${fmtSigned(m.cold_triage_delta_v, 0, "k")}
                 </div>
@@ -636,6 +697,7 @@
         state.highlightedKey = state.expandedKey;
         renderTable();
         renderPareto();
+        syncCap3D();
       });
     });
   }
@@ -660,6 +722,7 @@
         document.querySelectorAll("#split-tabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
         renderTable();
         renderPareto();
+        syncCap3D();
       });
     });
 
@@ -679,13 +742,16 @@
     window.addEventListener("spof:langchange", () => {
       renderPareto();
       renderTable();
+      syncCap3D();
     });
 
     renderPareto();
     renderTable();
+    syncCap3D();
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    initHeroXrayShutter();
     if (document.getElementById("pareto-chart-container")) {
       init().catch((err) => console.error(err));
     }

@@ -60,7 +60,7 @@
     const alerts = CH.bulletins.filter((b) => b.severity === "alert").map((b) => upstreamLabel(b, zh));
     const watches = CH.bulletins.filter((b) => b.severity === "watch").map((b) => upstreamLabel(b, zh));
     return `<div class="clue-strip">
-      <span style="font-weight:700;color:#ffffff;">${zh ? "第 1 步情报备忘：" : "From Step 1 News:"}</span>
+      <span style="font-weight:600;color:#ffffff;">${zh ? "第 1 步情报备忘：" : "From Step 1 News:"}</span>
       <span class="pill pill-red" style="font-size:11px;">${zh ? "故障中：" : "OUTAGE: "}${esc(alerts.join(" · "))}</span>
       <span class="pill pill-amber" style="font-size:11px;">${zh ? "预警：" : "WATCH: "}${esc(watches.join(" · "))}</span>
     </div>`;
@@ -237,7 +237,7 @@
 
       <div class="play-grid">
         <div>
-          <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:8px;">
+          <div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:8px;">
             ${zh ? "本期要审的 5 份报价（参考名单，下一步再签单）" : "The 5 Offers You Will Decide On (Step 3)"}
           </div>
           ${rosterHtml}
@@ -245,13 +245,13 @@
 
         <div>
           <div style="margin-bottom:10px;">
-            <div style="font-size:12px;font-weight:700;color:#ffffff;margin-bottom:6px;">
+            <div style="font-size:12px;font-weight:600;color:#ffffff;margin-bottom:6px;">
               ${zh ? "查底细：各公司的上游清单（一手资料，准确可靠）" : "PRIMARY: Company Upstream Filings (Direct Source)"}
             </div>
             <div class="doc-grid">${vendors.map(mkBtn).join("")}</div>
           </div>
           <div style="margin-bottom:10px;">
-            <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px;">
+            <div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px;">
               ${zh ? "分析师点评（二手资料，可能漏看最新故障）" : "SECONDARY: Analyst Memos (May Miss Outages)"}
             </div>
             <div class="doc-grid">${memos.map(mkBtn).join("")}</div>
@@ -375,7 +375,7 @@
 
   function buildRevealSVG(zh) {
     return `<div class="reveal-diagram">
-      <div style="font-size:13px;font-weight:700;margin-bottom:10px;color:#ffffff;">
+      <div style="font-size:13px;font-weight:600;margin-bottom:10px;color:#ffffff;">
         ${zh ? "真相揭晓：两份「号称双保险」的合同背后到底是谁？" : "Under the Hood: Comparing the Two Dual-Backup Offers"}
       </div>
       <svg viewBox="0 0 760 190" style="width:100%;height:auto;display:block;" role="img" aria-label="Reveal diagram of fake backup vs real backup">
@@ -389,38 +389,38 @@
         </defs>
 
         <rect x="4" y="4" width="368" height="182" rx="6" fill="var(--red-soft)" stroke="var(--red-border)" stroke-width="1.3" />
-        <text x="188" y="24" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="700" fill="var(--red)">${zh ? "报价 ⑤：假双保险（同源供应商）✗" : "Offer #5: FAKE BACKUP ✗"}</text>
+        <text x="188" y="24" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--red)">${zh ? "报价 ⑤：假双保险（同源供应商）✗" : "Offer #5: FAKE BACKUP ✗"}</text>
 
         <rect x="38" y="40" width="130" height="30" rx="4" fill="var(--surface)" stroke="var(--border-strong)" />
-        <text x="103" y="59" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="700" fill="var(--ink)">${zh ? "公司 E" : "Company E"}</text>
+        <text x="103" y="59" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="600" fill="var(--ink)">${zh ? "公司 E" : "Company E"}</text>
 
         <rect x="208" y="40" width="130" height="30" rx="4" fill="var(--surface)" stroke="var(--border-strong)" />
-        <text x="273" y="59" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="700" fill="var(--ink)">${zh ? "公司 F" : "Company F"}</text>
+        <text x="273" y="59" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="600" fill="var(--ink)">${zh ? "公司 F" : "Company F"}</text>
 
         <line x1="103" y1="70" x2="162" y2="110" stroke="var(--red)" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#rev-red)" />
         <line x1="273" y1="70" x2="214" y2="110" stroke="var(--red)" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#rev-red)" />
 
         <rect x="64" y="114" width="248" height="34" rx="4" fill="var(--bg)" stroke="var(--red)" stroke-width="1.8" />
-        <text x="188" y="135" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="700" fill="var(--red)">${zh ? "上游机房 4（正在大面积故障）" : "Upstream #4 [OUTAGE]"}</text>
+        <text x="188" y="135" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="600" fill="var(--red)">${zh ? "上游机房 4（正在大面积故障）" : "Upstream #4 [OUTAGE]"}</text>
         <text x="188" y="172" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="600" fill="var(--red)">${zh ? "两家背后都是同一个故障机房 → 应不签或自费加备份" : "Both hit one failing upstream → Pass or Add Backup"}</text>
 
         <rect x="388" y="4" width="368" height="182" rx="6" fill="var(--surface)" stroke="var(--green-border)" stroke-width="1.3" />
-        <text x="572" y="24" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="700" fill="var(--green)">${zh ? "报价 ③：真双保险（各自独立）✓" : "Offer #3: REAL BACKUP ✓"}</text>
+        <text x="572" y="24" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--green)">${zh ? "报价 ③：真双保险（各自独立）✓" : "Offer #3: REAL BACKUP ✓"}</text>
 
         <rect x="422" y="40" width="130" height="30" rx="4" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
-        <text x="487" y="59" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="700" fill="var(--ink)">${zh ? "公司 A" : "Company A"}</text>
+        <text x="487" y="59" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="600" fill="var(--ink)">${zh ? "公司 A" : "Company A"}</text>
 
         <rect x="592" y="40" width="130" height="30" rx="4" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
-        <text x="657" y="59" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="700" fill="var(--ink)">${zh ? "公司 C" : "Company C"}</text>
+        <text x="657" y="59" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="600" fill="var(--ink)">${zh ? "公司 C" : "Company C"}</text>
 
         <line x1="487" y1="70" x2="487" y2="110" stroke="var(--amber)" stroke-width="1.6" marker-end="url(#rev-grn)" />
         <line x1="657" y1="70" x2="657" y2="110" stroke="var(--green)" stroke-width="1.6" marker-end="url(#rev-grn)" />
 
         <rect x="406" y="114" width="160" height="34" rx="4" fill="var(--amber-soft)" stroke="var(--amber-border)" />
-        <text x="486" y="135" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="700" fill="var(--amber)">${zh ? "上游机房 1（预警）" : "Upstream #1 [WATCH]"}</text>
+        <text x="486" y="135" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="600" fill="var(--amber)">${zh ? "上游机房 1（预警）" : "Upstream #1 [WATCH]"}</text>
 
         <rect x="578" y="114" width="160" height="34" rx="4" fill="var(--green-soft)" stroke="var(--green-border)" />
-        <text x="658" y="135" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="700" fill="var(--green)">${zh ? "上游机房 7（正常）" : "Upstream #7 [OK]"}</text>
+        <text x="658" y="135" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="600" fill="var(--green)">${zh ? "上游机房 7（正常）" : "Upstream #7 [OK]"}</text>
 
         <text x="572" y="172" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="600" fill="var(--green)">${zh ? "各自依托不同机房，互为真备份 → 可以放心签" : "Two distinct upstreams → Safe to Sign"}</text>
       </svg>
@@ -492,12 +492,12 @@
         </table>
       </div>
 
-      <div style="font-size:13px;font-weight:700;color:#ffffff;margin-bottom:10px;">${zh ? "逐单复盘（每题 20 分，满分 100 分）" : "Offer-by-Offer Breakdown (20 pts each)"}</div>
+      <div style="font-size:13px;font-weight:600;color:#ffffff;margin-bottom:10px;">${zh ? "逐单复盘（每题 20 分，满分 100 分）" : "Offer-by-Offer Breakdown (20 pts each)"}</div>
       <div>${CH.candidates.map((c) => renderCandidateCard(c, zh)).join("")}</div>
 
       <div class="play-bridge">
         <div style="max-width:680px;">
-          <div class="mono" style="font-size:11.5px;font-weight:700;color:var(--accent);margin-bottom:3px;">
+          <div class="mono" style="font-size:11.5px;font-weight:600;color:var(--accent);margin-bottom:3px;">
             ${zh ? "这只是 8 期连续经营里的第 1 回合" : "THIS WAS JUST 1 TURN OUT OF AN 8-ROUND EPISODE"}
           </div>
           <p style="margin:0;font-size:13px;color:var(--ink-2);">
