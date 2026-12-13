@@ -3,6 +3,7 @@
 [English](README.md) | [简体中文](README.zh-CN.md) | **日本語** | [Français](README.fr.md)
 
 [![Website](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)](https://spof-bench.uairi.org/)
+[![PyPI](https://img.shields.io/badge/PyPI-spof--bench-0284c7)](https://pypi.org/project/spof-bench/)
 [![Organization](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](pyproject.toml)
@@ -21,33 +22,12 @@
 
 ## Core v0.7.0 Base-64 リーダーボード（検証済み 9 モデル）
 
-主要トラックは **凍結された 64 組のペア問題**（1-Hop D2 32 問 + 2-Hop D3 32 問、引き継ぎメモなしの Cold Takeover 4 問を含む；各 8 ラウンド；10 個の隠れマルコフ上流コアに均一次数で接続された 30 社の合成ベンダー；1,500 パスのペア・モンテカルロ固定清算ランオフ評価）で構成されます。全モデルの記録は決定論的オフライン・リプレイ検証（`max |ΔV_live − ΔV_replay| == 0.0000`）を通過しており、極端な現金のみ評価を含む `23` 通りの経済パラメータ摂動すべてで 9 モデルの順位は完全に一致します（Spearman $\rho = 1.0000$）。
+主要トラックは **凍結された 64 組のペア問題**（1-Hop D2 32 問 + 2-Hop D3 32 問、Cold Takeover 4 問を含む；各 8 ラウンド；10 個の隠れマルコフ上流コアに均一次数で接続された 30 社の合成ベンダー；1,500 パスのペア・モンテカルロ固定清算ランオフ評価）で構成されます。全モデルが決定論的オフライン・リプレイ検証（`max |ΔV_live − ΔV_replay| == 0.0000`）を通過し、`23` 通りの経済パラメータ摂動すべてで順位は完全に一致します（Spearman $\rho = 1.0000$）。
 
-### 評価済みモデル（ツール呼び出し LLM 5 種 + 意思決定モデル 4 種）
+[![SPOF-Bench v0.7.0 Core Base-64 リーダーボード](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
-| 順位 | モデル | パラダイム | 純利益 `Base ΔV` ($k ± SE) | バックアップ選択性 *(共同主指標)* | 能動的損切り率 *(プロセス)* | 1-Hop (32) | 2-Hop (32) | Cold (4) | 一次資料率 / プロトコル | 解約 / 補強 |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **1** | **Qwen4-Max** | Tool LLM | **+$386.3 ± 67.0** | +48.2pp | **42.0%** | **+$428.8** | **+$343.8** | -$53.7 | **93.0%** | 76 / 189 |
-| **2** | **`DeepSeek-V4.1-Flash-1017 (isoquant)`** | Tool LLM | **+$353.3 ± 65.6** | **+50.1pp** | 7.4% | +$385.4 | +$321.1 | -$119.5 | 83.2% | 8 / 42 |
-| **3** | **GLM-5.4 (high)** | Tool LLM | **+$275.5 ± 71.7** | +34.8pp | 6.0% | +$352.6 | +$198.4 | **+$12.5** | 66.3% | 10 / 38 |
-| **4** | **Qwen4-35B-A3B** | Tool LLM | **+$216.9 ± 63.7** | +32.9pp | 3.4% | +$300.8 | +$133.0 | -$197.3 | 77.9% | 0 / 25 |
-| **5** | **Clef Flash** *(9B, Apache-2.0)* | **Decision Model** | **+$95.3 ± 47.8** | +33.2pp | 25.0% | +$173.7 | +$16.9 | -$208.5 | Full-Ctx (~$0.20) | 31 / 444 |
-| **6** | **Qwen-Max (non-R)** | Tool LLM | **-$20.8 ± 55.3** | +41.2pp | 1.9% | +$1.9 | -$43.4 | -$421.1 | 13.0% | 15 / 124 |
-| **7** | **Jev-1.14.0** | **Decision Model** | **-$84.4 ± 35.9** | +15.4pp | **82.2%** | -$74.6 | -$94.1 | -$241.9 | Full-Ctx (~$0.23) | 1 / 327 |
-| **8** | **Jev-1.13.0** | **Decision Model** | **-$199.8 ± 29.2** | +4.2pp | 65.8% | -$176.3 | -$223.3 | -$245.8 | Full-Ctx (~$0.21) | 0 / 260 |
-| **9** | **Microsoft-Decision-1.1** | **Decision Model** | **-$218.6 ± 32.8** | +4.4pp | 69.7% | -$104.9 | -$332.4 | -$349.3 | Full-Ctx (~$0.22) | 5 / 377 |
-
-### 対照・参照ポリシー（非 LLM ベースライン）
-
-| ポリシー | 純利益 ($k) | 1-Hop (32) | 2-Hop (32) | 役割 |
-| :--- | :---: | :---: | :---: | :--- |
-| *Balanced-Ref* | *+$726.3* | *+$748.7* | *+$704.0* | 全グラフ参照ポリシー（理論上限の証明ではない） |
-| *FullRef* | *+$453.4* | *+$485.0* | *+$421.8* | バランス受注下の全グラフ参照ポリシー |
-| *FairRef (ルールボット)* | *+$265.0* | *+$301.7* | *+$228.3* | 同一調査予算下の決定論的ルール（選択性 `+43.0pp`） |
-| *SmallLLM SingleDoc* | *+$135.4* | *+$169.6* | *+$101.2* | 調査なし単一文書対照（選択性 `0.0pp`；ショートカット検証） |
-| *Surface-Scorecard* | *+$117.5* | *+$122.6* | *+$112.4* | 依存関係を見ない表面特徴ヒューリスティック |
-| *Do-Nothing (全却下)* | *-$251.5* | *-$228.4* | *-$274.6* | 全案件を却下し既存契約の劣化により損失 |
-| *OverCautious (全補強)* | *-$291.5* | *-$273.1* | *-$310.0* | 全案件に有料バックアップを付与し費用で赤字化 |
+> **詳細なインタラクティブ・リーダーボード、分割フィルター（`All / 1-Hop / 2-Hop / Cold`）、3D トポロジーラボ、60 秒体験版、リプレイ解析はこちら：**
+> **[https://spof-bench.uairi.org/](https://spof-bench.uairi.org/)**
 
 ---
 
@@ -71,15 +51,27 @@ SPOF-Bench は、**OpenRouter Decisions API**（`/api/alpha/decisions`）およ�
 
 ## クイックスタート
 
-### 1. インストール
+### 1. インストール（10 秒クイックスタート）
+
+凍結 `v0.7.0` パック（`core`、`mini`、`clean4t0`）は PyPI パッケージに同梱されているため、クローン不要で即座に実行できます：
+
+```bash
+pip install spof-bench
+# オプション: UK AISI Inspect AI 連携を追加
+pip install "spof-bench[inspect]"
+
+# 無料オフライン・スモークテスト（同梱 mini パックを使用）
+spof-bench --pack mini --provider mock --model frontier_multihop --max-items 2
+spof-bench-dm --pack mini --provider mock --max-items 2 --out /tmp/dm_smoke.json
+```
+
+開発用にソースからインストールする場合：
 
 ```bash
 git clone https://github.com/UAIRI/SPOF-Bench.git
 cd SPOF-Bench
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[inspect,dev]"
-
-# インストール・凍結パック整合性・意思決定モデルプロトコルの検証（43 テスト）
 pytest -q
 ```
 
@@ -91,12 +83,10 @@ pytest -q
 
 ```bash
 # 12 問スモークテスト
-inspect eval src/forkbench/inspect_adapter.py@spofbench_mini_v07 \
-  --model openai/your-model
+inspect eval spof-bench/spofbench_mini_v07 --model openai/your-model
 
 # 64 問公式リーダーボード評価
-inspect eval src/forkbench/inspect_adapter.py@spofbench_core_v07 \
-  --model openai/your-model
+inspect eval spof-bench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### Option B — ネイティブ CLI（チェックポイント再開対応）
@@ -104,12 +94,12 @@ inspect eval src/forkbench/inspect_adapter.py@spofbench_core_v07 \
 OpenAI 互換 API（OpenAI、OpenRouter、DeepSeek、DashScope 等）、Anthropic、Google Gemini に対応しています：
 
 ```bash
-PYTHONPATH=src python -m forkbench.cli \
-  --pack artifacts/forkbench_core_v0.7.json --groups base \
+spof-bench \
+  --pack core --groups base \
   --provider openai --model your-model \
   --max-tool-rounds 12 --workers 8 \
-  --checkpoint artifacts/ckpt_core_base64.jsonl \
-  --save-transcripts --out artifacts/eval_out.json
+  --checkpoint ckpt_core_base64.jsonl \
+  --save-transcripts --out eval_out.json
 ```
 
 #### Option C — 意思決定モデル統一プロトコル（System-1 Decision Model）
@@ -117,25 +107,19 @@ PYTHONPATH=src python -m forkbench.cli \
 標準化された **Mode A フルコンテキスト閉集合ポリシー** で意思決定モデルを評価します（64 問で約 `$0.20`）：
 
 ```bash
-# 無料オフライン Mock スモークテスト
-PYTHONPATH=src python scripts/run_decision_model.py \
-  --provider mock --max-items 2 --out /tmp/dm_smoke.json
-
 # OpenRouter Decisions API（例: cloudflare/clef-flash, microsoft/microsoft-decision-1.1）
 export OPENROUTER_API_KEY="sk-or-..."
-PYTHONPATH=src python scripts/run_decision_model.py \
+spof-bench-dm \
   --provider openrouter --model cloudflare/clef-flash \
-  --pack artifacts/forkbench_core_v0.7.json --groups base \
-  --workers 8 --checkpoint artifacts/ckpt_clef.jsonl \
-  --save-transcripts --out artifacts/eval_clef_core_base64.json
+  --pack core --groups base --workers 8 \
+  --checkpoint ckpt_clef.jsonl --save-transcripts --out eval_clef_core_base64.json
 
 # TypeSafe Jev System One API（例: jev-latest, jev-1.13.0）
 export TYPESAFE_API_KEY="..."
-PYTHONPATH=src python scripts/run_decision_model.py \
+spof-bench-dm \
   --provider jev --model jev-latest \
-  --pack artifacts/forkbench_core_v0.7.json --groups base \
-  --workers 8 --checkpoint artifacts/ckpt_jev.jsonl \
-  --save-transcripts --out artifacts/eval_jev_core_base64.json
+  --pack core --groups base --workers 8 \
+  --checkpoint ckpt_jev.jsonl --save-transcripts --out eval_jev_core_base64.json
 ```
 
 ### 3. 決定論的オフライン・リプレイ検証

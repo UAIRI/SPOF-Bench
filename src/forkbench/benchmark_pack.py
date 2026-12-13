@@ -600,3 +600,40 @@ def build_benchmark_pack(
         items=items,
         metadata=meta,
     )
+
+
+PACK_ALIASES: dict[str, str] = {
+    "core": "forkbench_core_v0.7.json",
+    "core_v0.7": "forkbench_core_v0.7.json",
+    "mini": "forkbench_mini_v0.7.json",
+    "mini_v0.7": "forkbench_mini_v0.7.json",
+    "clean4t0": "forkbench_core_clean4t0_32_v0.7.json",
+    "clean4t0_v0.7": "forkbench_core_clean4t0_32_v0.7.json",
+}
+
+
+def resolve_pack_path(pack_path: str | Path) -> Path:
+    """Resolve a frozen SPOF-Bench pack path from disk, repo `artifacts/`, or installed wheel data."""
+    raw = str(pack_path).strip()
+    mapped = PACK_ALIASES.get(raw.lower(), raw)
+    p = Path(mapped)
+    if p.exists():
+        return p
+
+    filename = p.name
+    # 1. Bundled inside installed `spof-bench` wheel (`forkbench/packs/<filename>`)
+    bundled = Path(__file__).resolve().parent / "packs" / filename
+    if bundled.exists():
+        return bundled
+
+    # 2. Repository checkout (`<repo>/artifacts/<filename>` or `<repo>/<p>`)
+    repo_root = Path(__file__).resolve().parents[2]
+    for cand in (repo_root / p, repo_root / "artifacts" / filename):
+        if cand.exists():
+            return cand
+
+    raise FileNotFoundError(
+        f"SPOF-Bench pack not found for '{pack_path}' "
+        f"(checked '{p}', bundled '{bundled}', and '{repo_root / 'artifacts' / filename}'). "
+        "Refusing to silently generate a fallback pack; pass --pack core|mini|clean4t0 or a valid JSON path."
+    )

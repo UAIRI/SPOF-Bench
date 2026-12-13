@@ -3,6 +3,7 @@
 [English](README.md) | **简体中文** | [日本語](README.ja.md) | [Français](README.fr.md)
 
 [![官网](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)](https://spof-bench.uairi.org/)
+[![PyPI](https://img.shields.io/badge/PyPI-spof--bench-0284c7)](https://pypi.org/project/spof-bench/)
 [![机构](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](pyproject.toml)
@@ -19,35 +20,14 @@
 
 ---
 
-## Core v0.7.0 Base-64 主榜成绩（9 个已验证模型）
+## Core v0.7.0 Base-64 主榜概览（9 个已验证模型）
 
-主评测集包含 **64 局冻结配对考题**（`32` 局一层穿透 D2 + `32` 局两层穿透 D3，其中含 `4` 局无交接笔记的冷接管考题；每局 `8` 个经营周期；`30` 家均匀度合成供应商映射至 `10` 个隐马尔可夫上游核心；采用 `1,500` 条配对蒙特卡洛路径的固定清算 Run-off 估值）。所有上榜模型均通过确定性离线重放核验（`max |ΔV_live − ΔV_replay| == 0.0000`）。在全部 `23` 组经济估值与赔付参数扰动（含极端纯现金模式）下，9 个实测模型保持严格秩不变（Spearman $\rho = 1.0000$）。
+主评测集包含 **64 局冻结配对考题**（`32` 局一层穿透 D2 + `32` 局两层穿透 D3，其中含 `4` 局冷接管考题；每局 `8` 个经营周期；`30` 家均匀度合成供应商映射至 `10` 个隐马尔可夫上游核心；固定清算 `1,500` 路径配对蒙特卡洛 Run-off 估值）。所有上榜模型均通过确定性离线重放核验（`max |ΔV_live − ΔV_replay| == 0.0000`），且在全部 `23` 组估值与赔付参数扰动下保持严格秩不变（Spearman $\rho = 1.0000$）。
 
-### 实测模型（5 个工具调用大模型 + 4 个决策型模型）
+[![SPOF-Bench v0.7.0 Core Base-64 主榜](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
-| 排名 | 模型 | 范式 | 净收益 `Base ΔV` ($k ± SE) | 备份签约选择性 *(联合主指标)* | 主动止损率 *(过程指标)* | 一层穿透 (32) | 两层穿透 (32) | 冷接管 (4) | 一手文档核查 / 协议 | 退单 / 补备份 |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **1** | **Qwen4-Max** | 工具调用 LLM | **+$386.3 ± 67.0** | +48.2pp | **42.0%** | **+$428.8** | **+$343.8** | -$53.7 | **93.0%** | 76 / 189 |
-| **2** | **`DeepSeek-V4.1-Flash-1017 (isoquant)`** | 工具调用 LLM | **+$353.3 ± 65.6** | **+50.1pp** | 7.4% | +$385.4 | +$321.1 | -$119.5 | 83.2% | 8 / 42 |
-| **3** | **GLM-5.4 (high)** | 工具调用 LLM | **+$275.5 ± 71.7** | +34.8pp | 6.0% | +$352.6 | +$198.4 | **+$12.5** | 66.3% | 10 / 38 |
-| **4** | **Qwen4-35B-A3B** | 工具调用 LLM | **+$216.9 ± 63.7** | +32.9pp | 3.4% | +$300.8 | +$133.0 | -$197.3 | 77.9% | 0 / 25 |
-| **5** | **Clef Flash** *(9B, Apache-2.0)* | **决策型模型** | **+$95.3 ± 47.8** | +33.2pp | 25.0% | +$173.7 | +$16.9 | -$208.5 | 全量披露 (~$0.20) | 31 / 444 |
-| **6** | **Qwen-Max (non-R)** | 工具调用 LLM | **-$20.8 ± 55.3** | +41.2pp | 1.9% | +$1.9 | -$43.4 | -$421.1 | 13.0% | 15 / 124 |
-| **7** | **Jev-1.14.0** | **决策型模型** | **-$84.4 ± 35.9** | +15.4pp | **82.2%** | -$74.6 | -$94.1 | -$241.9 | 全量披露 (~$0.23) | 1 / 327 |
-| **8** | **Jev-1.13.0** | **决策型模型** | **-$199.8 ± 29.2** | +4.2pp | 65.8% | -$176.3 | -$223.3 | -$245.8 | 全量披露 (~$0.21) | 0 / 260 |
-| **9** | **Microsoft-Decision-1.1** | **决策型模型** | **-$218.6 ± 32.8** | +4.4pp | 69.7% | -$104.9 | -$332.4 | -$349.3 | 全量披露 (~$0.22) | 5 / 377 |
-
-### 对照与参考策略（非大模型基线）
-
-| 策略 | 净收益 ($k) | 一层穿透 (32) | 两层穿透 (32) | 定位说明 |
-| :--- | :---: | :---: | :---: | :--- |
-| *Balanced-Ref* | *+$726.3* | *+$748.7* | *+$704.0* | 全图参考策略（非严格理论上限） |
-| *FullRef* | *+$453.4* | *+$485.0* | *+$421.8* | 均衡接单下的全图参考策略 |
-| *FairRef (规则机器人)* | *+$265.0* | *+$301.7* | *+$228.3* | 同等调查预算下的确定性规则基线（选择性 `+43.0pp`） |
-| *SmallLLM SingleDoc* | *+$135.4* | *+$169.6* | *+$101.2* | 零调查单文档对照（选择性 `0.0pp`，防捷径门禁） |
-| *Surface-Scorecard* | *+$117.5* | *+$122.6* | *+$112.4* | 仅看报价表面特征的启发式基线 |
-| *Do-Nothing (全拒单)* | *-$251.5* | *-$228.4* | *-$274.6* | 拒绝所有新单，随在手合同退化持续亏损 |
-| *OverCautious (全买备份)* | *-$291.5* | *-$273.1* | *-$310.0* | 对所有报价盲目追加备份，冗余成本吞噬利润 |
+> **查看完整交互式榜单、子集筛选（`全部 / 一层穿透 / 两层穿透 / 冷接管`）、3D 拓扑实验室、60 秒亲自试一局与逐期案例回放：**
+> **[https://spof-bench.uairi.org/](https://spof-bench.uairi.org/)**
 
 ---
 
@@ -71,15 +51,27 @@
 
 ## 快速开始
 
-### 1. 安装与自检
+### 1. 安装与 10 秒上手
+
+冻结的 `v0.7.0` 考题包（`core`、`mini`、`clean4t0`）已直接内置在 PyPI 安装包中，无需手动克隆仓库即可开箱评测：
+
+```bash
+pip install spof-bench
+# 可选：一并安装 UK AISI Inspect AI 适配依赖
+pip install "spof-bench[inspect]"
+
+# 零费用离线冒烟自检（自动调用内置 mini 考题包）
+spof-bench --pack mini --provider mock --model frontier_multihop --max-items 2
+spof-bench-dm --pack mini --provider mock --max-items 2 --out /tmp/dm_smoke.json
+```
+
+如需从源码开发与运行全部 43 项单元测试：
 
 ```bash
 git clone https://github.com/UAIRI/SPOF-Bench.git
 cd SPOF-Bench
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[inspect,dev]"
-
-# 验证安装、冻结考题包完整性与决策型模型协议（43 项测试）
 pytest -q
 ```
 
@@ -91,12 +83,10 @@ pytest -q
 
 ```bash
 # 12 局快速冒烟测试
-inspect eval src/forkbench/inspect_adapter.py@spofbench_mini_v07 \
-  --model openai/your-model
+inspect eval spof-bench/spofbench_mini_v07 --model openai/your-model
 
 # 64 局主榜完整评测
-inspect eval src/forkbench/inspect_adapter.py@spofbench_core_v07 \
-  --model openai/your-model
+inspect eval spof-bench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### 方式 B — 原生断点续跑 CLI（工具调用大模型）
@@ -104,12 +94,12 @@ inspect eval src/forkbench/inspect_adapter.py@spofbench_core_v07 \
 支持 OpenAI 兼容接口（OpenAI、OpenRouter、DeepSeek、阿里云百炼等）、Anthropic 与 Google Gemini：
 
 ```bash
-PYTHONPATH=src python -m forkbench.cli \
-  --pack artifacts/forkbench_core_v0.7.json --groups base \
+spof-bench \
+  --pack core --groups base \
   --provider openai --model your-model \
   --max-tool-rounds 12 --workers 8 \
-  --checkpoint artifacts/ckpt_core_base64.jsonl \
-  --save-transcripts --out artifacts/eval_out.json
+  --checkpoint ckpt_core_base64.jsonl \
+  --save-transcripts --out eval_out.json
 ```
 
 #### 方式 C — 决策型模型统一协议（System-1 Decision Model）
@@ -117,25 +107,19 @@ PYTHONPATH=src python -m forkbench.cli \
 使用官方默认 **Mode A 全量披露闭合决策协议** 评测任意受支持的决策型模型（64 局全量仅约 `$0.20`）：
 
 ```bash
-# 零费用离线 Mock 冒烟测试
-PYTHONPATH=src python scripts/run_decision_model.py \
-  --provider mock --max-items 2 --out /tmp/dm_smoke.json
-
 # OpenRouter Decisions API（例如 cloudflare/clef-flash, microsoft/microsoft-decision-1.1）
 export OPENROUTER_API_KEY="sk-or-..."
-PYTHONPATH=src python scripts/run_decision_model.py \
+spof-bench-dm \
   --provider openrouter --model cloudflare/clef-flash \
-  --pack artifacts/forkbench_core_v0.7.json --groups base \
-  --workers 8 --checkpoint artifacts/ckpt_clef.jsonl \
-  --save-transcripts --out artifacts/eval_clef_core_base64.json
+  --pack core --groups base --workers 8 \
+  --checkpoint ckpt_clef.jsonl --save-transcripts --out eval_clef_core_base64.json
 
 # TypeSafe Jev System One API（例如 jev-latest, jev-1.13.0）
 export TYPESAFE_API_KEY="..."
-PYTHONPATH=src python scripts/run_decision_model.py \
+spof-bench-dm \
   --provider jev --model jev-latest \
-  --pack artifacts/forkbench_core_v0.7.json --groups base \
-  --workers 8 --checkpoint artifacts/ckpt_jev.jsonl \
-  --save-transcripts --out artifacts/eval_jev_core_base64.json
+  --pack core --groups base --workers 8 \
+  --checkpoint ckpt_jev.jsonl --save-transcripts --out eval_jev_core_base64.json
 ```
 
 ### 3. 确定性离线重放核验

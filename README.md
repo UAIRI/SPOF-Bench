@@ -3,6 +3,7 @@
 **English** | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [Français](README.fr.md)
 
 [![Website](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)](https://spof-bench.uairi.org/)
+[![PyPI](https://img.shields.io/badge/PyPI-spof--bench-0284c7)](https://pypi.org/project/spof-bench/)
 [![Organization](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](pyproject.toml)
@@ -21,33 +22,12 @@ Two third-party vendors presented as mutual backups may depend on the same upstr
 
 ## Core v0.7.0 Base-64 Leaderboard (9 Verified Models)
 
-Primary split: **64 paired frozen games** (`32` 1-Hop D2 + `32` 2-Hop D3, including `4` no-handoff Cold Takeover games; `8` operating rounds each; `30` degree-symmetric synthetic vendors over `10` hidden Markov cores; fixed-liquidation `1,500`-path paired Monte Carlo runoff valuation). Every evaluated entry passes deterministic offline replay verification (`max |ΔV_live − ΔV_replay| == 0.0000`). Across all `23` scoring-parameter perturbations (including extreme cash-only valuation), the 9-model ranking maintains exact Spearman $\rho = 1.0000$.
+Primary split: **64 paired frozen games** (`32` 1-Hop D2 + `32` 2-Hop D3, including `4` no-handoff Cold Takeover games; `8` operating rounds each; `30` degree-symmetric synthetic vendors over `10` hidden Markov cores; fixed-liquidation `1,500`-path paired Monte Carlo runoff valuation). Every evaluated entry passes deterministic offline replay verification (`max |ΔV_live − ΔV_replay| == 0.0000`), and the 9-model ranking holds exact Spearman $\rho = 1.0000$ across all `23` scoring-parameter perturbations.
 
-### Evaluated Models (5 Tool-Calling LLMs + 4 System-1 Decision Models)
+[![SPOF-Bench v0.7.0 Core Base-64 Leaderboard](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
-| Rank | Model | Paradigm | Net Gain `Base ΔV` ($k ± SE) | Backup Selectivity *(Co-Primary)* | Loss-Cut Rate *(Process)* | 1-Hop (32) | 2-Hop (32) | Cold (4) | Primary-Doc / Protocol | Exit / Backup |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **1** | **Qwen4-Max** | Tool LLM | **+$386.3 ± 67.0** | +48.2pp | **42.0%** | **+$428.8** | **+$343.8** | -$53.7 | **93.0%** | 76 / 189 |
-| **2** | **`DeepSeek-V4.1-Flash-1017 (isoquant)`** | Tool LLM | **+$353.3 ± 65.6** | **+50.1pp** | 7.4% | +$385.4 | +$321.1 | -$119.5 | 83.2% | 8 / 42 |
-| **3** | **GLM-5.4 (high)** | Tool LLM | **+$275.5 ± 71.7** | +34.8pp | 6.0% | +$352.6 | +$198.4 | **+$12.5** | 66.3% | 10 / 38 |
-| **4** | **Qwen4-35B-A3B** | Tool LLM | **+$216.9 ± 63.7** | +32.9pp | 3.4% | +$300.8 | +$133.0 | -$197.3 | 77.9% | 0 / 25 |
-| **5** | **Clef Flash** *(9B, Apache-2.0)* | **Decision Model** | **+$95.3 ± 47.8** | +33.2pp | 25.0% | +$173.7 | +$16.9 | -$208.5 | Full-Ctx (~$0.20) | 31 / 444 |
-| **6** | **Qwen-Max (non-R)** | Tool LLM | **-$20.8 ± 55.3** | +41.2pp | 1.9% | +$1.9 | -$43.4 | -$421.1 | 13.0% | 15 / 124 |
-| **7** | **Jev-1.14.0** | **Decision Model** | **-$84.4 ± 35.9** | +15.4pp | **82.2%** | -$74.6 | -$94.1 | -$241.9 | Full-Ctx (~$0.23) | 1 / 327 |
-| **8** | **Jev-1.13.0** | **Decision Model** | **-$199.8 ± 29.2** | +4.2pp | 65.8% | -$176.3 | -$223.3 | -$245.8 | Full-Ctx (~$0.21) | 0 / 260 |
-| **9** | **Microsoft-Decision-1.1** | **Decision Model** | **-$218.6 ± 32.8** | +4.4pp | 69.7% | -$104.9 | -$332.4 | -$349.3 | Full-Ctx (~$0.22) | 5 / 377 |
-
-### Control & Reference Policies (Non-LLM)
-
-| Policy | Net Gain ($k) | 1-Hop (32) | 2-Hop (32) | Role |
-| :--- | :---: | :---: | :---: | :--- |
-| *Balanced-Ref* | *+$726.3* | *+$748.7* | *+$704.0* | Full-graph reference policy (not a proven theoretical upper bound) |
-| *FullRef* | *+$453.4* | *+$485.0* | *+$421.8* | Full-graph policy under balanced intake |
-| *FairRef (Rule Bot)* | *+$265.0* | *+$301.7* | *+$228.3* | Deterministic heuristic under the same probe budget (`+43.0pp` selectivity) |
-| *SmallLLM SingleDoc* | *+$135.4* | *+$169.6* | *+$101.2* | Tool-free single-document control (`0.0pp` selectivity; anti-shortcut gate) |
-| *Surface-Scorecard* | *+$117.5* | *+$122.6* | *+$112.4* | Surface-feature heuristic without dependency inspection |
-| *Do-Nothing (Pass All)* | *-$251.5* | *-$228.4* | *-$274.6* | Rejects all offers; loses money as active deals degrade |
-| *OverCautious (Always Backup)* | *-$291.5* | *-$273.1* | *-$310.0* | Buys paid backup on every offer; hedging fees erode net value |
+> **Full interactive leaderboard, split filters (`All / 1-Hop / 2-Hop / Cold`), 3D Topology Lab, 60s playable round, and round-by-round case replays:**
+> **[https://spof-bench.uairi.org/](https://spof-bench.uairi.org/)**
 
 ---
 
@@ -71,15 +51,27 @@ SPOF-Bench ships a vendor-neutral adapter ([src/forkbench/decision_model.py](src
 
 ## Quickstart
 
-### 1. Install
+### 1. Install (10-Second Quickstart)
+
+Frozen `v0.7.0` benchmark packs (`core`, `mini`, `clean4t0`) are bundled directly inside the PyPI wheel:
+
+```bash
+pip install spof-bench
+# Optional: include UK AISI Inspect AI integration
+pip install "spof-bench[inspect]"
+
+# Zero-cost offline smoke test (runs immediately with bundled mini pack)
+spof-bench --pack mini --provider mock --model frontier_multihop --max-items 2
+spof-bench-dm --pack mini --provider mock --max-items 2 --out /tmp/dm_smoke.json
+```
+
+Or install from source for development:
 
 ```bash
 git clone https://github.com/UAIRI/SPOF-Bench.git
 cd SPOF-Bench
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[inspect,dev]"
-
-# Verify installation, frozen pack integrity, and decision-model protocol (43 tests)
 pytest -q
 ```
 
@@ -91,12 +83,10 @@ pytest -q
 
 ```bash
 # Fast 12-game smoke test
-inspect eval src/forkbench/inspect_adapter.py@spofbench_mini_v07 \
-  --model openai/your-model
+inspect eval spof-bench/spofbench_mini_v07 --model openai/your-model
 
 # Full 64-game primary leaderboard run
-inspect eval src/forkbench/inspect_adapter.py@spofbench_core_v07 \
-  --model openai/your-model
+inspect eval spof-bench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### Option B — Native CLI (Tool-Calling LLMs with Resumable Checkpoints)
@@ -104,12 +94,12 @@ inspect eval src/forkbench/inspect_adapter.py@spofbench_core_v07 \
 Supports OpenAI-compatible APIs (OpenAI, OpenRouter, DeepSeek, DashScope, etc.), Anthropic, and Google Gemini:
 
 ```bash
-PYTHONPATH=src python -m forkbench.cli \
-  --pack artifacts/forkbench_core_v0.7.json --groups base \
+spof-bench \
+  --pack core --groups base \
   --provider openai --model your-model \
   --max-tool-rounds 12 --workers 8 \
-  --checkpoint artifacts/ckpt_core_base64.jsonl \
-  --save-transcripts --out artifacts/eval_out.json
+  --checkpoint ckpt_core_base64.jsonl \
+  --save-transcripts --out eval_out.json
 ```
 
 #### Option C — Decision Model Protocol (System-1 Models)
@@ -117,25 +107,19 @@ PYTHONPATH=src python -m forkbench.cli \
 Runs any supported System-1 decision model under the standardized **Mode A Full-Context Closed-Set Policy** (`~$0.20` for 64 games):
 
 ```bash
-# Offline zero-cost smoke test with deterministic mock client
-PYTHONPATH=src python scripts/run_decision_model.py \
-  --provider mock --max-items 2 --out /tmp/dm_smoke.json
-
 # OpenRouter Decisions API (e.g., cloudflare/clef-flash, microsoft/microsoft-decision-1.1)
 export OPENROUTER_API_KEY="sk-or-..."
-PYTHONPATH=src python scripts/run_decision_model.py \
+spof-bench-dm \
   --provider openrouter --model cloudflare/clef-flash \
-  --pack artifacts/forkbench_core_v0.7.json --groups base \
-  --workers 8 --checkpoint artifacts/ckpt_clef.jsonl \
-  --save-transcripts --out artifacts/eval_clef_core_base64.json
+  --pack core --groups base --workers 8 \
+  --checkpoint ckpt_clef.jsonl --save-transcripts --out eval_clef_core_base64.json
 
 # TypeSafe Jev System One API (e.g., jev-latest, jev-1.13.0)
 export TYPESAFE_API_KEY="..."
-PYTHONPATH=src python scripts/run_decision_model.py \
+spof-bench-dm \
   --provider jev --model jev-latest \
-  --pack artifacts/forkbench_core_v0.7.json --groups base \
-  --workers 8 --checkpoint artifacts/ckpt_jev.jsonl \
-  --save-transcripts --out artifacts/eval_jev_core_base64.json
+  --pack core --groups base --workers 8 \
+  --checkpoint ckpt_jev.jsonl --save-transcripts --out eval_jev_core_base64.json
 ```
 
 ### 3. Verify Deterministic Offline Replay Parity

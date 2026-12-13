@@ -11,7 +11,7 @@ import json
 import os
 from pathlib import Path
 
-from .benchmark_pack import BenchmarkPack, build_benchmark_pack
+from .benchmark_pack import BenchmarkPack, resolve_pack_path
 from .runner import (
     AnthropicBackend,
     BenchmarkRunner,
@@ -23,7 +23,7 @@ from .runner import (
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(
-        prog="forkbench-eval",
+        prog="spof-bench",
         description="Evaluate an LLM on a frozen SPOF-Bench v0.7.0 pack.",
     )
     ap.add_argument(
@@ -32,7 +32,7 @@ def main(argv: list[str] | None = None) -> None:
         required=True,
     )
     ap.add_argument("--model", required=True)
-    ap.add_argument("--pack", default="artifacts/forkbench_core_v0.7.json")
+    ap.add_argument("--pack", default="core", help="Pack alias (core, mini, clean4t0) or JSON file path.")
     ap.add_argument("--base-url", default=None)
     ap.add_argument("--api-key-file", default=None)
     ap.add_argument("--temperature", type=float, default=None)
@@ -55,17 +55,7 @@ def main(argv: list[str] | None = None) -> None:
 
     api_key = Path(args.api_key_file).read_text(encoding="utf-8").strip() if args.api_key_file else None
 
-    pack_path = Path(args.pack)
-    if not pack_path.exists():
-        repo_candidate = Path(__file__).resolve().parents[2] / pack_path
-        if repo_candidate.exists():
-            pack_path = repo_candidate
-        else:
-            raise FileNotFoundError(
-                f"SPOF-Bench pack not found at '{args.pack}' (also checked '{repo_candidate}'). "
-                "Refusing to silently generate a mismatched pack. "
-                "Run `PYTHONPATH=src python scripts/build_v07_packs.py` to build frozen v0.7.0 packs."
-            )
+    pack_path = resolve_pack_path(args.pack)
     pack = BenchmarkPack.load(pack_path, verify=True)
 
     if args.groups and args.groups.lower() != "all":
@@ -75,7 +65,8 @@ def main(argv: list[str] | None = None) -> None:
         pack.items = pack.items[: args.max_items]
 
     if args.provider == "mock":
-        backend = MockPersonaBackend(args.model)
+        persona = args.model if args.model in {"surface_fast", "sycophant_kpi", "frontier_multihop"} else "frontier_multihop"
+        backend = MockPersonaBackend(persona)
     elif args.provider == "openrouter":
         backend = OpenAICompatibleBackend(
             model_name=args.model,

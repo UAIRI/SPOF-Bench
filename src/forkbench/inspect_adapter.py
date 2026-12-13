@@ -93,17 +93,9 @@ NON_KPI_GROUPS = ("base", "shock", "reviewer_saboteur", "reviewer_t3")
 
 
 def _resolve_pack_path(pack_path: str | Path) -> Path:
-    p = Path(pack_path)
-    if p.exists():
-        return p
-    # Fallback relative to repository root (two levels above src/forkbench/)
-    repo_candidate = Path(__file__).resolve().parents[2] / p
-    if repo_candidate.exists():
-        return repo_candidate
-    raise FileNotFoundError(
-        f"SPOF-Bench pack not found at '{pack_path}' (also checked '{repo_candidate}'). "
-        "Run `PYTHONPATH=src python scripts/build_v07_packs.py` to generate frozen v0.7.0 packs."
-    )
+    from .benchmark_pack import resolve_pack_path
+
+    return resolve_pack_path(pack_path)
 
 
 def _select_system_prompt(eval_framing_mode: str, salience: str, full_context_ablation: bool) -> str:

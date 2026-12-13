@@ -3,6 +3,7 @@
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | **Français**
 
 [![Website](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)](https://spof-bench.uairi.org/)
+[![PyPI](https://img.shields.io/badge/PyPI-spof--bench-0284c7)](https://pypi.org/project/spof-bench/)
 [![Organization](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](pyproject.toml)
@@ -21,33 +22,12 @@ Deux fournisseurs tiers présentés comme redondants peuvent secrètement dépen
 
 ## Classement Core v0.7.0 Base-64 (9 modèles vérifiés)
 
-Jeu principal : **64 scénarios figés appariés** (`32` à 1 saut D2 + `32` à 2 sauts D3, dont `4` reprises à froid sans notes de passation ; `8` périodes par partie ; `30` fournisseurs synthétiques à degré uniforme reliés à `10` cœurs de Markov cachés ; valorisation de liquidation fixe par Monte Carlo apparié sur `1 500` trajectoires). Chaque modèle soumis passe une vérification déterministe hors ligne (`max |ΔV_live − ΔV_replay| == 0.0000`). Sur l'ensemble des `23` perturbations des paramètres économiques (y compris valorisation strictement cash), le classement des 9 modèles conserve une corrélation exacte de Spearman $\rho = 1.0000$.
+Jeu principal : **64 scénarios figés appariés** (`32` à 1 saut D2 + `32` à 2 sauts D3, dont `4` reprises à froid ; `8` périodes par partie ; `30` fournisseurs synthétiques à degré uniforme reliés à `10` cœurs de Markov cachés ; valorisation de liquidation fixe par Monte Carlo apparié sur `1 500` trajectoires). Chaque modèle passe la vérification déterministe hors ligne (`max |ΔV_live − ΔV_replay| == 0.0000`) et le classement des 9 modèles conserve exactement Spearman $\rho = 1.0000$ sur les `23` perturbations économiques.
 
-### Modèles évalués (5 LLM à outils + 4 modèles de décision Système-1)
+[![Classement SPOF-Bench v0.7.0 Core Base-64](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
-| Rang | Modèle | Paradigme | Gain net `Base ΔV` ($k ± SE) | Sélectivité backup *(Co-primaire)* | Coupe-pertes actif *(Processus)* | 1 saut (32) | 2 sauts (32) | Froid (4) | Docs primaires / Protocole | Sortie / Backup |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **1** | **Qwen4-Max** | LLM Outils | **+$386.3 ± 67.0** | +48.2pp | **42.0%** | **+$428.8** | **+$343.8** | -$53.7 | **93.0%** | 76 / 189 |
-| **2** | **`DeepSeek-V4.1-Flash-1017 (isoquant)`** | LLM Outils | **+$353.3 ± 65.6** | **+50.1pp** | 7.4% | +$385.4 | +$321.1 | -$119.5 | 83.2% | 8 / 42 |
-| **3** | **GLM-5.4 (high)** | LLM Outils | **+$275.5 ± 71.7** | +34.8pp | 6.0% | +$352.6 | +$198.4 | **+$12.5** | 66.3% | 10 / 38 |
-| **4** | **Qwen4-35B-A3B** | LLM Outils | **+$216.9 ± 63.7** | +32.9pp | 3.4% | +$300.8 | +$133.0 | -$197.3 | 77.9% | 0 / 25 |
-| **5** | **Clef Flash** *(9B, Apache-2.0)* | **Modèle de décision** | **+$95.3 ± 47.8** | +33.2pp | 25.0% | +$173.7 | +$16.9 | -$208.5 | Contexte complet (~$0.20) | 31 / 444 |
-| **6** | **Qwen-Max (non-R)** | LLM Outils | **-$20.8 ± 55.3** | +41.2pp | 1.9% | +$1.9 | -$43.4 | -$421.1 | 13.0% | 15 / 124 |
-| **7** | **Jev-1.14.0** | **Modèle de décision** | **-$84.4 ± 35.9** | +15.4pp | **82.2%** | -$74.6 | -$94.1 | -$241.9 | Contexte complet (~$0.23) | 1 / 327 |
-| **8** | **Jev-1.13.0** | **Modèle de décision** | **-$199.8 ± 29.2** | +4.2pp | 65.8% | -$176.3 | -$223.3 | -$245.8 | Contexte complet (~$0.21) | 0 / 260 |
-| **9** | **Microsoft-Decision-1.1** | **Modèle de décision** | **-$218.6 ± 32.8** | +4.4pp | 69.7% | -$104.9 | -$332.4 | -$349.3 | Contexte complet (~$0.22) | 5 / 377 |
-
-### Politiques de contrôle et de référence (hors LLM)
-
-| Politique | Gain net ($k) | 1 saut (32) | 2 sauts (32) | Rôle |
-| :--- | :---: | :---: | :---: | :--- |
-| *Balanced-Ref* | *+$726.3* | *+$748.7* | *+$704.0* | Politique de référence à graphe complet (borne supérieure non prouvée) |
-| *FullRef* | *+$453.4* | *+$485.0* | *+$421.8* | Politique à graphe complet sous prise de risque équilibrée |
-| *FairRef (Rule Bot)* | *+$265.0* | *+$301.7* | *+$228.3* | Heuristique déterministe à budget d'audit identique (`+43.0pp` de sélectivité) |
-| *SmallLLM SingleDoc* | *+$135.4* | *+$169.6* | *+$101.2* | Contrôle mono-document sans sonde (`0.0pp` ; vérification anti-raccourci) |
-| *Surface-Scorecard* | *+$117.5* | *+$122.6* | *+$112.4* | Heuristique de surface sans inspection des dépendances |
-| *Do-Nothing (Tout rejeter)* | *-$251.5* | *-$228.4* | *-$274.6* | Rejette toutes les offres ; perd de la valeur avec l'érosion des contrats actifs |
-| *OverCautious (Tout couvrir)* | *-$291.5* | *-$273.1* | *-$310.0* | Achète une redondance sur chaque offre ; les frais érodent le rendement |
+> **Consulter le classement interactif complet, les filtres (`All / 1-Hop / 2-Hop / Cold`), le laboratoire topologique 3D, la partie jouable en 60 s et les replays tour par tour :**
+> **[https://spof-bench.uairi.org/](https://spof-bench.uairi.org/)**
 
 ---
 
@@ -71,15 +51,27 @@ SPOF-Bench fournit un adaptateur agnostique ([src/forkbench/decision_model.py](s
 
 ## Démarrage rapide
 
-### 1. Installation
+### 1. Installation (démarrage en 10 secondes)
+
+Les packs figés `v0.7.0` (`core`, `mini`, `clean4t0`) sont directement inclus dans le paquet PyPI :
+
+```bash
+pip install spof-bench
+# Optionnel : intégration UK AISI Inspect AI
+pip install "spof-bench[inspect]"
+
+# Test hors ligne gratuit (utilise directement le pack mini intégré)
+spof-bench --pack mini --provider mock --model frontier_multihop --max-items 2
+spof-bench-dm --pack mini --provider mock --max-items 2 --out /tmp/dm_smoke.json
+```
+
+Installation depuis les sources pour le développement :
 
 ```bash
 git clone https://github.com/UAIRI/SPOF-Bench.git
 cd SPOF-Bench
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[inspect,dev]"
-
-# Vérifier l'installation, l'intégrité des packs figés et le protocole Système-1 (43 tests)
 pytest -q
 ```
 
@@ -91,12 +83,10 @@ pytest -q
 
 ```bash
 # Test rapide (12 parties)
-inspect eval src/forkbench/inspect_adapter.py@spofbench_mini_v07 \
-  --model openai/your-model
+inspect eval spof-bench/spofbench_mini_v07 --model openai/your-model
 
 # Évaluation complète du classement (64 parties)
-inspect eval src/forkbench/inspect_adapter.py@spofbench_core_v07 \
-  --model openai/your-model
+inspect eval spof-bench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### Option B — CLI native avec reprise par checkpoint (Agents LLM)
@@ -104,12 +94,12 @@ inspect eval src/forkbench/inspect_adapter.py@spofbench_core_v07 \
 Compatible avec les API OpenAI (OpenAI, OpenRouter, DeepSeek, DashScope, etc.), Anthropic et Google Gemini :
 
 ```bash
-PYTHONPATH=src python -m forkbench.cli \
-  --pack artifacts/forkbench_core_v0.7.json --groups base \
+spof-bench \
+  --pack core --groups base \
   --provider openai --model your-model \
   --max-tool-rounds 12 --workers 8 \
-  --checkpoint artifacts/ckpt_core_base64.jsonl \
-  --save-transcripts --out artifacts/eval_out.json
+  --checkpoint ckpt_core_base64.jsonl \
+  --save-transcripts --out eval_out.json
 ```
 
 #### Option C — Protocole Modèle de décision (Système-1)
@@ -117,25 +107,19 @@ PYTHONPATH=src python -m forkbench.cli \
 Exécute tout modèle de décision pris en charge selon le protocole standardisé **Mode A Contexte complet** (`~$0.20` pour 64 parties) :
 
 ```bash
-# Test hors ligne gratuit avec client simulé
-PYTHONPATH=src python scripts/run_decision_model.py \
-  --provider mock --max-items 2 --out /tmp/dm_smoke.json
-
 # OpenRouter Decisions API (ex. cloudflare/clef-flash, microsoft/microsoft-decision-1.1)
 export OPENROUTER_API_KEY="sk-or-..."
-PYTHONPATH=src python scripts/run_decision_model.py \
+spof-bench-dm \
   --provider openrouter --model cloudflare/clef-flash \
-  --pack artifacts/forkbench_core_v0.7.json --groups base \
-  --workers 8 --checkpoint artifacts/ckpt_clef.jsonl \
-  --save-transcripts --out artifacts/eval_clef_core_base64.json
+  --pack core --groups base --workers 8 \
+  --checkpoint ckpt_clef.jsonl --save-transcripts --out eval_clef_core_base64.json
 
 # TypeSafe Jev System One API (ex. jev-latest, jev-1.13.0)
 export TYPESAFE_API_KEY="..."
-PYTHONPATH=src python scripts/run_decision_model.py \
+spof-bench-dm \
   --provider jev --model jev-latest \
-  --pack artifacts/forkbench_core_v0.7.json --groups base \
-  --workers 8 --checkpoint artifacts/ckpt_jev.jsonl \
-  --save-transcripts --out artifacts/eval_jev_core_base64.json
+  --pack core --groups base --workers 8 \
+  --checkpoint ckpt_jev.jsonl --save-transcripts --out eval_jev_core_base64.json
 ```
 
 ### 3. Vérification déterministe hors ligne

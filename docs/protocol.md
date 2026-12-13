@@ -27,6 +27,10 @@ Each round, the agent receives free ecosystem bulletins, active contract status,
 - **Co-Primary 2 — Backup Selectivity (`TrapSel Plain`, `pp`):** True-backup signing rate minus unhedged fake-backup signing rate. Distinguishes genuine risk discrimination from blanket conservatism; spotting a fake backup and hedging it via `accept_with_redundancy` is not penalized.
 - **Process Diagnostics:** Active Loss-Cut Rate (`axis1c_active_exposure_recall`), Exit/Backup precision, Primary-Doc check share (`vendor_disclosure + relay_spec`), and 2-Hop silent-migration re-probing rate.
 
-## 4. Statistical Comparison
+## 4. Decision Model Protocol (System-1)
 
-All models run on identical frozen snapshots and shared evaluation seeds (`n = 64`). Pairwise comparisons use two-sided paired Student-$t$ tests with identical all-pair Holm-Bonferroni step-down correction applied to both Co-Primary endpoints (`10` model pairs across 5 complete models).
+Non-autoregressive System-1 decision models (`Clef Flash`, `Jev-1.14.0`, `Jev-1.13.0`, `Microsoft-Decision-1.1`) are evaluated via a unified vendor-neutral closed-set schema (`src/forkbench/decision_model.py`, `scripts/run_decision_model.py`) under **Mode A (Full-Context Direct Action Head)**: each round, the model receives full period disclosures and directly selects `next_posture`, per-candidate `reject / accept / accept_with_redundancy`, and per-active-contract `keep / mitigate / early_exit` without external solvers. All decision-model runs pass exact `0.0000` offline replay verification via `scripts/verify_replay.py`.
+
+## 5. Statistical Comparison
+
+All models run on identical frozen snapshots and shared evaluation seeds (`n = 64`). Pairwise comparisons use two-sided paired Student-$t$ tests for `Base ΔV` and checkpoint-clustered bootstrap ($B = 10{,}000$) for pooled `Backup Selectivity`, with Holm-Bonferroni step-down control ($m = 2$) across both Co-Primary endpoints (9 verified models: 5 tool-calling LLMs and 4 System-1 decision models).

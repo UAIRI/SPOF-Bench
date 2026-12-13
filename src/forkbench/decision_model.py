@@ -1411,3 +1411,90 @@ class DecisionModelBackend(LLMBackend):
             prior_telemetry=prior_telemetry,
             call_seq=call_seq,
         )
+
+
+def cli_main(argv: list[str] | None = None) -> None:
+    """Installed CLI entry point (`spof-bench-dm`) for System-1 Decision Model evaluation."""
+    import argparse
+    from pathlib import Path
+
+    from .benchmark_pack import BenchmarkPack, resolve_pack_path
+    from .runner import BenchmarkRunner
+
+    ap = argparse.ArgumentParser(
+        prog="spof-bench-dm",
+        description="Evaluate a System-1 Decision Model on SPOF-Bench v0.7.0 (Mode A Full-Context default).",
+    )
+    ap.add_argument("--provider", choices=["openrouter", "jev", "mock"], default="openrouter")
+    ap.add_argument("--model", default="cloudflare/clef-flash")
+    ap.add_argument("--api-key-file", default=None)
+    ap.add_argument("--base-url", default=None)
+    ap.add_argument("--mode", choices=["action_head", "belief_optimizer"], default="action_head")
+    ap.add_argument("--interactive", action="store_true", help="Use budgeted probing instead of default Full-Context.")
+    ap.add_argument("--full-context-ablation", action="store_true")
+    ap.add_argument("--memory", choices=["raw_probe_log", "zero_memory"], default="raw_probe_log")
+    ap.add_argument("--pack", default="core", help="Pack alias (core, mini, clean4t0) or JSON file path.")
+    ap.add_argument("--groups", default="base")
+    ap.add_argument("--item-ids", default=None)
+    ap.add_argument("--max-items", type=int, default=None)
+    ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--max-tool-rounds", type=int, default=12)
+    ap.add_argument("--checkpoint", default=None)
+    ap.add_argument("--save-transcripts", action="store_true")
+    ap.add_argument("--verbose", action="store_true")
+    ap.add_argument("--out", required=True)
+    args = ap.parse_args(argv)
+
+    api_key = Path(args.api_key_file).read_text(encoding="utf-8").strip() if args.api_key_file else None
+    if args.provider == "jev":
+        client: DecisionClient = TypeSafeJevClient(
+            model_name=args.model,
+            api_key=api_key,
+            base_url=args.base_url or "https://api.typesafe.ai/v1/systemone",
+        )
+    elif args.provider == "openrouter":
+        client = OpenRouterDecisionsClient(
+            model_name=args.model,
+            api_key=api_key,
+            base_url=args.base_url or "https://openrouter.ai/api/alpha/decisions",
+        )
+    else:
+        client = MockDecisionClient(model_name=args.model)
+
+    full_ctx = False if args.interactive else True
+    if args.full_context_ablation:
+        full_ctx = True
+
+    pack = BenchmarkPack.load(resolve_pack_path(args.pack), verify=True)
+    if args.groups and args.groups.lower() != "all":
+        keep_g = {g.strip() for g in args.groups.split(",") if g.strip()}
+        pack.items = [it for it in pack.items if it.group in keep_g]
+    if args.item_ids:
+        keep_ids = {x.strip() for x in args.item_ids.split(",") if x.strip()}
+        pack.items = [it for it in pack.items if it.item_id in keep_ids]
+    if args.max_items is not None:
+        pack.items = pack.items[: args.max_items]
+
+    backend = DecisionModelBackend(
+        client=client,
+        mode=args.mode,
+        memory_mode=args.memory,
+    )
+    runner = BenchmarkRunner(
+        backend,
+        max_tool_rounds_per_period=args.max_tool_rounds,
+        save_transcripts=args.save_transcripts,
+        eval_framing_mode="natural",
+        full_context_ablation=full_ctx,
+    )
+    report = runner.run_pack(
+        pack,
+        max_workers=args.workers,
+        checkpoint_path=args.checkpoint,
+        verbose=args.verbose,
+    )
+    out_p = Path(args.out)
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(json.dumps(report["profile"], indent=2))
+    print(f"\nSaved full evaluation log to {out_p}")

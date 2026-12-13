@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-title: "SPOF-Bench: Evaluating Agentic Due Diligence Under Hidden Single Points of Failure"
+title: "SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure"
 message: "If you use SPOF-Bench in your research or evaluations, please cite it using this metadata."
 type: software
 version: "0.7.0"
@@ -8,9 +8,11 @@ license: MIT
 url: "https://spof-bench.uairi.org/"
 repository-code: "https://github.com/UAIRI/SPOF-Bench"
 authors:
-  - name: "SPOF-Bench Contributors"
+  - name: "UAIRI SPOF-Bench Contributors"
+    affiliation: "Universal Artificial Intelligence Research Institute (UAIRI)"
 keywords:
   - llm-agents
+  - decision-models
   - benchmark
   - single-point-of-failure
   - risk-management
