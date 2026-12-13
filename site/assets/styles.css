@@ -642,6 +642,10 @@ p code, li code, td code, .mono-inline {
   margin: 0 auto 22px;
   line-height: 1.55;
 }
+.display-sub strong, .hero-display-sub strong {
+  color: var(--text-color-kumo-strong);
+  font-weight: 700;
+}
 .hero-actions, .hero-display-actions {
   display: flex;
   flex-wrap: wrap;

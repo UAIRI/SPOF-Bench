@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SPOF-Bench v0.7.0 — Decision Model Edition (决策模型版) CLI runner.
+"""SPOF-Bench v0.7.0 — Decision Model (决策型模型) CLI runner.
 
 Unified evaluation protocol for non-autoregressive System-1 decision models
 (TypeSafe Jev, OpenAI Decisions API, Gemini Decision 1, Cloudflare Clef,

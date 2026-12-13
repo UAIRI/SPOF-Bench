@@ -40,7 +40,7 @@ window.SPOF_I18N = (function () {
 
       // Home Section 01: Overview & Hero
       "home.org.eyebrow": "An open benchmark by <strong>UAIRI</strong> · Universal Artificial Intelligence Research Institute ↗",
-      "home.displaySub": "An eight-round benchmark for detecting and managing hidden single points of failure.",
+      "home.displaySub": "An eight-round <strong>simulated-operations AI benchmark</strong> for detecting and managing hidden single points of failure",
       "home.cta.lb": "Leaderboard ↓",
       "home.cta.3d": "3D topology lab ↗",
       "home.cta.replays": "Case studies →",
@@ -470,7 +470,7 @@ window.SPOF_I18N = (function () {
 
       // Home Section 01: Overview & Hero (Keep user's exact verbatim Chinese intro paragraph!)
       "home.org.eyebrow": "由 <strong>UAIRI</strong>（Universal Artificial Intelligence Research Institute）发起的开放评测基准 ↗",
-      "home.displaySub": "面向隐蔽单点故障识别与管理的八期模拟经营评测基准。",
+      "home.displaySub": "面向隐蔽单点故障识别与管理的八期<strong>模拟经营 AI 模型评测基准</strong>",
       "home.cta.lb": "查看榜单 ↓",
       "home.cta.3d": "3D 拓扑实验室 ↗",
       "home.cta.replays": "案例回放 →",

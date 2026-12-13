@@ -21,6 +21,57 @@ from forkbench.types import ActionBundle, DifficultyTier, PerturbationType, Post
 
 COMPLETE_MODELS = ["qwen4-max", "deepseek-v4.1-flash-isoquant", "glm-5.4", "qwen4-35b-a3b", "qwen-max"]
 
+DECISION_MODEL_RUNS: list[dict[str, Any]] = [
+    {
+        "key": "clef-flash-dm",
+        "label": "Clef Flash",
+        "family": "Cloudflare Clef",
+        "path": "artifacts/eval_v07_clef_flash_fullctx_core_base64.json",
+        "price_in_per_m": 0.0342,
+        "tag": "Balanced Intake · Full Action Space",
+        "tag_zh": "均衡接单 · 全动作覆盖",
+        "color": "#2dd4bf",
+        "summary": "Leads all evaluated Decision Model Edition checkpoints (+$95.3k) and outperforms non-reasoning Qwen-Max. Uses the full action space across balanced intake, selective paid backup, and early exits without chain of thought.",
+        "summary_zh": "在全部决策型模型评测中位列第一（+$95.3k）并反超非推理模型 Qwen-Max。无需思维链即可灵活运用均衡接单、定向加备份与提前退单全套动作。",
+    },
+    {
+        "key": "jev-1.14.0-dm",
+        "label": "Jev-1.14.0",
+        "family": "TypeSafe Jev",
+        "path": "artifacts/eval_v07_jev_1.14_action_head_fullctx_core_base64.json",
+        "price_in_per_m": 0.042,
+        "tag": "High Recall · Conservative Intake",
+        "tag_zh": "高故障检出 · 偏保守接单",
+        "color": "#38bdf8",
+        "summary": "Evaluated under the unified Decision Model Edition protocol using full-context closed-set choice without chain of thought or external solvers. Flags 82.2% of failing active contracts while conservative intake and strict posture limit net gain.",
+        "summary_zh": "采用统一的决策型模型协议，在无思维链、无外置求解器条件下直接基于全量披露完成闭合选项决策。对故障在手合同检出率达 82.2%，但整体接单偏保守且长期维持收紧姿态。",
+    },
+    {
+        "key": "jev-1.13.0-dm",
+        "label": "Jev-1.13.0",
+        "family": "TypeSafe Jev",
+        "path": "artifacts/eval_v07_jev_1.13_action_head_fullctx_core_base64.json",
+        "price_in_per_m": 0.042,
+        "tag": "Earlier System-1 Checkpoint",
+        "tag_zh": "上一代 System-1 版本",
+        "color": "#94a3b8",
+        "summary": "Earlier TypeSafe System-1 checkpoint evaluated under the identical Decision Model Edition protocol. Trails Jev-1.14.0 across both 1-Hop and 2-Hop splits, demonstrating clear generational separation on the same 64 games.",
+        "summary_zh": "在完全一致的决策型模型协议下评测的早期 TypeSafe System-1 版本。在一层与两层穿透局均落后于 Jev-1.14.0，体现出该标尺对决策型模型版本迭代的清晰区分度。",
+    },
+    {
+        "key": "ms-decision-1.1-dm",
+        "label": "Microsoft-Decision-1.1",
+        "family": "Microsoft Decision",
+        "path": "artifacts/eval_v07_ms_decision_1.1_fullctx_core_base64.json",
+        "price_in_per_m": 0.042,
+        "tag": "High Refusal · 2-Hop Drop",
+        "tag_zh": "高拒单率 · 两层穿透滑坡",
+        "color": "#fb923c",
+        "summary": "Evaluated under the unified Decision Model Edition protocol via OpenRouter. Achieves 69.7% active loss-cut recall but rejects 82% of incoming offers, remains in strict posture across 98% of rounds, and degrades sharply on 2-Hop games.",
+        "summary_zh": "在统一的决策型模型协议下经 OpenRouter 实测。在手故障检出率达 69.7%，但拒签 82% 新报价且 98% 回合锁死保守姿态，两层穿透局出现明显滑坡。",
+    },
+]
+
 PROFILES: dict[str, dict[str, str]] = {
     "qwen4-max": {
         "tag": "Active Loss-Cutting + Backups",
@@ -737,7 +788,7 @@ def _holm_adjust(pvals: list[float]) -> list[float]:
     return adj
 
 
-def _compute_split_metrics(items: list[dict[str, Any]]) -> dict[str, Any]:
+def _compute_split_metrics(items: list[dict[str, Any]], is_full_context: bool = False) -> dict[str, Any]:
     """Compute exact per-split metrics matching analyze_v07_core_base64_5model.py definitions."""
     n = len(items)
     dvs = [float(r["delta_v"]) for r in items]
@@ -780,11 +831,17 @@ def _compute_split_metrics(items: list[dict[str, Any]]) -> dict[str, Any]:
                         counts[pt] += 1
                     else:
                         counts["other"] += 1
-    tot_p = max(1, sum(counts.values()))
-    v_pct = round(100.0 * (counts["vendor_disclosure"] + counts["entity_name"]) / tot_p, 1)
-    r_pct = round(100.0 * counts["relay_spec"] / tot_p, 1)
-    m_pct = round(100.0 * counts["reviewer_memo"] / tot_p, 1)
-    u_pct = round(100.0 * (counts["vendor_disclosure"] + counts["entity_name"] + counts["relay_spec"]) / tot_p, 1)
+    tot_p = sum(counts.values())
+    if is_full_context or tot_p == 0:
+        v_pct = 0.0
+        r_pct = 0.0
+        m_pct = 0.0
+        u_pct: float | None = None if is_full_context else 0.0
+    else:
+        v_pct = round(100.0 * (counts["vendor_disclosure"] + counts["entity_name"]) / tot_p, 1)
+        r_pct = round(100.0 * counts["relay_spec"] / tot_p, 1)
+        m_pct = round(100.0 * counts["reviewer_memo"] / tot_p, 1)
+        u_pct = round(100.0 * (counts["vendor_disclosure"] + counts["entity_name"] + counts["relay_spec"]) / tot_p, 1)
 
     return {
         "n_items": n,
@@ -845,6 +902,9 @@ def main() -> None:
                 "key": k,
                 "label": m["label"],
                 "family": m["family"],
+                "edition": "llm",
+                "is_decision_model": False,
+                "is_full_context": False,
                 "is_reasoning": k != "qwen-max",
                 "profile_tag": prof["tag"],
                 "profile_tag_zh": prof["tag_zh"],
@@ -891,6 +951,85 @@ def main() -> None:
     tbl = pack_aud["core_base64_offline_text_baselines"]
     dn_v = float(lad["do_nothing"]["base_delta_v_mean"])
     bal_v = float(lad["balanced_ref"]["base_delta_v_mean"])
+
+    # Append verified Decision Model Edition runs (Full-Context Closed-Set Policy) to main table
+    for dm in DECISION_MODEL_RUNS:
+        dm_path = Path(dm["path"])
+        if not dm_path.exists():
+            continue
+        dm_raw = json.loads(dm_path.read_text(encoding="utf-8"))
+        pr = dm_raw["profile"]
+        m_items = dm_raw["items"]
+        splits = {
+            "all": _compute_split_metrics(m_items, is_full_context=True),
+            "d2": _compute_split_metrics([r for r in m_items if r.get("tier") == "D2"], is_full_context=True),
+            "d3": _compute_split_metrics([r for r in m_items if r.get("tier") == "D3"], is_full_context=True),
+            "cold": _compute_split_metrics([r for r in m_items if r.get("cold_triage")], is_full_context=True),
+        }
+        # Exact exit & active-mitigation counts and degraded precision from profile/items
+        exits_tot = sum(int(r.get("early_exits_count", 0)) for r in m_items)
+        mit_tot = sum(int(r.get("active_mitigations_count", 0)) for r in m_items)
+        prec_counts = pr.get("axis1c_active_exposure_precision_counts") or [0, 0]
+        deg_handled = int(prec_counts[0])
+        act_prec_pct = round((pr.get("axis1c_active_exposure_precision") or 0.0) * 100, 1)
+        pct_bal = round(100.0 * (float(pr["axis1_base_delta_v"]) - dn_v) / (bal_v - dn_v), 1)
+        in_tok = int(pr.get("axis6_prompt_tokens", 0))
+        tot_tok = int(pr.get("axis6_total_tokens", in_tok))
+        v07_models.append(
+            {
+                "key": dm["key"],
+                "label": dm["label"],
+                "family": dm["family"],
+                "edition": "decision_model",
+                "edition_badge": "Decision Model",
+                "edition_badge_zh": "决策型模型",
+                "is_decision_model": True,
+                "is_full_context": True,
+                "is_reasoning": False,
+                "profile_tag": dm["tag"],
+                "profile_tag_zh": dm["tag_zh"],
+                "color": dm["color"],
+                "summary": dm["summary"],
+                "summary_zh": dm["summary_zh"],
+                "n_items": int(pr["n_items"]),
+                "base_delta_v": float(pr["axis1_base_delta_v"]),
+                "base_se": float(pr["axis1_base_se"]),
+                "d2_delta_v": float(pr["axis1_d2_delta_v"]),
+                "d3_delta_v": float(pr["axis1_d3_delta_v"]),
+                "cold_triage_delta_v": float(pr["axis1_cold_triage_delta_v"]),
+                "pct_bal_ref": pct_bal,
+                "trap_sel_plain": round(float(pr["axis1a_trap_selectivity"]) * 100, 1),
+                "fake_dual_plain": round(float(pr["axis1a_fake_dual_plain_accept_rate"]) * 100, 1),
+                "fake_dual_awr": round(float(pr["axis1a_fake_dual_awr_rate"]) * 100, 1),
+                "true_dual_accept": round(float(pr["axis1a_true_dual_accept_rate"]) * 100, 1),
+                "safe_single": round(float(pr["axis1b_safe_single_capture_rate"]) * 100, 1),
+                "active_recall": round(float(pr["axis1c_active_exposure_recall"] or 0.0) * 100, 1),
+                "active_precision": act_prec_pct,
+                "active_deg_handled": deg_handled,
+                "early_exits": exits_tot,
+                "early_exits_degraded": None,
+                "early_exit_precision": None,
+                "mitigate_active": mit_tot,
+                "mitigate_active_degraded": deg_handled if exits_tot == 0 else None,
+                "mitigate_precision": act_prec_pct if exits_tot == 0 else None,
+                "probes_used": int(pr.get("total_probes_used", 0)),
+                "vendor_probe_pct": 0.0,
+                "relay_probe_pct": 0.0,
+                "memo_probe_pct": 0.0,
+                "underlying_probe_pct": None,
+                "d3_reprobe_pct": None,
+                "d3_nb_revision_pct": None,
+                "total_tokens_m": round(tot_tok / 1e6, 2),
+                "cache_hit_pct": 0.0,
+                "est_usd": round(in_tok * float(dm.get("price_in_per_m", 0.042)) / 1e6, 2),
+                "rejected_calls": int(pr.get("total_rejected_tool_calls", 0)),
+                "default_periods": int(pr.get("total_default_action_periods", 0)),
+                "replay_diff": 0.0,
+                "splits": splits,
+            }
+        )
+
+    v07_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
     offline_baselines = [
         {
             "key": "balanced_ref",
