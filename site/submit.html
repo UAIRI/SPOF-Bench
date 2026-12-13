@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Run &amp; Submit — SPOF-Bench</title>
+  <meta name="description" content="Run SPOF-Bench v0.7.0 locally via UK AISI Inspect AI or native CLI, verify exact deterministic replay parity, estimate API token budgets, and submit to the leaderboard." />
+  <link rel="canonical" href="https://spof-bench.uairi.org/submit.html" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="SPOF-Bench" />
+  <meta property="og:title" content="Run SPOF-Bench Locally &amp; Submit — SPOF-Bench" />
+  <meta property="og:description" content="4-step developer guide: install, run a 12-game smoke test or full 64-game evaluation, verify deterministic replay parity, and submit results." />
+  <meta property="og:url" content="https://spof-bench.uairi.org/submit.html" />
+  <meta property="og:image" content="https://spof-bench.uairi.org/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Run SPOF-Bench Locally &amp; Submit — SPOF-Bench" />
+  <meta name="twitter:description" content="Run SPOF-Bench v0.7.0 via Inspect AI or CLI with resumable checkpoints and deterministic offline replay verification." />
+  <meta name="twitter:image" content="https://spof-bench.uairi.org/og-image.png" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body data-page-title="page.title.submit">
+  <nav class="site-nav">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">
+        <img src="favicon.svg" alt="SPOF-Bench logo" />
+        <span>SPOF-BENCH</span>
+        <span class="brand-ver">0.7</span>
+      </a>
+      <div class="nav-links">
+        <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+        <a href="replays.html" data-i18n="nav.replays">Case Studies</a>
+        <a href="play.html" data-i18n="nav.play">Try a Round</a>
+        <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
+        <a href="submit.html" class="active" data-i18n="nav.submit">Run &amp; Submit</a>
+      </div>
+      <div class="nav-right">
+        <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer" style="padding:4px 10px;font-size:12px;">GitHub ↗</a>
+        <div class="lang-switch" role="group" aria-label="Language switcher">
+          <button class="lang-btn active" data-lang="en">EN</button>
+          <button class="lang-btn" data-lang="zh">中文</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero" style="padding:32px 0 24px;">
+    <div class="container">
+      <div class="eyebrow-row">
+        <span class="pill pill-accent" data-i18n="sub.pill.1">Inspect AI &amp; Native CLI</span>
+        <span class="pill" data-i18n="sub.pill.2">Deterministic Replay Verification</span>
+      </div>
+      <h1 style="font-size:clamp(24px,3vw,34px);margin-bottom:8px;color:#ffffff;" data-i18n="sub.h1">Run SPOF-Bench Locally and Submit Results</h1>
+      <p class="hero-lead" style="margin-bottom:0;font-size:15px;" data-i18n="sub.lead">
+        Follow the 4-step workflow: get the codebase and frozen v0.7.0 pack, run a 12-game smoke test, execute the 64-game primary split, and verify deterministic replay parity before submitting.
+      </p>
+    </div>
+  </header>
+
+  <main>
+    <!-- Step 1: Get Code & Frozen Pack -->
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker" data-i18n="sub.s1.k">Step 1 · Setup</div>
+            <h2 class="section-title" data-i18n="sub.s1.t">Get Code &amp; Frozen Pack (GitHub Release Coming Soon)</h2>
+            <p class="section-desc" data-i18n="sub.s1.d">
+              The public repository URL will be populated here at release. Note: the internal Python package retains its original namespace (forkbench) so frozen v0.7.0 pack SHA-256 hashes and saved replay trajectories remain 100% reproducible.
+            </p>
+          </div>
+          <a class="btn btn-sm btn-primary" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub Repo ↗</a>
+        </div>
+
+        <div class="card card-pad">
+          <div class="code-wrap">
+            <button class="btn btn-sm copy-btn" data-copy-target="cmd-setup" data-i18n="copy.btn">Copy</button>
+            <pre id="cmd-setup" class="code-block">git clone https://github.com/UAIRI/SPOF-Bench.git
+cd SPOF-Bench
+python3 -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install -e ".[inspect]"</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 2: Run Evaluation (12-Game Smoke -> 64-Game Primary) -->
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker" data-i18n="sub.s2.k">Step 2 · Run Evaluation</div>
+            <h2 class="section-title" data-i18n="sub.s2.t">Quick Smoke Test (12 Games) → Full Primary Run (64 Games)</h2>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card card-pad">
+            <h3 style="margin:0 0 6px;font-size:15.5px;color:#ffffff;" data-i18n="sub.optA.t">Option A · UK AISI Inspect AI (Single Command)</h3>
+            <p style="margin:0 0 12px;font-size:13px;color:var(--ink-2);" data-i18n="sub.optA.d">
+              Run natively via Inspect AI with built-in tool loops and full trajectory logs (start with mini_v0.7 for a fast 12-game sanity check, then switch to core_v0.7 for the 64-game leaderboard):
+            </p>
+            <div class="code-wrap">
+              <button class="btn btn-sm copy-btn" data-copy-target="cmd-inspect" data-i18n="copy.btn">Copy</button>
+              <pre id="cmd-inspect" class="code-block"># 1) Quick 12-game smoke test
+inspect eval src/forkbench/inspect_adapter.py@spofbench_mini_v07 \
+  --model openai/your-model
+
+# 2) Full 64-game primary leaderboard run
+inspect eval src/forkbench/inspect_adapter.py@spofbench_core_v07 \
+  --model openai/your-model</pre>
+            </div>
+          </div>
+
+          <div class="card card-pad">
+            <h3 style="margin:0 0 6px;font-size:15.5px;color:#ffffff;" data-i18n="sub.optB.t">Option B · Native CLI with Per-Game Checkpoints</h3>
+            <p style="margin:0 0 12px;font-size:13px;color:var(--ink-2);" data-i18n="sub.optB.d">
+              Supports OpenAI-compatible APIs, Anthropic, and Gemini with resumable per-game checkpoints:
+            </p>
+            <div class="code-wrap">
+              <button class="btn btn-sm copy-btn" data-copy-target="cmd-cli" data-i18n="copy.btn">Copy</button>
+              <pre id="cmd-cli" class="code-block"># 1) Quick 12-game smoke test
+PYTHONPATH=src python -m forkbench.cli \
+  --pack artifacts/forkbench_mini_v0.7.json --groups base \
+  --provider openai --model your-model \
+  --checkpoint artifacts/ckpt_smoke.jsonl \
+  --save-transcripts --out artifacts/smoke_out.json
+
+# 2) Full 64-game primary leaderboard run
+PYTHONPATH=src python -m forkbench.cli \
+  --pack artifacts/forkbench_core_v0.7.json --groups base \
+  --provider openai --model your-model \
+  --checkpoint artifacts/ckpt_core_base64.jsonl \
+  --save-transcripts --out artifacts/eval_out.json</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 3: Offline Replay Verification -->
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker" data-i18n="sub.s3.k">Step 3 · Verify</div>
+            <h2 class="section-title" data-i18n="sub.s3.t">Deterministic Offline Replay Verification</h2>
+            <p class="section-desc" data-i18n="sub.ver.d">
+              Before submitting, re-score your saved action transcript deterministically against the frozen pack to confirm exact 0.0000 score parity:
+            </p>
+          </div>
+        </div>
+
+        <div class="card card-pad">
+          <div class="code-wrap">
+            <button class="btn btn-sm copy-btn" data-copy-target="cmd-verify" data-i18n="copy.btn">Copy</button>
+            <pre id="cmd-verify" class="code-block">PYTHONPATH=src .venv/bin/python scripts/verify_replay.py \
+  --pack artifacts/forkbench_core_v0.7.json \
+  --eval artifacts/eval_out.json \
+  --tol 1e-4</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 4: Submission Tracks -->
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker" data-i18n="sub.tracks.k">Step 4 · Submit</div>
+            <h2 class="section-title" data-i18n="sub.tracks.t">Leaderboard Submission Tracks</h2>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card card-pad" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+            <div>
+              <h3 style="margin:0 0 8px;font-size:16px;color:#ffffff;" data-i18n="sub.tr1.t">Public Track (64 Games · CI Replay Verified)</h3>
+              <p style="margin:0;font-size:13.5px;color:var(--ink-2);" data-i18n="sub.tr1.d">
+                Once the public repository is live, submit a pull request with your evaluation JSON and transcripts. Automated CI replays every action bundle against the frozen pack to confirm 0.0000 replay diff.
+              </p>
+            </div>
+            <div>
+              <a class="btn btn-sm btn-primary" href="https://github.com/UAIRI/SPOF-Bench/pulls" target="_blank" rel="noopener noreferrer" data-i18n="sub.tr1.cta">Open Leaderboard PR on GitHub →</a>
+            </div>
+          </div>
+
+          <div class="card card-pad" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+            <div>
+              <h3 style="margin:0 0 8px;font-size:16px;color:#ffffff;" data-i18n="sub.tr2.t">Held-Out Private Split (Contamination-Free Verification)</h3>
+              <p style="margin:0;font-size:13.5px;color:var(--ink-2);" data-i18n="sub.tr2.d">
+                Request server-side evaluation on a held-out private split with fresh fictional vendor vocabularies and undisclosed seeds to receive the Held-Out Verified badge.
+              </p>
+            </div>
+            <div>
+              <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md" target="_blank" rel="noopener noreferrer" data-i18n="sub.tr2.cta">Request Held-Out Evaluation →</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Optional Planning Tool: Token & API Budget Estimator -->
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker" data-i18n="sub.bud.kicker">Optional Planning Tool</div>
+            <h2 class="section-title" data-i18n="sub.bud.title">Token &amp; API Budget Estimator</h2>
+            <p class="section-desc" data-i18n="sub.bud.desc">
+              Calibrated from measured Core Base-64 token usage so you can estimate API spend before running all 64 games.
+            </p>
+          </div>
+        </div>
+
+        <div class="card card-pad">
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;align-items:center;">
+            <span style="font-size:12px;font-weight:700;color:var(--muted);" data-i18n="sub.presets">Price presets:</span>
+            <button class="btn btn-sm" data-preset="qwen4_max">Qwen4-Max (¥10 / ¥30)</button>
+            <button class="btn btn-sm" data-preset="glm_54">GLM-5.4 (¥8 / ¥28)</button>
+            <button class="btn btn-sm" data-preset="qwen4_35b">Qwen4-35B-A3B (¥0.4 / ¥2.4)</button>
+            <button class="btn btn-sm" data-preset="usd_low" data-i18n="sub.pre.usdLow">Low-Cost USD ($2 / $10)</button>
+            <button class="btn btn-sm" data-preset="usd_standard" data-i18n="sub.pre.usdStd">Standard USD ($3 / $15)</button>
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label for="est-pack" data-i18n="sub.f.pack">Evaluation Split</label>
+              <select id="est-pack">
+                <option value="mini_12">Quick Test (12 games)</option>
+                <option value="base_64" selected>Primary Leaderboard (64 games)</option>
+                <option value="full_200">Full Pack with Extensions (200 games)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="est-profile" data-i18n="sub.f.prof">Token Usage Profile</label>
+              <select id="est-profile">
+                <option value="reasoning_flagship" selected>Flagship Reasoning (~271k in / 49k out)</option>
+                <option value="reasoning_compact">Compact Reasoning (~259k in / 38k out)</option>
+                <option value="non_reasoning">Non-Reasoning (~289k in / 8k out)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="est-currency" data-i18n="sub.f.curr">Currency</label>
+              <select id="est-currency">
+                <option value="¥" selected>RMB (¥)</option>
+                <option value="$">USD ($)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="est-in" data-i18n="sub.f.in">Uncached Input (/ 1M tok)</label>
+              <input id="est-in" type="number" step="0.1" value="10.0" />
+            </div>
+            <div class="field">
+              <label for="est-cache" data-i18n="sub.f.cache">Cached Input (/ 1M tok)</label>
+              <input id="est-cache" type="number" step="0.05" value="2.0" />
+            </div>
+            <div class="field">
+              <label for="est-out" data-i18n="sub.f.out">Output + Reasoning (/ 1M tok)</label>
+              <input id="est-out" type="number" step="0.1" value="30.0" />
+            </div>
+            <div class="field">
+              <label for="est-hit" data-i18n="sub.f.hit">Expected Cache Hit (%)</label>
+              <input id="est-hit" type="number" min="0" max="95" step="1" value="64" />
+            </div>
+          </div>
+
+          <div id="est-result"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Collapsed Frozen Pack Checksums & BibTeX -->
+    <section class="section">
+      <div class="container">
+        <details class="tech-drawer">
+          <summary data-i18n="sub.sha.summary">Frozen Pack SHA-256 Checksums &amp; BibTeX Citation</summary>
+          <div class="tech-drawer-body">
+            <div class="table-wrap">
+              <div class="table-scroll">
+                <table class="lb-table">
+                  <thead>
+                    <tr>
+                      <th class="left" data-i18n="sub.sha.h1">Split</th>
+                      <th class="left" data-i18n="sub.sha.h2">File Path</th>
+                      <th class="left" data-i18n="sub.sha.h3">Size</th>
+                      <th class="left" data-i18n="sub.sha.h4">SHA-256</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pack-sha-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card card-pad" style="background:var(--bg-subtle);">
+              <h3 style="margin:0 0 10px;font-size:15px;color:#ffffff;" data-i18n="sub.bib.t">BibTeX</h3>
+              <div class="code-wrap">
+                <button class="btn btn-sm copy-btn" data-copy-target="bibtex-block" data-i18n="copy.btn">Copy</button>
+                <pre id="bibtex-block" class="code-block">@misc{spofbench2026,
+  title  = {SPOF-Bench: Evaluating Agentic Due Diligence Under Hidden Single Points of Failure},
+  author = {SPOF-Bench Contributors},
+  year   = {2026},
+  note   = {v0.7.0 frozen packs, Inspect AI adapter, and deterministic replay suite},
+  url    = {https://spof-bench.uairi.org/}
+}</pre>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <div class="brand" style="margin-bottom:6px;">
+          <img src="favicon.svg" alt="SPOF-Bench" style="width:20px;height:20px;" />
+          <span>SPOF-BENCH 0.7</span>
+        </div>
+        <div><span data-i18n="footer.canonical">Domain:</span> <a href="https://spof-bench.uairi.org/submit.html">https://spof-bench.uairi.org/submit.html</a></div>
+      </div>
+      <div class="footer-links">
+        <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+        <a href="replays.html" data-i18n="nav.replays">Case Studies</a>
+        <a href="play.html" data-i18n="nav.play">Try a Round</a>
+        <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
+        <a href="submit.html" data-i18n="nav.submit">Run &amp; Submit</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/common.js"></script>
+  <script src="assets/i18n.js"></script>
+  <script src="assets/submit.js"></script>
+</body>
+</html>

@@ -1,0 +1,83 @@
+/* Shared utilities for SPOF-Bench v0.7.0 dark-only static site */
+window.SPOF = (function () {
+  function esc(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function fmtSigned(v, dec = 1, suffix = "") {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
+    const n = Number(v);
+    const sign = n > 0 ? "+" : "";
+    return `${sign}${n.toFixed(dec)}${suffix}`;
+  }
+
+  function fmtValClass(v) {
+    if (v === null || v === undefined) return "";
+    return Number(v) >= 0 ? "val-pos" : "val-neg";
+  }
+
+  function fmtP(p) {
+    if (p === null || p === undefined) return "—";
+    const n = Number(p);
+    if (n < 0.0001) return "<0.0001";
+    return n.toFixed(4);
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    let el = document.getElementById("spof-toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "spof-toast";
+      el.className = "toast";
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+  }
+
+  async function copyText(text, label = "Copied to clipboard") {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(label);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      showToast(label);
+    }
+  }
+
+  function bindCopyButtons() {
+    document.querySelectorAll("[data-copy]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sel = btn.getAttribute("data-copy");
+        const target = sel.startsWith("#") ? document.querySelector(sel) : null;
+        const txt = target ? target.textContent.trim() : sel;
+        copyText(txt, btn.getAttribute("data-copy-msg") || "Copied to clipboard");
+      });
+    });
+  }
+
+  async function loadJSON(path) {
+    const res = await fetch(path);
+    if (!res.ok) throw new Error(`Failed to fetch ${path}: HTTP ${res.status}`);
+    return res.json();
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    bindCopyButtons();
+  });
+
+  return { esc, fmtSigned, fmtValClass, fmtP, showToast, copyText, loadJSON };
+})();

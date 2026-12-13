@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>404 — SPOF-Bench</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body data-page-title="page.title.404">
+  <nav class="site-nav">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">
+        <img src="favicon.svg" alt="SPOF-Bench logo" />
+        <span>SPOF-BENCH</span>
+        <span class="brand-ver">0.7</span>
+      </a>
+      <div class="nav-links">
+        <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+        <a href="replays.html" data-i18n="nav.replays">Case Studies</a>
+        <a href="play.html" data-i18n="nav.play">Try a Round</a>
+        <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
+        <a href="submit.html" data-i18n="nav.submit">Run &amp; Submit</a>
+      </div>
+      <div class="nav-right">
+        <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer" style="padding:4px 10px;font-size:12px;">GitHub ↗</a>
+        <div class="lang-switch" role="group" aria-label="Language switcher">
+          <button class="lang-btn active" data-lang="en">EN</button>
+          <button class="lang-btn" data-lang="zh">中文</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+  <main class="section">
+    <div class="container" style="text-align:center;padding:72px 20px;">
+      <div class="mono" style="font-size:13px;color:var(--red);font-weight:700;margin-bottom:10px;" data-i18n="e404.k">404 · Page Not Found</div>
+      <h1 style="font-family:var(--mono);font-size:32px;margin:0 0 12px;color:#ffffff;" data-i18n="e404.h1">This page does not exist.</h1>
+      <p style="color:var(--muted);max-width:520px;margin:0 auto 24px;" data-i18n="e404.p">Head back to the SPOF-Bench leaderboard or try a 60-second interactive round.</p>
+      <div style="display:flex;justify-content:center;gap:10px;">
+        <a class="btn btn-primary" href="index.html" data-i18n="e404.b1">Leaderboard</a>
+        <a class="btn" href="play.html" data-i18n="e404.b2">Try a Round (60s)</a>
+      </div>
+    </div>
+  </main>
+  <script src="assets/common.js"></script>
+  <script src="assets/i18n.js"></script>
+</body>
+</html>

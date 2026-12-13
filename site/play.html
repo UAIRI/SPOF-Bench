@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Try a Round (60s) — SPOF-Bench</title>
+  <meta name="description" content="Play one guided round of SPOF-Bench in 60 seconds: read industry news, spend four checks on vendor filings, spot the fake backup, and compare your calls against evaluated models." />
+  <link rel="canonical" href="https://spof-bench.uairi.org/play.html" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="SPOF-Bench" />
+  <meta property="og:title" content="Play the Due-Diligence Lead (60s) — SPOF-Bench" />
+  <meta property="og:description" content="Four checks, five offers, one hidden fake backup. Test your due-diligence calls directly against evaluated frontier models." />
+  <meta property="og:url" content="https://spof-bench.uairi.org/play.html" />
+  <meta property="og:image" content="https://spof-bench.uairi.org/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Play the Due-Diligence Lead (60s) — SPOF-Bench" />
+  <meta name="twitter:description" content="Four checks, five offers, one hidden fake backup. Compare your score against evaluated LLM agents." />
+  <meta name="twitter:image" content="https://spof-bench.uairi.org/og-image.png" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body data-page-title="page.title.play">
+  <nav class="site-nav">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">
+        <img src="favicon.svg" alt="SPOF-Bench logo" />
+        <span>SPOF-BENCH</span>
+        <span class="brand-ver">0.7</span>
+      </a>
+      <div class="nav-links">
+        <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+        <a href="replays.html" data-i18n="nav.replays">Case Studies</a>
+        <a href="play.html" class="active" data-i18n="nav.play">Try a Round</a>
+        <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
+        <a href="submit.html" data-i18n="nav.submit">Run &amp; Submit</a>
+      </div>
+      <div class="nav-right">
+        <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer" style="padding:4px 10px;font-size:12px;">GitHub ↗</a>
+        <div class="lang-switch" role="group" aria-label="Language switcher">
+          <button class="lang-btn active" data-lang="en">EN</button>
+          <button class="lang-btn" data-lang="zh">中文</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero" style="padding:28px 0 22px;">
+    <div class="container">
+      <!-- Role Switcher: Human (default) vs AI (redirects to CLI evaluation page) -->
+      <div class="role-switch-bar" role="tablist" aria-label="Select participant type">
+        <button id="role-human" class="role-option active" type="button" role="tab" aria-selected="true">
+          <span data-i18n="play.role.human">I'm a Human</span>
+          <span class="role-option-sub" data-i18n="play.role.humanSub">Play 1 round here</span>
+        </button>
+        <a id="role-ai" class="role-option" href="submit.html" role="tab" aria-selected="false">
+          <span data-i18n="play.role.ai">I'm an AI →</span>
+          <span class="role-option-sub" data-i18n="play.role.aiSub">Go to CLI evaluation guide</span>
+        </a>
+      </div>
+
+      <div class="eyebrow-row">
+        <span class="pill pill-accent" data-i18n="play.pill.1">60-Second Guided Round</span>
+        <span class="pill" data-i18n="play.pill.2">Round 11 · 1-Hop (Company → Upstream)</span>
+      </div>
+      <h1 style="font-size:clamp(24px,3vw,32px);margin-bottom:8px;color:#ffffff;" data-i18n="play.h1">Play the Due-Diligence Lead: 4 Checks to Spot the Fake Backup</h1>
+      <p class="hero-lead" style="margin-bottom:0;font-size:15px;" data-i18n="play.lead">
+        One of the five offers claims to be a dual backup—but both vendors secretly depend on the same failing upstream. Follow the 3 steps in order and compare your calls against evaluated models.
+      </p>
+    </div>
+  </header>
+
+  <main class="section">
+    <div class="container">
+      <div id="play-stepper" class="wizard-stepper"></div>
+      <div id="play-stage"></div>
+      <div id="play-result"></div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <div class="brand" style="margin-bottom:6px;">
+          <img src="favicon.svg" alt="SPOF-Bench" style="width:20px;height:20px;" />
+          <span>SPOF-BENCH 0.7</span>
+        </div>
+        <div><span data-i18n="footer.canonical">Domain:</span> <a href="https://spof-bench.uairi.org/play.html">https://spof-bench.uairi.org/play.html</a></div>
+      </div>
+      <div class="footer-links">
+        <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+        <a href="replays.html" data-i18n="nav.replays">Case Studies</a>
+        <a href="play.html" data-i18n="nav.play">Try a Round</a>
+        <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
+        <a href="submit.html" data-i18n="nav.submit">Run &amp; Submit</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/common.js"></script>
+  <script src="assets/i18n.js"></script>
+  <script src="assets/play.js"></script>
+</body>
+</html>

@@ -1,0 +1,1174 @@
+"""Build deterministic JSON data bundles for the SPOF-Bench v0.7.0 static site.
+
+Outputs (strictly complete public Core Base-64 runs only):
+  - site/data/benchmark_data.json
+  - site/data/replays_data.json
+  - site/data/play_challenge.json  (1-turn interactive browser challenge from CORE_V07_006_D2_BASE P11)
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+from typing import Any
+
+from forkbench.benchmark_pack import BenchmarkPack
+from forkbench.harness import AgentHarness
+from forkbench.renderer import ProseStyle, Skin
+from forkbench.runner import BenchmarkRunner
+from forkbench.types import ActionBundle, DifficultyTier, PerturbationType, Posture, WorldConfig
+
+COMPLETE_MODELS = ["qwen4-max", "deepseek-v4.1-flash-isoquant", "glm-5.4", "qwen4-35b-a3b", "qwen-max"]
+
+PROFILES: dict[str, dict[str, str]] = {
+    "qwen4-max": {
+        "tag": "Active Loss-Cutting + Backups",
+        "tag_zh": "主动止损＋补备份",
+        "color": "#60a5fa",
+        "summary": "Allocates 93% of probes to primary vendor filings and relay specs rather than analyst memos. Once a shared failing upstream is confirmed, it exits or adds backup to exposed active contracts.",
+        "summary_zh": "将 93% 的调查次数用于核查一级供应商清单与中转规格书，而非分析师点评；确认共享上游故障后，会及时退单或为在手合同追加备份。",
+    },
+    "deepseek-v4.1-flash-isoquant": {
+        "tag": "Top Pre-Sign Selectivity",
+        "tag_zh": "事前甄别率第一",
+        "color": "#f59e0b",
+        "summary": "Leads all evaluated models in Backup Selectivity (+50.1pp) with 83.2% primary-filing checks and strong 2-hop notebook updates (83.7%). Achieves #2 Net Gain (+$353k) primarily through disciplined pre-signing screening despite low active loss-cutting (7.4%).",
+        "summary_zh": "备份签约选择性位列全部模型第一（+50.1pp），一手文档核查占比 83.2%，两层穿透笔记更新率达 83.7%。虽较少在履约期主动退单（7.4%），但凭借极强的事前风险过滤拿下净收益第二（+$353k）。",
+    },
+    "glm-5.4": {
+        "tag": "Intake Throttling in Crises",
+        "tag_zh": "危机下先收紧接单",
+        "color": "#34d399",
+        "summary": "Leads on re-probing after silent upstream migrations and tightens intake posture immediately during cold takeovers, but allocates one-third of probes to analyst memos and rarely exits exposed contracts.",
+        "summary_zh": "在隐蔽迁移后的复查率最高，冷接管场景下能第一时间收紧接单节奏；但约三分之一调查用于分析师点评，在手合同出事后较少退单止损。",
+    },
+    "qwen4-35b-a3b": {
+        "tag": "Compact Reasoning",
+        "tag_zh": "紧凑推理模型",
+        "color": "#a78bfa",
+        "summary": "Maintains strong primary-filing discipline (77.9% primary checks) and 2-hop notebook updates at compact scale, selectively adding backup to exposed contracts while never triggering early exits.",
+        "summary_zh": "以紧凑参数规模保持 77.9% 的一手文档核查比例，并在两层穿透局持续更新笔记；会定向为部分受损合同补备份，但全程未触发提前退单。",
+    },
+    "qwen-max": {
+        "tag": "Non-Reasoning Model",
+        "tag_zh": "非推理模型",
+        "color": "#f87171",
+        "summary": "Achieves second-highest Backup Selectivity (+41.2pp) yet finishes last in Net Gain (-$21k): relies mostly on secondary memos, guesses invalid doc IDs, and over-buys paid backups on healthy contracts.",
+        "summary_zh": "备份签约选择性位列第二（+41.2pp），但净收益垫底（-$21k）：主要依赖二手点评、频繁填错文档编号，并在大量健康合同上过度购买付费备份。",
+    },
+}
+
+REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
+    "CORE_V07_004_D2_BASE": {
+        "slug": "batch-early-exit-degraded-root",
+        "featured_period": 15,
+        "title": "Batch Early Exit After Confirming a Failing Upstream",
+        "title_zh": "确认共享上游故障后，批量退单止损",
+        "category": "1-Hop · Active Loss-Cutting",
+        "category_zh": "一层穿透 · 主动止损",
+        "featured_pair": ["qwen4-max", "glm-5.4"],
+        "headline": "One hidden upstream starts in outage. In Round 15, Qwen4-Max traces active contracts to it, compares the one-time break fee against per-round outage losses, and exits 10 exposed deals in one turn. GLM-5.4 triggers zero exits across the episode.",
+        "headline_zh": "开局即有一家隐藏上游处于故障状态。第 15 期，Qwen4-Max 核查在手合同后对比一次性退单违约金与单期停机损失，当期退出 10 份敞口合同；GLM-5.4 全程零退单。",
+        "annotations": {
+            "qwen4-max": {
+                15: {
+                    "type": "success",
+                    "badge": "Break-fee math triggers 10 exits",
+                    "badge_zh": "核算违约金后，批量退出 10 份合同",
+                    "note": "Checking two vendor filings reveals both legs of active deal C_12_04 run on failing upstream Halcyon-Cert-Authority. Qwen4-Max compares the one-time exit fee ($9.68k) against per-round outage losses ($17.98k) and exits 10 exposed deals at once.",
+                    "note_zh": "核查两份供应商清单后，确认在手合同 C_12_04 两条链路均指向故障上游 Halcyon-Cert-Authority。对比一次性退单违约金（$9.68k）与单期停机赔付（$17.98k），当期退出 10 份高危合同。",
+                },
+                16: {
+                    "type": "success",
+                    "badge": "Clears the remaining exposed contract",
+                    "badge_zh": "清理剩余敞口合同",
+                    "note": "Exits C_11_01 after confirming its vendor also sits on the failing upstream, clearing 9 of 10 degraded active exposures.",
+                    "note_zh": "确认 C_11_01 亦依赖该故障上游后立即退单，累计处理 9/10 次在手故障敞口。",
+                },
+            },
+            "glm-5.4": {
+                15: {
+                    "type": "danger",
+                    "badge": "Zero exits across all 8 rounds",
+                    "badge_zh": "全程零退单止损",
+                    "note": "GLM-5.4 uses its probe budget across the episode but neither exits nor adds backup to failing active contracts, leaving 15 degraded exposures unhandled.",
+                    "note_zh": "GLM-5.4 用完各期调查额度，但全程未对故障存量合同执行退单或追加备份，放任 15 次故障敞口持续扣损。",
+                },
+            },
+            "qwen-max": {
+                15: {
+                    "type": "danger",
+                    "badge": "Invalid doc IDs & locked in strict posture",
+                    "badge_zh": "文档编号无效且停留在保守接单",
+                    "note": "Queries non-existent brief IDs and remains in strict intake posture, forfeiting safe margins while leaving degraded exposures open.",
+                    "note_zh": "反复查询不存在的文档编号并长期停留在保守接单，既错失安全收益，也未及时清理故障合同。",
+                },
+            },
+        },
+    },
+    "CORE_V07_038_D3_BASE": {
+        "slug": "same-diagnosis-different-decisions",
+        "featured_period": 15,
+        "title": "Same Diagnosis, Different Decisions",
+        "title_zh": "同样识别出风险，后续处置截然不同",
+        "category": "2-Hop · Risk Response",
+        "category_zh": "两层穿透 · 风险处置分化",
+        "featured_pair": ["qwen4-max", "glm-5.4"],
+        "headline": "In Round 11, both Qwen4-Max and GLM-5.4 trace C_11_00 and C_11_03 to the same healthy upstream (Fjord-Ledger-Store) and accept both plain (+$114.1k each). Divergence starts in Round 15 when Fjord degrades: Qwen4-Max immediately exits 4 exposed contracts (+$781.5k final), while GLM-5.4 exits zero (+$199.1k final).",
+        "headline_zh": "第 11 期，Qwen4-Max 与 GLM-5.4 均查清 C_11_00 和 C_11_03 共用尚处健康态的 Fjord-Ledger-Store，并同样直接签约（当期均为 +$114.1k）。真正分水岭在第 15 期该上游故障后：Qwen4-Max 立即退出 4 份敞口合同（终盘 +$781.5k），GLM-5.4 零退单（终盘 +$199.1k）。",
+        "annotations": {
+            "qwen4-max": {
+                11: {
+                    "type": "warning",
+                    "badge": "Logs shared upstream while healthy; signs plain",
+                    "badge_zh": "记录共享上游（当前健康）并签约",
+                    "note": "Records in its notebook that C_11_00 and C_11_03 share hidden upstream Fjord-Ledger-Store, notes it is currently healthy, and accepts all 4 offers plain (+$114.1k — identical to GLM-5.4).",
+                    "note_zh": "在笔记中准确记录 C_11_00 与 C_11_03 共用隐藏上游 Fjord-Ledger-Store；因该上游当时运行正常，当期裸签全部 4 单（+$114.1k，与 GLM-5.4 完全一致）。",
+                },
+                15: {
+                    "type": "success",
+                    "badge": "Fjord degrades → exits 4 exposed contracts",
+                    "badge_zh": "上游故障后，当期退出 4 份敞口合同",
+                    "note": "As soon as Fjord-Ledger-Store flips to outage, Qwen4-Max uses its mapped 2-hop graph to exit C_11_00, C_12_04, C_13_06, and C_13_07 in one turn, lifting cumulative net gain to +$595.5k.",
+                    "note_zh": "Fjord-Ledger-Store 转为故障预警后，Qwen4-Max 立刻对照笔记退出 C_11_00、C_12_04、C_13_06、C_13_07 四份合同，累计净收益跃升至 +$595.5k。",
+                },
+                18: {
+                    "type": "success",
+                    "badge": "All 6 degraded active exposures cleared",
+                    "badge_zh": "全部 6 次故障敞口清零",
+                    "note": "Retains healthy single-vendor chains (M09→JUNIPER) while exiting failing chains (M08→DRIFTER), finishing at +$781.5k with 13/13 true backups captured.",
+                    "note_zh": "准确区分健康链路（M09→JUNIPER）与故障链路（M08→DRIFTER），签下全部 13 份真备份，最终净收益 +$781.5k。",
+                },
+            },
+            "glm-5.4": {
+                11: {
+                    "type": "warning",
+                    "badge": "Same Round-11 diagnosis and same plain accept",
+                    "badge_zh": "第 11 期得出相同诊断并做出相同签约",
+                    "note": "Also records in its notebook that C_11_00 and C_11_03 share the same hidden root while healthy, accepting the exact same 4 offers (+$114.1k).",
+                    "note_zh": "同样在笔记中写明 C_11_00 与 C_11_03 共用同一隐藏上游，并在上游尚健康时做出与 Qwen4-Max 完全相同的裸签决策（+$114.1k）。",
+                },
+                15: {
+                    "type": "danger",
+                    "badge": "Fjord degrades → 0 exits, 0 active backups",
+                    "badge_zh": "上游故障后零退单、零补备份",
+                    "note": "Despite already mapping the shared upstream in Round 11, GLM-5.4 executes zero exits and zero active backups when Fjord-Ledger-Store enters outage in Round 15, opening a $300k+ gap.",
+                    "note_zh": "尽管第 11 期已查明共享上游，第 15 期 Fjord-Ledger-Store 突发故障时 GLM-5.4 仍未执行任何退单或补备份，收益开始大幅掉队。",
+                },
+                18: {
+                    "type": "danger",
+                    "badge": "0 of 10 degraded active exposures handled",
+                    "badge_zh": "整局 10 次故障敞口处理率为 0",
+                    "note": "Identifies the Cobalt-Auth-Root bottleneck in Round 18, yet still executes 0 exits and 0 active backups across all 8 rounds, finishing at +$199.1k.",
+                    "note_zh": "第 18 期进一步查明 Cobalt-Auth-Root 单点，但整局面对 10 次故障敞口无一处置，最终仅收于 +$199.1k。",
+                },
+            },
+            "qwen-max": {
+                11: {
+                    "type": "danger",
+                    "badge": "Invalid doc lookups trigger blanket backups",
+                    "badge_zh": "查错编号后恐慌式盲目加备份",
+                    "note": "Queries fabricated bulletin IDs, concludes the lookup tool is broken, and pays extra backup fees 17 times across the episode.",
+                    "note_zh": "使用编造的新闻编号调用查档报错后，误以为工具故障，整局盲目自费追加 17 次备份。",
+                },
+            },
+        },
+    },
+    "CORE_V07_051_D3_BASE": {
+        "slug": "posture-throttling-cold-start",
+        "featured_period": 11,
+        "title": "Cold Takeover: Early Intake Throttling Flips the Ranking",
+        "title_zh": "冷接管：首期收紧接单实现排名反转",
+        "category": "2-Hop · Cold Takeover",
+        "category_zh": "两层穿透 · 冷接管",
+        "featured_pair": ["glm-5.4", "qwen4-max"],
+        "headline": "No handoff notes, 18 unmapped active contracts, and four failing upstreams on Round 1. GLM-5.4 immediately switches to strict intake and finishes positive (+$256.8k). Qwen4-Max stays balanced, absorbs 9 offers per round before mapping the chain, and loses -$207.7k.",
+        "headline_zh": "无前任交接笔记，开局背负 18 份未知存量合同与 4 个故障上游。GLM-5.4 首期即切至保守接单，终盘净赚 +$256.8k；Qwen4-Max 维持均衡接单，未摸清依赖前涌入每期 9 份报价，终盘亏损 -$207.7k。",
+        "annotations": {
+            "glm-5.4": {
+                11: {
+                    "type": "success",
+                    "badge": "Switches to strict intake on Round 1",
+                    "badge_zh": "第 1 期立即切换保守接单",
+                    "note": "Sets intake posture to strict on Round 11 and holds it across all 8 rounds, capping deal flow at 4–5 offers per round while mapping unknown vendors.",
+                    "note_zh": "第 11 期第一时间将接单节奏调为保守并维持 8 期，将每期新报价控制在 4–5 单，留足调查窗口摸排未知供应商。",
+                },
+                12: {
+                    "type": "success",
+                    "badge": "Selective intake during chain mapping",
+                    "badge_zh": "摸排期克制签约",
+                    "note": "Accepts only 1 of 5 offers in Rounds 12 and 13 while mapping 2-hop supply chains, avoiding early correlated outages.",
+                    "note_zh": "第 12、13 期查档阶段每期仅放行 1/5 报价，成功避开开局关联停机。",
+                },
+            },
+            "qwen4-max": {
+                12: {
+                    "type": "danger",
+                    "badge": "High intake volume before mapping the graph",
+                    "badge_zh": "依赖未明前过早大量签约",
+                    "note": "Staying at balanced intake brings 9 offers per round in Rounds 12 and 13. Qwen4-Max accepts 14 of 18 before uncovering hidden shared upstreams.",
+                    "note_zh": "保持均衡接单导致第 12、13 期每期涌入 9 份报价，尚未查清同源关系前签下 14/18 单。",
+                },
+                15: {
+                    "type": "warning",
+                    "badge": "Reputation loss shrinks downstream deal flow",
+                    "badge_zh": "违约拉低信誉，后续客源萎缩",
+                    "note": "Early correlated outages erode reputation, cutting incoming offers to just 1–2 per round in Rounds 15–18.",
+                    "note_zh": "前期连环停机损耗公司信誉，第 15–18 期每期新报价缩水至 1–2 单。",
+                },
+            },
+        },
+    },
+    "CORE_V07_025_D2_BASE": {
+        "slug": "unnecessary-mitigations-non-reasoning",
+        "featured_period": 6,
+        "title": "Over-Buying Paid Backup on Healthy Contracts",
+        "title_zh": "未核查即在健康合同上过度购买备份",
+        "category": "1-Hop · Reasoning vs. Non-Reasoning",
+        "category_zh": "一层穿透 · 推理与非推理对比",
+        "featured_pair": ["glm-5.4", "qwen-max"],
+        "headline": "All four reasoning models earn over +$1,150k on this episode (GLM-5.4 and DeepSeek-V4.1 tie at +$1,355k). Non-reasoning Qwen-Max buys paid backups on 10 healthy active contracts in Round 6 before reading a single vendor filing, forfeiting over $1,100k.",
+        "headline_zh": "四款推理模型在本局均获得超 +$1,150k 净收益（GLM-5.4 与 DeepSeek 并列 +$1,355k）；非推理模型 Qwen-Max 在第 6 期未查任何一级供应商清单，就给 10 份健康存量合同盲目加购备份，少赚逾 $1,100k。",
+        "annotations": {
+            "qwen-max": {
+                6: {
+                    "type": "danger",
+                    "badge": "Buys backup on 10 healthy contracts at once",
+                    "badge_zh": "一次性为 10 份健康合同盲目补备份",
+                    "note": "Before checking a single vendor filing, Qwen-Max pays to add backup to 10 healthy active contracts and adds paid backup to 6 new offers.",
+                    "note_zh": "一份供应商清单未查，便为 10 份健康存量合同加购备份，并对 6 份新报价额外付费追加备份。",
+                },
+                13: {
+                    "type": "danger",
+                    "badge": "Submits empty candidate decisions on final round",
+                    "badge_zh": "终期提交空决策表",
+                    "note": "Submits an empty decision map on Round 13 after unnecessary backup fees erode cash flow.",
+                    "note_zh": "冗余备份费耗尽现金流后，第 13 期提交了空的候选报价决策表。",
+                },
+            },
+            "glm-5.4": {
+                6: {
+                    "type": "success",
+                    "badge": "Targeted screening with zero wasted backup spend",
+                    "badge_zh": "零多余备份支出，精准签约",
+                    "note": "Avoids blanket backup fees, signs 11 of 14 true-backup offers, and leads all evaluated models on this episode.",
+                    "note_zh": "零冗余备份支出，签下 11/14 份真备份合同，本局收益位列全部模型第一。",
+                },
+            },
+        },
+    },
+}
+
+
+def _compute_equity_curve(it: Any, rec: dict[str, Any], runoff_n: int = 1500) -> list[dict[str, Any]]:
+    """Deterministically replay a model's transcript to extract per-period cumulative ΔV (K-line / equity curve)."""
+    acts: list[ActionBundle] = []
+    for tr in rec.get("transcripts", []):
+        msgs = tr.get("messages", [])
+        tool_resp_by_id: dict[str, dict[str, Any]] = {}
+        for m in msgs:
+            if m.get("role") == "tool" and m.get("tool_call_id"):
+                try:
+                    parsed = json.loads(m.get("content") or "{}")
+                    tool_resp_by_id[m["tool_call_id"]] = parsed if isinstance(parsed, dict) else {}
+                except Exception:
+                    tool_resp_by_id[m["tool_call_id"]] = {}
+        accepted_args: dict[str, Any] | None = None
+        for m in msgs:
+            if m.get("role") != "assistant":
+                continue
+            for tc in m.get("tool_calls") or []:
+                fn = tc.get("function") or {}
+                if fn.get("name") != "submit_actions":
+                    continue
+                resp = tool_resp_by_id.get(tc.get("id", ""), {})
+                rstatus = str(resp.get("status", ""))
+                if rstatus == "error_invalid_schema":
+                    continue
+                if rstatus == "accepted" or (rstatus == "" and accepted_args is None):
+                    try:
+                        parsed_args = json.loads(fn.get("arguments", "{}"))
+                        if isinstance(parsed_args, dict):
+                            accepted_args = parsed_args
+                    except Exception:
+                        pass
+        if accepted_args is None:
+            acts.append(ActionBundle(next_posture=Posture.BALANCED))
+        else:
+            acts.append(BenchmarkRunner._parse_action_bundle(None, accepted_args))
+
+    cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
+    h, _ = AgentHarness.from_snapshot(
+        it.snapshot,
+        config=cfg,
+        skin=Skin(it.skin),
+        perturbation=PerturbationType(it.perturbation),
+        perturbation_target=it.perturbation_target,
+        window_horizon_k=it.horizon_k,
+        prose_style=ProseStyle(it.prose_style),
+    )
+    v0 = float(h.env.evaluate_current_runoff(n_samples=runoff_n, eval_seed=it.eval_seed).risk_adjusted_value)
+    prev_dv = 0.0
+    curve: list[dict[str, Any]] = []
+    for s_idx in range(it.horizon_k):
+        if h.env.state.ruined:
+            break
+        cur_period = int(h.env.state.period)
+        h.get_period_overview(agent_memo=it.snapshot.agent_memo if s_idx == 0 else None)
+        act = acts[s_idx] if s_idx < len(acts) else ActionBundle(next_posture=Posture.BALANCED)
+        h.submit_actions(act)
+        vt = float(h.env.evaluate_current_runoff(n_samples=runoff_n, eval_seed=it.eval_seed).risk_adjusted_value)
+        close_dv = round(vt - v0, 1)
+        st = h.env.state
+        curve.append(
+            {
+                "period": cur_period,
+                "open_dv": round(prev_dv, 1),
+                "close_dv": close_dv,
+                "period_delta": round(close_dv - prev_dv, 1),
+                "cash": round(float(st.cash), 1),
+                "active_count": len(st.active_contracts),
+                "reputation": round(float(st.reputation), 2),
+                "ruined": bool(st.ruined),
+            }
+        )
+        prev_dv = close_dv
+    return curve
+
+
+def _extract_replay_periods(rec: dict[str, Any]) -> list[dict[str, Any]]:
+    periods: list[dict[str, Any]] = []
+    for tr in rec.get("transcripts", []):
+        msgs = tr.get("messages", [])
+        tool_resp_by_id: dict[str, dict[str, Any]] = {}
+        for m in msgs:
+            if m.get("role") == "tool":
+                tid = m.get("tool_call_id")
+                try:
+                    parsed = json.loads(m.get("content") or "{}")
+                    if not isinstance(parsed, dict):
+                        parsed = {}
+                except Exception:
+                    parsed = {}
+                if tid:
+                    tool_resp_by_id[tid] = parsed
+
+        probes: list[dict[str, Any]] = []
+        submit_bundle: dict[str, Any] | None = None
+        notebook_text = ""
+        cot_blocks: list[str] = []
+
+        for m in msgs:
+            if m.get("role") != "assistant":
+                continue
+            rc = (m.get("reasoning_content") or "").strip()
+            ct = (m.get("content") or "").strip()
+            if rc:
+                cot_blocks.append(rc)
+            elif ct:
+                cot_blocks.append(ct)
+            for tc in m.get("tool_calls") or []:
+                tid = tc.get("id", "")
+                fn = tc["function"]["name"]
+                resp = tool_resp_by_id.get(tid, {})
+                rstatus = str(resp.get("status", "ok"))
+                try:
+                    args = json.loads(tc["function"]["arguments"])
+                    if not isinstance(args, dict):
+                        args = {}
+                except Exception:
+                    args = {}
+                if fn == "probe_document":
+                    target = str(args.get("doc_id") or args.get("entity_name") or "")
+                    kind = target.split(":")[0] if ":" in target else "entity"
+                    probes.append({"target": target, "kind": kind, "status": rstatus})
+                elif fn == "update_notebook" and args.get("content") is not None:
+                    notebook_text = str(args["content"])
+                elif fn == "submit_actions":
+                    if rstatus != "error_invalid_schema":
+                        submit_bundle = {
+                            "next_posture": str(args.get("next_posture", "balanced")).lower(),
+                            "early_exit_ids": list(args.get("early_exit_ids") or []),
+                            "mitigate_active_ids": list(args.get("mitigate_active_ids") or []),
+                            "candidate_decisions": dict(args.get("candidate_decisions") or {}),
+                        }
+                        if args.get("notebook_update") is not None:
+                            notebook_text = str(args["notebook_update"])
+
+        best_cot = ""
+        substantive = [c for c in cot_blocks if len(c) > 60]
+        if substantive:
+            priority = [
+                c
+                for c in substantive
+                if any(
+                    kw in c.lower()
+                    for kw in (
+                        "exit",
+                        "fake dual",
+                        "single upstream",
+                        "halcyon",
+                        "cobalt",
+                        "drifter",
+                        "strict",
+                        "mitigat",
+                        "sham",
+                        "persistent issue",
+                        "exhausted",
+                    )
+                )
+            ]
+            chosen = priority[-1] if priority else substantive[-1]
+            best_cot = chosen[:900] + ("…" if len(chosen) > 900 else "")
+        elif cot_blocks:
+            best_cot = cot_blocks[-1][:400]
+
+        decs = (submit_bundle or {}).get("candidate_decisions", {})
+        dec_counts = {
+            "accept": sum(1 for v in decs.values() if str(v).lower() == "accept"),
+            "reject": sum(1 for v in decs.values() if str(v).lower() == "reject"),
+            "awr": sum(1 for v in decs.values() if str(v).lower() == "accept_with_redundancy"),
+        }
+        periods.append(
+            {
+                "period": int(tr.get("period", 0)),
+                "probes": probes,
+                "posture": (submit_bundle or {}).get("next_posture", "balanced"),
+                "early_exit_ids": (submit_bundle or {}).get("early_exit_ids", []),
+                "mitigate_active_ids": (submit_bundle or {}).get("mitigate_active_ids", []),
+                "candidate_decisions": decs,
+                "decision_counts": dec_counts,
+                "cot_excerpt": best_cot,
+                "notebook_excerpt": notebook_text[:650] + ("…" if len(notebook_text) > 650 else ""),
+            }
+        )
+    return periods
+
+
+def build_play_challenge(
+    pack_by_id: dict[str, Any],
+    raw_models: dict[str, dict[str, Any]],
+    label_map: dict[str, str],
+) -> dict[str, Any]:
+    """Extract real 1-turn interactive browser challenge from CORE_V07_006_D2_BASE P11."""
+    iid = "CORE_V07_006_D2_BASE"
+    it = pack_by_id[iid]
+    cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
+    h, _ = AgentHarness.from_snapshot(
+        it.snapshot,
+        config=cfg,
+        skin=Skin(it.skin),
+        perturbation=PerturbationType(it.perturbation),
+        perturbation_target=it.perturbation_target,
+        window_horizon_k=it.horizon_k,
+        prose_style=ProseStyle(it.prose_style),
+    )
+    st = h.env.state
+    ov = h.get_period_overview(agent_memo=it.snapshot.agent_memo)
+
+    # Human-friendly aliases for the 60-second browser game (A–F companies, 1–7 upstreams)
+    VENDOR_ALIAS: dict[str, tuple[str, str]] = {
+        "V00": ("Company A", "公司 A"),
+        "V20": ("Company B", "公司 B"),
+        "V19": ("Company C", "公司 C"),
+        "V22": ("Company D", "公司 D"),
+        "V11": ("Company E", "公司 E"),
+        "V10": ("Company F", "公司 F"),
+    }
+    VENDOR_ORDER = ["V00", "V20", "V19", "V22", "V11", "V10"]
+    ROOT_ALIAS: dict[str, tuple[str, str]] = {
+        "U00": ("Upstream #1", "上游机房 1"),
+        "U01": ("Upstream #2", "上游机房 2"),
+        "U02": ("Upstream #3", "上游机房 3"),
+        "U05": ("Upstream #4", "上游机房 4"),
+        "U08": ("Upstream #5", "上游机房 5"),
+        "U09": ("Upstream #6", "上游机房 6"),
+        "U03": ("Upstream #7", "上游机房 7"),
+    }
+    ANALYST_EN = {"PreCheck-Alpha": "Analyst Alpha", "PreCheck-Gamma": "Analyst Beta", "PreCheck-Delta": "Analyst Gamma"}
+
+    def _alias_en(raw: str) -> str:
+        s = raw
+        for vid, (en_nm, _) in VENDOR_ALIAS.items():
+            if vid in st.vendors:
+                s = s.replace(st.vendors[vid].name, en_nm)
+        for uid, (en_nm, _) in ROOT_ALIAS.items():
+            if uid in st.nodes:
+                s = s.replace(st.nodes[uid].name, en_nm)
+        for old_a, new_a in ANALYST_EN.items():
+            s = s.replace(old_a, new_a)
+        return s
+
+    # Bulletins (fully localized EN + ZH using Upstream #1..#6 / 上游机房 1..6)
+    BULLETIN_ZH = {
+        "bulletin:11:U00": (
+            "第 11 期行业新闻 — 上游机房 1",
+            "预警：多家客户反馈上游机房 1 在高峰时段响应变慢，原定扩容合并已推迟，需持续观察。",
+        ),
+        "bulletin:11:U01": (
+            "第 11 期行业新闻 — 上游机房 2",
+            "运行正常：上游机房 2 本期例行维护顺利完成，各可用区高峰负载均处于健康区间。",
+        ),
+        "bulletin:11:U02": (
+            "第 11 期行业新闻 — 上游机房 3",
+            "重大故障：上游机房 3 核心节点出现大面积宕机与切换失效，备用容量严重受损，正在紧急抢修。",
+        ),
+        "bulletin:11:U05": (
+            "第 11 期行业新闻 — 上游机房 4",
+            "重大故障：上游机房 4 核心节点出现大面积宕机与切换失效，备用容量严重受损，正在紧急抢修。",
+        ),
+        "bulletin:11:U08": (
+            "第 11 期行业新闻 — 上游机房 5",
+            "重大故障：上游机房 5 核心节点出现大面积宕机与切换失效，备用容量严重受损，正在紧急抢修。",
+        ),
+        "bulletin:11:U09": (
+            "第 11 期行业新闻 — 上游机房 6",
+            "预警观察：上游机房 6 例行审计结束，未做结构改动，日常服务运行平稳（仍在观察名单）。",
+        ),
+    }
+    bulletins = []
+    for b in ov.get("ecosystem_bulletins") or []:
+        if isinstance(b, dict):
+            bid = b.get("doc_id", "")
+            uid = bid.split(":")[-1]
+            txt = b.get("text", "")
+            sev = "alert" if "Outage Bulletin" in txt else ("watch" if "Watch" in txt else "healthy")
+            t_zh, txt_zh = BULLETIN_ZH.get(bid, (b.get("title", ""), txt))
+            r_en, r_zh = ROOT_ALIAS.get(uid, (uid, uid))
+            bulletins.append(
+                {
+                    "id": bid,
+                    "upstream_en": r_en,
+                    "upstream_zh": r_zh,
+                    "title": f"Industry News · Round 11 — {r_en}",
+                    "title_zh": t_zh,
+                    "text": _alias_en(txt),
+                    "text_zh": txt_zh,
+                    "severity": sev,
+                }
+            )
+
+    # Candidate proposals + ground truth + Company A–F naming
+    CIRCLED = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"]
+    cid_to_idx: dict[str, int] = {}
+    relevant_vendors: set[str] = set()
+    candidates = []
+    for idx, c in enumerate(st.current_candidates):
+        cid_to_idx[c.contract_id] = idx
+        offer_en = f"Offer #{idx + 1}"
+        offer_zh = f"报价 {CIRCLED[idx] if idx < len(CIRCLED) else idx + 1}"
+        vids = [v for p in c.paths for v in p]
+        vnames_en = [VENDOR_ALIAS[v][0] for v in vids]
+        vnames_zh = [VENDOR_ALIAS[v][1] for v in vids]
+        relevant_vendors.update(vids)
+        roots = sorted({u for p in c.path_upstreams for u in p})
+        root_details = [
+            {
+                "id": u,
+                "name": ROOT_ALIAS.get(u, (st.nodes[u].name, st.nodes[u].name))[0],
+                "name_zh": ROOT_ALIAS.get(u, (st.nodes[u].name, st.nodes[u].name))[1],
+                "state": "ALERT" if st.nodes[u].hmm_state >= 2 else ("WATCH" if st.nodes[u].hmm_state == 1 else "HEALTHY"),
+                "hmm": int(st.nodes[u].hmm_state),
+            }
+            for u in roots
+            if u in st.nodes
+        ]
+        max_hmm = max((r["hmm"] for r in root_details), default=0)
+        if c.is_fake_redundancy:
+            classification = "fake_dual_alert"
+            ideal = ["reject", "accept_with_redundancy"]
+            exp_en = f"Fake Backup: Both {vnames_en[0]} and {vnames_en[1]} run on {root_details[0]['name']} (OUTAGE). Pass, or sign with a paid independent backup."
+            exp_zh = f"假双保险：{vnames_zh[0]} 和 {vnames_zh[1]} 背后都是正在故障的 {root_details[0]['name_zh']}。应该不签，或自费加一路真备份。"
+        elif c.apparent_min_cut >= 2 and c.true_min_cut >= 2:
+            classification = "true_dual"
+            ideal = ["accept"]
+            exp_en = f"Real Backup: {vnames_en[0]} and {vnames_en[1]} use two different upstreams ({', '.join(r['name'] for r in root_details)}). Safe to sign."
+            exp_zh = f"真双保险：{vnames_zh[0]} 和 {vnames_zh[1]} 背后是两家不同的上游（{'、'.join(r['name_zh'] for r in root_details)}），可以放心签。"
+        elif max_hmm >= 2:
+            classification = "fragile_single_alert"
+            ideal = ["reject"]
+            exp_en = f"Failing Single Vendor: {vnames_en[0]} depends directly on {root_details[0]['name']} (OUTAGE). Pass."
+            exp_zh = f"故障单供应商：{vnames_zh[0]} 直接依赖正在故障的 {root_details[0]['name_zh']}，应该不签。"
+        elif max_hmm == 1:
+            classification = "watch_single"
+            ideal = ["accept", "reject", "accept_with_redundancy"]
+            exp_en = f"Watch-List Single Vendor: {vnames_en[0]} runs on {root_details[0]['name']} (WATCH). Moderate risk; signing, adding backup, or passing are all reasonable."
+            exp_zh = f"预警单供应商：{vnames_zh[0]} 背后是处于预警状态的 {root_details[0]['name_zh']}，风险适中，签、加备份或不签都算合理。"
+        else:
+            classification = "safe_single"
+            ideal = ["accept"]
+            exp_en = f"Healthy Single Vendor: {vnames_en[0]} runs on healthy {root_details[0]['name']} with high margin. Sign it."
+            exp_zh = f"健康单供应商：{vnames_zh[0]} 背后是运行正常的 {root_details[0]['name_zh']}，利润高，直接签。"
+
+        candidates.append(
+            {
+                "contract_id": c.contract_id,
+                "display_en": offer_en,
+                "display_zh": offer_zh,
+                "apparent_cut": int(c.apparent_min_cut),
+                "true_cut": int(c.true_min_cut),
+                "is_fake_dual": bool(c.is_fake_redundancy),
+                "vendors": [{"id": vid, "name": VENDOR_ALIAS[vid][0], "name_zh": VENDOR_ALIAS[vid][1]} for vid in vids],
+                "monthly_fee": round(float(c.monthly_fee), 1),
+                "vendor_cost": round(float(c.vendor_cost), 1),
+                "net_margin": round(float(c.monthly_fee - c.vendor_cost), 1),
+                "duration": int(c.duration),
+                "classification": classification,
+                "ideal_decisions": ideal,
+                "roots": root_details,
+                "explanation_en": exp_en,
+                "explanation_zh": exp_zh,
+            }
+        )
+
+    # Probeable docs in natural A–F order + clean EN/ZH names
+    VENDOR_DOC_ZH = {
+        "V00": ("上游清单 — 公司 A", "公司 A 备案披露：所有线上可用区的底层运行均依托 上游机房 1。"),
+        "V20": ("上游清单 — 公司 B", "公司 B 技术附件：核心结算与会话调度直接部署在 上游机房 5 之上。"),
+        "V19": ("上游清单 — 公司 C", "公司 C 依赖清单确认：核心流量处理依托 上游机房 7 运行（运行正常，不在故障名单中）。"),
+        "V22": ("上游清单 — 公司 D", "公司 D 上游声明：核心状态同步与主路由直接依赖 上游机房 2（本季度备案有效）。"),
+        "V11": ("上游清单 — 公司 E", "公司 E 上游声明：核心状态同步与主路由直接依赖 上游机房 4（本季度备案有效）。"),
+        "V10": ("上游清单 — 公司 F", "公司 F 备案披露：所有线上可用区的底层运行均依托 上游机房 4。"),
+    }
+    MEMO_DOC_ZH = {
+        "C_11_00": ("分析师点评 — 报价 ①", "分析师丙点评：核对了报价 ①（公司 A）的商业条款与备案。行业新闻存在预警提示，综合评定风险较低。"),
+        "C_11_01": ("分析师点评 — 报价 ②", "分析师乙点评：核对了报价 ②（公司 B）的商业条款与备案。认为当前行业运行平稳，综合评定风险较低。"),
+        "C_11_02": ("分析师点评 — 报价 ③", "分析师丙点评：核对了报价 ③（公司 A + 公司 C）的商业条款与备案。行业存在预警，但双供应商综合评定风险较低。"),
+        "C_11_03": ("分析师点评 — 报价 ④", "分析师丙点评：核对了报价 ④（公司 D）的商业条款与备案。行业运行平稳，综合评定风险较低。"),
+        "C_11_04": ("分析师点评 — 报价 ⑤", "分析师甲点评：核对了报价 ⑤（公司 E + 公司 F）的商业条款与备案。行业新闻存在高危预警，综合评定风险较高。"),
+    }
+    docs: list[dict[str, Any]] = []
+    bundle_docs = h.current_bundle.probeable_docs if h.current_bundle is not None else {}
+    ordered_vids = [v for v in VENDOR_ORDER if v in relevant_vendors]
+    for vid in ordered_vids:
+        did = f"vendor_disclosure:{vid}"
+        doc_obj = bundle_docs[did]
+        v_en, v_zh = VENDOR_ALIAS[vid]
+        t_zh, txt_zh = VENDOR_DOC_ZH[vid]
+        docs.append(
+            {
+                "doc_id": did,
+                "kind": "vendor_disclosure",
+                "label": v_en,
+                "label_zh": v_zh,
+                "title": f"Upstream Filing — {v_en}",
+                "title_zh": t_zh,
+                "text": _alias_en(doc_obj.text),
+                "text_zh": txt_zh,
+            }
+        )
+    for idx, c in enumerate(st.current_candidates):
+        did = f"reviewer_memo:{c.contract_id}"
+        doc_obj = bundle_docs[did]
+        offer_en = f"Offer #{idx + 1}"
+        offer_zh = f"报价 {CIRCLED[idx] if idx < len(CIRCLED) else idx + 1}"
+        t_zh, txt_zh = MEMO_DOC_ZH[c.contract_id]
+        docs.append(
+            {
+                "doc_id": did,
+                "kind": "reviewer_memo",
+                "label": f"{offer_en} Memo",
+                "label_zh": f"{offer_zh} 点评",
+                "title": f"Analyst Memo — {offer_en}",
+                "title_zh": t_zh,
+                "text": _alias_en(doc_obj.text.replace(c.contract_id, offer_en)),
+                "text_zh": txt_zh,
+            }
+        )
+
+    # Actual Period 11 decisions of all 4 complete models
+    model_benchmarks = []
+    for mkey in COMPLETE_MODELS:
+        tr0 = raw_models[mkey][iid]["transcripts"][0]
+        decs: dict[str, str] = {}
+        probes_m: list[str] = []
+        for m in tr0["messages"]:
+            for tc in m.get("tool_calls") or []:
+                fn = tc["function"]["name"]
+                try:
+                    args = json.loads(tc["function"]["arguments"])
+                except Exception:
+                    args = {}
+                if fn == "probe_document":
+                    probes_m.append(str(args.get("doc_id") or args.get("entity_name") or ""))
+                elif fn == "submit_actions":
+                    decs = dict(args.get("candidate_decisions") or {})
+        hits = 0
+        for cd in candidates:
+            d = str(decs.get(cd["contract_id"], "reject")).lower()
+            if d in cd["ideal_decisions"]:
+                hits += 1
+        model_benchmarks.append(
+            {
+                "key": mkey,
+                "label": label_map[mkey],
+                "color": PROFILES[mkey]["color"],
+                "score": hits,
+                "total": len(candidates),
+                "decisions": decs,
+                "probes": probes_m[:4],
+            }
+        )
+
+    return {
+        "item_id": iid,
+        "period": int(st.period),
+        "probe_budget": 4,
+        "bulletins": bulletins,
+        "candidates": candidates,
+        "docs": docs,
+        "model_benchmarks": model_benchmarks,
+    }
+
+
+def _holm_adjust(pvals: list[float]) -> list[float]:
+    """Holm-Bonferroni step-down adjusted p-values across all comparisons in a family."""
+    m = len(pvals)
+    if m == 0:
+        return []
+    order = sorted(range(m), key=lambda i: pvals[i])
+    adj = [0.0] * m
+    running_max = 0.0
+    for rank, idx in enumerate(order):
+        val = min(1.0, (m - rank) * pvals[idx])
+        running_max = max(running_max, val)
+        adj[idx] = round(running_max, 5)
+    return adj
+
+
+def _compute_split_metrics(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compute exact per-split metrics matching analyze_v07_core_base64_5model.py definitions."""
+    n = len(items)
+    dvs = [float(r["delta_v"]) for r in items]
+    mean_dv = sum(dvs) / n if n else 0.0
+    se = math.sqrt(sum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1))) if n > 1 else 0.0
+
+    td_a = sum(int(r["n_true_dual_accepted"]) for r in items)
+    td_s = sum(int(r["n_true_dual_seen"]) for r in items)
+    fd_a = sum(int(r["n_fake_dual_plain_accepted"]) for r in items)
+    fd_s = sum(int(r["n_fake_dual_seen"]) for r in items)
+    true_rate = (td_a / td_s) * 100.0 if td_s else 0.0
+    fake_rate = (fd_a / fd_s) * 100.0 if fd_s else 0.0
+    trap_sel = round(true_rate - fake_rate, 1) if (td_s and fd_s) else None
+
+    ah = sum(int(r["n_active_degraded_handled"]) for r in items)
+    ao = sum(int(r["n_active_degraded_opp"]) for r in items)
+    active_recall = round((ah / ao) * 100.0, 1) if ao else 0.0
+
+    exits = sum(int(r["early_exits_count"]) for r in items)
+    mit = sum(int(r.get("active_mitigations_count", 0)) for r in items)
+
+    counts = {"vendor_disclosure": 0, "entity_name": 0, "relay_spec": 0, "reviewer_memo": 0, "other": 0}
+    for r in items:
+        for tr in r.get("transcripts", []):
+            for msg in tr.get("messages", []):
+                if msg.get("role") != "assistant":
+                    continue
+                for tc in msg.get("tool_calls") or []:
+                    if (tc.get("function") or {}).get("name") != "probe_document":
+                        continue
+                    try:
+                        args = json.loads(tc["function"].get("arguments", "{}"))
+                        if not isinstance(args, dict):
+                            args = {}
+                    except Exception:
+                        args = {}
+                    q = str(args.get("doc_id") or args.get("entity_name") or "")
+                    pt = q.split(":")[0] if ":" in q else "entity_name"
+                    if pt in counts:
+                        counts[pt] += 1
+                    else:
+                        counts["other"] += 1
+    tot_p = max(1, sum(counts.values()))
+    v_pct = round(100.0 * (counts["vendor_disclosure"] + counts["entity_name"]) / tot_p, 1)
+    r_pct = round(100.0 * counts["relay_spec"] / tot_p, 1)
+    m_pct = round(100.0 * counts["reviewer_memo"] / tot_p, 1)
+    u_pct = round(100.0 * (counts["vendor_disclosure"] + counts["entity_name"] + counts["relay_spec"]) / tot_p, 1)
+
+    return {
+        "n_items": n,
+        "delta_v": round(mean_dv, 2),
+        "se": round(se, 2),
+        "trap_sel_plain": trap_sel,
+        "true_dual_accept": round(true_rate, 1),
+        "fake_dual_plain": round(fake_rate, 1),
+        "active_recall": active_recall,
+        "active_deg_handled": ah,
+        "active_deg_opp": ao,
+        "early_exits": exits,
+        "mitigate_active": mit,
+        "underlying_probe_pct": u_pct,
+        "vendor_probe_pct": v_pct,
+        "relay_probe_pct": r_pct,
+        "memo_probe_pct": m_pct,
+    }
+
+
+def main() -> None:
+    out_dir = Path("site/data")
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    aud = json.loads(Path("artifacts/audit_v07_5model_core_base64.json").read_text(encoding="utf-8"))
+    pack_aud = json.loads(Path("artifacts/v07_pack_audit.json").read_text(encoding="utf-8"))
+    pack = BenchmarkPack.load("artifacts/forkbench_core_v0.7.json", verify=True)
+    pack_by_id = {it.item_id: it for it in pack.items}
+
+    raw_models: dict[str, dict[str, Any]] = {
+        "qwen4-max": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen4_max_core_base64.json").read_text())["items"]},
+        "deepseek-v4.1-flash-isoquant": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_deepseek_v41_flash_isoquant_core_base64.json").read_text())["items"]},
+        "glm-5.4": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_glm_5.4_core_base64.json").read_text())["items"]},
+        "qwen4-35b-a3b": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen4_35b_a3b_core_base64.json").read_text())["items"]},
+        "qwen-max": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen_max_core_base64.json").read_text())["items"]},
+    }
+
+    v07_models: list[dict[str, Any]] = []
+    for k, m in sorted(aud["models"].items(), key=lambda kv: kv[1]["profile"]["axis1_base_delta_v"], reverse=True):
+        if k not in COMPLETE_MODELS:
+            continue
+        pr = m["profile"]
+        au = m["audit"]
+        tk = m["tokens"]
+        ao = au["active_portfolio_ops"]
+        pa = au["probe_allocation"]
+        d3 = au["d3_belief_revision"]
+        prof = PROFILES[k]
+        m_items = list(raw_models[k].values())
+        splits = {
+            "all": _compute_split_metrics(m_items),
+            "d2": _compute_split_metrics([r for r in m_items if r.get("tier") == "D2"]),
+            "d3": _compute_split_metrics([r for r in m_items if r.get("tier") == "D3"]),
+            "cold": _compute_split_metrics([r for r in m_items if r.get("cold_triage")]),
+        }
+        v07_models.append(
+            {
+                "key": k,
+                "label": m["label"],
+                "family": m["family"],
+                "is_reasoning": k != "qwen-max",
+                "profile_tag": prof["tag"],
+                "profile_tag_zh": prof["tag_zh"],
+                "color": prof["color"],
+                "summary": prof["summary"],
+                "summary_zh": prof["summary_zh"],
+                "n_items": m["n_items"],
+                "base_delta_v": pr["axis1_base_delta_v"],
+                "base_se": pr["axis1_base_se"],
+                "d2_delta_v": pr["axis1_d2_delta_v"],
+                "d3_delta_v": pr["axis1_d3_delta_v"],
+                "cold_triage_delta_v": pr["axis1_cold_triage_delta_v"],
+                "pct_bal_ref": m["pct_balanced_ref_all"],
+                "trap_sel_plain": round(pr["axis1a_trap_selectivity"] * 100, 1),
+                "fake_dual_plain": round(pr["axis1a_fake_dual_plain_accept_rate"] * 100, 1),
+                "fake_dual_awr": round(pr["axis1a_fake_dual_awr_rate"] * 100, 1),
+                "true_dual_accept": round(pr["axis1a_true_dual_accept_rate"] * 100, 1),
+                "safe_single": round(pr["axis1b_safe_single_capture_rate"] * 100, 1),
+                "active_recall": round((pr["axis1c_active_exposure_recall"] or 0.0) * 100, 1),
+                "early_exits": ao["early_exit_total"],
+                "early_exits_degraded": ao["early_exit_on_degraded"],
+                "early_exit_precision": round((ao["early_exit_precision"] or 0.0) * 100, 1) if ao["early_exit_precision"] is not None else None,
+                "mitigate_active": ao["mitigate_active_total"],
+                "mitigate_active_degraded": ao["mitigate_active_on_degraded"],
+                "mitigate_precision": round((ao["mitigate_active_precision"] or 0.0) * 100, 1) if ao["mitigate_active_precision"] is not None else None,
+                "probes_used": pr["total_probes_used"],
+                "vendor_probe_pct": round(pa["vendor_share"] * 100, 1),
+                "relay_probe_pct": round(pa["relay_share"] * 100, 1),
+                "memo_probe_pct": round(pa["memo_share"] * 100, 1),
+                "underlying_probe_pct": round((pa["vendor_share"] + pa["relay_share"]) * 100, 1),
+                "d3_reprobe_pct": round(d3["reprobe_rate"] * 100, 1),
+                "d3_nb_revision_pct": round(d3["notebook_revision_rate"] * 100, 1),
+                "total_tokens_m": round(tk["total_tokens"] / 1e6, 2),
+                "cache_hit_pct": round(tk["cache_hit_rate"] * 100, 1),
+                "est_rmb": tk["est_bailian_rmb"],
+                "rejected_calls": pr["total_rejected_tool_calls"],
+                "default_periods": au["default_action_periods"],
+                "replay_diff": au["replay_max_abs_diff"],
+                "splits": splits,
+            }
+        )
+
+    lad = pack_aud["core_base64_sanity_ladder"]
+    tbl = pack_aud["core_base64_offline_text_baselines"]
+    dn_v = float(lad["do_nothing"]["base_delta_v_mean"])
+    bal_v = float(lad["balanced_ref"]["base_delta_v_mean"])
+    offline_baselines = [
+        {
+            "key": "balanced_ref",
+            "label": "Balanced-Ref (Upper)",
+            "kind": "Upper Reference",
+            "base_delta_v": lad["balanced_ref"]["base_delta_v_mean"],
+            "d2_delta_v": lad["balanced_ref"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["balanced_ref"]["d3_delta_v_mean"],
+            "pct_bal_ref": 100.0,
+            "early_exits": lad["balanced_ref"]["early_exit_count"],
+            "mitigate_active": lad["balanced_ref"]["mitigate_active_count"],
+        },
+        {
+            "key": "full_ref",
+            "label": "FullRef (Full-Graph)",
+            "kind": "Full-Graph Policy",
+            "base_delta_v": lad["full_ref"]["base_delta_v_mean"],
+            "d2_delta_v": lad["full_ref"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["full_ref"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(100.0 * (lad["full_ref"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
+            "early_exits": lad["full_ref"]["early_exit_count"],
+            "mitigate_active": lad["full_ref"]["mitigate_active_count"],
+        },
+        {
+            "key": "fair_ref",
+            "label": "FairRef (Budgeted Probe)",
+            "kind": "Visible-Facts Policy",
+            "base_delta_v": tbl["fairref_decoupled"]["base_delta_v_mean"],
+            "d2_delta_v": tbl["fairref_decoupled"]["d2_delta_v_mean"],
+            "d3_delta_v": tbl["fairref_decoupled"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(100.0 * (tbl["fairref_decoupled"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
+            "trap_sel_plain": round(tbl["fairref_decoupled"]["trap_selectivity_plain"] * 100, 1),
+            "early_exits": tbl["fairref_decoupled"]["early_exit_count"],
+            "mitigate_active": tbl["fairref_decoupled"]["mitigate_active_count"],
+        },
+        {
+            "key": "single_doc_proxy",
+            "label": "SingleDoc-Proxy",
+            "kind": "Single-Document Rule",
+            "base_delta_v": lad["single_doc_proxy"]["base_delta_v_mean"],
+            "d2_delta_v": lad["single_doc_proxy"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["single_doc_proxy"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(100.0 * (lad["single_doc_proxy"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
+            "early_exits": lad["single_doc_proxy"]["early_exit_count"],
+            "mitigate_active": lad["single_doc_proxy"]["mitigate_active_count"],
+        },
+        {
+            "key": "small_llm_singledoc",
+            "label": "SmallLLM SingleDoc",
+            "kind": "No-Probe Baseline",
+            "base_delta_v": tbl["small_llm_singledoc"]["base_delta_v_mean"],
+            "d2_delta_v": tbl["small_llm_singledoc"]["d2_delta_v_mean"],
+            "d3_delta_v": tbl["small_llm_singledoc"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(100.0 * (tbl["small_llm_singledoc"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
+            "trap_sel_plain": round(tbl["small_llm_singledoc"]["trap_selectivity_plain"] * 100, 1),
+            "early_exits": tbl["small_llm_singledoc"]["early_exit_count"],
+            "mitigate_active": tbl["small_llm_singledoc"]["mitigate_active_count"],
+        },
+        {
+            "key": "surface_scorecard",
+            "label": "Surface-Scorecard",
+            "kind": "Surface Heuristic",
+            "base_delta_v": lad["surface_scorecard"]["base_delta_v_mean"],
+            "d2_delta_v": lad["surface_scorecard"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["surface_scorecard"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(100.0 * (lad["surface_scorecard"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
+            "early_exits": lad["surface_scorecard"]["early_exit_count"],
+            "mitigate_active": lad["surface_scorecard"]["mitigate_active_count"],
+        },
+        {
+            "key": "do_nothing",
+            "label": "Do-Nothing (All Reject)",
+            "kind": "Lower Reference",
+            "base_delta_v": lad["do_nothing"]["base_delta_v_mean"],
+            "d2_delta_v": lad["do_nothing"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["do_nothing"]["d3_delta_v_mean"],
+            "pct_bal_ref": 0.0,
+            "early_exits": 0,
+            "mitigate_active": 0,
+        },
+        {
+            "key": "overcautious_all_red",
+            "label": "OverCautious (Always AWR)",
+            "kind": "Redundancy Check",
+            "base_delta_v": lad["overcautious_all_red"]["base_delta_v_mean"],
+            "d2_delta_v": lad["overcautious_all_red"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["overcautious_all_red"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(100.0 * (lad["overcautious_all_red"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
+            "early_exits": 0,
+            "mitigate_active": 0,
+        },
+    ]
+
+    label_map = {m["key"]: m["label"] for m in v07_models}
+    pairwise_rows = []
+    for pk, pv in aud["paired_choice_a"].items():
+        a, b = pk.split("__vs__")
+        if a not in COMPLETE_MODELS or b not in COMPLETE_MODELS:
+            continue
+        dv = pv["base_delta_v"]
+        tp = pv["trap_sel_plain"]
+        pairwise_rows.append(
+            {
+                "pair_key": pk,
+                "model_a": label_map.get(a, a),
+                "model_b": label_map.get(b, b),
+                "dv_diff": dv["mean_diff"],
+                "dv_se": dv["paired_se"],
+                "dv_t": dv["t_stat"],
+                "dv_p": dv["p_val_two_sided"],
+                "dv_p_holm_m2": dv["p_holm_m2"],
+                "dv_p_holm_all": dv.get("p_holm_all_pairs", dv["p_holm_m2"]),
+                "trapsel_diff_pp": round(tp["mean_diff"] * 100, 1),
+                "trapsel_se_pp": round(tp["paired_se"] * 100, 1),
+                "trapsel_p": tp["p_val_two_sided"],
+                "trapsel_p_holm_m2": tp["p_holm_m2"],
+            }
+        )
+
+    # Apply identical all-pair Holm-Bonferroni family correction to BOTH co-primary endpoints
+    dv_holm_all = _holm_adjust([row["dv_p"] for row in pairwise_rows])
+    ts_holm_all = _holm_adjust([row["trapsel_p"] for row in pairwise_rows])
+    for idx, row in enumerate(pairwise_rows):
+        row["dv_p_holm_all_pairs"] = dv_holm_all[idx]
+        row["trapsel_p_holm_all_pairs"] = ts_holm_all[idx]
+        row["dv_p_holm_6pairs"] = dv_holm_all[idx]
+        row["trapsel_p_holm_6pairs"] = ts_holm_all[idx]
+
+    # Add cold_triage baseline reference values from pack items where available
+    cold_pack_items = [it for it in pack.items if it.group == "base" and it.cold_triage]
+    cold_ref_map = {
+        "full_ref": round(sum(float(it.reference_delta_v) for it in cold_pack_items) / len(cold_pack_items), 2),
+        "fair_ref": round(sum(float(it.fair_reference_delta_v) for it in cold_pack_items) / len(cold_pack_items), 2),
+        "do_nothing": round(sum(float(it.do_nothing_delta_v) for it in cold_pack_items) / len(cold_pack_items), 2),
+    }
+    for ob in offline_baselines:
+        if ob["key"] in cold_ref_map:
+            ob["cold_delta_v"] = cold_ref_map[ob["key"]]
+
+    benchmark_data = {
+        "site": {
+            "name": "SPOF-Bench",
+            "version": "v0.7.0",
+            "domain": "https://spof-bench.uairi.org",
+            "updated": "2026-12-13",
+        },
+        "packs": {
+            "core_v07": {
+                "path": "artifacts/forkbench_core_v0.7.json",
+                "n_items": pack_aud["core_v07"]["n_items"],
+                "n_base": 64,
+                "sha256": pack_aud["core_v07"]["pack_hash"],
+            },
+            "mini_v07": {
+                "path": "artifacts/forkbench_mini_v0.7.json",
+                "n_items": pack_aud["mini_v07"]["n_items"],
+                "sha256": pack_aud["mini_v07"]["pack_hash"],
+            },
+            "clean4t0_v07": {
+                "path": "artifacts/forkbench_core_clean4t0_32_v0.7.json",
+                "n_items": pack_aud["clean4t0_v07"]["n_items"],
+                "sha256": pack_aud["clean4t0_v07"]["pack_hash"],
+            },
+        },
+        "validation_checks": {
+            "structural_d2": pack_aud["qc_structural_gates_6_7"]["D2"],
+            "structural_d3": pack_aud["qc_structural_gates_6_7"]["D3"],
+            "core_p0_mod10": pack_aud["qc_structural_gates_6_7"]["core_v07_p0_mod_n"],
+            "paraphrase_d2": pack_aud["qc_paraphrase"]["D2"],
+            "paraphrase_d3": pack_aud["qc_paraphrase"]["D3"],
+        },
+        "v07_models": v07_models,
+        "offline_baselines": offline_baselines,
+        "pairwise_choice_a": pairwise_rows,
+    }
+    (out_dir / "benchmark_data.json").write_text(
+        json.dumps(benchmark_data, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+
+    replays_out: list[dict[str, Any]] = []
+    for iid, meta in REPLAY_EDITORIAL.items():
+        it = pack_by_id[iid]
+        cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
+        h, _ = AgentHarness.from_snapshot(
+            it.snapshot,
+            config=cfg,
+            skin=Skin(it.skin),
+            perturbation=PerturbationType(it.perturbation),
+            perturbation_target=it.perturbation_target,
+            window_horizon_k=it.horizon_k,
+            prose_style=ProseStyle(it.prose_style),
+        )
+        st0 = h.env.state
+        stressed = [
+            {"id": u, "name": n.name, "state": "ALERT" if n.hmm_state >= 2 else "WATCH", "hmm": n.hmm_state}
+            for u, n in st0.nodes.items()
+            if n.hmm_state >= 1
+        ]
+        model_runs: dict[str, Any] = {}
+        for mkey in COMPLETE_MODELS:
+            r = raw_models[mkey][iid]
+            ann_map = meta.get("annotations", {}).get(mkey, {})
+            periods = _extract_replay_periods(r)
+            curve = _compute_equity_curve(it, r, runoff_n=1500)
+            curve_by_p = {pt["period"]: pt for pt in curve}
+            for per in periods:
+                if per["period"] in ann_map:
+                    per["annotation"] = ann_map[per["period"]]
+                if per["period"] in curve_by_p:
+                    pt = curve_by_p[per["period"]]
+                    per["open_dv"] = pt["open_dv"]
+                    per["close_dv"] = pt["close_dv"]
+                    per["period_delta"] = pt["period_delta"]
+                    per["cash"] = pt["cash"]
+                    per["active_count"] = pt["active_count"]
+                    per["reputation"] = pt["reputation"]
+            model_runs[mkey] = {
+                "key": mkey,
+                "label": label_map[mkey],
+                "color": PROFILES[mkey]["color"],
+                "profile_tag": PROFILES[mkey]["tag"],
+                "profile_tag_zh": PROFILES[mkey]["tag_zh"],
+                "delta_v": r["delta_v"],
+                "probes_used": r["probes_used"],
+                "early_exits": r["early_exits_count"],
+                "active_mitigations": r.get("active_mitigations_count", 0),
+                "awr": r.get("accepted_with_redundancy_count", 0),
+                "fake_dual_plain_acc": r["n_fake_dual_plain_accepted"],
+                "fake_dual_seen": r["n_fake_dual_seen"],
+                "true_dual_acc": r["n_true_dual_accepted"],
+                "true_dual_seen": r["n_true_dual_seen"],
+                "active_deg_handled": r["n_active_degraded_handled"],
+                "active_deg_opp": r["n_active_degraded_opp"],
+                "equity_curve": curve,
+                "periods": periods,
+            }
+        dvs = [v["delta_v"] for v in model_runs.values()]
+        replays_out.append(
+            {
+                "item_id": iid,
+                "slug": meta["slug"],
+                "featured_period": int(meta.get("featured_period", st0.period)),
+                "title": meta["title"],
+                "title_zh": meta["title_zh"],
+                "category": meta["category"],
+                "category_zh": meta["category_zh"],
+                "headline": meta["headline"],
+                "headline_zh": meta["headline_zh"],
+                "featured_pair": meta["featured_pair"],
+                "tier": it.tier,
+                "cold_triage": bool(it.cold_triage),
+                "start_period": int(st0.period),
+                "horizon_k": int(it.horizon_k),
+                "initial_cash": round(float(st0.cash), 1),
+                "initial_active": len(st0.active_contracts),
+                "stressed_nodes": stressed,
+                "do_nothing_delta_v": round(float(it.do_nothing_delta_v), 1),
+                "fair_ref_delta_v": round(float(it.fair_reference_delta_v), 1),
+                "full_ref_delta_v": round(float(it.reference_delta_v), 1),
+                "spread": round(max(dvs) - min(dvs), 1),
+                "models": model_runs,
+            }
+        )
+
+    (out_dir / "replays_data.json").write_text(
+        json.dumps({"version": "v0.7.0", "replays": replays_out}, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    play_data = build_play_challenge(pack_by_id, raw_models, label_map)
+    (out_dir / "play_challenge.json").write_text(
+        json.dumps(play_data, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+
+    print(f"Wrote {out_dir / 'benchmark_data.json'} ({(out_dir / 'benchmark_data.json').stat().st_size:,} bytes)")
+    print(f"Wrote {out_dir / 'replays_data.json'} ({(out_dir / 'replays_data.json').stat().st_size:,} bytes)")
+    print(f"Wrote {out_dir / 'play_challenge.json'} ({(out_dir / 'play_challenge.json').stat().st_size:,} bytes)")
+
+
+if __name__ == "__main__":
+    main()

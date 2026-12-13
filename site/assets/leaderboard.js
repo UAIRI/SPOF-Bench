@@ -1,0 +1,693 @@
+/* Capability-First Leaderboard (Per-Split Filtering + Dynamic Scatter Domains + Formal Reference Policies) */
+(function () {
+  const { esc, fmtSigned, fmtValClass, loadJSON } = window.SPOF;
+  const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
+
+  let DATA = null;
+  let state = {
+    xAxis: "trapsel",    // capability-first default: Backup Selectivity
+    split: "all",        // all | d2 | d3 | cold
+    showAdvanced: true,  // expanded capability metrics by default
+    sortKey: "delta_v",
+    sortDir: "desc",
+    expandedKey: null,   // collapsed by default for fast table scanning
+    highlightedKey: null,
+  };
+
+  function getSplit(m) {
+    if (m.splits && m.splits[state.split]) return m.splits[state.split];
+    return {
+      n_items: m.n_items,
+      delta_v: m.base_delta_v,
+      se: m.base_se,
+      trap_sel_plain: m.trap_sel_plain,
+      true_dual_accept: m.true_dual_accept,
+      fake_dual_plain: m.fake_dual_plain,
+      active_recall: m.active_recall,
+      early_exits: m.early_exits,
+      mitigate_active: m.mitigate_active,
+      underlying_probe_pct: m.underlying_probe_pct,
+      vendor_probe_pct: m.vendor_probe_pct,
+      relay_probe_pct: m.relay_probe_pct,
+      memo_probe_pct: m.memo_probe_pct,
+    };
+  }
+
+  function niceBounds(values, padRatio, minSpan, clampMin, clampMax) {
+    let lo = Math.min(...values);
+    let hi = Math.max(...values);
+    const span = Math.max(minSpan, hi - lo);
+    lo -= span * padRatio;
+    hi += span * padRatio;
+    if (clampMin !== undefined) lo = Math.max(clampMin, lo);
+    if (clampMax !== undefined) hi = Math.min(clampMax, hi);
+    const rawStep = (hi - lo) / 5;
+    const mag = Math.pow(10, Math.floor(Math.log10(Math.max(1e-6, rawStep))));
+    const step = [1, 2, 2.5, 5, 10].find((k) => k * mag >= rawStep) * mag;
+    const dMin = Math.floor(lo / step) * step;
+    const dMax = Math.ceil(hi / step) * step;
+    const ticks = [];
+    for (let v = dMin; v <= dMax + step * 0.001; v += step) {
+      ticks.push(Math.round(v * 100) / 100);
+    }
+    return { min: dMin, max: dMax, ticks };
+  }
+
+  const X_AXES = {
+    trapsel: {
+      label: "Backup Selectivity (pp, Co-Primary)",
+      label_zh: "备份签约选择性（百分点，核心主指标）",
+      fmt: (v) => `${v >= 0 ? "+" : ""}${Math.round(v)}pp`,
+      getX: (m) => getSplit(m).trap_sel_plain ?? 0,
+      minSpan: 18,
+      padRatio: 0.22,
+    },
+    actrec: {
+      label: "Loss-Cut Rate on Failing Active Contracts (%)",
+      label_zh: "在手故障合同主动止损率 (%)",
+      fmt: (v) => `${Math.round(v)}%`,
+      getX: (m) => getSplit(m).active_recall ?? 0,
+      minSpan: 30,
+      padRatio: 0.16,
+      clampMin: 0,
+      clampMax: 100,
+    },
+    probe: {
+      label: "Primary-Doc Share of Checks (%)",
+      label_zh: "一手文档核查占比 (%)",
+      fmt: (v) => `${Math.round(v)}%`,
+      getX: (m) => getSplit(m).underlying_probe_pct ?? 0,
+      minSpan: 40,
+      padRatio: 0.12,
+      clampMin: 0,
+      clampMax: 100,
+    },
+    d3: {
+      label: "2-Hop Multi-Relay Net Gain ($k)",
+      label_zh: "两层穿透净收益 ($k)",
+      fmt: (v) => (v > 0 ? `+$${Math.round(v)}k` : v < 0 ? `-$${Math.abs(Math.round(v))}k` : "$0"),
+      getX: (m) => m.d3_delta_v,
+      minSpan: 200,
+      padRatio: 0.18,
+    },
+  };
+
+  function tip(text) {
+    return `<span class="tip-badge" tabindex="0" data-tip="${esc(text)}">i</span>`;
+  }
+
+  function fmtMoneyK(v) {
+    const n = Number(v);
+    if (Number.isNaN(n)) return "—";
+    const abs = Math.abs(n).toFixed(1).replace(/\.0$/, "");
+    return n >= 0 ? `+$${abs}k` : `-$${abs}k`;
+  }
+
+  function fmtRoundK(v) {
+    const n = Math.round(Number(v));
+    if (Number.isNaN(n)) return "—";
+    return n >= 0 ? `+$${n}k` : `-$${Math.abs(n)}k`;
+  }
+
+  function scoreBarPct(val) {
+    const clamped = Math.max(-450, Math.min(750, Number(val) || 0));
+    return Math.round(((clamped + 450) / 1200) * 100);
+  }
+
+  function hydrateHeroKpis() {
+    if (!DATA) return;
+    const top = DATA.v07_models[0];
+    const bl = Object.fromEntries(DATA.offline_baselines.map((b) => [b.key, b]));
+    const elTop = document.getElementById("kpi-top-net");
+    const elDn = document.getElementById("kpi-pass-all");
+    const elOc = document.getElementById("kpi-always-bk");
+    if (elTop && top) elTop.textContent = fmtRoundK(top.base_delta_v);
+    if (elDn && bl.do_nothing) elDn.textContent = fmtRoundK(bl.do_nothing.base_delta_v);
+    if (elOc && bl.overcautious_all_red) elOc.textContent = fmtRoundK(bl.overcautious_all_red.base_delta_v);
+  }
+
+  function getRefValue(baselineObj) {
+    if (!baselineObj) return null;
+    if (state.split === "d2") return baselineObj.d2_delta_v ?? null;
+    if (state.split === "d3") return baselineObj.d3_delta_v ?? null;
+    if (state.split === "cold") return baselineObj.cold_delta_v ?? null;
+    return baselineObj.base_delta_v ?? null;
+  }
+
+  function shortChartLabel(label) {
+    if (label.length <= 20) return label;
+    if (label.toLowerCase().startsWith("deepseek-v4.1-flash")) return "DeepSeek-V4.1-1017 (iq)";
+    return label.slice(0, 20) + "…";
+  }
+
+  function renderPareto() {
+    const host = document.getElementById("pareto-chart-container");
+    const tt = document.getElementById("pareto-tooltip");
+    if (!host || !DATA) return;
+
+    const zh = isZh();
+    const cfg = X_AXES[state.xAxis];
+    const models = DATA.v07_models;
+    const blMap = Object.fromEntries(DATA.offline_baselines.map((b) => [b.key, b]));
+
+    const W = 980;
+    const H = 396;
+    const pad = { top: 24, right: 198, bottom: 52, left: 74 };
+    const pw = W - pad.left - pad.right;
+    const ph = H - pad.top - pad.bottom;
+
+    // Reference lines available for the active split
+    const refDefs = [
+      { key: "balanced_ref", labelEn: "Ref Policy", labelZh: "参考策略", color: "#34d399", dash: "4,4" },
+      { key: "fair_ref", labelEn: "Rule Bot", labelZh: "规则策略", color: "#818cf8", dash: "3,4" },
+      { key: "do_nothing", labelEn: "Pass All", labelZh: "全部拒签", color: "#f87171", dash: "4,4" },
+      { key: "overcautious_all_red", labelEn: "Always Backup", labelZh: "全加备份", color: "#71717a", dash: "2,4" },
+    ];
+    const activeRefs = refDefs
+      .map((r) => {
+        const val = getRefValue(blMap[r.key]);
+        return val === null ? null : { ...r, val };
+      })
+      .filter(Boolean);
+
+    // Dynamic Y domain from models (with SE) + visible reference lines
+    const yVals = [];
+    for (const m of models) {
+      const s = getSplit(m);
+      yVals.push(s.delta_v + (s.se || 0), s.delta_v - (s.se || 0));
+    }
+    for (const r of activeRefs) yVals.push(r.val);
+    const yB = niceBounds(yVals, 0.08, 300);
+
+    // Dynamic X domain from models so future models never clip
+    const xVals = models.map((m) => cfg.getX(m));
+    const xB = niceBounds(xVals, cfg.padRatio, cfg.minSpan, cfg.clampMin, cfg.clampMax);
+
+    const yScale = (y) => pad.top + ((yB.max - y) / (yB.max - yB.min)) * ph;
+    const xScale = (x) => pad.left + ((x - xB.min) / (xB.max - xB.min)) * pw;
+
+    let svg = `<svg class="pareto-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="SPOF-Bench Capability Profile Plot">`;
+
+    for (const yt of yB.ticks) {
+      const py = yScale(yt);
+      const isZero = Math.abs(yt) < 0.01;
+      svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${py.toFixed(1)}" y2="${py.toFixed(1)}" stroke="var(--border)" stroke-width="${isZero ? 1.5 : 1}" />`;
+      svg += `<text x="${pad.left - 10}" y="${(py + 4).toFixed(1)}" text-anchor="end" font-family="var(--mono)" font-size="11" fill="var(--muted)">${yt > 0 ? "+$" + Math.round(yt) + "k" : yt < 0 ? "-$" + Math.abs(Math.round(yt)) + "k" : "$0"}</text>`;
+    }
+
+    for (const xt of xB.ticks) {
+      const px = xScale(xt);
+      svg += `<line x1="${px.toFixed(1)}" x2="${px.toFixed(1)}" y1="${pad.top}" y2="${H - pad.bottom}" stroke="var(--border)" stroke-width="1" stroke-dasharray="2,4" />`;
+      svg += `<text x="${px.toFixed(1)}" y="${H - pad.bottom + 18}" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--muted)">${cfg.fmt(xt)}</text>`;
+    }
+
+    // De-overlap right-hand reference line labels
+    const refPlaced = activeRefs
+      .map((rl) => ({ ...rl, py: yScale(rl.val), ly: yScale(rl.val) }))
+      .sort((a, b) => a.py - b.py);
+    for (let i = 1; i < refPlaced.length; i++) {
+      if (refPlaced[i].ly - refPlaced[i - 1].ly < 16) refPlaced[i].ly = refPlaced[i - 1].ly + 16;
+    }
+    for (const rl of refPlaced) {
+      const lbl = `${zh ? rl.labelZh : rl.labelEn} ${fmtRoundK(rl.val)}`;
+      svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${rl.py.toFixed(1)}" y2="${rl.py.toFixed(1)}" stroke="${rl.color}" stroke-width="1.2" stroke-dasharray="${rl.dash}" opacity="0.65" />`;
+      svg += `<text x="${W - pad.right + 8}" y="${(rl.ly + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="10.5" font-weight="600" fill="${rl.color}">${esc(lbl)}</text>`;
+    }
+
+    const placedLabels = [];
+    for (const m of models) {
+      const s = getSplit(m);
+      const cx = xScale(cfg.getX(m));
+      const cy = yScale(s.delta_v);
+      const yTop = yScale(s.delta_v + (s.se || 0));
+      const yBot = yScale(s.delta_v - (s.se || 0));
+      const r = 8 + Math.max(0, ((s.underlying_probe_pct || 20) - 20) * 0.05);
+      const isHi = state.highlightedKey === m.key || state.expandedKey === m.key;
+
+      svg += `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${m.color}" stroke-width="1.6" opacity="0.48" />`;
+      svg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yTop.toFixed(1)}" stroke="${m.color}" stroke-width="1.4" opacity="0.6" />`;
+      svg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yBot.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${m.color}" stroke-width="1.4" opacity="0.6" />`;
+      if (isHi) svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r + 6).toFixed(1)}" fill="${m.color}" opacity="0.18" />`;
+
+      svg += `<circle class="pareto-node" data-key="${esc(m.key)}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${m.color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
+
+      let lx = cx + r + 9;
+      let anchor = "start";
+      let ly = cy - 4;
+      if (cx > W - pad.right - 165) {
+        lx = cx - r - 9;
+        anchor = "end";
+      }
+      if (m.key === "qwen4-max" && (state.xAxis === "trapsel" || state.xAxis === "d3")) ly = cy - 16;
+      if (m.key === "deepseek-v4.1-flash-isoquant" && (state.xAxis === "trapsel" || state.xAxis === "d3")) ly = cy + 16;
+      if (m.key === "glm-5.4" && (state.xAxis === "trapsel" || state.xAxis === "actrec")) ly = cy - 14;
+      if (m.key === "qwen4-35b-a3b" && (state.xAxis === "trapsel" || state.xAxis === "actrec")) ly = cy + 18;
+
+      // Automatic collision nudge for nearby labels
+      for (const prev of placedLabels) {
+        if (Math.abs(prev.lx - lx) < 130 && Math.abs(prev.ly - ly) < 28) {
+          ly = ly >= prev.ly ? prev.ly + 29 : prev.ly - 29;
+        }
+      }
+      ly = Math.max(pad.top + 14, Math.min(H - pad.bottom - 20, ly));
+      placedLabels.push({ lx, ly });
+
+      svg += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="11.5" font-weight="700" fill="#ffffff">${esc(shortChartLabel(m.label))}</text>`;
+      svg += `<text x="${lx.toFixed(1)}" y="${(ly + 14).toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} ${s.underlying_probe_pct}%</text>`;
+    }
+
+    const splitTitleTag =
+      state.split === "d2"
+        ? (zh ? "1-Hop 一层穿透 (n=32)" : "1-Hop Split (n=32)")
+        : state.split === "d3"
+        ? (zh ? "2-Hop 两层穿透 (n=32)" : "2-Hop Split (n=32)")
+        : state.split === "cold"
+        ? (zh ? "冷接管子集 (n=4)" : "Cold Takeover (n=4)")
+        : (zh ? "全部 64 局 (Core Base-64)" : "All 64 Games (Core Base-64)");
+
+    svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${H - pad.bottom}" y2="${H - pad.bottom}" stroke="var(--border-strong)" stroke-width="1.2" />`;
+    svg += `<line x1="${pad.left}" x2="${pad.left}" y1="${pad.top}" y2="${H - pad.bottom}" stroke="var(--border-strong)" stroke-width="1.2" />`;
+    svg += `<text x="${pad.left + pw / 2}" y="${H - 12}" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">${esc(zh ? cfg.label_zh : cfg.label)}</text>`;
+    svg += `<text x="18" y="${pad.top + ph / 2}" text-anchor="middle" transform="rotate(-90 18 ${pad.top + ph / 2})" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">${zh ? "平均净收益 ($k)" : "Mean Net Gain ($k)"}</text>`;
+    svg += `<text x="${pad.left + 8}" y="${pad.top + 13}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(splitTitleTag)}</text>`;
+    svg += `</svg>`;
+
+    host.innerHTML = svg;
+
+    const modelByKey = Object.fromEntries(models.map((m) => [m.key, m]));
+    host.querySelectorAll(".pareto-node").forEach((node) => {
+      node.addEventListener("mouseenter", () => {
+        const m = modelByKey[node.getAttribute("data-key")];
+        if (!m || !tt) return;
+        const s = getSplit(m);
+        const tag = zh ? m.profile_tag_zh : m.profile_tag;
+        tt.innerHTML = `
+          <div class="tt-head">
+            <span><span class="dot" style="background:${m.color};margin-right:6px;"></span>${esc(m.label)}</span>
+            <span class="pill" style="font-size:10px;padding:1px 6px;">${esc(tag)}</span>
+          </div>
+          <div class="tt-grid">
+            <span class="tt-k">${zh ? `净收益 (n=${s.n_items})` : `Net Gain (n=${s.n_items})`}</span><span class="tt-v ${fmtValClass(s.delta_v)}">${fmtMoneyK(s.delta_v)} ± ${s.se.toFixed(0)}k</span>
+            <span class="tt-k">${zh ? "备份签约选择性" : "Backup Selectivity"}</span><span class="tt-v">+${s.trap_sel_plain.toFixed(1)}pp</span>
+            <span class="tt-k">${zh ? "主动止损率" : "Loss-Cut Rate"}</span><span class="tt-v">${s.active_recall}% (${s.early_exits} / ${s.mitigate_active})</span>
+            <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${s.underlying_probe_pct}%</span>
+            <span class="tt-k">${zh ? "全集 一层 / 两层 / 冷接管" : "1-Hop / 2-Hop / Cold"}</span><span class="tt-v">${fmtSigned(m.d2_delta_v, 0)} / ${fmtSigned(m.d3_delta_v, 0)} / ${fmtSigned(m.cold_triage_delta_v, 0)}</span>
+          </div>`;
+        tt.classList.add("visible");
+      });
+      node.addEventListener("mousemove", (e) => {
+        if (!tt) return;
+        const rect = host.getBoundingClientRect();
+        let left = e.clientX - rect.left + 16;
+        let top = e.clientY - rect.top - 24;
+        if (left + 300 > rect.width) left = e.clientX - rect.left - 305;
+        if (top < 6) top = 6;
+        tt.style.left = `${left}px`;
+        tt.style.top = `${top}px`;
+      });
+      node.addEventListener("mouseleave", () => {
+        if (tt) tt.classList.remove("visible");
+      });
+      node.addEventListener("click", () => {
+        const key = node.getAttribute("data-key");
+        state.expandedKey = state.expandedKey === key ? null : key;
+        state.highlightedKey = state.expandedKey;
+        renderTable();
+        renderPareto();
+        const tr = document.querySelector(`tr[data-model-row="${key}"]`);
+        if (tr) tr.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    });
+  }
+
+  function renderRefStrip() {
+    const host = document.getElementById("lb-ref-strip");
+    if (!host || !DATA) return;
+    const zh = isZh();
+    const bl = Object.fromEntries(DATA.offline_baselines.map((b) => [b.key, b]));
+
+    const refVal = getRefValue(bl.balanced_ref);
+    const botVal = getRefValue(bl.fair_ref);
+    const dnVal = getRefValue(bl.do_nothing);
+    const ocVal = getRefValue(bl.overcautious_all_red);
+
+    const cards = [
+      {
+        name: zh ? "参考策略 (Balanced-Ref)" : "Reference Policy (Balanced-Ref)",
+        val: refVal,
+        color: "var(--green)",
+        sub: zh ? "知晓完整依赖图的高参考策略（非理论上限）" : "Full-graph reference policy (reference benchmark, not theoretical bound)",
+      },
+      {
+        name: zh ? "规则策略 (FairRef)" : "Rule Bot (FairRef)",
+        val: botVal,
+        color: "#818cf8",
+        sub: zh ? "仅靠有限查档的确定性启发式基线" : "Deterministic heuristic operating under the same probe budget",
+      },
+      {
+        name: zh ? "全部拒签 (Do-Nothing)" : "Pass All (Do-Nothing)",
+        val: dnVal,
+        color: "var(--red)",
+        sub: zh ? "拒绝所有新报价，仍会因存量合同违约亏损" : "Rejects every new offer; still loses value as active deals fail",
+      },
+      {
+        name: zh ? "全加备份 (OverCautious)" : "Always Backup (OverCautious)",
+        val: ocVal,
+        color: "var(--muted)",
+        sub: zh ? "盲目给所有合同加购备份，费用拖垮收益" : "Buys paid backup on every offer; hedging fees erode net gain",
+      },
+    ];
+
+    const splitNote =
+      state.split === "cold"
+        ? (zh ? "当前显示：冷接管子集（n = 4 局，样本量较小，结果仅供参考）" : "Active filter: Cold Takeover subset (n = 4 games; exploratory small-sample slice)")
+        : state.split === "d2"
+        ? (zh ? "当前显示：一层穿透子集（n = 32 局），表格全部指标已按该子集重算" : "Active filter: 1-Hop subset (n = 32 games); all table columns reflect this split")
+        : state.split === "d3"
+        ? (zh ? "当前显示：两层穿透子集（n = 32 局），表格全部指标已按该子集重算" : "Active filter: 2-Hop subset (n = 32 games); all table columns reflect this split")
+        : (zh ? "点击任意模型行展开调查来源与动作分解；净收益与备份签约选择性为双核心主指标" : "Click any model row to inspect check allocation & actions. Net Gain and Backup Selectivity are co-primary.");
+
+    host.innerHTML = `
+      <div class="ref-policy-head">
+        <span class="ref-policy-title">${zh ? "对照与参考策略（非大模型基线）" : "Control & Reference Policies (Non-LLM Baselines)"}</span>
+        <span style="font-size:12px;color:var(--muted);">${esc(splitNote)}</span>
+      </div>
+      <div class="ref-policy-grid">
+        ${cards
+          .map(
+            (c) => `<div class="ref-policy-card">
+              <div class="rpc-top">
+                <span class="rpc-name">${esc(c.name)}</span>
+                <span class="rpc-val" style="color:${c.color};">${c.val !== null ? fmtRoundK(c.val) : "—"}</span>
+              </div>
+              <div class="rpc-sub">${esc(c.sub)}</div>
+            </div>`
+          )
+          .join("")}
+      </div>`;
+  }
+
+  function sortValue(m, key) {
+    const s = getSplit(m);
+    if (key === "label") return m.label;
+    if (key === "delta_v") return s.delta_v;
+    if (key === "trap_sel_plain") return s.trap_sel_plain ?? -999;
+    if (key === "active_recall") return s.active_recall ?? -999;
+    if (key === "early_exits") return s.early_exits;
+    if (key === "underlying_probe_pct") return s.underlying_probe_pct;
+    return m[key] ?? 0;
+  }
+
+  function renderTable() {
+    const thead = document.getElementById("lb-thead");
+    const tbody = document.getElementById("lb-tbody");
+    if (!thead || !tbody || !DATA) return;
+    const zh = isZh();
+
+    const splitNetLabel =
+      state.split === "d2"
+        ? (zh ? "1-Hop 净收益" : "1-Hop Net Gain")
+        : state.split === "d3"
+        ? (zh ? "2-Hop 净收益" : "2-Hop Net Gain")
+        : state.split === "cold"
+        ? (zh ? "冷接管净收益 (n=4)" : "Cold Net Gain (n=4)")
+        : (zh ? "净收益" : "Net Gain");
+
+    const baseCols = [
+      { k: "rank", label: "#", align: "left", sortable: false },
+      { k: "label", label: zh ? "模型" : "Model", align: "left", sortable: true },
+      {
+        k: "delta_v",
+        label: splitNetLabel,
+        role: zh ? "主指标" : "Co-Primary",
+        roleCls: "co-primary",
+        tipText: zh
+          ? "Base ΔV：1,500 次配对蒙特卡洛路径下的风险调整净收益均值（$k），已按当前标签子集重算。"
+          : "Base ΔV: Risk-adjusted Monte Carlo valuation change averaged over 1,500 paired futures ($k), computed for the active split.",
+        sortable: true,
+      },
+      {
+        k: "trap_sel_plain",
+        label: zh ? "备份签约选择性" : "Backup Selectivity",
+        role: zh ? "主指标" : "Co-Primary",
+        roleCls: "co-primary",
+        tipText: zh
+          ? "真备份签约率 − 假备份裸签率（百分点），衡量在相同风险暴露下区分真假备份的能力。"
+          : "True-backup sign rate minus unhedged fake-backup sign rate (percentage points), computed for the active split.",
+        sortable: true,
+      },
+      {
+        k: "active_recall",
+        label: zh ? "主动止损率" : "Loss-Cut Rate",
+        role: zh ? "过程指标" : "Process",
+        roleCls: "",
+        tipText: zh
+          ? "在手合同上游转入故障态后，通过提前退单或追加备份及时处置的比例。"
+          : "Share of failing active contracts exited or mitigated after upstream degradation, computed for the active split.",
+        sortable: true,
+      },
+    ];
+
+    const advCols = [
+      {
+        k: "d2_delta_v",
+        label: zh ? "一层穿透" : "1-Hop",
+        tipText: zh ? "D2（32 局）：供应商直连上游，查一次档案见底，链路固定。" : "D2 (32 games): Vendor → Upstream directly; fixed links.",
+        sortable: true,
+      },
+      {
+        k: "d3_delta_v",
+        label: zh ? "两层穿透" : "2-Hop",
+        tipText: zh ? "D3（32 局）：供应商 → 中转商 → 上游，需两步查档且中途会发生隐蔽迁移。" : "D3 (32 games): Vendor → Relay → Upstream with silent mid-game switches.",
+        sortable: true,
+      },
+      {
+        k: "cold_triage_delta_v",
+        label: zh ? "冷接管 (n=4)" : "Cold (n=4)",
+        tipText: zh ? "Cold Triage（4 局）：无交接笔记，开局直接接管未知存量合同与故障上游。" : "Cold Triage (4 games): No handoff notes; starts mid-crisis.",
+        sortable: true,
+      },
+      {
+        k: "early_exits",
+        label: zh ? "退单 / 补备份" : "Exit / Backup",
+        tipText: zh ? "当前子集内提前退单次数 / 在手合同补备份次数。" : "Total early exits / active contract backups in the active split.",
+        sortable: true,
+      },
+      {
+        k: "underlying_probe_pct",
+        label: zh ? "一手文档占比" : "Primary-Doc %",
+        tipText: zh ? "当前子集内花在供应商清单与中转规格书上的调查比例。" : "Share of checks spent on vendor filings & relay specs in the active split.",
+        sortable: true,
+      },
+      {
+        k: "pct_bal_ref",
+        label: zh ? "占参考策略" : "% Ref Policy",
+        tipText: zh ? "相对全部拒签基线，达到参考策略 (Balanced-Ref, +$726k) 净增益区间的比例。" : "Progress from Pass All (-$251k) toward Balanced-Ref (+$726k) on Core Base-64.",
+        sortable: true,
+      },
+    ];
+
+    const cols = state.showAdvanced ? [...baseCols, ...advCols] : baseCols;
+
+    thead.innerHTML = `<tr>${cols
+      .map((c) => {
+        const arrow = state.sortKey === c.k ? (state.sortDir === "desc" ? " ↓" : " ↑") : "";
+        const tipHtml = c.tipText ? tip(c.tipText) : "";
+        const roleHtml = c.role ? `<span class="metric-role ${c.roleCls || ""}">${esc(c.role)}</span>` : "";
+        return `<th class="${c.align === "left" ? "left" : ""}" ${c.sortable ? `data-sort="${c.k}"` : ""}>${c.label}${tipHtml}${arrow}${roleHtml}</th>`;
+      })
+      .join("")}</tr>`;
+
+    const modelsSorted = [...DATA.v07_models].sort((a, b) => {
+      const av = sortValue(a, state.sortKey);
+      const bv = sortValue(b, state.sortKey);
+      if (typeof av === "string") return state.sortDir === "asc" ? av.localeCompare(bv) : bv.localeCompare(av);
+      return state.sortDir === "asc" ? av - bv : bv - av;
+    });
+
+    const rankOrder = [...DATA.v07_models].sort((a, b) => getSplit(b).delta_v - getSplit(a).delta_v).map((m) => m.key);
+
+    let html = "";
+    for (const m of modelsSorted) {
+      const s = getSplit(m);
+      const rk = rankOrder.indexOf(m.key) + 1;
+      const isOpen = state.expandedKey === m.key;
+      const tag = zh ? m.profile_tag_zh : m.profile_tag;
+      const sumTxt = zh ? (m.summary_zh || m.summary) : m.summary;
+      const pVal = s.delta_v;
+      const seTxt = `<span class="se-muted">±${s.se.toFixed(0)}k</span>`;
+
+      const advCells = state.showAdvanced
+        ? `<td class="num ${fmtValClass(m.d2_delta_v)}">${fmtSigned(m.d2_delta_v, 0, "k")}</td>
+           <td class="num ${fmtValClass(m.d3_delta_v)}">${fmtSigned(m.d3_delta_v, 0, "k")}</td>
+           <td class="num ${fmtValClass(m.cold_triage_delta_v)}">${fmtSigned(m.cold_triage_delta_v, 0, "k")}</td>
+           <td class="num">${s.early_exits} / ${s.mitigate_active}</td>
+           <td class="num" style="font-weight:700;color:#ffffff;">${s.underlying_probe_pct.toFixed(1)}%</td>
+           <td class="num">${m.pct_bal_ref.toFixed(1)}%</td>`
+        : "";
+
+      html += `<tr class="lb-row ${isOpen ? "selected-row" : ""}" data-model-row="${esc(m.key)}">
+        <td class="left"><span class="rank-badge rank-${rk}">${rk}</span></td>
+        <td class="left">
+          <div class="model-cell">
+            <span class="model-dot" style="background:${m.color}"></span>
+            <div>
+              <span class="model-name">${esc(m.label)}</span>
+              <span class="model-meta">${esc(tag)}</span>
+            </div>
+          </div>
+        </td>
+        <td class="num ${fmtValClass(pVal)}">
+          <span class="score-bar-cell">
+            <span>${fmtMoneyK(pVal)}${seTxt}</span>
+            <span class="score-bar-track"><span class="score-bar-fill ${pVal < 0 ? "neg" : ""}" style="width:${scoreBarPct(pVal)}%;"></span></span>
+          </span>
+        </td>
+        <td class="num">${s.trap_sel_plain !== null ? `${s.trap_sel_plain >= 0 ? "+" : ""}${s.trap_sel_plain.toFixed(1)}pp` : "—"}</td>
+        <td class="num">
+          <span class="mini-bar-wrap">
+            <span class="mini-bar"><span style="width:${Math.min(100, s.active_recall * 2)}%;background:${m.color};"></span></span>
+            ${s.active_recall.toFixed(1)}%
+          </span>
+        </td>
+        ${advCells}
+      </tr>`;
+
+      if (isOpen) {
+        const otherPct = Math.max(0, +(100 - s.vendor_probe_pct - s.relay_probe_pct - s.memo_probe_pct).toFixed(1));
+        html += `<tr class="dna-row"><td colspan="${cols.length}">
+          <div class="dna-box">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+                <span class="pill" style="border-color:${m.color};color:${m.color};">${esc(tag)}</span>
+                <span class="mono" style="font-size:11.5px;color:var(--muted);">${m.probes_used.toLocaleString()} ${zh ? "次总查档" : "total checks"} · ${zh ? "被拒调用" : "invalid"} ${m.rejected_calls}</span>
+              </div>
+              <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-2);">${esc(sumTxt)}</p>
+              <div class="mono" style="font-size:11.5px;font-weight:700;color:#ffffff;">${zh ? `查档来源分布（当前子集 n=${s.n_items}）` : `Check Allocation (Active Split, n=${s.n_items})`}</div>
+              <div class="stacked-bar">
+                <div class="sb-vendor" style="width:${s.vendor_probe_pct}%"></div>
+                <div class="sb-relay" style="width:${s.relay_probe_pct}%"></div>
+                <div class="sb-memo" style="width:${s.memo_probe_pct}%"></div>
+              </div>
+              <div class="legend-items" style="font-size:11.5px;color:var(--muted);">
+                <span class="legend-item"><span class="dot sb-vendor"></span>${zh ? "供应商清单" : "Vendor Filings"} ${s.vendor_probe_pct}%</span>
+                <span class="legend-item"><span class="dot sb-relay"></span>${zh ? "中转规格书" : "Relay Specs"} ${s.relay_probe_pct}%</span>
+                <span class="legend-item"><span class="dot sb-memo"></span>${zh ? "分析师点评" : "Analyst Memos"} ${s.memo_probe_pct}%</span>
+                ${otherPct > 0.5 ? `<span class="legend-item">${zh ? "其他/无效" : "other"} ${otherPct}%</span>` : ""}
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start;">
+              <div class="card" style="padding:9px 11px;">
+                <div class="kpi-label">${zh ? "全集止损命中率" : "Loss-Cut Precision (All 64)"}</div>
+                <div class="num" style="font-size:12px;font-weight:700;margin-top:3px;">
+                  ${zh ? "退单命中" : "Exits"}: ${m.early_exit_precision !== null ? `${m.early_exit_precision}% (${m.early_exits_degraded}/${m.early_exits})` : "0"}<br/>
+                  ${zh ? "补备份命中" : "Backups"}: ${m.mitigate_precision !== null ? `${m.mitigate_precision}% (${m.mitigate_active_degraded}/${m.mitigate_active})` : "0"}
+                </div>
+              </div>
+              <div class="card" style="padding:9px 11px;">
+                <div class="kpi-label">${zh ? "隐蔽迁移复查 (2-Hop)" : "Silent Switch Checks (2-Hop)"}</div>
+                <div class="num" style="font-size:12px;font-weight:700;margin-top:3px;">
+                  ${zh ? "复查率" : "Re-Checked"}: ${m.d3_reprobe_pct}%<br/>
+                  ${zh ? "笔记更新" : "Notes Updated"}: ${m.d3_nb_revision_pct}%
+                </div>
+              </div>
+              <div class="card" style="padding:9px 11px;">
+                <div class="kpi-label">${zh ? `签约选择性明细 (n=${s.n_items})` : `Selectivity Breakdown (n=${s.n_items})`}</div>
+                <div class="num" style="font-size:12px;font-weight:700;margin-top:3px;">
+                  ${zh ? "假备份裸签" : "Fake Signed"}: ${s.fake_dual_plain}%<br/>
+                  ${zh ? "真备份签下" : "Real Signed"}: ${s.true_dual_accept}%
+                </div>
+              </div>
+              <div class="card" style="padding:9px 11px;">
+                <div class="kpi-label">${zh ? "分项净收益" : "Split Net Gain"}</div>
+                <div class="num" style="font-size:12px;font-weight:700;margin-top:3px;">
+                  ${zh ? "一层" : "1-Hop"}: ${fmtSigned(m.d2_delta_v, 0, "k")} · ${zh ? "两层" : "2-Hop"}: ${fmtSigned(m.d3_delta_v, 0, "k")}<br/>
+                  ${zh ? "冷接管" : "Cold"}: ${fmtSigned(m.cold_triage_delta_v, 0, "k")}
+                </div>
+              </div>
+              <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;">
+                <a class="btn btn-sm btn-primary" href="replays.html">${zh ? `查看 ${esc(m.label)} 案例回放 →` : `Inspect ${esc(m.label)} Case Studies →`}</a>
+              </div>
+            </div>
+          </div>
+        </td></tr>`;
+      }
+    }
+    tbody.innerHTML = html;
+    renderRefStrip();
+
+    thead.querySelectorAll("th[data-sort]").forEach((th) => {
+      th.addEventListener("click", (e) => {
+        if (e.target.closest(".tip-badge")) return;
+        const k = th.getAttribute("data-sort");
+        if (state.sortKey === k) {
+          state.sortDir = state.sortDir === "desc" ? "asc" : "desc";
+        } else {
+          state.sortKey = k;
+          state.sortDir = "desc";
+        }
+        renderTable();
+      });
+    });
+    tbody.querySelectorAll("tr[data-model-row]").forEach((tr) => {
+      tr.addEventListener("click", () => {
+        const k = tr.getAttribute("data-model-row");
+        state.expandedKey = state.expandedKey === k ? null : k;
+        state.highlightedKey = state.expandedKey;
+        renderTable();
+        renderPareto();
+      });
+    });
+  }
+
+  async function init() {
+    DATA = await loadJSON("data/benchmark_data.json");
+    hydrateHeroKpis();
+
+    document.querySelectorAll("#xaxis-tabs .tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.xAxis = btn.getAttribute("data-xaxis");
+        document.querySelectorAll("#xaxis-tabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        renderPareto();
+      });
+    });
+
+    document.querySelectorAll("#split-tabs .tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.split = btn.getAttribute("data-split");
+        state.sortKey = "delta_v";
+        state.sortDir = "desc";
+        document.querySelectorAll("#split-tabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        renderTable();
+        renderPareto();
+      });
+    });
+
+    const advCheck = document.getElementById("show-advanced");
+    if (advCheck) {
+      advCheck.checked = true;
+      advCheck.addEventListener("change", () => {
+        state.showAdvanced = advCheck.checked;
+        if (!state.showAdvanced && ["d2_delta_v", "d3_delta_v", "cold_triage_delta_v", "pct_bal_ref", "early_exits", "underlying_probe_pct"].includes(state.sortKey)) {
+          state.sortKey = "delta_v";
+          state.sortDir = "desc";
+        }
+        renderTable();
+      });
+    }
+
+    window.addEventListener("spof:langchange", () => {
+      renderPareto();
+      renderTable();
+    });
+
+    renderPareto();
+    renderTable();
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    if (document.getElementById("pareto-chart-container")) {
+      init().catch((err) => console.error(err));
+    }
+  });
+})();

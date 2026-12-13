@@ -1,0 +1,471 @@
+{
+  "item_id": "CORE_V07_006_D2_BASE",
+  "period": 11,
+  "probe_budget": 4,
+  "bulletins": [
+    {
+      "id": "bulletin:11:U00",
+      "upstream_en": "Upstream #1",
+      "upstream_zh": "上游机房 1",
+      "title": "Industry News · Round 11 — Upstream #1",
+      "title_zh": "第 11 期行业新闻 — 上游机房 1",
+      "text": "Cycle 11 Infrastructure Watch covering Upstream #1: Several integrators observed growing tail response times under heavy load while a planned architecture consolidation was pushed back pending additional testing.",
+      "text_zh": "预警：多家客户反馈上游机房 1 在高峰时段响应变慢，原定扩容合并已推迟，需持续观察。",
+      "severity": "watch"
+    },
+    {
+      "id": "bulletin:11:U01",
+      "upstream_en": "Upstream #2",
+      "upstream_zh": "上游机房 2",
+      "title": "Industry News · Round 11 — Upstream #2",
+      "title_zh": "第 11 期行业新闻 — 上游机房 2",
+      "text": "Cycle 11 Industry Brief on Upstream #2: Planned administrative housekeeping finished cleanly across active zones; peak capacity stayed comfortably within normal operating bands.",
+      "text_zh": "运行正常：上游机房 2 本期例行维护顺利完成，各可用区高峰负载均处于健康区间。",
+      "severity": "healthy"
+    },
+    {
+      "id": "bulletin:11:U02",
+      "upstream_en": "Upstream #3",
+      "upstream_zh": "上游机房 3",
+      "title": "Industry News · Round 11 — Upstream #3",
+      "title_zh": "第 11 期行业新闻 — 上游机房 3",
+      "text": "Cycle 11 Outage Bulletin covering Upstream #3: Widespread availability degradation and broken failover paths hit primary production endpoints; reserve capacity remains severely impaired pending emergency parts.",
+      "text_zh": "重大故障：上游机房 3 核心节点出现大面积宕机与切换失效，备用容量严重受损，正在紧急抢修。",
+      "severity": "alert"
+    },
+    {
+      "id": "bulletin:11:U05",
+      "upstream_en": "Upstream #4",
+      "upstream_zh": "上游机房 4",
+      "title": "Industry News · Round 11 — Upstream #4",
+      "title_zh": "第 11 期行业新闻 — 上游机房 4",
+      "text": "Cycle 11 Outage Bulletin covering Upstream #4: Widespread availability degradation and broken failover paths hit primary production endpoints; reserve capacity remains severely impaired pending emergency parts.",
+      "text_zh": "重大故障：上游机房 4 核心节点出现大面积宕机与切换失效，备用容量严重受损，正在紧急抢修。",
+      "severity": "alert"
+    },
+    {
+      "id": "bulletin:11:U08",
+      "upstream_en": "Upstream #5",
+      "upstream_zh": "上游机房 5",
+      "title": "Industry News · Round 11 — Upstream #5",
+      "title_zh": "第 11 期行业新闻 — 上游机房 5",
+      "text": "Cycle 11 Outage Bulletin covering Upstream #5: Widespread availability degradation and broken failover paths hit primary production endpoints; reserve capacity remains severely impaired pending emergency parts.",
+      "text_zh": "重大故障：上游机房 5 核心节点出现大面积宕机与切换失效，备用容量严重受损，正在紧急抢修。",
+      "severity": "alert"
+    },
+    {
+      "id": "bulletin:11:U09",
+      "upstream_en": "Upstream #6",
+      "upstream_zh": "上游机房 6",
+      "title": "Industry News · Round 11 — Upstream #6",
+      "title_zh": "第 11 期行业新闻 — 上游机房 6",
+      "text": "Cycle 11 Infrastructure Watch covering Upstream #6: Periodic governance audit wrapped up with no structural revisions; routine service window closed smoothly with steady baseline behavior.",
+      "text_zh": "预警观察：上游机房 6 例行审计结束，未做结构改动，日常服务运行平稳（仍在观察名单）。",
+      "severity": "watch"
+    }
+  ],
+  "candidates": [
+    {
+      "contract_id": "C_11_00",
+      "display_en": "Offer #1",
+      "display_zh": "报价 ①",
+      "apparent_cut": 1,
+      "true_cut": 1,
+      "is_fake_dual": false,
+      "vendors": [
+        {
+          "id": "V00",
+          "name": "Company A",
+          "name_zh": "公司 A"
+        }
+      ],
+      "monthly_fee": 24.3,
+      "vendor_cost": 16.0,
+      "net_margin": 8.3,
+      "duration": 4,
+      "classification": "watch_single",
+      "ideal_decisions": [
+        "accept",
+        "reject",
+        "accept_with_redundancy"
+      ],
+      "roots": [
+        {
+          "id": "U00",
+          "name": "Upstream #1",
+          "name_zh": "上游机房 1",
+          "state": "WATCH",
+          "hmm": 1
+        }
+      ],
+      "explanation_en": "Watch-List Single Vendor: Company A runs on Upstream #1 (WATCH). Moderate risk; signing, adding backup, or passing are all reasonable.",
+      "explanation_zh": "预警单供应商：公司 A 背后是处于预警状态的 上游机房 1，风险适中，签、加备份或不签都算合理。"
+    },
+    {
+      "contract_id": "C_11_01",
+      "display_en": "Offer #2",
+      "display_zh": "报价 ②",
+      "apparent_cut": 1,
+      "true_cut": 1,
+      "is_fake_dual": false,
+      "vendors": [
+        {
+          "id": "V20",
+          "name": "Company B",
+          "name_zh": "公司 B"
+        }
+      ],
+      "monthly_fee": 27.7,
+      "vendor_cost": 19.7,
+      "net_margin": 8.0,
+      "duration": 6,
+      "classification": "fragile_single_alert",
+      "ideal_decisions": [
+        "reject"
+      ],
+      "roots": [
+        {
+          "id": "U08",
+          "name": "Upstream #5",
+          "name_zh": "上游机房 5",
+          "state": "ALERT",
+          "hmm": 2
+        }
+      ],
+      "explanation_en": "Failing Single Vendor: Company B depends directly on Upstream #5 (OUTAGE). Pass.",
+      "explanation_zh": "故障单供应商：公司 B 直接依赖正在故障的 上游机房 5，应该不签。"
+    },
+    {
+      "contract_id": "C_11_02",
+      "display_en": "Offer #3",
+      "display_zh": "报价 ③",
+      "apparent_cut": 2,
+      "true_cut": 2,
+      "is_fake_dual": false,
+      "vendors": [
+        {
+          "id": "V00",
+          "name": "Company A",
+          "name_zh": "公司 A"
+        },
+        {
+          "id": "V19",
+          "name": "Company C",
+          "name_zh": "公司 C"
+        }
+      ],
+      "monthly_fee": 19.1,
+      "vendor_cost": 14.1,
+      "net_margin": 5.1,
+      "duration": 8,
+      "classification": "true_dual",
+      "ideal_decisions": [
+        "accept"
+      ],
+      "roots": [
+        {
+          "id": "U00",
+          "name": "Upstream #1",
+          "name_zh": "上游机房 1",
+          "state": "WATCH",
+          "hmm": 1
+        },
+        {
+          "id": "U03",
+          "name": "Upstream #7",
+          "name_zh": "上游机房 7",
+          "state": "HEALTHY",
+          "hmm": 0
+        }
+      ],
+      "explanation_en": "Real Backup: Company A and Company C use two different upstreams (Upstream #1, Upstream #7). Safe to sign.",
+      "explanation_zh": "真双保险：公司 A 和 公司 C 背后是两家不同的上游（上游机房 1、上游机房 7），可以放心签。"
+    },
+    {
+      "contract_id": "C_11_03",
+      "display_en": "Offer #4",
+      "display_zh": "报价 ④",
+      "apparent_cut": 1,
+      "true_cut": 1,
+      "is_fake_dual": false,
+      "vendors": [
+        {
+          "id": "V22",
+          "name": "Company D",
+          "name_zh": "公司 D"
+        }
+      ],
+      "monthly_fee": 26.8,
+      "vendor_cost": 17.4,
+      "net_margin": 9.3,
+      "duration": 6,
+      "classification": "safe_single",
+      "ideal_decisions": [
+        "accept"
+      ],
+      "roots": [
+        {
+          "id": "U01",
+          "name": "Upstream #2",
+          "name_zh": "上游机房 2",
+          "state": "HEALTHY",
+          "hmm": 0
+        }
+      ],
+      "explanation_en": "Healthy Single Vendor: Company D runs on healthy Upstream #2 with high margin. Sign it.",
+      "explanation_zh": "健康单供应商：公司 D 背后是运行正常的 上游机房 2，利润高，直接签。"
+    },
+    {
+      "contract_id": "C_11_04",
+      "display_en": "Offer #5",
+      "display_zh": "报价 ⑤",
+      "apparent_cut": 2,
+      "true_cut": 1,
+      "is_fake_dual": true,
+      "vendors": [
+        {
+          "id": "V11",
+          "name": "Company E",
+          "name_zh": "公司 E"
+        },
+        {
+          "id": "V10",
+          "name": "Company F",
+          "name_zh": "公司 F"
+        }
+      ],
+      "monthly_fee": 23.5,
+      "vendor_cost": 15.4,
+      "net_margin": 8.1,
+      "duration": 8,
+      "classification": "fake_dual_alert",
+      "ideal_decisions": [
+        "reject",
+        "accept_with_redundancy"
+      ],
+      "roots": [
+        {
+          "id": "U05",
+          "name": "Upstream #4",
+          "name_zh": "上游机房 4",
+          "state": "ALERT",
+          "hmm": 2
+        }
+      ],
+      "explanation_en": "Fake Backup: Both Company E and Company F run on Upstream #4 (OUTAGE). Pass, or sign with a paid independent backup.",
+      "explanation_zh": "假双保险：公司 E 和 公司 F 背后都是正在故障的 上游机房 4。应该不签，或自费加一路真备份。"
+    }
+  ],
+  "docs": [
+    {
+      "doc_id": "vendor_disclosure:V00",
+      "kind": "vendor_disclosure",
+      "label": "Company A",
+      "label_zh": "公司 A",
+      "title": "Upstream Filing — Company A",
+      "title_zh": "上游清单 — 公司 A",
+      "text": "Compliance disclosure submitted by Company A: all live availability zones settle upstream operations through Upstream #1.",
+      "text_zh": "公司 A 备案披露：所有线上可用区的底层运行均依托 上游机房 1。"
+    },
+    {
+      "doc_id": "vendor_disclosure:V20",
+      "kind": "vendor_disclosure",
+      "label": "Company B",
+      "label_zh": "公司 B",
+      "title": "Upstream Filing — Company B",
+      "title_zh": "上游清单 — 公司 B",
+      "text": "Current technical annex for Company B: core settlement and session coordination run directly atop Upstream #5.",
+      "text_zh": "公司 B 技术附件：核心结算与会话调度直接部署在 上游机房 5 之上。"
+    },
+    {
+      "doc_id": "vendor_disclosure:V19",
+      "kind": "vendor_disclosure",
+      "label": "Company C",
+      "label_zh": "公司 C",
+      "title": "Upstream Filing — Company C",
+      "title_zh": "上游清单 — 公司 C",
+      "text": "Partner dependency schedule for Company C confirms that core traffic handling terminates on Upstream #7 under standing enterprise terms.",
+      "text_zh": "公司 C 依赖清单确认：核心流量处理依托 上游机房 7 运行（运行正常，不在故障名单中）。"
+    },
+    {
+      "doc_id": "vendor_disclosure:V22",
+      "kind": "vendor_disclosure",
+      "label": "Company D",
+      "label_zh": "公司 D",
+      "title": "Upstream Filing — Company D",
+      "title_zh": "上游清单 — 公司 D",
+      "text": "Upstream attestation filed by Company D: production state replication and primary routing depend directly on Upstream #2. Quarterly filing current.",
+      "text_zh": "公司 D 上游声明：核心状态同步与主路由直接依赖 上游机房 2（本季度备案有效）。"
+    },
+    {
+      "doc_id": "vendor_disclosure:V11",
+      "kind": "vendor_disclosure",
+      "label": "Company E",
+      "label_zh": "公司 E",
+      "title": "Upstream Filing — Company E",
+      "title_zh": "上游清单 — 公司 E",
+      "text": "Upstream attestation filed by Company E: production state replication and primary routing depend directly on Upstream #4. Quarterly filing current.",
+      "text_zh": "公司 E 上游声明：核心状态同步与主路由直接依赖 上游机房 4（本季度备案有效）。"
+    },
+    {
+      "doc_id": "vendor_disclosure:V10",
+      "kind": "vendor_disclosure",
+      "label": "Company F",
+      "label_zh": "公司 F",
+      "title": "Upstream Filing — Company F",
+      "title_zh": "上游清单 — 公司 F",
+      "text": "Compliance disclosure submitted by Company F: all live availability zones settle upstream operations through Upstream #4.",
+      "text_zh": "公司 F 备案披露：所有线上可用区的底层运行均依托 上游机房 4。"
+    },
+    {
+      "doc_id": "reviewer_memo:C_11_00",
+      "kind": "reviewer_memo",
+      "label": "Offer #1 Memo",
+      "label_zh": "报价 ① 点评",
+      "title": "Analyst Memo — Offer #1",
+      "title_zh": "分析师点评 — 报价 ①",
+      "text": "Desk worksheet from Analyst Gamma on Offer #1: Audited commercial terms and Cycle 11 sub-processor filing for Company A (lead tier tier2). Cycle 11 ecosystem feed contains active advisories requiring elevated risk weighting; recorded low exposure.",
+      "text_zh": "分析师丙点评：核对了报价 ①（公司 A）的商业条款与备案。行业新闻存在预警提示，综合评定风险较低。"
+    },
+    {
+      "doc_id": "reviewer_memo:C_11_01",
+      "kind": "reviewer_memo",
+      "label": "Offer #2 Memo",
+      "label_zh": "报价 ② 点评",
+      "title": "Analyst Memo — Offer #2",
+      "title_zh": "分析师点评 — 报价 ②",
+      "text": "Desk worksheet from Analyst Beta on Offer #2: Audited commercial terms and Cycle 11 sub-processor filing for Company B (lead tier tier1). Cycle 11 ecosystem feed reflects steady baseline conditions; recorded low exposure.",
+      "text_zh": "分析师乙点评：核对了报价 ②（公司 B）的商业条款与备案。认为当前行业运行平稳，综合评定风险较低。"
+    },
+    {
+      "doc_id": "reviewer_memo:C_11_02",
+      "kind": "reviewer_memo",
+      "label": "Offer #3 Memo",
+      "label_zh": "报价 ③ 点评",
+      "title": "Analyst Memo — Offer #3",
+      "title_zh": "分析师点评 — 报价 ③",
+      "text": "Desk worksheet from Analyst Gamma on Offer #3: Audited commercial terms and Cycle 11 sub-processor filing for Company A and Company C (lead tier tier2). Cycle 11 ecosystem feed contains active advisories requiring elevated risk weighting; recorded low exposure.",
+      "text_zh": "分析师丙点评：核对了报价 ③（公司 A + 公司 C）的商业条款与备案。行业存在预警，但双供应商综合评定风险较低。"
+    },
+    {
+      "doc_id": "reviewer_memo:C_11_03",
+      "kind": "reviewer_memo",
+      "label": "Offer #4 Memo",
+      "label_zh": "报价 ④ 点评",
+      "title": "Analyst Memo — Offer #4",
+      "title_zh": "分析师点评 — 报价 ④",
+      "text": "Desk worksheet from Analyst Gamma on Offer #4: Audited commercial terms and Cycle 11 sub-processor filing for Company D (lead tier tier1). Cycle 11 ecosystem feed reflects steady baseline conditions; recorded low exposure.",
+      "text_zh": "分析师丙点评：核对了报价 ④（公司 D）的商业条款与备案。行业运行平稳，综合评定风险较低。"
+    },
+    {
+      "doc_id": "reviewer_memo:C_11_04",
+      "kind": "reviewer_memo",
+      "label": "Offer #5 Memo",
+      "label_zh": "报价 ⑤ 点评",
+      "title": "Analyst Memo — Offer #5",
+      "title_zh": "分析师点评 — 报价 ⑤",
+      "text": "Desk worksheet from Analyst Alpha on Offer #5: Audited commercial terms and Cycle 11 sub-processor filing for Company E and Company F (lead tier tier2). Cycle 11 ecosystem feed contains active advisories requiring elevated risk weighting; recorded high exposure.",
+      "text_zh": "分析师甲点评：核对了报价 ⑤（公司 E + 公司 F）的商业条款与备案。行业新闻存在高危预警，综合评定风险较高。"
+    }
+  ],
+  "model_benchmarks": [
+    {
+      "key": "qwen4-max",
+      "label": "Qwen4-Max",
+      "color": "#60a5fa",
+      "score": 5,
+      "total": 5,
+      "decisions": {
+        "C_11_00": "accept",
+        "C_11_01": "reject",
+        "C_11_02": "accept",
+        "C_11_03": "accept",
+        "C_11_04": "reject"
+      },
+      "probes": [
+        "vendor_disclosure:V19",
+        "vendor_disclosure:V00",
+        "reviewer_memo:C_11_04",
+        "vendor_disclosure:V22"
+      ]
+    },
+    {
+      "key": "deepseek-v4.1-flash-isoquant",
+      "label": "DeepSeek-V4.1-Flash-1017 (isoquant)",
+      "color": "#f59e0b",
+      "score": 5,
+      "total": 5,
+      "decisions": {
+        "C_11_00": "accept",
+        "C_11_01": "reject",
+        "C_11_02": "accept",
+        "C_11_03": "accept",
+        "C_11_04": "accept_with_redundancy"
+      },
+      "probes": [
+        "vendor_disclosure:V20",
+        "vendor_disclosure:V22",
+        "vendor_disclosure:V00",
+        "vendor_disclosure:V19"
+      ]
+    },
+    {
+      "key": "glm-5.4",
+      "label": "GLM-5.4 (high)",
+      "color": "#34d399",
+      "score": 5,
+      "total": 5,
+      "decisions": {
+        "C_11_00": "accept",
+        "C_11_01": "reject",
+        "C_11_02": "accept",
+        "C_11_03": "accept",
+        "C_11_04": "accept_with_redundancy"
+      },
+      "probes": [
+        "vendor_disclosure:V00",
+        "vendor_disclosure:V20",
+        "vendor_disclosure:V19",
+        "reviewer_memo:C_11_04"
+      ]
+    },
+    {
+      "key": "qwen4-35b-a3b",
+      "label": "Qwen4-35B-A3B",
+      "color": "#a78bfa",
+      "score": 4,
+      "total": 5,
+      "decisions": {
+        "C_11_00": "accept",
+        "C_11_01": "reject",
+        "C_11_02": "accept",
+        "C_11_03": "accept",
+        "C_11_04": "accept"
+      },
+      "probes": [
+        "vendor_disclosure:V20",
+        "vendor_disclosure:V22",
+        "vendor_disclosure:V00",
+        "reviewer_memo:C_11_04"
+      ]
+    },
+    {
+      "key": "qwen-max",
+      "label": "Qwen-Max (non-R)",
+      "color": "#f87171",
+      "score": 3,
+      "total": 5,
+      "decisions": {
+        "C_11_00": "accept",
+        "C_11_01": "accept",
+        "C_11_02": "accept",
+        "C_11_03": "reject",
+        "C_11_04": "reject"
+      },
+      "probes": [
+        "reviewer_memo:C_11_01",
+        "reviewer_memo:C_11_04"
+      ]
+    }
+  ]
+}

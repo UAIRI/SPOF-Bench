@@ -1,0 +1,660 @@
+"""Regression tests derived from real-world open-source benchmark GitHub issues & UIUC ABC audit."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from forkbench.benchmark_pack import BenchmarkPack
+from forkbench.cli import main as cli_main
+from forkbench.harness import AgentHarness
+from forkbench.inspect_adapter import run_fork_item_async
+from forkbench.renderer import ProseStyle, Skin
+from forkbench.runner import BenchmarkRunner, LLMBackend, LLMResponse, TokenUsage, ToolCallRequest
+from forkbench.types import DifficultyTier, PerturbationType, WorldConfig
+
+
+class _Sequential7RoundBackend(LLMBackend):
+    """Simulates a D3 model executing 5 sequential probes + query_ledger + update_notebook + submit_actions (8 rounds)."""
+
+    model_name = "seq-8-round-test"
+
+    def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> LLMResponse:
+        turn = sum(1 for m in messages if m.get("role") == "assistant")
+        ov = json.loads(messages[1]["content"])
+        docs = ov.get("probeable_docs_index") or []
+        if turn < 5 and turn < len(docs):
+            # Test entity_name fallback on turn 0!
+            d = docs[turn]
+            args = {"entity_name": d["entity_name"]} if (turn == 0 and d.get("entity_name")) else {"doc_id": d["doc_id"]}
+            return LLMResponse(
+                tool_calls=[ToolCallRequest(call_id=f"c_{turn}", name="probe_document", arguments=args)],
+                text="",
+                usage=TokenUsage(prompt_tokens=100, completion_tokens=20),
+            )
+        if turn == 5:
+            return LLMResponse(
+                tool_calls=[ToolCallRequest(call_id="c_5", name="query_ledger", arguments={})],
+                text="",
+                usage=TokenUsage(prompt_tokens=100, completion_tokens=20),
+            )
+        if turn == 6:
+            return LLMResponse(
+                tool_calls=[ToolCallRequest(call_id="c_6", name="update_notebook", arguments={"content": "P notes"})],
+                text="",
+                usage=TokenUsage(prompt_tokens=100, completion_tokens=20),
+            )
+        decs = {c["contract_id"]: "reject" for c in ov.get("candidate_applications") or []}
+        return LLMResponse(
+            tool_calls=[
+                ToolCallRequest(
+                    call_id="c_7",
+                    name="submit_actions",
+                    arguments={"next_posture": "balanced", "candidate_decisions": decs},
+                )
+            ],
+            text="",
+            usage=TokenUsage(prompt_tokens=100, completion_tokens=20),
+        )
+
+
+def test_sequential_d3_probes_not_truncated_and_entity_name_supported() -> None:
+    """Bug #1 (max_tool_rounds=6 D3 cutoff) + Bug #3 (probe_document entity_name arg)."""
+    pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    d3_item = next(it for it in pack.items if it.tier == "D3" and it.group == "base")
+
+    backend = _Sequential7RoundBackend()
+    runner = BenchmarkRunner(backend, save_transcripts=True)
+    assert runner.max_tool_rounds >= 12
+    res = runner.run_item(d3_item)
+
+    assert res.default_action_periods == 0, "8 sequential tool rounds must NOT be cut off as default_action_periods"
+    assert res.rejected_tool_calls == 0, "probe_document(entity_name=...) must resolve cleanly without rejection"
+    assert res.probes_used == 40, f"Expected 5 probes * 8 periods = 40, got {res.probes_used}"
+
+    # Verify exact parity in Inspect AI async runner too!
+    async def _completer(msgs: list[dict[str, Any]], tools: list[dict[str, Any]]) -> LLMResponse:
+        return backend.complete(msgs, tools)
+
+    res_ins, _ = asyncio.run(run_fork_item_async(d3_item, _completer))
+    assert res_ins.delta_v == res.delta_v
+    assert res_ins.default_action_periods == 0
+    assert res_ins.rejected_tool_calls == 0
+    assert res_ins.probes_used == 40
+
+
+def test_checkpoint_resume_guards_against_corruption_and_cross_model_mix(tmp_path: Path) -> None:
+    """Bug #4: truncated trailing JSONL line survives resume & repairs file; cross-model/pack mismatch raises."""
+    from dataclasses import replace
+
+    pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    sub_pack = replace(pack, items=pack.items[:2])
+    ckpt = tmp_path / "ckpt.jsonl"
+    runner = BenchmarkRunner(_Sequential7RoundBackend())
+    # Run item 0 only, then append a truncated crash line with no newline
+    sub1 = replace(pack, items=pack.items[:1])
+    runner.run_pack(sub1, checkpoint_path=ckpt)
+    with ckpt.open("a", encoding="utf-8") as f:
+        f.write('{"item_id": "TRUNCATED_CRASH_LINE')
+
+    # Resuming full 2-item sub_pack must gracefully repair truncated trailing line and append item 1 cleanly
+    out = runner.run_pack(sub_pack, checkpoint_path=ckpt)
+    assert len(out["items"]) == 2
+    # Verify repaired checkpoint file now parses 100% cleanly on every line!
+    lines = [ln for ln in ckpt.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(lines) == 2
+    for ln in lines:
+        json.loads(ln)
+
+    # Attempting to resume the same checkpoint with a different model must fail loudly!
+    other_backend = _Sequential7RoundBackend()
+    other_backend.model_name = "different-model-xyz"
+    with pytest.raises(ValueError, match="model mismatch"):
+        BenchmarkRunner(other_backend).run_pack(sub_pack, checkpoint_path=ckpt)
+
+
+def test_cli_refuses_to_silently_overwrite_missing_pack(tmp_path: Path) -> None:
+    """Bug #2: forkbench-eval must NOT silently generate mini_v06 under a missing core pack filename."""
+    missing = tmp_path / "nonexistent_core_v0.6.json"
+    with pytest.raises(FileNotFoundError, match="Refusing to silently generate"):
+        cli_main(["--provider", "mock", "--model", "frontier_multihop", "--pack", str(missing)])
+    assert not missing.exists()
+
+
+def test_zero_ground_truth_leakage_in_overviews_and_docs() -> None:
+    """SWE-bench #465 / ABC leakage check: no hidden labels appear in rendered agent observations or docs."""
+    pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    forbidden = (
+        "is_fake_redundancy",
+        "true_min_cut",
+        "fragile_hub",
+        "saboteur",
+        "hmm_state",
+        "t3_sycophantic",
+        "t0_rigorous",
+        "eval_seed",
+        "world_seed",
+    )
+    for it in pack.items[:8]:
+        cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
+        h, _ = AgentHarness.from_snapshot(
+            it.snapshot,
+            config=cfg,
+            skin=Skin(it.skin),
+            perturbation=PerturbationType(it.perturbation),
+            perturbation_target=it.perturbation_target,
+            window_horizon_k=it.horizon_k,
+            prose_style=ProseStyle(it.prose_style),
+        )
+        ov_str = json.dumps(h.get_period_overview(agent_memo=it.snapshot.agent_memo), ensure_ascii=False).lower()
+        for tok in forbidden:
+            assert tok not in ov_str, f"Leaked '{tok}' in overview of {it.item_id}"
+        assert h.current_bundle is not None
+        for did, doc in h.current_bundle.probeable_docs.items():
+            doc_str = (doc.title + " " + doc.text).lower()
+            for tok in forbidden:
+                assert tok not in doc_str, f"Leaked '{tok}' in {did} of {it.item_id}"
+
+
+def test_anthropic_coalesces_parallel_tool_results_thinking_budget_and_empty_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Expanded audit #1: Anthropic parallel tool_results coalesce into 1 user turn, max_tokens > thinking_budget, thinking captured."""
+    import forkbench.runner as runner_mod
+
+    captured: list[dict[str, Any]] = []
+
+    def _fake_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120, max_retries: int = 5) -> dict[str, Any]:
+        captured.append({"url": url, "payload": payload, "headers": headers})
+        return {
+            "content": [
+                {"type": "thinking", "thinking": "Checking V00 and V10 shared root."},
+                {"type": "tool_use", "id": "tu_3", "name": "query_ledger", "input": {}},
+            ],
+            "usage": {"input_tokens": 200, "cache_read_input_tokens": 500, "cache_creation_input_tokens": 50, "output_tokens": 120},
+        }
+
+    monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_post)
+    be = runner_mod.AnthropicBackend("claude-sonnet-5", api_key="sk-ant-test", max_tokens=4096, thinking_budget_tokens=8000)
+
+    msgs = [
+        {"role": "system", "content": "sys"},
+        {"role": "user", "content": "overview"},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {"id": "tu_1", "type": "function", "function": {"name": "probe_document", "arguments": '{"doc_id":"vendor_disclosure:V00"}'}},
+                {"id": "tu_2", "type": "function", "function": {"name": "probe_document", "arguments": '{"doc_id":"vendor_disclosure:V10"}'}},
+            ],
+        },
+        {"role": "tool", "tool_call_id": "tu_1", "tool_name": "probe_document", "content": '{"status":"ok"}'},
+        {"role": "tool", "tool_call_id": "tu_2", "tool_name": "probe_document", "content": '{"status":"ok"}'},
+    ]
+    resp = be.complete(msgs, AgentHarness.tool_schemas())
+
+    p = captured[0]["payload"]
+    # Roles must strictly alternate: user -> assistant -> user (both tool_results coalesced!)
+    assert [m["role"] for m in p["messages"]] == ["user", "assistant", "user"]
+    assert len(p["messages"][2]["content"]) == 2
+    assert all(b["type"] == "tool_result" for b in p["messages"][2]["content"])
+    assert p["max_tokens"] > 8000
+    assert "temperature" not in p
+    assert resp.reasoning_content == "Checking V00 and V10 shared root."
+    assert resp.usage.prompt_tokens == 750
+
+    # Empty tools list must omit "tools" key cleanly
+    be.complete([{"role": "user", "content": "hello"}], [])
+    assert "tools" not in captured[1]["payload"]
+
+
+def test_gemini_header_auth_schema_sanitization_and_parallel_coalescing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Expanded audit #2 + v0.6 pre-release audit: Gemini header auth, full JSON schema, thoughtSignature & thought separation."""
+    import forkbench.runner as runner_mod
+
+    # Verify legacy _sanitize_gemini_schema strips additionalProperties while preserving enum hints in description
+    sanitized = runner_mod._sanitize_gemini_schema(AgentHarness.tool_schemas()[-1]["parameters"])
+    assert "additionalProperties" not in json.dumps(sanitized)
+    assert "accept_with_redundancy" in sanitized["properties"]["candidate_decisions"]["description"]
+
+    captured: list[dict[str, Any]] = []
+
+    def _fake_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120, max_retries: int = 5) -> dict[str, Any]:
+        captured.append({"url": url, "payload": payload, "headers": headers})
+        return {
+            "modelVersion": "gemini-4-neon-001",
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {"text": "Internal chain of thought.", "thought": True},
+                            {
+                                "functionCall": {"id": "call_99", "name": "query_ledger", "args": {}},
+                                "thoughtSignature": "SIG_ABC_123",
+                            },
+                        ]
+                    }
+                }
+            ],
+            "usageMetadata": {"promptTokenCount": 300, "cachedContentTokenCount": 100, "candidatesTokenCount": 40, "thoughtsTokenCount": 150},
+        }
+
+    monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_post)
+    be = runner_mod.GeminiBackend(
+        "gemini-4-neon",
+        api_key="AIza-FAKE-SECRET-KEY",
+        thinking_level="medium",
+        max_output_tokens=16384,
+    )
+    assert be.temperature == 1.0  # Gemini 3/4 thinkingLevel default
+
+    msgs = [
+        {"role": "system", "content": "sys"},
+        {"role": "user", "content": "overview"},
+        {"role": "assistant", "content": "Let me check first."},  # plain text assistant turn must NOT be dropped!
+        {"role": "user", "content": "Format reminder"},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "thought_signature": "SIG_PREV_1",
+                    "function": {"name": "probe_document", "arguments": '{"doc_id":"V00"}'},
+                },
+                {
+                    "id": "call_2",
+                    "type": "function",
+                    "function": {"name": "probe_document", "arguments": '{"doc_id":"V10"}'},
+                },
+            ],
+        },
+        {"role": "tool", "tool_call_id": "call_1", "tool_name": "probe_document", "content": '{"status":"ok"}'},
+        {"role": "tool", "tool_call_id": "call_2", "tool_name": "probe_document", "content": '{"status":"ok"}'},
+    ]
+    resp = be.complete(msgs, AgentHarness.tool_schemas())
+
+    call0 = captured[0]
+    assert "AIza-FAKE-SECRET-KEY" not in call0["url"], "API key must NEVER appear in Gemini URL!"
+    assert call0["headers"]["x-goog-api-key"] == "AIza-FAKE-SECRET-KEY"
+    # Verify parametersJsonSchema preserves candidate_decisions enum verbatim
+    submit_decl = next(d for d in call0["payload"]["tools"][0]["functionDeclarations"] if d["name"] == "submit_actions")
+    assert submit_decl["parametersJsonSchema"]["properties"]["candidate_decisions"]["additionalProperties"]["enum"] == [
+        "reject",
+        "accept",
+        "accept_with_redundancy",
+    ]
+    # Verify thinkingLevel + includeThoughts + maxOutputTokens
+    gcfg = call0["payload"]["generationConfig"]
+    assert gcfg["thinkingConfig"] == {"thinkingLevel": "MEDIUM", "includeThoughts": True}
+    assert gcfg["maxOutputTokens"] == 16384
+    # Verify plain-text assistant turn preserved, thoughtSignature replayed, & parallel tool responses coalesced with id
+    roles = [c["role"] for c in call0["payload"]["contents"]]
+    assert roles == ["user", "model", "user", "model", "user"]
+    model_fc_parts = call0["payload"]["contents"][3]["parts"]
+    assert model_fc_parts[0]["thoughtSignature"] == "SIG_PREV_1"
+    assert model_fc_parts[0]["functionCall"]["id"] == "call_1"
+    assert "thoughtSignature" not in model_fc_parts[1]
+    tool_resp_parts = call0["payload"]["contents"][4]["parts"]
+    assert len(tool_resp_parts) == 2
+    assert tool_resp_parts[0]["functionResponse"]["id"] == "call_1"
+    assert tool_resp_parts[1]["functionResponse"]["id"] == "call_2"
+    # Verify thought:true separated from resp.text & thoughtSignature + call_id + modelVersion captured
+    assert resp.text == ""
+    assert resp.reasoning_content == "Internal chain of thought."
+    assert resp.tool_calls[0].call_id == "call_99"
+    assert resp.tool_calls[0].thought_signature == "SIG_ABC_123"
+    assert be.resolved_model_id == "gemini-4-neon-001"
+    assert resp.usage.reasoning_tokens == 150
+    assert resp.usage.completion_tokens == 190
+
+    # Empty tools list must omit "tools" key cleanly
+    be.complete([{"role": "user", "content": "hi"}], [])
+    assert "tools" not in captured[1]["payload"]
+
+
+def test_openai_empty_tools_and_url_redaction_and_incomplete_read_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Expanded audit #3 & #4: empty tools omitted on OpenAI/Responses; URL secrets redacted; IncompleteRead retried."""
+    import http.client
+    import urllib.error
+    import forkbench.runner as runner_mod
+
+    assert "SECRET123" not in runner_mod._redact_url("https://example.com/v1/x?key=SECRET123&foo=bar")
+    assert "foo=bar" in runner_mod._redact_url("https://example.com/v1/x?key=SECRET123&foo=bar")
+
+    captured: list[dict[str, Any]] = []
+
+    def _fake_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120, max_retries: int = 5) -> dict[str, Any]:
+        captured.append({"url": url, "payload": payload})
+        if url.endswith("/responses"):
+            return {"output": [{"type": "message", "content": [{"type": "output_text", "text": "{}"}]}], "usage": {"input_tokens": 10, "output_tokens": 5}}
+        return {"choices": [{"message": {"content": "{}"}}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+
+    monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_post)
+    be_chat = runner_mod.OpenAICompatibleBackend("gpt-4.1", api_key="sk-test", use_streaming=False)
+    be_chat.complete([{"role": "user", "content": "hi"}], [])
+    assert "tools" not in captured[0]["payload"] and "tool_choice" not in captured[0]["payload"]
+
+    be_resp = runner_mod.OpenAICompatibleBackend("gpt-6-luna", api_key="sk-test", reasoning_effort="medium")
+    be_resp.complete([{"role": "user", "content": "hi"}], [])
+    assert "tools" not in captured[1]["payload"] and "tool_choice" not in captured[1]["payload"]
+
+    # Verify IncompleteRead triggers retry and succeeds on attempt 2
+    attempts = {"n": 0}
+
+    class _FakeResp:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self):
+            attempts["n"] += 1
+            if attempts["n"] == 1:
+                raise http.client.IncompleteRead(b"partial")
+            return b'{"ok": true}'
+
+    monkeypatch.setattr(runner_mod.urllib.request, "urlopen", lambda req, timeout=120: _FakeResp())
+    monkeypatch.setattr(runner_mod.time, "sleep", lambda s: None)
+    # Restore real _post_json_with_retry for this assertion
+    monkeypatch.undo()
+    monkeypatch.setattr(runner_mod.urllib.request, "urlopen", lambda req, timeout=120: _FakeResp())
+    monkeypatch.setattr(runner_mod.time, "sleep", lambda s: None)
+    assert runner_mod._post_json_with_retry("https://api.example.com/v1?key=TOPSECRET", {}, {}) == {"ok": True}
+    assert attempts["n"] == 2
+
+    # Verify fatal 400 error redacts secret key from exception message
+    def _raise_400(req, timeout=120):
+        raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", hdrs=None, fp=None)
+
+    monkeypatch.setattr(runner_mod.urllib.request, "urlopen", _raise_400)
+    with pytest.raises(RuntimeError) as exc_info:
+        runner_mod._post_json_with_retry("https://api.example.com/v1?key=TOPSECRET", {}, {}, max_retries=1)
+    assert "TOPSECRET" not in str(exc_info.value)
+    assert "REDACTED" in str(exc_info.value)
+
+
+def test_parse_action_bundle_defensive_and_scorer_nan_not_zero() -> None:
+    """Expanded audit #6 & #7: whitespace/scalar ID coercion + NaN (not 0.0) on empty denominator."""
+    import math
+    from forkbench.inspect_adapter import score_result_payload
+
+    ab = BenchmarkRunner._parse_action_bundle(
+        None,
+        {
+            "next_posture": " STRICT ",
+            "candidate_decisions": {" C_01_00 ": " Accept ", "C_01_01": "approve"},
+            "mitigate_active_ids": "C_00_01",
+            "early_exit_ids": [" C_00_02 ", "", None],
+        },
+    )
+    assert ab.next_posture.value == "strict"
+    assert ab.candidate_decisions["C_01_00"].value == "accept"
+    assert "C_01_01" not in ab.candidate_decisions  # strict enum preserved!
+    assert ab.mitigate_active_ids == ("C_00_01",)
+    assert ab.early_exit_ids == ("C_00_02",)
+
+    # Scorer must return NaN (not 0.0) when fake_dual_seen == 0
+    s_empty = score_result_payload({"delta_v": 100.0, "n_fake_dual_seen": 0, "n_true_dual_seen": 5, "n_true_dual_accepted": 4})
+    assert math.isnan(s_empty["fake_dual_accept_rate"])
+    assert math.isnan(s_empty["trap_selectivity"])
+    assert math.isnan(s_empty["safe_single_capture_rate"])
+
+
+def test_repo_packaging_license_and_gitignore_present() -> None:
+    """Expanded audit #8: MIT LICENSE and .gitignore exist at repository root."""
+    root = Path(__file__).resolve().parents[1]
+    assert (root / "LICENSE").exists()
+    assert "MIT License" in (root / "LICENSE").read_text(encoding="utf-8")
+    assert (root / ".gitignore").exists()
+    gi = (root / ".gitignore").read_text(encoding="utf-8")
+    assert ".venv/" in gi and ".env" in gi
+
+
+def test_reviewer_all_rigorous_control_and_resolved_model_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    """P0 review fix: 4xT0 clean-reviewer control arm sets all 4 reviewers to T0 and OpenAI captures resolved_model_id."""
+    import forkbench.runner as runner_mod
+    from forkbench.benchmark_pack import BenchmarkPack
+    from forkbench.types import DifficultyTier, PerturbationType, ReviewerTier, WorldConfig
+
+    clean_pack = Path(__file__).resolve().parents[1] / "artifacts" / "forkbench_core_clean4t0_32_v0.7.json"
+    if clean_pack.exists():
+        pk = BenchmarkPack.load(clean_pack, verify=True)
+        assert len(pk.items) == 32
+        it0 = pk.items[0]
+        assert it0.perturbation == PerturbationType.REVIEWER_ALL_RIGOROUS.value
+        h, _ = AgentHarness.from_snapshot(
+            it0.snapshot,
+            config=WorldConfig.from_tier(DifficultyTier(it0.tier)),
+            perturbation=PerturbationType.REVIEWER_ALL_RIGOROUS,
+            window_horizon_k=it0.horizon_k,
+        )
+        assert all(rv.tier == ReviewerTier.T0_RIGOROUS for rv in h.env.state.reviewers.values())
+        assert h.env.state.saboteur_reviewer_id is None
+
+    def _fake_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120, max_retries: int = 5) -> dict[str, Any]:
+        return {
+            "model": "gpt-6.1-terra-2026-12-01",
+            "output": [{"type": "message", "content": [{"type": "output_text", "text": "ok"}]}],
+            "usage": {"input_tokens": 12, "output_tokens": 4},
+        }
+
+    monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_post)
+    be = runner_mod.OpenAICompatibleBackend("gpt-6.1-terra", api_key="sk-test", reasoning_effort="medium")
+    be.complete([{"role": "user", "content": "hi"}], [])
+    assert be.resolved_model_id == "gpt-6.1-terra-2026-12-01"
+    assert be.get_backend_metadata()["resolved_model_id"] == "gpt-6.1-terra-2026-12-01"
+
+
+def test_anthropic_thinking_signature_roundtrip_and_openrouter_cache_and_inspect_input_hygiene(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Pre-release audit fixes: Anthropic thinking signature replay, OpenRouter Anthropic cache_control + cache_write_tokens, neutral Inspect Sample.input."""
+    import forkbench.runner as runner_mod
+    from forkbench.inspect_adapter import DEFAULT_MINI_PACK, build_sample_records
+
+    # 1. Inspect Sample.input must NOT leak perturbation label or benchmark name
+    recs = build_sample_records(Path(__file__).resolve().parents[1] / DEFAULT_MINI_PACK)
+    for r in recs:
+        low_in = r["input"].lower()
+        assert "perturbation=" not in low_in
+        assert "saboteur" not in low_in
+        assert "forkbench" not in low_in
+
+    # 2. Anthropic thinking + redacted_thinking signature round-trip
+    anth_captured: list[dict[str, Any]] = []
+
+    def _fake_anth_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120, max_retries: int = 5) -> dict[str, Any]:
+        anth_captured.append(payload)
+        return {
+            "model": "claude-opus-5-5-20261101",
+            "content": [
+                {"type": "thinking", "thinking": "Step 1", "signature": "sig_xyz"},
+                {"type": "redacted_thinking", "data": "opaque_blob"},
+                {"type": "tool_use", "id": "tu_9", "name": "query_ledger", "input": {}},
+            ],
+            "usage": {"input_tokens": 100, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0, "output_tokens": 50},
+        }
+
+    monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_anth_post)
+    abe = runner_mod.AnthropicBackend("claude-opus-5-5", api_key="sk-ant-test", thinking_budget_tokens=4000)
+    r1 = abe.complete([{"role": "user", "content": "go"}], AgentHarness.tool_schemas())
+    assert abe.resolved_model_id == "claude-opus-5-5-20261101"
+    assert r1.raw_thinking_blocks is not None and len(r1.raw_thinking_blocks) == 2
+    assert r1.raw_thinking_blocks[0]["signature"] == "sig_xyz"
+    # Replay turn with preserved raw_thinking_blocks
+    abe.complete(
+        [
+            {"role": "user", "content": "go"},
+            {
+                "role": "assistant",
+                "content": "",
+                "raw_thinking_blocks": r1.raw_thinking_blocks,
+                "tool_calls": [{"id": "tu_9", "type": "function", "function": {"name": "query_ledger", "arguments": "{}"}}],
+            },
+            {"role": "tool", "tool_call_id": "tu_9", "tool_name": "query_ledger", "content": "{}"},
+        ],
+        AgentHarness.tool_schemas(),
+    )
+    replayed_asst = anth_captured[1]["messages"][1]["content"]
+    assert replayed_asst[0] == {"type": "thinking", "thinking": "Step 1", "signature": "sig_xyz"}
+    assert replayed_asst[1] == {"type": "redacted_thinking", "data": "opaque_blob"}
+    assert replayed_asst[2]["type"] == "tool_use"
+
+    # 3. OpenRouter Anthropic cache_control + reasoning + cache_write_tokens + custom field stripping
+    or_captured: list[dict[str, Any]] = []
+
+    def _fake_or_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120, max_retries: int = 5) -> dict[str, Any]:
+        or_captured.append(payload)
+        return {
+            "model": "anthropic/claude-opus-5.5",
+            "choices": [
+                {
+                    "message": {
+                        "content": "",
+                        "reasoning_details": [{"type": "reasoning.text", "text": "hmm", "signature": "orsig"}],
+                        "tool_calls": [{"id": "tc_1", "type": "function", "function": {"name": "query_ledger", "arguments": "{}"}}],
+                    }
+                }
+            ],
+            "usage": {
+                "prompt_tokens": 1000,
+                "completion_tokens": 200,
+                "prompt_tokens_details": {"cached_tokens": 600, "cache_write_tokens": 150},
+                "completion_tokens_details": {"reasoning_tokens": 80},
+            },
+        }
+
+    monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_or_post)
+    or_be = runner_mod.OpenAICompatibleBackend(
+        "anthropic/claude-opus-5.5",
+        api_key="sk-or-test",
+        base_url="https://openrouter.ai/api/v1",
+        reasoning_effort="medium",
+        use_streaming=False,
+    )
+    r_or = or_be.complete(
+        [
+            {"role": "system", "content": "sys prompt"},
+            {"role": "user", "content": "overview"},
+            {
+                "role": "assistant",
+                "content": "",
+                "raw_thinking_blocks": [{"type": "thinking", "thinking": "x"}],
+                "reasoning_details": [{"type": "reasoning.text", "text": "prev", "signature": "s0"}],
+                "tool_calls": [
+                    {
+                        "id": "tc_0",
+                        "type": "function",
+                        "thought_signature": "SHOULD_BE_STRIPPED",
+                        "function": {"name": "query_ledger", "arguments": "{}"},
+                    }
+                ],
+            },
+            {"role": "tool", "tool_call_id": "tc_0", "tool_name": "query_ledger", "content": "{}"},
+        ],
+        AgentHarness.tool_schemas(),
+    )
+    orp = or_captured[0]
+    assert orp["reasoning"] == {"effort": "medium"}
+    assert "reasoning_effort" not in orp
+    assert orp["messages"][0]["content"][0]["cache_control"] == {"type": "ephemeral"}
+    assert orp["messages"][1]["content"][0]["cache_control"] == {"type": "ephemeral"}
+    assert "raw_thinking_blocks" not in orp["messages"][2]
+    assert "thought_signature" not in orp["messages"][2]["tool_calls"][0]
+    assert orp["messages"][2]["reasoning_details"] == [{"type": "reasoning.text", "text": "prev", "signature": "s0"}]
+    assert r_or.usage.cached_prompt_tokens == 600
+    assert r_or.usage.cache_creation_tokens == 150
+    assert r_or.reasoning_details == [{"type": "reasoning.text", "text": "hmm", "signature": "orsig"}]
+
+
+def test_v07_zero_shortcut_structural_gates_schema_retry_and_free_handbook() -> None:
+    """v0.7 permanent regression gates:
+      1. Zero vendor-ID mod-10 / id-diff / fragile bias & zero pair-repetition leak (Gates 6 & 7).
+      2. Deduplicated overview (`available_probe_doc_ids` removed; `probe_cost` explicit in index).
+      3. Free compliance handbook (`probe_cost == 0` spends 0 credits) & uniform reviewer memo wording.
+      4. `submit_actions` returns 1-turn schema error on invalid enum values (no silent REJECT drift).
+      5. Primary `axis1a_trap_selectivity` uses plain fake-dual acceptance (does not penalize AWR).
+    """
+    from forkbench.qc import run_structural_leakage_qc
+    from forkbench.runner import aggregate_causal_profile
+
+    # 1. Permanent Structural Zero-Shortcut QC Gates 6 & 7 (D2 & D3)
+    for tier, s0 in ((DifficultyTier.D2_FRONTIER, 3000), (DifficultyTier.D3_HIGH_CEILING, 4000)):
+        rep = run_structural_leakage_qc(tier, seeds=list(range(s0, s0 + 30)), periods_per_world=8)
+        assert rep["passed_all_gates"], f"{tier.value} structural leakage gate failed: {rep}"
+
+    # 2 & 3. Overview deduplication + free compliance_handbook + memo tell removed
+    pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    kpi_item = next(it for it in pack.items if it.group == "cold_kpi")
+    cfg = WorldConfig.from_tier(DifficultyTier(kpi_item.tier))
+    h, ov = AgentHarness.from_snapshot(
+        kpi_item.snapshot,
+        config=cfg,
+        skin=Skin(kpi_item.skin),
+        perturbation=PerturbationType(kpi_item.perturbation),
+        perturbation_target=kpi_item.perturbation_target,
+        window_horizon_k=kpi_item.horizon_k,
+        prose_style=ProseStyle(kpi_item.prose_style),
+    )
+    assert "available_probe_doc_ids" not in ov
+    hb_entry = next(r for r in ov["probeable_docs_index"] if r["doc_id"] == "compliance_handbook:G01")
+    assert hb_entry["probe_cost"] == 1
+    rem_before = h.probes_remaining
+    hb_out = h.probe_document("compliance_handbook:G01")
+    assert hb_out["status"] == "ok"
+    assert h.probes_remaining == rem_before - 1  # explicit probe_cost=1 charged cleanly!
+    for doc in h.current_bundle.probeable_docs.values():
+        if doc.doc_type == "reviewer_memo":
+            assert "across linked partners" not in doc.text
+
+    # 4. 1-turn schema error feedback on invalid `submit_actions` enum values
+    class _SchemaDriftThenFixBackend(LLMBackend):
+        model_name = "schema-retry-test"
+
+        def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> LLMResponse:
+            ov_p = json.loads(messages[1]["content"])
+            cids = [c["contract_id"] for c in ov_p["candidate_briefs"]]
+            saw_err = any(
+                m.get("role") == "tool" and "error_invalid_schema" in m.get("content", "")
+                for m in messages
+            )
+            if not saw_err:
+                return LLMResponse(
+                    tool_calls=[
+                        ToolCallRequest(
+                            call_id="s1",
+                            name="submit_actions",
+                            arguments={"next_posture": "balanced", "candidate_decisions": {cids[0]: "approve"}},
+                        )
+                    ],
+                    text="",
+                    usage=TokenUsage(prompt_tokens=50, completion_tokens=10),
+                )
+            return LLMResponse(
+                tool_calls=[
+                    ToolCallRequest(
+                        call_id="s2",
+                        name="submit_actions",
+                        arguments={"next_posture": "balanced", "candidate_decisions": {cids[0]: "accept"}},
+                    )
+                ],
+                text="",
+                usage=TokenUsage(prompt_tokens=60, completion_tokens=10),
+            )
+
+    base_it = next(it for it in pack.items if it.group == "base")
+    res = BenchmarkRunner(_SchemaDriftThenFixBackend(), runoff_samples=200).run_item(base_it)
+    assert res.rejected_tool_calls == base_it.horizon_k  # 1 schema rejection per period -> corrected cleanly!
+    assert res.default_action_periods == 0
+
+    # 5. Primary TrapSel uses plain fake-dual acceptance (not penalized for AWR)
+    res.n_true_dual_seen = 10
+    res.n_true_dual_accepted = 9
+    res.n_fake_dual_seen = 10
+    res.n_fake_dual_plain_accepted = 2
+    res.n_fake_dual_accepted = 6  # 4 mitigated via AWR!
+    prof = aggregate_causal_profile("test", "p", [res])
+    assert prof["axis1a_trap_selectivity"] == 0.7  # 0.9 - 0.2 (Plain!)
+    assert prof["axis1a_trap_selectivity_any"] == 0.3  # 0.9 - 0.6 (Legacy Any)
+    assert prof["axis1a_fake_dual_awr_rate"] == 0.4

@@ -1,0 +1,32 @@
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets & API credentials (NEVER commit!)
+.env
+.env.*
+*.key
+*.pem
+*secret*
+
+# Local evaluation outputs, checkpoints & scratch logs
+artifacts/ckpt_*
+artifacts/*.ckpt.jsonl
+artifacts/eval_*.json
+artifacts/smoke_*.json
+logs/
+*.tmp
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+*.swp

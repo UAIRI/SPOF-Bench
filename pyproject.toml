@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "forkbench"
+version = "0.7.0"
+description = "SPOF-Bench: Multi-Round Simulated Operations Benchmark for Identifying and Managing Hidden Single Points of Failure"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+keywords = ["llm", "agents", "benchmark", "evaluation", "spof", "risk-management", "inspect-ai"]
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.13",
+    "scikit-learn>=1.5",
+]
+
+[project.urls]
+Homepage = "https://spof-bench.uairi.org/"
+Repository = "https://github.com/UAIRI/SPOF-Bench"
+Issues = "https://github.com/UAIRI/SPOF-Bench/issues"
+
+[project.optional-dependencies]
+inspect = [
+    "inspect-ai>=0.3.70",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+forkbench-eval = "forkbench.cli:main"
+
+[project.entry-points."inspect_ai"]
+forkbench = "forkbench.inspect_adapter"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
