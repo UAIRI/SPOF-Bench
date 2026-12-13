@@ -179,6 +179,26 @@ PYTHONPATH=src python -m forkbench.cli \
             </div>
           </div>
         </div>
+
+        <div class="kumo-layer-card" id="decision-model" style="margin-top:16px;">
+          <div class="kumo-layer-head">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="color:var(--text-color-kumo-strong);font-weight:600;" data-i18n="sub.optC.t">Option C · Decision Model Edition</span>
+              <span class="edition-pill" data-i18n="sub.optC.badge">Full-Context Closed-Set Policy</span>
+            </div>
+            <button class="btn btn-sm" data-copy-target="cmd-dm" data-i18n="copy.btn">Copy</button>
+          </div>
+          <div class="kumo-layer-primary" style="gap:12px;">
+            <p style="margin:0;color:var(--ink-2);" data-i18n="sub.optC.d">
+              Unified protocol for non-autoregressive System-1 decision models such as TypeSafe Jev or custom DecisionClient backends. Supplies full period disclosures inline and evaluates all closed-set actions in one parallel pass with zero chain of thought and zero external solver.
+            </p>
+            <pre id="cmd-dm" class="code-block">PYTHONPATH=src python scripts/run_decision_model.py \
+  --provider jev --model jev-latest \
+  --pack artifacts/forkbench_core_v0.7.json --groups base \
+  --checkpoint artifacts/ckpt_dm_core_base64.jsonl \
+  --save-transcripts --out artifacts/eval_dm_out.json</pre>
+          </div>
+        </div>
       </div>
     </section>
 

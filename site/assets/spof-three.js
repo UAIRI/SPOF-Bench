@@ -774,9 +774,10 @@ export function initCapabilitySpace3D(stageId) {
       foot.rotation.x = -Math.PI / 2;
       dataGroup.add(foot);
 
-      // Glowing sphere node
+      // Glowing sphere for LLMs, octahedron for Decision Model Edition
+      const orbGeo = m.is_decision_model ? new THREE.OctahedronGeometry(0.24, 0) : new THREE.SphereGeometry(0.22, 22, 22);
       const orb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.22, 22, 22),
+        orbGeo,
         new THREE.MeshStandardMaterial({
           color: colorHex,
           emissive: colorHex,
@@ -857,13 +858,16 @@ export function initCapabilitySpace3D(stageId) {
       const { model, sp } = hits[0].object.userData;
       const zh = isZh();
       const fmtK = (v) => `${v >= 0 ? "+" : "-"}$${Math.abs(Number(v)).toFixed(1)}k`;
+      const probeStr = (model.is_full_context || sp.underlying_probe_pct === null)
+        ? (zh ? "全量披露" : "Full-Ctx")
+        : `${Number(sp.underlying_probe_pct).toFixed(1)}%`;
       tooltipEl.innerHTML = `
         <div class="tt-head"><span>${model.label}</span><span class="dot" style="background:${model.color}"></span></div>
         <div class="tt-grid">
           <span class="tt-k">${zh ? "净收益 (ΔV)" : "Net Gain (ΔV)"}</span><span class="tt-v">${fmtK(sp.delta_v)}</span>
           <span class="tt-k">${zh ? "假备份选择性" : "Backup Selectivity"}</span><span class="tt-v">${sp.trap_sel_plain >= 0 ? "+" : ""}${Number(sp.trap_sel_plain).toFixed(1)}pp</span>
           <span class="tt-k">${zh ? "主动止损率" : "Loss-Cut Rate"}</span><span class="tt-v">${Number(sp.active_recall).toFixed(1)}%</span>
-          <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${Number(sp.underlying_probe_pct).toFixed(1)}%</span>
+          <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${probeStr}</span>
         </div>`;
       tooltipEl.style.left = `${Math.min(rect.width - 250, Math.max(12, e.clientX - rect.left + 14))}px`;
       tooltipEl.style.top = `${Math.min(rect.height - 120, Math.max(12, e.clientY - rect.top - 12))}px`;

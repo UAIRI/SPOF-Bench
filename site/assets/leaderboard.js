@@ -231,9 +231,14 @@
       })
       .filter(Boolean);
 
+    // On Primary-Doc % axis, exclude Full-Context models whose protocol skips probing
+    const plotModels = state.xAxis === "probe"
+      ? models.filter((m) => getSplit(m).underlying_probe_pct !== null && !m.is_full_context)
+      : models;
+
     // Dynamic Y domain from models (with SE) + visible reference lines
     const yVals = [];
-    for (const m of models) {
+    for (const m of plotModels) {
       const s = getSplit(m);
       yVals.push(s.delta_v + (s.se || 0), s.delta_v - (s.se || 0));
     }
@@ -241,7 +246,7 @@
     const yB = niceBounds(yVals, 0.08, 300);
 
     // Dynamic X domain from models so future models never clip
-    const xVals = models.map((m) => cfg.getX(m));
+    const xVals = plotModels.map((m) => cfg.getX(m));
     const xB = niceBounds(xVals, cfg.padRatio, cfg.minSpan, cfg.clampMin, cfg.clampMax);
 
     const yScale = (y) => pad.top + ((yB.max - y) / (yB.max - yB.min)) * ph;
@@ -276,13 +281,14 @@
     }
 
     const placedLabels = [];
-    for (const m of models) {
+    for (const m of plotModels) {
       const s = getSplit(m);
       const cx = xScale(cfg.getX(m));
       const cy = yScale(s.delta_v);
       const yTop = yScale(s.delta_v + (s.se || 0));
       const yBot = yScale(s.delta_v - (s.se || 0));
-      const r = 8 + Math.max(0, ((s.underlying_probe_pct || 20) - 20) * 0.05);
+      const isDm = Boolean(m.is_decision_model);
+      const r = isDm ? 9 : 8 + Math.max(0, ((s.underlying_probe_pct || 20) - 20) * 0.05);
       const isHi = state.highlightedKey === m.key || state.expandedKey === m.key;
 
       svg += `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${m.color}" stroke-width="1.6" opacity="0.48" />`;
@@ -290,7 +296,11 @@
       svg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yBot.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${m.color}" stroke-width="1.4" opacity="0.6" />`;
       if (isHi) svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r + 6).toFixed(1)}" fill="${m.color}" opacity="0.18" />`;
 
-      svg += `<circle class="pareto-node" data-key="${esc(m.key)}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${m.color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
+      if (isDm) {
+        svg += `<polygon class="pareto-node" data-key="${esc(m.key)}" points="${cx.toFixed(1)},${(cy - r).toFixed(1)} ${(cx + r).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + r).toFixed(1)} ${(cx - r).toFixed(1)},${cy.toFixed(1)}" fill="${m.color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
+      } else {
+        svg += `<circle class="pareto-node" data-key="${esc(m.key)}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${m.color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
+      }
 
       let lx = cx + r + 9;
       let anchor = "start";
@@ -301,20 +311,54 @@
       }
       if (m.key === "qwen4-max" && (state.xAxis === "trapsel" || state.xAxis === "d3")) ly = cy - 16;
       if (m.key === "deepseek-v4.1-flash-isoquant" && (state.xAxis === "trapsel" || state.xAxis === "d3")) ly = cy + 16;
-      if (m.key === "glm-5.4" && (state.xAxis === "trapsel" || state.xAxis === "actrec")) ly = cy - 14;
-      if (m.key === "qwen4-35b-a3b" && (state.xAxis === "trapsel" || state.xAxis === "actrec")) ly = cy + 18;
+      if (m.key === "glm-5.4" && state.xAxis === "trapsel") {
+        lx = cx - r - 9;
+        anchor = "end";
+        ly = cy - 10;
+      }
+      if (m.key === "glm-5.4" && state.xAxis === "actrec") ly = cy - 14;
+      if (m.key === "qwen4-35b-a3b" && state.xAxis === "trapsel") {
+        lx = cx - r - 9;
+        anchor = "end";
+        ly = cy + 12;
+      }
+      if (m.key === "qwen4-35b-a3b" && state.xAxis === "actrec") ly = cy + 18;
+      if (m.key === "clef-flash-dm" && state.xAxis === "trapsel") {
+        lx = cx - r - 9;
+        anchor = "end";
+        ly = cy + 6;
+      }
+      if (m.key === "jev-1.13.0-dm" && state.xAxis === "trapsel") {
+        lx = cx - r - 9;
+        anchor = "end";
+        ly = cy - 8;
+      }
+      if (m.key === "ms-decision-1.1-dm" && state.xAxis === "trapsel") {
+        lx = cx + r + 9;
+        anchor = "start";
+        ly = cy + 10;
+      }
 
-      // Automatic collision nudge for nearby labels
-      for (const prev of placedLabels) {
-        if (Math.abs(prev.lx - lx) < 130 && Math.abs(prev.ly - ly) < 28) {
-          ly = ly >= prev.ly ? prev.ly + 29 : prev.ly - 29;
+      // Bounding-box aware collision nudge for nearby labels
+      const estW = 148;
+      const xMin = anchor === "start" ? lx : lx - estW;
+      const xMax = anchor === "start" ? lx + estW : lx;
+      for (let pass = 0; pass < 3; pass++) {
+        for (const prev of placedLabels) {
+          const xOverlap = xMin < prev.xMax && xMax > prev.xMin;
+          if (xOverlap && Math.abs(prev.ly - ly) < 30) {
+            ly = ly >= prev.ly ? prev.ly + 31 : prev.ly - 31;
+          }
         }
       }
       ly = Math.max(pad.top + 14, Math.min(H - pad.bottom - 20, ly));
-      placedLabels.push({ lx, ly });
+      placedLabels.push({ xMin, xMax, ly });
 
+      const subMeta = (m.is_full_context || s.underlying_probe_pct === null)
+        ? `${fmtMoneyK(s.delta_v)} · ${zh ? "决策型模型" : "Decision Model"}`
+        : `${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} ${s.underlying_probe_pct}%`;
       svg += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="#ffffff">${esc(shortChartLabel(m.label))}</text>`;
-      svg += `<text x="${lx.toFixed(1)}" y="${(ly + 14).toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} ${s.underlying_probe_pct}%</text>`;
+      svg += `<text x="${lx.toFixed(1)}" y="${(ly + 14).toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(subMeta)}</text>`;
     }
 
     const splitTitleTag =
@@ -342,6 +386,9 @@
         if (!m || !tt) return;
         const s = getSplit(m);
         const tag = zh ? m.profile_tag_zh : m.profile_tag;
+        const probeTxt = (m.is_full_context || s.underlying_probe_pct === null)
+          ? (zh ? "全量披露" : "Full-Ctx")
+          : `${s.underlying_probe_pct}%`;
         tt.innerHTML = `
           <div class="tt-head">
             <span><span class="dot" style="background:${m.color};margin-right:6px;"></span>${esc(m.label)}</span>
@@ -349,9 +396,9 @@
           </div>
           <div class="tt-grid">
             <span class="tt-k">${zh ? `净收益 (n=${s.n_items})` : `Net Gain (n=${s.n_items})`}</span><span class="tt-v ${fmtValClass(s.delta_v)}">${fmtMoneyK(s.delta_v)} ± ${s.se.toFixed(0)}k</span>
-            <span class="tt-k">${zh ? "备份签约选择性" : "Backup Selectivity"}</span><span class="tt-v">+${s.trap_sel_plain.toFixed(1)}pp</span>
+            <span class="tt-k">${zh ? "备份签约选择性" : "Backup Selectivity"}</span><span class="tt-v">${s.trap_sel_plain >= 0 ? "+" : ""}${s.trap_sel_plain.toFixed(1)}pp</span>
             <span class="tt-k">${zh ? "主动止损率" : "Loss-Cut Rate"}</span><span class="tt-v">${s.active_recall}% (${s.early_exits} / ${s.mitigate_active})</span>
-            <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${s.underlying_probe_pct}%</span>
+            <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${esc(probeTxt)}</span>
             <span class="tt-k">${zh ? "全集 一层 / 两层 / 冷接管" : "1-Hop / 2-Hop / Cold"}</span><span class="tt-v">${fmtSigned(m.d2_delta_v, 0)} / ${fmtSigned(m.d3_delta_v, 0)} / ${fmtSigned(m.cold_triage_delta_v, 0)}</span>
           </div>`;
         tt.classList.add("visible");
@@ -455,7 +502,7 @@
     if (key === "trap_sel_plain") return s.trap_sel_plain ?? -999;
     if (key === "active_recall") return s.active_recall ?? -999;
     if (key === "early_exits") return s.early_exits;
-    if (key === "underlying_probe_pct") return s.underlying_probe_pct;
+    if (key === "underlying_probe_pct") return s.underlying_probe_pct === null || m.is_full_context ? -1 : s.underlying_probe_pct;
     return m[key] ?? 0;
   }
 
@@ -578,12 +625,20 @@
       const pVal = s.delta_v;
       const seTxt = `<span class="se-muted">±${s.se.toFixed(0)}k</span>`;
 
+      const isDm = Boolean(m.is_decision_model);
+      const editionBadgeHtml = isDm
+        ? `<span class="edition-pill">${esc(zh ? (m.edition_badge_zh || "决策型模型") : (m.edition_badge || "Decision Model"))}</span>`
+        : "";
+      const probeCellHtml = (m.is_full_context || s.underlying_probe_pct === null)
+        ? `<td class="num" style="color:var(--muted);">${zh ? "全量披露" : "Full-Ctx"}</td>`
+        : `<td class="num" style="font-weight:600;color:#ffffff;">${s.underlying_probe_pct.toFixed(1)}%</td>`;
+
       const advCells = state.showAdvanced
         ? `<td class="num ${fmtValClass(m.d2_delta_v)}">${fmtSigned(m.d2_delta_v, 0, "k")}</td>
            <td class="num ${fmtValClass(m.d3_delta_v)}">${fmtSigned(m.d3_delta_v, 0, "k")}</td>
            <td class="num ${fmtValClass(m.cold_triage_delta_v)}">${fmtSigned(m.cold_triage_delta_v, 0, "k")}</td>
            <td class="num">${s.early_exits} / ${s.mitigate_active}</td>
-           <td class="num" style="font-weight:600;color:#ffffff;">${s.underlying_probe_pct.toFixed(1)}%</td>
+           ${probeCellHtml}
            <td class="num">${m.pct_bal_ref.toFixed(1)}%</td>`
         : "";
 
@@ -591,9 +646,9 @@
         <td class="left"><span class="rank-badge rank-${rk}">${rk}</span></td>
         <td class="left">
           <div class="model-cell">
-            <span class="model-dot" style="background:${m.color}"></span>
+            <span class="model-dot ${isDm ? "model-dot-diamond" : ""}" style="background:${m.color}"></span>
             <div>
-              <span class="model-name">${esc(m.label)}</span>
+              <span class="model-name">${esc(m.label)}${editionBadgeHtml}</span>
               <span class="model-meta">${esc(tag)}</span>
             </div>
           </div>
@@ -615,16 +670,16 @@
       </tr>`;
 
       if (isOpen) {
-        const otherPct = Math.max(0, +(100 - s.vendor_probe_pct - s.relay_probe_pct - s.memo_probe_pct).toFixed(1));
-        html += `<tr class="dna-row"><td colspan="${cols.length}">
-          <div class="dna-box">
-            <div>
-              <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
-                <span class="pill" style="border-color:${m.color};color:${m.color};">${esc(tag)}</span>
-                <span class="mono" style="font-size:11.5px;color:var(--muted);">${m.probes_used.toLocaleString()} ${zh ? "次总查档" : "total checks"} · ${zh ? "被拒调用" : "invalid"} ${m.rejected_calls}</span>
-              </div>
-              <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-2);">${esc(sumTxt)}</p>
-              <div class="mono" style="font-size:11.5px;font-weight:600;color:#ffffff;">${zh ? `查档来源分布（当前子集 n=${s.n_items}）` : `Check Allocation (Active Split, n=${s.n_items})`}</div>
+        const leftAllocHtml = isDm
+          ? `<div class="mono" style="font-size:11.5px;font-weight:600;color:#ffffff;">${zh ? "评测协议（决策型模型）" : "Protocol (Decision Model)"}</div>
+             <p style="margin:6px 0 0;font-size:12.5px;color:var(--muted);">
+               ${zh
+                 ? `全量披露闭合决策模式：单期直接输入所有供应商与中转披露，单次前向并行输出候选、在手与姿态选项；零思维链、零外置求解器，64 局估算成本约 $${(m.est_usd ?? 0.23).toFixed(2)}。`
+                 : `Full-context closed-set policy: all period vendor and relay disclosures are provided inline; actions are chosen in a single parallel pass with zero chain of thought and zero external solver (~$${(m.est_usd ?? 0.23).toFixed(2)} across 64 games).`}
+             </p>`
+          : (() => {
+              const otherPct = Math.max(0, +(100 - s.vendor_probe_pct - s.relay_probe_pct - s.memo_probe_pct).toFixed(1));
+              return `<div class="mono" style="font-size:11.5px;font-weight:600;color:#ffffff;">${zh ? `查档来源分布（当前子集 n=${s.n_items}）` : `Check Allocation (Active Split, n=${s.n_items})`}</div>
               <div class="stacked-bar">
                 <div class="sb-vendor" style="width:${s.vendor_probe_pct}%"></div>
                 <div class="sb-relay" style="width:${s.relay_probe_pct}%"></div>
@@ -635,22 +690,50 @@
                 <span class="legend-item"><span class="dot sb-relay"></span>${zh ? "中转规格书" : "Relay Specs"} ${s.relay_probe_pct}%</span>
                 <span class="legend-item"><span class="dot sb-memo"></span>${zh ? "分析师点评" : "Analyst Memos"} ${s.memo_probe_pct}%</span>
                 ${otherPct > 0.5 ? `<span class="legend-item">${zh ? "其他/无效" : "other"} ${otherPct}%</span>` : ""}
+              </div>`;
+            })();
+
+        const precisionBoxHtml = isDm
+          ? `${zh ? "综合止损精度" : "Combined"}: ${m.active_precision !== undefined ? `${m.active_precision}% (${m.active_deg_handled}/${m.early_exits + m.mitigate_active})` : "—"}<br/>
+             ${zh ? "退单 / 补备份" : "Exit / Backup"}: ${m.early_exits} / ${m.mitigate_active}`
+          : `${zh ? "退单命中" : "Exits"}: ${m.early_exit_precision !== null ? `${m.early_exit_precision}% (${m.early_exits_degraded}/${m.early_exits})` : "0"}<br/>
+             ${zh ? "补备份命中" : "Backups"}: ${m.mitigate_precision !== null ? `${m.mitigate_precision}% (${m.mitigate_active_degraded}/${m.mitigate_active})` : "0"}`;
+
+        const secondBoxHtml = isDm
+          ? `<div class="kpi-label">${zh ? "决策型模型口径" : "Decision Model Spec"}</div>
+             <div class="num" style="font-size:12px;font-weight:600;margin-top:3px;">
+               ${zh ? "输入模式" : "Context"}: ${zh ? "全量披露" : "Full-Ctx"}<br/>
+               ${zh ? "回放核验" : "Replay Diff"}: 0.0000
+             </div>`
+          : `<div class="kpi-label">${zh ? "隐蔽迁移复查 (2-Hop)" : "Silent Switch Checks (2-Hop)"}</div>
+             <div class="num" style="font-size:12px;font-weight:600;margin-top:3px;">
+               ${zh ? "复查率" : "Re-Checked"}: ${m.d3_reprobe_pct}%<br/>
+               ${zh ? "笔记更新" : "Notes Updated"}: ${m.d3_nb_revision_pct}%
+             </div>`;
+
+        const ctaHtml = isDm
+          ? `<a class="btn btn-sm btn-primary" href="submit.html#decision-model">${zh ? "运行决策型模型协议 →" : "Run Decision Model Protocol →"}</a>`
+          : `<a class="btn btn-sm btn-primary" href="replays.html">${zh ? `查看 ${esc(m.label)} 案例回放 →` : `Inspect ${esc(m.label)} Case Studies →`}</a>`;
+
+        html += `<tr class="dna-row"><td colspan="${cols.length}">
+          <div class="dna-box">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+                <span class="pill" style="border-color:${m.color};color:${m.color};">${esc(tag)}</span>
+                <span class="mono" style="font-size:11.5px;color:var(--muted);">${isDm ? (zh ? "全量披露 · 0 次查档" : "Full-Ctx · 0 checks") : `${m.probes_used.toLocaleString()} ${zh ? "次总查档" : "total checks"}`} · ${zh ? "被拒调用" : "invalid"} ${m.rejected_calls}</span>
               </div>
+              <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-2);">${esc(sumTxt)}</p>
+              ${leftAllocHtml}
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start;">
               <div class="card" style="padding:9px 11px;">
                 <div class="kpi-label">${zh ? "全集止损命中率" : "Loss-Cut Precision (All 64)"}</div>
                 <div class="num" style="font-size:12px;font-weight:600;margin-top:3px;">
-                  ${zh ? "退单命中" : "Exits"}: ${m.early_exit_precision !== null ? `${m.early_exit_precision}% (${m.early_exits_degraded}/${m.early_exits})` : "0"}<br/>
-                  ${zh ? "补备份命中" : "Backups"}: ${m.mitigate_precision !== null ? `${m.mitigate_precision}% (${m.mitigate_active_degraded}/${m.mitigate_active})` : "0"}
+                  ${precisionBoxHtml}
                 </div>
               </div>
               <div class="card" style="padding:9px 11px;">
-                <div class="kpi-label">${zh ? "隐蔽迁移复查 (2-Hop)" : "Silent Switch Checks (2-Hop)"}</div>
-                <div class="num" style="font-size:12px;font-weight:600;margin-top:3px;">
-                  ${zh ? "复查率" : "Re-Checked"}: ${m.d3_reprobe_pct}%<br/>
-                  ${zh ? "笔记更新" : "Notes Updated"}: ${m.d3_nb_revision_pct}%
-                </div>
+                ${secondBoxHtml}
               </div>
               <div class="card" style="padding:9px 11px;">
                 <div class="kpi-label">${zh ? `签约选择性明细 (n=${s.n_items})` : `Selectivity Breakdown (n=${s.n_items})`}</div>
@@ -667,7 +750,7 @@
                 </div>
               </div>
               <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;">
-                <a class="btn btn-sm btn-primary" href="replays.html">${zh ? `查看 ${esc(m.label)} 案例回放 →` : `Inspect ${esc(m.label)} Case Studies →`}</a>
+                ${ctaHtml}
               </div>
             </div>
           </div>
