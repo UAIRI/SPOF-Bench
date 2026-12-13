@@ -20,9 +20,9 @@ Deux fournisseurs tiers présentés comme redondants peuvent secrètement dépen
 
 ---
 
-## Classement Core v0.7.0 Base-64 (9 modèles vérifiés)
+## Classement Core v0.7.0 Base-64 (10 modèles vérifiés)
 
-Jeu principal : **64 scénarios figés appariés** (`32` à 1 saut D2 + `32` à 2 sauts D3, dont `4` reprises à froid ; `8` périodes par partie ; `30` fournisseurs synthétiques à degré uniforme reliés à `10` cœurs de Markov cachés ; valorisation de liquidation fixe par Monte Carlo apparié sur `1 500` trajectoires). Chaque modèle passe la vérification déterministe hors ligne (`max |ΔV_live − ΔV_replay| == 0.0000`) et le classement des 9 modèles conserve exactement Spearman $\rho = 1.0000$ sur les `23` perturbations économiques.
+Jeu principal : **64 scénarios figés appariés** (`32` à 1 saut D2 + `32` à 2 sauts D3, dont `4` reprises à froid ; `8` périodes par partie ; `30` fournisseurs synthétiques à degré uniforme reliés à `10` cœurs de Markov cachés ; valorisation de liquidation fixe par Monte Carlo apparié sur `1 500` trajectoires). Chaque modèle passe la vérification déterministe hors ligne (`max |ΔV_live − ΔV_replay| == 0.0000`) et le classement des 10 modèles conserve `min Spearman ρ = 0.9879` sur les `23` perturbations économiques (`17/23` ordres exacts ; seuls les co-leaders ex æquo `Qwen4-Max` et `Clef 2` échangent leurs rangs, tandis que les rangs 3 à 10 restent strictement invariants).
 
 [![Classement SPOF-Bench v0.7.0 Core Base-64](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
@@ -33,7 +33,7 @@ Jeu principal : **64 scénarios figés appariés** (`32` à 1 saut D2 + `32` à 
 
 ## Protocole d'évaluation des modèles de décision (Système-1)
 
-Les **modèles de décision Système-1** non autorégressifs (`Clef Flash`, `Jev-1.14.0`, `Jev-1.13.0`, `Microsoft-Decision-1.1`) produisent des distributions de probabilités calibrées sur des schémas fermés en une seule passe avant (~100–800 ms, `$0.20–$0.23` pour 64 parties), sans chaîne de pensée.
+Les **modèles de décision Système-1** non autorégressifs (`Clef 2`, `Clef Flash`, `Jev-1.14.0`, `Jev-1.13.0`, `Microsoft-Decision-1.1`) produisent des distributions de probabilités calibrées sur des schémas fermés en une seule passe avant (~100–800 ms, `$0.20–$1.58` pour 64 parties), sans chaîne de pensée.
 
 SPOF-Bench fournit un adaptateur agnostique ([src/forkbench/decision_model.py](src/forkbench/decision_model.py)) et un lanceur CLI ([scripts/run_decision_model.py](scripts/run_decision_model.py)) compatibles avec **OpenRouter Decisions API** (`/api/alpha/decisions`) et **TypeSafe Jev** (`/v1/systemone`) :
 
@@ -43,8 +43,8 @@ SPOF-Bench fournit un adaptateur agnostique ([src/forkbench/decision_model.py](s
 ### Principaux résultats empiriques
 
 1. **Dissociation entre détection et gestion active du risque.** `DeepSeek-V4.1-Flash-1017 (isoquant)` domine la sélectivité avant signature (`+50.1pp`) avec seulement `7.4%` de coupe-pertes actif, tandis que `Qwen4-Max` atteint la 1re place (`+$386.3k`) grâce à `42.0%` de coupe-pertes actif (`76` sorties anticipées, `189` couvertures). Dans la partie n° 38 (`CORE_V07_038_D3_BASE`), `Qwen4-Max` et `GLM-5.4` identifient tous deux la racine commune (`Fjord-Ledger-Store`) en période 11, mais après sa panne en période 15, `Qwen4-Max` résilie ses contrats exposés (`+$781.5k`) alors que `GLM-5.4` n'effectue aucune intervention (`+$199.1k`).
-2. **Inversion du classement en reprise à froid (Cold Takeover).** Sur les 4 parties sans notes de passation, `GLM-5.4` est le seul des neuf modèles à terminer positif (`+$12.5k`) en basculant immédiatement en posture `strict` dès la période 1 (`+$121.8k` sur la partie n° 51 contre `-$517.3k` pour `Qwen4-Max`).
-3. **Le modèle ouvert 9B `Clef Flash` devance ses concurrents commerciaux et `Qwen-Max` (non-R).** Pour environ `$0.20` sur 64 parties, `Clef Flash` (`+$95.3k`) bat significativement `Qwen-Max (non-R)` de `+$116.1k` ($p_{\mathrm{Holm}} = 0.0071$, `44/64` victoires), `Jev-1.14.0` de `+$179.7k` et `Microsoft-Decision-1.1` de `+$313.9k`, car il exploite tout l'espace d'actions (`balanced`, redondance payante, sorties anticipées) au lieu de rester bloqué en refus `strict` (`97%–98%`).
+2. **Inversion du classement en reprise à froid (Cold Takeover).** Sur les 4 parties sans notes de passation, `GLM-5.4` est le seul des dix modèles à terminer positif (`+$12.5k`) en basculant immédiatement en posture `strict` dès la période 1 (`+$121.8k` sur la partie n° 51 contre `-$517.3k` pour `Qwen4-Max`).
+3. **Croisement bidirectionnel 1 saut vs. 2 sauts : `Clef 2` égale `Qwen4-Max` au général (`+$382.0k` pour `$1.58`), domine en 1 saut puis décroche en 2 sauts.** Sans chaîne de pensée, `Clef 2` résout la sur-couverture des premiers modèles Système-1 (`76.9%` de précision en coupe-pertes actif, `90/117`, contre `14.1%` pour `Clef Flash` et `18.1%` pour `Jev-1.14.0`), bondissant de `+$286.7k` devant `Clef Flash` ($p = 9.4 \times 10^{-9}$, `55/64` victoires) et devançant `Qwen4-Max` de `+$120.0k` en 1 saut (`+$548.9k`, $p = 0.024$) en contexte complet. Mais en 2 sauts, même avec toutes les fiches et relais fournis en entrée, `Clef 2` chute de `-$333.7k` à `+$215.2k` (le rappel actif s'effondre d'un facteur 7 : `60.0% → 8.4%`) et `Qwen4-Max` reprend `+$128.6k` d'avance ($p = 0.0070$). Le modèle ouvert 9B `Clef Flash` (`+$95.3k`, `$0.20`) continue par ailleurs de devancer `Qwen-Max (non-R)` de `+$116.1k` ($p_{\mathrm{Holm}} = 0.0071$, `44/64` victoires).
 4. **Sensibilité intergénérationnelle et fossé AUROC / ECE.** SPOF-Bench distingue nettement une mise à jour mineure (`Jev-1.13.0 → 1.14.0` : `+$115.5 ± 20.2k`, $t = 5.71, p = 3.2 \times 10^{-7}$, `49/64` victoires). Le Mode B révèle que `Jev-1.14.0` atteint sans CoT un AUROC sondé de `0.9996` (1 saut) / `0.9964` (2 sauts) et `0.5038` sur paires non sondées (prouvant l'absence de raccourci), mais l'inflation de probabilité sur la classe négative (`ECE = 0.1572` pour une prévalence de panne active de `1.66%`) déclenche `708` couvertures inutiles et un solde négatif.
 
 ---
@@ -107,12 +107,12 @@ spof-bench \
 Exécute tout modèle de décision pris en charge selon le protocole standardisé **Mode A Contexte complet** (`~$0.20` pour 64 parties) :
 
 ```bash
-# OpenRouter Decisions API (ex. cloudflare/clef-flash, microsoft/microsoft-decision-1.1)
+# OpenRouter Decisions API (ex. cloudflare/clef-2, cloudflare/clef-flash, microsoft/microsoft-decision-1.1)
 export OPENROUTER_API_KEY="sk-or-..."
 spof-bench-dm \
-  --provider openrouter --model cloudflare/clef-flash \
+  --provider openrouter --model cloudflare/clef-2 \
   --pack core --groups base --workers 8 \
-  --checkpoint ckpt_clef.jsonl --save-transcripts --out eval_clef_core_base64.json
+  --checkpoint ckpt_clef2.jsonl --save-transcripts --out eval_clef2_core_base64.json
 
 # TypeSafe Jev System One API (ex. jev-latest, jev-1.13.0)
 export TYPESAFE_API_KEY="..."

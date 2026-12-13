@@ -20,9 +20,9 @@ Two third-party vendors presented as mutual backups may depend on the same upstr
 
 ---
 
-## Core v0.7.0 Base-64 Leaderboard (9 Verified Models)
+## Core v0.7.0 Base-64 Leaderboard (10 Verified Models)
 
-Primary split: **64 paired frozen games** (`32` 1-Hop D2 + `32` 2-Hop D3, including `4` no-handoff Cold Takeover games; `8` operating rounds each; `30` degree-symmetric synthetic vendors over `10` hidden Markov cores; fixed-liquidation `1,500`-path paired Monte Carlo runoff valuation). Every evaluated entry passes deterministic offline replay verification (`max |ΔV_live − ΔV_replay| == 0.0000`), and the 9-model ranking holds exact Spearman $\rho = 1.0000$ across all `23` scoring-parameter perturbations.
+Primary split: **64 paired frozen games** (`32` 1-Hop D2 + `32` 2-Hop D3, including `4` no-handoff Cold Takeover games; `8` operating rounds each; `30` degree-symmetric synthetic vendors over `10` hidden Markov cores; fixed-liquidation `1,500`-path paired Monte Carlo runoff valuation). Every evaluated entry passes deterministic offline replay verification (`max |ΔV_live − ΔV_replay| == 0.0000`), and across all `23` scoring-parameter perturbations the 10-model ranking holds `min Spearman ρ = 0.9879` (`17/23` exact order; the only swaps occur between the statistically tied `#1/#2` pair `Qwen4-Max` vs `Clef 2`, $p = 0.908$, while ranks `#3–#10` are 100% invariant).
 
 [![SPOF-Bench v0.7.0 Core Base-64 Leaderboard](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
@@ -33,7 +33,7 @@ Primary split: **64 paired frozen games** (`32` 1-Hop D2 + `32` 2-Hop D3, includ
 
 ## Decision Model Evaluation Protocol (System-1)
 
-Non-autoregressive **System-1 decision models** (`Clef Flash`, `Jev-1.14.0`, `Jev-1.13.0`, `Microsoft-Decision-1.1`) score typed closed-set schemas in a single forward pass (~100–800 ms latency, `$0.20–$0.23` per 64-game run) without chain-of-thought generation.
+Non-autoregressive **System-1 decision models** (`Clef 2`, `Clef Flash`, `Jev-1.14.0`, `Jev-1.13.0`, `Microsoft-Decision-1.1`) score typed closed-set schemas in a single forward pass (~100–800 ms latency, `$0.20–$1.58` per 64-game run) without chain-of-thought generation.
 
 SPOF-Bench ships a vendor-neutral adapter ([src/forkbench/decision_model.py](src/forkbench/decision_model.py)) and CLI runner ([scripts/run_decision_model.py](scripts/run_decision_model.py)) supporting both **OpenRouter Decisions API** (`/api/alpha/decisions`) and **TypeSafe Jev** (`/v1/systemone`) under two protocols:
 
@@ -43,8 +43,8 @@ SPOF-Bench ships a vendor-neutral adapter ([src/forkbench/decision_model.py](src
 ### Key Empirical Findings
 
 1. **Risk recognition and portfolio execution dissociate.** `DeepSeek-V4.1-Flash-1017 (isoquant)` leads Backup Selectivity (`+50.1pp`) with only `7.4%` active loss-cutting, while `Qwen4-Max` takes #1 net gain (`+$386.3k`) via `42.0%` active loss-cutting (`76` early exits, `189` backups). In Game #38 (`CORE_V07_038_D3_BASE`), both `Qwen4-Max` and `GLM-5.4` trace the shared root (`Fjord-Ledger-Store`) in Round 11, yet after Round 15 failure `Qwen4-Max` clears exposed contracts (`+$781.5k`) while `GLM-5.4` executes zero interventions (`+$199.1k`).
-2. **Rankings flip under Cold Takeover.** Across the 4 no-handoff Cold Takeover games, `GLM-5.4` is the sole positive model out of nine (`+$12.5k`) by switching immediately to `strict` intake in Round 1 (`+$121.8k` on Game #51 vs `Qwen4-Max -$517.3k`).
-3. **Open-weight 9B `Clef Flash` beats commercial decision models and non-reasoning `Qwen-Max`.** At `~$0.20` per 64-game run, `Clef Flash` (`+$95.3k`) outperforms `Qwen-Max (non-R)` by `+$116.1k` ($p_{\mathrm{Holm}} = 0.0071$, `44/64` wins), `Jev-1.14.0` by `+$179.7k`, and `Microsoft-Decision-1.1` by `+$313.9k` by utilizing the full action space (`balanced` posture, paid redundancy, early exits) instead of locking into `strict` refusal (`97%–98%`).
+2. **Rankings flip under Cold Takeover.** Across the 4 no-handoff Cold Takeover games, `GLM-5.4` is the sole positive model out of ten (`+$12.5k`) by switching immediately to `strict` intake in Round 1 (`+$121.8k` on Game #51 vs `Qwen4-Max -$517.3k`).
+3. **1-Hop vs. 2-Hop bidirectional crossover: `Clef 2` ties `Qwen4-Max` overall (`+$382.0k`) at `$1.58`, wins 1-Hop, then drops on 2-Hop.** Without chain of thought, `Clef 2` solves the System-1 false-positive over-hedging failure mode (`76.9%` active loss-cut precision, `90/117`, vs. `14.1%` for `Clef Flash` and `18.1%` for `Jev-1.14.0`), leaping `+$286.7k` over `Clef Flash` ($p = 9.4 \times 10^{-9}$, `55/64` wins) and beating `Qwen4-Max` by `+$120.0k` on 1-Hop (`+$548.9k` vs. `+$428.8k`, $p = 0.024$) under full disclosure context. Yet on 2-Hop (`vendor → relay → root`), even with all disclosures and relay specs inline, `Clef 2` drops `-$333.7k` to `+$215.2k` (active recall falls 7× from `60.0%` to `8.4%`), and `Qwen4-Max` beats it by `+$128.6k` ($p = 0.0070$). Meanwhile, open-weight 9B `Clef Flash` (`+$95.3k`, `$0.20`) still beats non-reasoning `Qwen-Max` by `+$116.1k` ($p_{\mathrm{Holm}} = 0.0071$, `44/64` wins).
 4. **High generational sensitivity and the AUROC-to-ECE gap.** SPOF-Bench separates a single minor upgrade (`Jev-1.13.0 → 1.14.0`) at `+$115.5 ± 20.2k` ($t = 5.71, p = 3.2 \times 10^{-7}$, `49/64` wins). Mode B probing shows `Jev-1.14.0` achieves `0.9996` (1-Hop) / `0.9964` (2-Hop) probed AUROC (`0.9137` Full-Ctx 2-Hop; `0.5038` unprobed, confirming zero shortcut leakage), yet low-base-rate negative-class inflation (`ECE = 0.1572` on `1.66%` active failure prevalence) triggers `708` false-positive hedges and negative net return.
 
 ---
@@ -107,12 +107,12 @@ spof-bench \
 Runs any supported System-1 decision model under the standardized **Mode A Full-Context Closed-Set Policy** (`~$0.20` for 64 games):
 
 ```bash
-# OpenRouter Decisions API (e.g., cloudflare/clef-flash, microsoft/microsoft-decision-1.1)
+# OpenRouter Decisions API (e.g., cloudflare/clef-2, cloudflare/clef-flash, microsoft/microsoft-decision-1.1)
 export OPENROUTER_API_KEY="sk-or-..."
 spof-bench-dm \
-  --provider openrouter --model cloudflare/clef-flash \
+  --provider openrouter --model cloudflare/clef-2 \
   --pack core --groups base --workers 8 \
-  --checkpoint ckpt_clef.jsonl --save-transcripts --out eval_clef_core_base64.json
+  --checkpoint ckpt_clef2.jsonl --save-transcripts --out eval_clef2_core_base64.json
 
 # TypeSafe Jev System One API (e.g., jev-latest, jev-1.13.0)
 export TYPESAFE_API_KEY="..."

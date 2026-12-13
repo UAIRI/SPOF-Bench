@@ -312,31 +312,36 @@
       if (m.key === "qwen4-max" && (state.xAxis === "trapsel" || state.xAxis === "d3")) ly = cy - 16;
       if (m.key === "deepseek-v4.1-flash-isoquant" && (state.xAxis === "trapsel" || state.xAxis === "d3")) ly = cy + 16;
       if (m.key === "glm-5.4" && state.xAxis === "trapsel") {
-        lx = cx - r - 9;
+        lx = cx - r - 14;
         anchor = "end";
-        ly = cy - 10;
+        ly = cy - 4;
       }
       if (m.key === "glm-5.4" && state.xAxis === "actrec") ly = cy - 14;
       if (m.key === "qwen4-35b-a3b" && state.xAxis === "trapsel") {
-        lx = cx - r - 9;
+        lx = cx - r - 14;
         anchor = "end";
-        ly = cy + 12;
+        ly = cy + 14;
       }
       if (m.key === "qwen4-35b-a3b" && state.xAxis === "actrec") ly = cy + 18;
-      if (m.key === "clef-flash-dm" && state.xAxis === "trapsel") {
-        lx = cx - r - 9;
+      if (m.key === "clef-2-dm" && (state.xAxis === "trapsel" || state.xAxis === "d3")) {
+        lx = cx - r - 14;
         anchor = "end";
-        ly = cy + 6;
+        ly = cy - 18;
+      }
+      if (m.key === "clef-flash-dm" && state.xAxis === "trapsel") {
+        lx = cx - r - 14;
+        anchor = "end";
+        ly = cy + 10;
       }
       if (m.key === "jev-1.13.0-dm" && state.xAxis === "trapsel") {
-        lx = cx - r - 9;
-        anchor = "end";
-        ly = cy - 8;
+        lx = cx + r + 10;
+        anchor = "start";
+        ly = cy - 14;
       }
       if (m.key === "ms-decision-1.1-dm" && state.xAxis === "trapsel") {
-        lx = cx + r + 9;
+        lx = cx + r + 10;
         anchor = "start";
-        ly = cy + 10;
+        ly = cy + 16;
       }
 
       // Bounding-box aware collision nudge for nearby labels

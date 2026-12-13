@@ -20,9 +20,9 @@
 
 ---
 
-## Core v0.7.0 Base-64 リーダーボード（検証済み 9 モデル）
+## Core v0.7.0 Base-64 リーダーボード（検証済み 10 モデル）
 
-主要トラックは **凍結された 64 組のペア問題**（1-Hop D2 32 問 + 2-Hop D3 32 問、Cold Takeover 4 問を含む；各 8 ラウンド；10 個の隠れマルコフ上流コアに均一次数で接続された 30 社の合成ベンダー；1,500 パスのペア・モンテカルロ固定清算ランオフ評価）で構成されます。全モデルが決定論的オフライン・リプレイ検証（`max |ΔV_live − ΔV_replay| == 0.0000`）を通過し、`23` 通りの経済パラメータ摂動すべてで順位は完全に一致します（Spearman $\rho = 1.0000$）。
+主要トラックは **凍結された 64 組のペア問題**（1-Hop D2 32 問 + 2-Hop D3 32 問、Cold Takeover 4 問を含む；各 8 ラウンド；10 個の隠れマルコフ上流コアに均一次数で接続された 30 社の合成ベンダー；1,500 パスのペア・モンテカルロ固定清算ランオフ評価）で構成されます。全モデルが決定論的オフライン・リプレイ検証（`max |ΔV_live − ΔV_replay| == 0.0000`）を通過し、`23` 通りの経済パラメータ摂動すべてで高い順位安定性（`min Spearman ρ = 0.9879`、`17/23` 完全一致；入れ替わるのは統計的同率首位の `Qwen4-Max` 対 `Clef 2` のみ、3–10 位は完全不変）を保ちます。
 
 [![SPOF-Bench v0.7.0 Core Base-64 リーダーボード](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
@@ -33,7 +33,7 @@
 
 ## 意思決定モデル評価プロトコル（System-1 Decision Model）
 
-非自己回帰型の **System-1 意思決定モデル**（`Clef Flash`、`Jev-1.14.0`、`Jev-1.13.0`、`Microsoft-Decision-1.1`）は、思考の連鎖（CoT）を生成せず、単一フォワードパス（中央値レイテンシ約 100–800 ms、64 問あたり `$0.20–$0.23`）で型付き閉集合スキーマの校正確率を直接出力します。
+非自己回帰型の **System-1 意思決定モデル**（`Clef 2`、`Clef Flash`、`Jev-1.14.0`、`Jev-1.13.0`、`Microsoft-Decision-1.1`）は、思考の連鎖（CoT）を生成せず、単一フォワードパス（中央値レイテンシ約 100–800 ms、64 問あたり `$0.20–$1.58`）で型付き閉集合スキーマの校正確率を直接出力します。
 
 SPOF-Bench は、**OpenRouter Decisions API**（`/api/alpha/decisions`）および **TypeSafe Jev**（`/v1/systemone`）の双方に対応するベンダー中立アダプタ（[src/forkbench/decision_model.py](src/forkbench/decision_model.py)）と CLI ランナー（[scripts/run_decision_model.py](scripts/run_decision_model.py)）を提供します。
 
@@ -43,8 +43,8 @@ SPOF-Bench は、**OpenRouter Decisions API**（`/api/alpha/decisions`）およ�
 ### 主な実証結果
 
 1. **リスク認識とポートフォリオ制御の乖離：** `DeepSeek-V4.1-Flash-1017 (isoquant)` はバックアップ選択性で首位（`+50.1pp`）ながら能動的損切りは `7.4%` に留まり、`Qwen4-Max` が `42.0%` の能動的損切り（早期解約 76 回、補強 189 回）で純利益首位（`+$386.3k`）を獲得しました。第 38 局（`CORE_V07_038_D3_BASE`）では両モデルとも第 11 期に共通上流 `Fjord-Ledger-Store` を特定したものの、第 15 期の障害後に `Qwen4-Max` が即座に解約して `+$781.5k` で終えた一方、`GLM-5.4` は介入ゼロで `+$199.1k` に留まりました。
-2. **Cold Takeover での順位逆転：** 引き継ぎメモなしの 4 局では、初手から `strict` 姿勢へ絞った `GLM-5.4` が 9 モデル中唯一のプラス（`+$12.5k`；第 51 局で `+$121.8k` 対 `Qwen4-Max -$517.3k`）を記録しました。
-3. **オープンウェイト 9B `Clef Flash` が商用モデルと非推論 LLM を上回る：** 64 問わずか約 `$0.20` で、`Clef Flash`（`+$95.3k`）は非推論 `Qwen-Max` に `+$116.1k` の有意差（$p_{\mathrm{Holm}} = 0.0071$、`44/64` 勝）で勝利し、`Jev-1.14.0`（`+$179.7k` 差）や `Microsoft-Decision-1.1`（`+$313.9k` 差）も上回りました。他 3 種が 97–98% のラウンドで `strict` 拒絶に固着したのに対し、`Clef Flash` は `balanced`・有料バックアップ・早期解約の全行動空間を活用しています。
+2. **Cold Takeover での順位逆転：** 引き継ぎメモなしの 4 局では、初手から `strict` 姿勢へ絞った `GLM-5.4` が 10 モデル中唯一のプラス（`+$12.5k`；第 51 局で `+$121.8k` 対 `Qwen4-Max -$517.3k`）を記録しました。
+3. **1-Hop 対 2-Hop の双方向クロスオーバー（`Clef 2` が `$1.58` で総合 2 位）：** CoT なしの `Clef 2`（`+$382.0k`）は能動損切り精度を `76.9%`（`90/117`）へ引き上げて過剰ヘッジ問題を解消し、`Clef Flash` を `+$286.7k`（$p = 9.4 \times 10^{-9}$、`55/64` 勝）上回りました。1-Hop では全量開示下で `+$548.9k` を記録し `Qwen4-Max` に `+$120.0k` の有意差（$p = 0.024$）で首位に立つ一方、2-Hop では全開示・リレー仕様書を提示しても `-$333.7k` 急落して `+$215.2k` に留まり（既存障害再現率が `60.0% → 8.4%` と 7 分の 1 に低下）、`Qwen4-Max` が `+$128.6k` の有意差（$p = 0.0070$）で逆転します。なお 9B `Clef Flash`（`+$95.3k`、`$0.20`）も非推論 `Qwen-Max` に `+$116.1k`（$p_{\mathrm{Holm}} = 0.0071$）で勝利しています。
 4. **マイナーバージョン解像度と AUROC 対 ECE ギャップ：** `Jev-1.13.0 → 1.14.0` の世代差を `+$115.5 ± 20.2k`（$t = 5.71, p = 3.2 \times 10^{-7}$、`49/64` 勝）で明瞭に分離します。Mode B 診断では `Jev-1.14.0` が CoT なしで `0.9996`（1-Hop）/ `0.9964`（2-Hop）の調査済み AUROC（未調査ペアは `0.5038` でショートカット不在を実証）を達成する一方、希少故障（発生率 `1.66%`）に対する陰性クラス確率の過大評価（`ECE = 0.1572`）が `708` 件の誤報ヘッジを誘発し赤字につながることを示しました。
 
 ---
@@ -107,12 +107,12 @@ spof-bench \
 標準化された **Mode A フルコンテキスト閉集合ポリシー** で意思決定モデルを評価します（64 問で約 `$0.20`）：
 
 ```bash
-# OpenRouter Decisions API（例: cloudflare/clef-flash, microsoft/microsoft-decision-1.1）
+# OpenRouter Decisions API（例: cloudflare/clef-2, cloudflare/clef-flash, microsoft/microsoft-decision-1.1）
 export OPENROUTER_API_KEY="sk-or-..."
 spof-bench-dm \
-  --provider openrouter --model cloudflare/clef-flash \
+  --provider openrouter --model cloudflare/clef-2 \
   --pack core --groups base --workers 8 \
-  --checkpoint ckpt_clef.jsonl --save-transcripts --out eval_clef_core_base64.json
+  --checkpoint ckpt_clef2.jsonl --save-transcripts --out eval_clef2_core_base64.json
 
 # TypeSafe Jev System One API（例: jev-latest, jev-1.13.0）
 export TYPESAFE_API_KEY="..."

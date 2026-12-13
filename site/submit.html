@@ -89,7 +89,7 @@
       </div>
       <h1 data-i18n="sub.h1">Run SPOF-Bench locally and submit results</h1>
       <p class="hero-lead" data-i18n="sub.lead">
-        Follow the 4-step workflow: clone the UAIRI repository and frozen v0.7.0 pack, run a 12-game smoke test, execute the 64-game primary split, and verify deterministic replay parity before submitting.
+        Install spof-bench from PyPI (frozen v0.7.0 packs bundled), run a 12-game smoke test, execute the 64-game primary split, and verify deterministic replay parity before submitting.
       </p>
     </div>
   </header>
@@ -101,24 +101,34 @@
         <div class="section-head">
           <div class="section-head-text">
             <div class="section-kicker" data-i18n="sub.s1.k">Step 1 · Setup</div>
-            <h2 class="section-title" data-i18n="sub.s1.t">Clone UAIRI/SPOF-Bench and install</h2>
+            <h2 class="section-title" data-i18n="sub.s1.t">Install spof-bench from PyPI or source</h2>
             <p class="section-desc" data-i18n="sub.s1.d">
-              The public repository includes frozen v0.7.0 evaluation packs, Inspect AI tasks, and deterministic verification scripts. Note: the internal Python package retains its original namespace (forkbench) so pack SHA-256 hashes and saved replay trajectories stay 100% reproducible.
+              The PyPI package bundles all three frozen v0.7.0 packs, Inspect AI tasks, and CLI runners. The internal Python namespace stays forkbench so pack SHA-256 checksums and saved trajectories remain reproducible.
             </p>
           </div>
-          <a class="btn btn-sm btn-primary" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub repo ↗</a>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a class="btn btn-sm btn-primary" href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
+            <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub repo ↗</a>
+          </div>
         </div>
 
         <div class="kumo-layer-card">
           <div class="kumo-layer-head">
-            <span class="mono">bash · setup</span>
+            <span class="mono">bash · PyPI quickstart (or source install)</span>
             <button class="btn btn-sm" data-copy-target="cmd-setup" data-i18n="copy.btn">Copy</button>
           </div>
           <div class="kumo-layer-primary flush">
-            <pre id="cmd-setup" class="code-block" style="box-shadow:none;border-radius:0;">git clone https://github.com/UAIRI/SPOF-Bench.git
-cd SPOF-Bench
-python3 -m venv .venv &amp;&amp; source .venv/bin/activate
-pip install -e ".[inspect]"</pre>
+            <pre id="cmd-setup" class="code-block" style="box-shadow:none;border-radius:0;"># 10-second PyPI install (frozen v0.7.0 packs bundled)
+pip install spof-bench
+pip install "spof-bench[inspect]"
+
+# Zero-cost offline smoke test
+spof-bench --pack mini --provider mock --model frontier_multihop --max-items 2
+spof-bench-dm --pack mini --provider mock --max-items 2 --out /tmp/dm_smoke.json
+
+# Or clone from source for development &amp; replay scripts
+git clone https://github.com/UAIRI/SPOF-Bench.git &amp;&amp; cd SPOF-Bench
+pip install -e ".[inspect,dev]"</pre>
           </div>
         </div>
       </div>
@@ -145,11 +155,11 @@ pip install -e ".[inspect]"</pre>
                 Run natively via Inspect AI with built-in tool loops and full trajectory logs (start with mini_v0.7 for a fast 12-game sanity check, then switch to core_v0.7 for the 64-game leaderboard):
               </p>
               <pre id="cmd-inspect" class="code-block"># 1) Quick 12-game smoke test
-inspect eval src/forkbench/inspect_adapter.py@spofbench_mini_v07 \
+inspect eval spof-bench/spofbench_mini_v07 \
   --model openai/your-model
 
 # 2) Full 64-game primary leaderboard run
-inspect eval src/forkbench/inspect_adapter.py@spofbench_core_v07 \
+inspect eval spof-bench/spofbench_core_v07 \
   --model openai/your-model</pre>
             </div>
           </div>
@@ -164,18 +174,16 @@ inspect eval src/forkbench/inspect_adapter.py@spofbench_core_v07 \
                 Supports OpenAI-compatible APIs, Anthropic, and Gemini with resumable per-game checkpoints:
               </p>
               <pre id="cmd-cli" class="code-block"># 1) Quick 12-game smoke test
-PYTHONPATH=src python -m forkbench.cli \
-  --pack artifacts/forkbench_mini_v0.7.json --groups base \
+spof-bench --pack mini --groups base \
   --provider openai --model your-model \
-  --checkpoint artifacts/ckpt_smoke.jsonl \
-  --save-transcripts --out artifacts/smoke_out.json
+  --checkpoint ckpt_smoke.jsonl \
+  --save-transcripts --out smoke_out.json
 
 # 2) Full 64-game primary leaderboard run
-PYTHONPATH=src python -m forkbench.cli \
-  --pack artifacts/forkbench_core_v0.7.json --groups base \
+spof-bench --pack core --groups base \
   --provider openai --model your-model \
-  --checkpoint artifacts/ckpt_core_base64.jsonl \
-  --save-transcripts --out artifacts/eval_out.json</pre>
+  --checkpoint ckpt_core_base64.jsonl \
+  --save-transcripts --out eval_out.json</pre>
             </div>
           </div>
         </div>
@@ -190,13 +198,17 @@ PYTHONPATH=src python -m forkbench.cli \
           </div>
           <div class="kumo-layer-primary" style="gap:12px;">
             <p style="margin:0;color:var(--ink-2);" data-i18n="sub.optC.d">
-              Unified protocol for non-autoregressive System-1 decision models such as TypeSafe Jev or custom DecisionClient backends. Supplies full period disclosures inline and evaluates all closed-set actions in one parallel pass with zero chain of thought and zero external solver.
+              Unified protocol for non-autoregressive System-1 decision models via OpenRouter Decisions API (Clef 2, Clef Flash, Microsoft-Decision-1.1) or TypeSafe Jev. Supplies full period disclosures inline and evaluates all closed-set actions in one pass with no chain of thought or external solver.
             </p>
-            <pre id="cmd-dm" class="code-block">PYTHONPATH=src python scripts/run_decision_model.py \
-  --provider jev --model jev-latest \
-  --pack artifacts/forkbench_core_v0.7.json --groups base \
-  --checkpoint artifacts/ckpt_dm_core_base64.jsonl \
-  --save-transcripts --out artifacts/eval_dm_out.json</pre>
+            <pre id="cmd-dm" class="code-block"># OpenRouter Decisions API (e.g., cloudflare/clef-2, cloudflare/clef-flash)
+spof-bench-dm --provider openrouter --model cloudflare/clef-2 \
+  --pack core --groups base --workers 8 \
+  --checkpoint ckpt_clef2.jsonl --save-transcripts --out eval_clef2_out.json
+
+# TypeSafe Jev System One API
+spof-bench-dm --provider jev --model jev-latest \
+  --pack core --groups base --workers 8 \
+  --checkpoint ckpt_jev.jsonl --save-transcripts --out eval_jev_out.json</pre>
           </div>
         </div>
       </div>
@@ -401,6 +413,7 @@ PYTHONPATH=src python -m forkbench.cli \
           <a href="play.html" data-i18n="nav.play">Try a round</a>
           <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
           <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+          <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
           <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
         </div>
       </div>

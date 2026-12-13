@@ -33,4 +33,4 @@ Non-autoregressive System-1 decision models (`Clef Flash`, `Jev-1.14.0`, `Jev-1.
 
 ## 5. Statistical Comparison
 
-All models run on identical frozen snapshots and shared evaluation seeds (`n = 64`). Pairwise comparisons use two-sided paired Student-$t$ tests for `Base ΔV` and checkpoint-clustered bootstrap ($B = 10{,}000$) for pooled `Backup Selectivity`, with Holm-Bonferroni step-down control ($m = 2$) across both Co-Primary endpoints (9 verified models: 5 tool-calling LLMs and 4 System-1 decision models).
+All models run on identical frozen snapshots and shared evaluation seeds (`n = 64`). Pairwise comparisons use two-sided paired Student-$t$ tests for `Base ΔV` and checkpoint-clustered bootstrap ($B = 10{,}000$) for pooled `Backup Selectivity`, with Holm-Bonferroni step-down control ($m = 2$) across both Co-Primary endpoints (10 verified models: 5 tool-calling LLMs and 5 System-1 decision models).

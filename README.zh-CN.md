@@ -20,9 +20,9 @@
 
 ---
 
-## Core v0.7.0 Base-64 主榜概览（9 个已验证模型）
+## Core v0.7.0 Base-64 主榜概览（10 个已验证模型）
 
-主评测集包含 **64 局冻结配对考题**（`32` 局一层穿透 D2 + `32` 局两层穿透 D3，其中含 `4` 局冷接管考题；每局 `8` 个经营周期；`30` 家均匀度合成供应商映射至 `10` 个隐马尔可夫上游核心；固定清算 `1,500` 路径配对蒙特卡洛 Run-off 估值）。所有上榜模型均通过确定性离线重放核验（`max |ΔV_live − ΔV_replay| == 0.0000`），且在全部 `23` 组估值与赔付参数扰动下保持严格秩不变（Spearman $\rho = 1.0000$）。
+主评测集包含 **64 局冻结配对考题**（`32` 局一层穿透 D2 + `32` 局两层穿透 D3，其中含 `4` 局冷接管考题；每局 `8` 个经营周期；`30` 家均匀度合成供应商映射至 `10` 个隐马尔可夫上游核心；固定清算 `1,500` 路径配对蒙特卡洛 Run-off 估值）。所有上榜模型均通过确定性离线重放核验（`max |ΔV_live − ΔV_replay| == 0.0000`），在全部 `23` 组估值与赔付参数扰动下保持高度秩稳定（`min Spearman ρ = 0.9879`，`17/23` 完全同序；仅统计学打平的第 1/2 名 `Qwen4-Max` 与 `Clef 2` 互换，第 3–10 名严格不变）。
 
 [![SPOF-Bench v0.7.0 Core Base-64 主榜](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
@@ -33,7 +33,7 @@
 
 ## 决策型模型评测协议（System-1 Decision Model）
 
-非自回归的**决策型模型**（如 `Clef Flash`、`Jev-1.14.0`、`Jev-1.13.0`、`Microsoft-Decision-1.1`）不输出自然语言思维链，而是在单次前向推理中（中位延迟约 100–800 ms，跑满 64 局仅需 `$0.20–$0.23`）直接对闭合选项集合输出校准概率分布。
+非自回归的**决策型模型**（如 `Clef 2`、`Clef Flash`、`Jev-1.14.0`、`Jev-1.13.0`、`Microsoft-Decision-1.1`）不输出自然语言思维链，而是在单次前向推理中（中位延迟约 100–800 ms，跑满 64 局约 `$0.20–$1.58`）直接对闭合选项集合输出校准概率分布。
 
 本仓库内置厂商无关的统一适配层（[src/forkbench/decision_model.py](src/forkbench/decision_model.py)）与命令行评测器（[scripts/run_decision_model.py](scripts/run_decision_model.py)），同时支持 **OpenRouter Decisions API**（`/api/alpha/decisions`）与 **TypeSafe Jev**（`/v1/systemone`），提供两种模式：
 
@@ -43,8 +43,8 @@
 ### 核心实证发现
 
 1. **风险识破与存量止损出现明显分化。** `DeepSeek-V4.1-Flash-1017 (isoquant)` 拿下备份签约选择性第一（`+50.1pp`），但存量主动止损仅 `7.4%`；`Qwen4-Max` 凭借 `42.0%` 主动止损率（`76` 次退单、`189` 次补备份）夺得净收益第一（`+$386.3k`）。在第 38 局（`CORE_V07_038_D3_BASE`）中，`Qwen4-Max` 与 `GLM-5.4` 第 11 期均查清了共享上游 `Fjord-Ledger-Store`，但在第 15 期故障爆发后，前者果断退单止损收于 `+$781.5k`，后者全程零退单仅收于 `+$199.1k`。
-2. **冷接管场景下排名发生逆转。** 在 4 局无交接笔记的冷接管局中，`GLM-5.4` 是 9 个模型中唯一收正的模型（`+$12.5k`），凭借首期切入 `strict` 姿态节流在第 51 局拿到 `+$121.8k`（`Qwen4-Max` 跌至 `-$517.3k`）。
-3. **开源 9B 决策型模型 `Clef Flash` 反超商业竞品与非推理大模型。** 仅花约 `$0.20`，`Clef Flash`（`+$95.3k`）即以 `+$116.1k` 显著击败非推理大模型 `Qwen-Max`（$p_{\mathrm{Holm}} = 0.0071$，`44/64` 胜），并大幅领先 `Jev-1.14.0`（`+$179.7k`）和 `Microsoft-Decision-1.1`（`+$313.9k`）。核心原因是它覆盖了完整动作空间（`balanced` 姿态、定向加备份与提前退单），而其余三款决策型模型有 `97%–98%` 的回合锁死在 `strict` 保守姿态并拒签 `70%–83%` 的报价。
+2. **冷接管场景下排名发生逆转。** 在 4 局无交接笔记的冷接管局中，`GLM-5.4` 是 10 个模型中唯一收正的模型（`+$12.5k`），凭借首期切入 `strict` 姿态节流在第 51 局拿到 `+$121.8k`（`Qwen4-Max` 跌至 `-$517.3k`）。
+3. **1-Hop / 2-Hop 双向显著交叉：`Clef 2` 总分追平 `Qwen4-Max`（`+$382.0k`，仅花 `$1.58`），一层夺冠但两层骤降。** 无思维链的 `Clef 2` 将在手止损精度推高至 `76.9%`（`90/117`，对比 `Clef Flash 14.1%`、`Jev-1.14.0 18.1%`），较同厂 `Clef Flash` 暴涨 `+$286.7k`（$p = 9.4 \times 10^{-9}$，`55/64` 胜）；在一层穿透局凭借全量披露以 `+$548.9k` 显著反超 `Qwen4-Max` `+$120.0k`（$p = 0.024$）。但在两层穿透局，即便全部供应商披露与中转规格书均在上下文中，`Clef 2` 仍大幅回落 `-$333.7k` 至 `+$215.2k`（在手故障召回率断崖下跌 7 倍：`60.0% → 8.4%`），反被 `Qwen4-Max`（`+$343.8k`）显著反超 `+$128.6k`（$p = 0.0070$）。同时，开源 9B `Clef Flash`（`+$95.3k`，`$0.20`）仍以 `+$116.1k` 显著领先非推理 `Qwen-Max`（$p_{\mathrm{Holm}} = 0.0071$，`44/64` 胜）。
 4. **高信噪比代际标尺与“高 AUROC 仍亏损”机理。** 同一标尺清晰分辨出小版本升级（`Jev-1.13.0 → 1.14.0`：`+$115.5 ± 20.2k`, $t = 5.71, p = 3.2 \times 10^{-7}$, `49/64` 胜）。Mode B 诊断进一步揭示：`Jev-1.14.0` 在无思维链下已具备极强的多跳图谱感知（已查链路 `p_fake` AUROC 达 `0.9996` / `0.9964`，全量披露两跳达 `0.9137`，未查链路为 `0.5038` 验证零捷径泄露），但在低基率存量故障（`1.66%`）上因负类概率抬高（`ECE = 0.1572`），引发 `708` 次误报加固从而导致整体亏损。
 
 ---
@@ -107,12 +107,12 @@ spof-bench \
 使用官方默认 **Mode A 全量披露闭合决策协议** 评测任意受支持的决策型模型（64 局全量仅约 `$0.20`）：
 
 ```bash
-# OpenRouter Decisions API（例如 cloudflare/clef-flash, microsoft/microsoft-decision-1.1）
+# OpenRouter Decisions API（例如 cloudflare/clef-2, cloudflare/clef-flash, microsoft/microsoft-decision-1.1）
 export OPENROUTER_API_KEY="sk-or-..."
 spof-bench-dm \
-  --provider openrouter --model cloudflare/clef-flash \
+  --provider openrouter --model cloudflare/clef-2 \
   --pack core --groups base --workers 8 \
-  --checkpoint ckpt_clef.jsonl --save-transcripts --out eval_clef_core_base64.json
+  --checkpoint ckpt_clef2.jsonl --save-transcripts --out eval_clef2_core_base64.json
 
 # TypeSafe Jev System One API（例如 jev-latest, jev-1.13.0）
 export TYPESAFE_API_KEY="..."
