@@ -634,7 +634,7 @@ def test_v07_zero_shortcut_structural_gates_schema_retry_and_free_handbook() -> 
       5. Primary `axis1a_trap_selectivity` uses plain fake-dual acceptance (does not penalize AWR).
     """
     from forkbench.qc import run_structural_leakage_qc
-    from forkbench.runner import MockPersonaBackend, aggregate_causal_profile
+    from forkbench.runner import aggregate_causal_profile
 
     # 1. Permanent Structural Zero-Shortcut QC Gates 6 & 7 (D2 & D3)
     for tier, s0 in ((DifficultyTier.D2_FRONTIER, 3000), (DifficultyTier.D3_HIGH_CEILING, 4000)):

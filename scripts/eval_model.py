@@ -14,7 +14,7 @@ import json
 import os
 from pathlib import Path
 
-from forkbench.benchmark_pack import BenchmarkPack, build_benchmark_pack
+from forkbench.benchmark_pack import BenchmarkPack
 from forkbench.harness import AgentHarness
 from forkbench.renderer import ProseStyle, Skin
 from forkbench.runner import (
