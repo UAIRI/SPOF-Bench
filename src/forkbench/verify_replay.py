@@ -41,6 +41,8 @@ from typing import Any
 
 from .benchmark_pack import BenchmarkPack, ForkItem, resolve_pack_path
 from .harness import AgentHarness
+from .http_security import sanitize_endpoint_url
+from .privacy import sanitize_mapping
 from .renderer import ProseStyle, Skin
 from .replay_metrics import (
     ACTION_DERIVED_COUNT_FIELDS,
@@ -1618,7 +1620,9 @@ def verify_and_replay_eval(
             replayed_metrics_list.append(replayed_metrics)
 
         if export_submission is not None:
-            compact_rec = {k: v for k, v in rec.items() if k != "transcripts"}
+            compact_rec = sanitize_mapping(
+                {k: v for k, v in rec.items() if k not in ("transcripts", "action_bundles")}
+            )
             compact_rec["action_bundles"] = executed_bundles
             raw_transcripts = rec.get("transcripts")
             if isinstance(raw_transcripts, list) and raw_transcripts and replayed_metrics is not None:
@@ -1660,14 +1664,21 @@ def verify_and_replay_eval(
 
     if export_submission is not None and mismatches == 0:
         out_meta = dict(run_meta)
+        backend_meta = out_meta.get("backend")
+        if isinstance(backend_meta, dict) and isinstance(backend_meta.get("base_url"), str):
+            sanitized_backend = dict(backend_meta)
+            sanitized_backend["base_url"] = sanitize_endpoint_url(backend_meta["base_url"])
+            out_meta["backend"] = sanitized_backend
+        out_meta = sanitize_mapping(out_meta)
         out_meta["pack_hash"] = pack.pack_hash
         out_meta["runoff_samples"] = runoff_n
+        out_profile = sanitize_mapping(profile) if profile is not None else None
         submission_obj = {
             "schema_version": "spofbench_submission_v2",
             "pack_name": pack.pack_name,
             "pack_hash": pack.pack_hash,
             "run_metadata": out_meta,
-            "profile": profile,
+            "profile": out_profile,
             "items": compact_items,
         }
         export_submission.parent.mkdir(parents=True, exist_ok=True)

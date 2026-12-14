@@ -121,12 +121,12 @@ def test_full_context_ablation_conflict_with_probes_used_rejected(
     assert "full_context_ablation=True" in captured.err
 
 
-def test_all_11_committed_submissions_pass_require_group_base(
+def test_all_committed_submissions_pass_require_group_base(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """All 11 committed v1 submissions in results/submissions/ must pass --require-group base."""
+    """All committed submissions in results/submissions/ must pass --require-group base."""
     subs = sorted(SUBMISSIONS_DIR.glob("*.submission.json"))
-    assert len(subs) == 11
+    assert len(subs) >= 12
     for sub in subs:
         rc = verify_eval("core", sub, tol=1e-4, require_group="base", expected_runoff_samples=1500)
         out = capsys.readouterr().out

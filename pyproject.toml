@@ -57,6 +57,7 @@ dev = [
 spof-bench = "forkbench.cli:main"
 spof-bench-dm = "forkbench.decision_model:cli_main"
 spof-bench-verify = "forkbench.verify_replay:main"
+spof-bench-privacy-check = "forkbench.privacy:main"
 forkbench-eval = "forkbench.cli:main"
 
 [project.entry-points."inspect_ai"]

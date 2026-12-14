@@ -43,6 +43,11 @@ jobs:
       - name: Run test suite
         run: pytest -q
 
+      - name: Privacy scan published datasets and submissions
+        run: |
+          shopt -s nullglob globstar
+          spof-bench-privacy-check site/data/**/*.json results/submissions/*.submission.json results/leaderboard_v0.7.json
+
       - name: Syntax-check site JavaScript assets
         run: |
           for f in site/assets/*.js; do

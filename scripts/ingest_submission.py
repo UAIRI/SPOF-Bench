@@ -19,12 +19,14 @@ import json
 import math
 import os
 import re
+import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from forkbench.benchmark_pack import BenchmarkPack, resolve_pack_path
+from forkbench.privacy import scan_json_file, scan_mapping
 from forkbench.replay_metrics import (
     D3_BELIEF_REVISION_KEYS,
     PROBE_CATEGORY_KEYS,
@@ -491,6 +493,31 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
 
     sub_path = Path(args.submission)
+
+    cli_metadata = {
+        "key": args.key,
+        "label": args.label,
+        "family": args.family,
+        "tag": args.tag,
+        "tag_zh": args.tag_zh,
+        "summary": args.summary,
+        "summary_zh": args.summary_zh,
+    }
+    privacy_findings = scan_mapping(cli_metadata, file_path="cli_args")
+    try:
+        privacy_findings.extend(scan_json_file(sub_path))
+    except (FileNotFoundError, OSError, json.JSONDecodeError, ValueError) as exc:
+        print(f"ERROR: failed to scan submission {sub_path}: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+    if privacy_findings:
+        print(
+            f"ERROR: privacy scan rejected submission/metadata with {len(privacy_findings)} finding(s):",
+            file=sys.stderr,
+        )
+        for finding in privacy_findings:
+            print(f"  - {finding.format_line()}", file=sys.stderr)
+        raise SystemExit(1)
+
     verify_res = verify_and_replay_eval(args.pack, sub_path, tol=1e-4, require_group="base")
     if verify_res.returncode != 0:
         raise SystemExit(verify_res.returncode)
