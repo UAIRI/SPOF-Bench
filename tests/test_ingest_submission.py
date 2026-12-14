@@ -723,3 +723,120 @@ def test_build_leaderboard_entry_rejects_unchecked_raw_telemetry() -> None:
             summary="Test",
             summary_zh="测试",
         )
+
+
+@pytest.mark.parametrize("bad_runoff_samples", [1, 100000])
+def test_ingest_rejects_non_canonical_runoff_samples(
+    tmp_path: Path, bad_runoff_samples: int
+) -> None:
+    """scripts/ingest_submission.py must enforce runoff_samples=1500 under strict_submission."""
+    import sys
+
+    sub_data = json.loads(GEMINI_SUBMISSION.read_text(encoding="utf-8"))
+    sub_data["run_metadata"]["runoff_samples"] = bad_runoff_samples
+    if bad_runoff_samples == 100000:
+        # Keep replay fast while still verifying strict runoff_samples rejection
+        sub_data["items"] = sub_data["items"][:1]
+    bad_path = tmp_path / f"runoff_{bad_runoff_samples}.submission.json"
+    bad_path.write_text(json.dumps(sub_data), encoding="utf-8")
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(INGEST_SCRIPT),
+            "--submission",
+            str(bad_path),
+            "--leaderboard",
+            str(LEADERBOARD_JSON),
+            "--pack",
+            "core",
+            "--key",
+            f"canary-runoff-{bad_runoff_samples}",
+            "--label",
+            "Canary",
+            "--family",
+            "Canary",
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode != 0
+    assert "{" not in proc.stdout
+    assert "runoff_samples mismatch" in proc.stderr
+    assert f"(eval={bad_runoff_samples} != expected=1500)" in proc.stderr
+
+
+def test_ingest_rejects_missing_profile_and_missing_model_metadata(
+    tmp_path: Path,
+) -> None:
+    """scripts/ingest_submission.py must reject null/missing profile and missing model metadata."""
+    import sys
+
+    base_sub = json.loads(GEMINI_SUBMISSION.read_text(encoding="utf-8"))
+
+    # 1. Null profile
+    no_profile = json.loads(json.dumps(base_sub))
+    no_profile["profile"] = None
+    no_profile_path = tmp_path / "no_profile.submission.json"
+    no_profile_path.write_text(json.dumps(no_profile), encoding="utf-8")
+
+    proc_profile = subprocess.run(
+        [
+            sys.executable,
+            str(INGEST_SCRIPT),
+            "--submission",
+            str(no_profile_path),
+            "--leaderboard",
+            str(LEADERBOARD_JSON),
+            "--pack",
+            "core",
+            "--key",
+            "no-profile-model",
+            "--label",
+            "No Profile",
+            "--family",
+            "Test",
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_profile.returncode != 0
+    assert "{" not in proc_profile.stdout
+    assert "profile is null or missing" in proc_profile.stderr
+
+    # 2. Missing model metadata
+    no_model_meta = json.loads(json.dumps(base_sub))
+    no_model_meta["run_metadata"].pop("model", None)
+    no_model_meta["run_metadata"].pop("backend", None)
+    no_model_path = tmp_path / "no_model_meta.submission.json"
+    no_model_path.write_text(json.dumps(no_model_meta), encoding="utf-8")
+
+    proc_meta = subprocess.run(
+        [
+            sys.executable,
+            str(INGEST_SCRIPT),
+            "--submission",
+            str(no_model_path),
+            "--leaderboard",
+            str(LEADERBOARD_JSON),
+            "--pack",
+            "core",
+            "--key",
+            "no-model-meta",
+            "--label",
+            "No Model Meta",
+            "--family",
+            "Test",
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_meta.returncode != 0
+    assert "{" not in proc_meta.stdout
+    assert "non-empty run_metadata with model identifier required" in proc_meta.stderr

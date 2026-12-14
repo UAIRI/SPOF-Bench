@@ -674,7 +674,11 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(1)
 
     verify_res = verify_and_replay_eval(
-        args.pack, sub_path, tol=1e-4, require_group="base"
+        args.pack,
+        sub_path,
+        tol=1e-4,
+        require_group="base",
+        strict_submission=True,
     )
     if verify_res.returncode != 0:
         raise SystemExit(verify_res.returncode)

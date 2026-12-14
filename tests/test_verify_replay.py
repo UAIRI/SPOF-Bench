@@ -1369,7 +1369,7 @@ def test_inspect_ai_export_populates_profile_decoding_meta_and_probe_type_counts
 
 def test_ingest_submission_computes_probe_shares_and_preserves_legacy_fallback(
     tmp_path: Path,
-    mini_full_base_report: dict[str, Any],
+    mini_pack: BenchmarkPack,
 ) -> None:
     """scripts/ingest_submission.py computes non-zero vendor/relay/memo/underlying probe_pct
     from probe_type_counts and safely falls back to None on legacy submissions without it."""
@@ -1413,13 +1413,18 @@ def test_ingest_submission_computes_probe_shares_and_preserves_legacy_fallback(
     assert m_legacy["memo_probe_pct"] is None
     assert m_legacy["underlying_probe_pct"] is None
 
-    # End-to-end: export mini_full_base_report with probe_counts and run ingest_submission.py --dry-run
-    raw_path = _write_json(tmp_path / "mini_full.json", mini_full_base_report)
+    # End-to-end: export a strict mini base report (runoff_samples=1500, model metadata, profile)
+    # with probe_counts and run ingest_submission.py --dry-run
+    base_items = [it for it in mini_pack.items if it.group == "base"]
+    mini_strict_report = BenchmarkRunner(
+        MockPersonaBackend("frontier_multihop"),
+        runoff_samples=1500,
+        save_transcripts=True,
+    ).run_pack(replace(mini_pack, items=base_items), max_workers=1)
+    raw_path = _write_json(tmp_path / "mini_full_1500.json", mini_strict_report)
     sub_out = tmp_path / "mini_exported.submission.json"
     assert (
-        verify_eval(
-            "mini", raw_path, expected_runoff_samples=100, export_submission=sub_out
-        )
+        verify_eval("mini", raw_path, strict_submission=True, export_submission=sub_out)
         == 0
     )
 
