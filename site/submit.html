@@ -208,13 +208,13 @@ spof-bench --pack core --groups base \
           </div>
           <div class="kumo-layer-primary" style="gap:12px;">
             <p style="margin:0;color:var(--ink-2);" data-i18n="sub.optC.d">
-              Unified protocol for non-autoregressive System-1 decision models via OpenRouter Decisions API (Clef 2, Clef Flash, Microsoft-Decision-1.1) or TypeSafe Jev. Supplies full period disclosures inline and evaluates all closed-set actions in one pass with no chain of thought or external solver.
+              Unified protocol for non-autoregressive System-1 decision models via OpenRouter Decisions API (Perplexity Decider V1.2, Liquid d1.3-ultra, Clef 2, Drex Max Finance, and more) or TypeSafe Jev. Supplies full period disclosures inline and evaluates all closed-set actions in one pass with no chain of thought or external solver.
             </p>
-            <pre id="cmd-dm" class="code-block"># OpenRouter Decisions API (e.g., cloudflare/clef-2, cloudflare/clef-flash)
+            <pre id="cmd-dm" class="code-block"># OpenRouter Decisions API (e.g., perplexity/pplx-decider-v1.2, liquid/d1.3-ultra, cloudflare/clef-2)
 export OPENROUTER_API_KEY="sk-or-..."
-spof-bench-dm --provider openrouter --model cloudflare/clef-2 \
+spof-bench-dm --provider openrouter --model perplexity/pplx-decider-v1.2 \
   --pack core --groups base --workers 8 \
-  --checkpoint ckpt_clef2.jsonl --save-transcripts --out eval_clef2_out.json
+  --checkpoint ckpt_pplx12.jsonl --save-transcripts --out eval_pplx12_out.json
 
 # TypeSafe Jev System One API
 export TYPESAFE_API_KEY="..."

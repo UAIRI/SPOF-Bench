@@ -592,10 +592,10 @@ function segHitsBox(x1, y1, x2, y2, box) {{
 """
     res = _run_js_script(driver, tmp_path)
 
-    # Default viewBox and legend synced with all 13 models (5 diamond Decision Models)
+    # Default viewBox and legend synced with all 18 models (10 diamond Decision Models)
     assert res["defaultViewBoxOk"] is True
-    assert res["defaultLegendCount"] == 13
-    assert res["defaultDiamondCount"] == 5
+    assert res["defaultLegendCount"] == 18
+    assert res["defaultDiamondCount"] == 10
 
     # CJK text width accounts for wide glyphs (>= 1.7x ASCII per CJK char: 5 wide chars add >= 25px)
     assert res["cjkWidth"] - res["asciiWidth"] >= 25
@@ -633,12 +633,12 @@ function segHitsBox(x1, y1, x2, y2, box) {{
     assert "一手文档占比不适用于决策型模型" in res["dmProbeZhHtml"]
     assert "决策型模型在一手文档占比维度无可绘制模型" in res["dmProbeZhLegend"]
 
-    # Clicking "Switch to Backup selectivity" activates trapsel and syncs 5 diamond legend items
+    # Clicking "Switch to Backup selectivity" activates trapsel and syncs 10 diamond legend items
     assert res["afterTrapselAxis"] == "trapsel"
     assert res["afterTrapselProto"] == "dm"
     assert res["afterTrapselHasEmpty"] is False
-    assert res["afterTrapselLegendItems"] == 5
-    assert res["afterTrapselDiamonds"] == 5
+    assert res["afterTrapselLegendItems"] == 10
+    assert res["afterTrapselDiamonds"] == 10
 
     # Clicking "Show All Protocols" activates all and syncs 8 LLM circle legend items on probe
     assert res["afterAllAxis"] == "probe"
