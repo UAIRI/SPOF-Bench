@@ -14,7 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -140,7 +140,7 @@ def main(argv: list[str] | None = None) -> None:
     models.append(entry)
     models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
     lb["v07_models"] = models
-    lb.setdefault("site", {})["updated"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    lb.setdefault("site", {})["updated"] = datetime.now(UTC).strftime("%Y-%m-%d")
     lb_path.write_text(json.dumps(lb, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"Ingested {args.label} ({entry['base_delta_v']:+.2f}k) into {lb_path} ({len(models)} total models)")
 

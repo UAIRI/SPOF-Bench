@@ -34,9 +34,10 @@ import json
 import math
 import os
 import threading
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any
 
 from .benchmark_pack import BenchmarkPack, ForkItem
 from .harness import AgentHarness

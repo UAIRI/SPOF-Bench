@@ -9,8 +9,9 @@ import json
 import threading
 import urllib.error
 import urllib.request
+from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any
 
 import pytest
 
@@ -315,7 +316,7 @@ def test_remote_http_rejected_by_default_and_allowed_with_opt_in(
         def __init__(self, body: bytes) -> None:
             self._body = body
 
-        def __enter__(self) -> "_DummyResp":
+        def __enter__(self) -> _DummyResp:
             return self
 
         def __exit__(self, *args: Any) -> bool:
