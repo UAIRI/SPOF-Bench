@@ -14,6 +14,9 @@ window.SPOF_I18N = (function () {
       "page.title.404": "404 — SPOF-Bench · UAIRI",
 
       // Navbar & Footer
+      "nav.skip": "Skip to main content",
+      "nav.ariaPrimary": "Primary navigation",
+      "nav.ariaLangSwitch": "Language switcher",
       "nav.leaderboard": "Leaderboard",
       "nav.replays": "Case studies",
       "nav.play": "Try a round",
@@ -459,6 +462,9 @@ window.SPOF_I18N = (function () {
       "page.title.404": "404 — SPOF-Bench · UAIRI",
 
       // Navbar & Footer
+      "nav.skip": "跳至主要内容",
+      "nav.ariaPrimary": "主导航",
+      "nav.ariaLangSwitch": "语言切换",
       "nav.leaderboard": "榜单",
       "nav.replays": "案例回放",
       "nav.play": "亲自试一局",
@@ -932,9 +938,16 @@ window.SPOF_I18N = (function () {
       const val = t(k, null);
       if (val !== null && val !== k) el.innerHTML = val;
     });
+    document.querySelectorAll("[data-i18n-aria-label]").forEach((el) => {
+      const k = el.getAttribute("data-i18n-aria-label");
+      const val = t(k, null);
+      if (val !== null && val !== k) el.setAttribute("aria-label", val);
+    });
 
     document.querySelectorAll(".lang-btn").forEach((btn) => {
-      btn.classList.toggle("active", btn.getAttribute("data-lang") === currentLang);
+      const isCurrent = btn.getAttribute("data-lang") === currentLang;
+      btn.classList.toggle("active", isCurrent);
+      btn.setAttribute("aria-pressed", isCurrent ? "true" : "false");
     });
   }
 
