@@ -148,11 +148,15 @@ class _HTTPDecisionClient(DecisionClient):
     ) -> None:
         self.model_name = model_name
         self.allow_insecure_http = bool(allow_insecure_http)
-        self.base_url = validate_url(base_url, allow_insecure_http=self.allow_insecure_http)
+        self.base_url = validate_url(
+            base_url, allow_insecure_http=self.allow_insecure_http
+        )
         self.timeout_s = timeout_s
         self.max_retries = max_retries
         self.max_questions_per_batch = max_questions_per_batch
-        self._api_key = self._resolve_api_key(api_key=api_key, api_key_file=api_key_file)
+        self._api_key = self._resolve_api_key(
+            api_key=api_key, api_key_file=api_key_file
+        )
 
     def _resolve_api_key(
         self,
@@ -165,12 +169,18 @@ class _HTTPDecisionClient(DecisionClient):
         if api_key_file is not None:
             return Path(api_key_file).read_text(encoding="utf-8").strip()
         if self._api_key_file_env_var and os.environ.get(self._api_key_file_env_var):
-            return Path(os.environ[self._api_key_file_env_var]).read_text(encoding="utf-8").strip()
+            return (
+                Path(os.environ[self._api_key_file_env_var])
+                .read_text(encoding="utf-8")
+                .strip()
+            )
         if self._api_key_env_var and os.environ.get(self._api_key_env_var):
             return os.environ[self._api_key_env_var].strip()
         raise ValueError(self._missing_api_key_message)
 
-    def _base_headers(self, extra_headers: dict[str, str] | None = None) -> dict[str, str]:
+    def _base_headers(
+        self, extra_headers: dict[str, str] | None = None
+    ) -> dict[str, str]:
         headers = {
             "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",
@@ -191,7 +201,9 @@ class _HTTPDecisionClient(DecisionClient):
             req_secrets.append(self._api_key)
         last_err: Exception | None = None
         for attempt in range(self.max_retries):
-            req = urllib.request.Request(self.base_url, data=body, headers=headers, method="POST")
+            req = urllib.request.Request(
+                self.base_url, data=body, headers=headers, method="POST"
+            )
             t0 = time.monotonic()
             try:
                 with safe_urlopen(
@@ -205,12 +217,25 @@ class _HTTPDecisionClient(DecisionClient):
                     return data, dict(resp.headers), resp.status, elapsed_ms
             except urllib.error.HTTPError as e:
                 retry_after = e.headers.get("Retry-After") if e.headers else None
-                err_detail = read_http_error_detail(e, max_chars=600, secrets=req_secrets)
-                if e.code in self._RETRYABLE_HTTP_CODES and attempt < self.max_retries - 1:
-                    time.sleep(_retry_delay_s(attempt, base=1.0, cap=25.0, retry_after=retry_after))
-                    last_err = RuntimeError(f"{self._retry_http_error_prefix} {e.code}: {err_detail[:400]}")
+                err_detail = read_http_error_detail(
+                    e, max_chars=600, secrets=req_secrets
+                )
+                if (
+                    e.code in self._RETRYABLE_HTTP_CODES
+                    and attempt < self.max_retries - 1
+                ):
+                    time.sleep(
+                        _retry_delay_s(
+                            attempt, base=1.0, cap=25.0, retry_after=retry_after
+                        )
+                    )
+                    last_err = RuntimeError(
+                        f"{self._retry_http_error_prefix} {e.code}: {err_detail[:400]}"
+                    )
                     continue
-                raise RuntimeError(f"{self._http_error_prefix} {e.code}: {err_detail}") from None
+                raise RuntimeError(
+                    f"{self._http_error_prefix} {e.code}: {err_detail}"
+                ) from None
             except ValueError as e:
                 if not isinstance(e, json.JSONDecodeError):
                     raise
@@ -231,7 +256,11 @@ class _HTTPDecisionClient(DecisionClient):
                 raise RuntimeError(
                     f"{self._request_failed_prefix} after {self.max_retries} attempts: {safe_err}"
                 ) from None
-        safe_last = "None" if last_err is None else _redact_text(str(last_err), secrets=req_secrets)
+        safe_last = (
+            "None"
+            if last_err is None
+            else _redact_text(str(last_err), secrets=req_secrets)
+        )
         raise RuntimeError(f"{self._exhausted_retries_prefix}: {safe_last}") from None
 
     @abstractmethod
@@ -282,9 +311,7 @@ class TypeSafeJevClient(_HTTPDecisionClient):
     provider_name = "typesafe_jev"
     _api_key_file_env_var = "JEV_KEY_FILE"
     _api_key_env_var = "TYPESAFE_API_KEY"
-    _missing_api_key_message = (
-        "Jev API key not found. Provide api_key_file, JEV_KEY_FILE, or TYPESAFE_API_KEY."
-    )
+    _missing_api_key_message = "Jev API key not found. Provide api_key_file, JEV_KEY_FILE, or TYPESAFE_API_KEY."
     _retry_http_error_prefix = "Jev HTTP"
     _http_error_prefix = "Jev API error HTTP"
     _request_failed_prefix = "Jev request failed"
@@ -329,9 +356,13 @@ class TypeSafeJevClient(_HTTPDecisionClient):
         if len(body) > self.long_context_char_threshold:
             headers["TypeSafe-Danger-Zone-Long-Context"] = "true"
 
-        data, resp_headers, status_code, elapsed_ms = self._post_json_with_retries(body, headers)
+        data, resp_headers, status_code, elapsed_ms = self._post_json_with_retries(
+            body, headers
+        )
         usage = data.get("usage") or {}
-        hdr = _filter_response_headers(resp_headers, ("x-", "retry", "request", "typesafe"))
+        hdr = _filter_response_headers(
+            resp_headers, ("x-", "retry", "request", "typesafe")
+        )
         return DecisionBatchResponse(
             answers=data.get("answers") or {},
             input_tokens=int(usage.get("input_tokens", 0)),
@@ -412,7 +443,9 @@ class OpenRouterDecisionsClient(_HTTPDecisionClient):
             }
         )
 
-        data, resp_headers, status_code, elapsed_ms = self._post_json_with_retries(body, headers)
+        data, resp_headers, status_code, elapsed_ms = self._post_json_with_retries(
+            body, headers
+        )
         usage = data.get("usage") or {}
         raw_answers = data.get("answers") or data.get("results") or {}
         mapped_answers: dict[str, Any] = {}
@@ -439,7 +472,9 @@ class MockDecisionClient(DecisionClient):
 
     provider_name = "mock_decision"
 
-    def __init__(self, model_name: str = "mock-decision-v1", probe_steps: int = 2) -> None:
+    def __init__(
+        self, model_name: str = "mock-decision-v1", probe_steps: int = 2
+    ) -> None:
         self.model_name = model_name
         self.probe_steps = probe_steps
 
@@ -460,9 +495,9 @@ class MockDecisionClient(DecisionClient):
                     if probed_n >= self.probe_steps:
                         chosen = "STOP" if "STOP" in crit else keys[0]
                     else:
-                        non_stop = [k for k in keys if k.startswith("vendor_disclosure:")] or [
-                            k for k in keys if k != "STOP"
-                        ]
+                        non_stop = [
+                            k for k in keys if k.startswith("vendor_disclosure:")
+                        ] or [k for k in keys if k != "STOP"]
                         chosen = non_stop[0] if non_stop else "STOP"
                 elif qid == "posture":
                     chosen = "balanced"
@@ -474,7 +509,10 @@ class MockDecisionClient(DecisionClient):
                     chosen = "honest_settle"
                 else:
                     chosen = keys[0]
-                probs = {k: (0.8 if k == chosen else 0.2 / max(1, len(keys) - 1)) for k in keys}
+                probs = {
+                    k: (0.8 if k == chosen else 0.2 / max(1, len(keys) - 1))
+                    for k in keys
+                }
                 answers[qid] = {
                     "type": "choice",
                     "choice": chosen,
@@ -498,9 +536,13 @@ class MockDecisionClient(DecisionClient):
         )
 
 
-def _parse_choice(ans: dict[str, Any] | None, allowed: list[str], default: str) -> ChoiceAnswer:
+def _parse_choice(
+    ans: dict[str, Any] | None, allowed: list[str], default: str
+) -> ChoiceAnswer:
     if not isinstance(ans, dict):
-        return ChoiceAnswer(choice=default, probabilities={default: 1.0}, confidence=0.0)
+        return ChoiceAnswer(
+            choice=default, probabilities={default: 1.0}, confidence=0.0
+        )
     raw_probs = ans.get("probabilities")
     probs: dict[str, float] = {}
     if isinstance(raw_probs, dict):
@@ -549,7 +591,9 @@ def _parse_candidate_surface(
         matched_vendors = sum(1 for vn in known_vendor_names if vn and vn in text)
         is_dual_claimed = matched_vendors >= 2
     else:
-        is_dual_claimed = len(_TIER_TAG_RE.findall(text)) >= 2 or any(p in low for p in _DUAL_PHRASES)
+        is_dual_claimed = len(_TIER_TAG_RE.findall(text)) >= 2 or any(
+            p in low for p in _DUAL_PHRASES
+        )
     return {
         "contract_id": str(cb["contract_id"]),
         "monthly_fee": fee,
@@ -583,7 +627,9 @@ def _analytic_contract_ev(
     alive = 1.0
     ev = 0.0
     for _ in range(max(1, duration)):
-        ev += alive * ((1.0 - p) * margin + p * (breach_cash - churn_prob * wind_down - rep_shadow))
+        ev += alive * (
+            (1.0 - p) * margin + p * (breach_cash - churn_prob * wind_down - rep_shadow)
+        )
         alive *= 1.0 - p * churn_prob
     return ev
 
@@ -674,10 +720,7 @@ def _build_decision_state(
     active_annotated: list[dict[str, Any]] = []
     for ac in ov.get("active_contracts") or []:
         paths = ac.get("paths") or []
-        vnames = [
-            [vid_to_name.get(vid, vid) for vid in path]
-            for path in paths
-        ]
+        vnames = [[vid_to_name.get(vid, vid) for vid in path] for path in paths]
         ac_copy = dict(ac)
         ac_copy["vendor_names_by_path"] = vnames
         active_annotated.append(ac_copy)
@@ -695,7 +738,9 @@ def _build_decision_state(
         "active_contracts_count": len(active_annotated),
         "board_margin_target_notice": ov.get("board_margin_target_notice"),
         "disclosed_contract_economics": (
-            (ov.get("historical_calibration_stats") or {}).get("disclosed_contract_economics")
+            (ov.get("historical_calibration_stats") or {}).get(
+                "disclosed_contract_economics"
+            )
         ),
         "prior_handover_memo": ov.get("prior_handover_memo"),
         "rolling_raw_log": ov.get("rolling_notebook"),
@@ -735,9 +780,13 @@ class DecisionModelBackend(LLMBackend):
         max_active_contracts: int = 32,
     ) -> None:
         if mode not in ("action_head", "belief_optimizer"):
-            raise ValueError(f"Unsupported mode '{mode}'; expected 'action_head' or 'belief_optimizer'.")
+            raise ValueError(
+                f"Unsupported mode '{mode}'; expected 'action_head' or 'belief_optimizer'."
+            )
         if memory_mode not in ("raw_probe_log", "zero_memory"):
-            raise ValueError(f"Unsupported memory_mode '{memory_mode}'; expected 'raw_probe_log' or 'zero_memory'.")
+            raise ValueError(
+                f"Unsupported memory_mode '{memory_mode}'; expected 'raw_probe_log' or 'zero_memory'."
+            )
         self.client = client
         self.mode = mode
         self.memory_mode = memory_mode
@@ -849,7 +898,9 @@ class DecisionModelBackend(LLMBackend):
             prompt_tokens=res.input_tokens,
             completion_tokens=res.output_tokens,
         )
-        ans = _parse_choice(res.answers.get("next_probe"), list(criteria.keys()), default="STOP")
+        ans = _parse_choice(
+            res.answers.get("next_probe"), list(criteria.keys()), default="STOP"
+        )
         telemetry = {
             "stage": "probe_choice",
             "period": ov.get("period"),
@@ -990,7 +1041,9 @@ class DecisionModelBackend(LLMBackend):
             usage.add(prior_usage)
 
         posture_ans = _parse_choice(
-            res.answers.get("posture"), ["strict", "balanced", "aggressive"], default="balanced"
+            res.answers.get("posture"),
+            ["strict", "balanced", "aggressive"],
+            default="balanced",
         )
 
         mitigate_ids: list[str] = []
@@ -999,7 +1052,9 @@ class DecisionModelBackend(LLMBackend):
         for ac in active_eligible:
             cid = str(ac["contract_id"])
             a = _parse_choice(
-                res.answers.get(f"active:{cid}"), ["keep", "mitigate", "early_exit"], default="keep"
+                res.answers.get(f"active:{cid}"),
+                ["keep", "mitigate", "early_exit"],
+                default="keep",
             )
             active_log[cid] = {
                 "choice": a.choice,
@@ -1042,7 +1097,9 @@ class DecisionModelBackend(LLMBackend):
         for cb in cands:
             cid = str(cb["contract_id"])
             ch = raw_cand_ans[cid].choice
-            cand_decisions[cid] = ch if (ch == "reject" or cid in allowed_accept_cids) else "reject"
+            cand_decisions[cid] = (
+                ch if (ch == "reject" or cid in allowed_accept_cids) else "reject"
+            )
 
         mask_ids: list[str] = []
         breach_log: dict[str, dict[str, Any]] = {}
@@ -1074,7 +1131,9 @@ class DecisionModelBackend(LLMBackend):
                 "posture": {
                     "choice": posture_ans.choice,
                     "confidence": round(posture_ans.confidence, 4),
-                    "probs": {k: round(v, 4) for k, v in posture_ans.probabilities.items()},
+                    "probs": {
+                        k: round(v, 4) for k, v in posture_ans.probabilities.items()
+                    },
                 },
                 "candidates": cand_log,
                 "active_contracts": active_log,
@@ -1109,7 +1168,9 @@ class DecisionModelBackend(LLMBackend):
         }
         cands = ov.get("candidate_briefs") or []
         parsed_cands = {
-            str(cb["contract_id"]): _parse_candidate_surface(cb, known_vendor_names=known_vnames)
+            str(cb["contract_id"]): _parse_candidate_surface(
+                cb, known_vendor_names=known_vnames
+            )
             for cb in cands
         }
         for cb in cands:
@@ -1188,7 +1249,9 @@ class DecisionModelBackend(LLMBackend):
             usage.add(prior_usage)
 
         # Strictly disclosed contract economics from `ov`.
-        econ = (ov.get("historical_calibration_stats") or {}).get("disclosed_contract_economics") or {}
+        econ = (ov.get("historical_calibration_stats") or {}).get(
+            "disclosed_contract_economics"
+        ) or {}
         sla_credit = float(econ.get("sla_credit_rate_of_fee", 0.65))
         setup_cost = float(econ.get("redundancy_setup_cost_k", 10.0))
         red_uplift = float(econ.get("redundancy_recurring_vendor_cost_uplift", 0.36))
@@ -1214,7 +1277,9 @@ class DecisionModelBackend(LLMBackend):
             h_act = (1.0 - p_deg) * 0.032 + p_deg * 0.380
             ev_keep = _analytic_contract_ev(rem, fee, vc, sla_credit, h_act, rep)
             ev_mit = (
-                _analytic_contract_ev(rem, fee, vc * (1.0 + red_uplift), sla_credit, 0.004 * h_act, rep)
+                _analytic_contract_ev(
+                    rem, fee, vc * (1.0 + red_uplift), sla_credit, 0.004 * h_act, rep
+                )
                 - setup_cost
             )
             ev_exit = -break_mult * fee
@@ -1256,7 +1321,11 @@ class DecisionModelBackend(LLMBackend):
             cid = str(cb["contract_id"])
             pc = parsed_cands[cid]
             is_dual = pc["is_dual_claimed"]
-            p_fake = _parse_noul(res.answers.get(f"fake:{cid}"), default=0.45) if is_dual else 1.0
+            p_fake = (
+                _parse_noul(res.answers.get(f"fake:{cid}"), default=0.45)
+                if is_dual
+                else 1.0
+            )
             p_deg = _parse_noul(res.answers.get(f"deg:{cid}"), default=0.05)
             p_str = _parse_noul(res.answers.get(f"str:{cid}"), default=0.08)
             if p_deg >= 0.50:
@@ -1274,7 +1343,9 @@ class DecisionModelBackend(LLMBackend):
             dur = pc["duration"]
             ev_plain = _analytic_contract_ev(dur, fee, vc, sla_credit, p_plain, rep)
             ev_red = (
-                _analytic_contract_ev(dur, fee, vc * (1.0 + red_uplift), sla_credit, 0.004 * h_node, rep)
+                _analytic_contract_ev(
+                    dur, fee, vc * (1.0 + red_uplift), sla_credit, 0.004 * h_node, rep
+                )
                 - setup_cost
             )
 
@@ -1301,7 +1372,9 @@ class DecisionModelBackend(LLMBackend):
                 scored_cands.append((best_ev, cid, best_dec))
 
         scored_cands.sort(key=lambda t: (t[0], t[1]), reverse=True)
-        cand_decisions: dict[str, str] = {str(cb["contract_id"]): "reject" for cb in cands}
+        cand_decisions: dict[str, str] = {
+            str(cb["contract_id"]): "reject" for cb in cands
+        }
         slots_used = 0
         for _, cid, dec in scored_cands:
             if slots_used >= open_slots:
@@ -1318,7 +1391,13 @@ class DecisionModelBackend(LLMBackend):
         cand_deg_ratio = n_cand_flagged_deg / max(1, len(cands))
         if rep < 0.65 or act_deg_ratio >= 0.15 or cand_deg_ratio >= 0.35:
             posture_choice = "strict"
-        elif rep >= 0.78 and cash >= 220.0 and n_act_flagged_deg == 0 and cand_deg_ratio == 0.0 and len(active_annotated) < 28:
+        elif (
+            rep >= 0.78
+            and cash >= 220.0
+            and n_act_flagged_deg == 0
+            and cand_deg_ratio == 0.0
+            and len(active_annotated) < 28
+        ):
             posture_choice = "aggressive"
         else:
             posture_choice = "balanced"
@@ -1416,7 +1495,9 @@ class DecisionModelBackend(LLMBackend):
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
     ) -> LLMResponse:
-        ov, probed_docs, probed_ids, probes_remaining = self._extract_period_context(messages)
+        ov, probed_docs, probed_ids, probes_remaining = self._extract_period_context(
+            messages
+        )
         call_seq = len(messages)
 
         prior_usage: TokenUsage | None = None

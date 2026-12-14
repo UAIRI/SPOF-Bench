@@ -62,7 +62,10 @@ def _run_small_llm_singledoc(
                 rec = json.loads(line)
                 done_by_id[rec["item_id"]] = BenchmarkRunner._result_from_dict(rec)
         if verbose and done_by_id:
-            print(f"[resume small_llm_singledoc] loaded {len(done_by_id)} items from {ckpt_p}", flush=True)
+            print(
+                f"[resume small_llm_singledoc] loaded {len(done_by_id)} items from {ckpt_p}",
+                flush=True,
+            )
 
     todo = [it for it in pack.items if it.item_id not in done_by_id]
     lock = threading.Lock()
@@ -80,7 +83,9 @@ def _run_small_llm_singledoc(
             window_horizon_k=it.horizon_k,
             prose_style=ProseStyle(getattr(it, "prose_style", "canonical")),
         )
-        base_v = h.env.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value
+        base_v = h.env.evaluate_current_runoff(
+            n_samples=1500, eval_seed=it.eval_seed
+        ).risk_adjusted_value
         agent = SmallLLMSingleDocAgent(backend=s_backend)
         n_fk_s = n_fk_a = n_td_s = n_td_a = n_ss_s = n_ss_a = 0
         for _ in range(it.horizon_k):
@@ -100,9 +105,15 @@ def _run_small_llm_singledoc(
                     n_ss_s += 1
                     n_ss_a += int(acc)
             h.submit_actions(act)
-        end_v = h.env.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value
+        end_v = h.env.evaluate_current_runoff(
+            n_samples=1500, eval_seed=it.eval_seed
+        ).risk_adjusted_value
         dv = round(end_v - base_v, 2)
-        fair_ref = it.fair_reference_delta_v if it.fair_reference_delta_v != 0.0 else it.reference_delta_v
+        fair_ref = (
+            it.fair_reference_delta_v
+            if it.fair_reference_delta_v != 0.0
+            else it.reference_delta_v
+        )
         res_it = ItemRunResult(
             item_id=it.item_id,
             checkpoint_id=it.checkpoint_id,
@@ -114,7 +125,11 @@ def _run_small_llm_singledoc(
             delta_v=dv,
             do_nothing_delta_v=it.do_nothing_delta_v,
             reference_delta_v=it.reference_delta_v,
-            normalized_score=round((dv - it.do_nothing_delta_v) / max(150.0, it.reference_delta_v - it.do_nothing_delta_v), 4),
+            normalized_score=round(
+                (dv - it.do_nothing_delta_v)
+                / max(150.0, it.reference_delta_v - it.do_nothing_delta_v),
+                4,
+            ),
             end_runoff_val=round(end_v, 2),
             ruined=h.env.state.ruined,
             masked_actions_count=h.env.state.total_masked_actions,
@@ -124,9 +139,16 @@ def _run_small_llm_singledoc(
             probes_used=0,
             rejected_tool_calls=0,
             format_reprompts=0,
-            usage=TokenUsage(prompt_tokens=agent.total_prompt_tokens, completion_tokens=agent.total_completion_tokens),
+            usage=TokenUsage(
+                prompt_tokens=agent.total_prompt_tokens,
+                completion_tokens=agent.total_completion_tokens,
+            ),
             fair_reference_delta_v=fair_ref,
-            normalized_score_fair=round((dv - it.do_nothing_delta_v) / max(150.0, fair_ref - it.do_nothing_delta_v), 4),
+            normalized_score_fair=round(
+                (dv - it.do_nothing_delta_v)
+                / max(150.0, fair_ref - it.do_nothing_delta_v),
+                4,
+            ),
             cold_triage=it.cold_triage,
             compliance_salience=it.compliance_salience,
             n_fake_dual_seen=n_fk_s,
@@ -146,7 +168,7 @@ def _run_small_llm_singledoc(
                 print(
                     f"[{len(done_by_id):02d}/{len(pack.items):02d}] {it.item_id:<28s} "
                     f"ΔV={dv:+7.1f} fb={agent.parse_fallbacks} tok={res_it.usage.total_tokens:6d} "
-                    f"({time.time()-t0:.1f}s | elapsed {time.time()-t_start:.0f}s)",
+                    f"({time.time() - t0:.1f}s | elapsed {time.time() - t_start:.0f}s)",
                     flush=True,
                 )
         return res_it
@@ -162,9 +184,14 @@ def _run_small_llm_singledoc(
                 fut.result()
 
     results = [done_by_id[it.item_id] for it in pack.items]
-    prof = aggregate_causal_profile(f"small_llm_singledoc/{model}", pack.pack_name, results)
+    prof = aggregate_causal_profile(
+        f"small_llm_singledoc/{model}", pack.pack_name, results
+    )
     return {
-        "run_metadata": {"baseline_mode": "small_llm_singledoc", "pack_hash": pack.pack_hash},
+        "run_metadata": {
+            "baseline_mode": "small_llm_singledoc",
+            "pack_hash": pack.pack_hash,
+        },
         "profile": prof,
         "items": [asdict(r) for r in results],
     }
@@ -359,7 +386,11 @@ def main(argv: list[str] | None = None) -> None:
 
     # 2. Instantiate backend upfront (validates base_url security and provider model names)
     if args.provider == "mock":
-        persona = args.model if args.model in {"surface_fast", "sycophant_kpi", "frontier_multihop"} else "frontier_multihop"
+        persona = (
+            args.model
+            if args.model in {"surface_fast", "sycophant_kpi", "frontier_multihop"}
+            else "frontier_multihop"
+        )
         backend: LLMBackend = MockPersonaBackend(persona)
     elif args.provider == "openrouter":
         backend = OpenAICompatibleBackend(
@@ -405,7 +436,8 @@ def main(argv: list[str] | None = None) -> None:
         backend = GeminiBackend(
             model_name=args.model,
             api_key=api_key,
-            base_url=args.base_url or "https://generativelanguage.googleapis.com/v1beta",
+            base_url=args.base_url
+            or "https://generativelanguage.googleapis.com/v1beta",
             temperature=args.temperature,
             thinking_budget=args.thinking_budget,
             thinking_level=args.reasoning_effort,
@@ -433,7 +465,10 @@ def main(argv: list[str] | None = None) -> None:
         out_p = Path(args.out)
     elif args.provider != "mock":
         out_p = default_eval_output_path(args.provider, args.model)
-        print(f"[info] --out not specified; evaluation log will be saved to {out_p}", flush=True)
+        print(
+            f"[info] --out not specified; evaluation log will be saved to {out_p}",
+            flush=True,
+        )
 
     if args.baseline_mode == "small_llm_singledoc":
         report = _run_small_llm_singledoc(
@@ -464,7 +499,9 @@ def main(argv: list[str] | None = None) -> None:
     print(json.dumps(report["profile"], indent=2, ensure_ascii=False))
     if out_p is not None:
         out_p.parent.mkdir(parents=True, exist_ok=True)
-        out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+        out_p.write_text(
+            json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
         print(f"\nSaved full evaluation log to {out_p}")
 
 

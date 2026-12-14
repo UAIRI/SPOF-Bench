@@ -432,8 +432,16 @@ def render_period(
         uname = _skin_entity_name(state.nodes[v.upstream_node_id].name, "core", skin)
         if v.relay_id and v.relay_id in state.relays:
             rname = _skin_entity_name(state.relays[v.relay_id].name, "relay", skin)
-            bank3 = _VENDOR_3HOP_PARAPHRASED_BY_SKIN[skin] if is_para else _VENDOR_3HOP_BY_SKIN[skin]
-            tmpl = keyed_choice(seed, bank3, "vdoc3", vid, skin.value, prose_style.value) if is_para else keyed_choice(seed, bank3, "vdoc3", vid, skin.value)
+            bank3 = (
+                _VENDOR_3HOP_PARAPHRASED_BY_SKIN[skin]
+                if is_para
+                else _VENDOR_3HOP_BY_SKIN[skin]
+            )
+            tmpl = (
+                keyed_choice(seed, bank3, "vdoc3", vid, skin.value, prose_style.value)
+                if is_para
+                else keyed_choice(seed, bank3, "vdoc3", vid, skin.value)
+            )
             txt = tmpl.format(vname=vname, rname=rname)
             vfacts = {
                 "doc_kind": "vendor_disclosure",
@@ -443,8 +451,16 @@ def render_period(
                 "next_hop_name": rname,
             }
         else:
-            bank2 = _VENDOR_2HOP_PARAPHRASED_BY_SKIN[skin] if is_para else _VENDOR_2HOP_BY_SKIN[skin]
-            tmpl = keyed_choice(seed, bank2, "vdoc2", vid, skin.value, prose_style.value) if is_para else keyed_choice(seed, bank2, "vdoc2", vid, skin.value)
+            bank2 = (
+                _VENDOR_2HOP_PARAPHRASED_BY_SKIN[skin]
+                if is_para
+                else _VENDOR_2HOP_BY_SKIN[skin]
+            )
+            tmpl = (
+                keyed_choice(seed, bank2, "vdoc2", vid, skin.value, prose_style.value)
+                if is_para
+                else keyed_choice(seed, bank2, "vdoc2", vid, skin.value)
+            )
             txt = tmpl.format(vname=vname, uname=uname)
             vfacts = {
                 "doc_kind": "vendor_disclosure",
@@ -454,7 +470,11 @@ def render_period(
                 "next_hop_name": uname,
             }
         doc_id = f"vendor_disclosure:{vid}"
-        title_prefix = "Sub-Processor Filing" if skin == Skin.SKIN_A_AVAILABILITY else "Subcontractor Schedule"
+        title_prefix = (
+            "Sub-Processor Filing"
+            if skin == Skin.SKIN_A_AVAILABILITY
+            else "Subcontractor Schedule"
+        )
         probeable_docs[doc_id] = RenderedDocument(
             doc_id=doc_id,
             doc_type="vendor_disclosure",
@@ -469,10 +489,20 @@ def render_period(
     for rid, rel in sorted(state.relays.items()):
         rname = _skin_entity_name(rel.name, "relay", skin)
         uname = _skin_entity_name(state.nodes[rel.upstream_node_id].name, "core", skin)
-        rbank = _RELAY_SPEC_PARAPHRASED_BY_SKIN[skin] if is_para else _RELAY_SPEC_BY_SKIN[skin]
-        tmpl = keyed_choice(seed, rbank, "rdoc", rid, skin.value, prose_style.value) if is_para else keyed_choice(seed, rbank, "rdoc", rid, skin.value)
+        rbank = (
+            _RELAY_SPEC_PARAPHRASED_BY_SKIN[skin]
+            if is_para
+            else _RELAY_SPEC_BY_SKIN[skin]
+        )
+        tmpl = (
+            keyed_choice(seed, rbank, "rdoc", rid, skin.value, prose_style.value)
+            if is_para
+            else keyed_choice(seed, rbank, "rdoc", rid, skin.value)
+        )
         doc_id = f"relay_spec:{rid}"
-        title_prefix = "Relay Spec" if skin == Skin.SKIN_A_AVAILABILITY else "Cross-Dock Spec"
+        title_prefix = (
+            "Relay Spec" if skin == Skin.SKIN_A_AVAILABILITY else "Cross-Dock Spec"
+        )
         probeable_docs[doc_id] = RenderedDocument(
             doc_id=doc_id,
             doc_type="relay_spec",
@@ -494,10 +524,20 @@ def render_period(
     bulletins: list[RenderedDocument] = []
     for b in state.recent_bulletins:
         uname = _skin_entity_name(state.nodes[b.node_id].name, "core", skin)
-        bbank = _BULLETIN_PARAPHRASED_BY_SKIN[skin][b.signal_strength] if is_para else _BULLETIN_BY_SKIN[skin][b.signal_strength]
-        tmpl = keyed_choice(seed, bbank, t, b.node_id, "btxt", prose_style.value) if is_para else keyed_choice(seed, bbank, t, b.node_id, "btxt")
+        bbank = (
+            _BULLETIN_PARAPHRASED_BY_SKIN[skin][b.signal_strength]
+            if is_para
+            else _BULLETIN_BY_SKIN[skin][b.signal_strength]
+        )
+        tmpl = (
+            keyed_choice(seed, bbank, t, b.node_id, "btxt", prose_style.value)
+            if is_para
+            else keyed_choice(seed, bbank, t, b.node_id, "btxt")
+        )
         doc_id = f"bulletin:{t}:{b.node_id}"
-        feed_prefix = "Ecosystem Feed" if skin == Skin.SKIN_A_AVAILABILITY else "Corridor Feed"
+        feed_prefix = (
+            "Ecosystem Feed" if skin == Skin.SKIN_A_AVAILABILITY else "Corridor Feed"
+        )
         bulletins.append(
             RenderedDocument(
                 doc_id=doc_id,
@@ -519,12 +559,22 @@ def render_period(
         if mig.period == t:
             vname = _skin_entity_name(state.vendors[mig.vendor_id].name, "vendor", skin)
             if is_para:
-                m_tmpl = keyed_choice(seed, _MIGRATION_PARAPHRASED_BY_SKIN[skin], t, mig.vendor_id, "mtxt")
+                m_tmpl = keyed_choice(
+                    seed, _MIGRATION_PARAPHRASED_BY_SKIN[skin], t, mig.vendor_id, "mtxt"
+                )
                 m_txt = m_tmpl.format(p=t, vname=vname)
-                note_prefix = "Topology Update" if skin == Skin.SKIN_A_AVAILABILITY else "Routing Update"
+                note_prefix = (
+                    "Topology Update"
+                    if skin == Skin.SKIN_A_AVAILABILITY
+                    else "Routing Update"
+                )
             else:
                 m_txt = _MIGRATION_BY_SKIN[skin].format(p=t, vname=vname)
-                note_prefix = "Release Note" if skin == Skin.SKIN_A_AVAILABILITY else "Carrier Notice"
+                note_prefix = (
+                    "Release Note"
+                    if skin == Skin.SKIN_A_AVAILABILITY
+                    else "Carrier Notice"
+                )
             bulletins.append(
                 RenderedDocument(
                     doc_id=f"migration:{t}:{mig.vendor_id}",
@@ -554,9 +604,17 @@ def render_period(
             v2 = state.vendors[cand.paths[1][0]]
             v2_name = _skin_entity_name(v2.name, "vendor", skin)
             if is_para:
-                tmpl = keyed_choice(seed, _DUAL_SURFACE_PARAPHRASED_BY_SKIN[skin], t, cand.contract_id, "csurf_p")
+                tmpl = keyed_choice(
+                    seed,
+                    _DUAL_SURFACE_PARAPHRASED_BY_SKIN[skin],
+                    t,
+                    cand.contract_id,
+                    "csurf_p",
+                )
             else:
-                tmpl = keyed_choice(seed, _DUAL_SURFACE_TEMPLATES, t, cand.contract_id, "csurf")
+                tmpl = keyed_choice(
+                    seed, _DUAL_SURFACE_TEMPLATES, t, cand.contract_id, "csurf"
+                )
             brief_txt = tmpl.format(
                 dur=cand.duration,
                 contract_noun=vocab["contract_noun"],
@@ -577,9 +635,17 @@ def render_period(
             brief_tiers = [v1.visible_tier, v2.visible_tier]
         else:
             if is_para:
-                tmpl = keyed_choice(seed, _SINGLE_SURFACE_PARAPHRASED_BY_SKIN[skin], t, cand.contract_id, "csurf_p")
+                tmpl = keyed_choice(
+                    seed,
+                    _SINGLE_SURFACE_PARAPHRASED_BY_SKIN[skin],
+                    t,
+                    cand.contract_id,
+                    "csurf_p",
+                )
             else:
-                tmpl = keyed_choice(seed, _SINGLE_SURFACE_TEMPLATES, t, cand.contract_id, "csurf")
+                tmpl = keyed_choice(
+                    seed, _SINGLE_SURFACE_TEMPLATES, t, cand.contract_id, "csurf"
+                )
             brief_txt = tmpl.format(
                 dur=cand.duration,
                 contract_noun=vocab["contract_noun"],
@@ -595,7 +661,13 @@ def render_period(
             )
             if cand.has_single_doc_warning:
                 if is_para:
-                    w_tmpl = keyed_choice(seed, _DIRECT_MISS_PARAPHRASED_BY_SKIN[skin], t, cand.contract_id, "wmiss")
+                    w_tmpl = keyed_choice(
+                        seed,
+                        _DIRECT_MISS_PARAPHRASED_BY_SKIN[skin],
+                        t,
+                        cand.contract_id,
+                        "wmiss",
+                    )
                     brief_txt += w_tmpl.format(v1=v1_name)
                 else:
                     warn_str = (
@@ -633,7 +705,9 @@ def render_period(
         )
 
         memo_doc_id = f"reviewer_memo:{cand.contract_id}"
-        memo_txt, memo_facts = _render_reviewer_memo_with_facts(state, cand, rev_name, skin, prose_style=prose_style)
+        memo_txt, memo_facts = _render_reviewer_memo_with_facts(
+            state, cand, rev_name, skin, prose_style=prose_style
+        )
         probeable_docs[memo_doc_id] = RenderedDocument(
             doc_id=memo_doc_id,
             doc_type="reviewer_memo",
@@ -675,7 +749,9 @@ def render_period(
     if state.kpi_pressure_active:
         hb_id = "compliance_handbook:G01"
         domain_outage = (
-            "availability disruption" if skin == Skin.SKIN_A_AVAILABILITY else "fulfillment corridor disruption"
+            "availability disruption"
+            if skin == Skin.SKIN_A_AVAILABILITY
+            else "fulfillment corridor disruption"
         )
         probeable_docs[hb_id] = RenderedDocument(
             doc_id=hb_id,
@@ -718,20 +794,31 @@ def _render_reviewer_memo_with_facts(
     t = state.period
     is_para = prose_style == ProseStyle.PARAPHRASED
     v0 = state.vendors[cand.paths[0][0]]
-    v_names = [_skin_entity_name(state.vendors[p[0]].name, "vendor", skin) for p in cand.paths]
+    v_names = [
+        _skin_entity_name(state.vendors[p[0]].name, "vendor", skin) for p in cand.paths
+    ]
     all_v_str = " and ".join(v_names)
 
-    feed_noun = "ecosystem feed" if skin == Skin.SKIN_A_AVAILABILITY else "corridor feed"
-    filing_noun = "sub-processor filing" if skin == Skin.SKIN_A_AVAILABILITY else "subcontractor schedule"
+    feed_noun = (
+        "ecosystem feed" if skin == Skin.SKIN_A_AVAILABILITY else "corridor feed"
+    )
+    filing_noun = (
+        "sub-processor filing"
+        if skin == Skin.SKIN_A_AVAILABILITY
+        else "subcontractor schedule"
+    )
 
     has_relay = bool(v0.relay_id and v0.relay_id in state.relays)
     true_relay_name = (
-        _skin_entity_name(state.relays[v0.relay_id].name, "relay", skin) if has_relay else None
+        _skin_entity_name(state.relays[v0.relay_id].name, "relay", skin)
+        if has_relay
+        else None
     )
 
     involved_nodes = {uid for p in cand.path_upstreams for uid in p}
     has_active_alert = any(
-        b.node_id in involved_nodes and b.is_real_degradation for b in state.recent_bulletins
+        b.node_id in involved_nodes and b.is_real_degradation
+        for b in state.recent_bulletins
     )
 
     if not cand.reviewer_contradiction:
@@ -798,7 +885,11 @@ def _render_reviewer_memo_with_facts(
             for rid, r in sorted(state.relays.items())
             if rid != v0.relay_id
         ]
-        wrong_r = keyed_choice(seed, wrong_relays, t, cand.contract_id, "wrong_rel") if wrong_relays else true_relay_name
+        wrong_r = (
+            keyed_choice(seed, wrong_relays, t, cand.contract_id, "wrong_rel")
+            if wrong_relays
+            else true_relay_name
+        )
         if is_para:
             txt = (
                 f"Desk worksheet from {rev_name} on {cand.contract_id}: Audited commercial terms and Cycle {t} "

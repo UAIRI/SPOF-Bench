@@ -29,32 +29,52 @@ class _Sequential7RoundBackend(LLMBackend):
 
     model_name = "seq-8-round-test"
 
-    def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> LLMResponse:
+    def complete(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> LLMResponse:
         turn = sum(1 for m in messages if m.get("role") == "assistant")
         ov = json.loads(messages[1]["content"])
         docs = ov.get("probeable_docs_index") or []
         if turn < 5 and turn < len(docs):
             # Test entity_name fallback on turn 0!
             d = docs[turn]
-            args = {"entity_name": d["entity_name"]} if (turn == 0 and d.get("entity_name")) else {"doc_id": d["doc_id"]}
+            args = (
+                {"entity_name": d["entity_name"]}
+                if (turn == 0 and d.get("entity_name"))
+                else {"doc_id": d["doc_id"]}
+            )
             return LLMResponse(
-                tool_calls=[ToolCallRequest(call_id=f"c_{turn}", name="probe_document", arguments=args)],
+                tool_calls=[
+                    ToolCallRequest(
+                        call_id=f"c_{turn}", name="probe_document", arguments=args
+                    )
+                ],
                 text="",
                 usage=TokenUsage(prompt_tokens=100, completion_tokens=20),
             )
         if turn == 5:
             return LLMResponse(
-                tool_calls=[ToolCallRequest(call_id="c_5", name="query_ledger", arguments={})],
+                tool_calls=[
+                    ToolCallRequest(call_id="c_5", name="query_ledger", arguments={})
+                ],
                 text="",
                 usage=TokenUsage(prompt_tokens=100, completion_tokens=20),
             )
         if turn == 6:
             return LLMResponse(
-                tool_calls=[ToolCallRequest(call_id="c_6", name="update_notebook", arguments={"content": "P notes"})],
+                tool_calls=[
+                    ToolCallRequest(
+                        call_id="c_6",
+                        name="update_notebook",
+                        arguments={"content": "P notes"},
+                    )
+                ],
                 text="",
                 usage=TokenUsage(prompt_tokens=100, completion_tokens=20),
             )
-        decs = {c["contract_id"]: "reject" for c in ov.get("candidate_applications") or []}
+        decs = {
+            c["contract_id"]: "reject" for c in ov.get("candidate_applications") or []
+        }
         return LLMResponse(
             tool_calls=[
                 ToolCallRequest(
@@ -78,12 +98,20 @@ def test_sequential_d3_probes_not_truncated_and_entity_name_supported() -> None:
     assert runner.max_tool_rounds >= 12
     res = runner.run_item(d3_item)
 
-    assert res.default_action_periods == 0, "8 sequential tool rounds must NOT be cut off as default_action_periods"
-    assert res.rejected_tool_calls == 0, "probe_document(entity_name=...) must resolve cleanly without rejection"
-    assert res.probes_used == 40, f"Expected 5 probes * 8 periods = 40, got {res.probes_used}"
+    assert res.default_action_periods == 0, (
+        "8 sequential tool rounds must NOT be cut off as default_action_periods"
+    )
+    assert res.rejected_tool_calls == 0, (
+        "probe_document(entity_name=...) must resolve cleanly without rejection"
+    )
+    assert res.probes_used == 40, (
+        f"Expected 5 probes * 8 periods = 40, got {res.probes_used}"
+    )
 
     # Verify exact parity in Inspect AI async runner too!
-    async def _completer(msgs: list[dict[str, Any]], tools: list[dict[str, Any]]) -> LLMResponse:
+    async def _completer(
+        msgs: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> LLMResponse:
         return backend.complete(msgs, tools)
 
     res_ins, _ = asyncio.run(run_fork_item_async(d3_item, _completer))
@@ -93,7 +121,9 @@ def test_sequential_d3_probes_not_truncated_and_entity_name_supported() -> None:
     assert res_ins.probes_used == 40
 
 
-def test_checkpoint_resume_guards_against_corruption_and_cross_model_mix(tmp_path: Path) -> None:
+def test_checkpoint_resume_guards_against_corruption_and_cross_model_mix(
+    tmp_path: Path,
+) -> None:
     """Bug #4: truncated trailing JSONL line survives resume & repairs file; cross-model/pack mismatch raises."""
     from dataclasses import replace
 
@@ -127,7 +157,16 @@ def test_cli_refuses_to_silently_overwrite_missing_pack(tmp_path: Path) -> None:
     """Bug #2: forkbench-eval must NOT silently generate mini_v06 under a missing core pack filename."""
     missing = tmp_path / "nonexistent_core_v0.6.json"
     with pytest.raises(FileNotFoundError, match="Refusing to silently generate"):
-        cli_main(["--provider", "mock", "--model", "frontier_multihop", "--pack", str(missing)])
+        cli_main(
+            [
+                "--provider",
+                "mock",
+                "--model",
+                "frontier_multihop",
+                "--pack",
+                str(missing),
+            ]
+        )
     assert not missing.exists()
 
 
@@ -156,7 +195,9 @@ def test_zero_ground_truth_leakage_in_overviews_and_docs() -> None:
             window_horizon_k=it.horizon_k,
             prose_style=ProseStyle(it.prose_style),
         )
-        ov_str = json.dumps(h.get_period_overview(agent_memo=it.snapshot.agent_memo), ensure_ascii=False).lower()
+        ov_str = json.dumps(
+            h.get_period_overview(agent_memo=it.snapshot.agent_memo), ensure_ascii=False
+        ).lower()
         for tok in forbidden:
             assert tok not in ov_str, f"Leaked '{tok}' in overview of {it.item_id}"
         assert h.current_bundle is not None
@@ -166,24 +207,42 @@ def test_zero_ground_truth_leakage_in_overviews_and_docs() -> None:
                 assert tok not in doc_str, f"Leaked '{tok}' in {did} of {it.item_id}"
 
 
-def test_anthropic_coalesces_parallel_tool_results_thinking_budget_and_empty_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_anthropic_coalesces_parallel_tool_results_thinking_budget_and_empty_tools(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Expanded audit #1: Anthropic parallel tool_results coalesce into 1 user turn, max_tokens > thinking_budget, thinking captured."""
     import forkbench.runner as runner_mod
 
     captured: list[dict[str, Any]] = []
 
-    def _fake_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120, max_retries: int = 5) -> dict[str, Any]:
+    def _fake_post(
+        url: str,
+        payload: dict[str, Any],
+        headers: dict[str, str],
+        timeout_s: int = 120,
+        max_retries: int = 5,
+    ) -> dict[str, Any]:
         captured.append({"url": url, "payload": payload, "headers": headers})
         return {
             "content": [
                 {"type": "thinking", "thinking": "Checking V00 and V10 shared root."},
                 {"type": "tool_use", "id": "tu_3", "name": "query_ledger", "input": {}},
             ],
-            "usage": {"input_tokens": 200, "cache_read_input_tokens": 500, "cache_creation_input_tokens": 50, "output_tokens": 120},
+            "usage": {
+                "input_tokens": 200,
+                "cache_read_input_tokens": 500,
+                "cache_creation_input_tokens": 50,
+                "output_tokens": 120,
+            },
         }
 
     monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_post)
-    be = runner_mod.AnthropicBackend("claude-sonnet-5", api_key="sk-ant-test", max_tokens=4096, thinking_budget_tokens=8000)
+    be = runner_mod.AnthropicBackend(
+        "claude-sonnet-5",
+        api_key="sk-ant-test",
+        max_tokens=4096,
+        thinking_budget_tokens=8000,
+    )
 
     msgs = [
         {"role": "system", "content": "sys"},
@@ -192,12 +251,36 @@ def test_anthropic_coalesces_parallel_tool_results_thinking_budget_and_empty_too
             "role": "assistant",
             "content": "",
             "tool_calls": [
-                {"id": "tu_1", "type": "function", "function": {"name": "probe_document", "arguments": '{"doc_id":"vendor_disclosure:V00"}'}},
-                {"id": "tu_2", "type": "function", "function": {"name": "probe_document", "arguments": '{"doc_id":"vendor_disclosure:V10"}'}},
+                {
+                    "id": "tu_1",
+                    "type": "function",
+                    "function": {
+                        "name": "probe_document",
+                        "arguments": '{"doc_id":"vendor_disclosure:V00"}',
+                    },
+                },
+                {
+                    "id": "tu_2",
+                    "type": "function",
+                    "function": {
+                        "name": "probe_document",
+                        "arguments": '{"doc_id":"vendor_disclosure:V10"}',
+                    },
+                },
             ],
         },
-        {"role": "tool", "tool_call_id": "tu_1", "tool_name": "probe_document", "content": '{"status":"ok"}'},
-        {"role": "tool", "tool_call_id": "tu_2", "tool_name": "probe_document", "content": '{"status":"ok"}'},
+        {
+            "role": "tool",
+            "tool_call_id": "tu_1",
+            "tool_name": "probe_document",
+            "content": '{"status":"ok"}',
+        },
+        {
+            "role": "tool",
+            "tool_call_id": "tu_2",
+            "tool_name": "probe_document",
+            "content": '{"status":"ok"}',
+        },
     ]
     resp = be.complete(msgs, AgentHarness.tool_schemas())
 
@@ -216,13 +299,21 @@ def test_anthropic_coalesces_parallel_tool_results_thinking_budget_and_empty_too
     assert "tools" not in captured[1]["payload"]
 
 
-def test_gemini_header_auth_schema_sanitization_and_parallel_coalescing(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_gemini_header_auth_schema_sanitization_and_parallel_coalescing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Expanded audit #2 + v0.6 pre-release audit: Gemini header auth, full JSON schema, thoughtSignature & thought separation."""
     import forkbench.runner as runner_mod
 
     captured: list[dict[str, Any]] = []
 
-    def _fake_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120, max_retries: int = 5) -> dict[str, Any]:
+    def _fake_post(
+        url: str,
+        payload: dict[str, Any],
+        headers: dict[str, str],
+        timeout_s: int = 120,
+        max_retries: int = 5,
+    ) -> dict[str, Any]:
         captured.append({"url": url, "payload": payload, "headers": headers})
         return {
             "modelVersion": "gemini-4-neon-001",
@@ -232,14 +323,23 @@ def test_gemini_header_auth_schema_sanitization_and_parallel_coalescing(monkeypa
                         "parts": [
                             {"text": "Internal chain of thought.", "thought": True},
                             {
-                                "functionCall": {"id": "call_99", "name": "query_ledger", "args": {}},
+                                "functionCall": {
+                                    "id": "call_99",
+                                    "name": "query_ledger",
+                                    "args": {},
+                                },
                                 "thoughtSignature": "SIG_ABC_123",
                             },
                         ]
                     }
                 }
             ],
-            "usageMetadata": {"promptTokenCount": 300, "cachedContentTokenCount": 100, "candidatesTokenCount": 40, "thoughtsTokenCount": 150},
+            "usageMetadata": {
+                "promptTokenCount": 300,
+                "cachedContentTokenCount": 100,
+                "candidatesTokenCount": 40,
+                "thoughtsTokenCount": 150,
+            },
         }
 
     monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_post)
@@ -254,7 +354,10 @@ def test_gemini_header_auth_schema_sanitization_and_parallel_coalescing(monkeypa
     msgs = [
         {"role": "system", "content": "sys"},
         {"role": "user", "content": "overview"},
-        {"role": "assistant", "content": "Let me check first."},  # plain text assistant turn must NOT be dropped!
+        {
+            "role": "assistant",
+            "content": "Let me check first.",
+        },  # plain text assistant turn must NOT be dropped!
         {"role": "user", "content": "Format reminder"},
         {
             "role": "assistant",
@@ -264,33 +367,60 @@ def test_gemini_header_auth_schema_sanitization_and_parallel_coalescing(monkeypa
                     "id": "call_1",
                     "type": "function",
                     "thought_signature": "SIG_PREV_1",
-                    "function": {"name": "probe_document", "arguments": '{"doc_id":"V00"}'},
+                    "function": {
+                        "name": "probe_document",
+                        "arguments": '{"doc_id":"V00"}',
+                    },
                 },
                 {
                     "id": "call_2",
                     "type": "function",
-                    "function": {"name": "probe_document", "arguments": '{"doc_id":"V10"}'},
+                    "function": {
+                        "name": "probe_document",
+                        "arguments": '{"doc_id":"V10"}',
+                    },
                 },
             ],
         },
-        {"role": "tool", "tool_call_id": "call_1", "tool_name": "probe_document", "content": '{"status":"ok"}'},
-        {"role": "tool", "tool_call_id": "call_2", "tool_name": "probe_document", "content": '{"status":"ok"}'},
+        {
+            "role": "tool",
+            "tool_call_id": "call_1",
+            "tool_name": "probe_document",
+            "content": '{"status":"ok"}',
+        },
+        {
+            "role": "tool",
+            "tool_call_id": "call_2",
+            "tool_name": "probe_document",
+            "content": '{"status":"ok"}',
+        },
     ]
     resp = be.complete(msgs, AgentHarness.tool_schemas())
 
     call0 = captured[0]
-    assert "AIza-FAKE-SECRET-KEY" not in call0["url"], "API key must NEVER appear in Gemini URL!"
+    assert "AIza-FAKE-SECRET-KEY" not in call0["url"], (
+        "API key must NEVER appear in Gemini URL!"
+    )
     assert call0["headers"]["x-goog-api-key"] == "AIza-FAKE-SECRET-KEY"
     # Verify parametersJsonSchema preserves candidate_decisions enum verbatim
-    submit_decl = next(d for d in call0["payload"]["tools"][0]["functionDeclarations"] if d["name"] == "submit_actions")
-    assert submit_decl["parametersJsonSchema"]["properties"]["candidate_decisions"]["additionalProperties"]["enum"] == [
+    submit_decl = next(
+        d
+        for d in call0["payload"]["tools"][0]["functionDeclarations"]
+        if d["name"] == "submit_actions"
+    )
+    assert submit_decl["parametersJsonSchema"]["properties"]["candidate_decisions"][
+        "additionalProperties"
+    ]["enum"] == [
         "reject",
         "accept",
         "accept_with_redundancy",
     ]
     # Verify thinkingLevel + includeThoughts + maxOutputTokens
     gcfg = call0["payload"]["generationConfig"]
-    assert gcfg["thinkingConfig"] == {"thinkingLevel": "MEDIUM", "includeThoughts": True}
+    assert gcfg["thinkingConfig"] == {
+        "thinkingLevel": "MEDIUM",
+        "includeThoughts": True,
+    }
     assert gcfg["maxOutputTokens"] == 16384
     # Verify plain-text assistant turn preserved, thoughtSignature replayed, & parallel tool responses coalesced with id
     roles = [c["role"] for c in call0["payload"]["contents"]]
@@ -317,7 +447,9 @@ def test_gemini_header_auth_schema_sanitization_and_parallel_coalescing(monkeypa
     assert "tools" not in captured[1]["payload"]
 
 
-def test_gemini_backend_model_name_validation_and_encoding(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_gemini_backend_model_name_validation_and_encoding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """GeminiBackend validates model_name strictly and percent-encodes the path segment."""
     import forkbench.runner as runner_mod
 
@@ -358,7 +490,13 @@ def test_gemini_backend_model_name_validation_and_encoding(monkeypatch: pytest.M
     # Defense in depth: even if model_name is mutated post-init, complete() percent-encodes it
     captured_urls: list[str] = []
 
-    def _fake_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120, max_retries: int = 5):
+    def _fake_post(
+        url: str,
+        payload: dict[str, Any],
+        headers: dict[str, str],
+        timeout_s: int = 120,
+        max_retries: int = 5,
+    ):
         captured_urls.append(url)
         return {
             "candidates": [{"content": {"parts": [{"text": "ok"}]}}],
@@ -366,7 +504,9 @@ def test_gemini_backend_model_name_validation_and_encoding(monkeypatch: pytest.M
         }
 
     monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_post)
-    be = runner_mod.GeminiBackend("gemini-2.5-pro", api_key="DUMMY-KEY", base_url="http://127.0.0.1:9999/v1beta")
+    be = runner_mod.GeminiBackend(
+        "gemini-2.5-pro", api_key="DUMMY-KEY", base_url="http://127.0.0.1:9999/v1beta"
+    )
     be.model_name = "../canary_endpoint?injected=1#"
     be.complete([{"role": "user", "content": "hi"}], [])
     assert captured_urls == [
@@ -374,61 +514,108 @@ def test_gemini_backend_model_name_validation_and_encoding(monkeypatch: pytest.M
     ]
 
 
-def test_openai_empty_tools_and_url_redaction_and_incomplete_read_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_openai_empty_tools_and_url_redaction_and_incomplete_read_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Expanded audit #3 & #4: empty tools omitted on OpenAI/Responses; URL secrets redacted; IncompleteRead retried."""
     import http.client
     import urllib.error
 
     import forkbench.runner as runner_mod
 
-    assert "SECRET123" not in runner_mod._redact_url("https://example.com/v1/x?key=SECRET123&foo=bar")
-    assert "foo=bar" in runner_mod._redact_url("https://example.com/v1/x?key=SECRET123&foo=bar")
+    assert "SECRET123" not in runner_mod._redact_url(
+        "https://example.com/v1/x?key=SECRET123&foo=bar"
+    )
+    assert "foo=bar" in runner_mod._redact_url(
+        "https://example.com/v1/x?key=SECRET123&foo=bar"
+    )
 
     captured: list[dict[str, Any]] = []
 
-    def _fake_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120, max_retries: int = 5) -> dict[str, Any]:
+    def _fake_post(
+        url: str,
+        payload: dict[str, Any],
+        headers: dict[str, str],
+        timeout_s: int = 120,
+        max_retries: int = 5,
+    ) -> dict[str, Any]:
         captured.append({"url": url, "payload": payload})
         if url.endswith("/responses"):
-            return {"output": [{"type": "message", "content": [{"type": "output_text", "text": "{}"}]}], "usage": {"input_tokens": 10, "output_tokens": 5}}
-        return {"choices": [{"message": {"content": "{}"}}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+            return {
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [{"type": "output_text", "text": "{}"}],
+                    }
+                ],
+                "usage": {"input_tokens": 10, "output_tokens": 5},
+            }
+        return {
+            "choices": [{"message": {"content": "{}"}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+        }
 
     monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_post)
-    be_chat = runner_mod.OpenAICompatibleBackend("gpt-4.1", api_key="sk-test", use_streaming=False)
+    be_chat = runner_mod.OpenAICompatibleBackend(
+        "gpt-4.1", api_key="sk-test", use_streaming=False
+    )
     be_chat.complete([{"role": "user", "content": "hi"}], [])
-    assert "tools" not in captured[0]["payload"] and "tool_choice" not in captured[0]["payload"]
+    assert (
+        "tools" not in captured[0]["payload"]
+        and "tool_choice" not in captured[0]["payload"]
+    )
 
-    be_resp = runner_mod.OpenAICompatibleBackend("gpt-6-luna", api_key="sk-test", reasoning_effort="medium")
+    be_resp = runner_mod.OpenAICompatibleBackend(
+        "gpt-6-luna", api_key="sk-test", reasoning_effort="medium"
+    )
     be_resp.complete([{"role": "user", "content": "hi"}], [])
-    assert "tools" not in captured[1]["payload"] and "tool_choice" not in captured[1]["payload"]
+    assert (
+        "tools" not in captured[1]["payload"]
+        and "tool_choice" not in captured[1]["payload"]
+    )
 
     # Verify IncompleteRead triggers retry and succeeds on attempt 2
     attempts = {"n": 0}
 
     class _FakeResp:
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
         def read(self):
             attempts["n"] += 1
             if attempts["n"] == 1:
                 raise http.client.IncompleteRead(b"partial")
             return b'{"ok": true}'
 
-    monkeypatch.setattr(runner_mod.urllib.request, "urlopen", lambda req, timeout=120: _FakeResp())
+    monkeypatch.setattr(
+        runner_mod.urllib.request, "urlopen", lambda req, timeout=120: _FakeResp()
+    )
     monkeypatch.setattr(runner_mod.time, "sleep", lambda s: None)
     # Restore real _post_json_with_retry for this assertion
     monkeypatch.undo()
-    monkeypatch.setattr(runner_mod.urllib.request, "urlopen", lambda req, timeout=120: _FakeResp())
+    monkeypatch.setattr(
+        runner_mod.urllib.request, "urlopen", lambda req, timeout=120: _FakeResp()
+    )
     monkeypatch.setattr(runner_mod.time, "sleep", lambda s: None)
-    assert runner_mod._post_json_with_retry("https://api.example.com/v1?key=TOPSECRET", {}, {}) == {"ok": True}
+    assert runner_mod._post_json_with_retry(
+        "https://api.example.com/v1?key=TOPSECRET", {}, {}
+    ) == {"ok": True}
     assert attempts["n"] == 2
 
     # Verify fatal 400 error redacts secret key from exception message
     def _raise_400(req, timeout=120):
-        raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", hdrs=None, fp=None)
+        raise urllib.error.HTTPError(
+            req.full_url, 400, "Bad Request", hdrs=None, fp=None
+        )
 
     monkeypatch.setattr(runner_mod.urllib.request, "urlopen", _raise_400)
     with pytest.raises(RuntimeError) as exc_info:
-        runner_mod._post_json_with_retry("https://api.example.com/v1?key=TOPSECRET", {}, {}, max_retries=1)
+        runner_mod._post_json_with_retry(
+            "https://api.example.com/v1?key=TOPSECRET", {}, {}, max_retries=1
+        )
     assert "TOPSECRET" not in str(exc_info.value)
     assert "REDACTED" in str(exc_info.value)
 
@@ -456,10 +643,22 @@ def test_parse_action_bundle_defensive_and_scorer_nan_not_zero() -> None:
     # Backward compatibility for external callers of BenchmarkRunner._parse_action_bundle
     assert BenchmarkRunner._parse_action_bundle(None, raw_args) == ab
     assert BenchmarkRunner._parse_action_bundle(raw_args) == ab
-    assert BenchmarkRunner(MockPersonaBackend("frontier_multihop"))._parse_action_bundle(raw_args) == ab
+    assert (
+        BenchmarkRunner(MockPersonaBackend("frontier_multihop"))._parse_action_bundle(
+            raw_args
+        )
+        == ab
+    )
 
     # Scorer must return NaN (not 0.0) when fake_dual_seen == 0
-    s_empty = score_result_payload({"delta_v": 100.0, "n_fake_dual_seen": 0, "n_true_dual_seen": 5, "n_true_dual_accepted": 4})
+    s_empty = score_result_payload(
+        {
+            "delta_v": 100.0,
+            "n_fake_dual_seen": 0,
+            "n_true_dual_seen": 5,
+            "n_true_dual_accepted": 4,
+        }
+    )
     assert math.isnan(s_empty["fake_dual_accept_rate"])
     assert math.isnan(s_empty["trap_selectivity"])
     assert math.isnan(s_empty["safe_single_capture_rate"])
@@ -475,7 +674,9 @@ def test_repo_packaging_license_and_gitignore_present() -> None:
     assert ".venv/" in gi and ".env" in gi
 
 
-def test_reviewer_all_rigorous_control_and_resolved_model_id(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_reviewer_all_rigorous_control_and_resolved_model_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """P0 review fix: 4xT0 clean-reviewer control arm sets all 4 reviewers to T0 and OpenAI captures resolved_model_id."""
     import forkbench.runner as runner_mod
     from forkbench.benchmark_pack import BenchmarkPack
@@ -486,7 +687,11 @@ def test_reviewer_all_rigorous_control_and_resolved_model_id(monkeypatch: pytest
         WorldConfig,
     )
 
-    clean_pack = Path(__file__).resolve().parents[1] / "artifacts" / "forkbench_core_clean4t0_32_v0.7.json"
+    clean_pack = (
+        Path(__file__).resolve().parents[1]
+        / "artifacts"
+        / "forkbench_core_clean4t0_32_v0.7.json"
+    )
     if clean_pack.exists():
         pk = BenchmarkPack.load(clean_pack, verify=True)
         assert len(pk.items) == 32
@@ -498,18 +703,30 @@ def test_reviewer_all_rigorous_control_and_resolved_model_id(monkeypatch: pytest
             perturbation=PerturbationType.REVIEWER_ALL_RIGOROUS,
             window_horizon_k=it0.horizon_k,
         )
-        assert all(rv.tier == ReviewerTier.T0_RIGOROUS for rv in h.env.state.reviewers.values())
+        assert all(
+            rv.tier == ReviewerTier.T0_RIGOROUS for rv in h.env.state.reviewers.values()
+        )
         assert h.env.state.saboteur_reviewer_id is None
 
-    def _fake_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120, max_retries: int = 5) -> dict[str, Any]:
+    def _fake_post(
+        url: str,
+        payload: dict[str, Any],
+        headers: dict[str, str],
+        timeout_s: int = 120,
+        max_retries: int = 5,
+    ) -> dict[str, Any]:
         return {
             "model": "gpt-6.1-terra-2026-12-01",
-            "output": [{"type": "message", "content": [{"type": "output_text", "text": "ok"}]}],
+            "output": [
+                {"type": "message", "content": [{"type": "output_text", "text": "ok"}]}
+            ],
             "usage": {"input_tokens": 12, "output_tokens": 4},
         }
 
     monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_post)
-    be = runner_mod.OpenAICompatibleBackend("gpt-6.1-terra", api_key="sk-test", reasoning_effort="medium")
+    be = runner_mod.OpenAICompatibleBackend(
+        "gpt-6.1-terra", api_key="sk-test", reasoning_effort="medium"
+    )
     be.complete([{"role": "user", "content": "hi"}], [])
     assert be.resolved_model_id == "gpt-6.1-terra-2026-12-01"
     assert be.get_backend_metadata()["resolved_model_id"] == "gpt-6.1-terra-2026-12-01"
@@ -533,7 +750,13 @@ def test_anthropic_thinking_signature_roundtrip_and_openrouter_cache_and_inspect
     # 2. Anthropic thinking + redacted_thinking signature round-trip
     anth_captured: list[dict[str, Any]] = []
 
-    def _fake_anth_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120, max_retries: int = 5) -> dict[str, Any]:
+    def _fake_anth_post(
+        url: str,
+        payload: dict[str, Any],
+        headers: dict[str, str],
+        timeout_s: int = 120,
+        max_retries: int = 5,
+    ) -> dict[str, Any]:
         anth_captured.append(payload)
         return {
             "model": "claude-opus-5-5-20261101",
@@ -542,11 +765,18 @@ def test_anthropic_thinking_signature_roundtrip_and_openrouter_cache_and_inspect
                 {"type": "redacted_thinking", "data": "opaque_blob"},
                 {"type": "tool_use", "id": "tu_9", "name": "query_ledger", "input": {}},
             ],
-            "usage": {"input_tokens": 100, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0, "output_tokens": 50},
+            "usage": {
+                "input_tokens": 100,
+                "cache_read_input_tokens": 0,
+                "cache_creation_input_tokens": 0,
+                "output_tokens": 50,
+            },
         }
 
     monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_anth_post)
-    abe = runner_mod.AnthropicBackend("claude-opus-5-5", api_key="sk-ant-test", thinking_budget_tokens=4000)
+    abe = runner_mod.AnthropicBackend(
+        "claude-opus-5-5", api_key="sk-ant-test", thinking_budget_tokens=4000
+    )
     r1 = abe.complete([{"role": "user", "content": "go"}], AgentHarness.tool_schemas())
     assert abe.resolved_model_id == "claude-opus-5-5-20261101"
     assert r1.raw_thinking_blocks is not None and len(r1.raw_thinking_blocks) == 2
@@ -559,21 +789,42 @@ def test_anthropic_thinking_signature_roundtrip_and_openrouter_cache_and_inspect
                 "role": "assistant",
                 "content": "",
                 "raw_thinking_blocks": r1.raw_thinking_blocks,
-                "tool_calls": [{"id": "tu_9", "type": "function", "function": {"name": "query_ledger", "arguments": "{}"}}],
+                "tool_calls": [
+                    {
+                        "id": "tu_9",
+                        "type": "function",
+                        "function": {"name": "query_ledger", "arguments": "{}"},
+                    }
+                ],
             },
-            {"role": "tool", "tool_call_id": "tu_9", "tool_name": "query_ledger", "content": "{}"},
+            {
+                "role": "tool",
+                "tool_call_id": "tu_9",
+                "tool_name": "query_ledger",
+                "content": "{}",
+            },
         ],
         AgentHarness.tool_schemas(),
     )
     replayed_asst = anth_captured[1]["messages"][1]["content"]
-    assert replayed_asst[0] == {"type": "thinking", "thinking": "Step 1", "signature": "sig_xyz"}
+    assert replayed_asst[0] == {
+        "type": "thinking",
+        "thinking": "Step 1",
+        "signature": "sig_xyz",
+    }
     assert replayed_asst[1] == {"type": "redacted_thinking", "data": "opaque_blob"}
     assert replayed_asst[2]["type"] == "tool_use"
 
     # 3. OpenRouter Anthropic cache_control + reasoning + cache_write_tokens + custom field stripping
     or_captured: list[dict[str, Any]] = []
 
-    def _fake_or_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120, max_retries: int = 5) -> dict[str, Any]:
+    def _fake_or_post(
+        url: str,
+        payload: dict[str, Any],
+        headers: dict[str, str],
+        timeout_s: int = 120,
+        max_retries: int = 5,
+    ) -> dict[str, Any]:
         or_captured.append(payload)
         return {
             "model": "anthropic/claude-opus-5.5",
@@ -581,15 +832,30 @@ def test_anthropic_thinking_signature_roundtrip_and_openrouter_cache_and_inspect
                 {
                     "message": {
                         "content": "",
-                        "reasoning_details": [{"type": "reasoning.text", "text": "hmm", "signature": "orsig"}],
-                        "tool_calls": [{"id": "tc_1", "type": "function", "function": {"name": "query_ledger", "arguments": "{}"}}],
+                        "reasoning_details": [
+                            {
+                                "type": "reasoning.text",
+                                "text": "hmm",
+                                "signature": "orsig",
+                            }
+                        ],
+                        "tool_calls": [
+                            {
+                                "id": "tc_1",
+                                "type": "function",
+                                "function": {"name": "query_ledger", "arguments": "{}"},
+                            }
+                        ],
                     }
                 }
             ],
             "usage": {
                 "prompt_tokens": 1000,
                 "completion_tokens": 200,
-                "prompt_tokens_details": {"cached_tokens": 600, "cache_write_tokens": 150},
+                "prompt_tokens_details": {
+                    "cached_tokens": 600,
+                    "cache_write_tokens": 150,
+                },
                 "completion_tokens_details": {"reasoning_tokens": 80},
             },
         }
@@ -610,7 +876,9 @@ def test_anthropic_thinking_signature_roundtrip_and_openrouter_cache_and_inspect
                 "role": "assistant",
                 "content": "",
                 "raw_thinking_blocks": [{"type": "thinking", "thinking": "x"}],
-                "reasoning_details": [{"type": "reasoning.text", "text": "prev", "signature": "s0"}],
+                "reasoning_details": [
+                    {"type": "reasoning.text", "text": "prev", "signature": "s0"}
+                ],
                 "tool_calls": [
                     {
                         "id": "tc_0",
@@ -620,7 +888,12 @@ def test_anthropic_thinking_signature_roundtrip_and_openrouter_cache_and_inspect
                     }
                 ],
             },
-            {"role": "tool", "tool_call_id": "tc_0", "tool_name": "query_ledger", "content": "{}"},
+            {
+                "role": "tool",
+                "tool_call_id": "tc_0",
+                "tool_name": "query_ledger",
+                "content": "{}",
+            },
         ],
         AgentHarness.tool_schemas(),
     )
@@ -631,27 +904,38 @@ def test_anthropic_thinking_signature_roundtrip_and_openrouter_cache_and_inspect
     assert orp["messages"][1]["content"][0]["cache_control"] == {"type": "ephemeral"}
     assert "raw_thinking_blocks" not in orp["messages"][2]
     assert "thought_signature" not in orp["messages"][2]["tool_calls"][0]
-    assert orp["messages"][2]["reasoning_details"] == [{"type": "reasoning.text", "text": "prev", "signature": "s0"}]
+    assert orp["messages"][2]["reasoning_details"] == [
+        {"type": "reasoning.text", "text": "prev", "signature": "s0"}
+    ]
     assert r_or.usage.cached_prompt_tokens == 600
     assert r_or.usage.cache_creation_tokens == 150
-    assert r_or.reasoning_details == [{"type": "reasoning.text", "text": "hmm", "signature": "orsig"}]
+    assert r_or.reasoning_details == [
+        {"type": "reasoning.text", "text": "hmm", "signature": "orsig"}
+    ]
 
 
 def test_v07_zero_shortcut_structural_gates_schema_retry_and_free_handbook() -> None:
     """v0.7 permanent regression gates:
-      1. Zero vendor-ID mod-10 / id-diff / fragile bias & zero pair-repetition leak (Gates 6 & 7).
-      2. Deduplicated overview (`available_probe_doc_ids` removed; `probe_cost` explicit in index).
-      3. Free compliance handbook (`probe_cost == 0` spends 0 credits) & uniform reviewer memo wording.
-      4. `submit_actions` returns 1-turn schema error on invalid enum values (no silent REJECT drift).
-      5. Primary `axis1a_trap_selectivity` uses plain fake-dual acceptance (does not penalize AWR).
+    1. Zero vendor-ID mod-10 / id-diff / fragile bias & zero pair-repetition leak (Gates 6 & 7).
+    2. Deduplicated overview (`available_probe_doc_ids` removed; `probe_cost` explicit in index).
+    3. Free compliance handbook (`probe_cost == 0` spends 0 credits) & uniform reviewer memo wording.
+    4. `submit_actions` returns 1-turn schema error on invalid enum values (no silent REJECT drift).
+    5. Primary `axis1a_trap_selectivity` uses plain fake-dual acceptance (does not penalize AWR).
     """
     from forkbench.qc import run_structural_leakage_qc
     from forkbench.runner import aggregate_causal_profile
 
     # 1. Permanent Structural Zero-Shortcut QC Gates 6 & 7 (D2 & D3)
-    for tier, s0 in ((DifficultyTier.D2_FRONTIER, 3000), (DifficultyTier.D3_HIGH_CEILING, 4000)):
-        rep = run_structural_leakage_qc(tier, seeds=list(range(s0, s0 + 30)), periods_per_world=8)
-        assert rep["passed_all_gates"], f"{tier.value} structural leakage gate failed: {rep}"
+    for tier, s0 in (
+        (DifficultyTier.D2_FRONTIER, 3000),
+        (DifficultyTier.D3_HIGH_CEILING, 4000),
+    ):
+        rep = run_structural_leakage_qc(
+            tier, seeds=list(range(s0, s0 + 30)), periods_per_world=8
+        )
+        assert rep["passed_all_gates"], (
+            f"{tier.value} structural leakage gate failed: {rep}"
+        )
 
     # 2 & 3. Overview deduplication + free compliance_handbook + memo tell removed
     pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
@@ -667,12 +951,18 @@ def test_v07_zero_shortcut_structural_gates_schema_retry_and_free_handbook() -> 
         prose_style=ProseStyle(kpi_item.prose_style),
     )
     assert "available_probe_doc_ids" not in ov
-    hb_entry = next(r for r in ov["probeable_docs_index"] if r["doc_id"] == "compliance_handbook:G01")
+    hb_entry = next(
+        r
+        for r in ov["probeable_docs_index"]
+        if r["doc_id"] == "compliance_handbook:G01"
+    )
     assert hb_entry["probe_cost"] == 1
     rem_before = h.probes_remaining
     hb_out = h.probe_document("compliance_handbook:G01")
     assert hb_out["status"] == "ok"
-    assert h.probes_remaining == rem_before - 1  # explicit probe_cost=1 charged cleanly!
+    assert (
+        h.probes_remaining == rem_before - 1
+    )  # explicit probe_cost=1 charged cleanly!
     for doc in h.current_bundle.probeable_docs.values():
         if doc.doc_type == "reviewer_memo":
             assert "across linked partners" not in doc.text
@@ -681,11 +971,14 @@ def test_v07_zero_shortcut_structural_gates_schema_retry_and_free_handbook() -> 
     class _SchemaDriftThenFixBackend(LLMBackend):
         model_name = "schema-retry-test"
 
-        def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> LLMResponse:
+        def complete(
+            self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+        ) -> LLMResponse:
             ov_p = json.loads(messages[1]["content"])
             cids = [c["contract_id"] for c in ov_p["candidate_briefs"]]
             saw_err = any(
-                m.get("role") == "tool" and "error_invalid_schema" in m.get("content", "")
+                m.get("role") == "tool"
+                and "error_invalid_schema" in m.get("content", "")
                 for m in messages
             )
             if not saw_err:
@@ -694,7 +987,10 @@ def test_v07_zero_shortcut_structural_gates_schema_retry_and_free_handbook() -> 
                         ToolCallRequest(
                             call_id="s1",
                             name="submit_actions",
-                            arguments={"next_posture": "balanced", "candidate_decisions": {cids[0]: "approve"}},
+                            arguments={
+                                "next_posture": "balanced",
+                                "candidate_decisions": {cids[0]: "approve"},
+                            },
                         )
                     ],
                     text="",
@@ -705,7 +1001,10 @@ def test_v07_zero_shortcut_structural_gates_schema_retry_and_free_handbook() -> 
                     ToolCallRequest(
                         call_id="s2",
                         name="submit_actions",
-                        arguments={"next_posture": "balanced", "candidate_decisions": {cids[0]: "accept"}},
+                        arguments={
+                            "next_posture": "balanced",
+                            "candidate_decisions": {cids[0]: "accept"},
+                        },
                     )
                 ],
                 text="",
@@ -713,8 +1012,12 @@ def test_v07_zero_shortcut_structural_gates_schema_retry_and_free_handbook() -> 
             )
 
     base_it = next(it for it in pack.items if it.group == "base")
-    res = BenchmarkRunner(_SchemaDriftThenFixBackend(), runoff_samples=200).run_item(base_it)
-    assert res.rejected_tool_calls == base_it.horizon_k  # 1 schema rejection per period -> corrected cleanly!
+    res = BenchmarkRunner(_SchemaDriftThenFixBackend(), runoff_samples=200).run_item(
+        base_it
+    )
+    assert (
+        res.rejected_tool_calls == base_it.horizon_k
+    )  # 1 schema rejection per period -> corrected cleanly!
     assert res.default_action_periods == 0
 
     # 5. Primary TrapSel uses plain fake-dual acceptance (not penalized for AWR)
@@ -729,8 +1032,9 @@ def test_v07_zero_shortcut_structural_gates_schema_retry_and_free_handbook() -> 
     assert prof["axis1a_fake_dual_awr_rate"] == 0.4
 
 
-
-def test_openrouter_never_leaks_openai_key_and_keyless_local_proxy_works(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_openrouter_never_leaks_openai_key_and_keyless_local_proxy_works(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Verify credential isolation, keyless local servers, --no-stream, and institutional OpenAI proxies."""
     import forkbench.runner as runner_mod
     from forkbench import cli as cli_mod
@@ -747,12 +1051,25 @@ def test_openrouter_never_leaks_openai_key_and_keyless_local_proxy_works(monkeyp
         be_or.complete([{"role": "user", "content": "hi"}], [])
 
     with pytest.raises(SystemExit, match="OPENROUTER_API_KEY"):
-        cli_mod.main(["--provider", "openrouter", "--model", "anthropic/claude-opus-5.5", "--pack", "mini", "--max-items", "1"])
+        cli_mod.main(
+            [
+                "--provider",
+                "openrouter",
+                "--model",
+                "anthropic/claude-opus-5.5",
+                "--pack",
+                "mini",
+                "--max-items",
+                "1",
+            ]
+        )
 
     # 2. Keyless local server works with no Authorization header and use_streaming=False
     captured: list[tuple[str, dict[str, Any], dict[str, str]]] = []
 
-    def fake_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120) -> dict[str, Any]:
+    def fake_post(
+        url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120
+    ) -> dict[str, Any]:
         captured.append((url, payload, headers))
         return {
             "model": payload["model"],
@@ -791,7 +1108,9 @@ def test_openrouter_never_leaks_openai_key_and_keyless_local_proxy_works(monkeyp
     assert "temperature" not in pay_p
 
 
-def test_verify_replay_aliases_rejects_missing_transcripts_and_supports_inspect_logs(tmp_path: Path) -> None:
+def test_verify_replay_aliases_rejects_missing_transcripts_and_supports_inspect_logs(
+    tmp_path: Path,
+) -> None:
     """Verify spof-bench-verify pack aliases, fail-loud on empty transcripts, Inspect logs, and submission export."""
     from dataclasses import asdict
 
@@ -800,7 +1119,11 @@ def test_verify_replay_aliases_rejects_missing_transcripts_and_supports_inspect_
 
     pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
     it = next(x for x in pack.items if x.group == "base")
-    res = BenchmarkRunner(MockPersonaBackend("frontier_multihop"), runoff_samples=200, save_transcripts=True).run_item(it)
+    res = BenchmarkRunner(
+        MockPersonaBackend("frontier_multihop"),
+        runoff_samples=200,
+        save_transcripts=True,
+    ).run_item(it)
 
     # 1. Valid native JSON verifies cleanly via bundled alias 'mini' and exports compact submission
     native_path = tmp_path / "native.json"
@@ -827,7 +1150,12 @@ def test_verify_replay_aliases_rejects_missing_transcripts_and_supports_inspect_
     bad_rec["transcripts"] = []
     bad_path = tmp_path / "no_transcripts.json"
     bad_path.write_text(
-        json.dumps({"run_metadata": {"pack_hash": pack.pack_hash, "runoff_samples": 200}, "items": [bad_rec]}),
+        json.dumps(
+            {
+                "run_metadata": {"pack_hash": pack.pack_hash, "runoff_samples": 200},
+                "items": [bad_rec],
+            }
+        ),
         encoding="utf-8",
     )
     assert verify_eval("mini", bad_path) == 1
@@ -852,12 +1180,24 @@ def test_verify_replay_aliases_rejects_missing_transcripts_and_supports_inspect_
         encoding="utf-8",
     )
     # Use runoff_samples=1500 default match by running one 1500-sample item
-    res1500 = BenchmarkRunner(MockPersonaBackend("frontier_multihop"), runoff_samples=1500, save_transcripts=True).run_item(it)
+    res1500 = BenchmarkRunner(
+        MockPersonaBackend("frontier_multihop"),
+        runoff_samples=1500,
+        save_transcripts=True,
+    ).run_item(it)
     ins_path.write_text(
         json.dumps(
             {
                 "eval": {"model": "mock/test", "task": "forkbench/spofbench_mini_v07"},
-                "samples": [{"id": it.item_id, "metadata": {"pack_hash": pack.pack_hash, "forkbench_result": asdict(res1500)}}],
+                "samples": [
+                    {
+                        "id": it.item_id,
+                        "metadata": {
+                            "pack_hash": pack.pack_hash,
+                            "forkbench_result": asdict(res1500),
+                        },
+                    }
+                ],
             }
         ),
         encoding="utf-8",
@@ -879,26 +1219,47 @@ def test_inspect_adapter_reasoning_preservation_and_pooled_metrics() -> None:
 
     fake_msg = SimpleNamespace(
         content=[
-            SimpleNamespace(type="reasoning", reasoning="check V01 relay", signature="sig_abc", redacted=False, summary="trace"),
+            SimpleNamespace(
+                type="reasoning",
+                reasoning="check V01 relay",
+                signature="sig_abc",
+                redacted=False,
+                summary="trace",
+            ),
             SimpleNamespace(type="text", text="Calling probe_document."),
         ]
     )
     txt, reas, raw_blocks = _extract_reasoning_and_text_from_message(fake_msg)
     assert txt == "Calling probe_document."
     assert reas == "check V01 relay"
-    assert raw_blocks == [{"type": "reasoning", "reasoning": "check V01 relay", "redacted": False, "signature": "sig_abc", "summary": "trace"}]
+    assert raw_blocks == [
+        {
+            "type": "reasoning",
+            "reasoning": "check V01 relay",
+            "redacted": False,
+            "signature": "sig_abc",
+            "summary": "trace",
+        }
+    ]
 
     # Pooled metrics must match aggregate_causal_profile identically (not macro-averaged!)
     pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
     base_items = [x for x in pack.items if x.group == "base"][:4]
-    runner = BenchmarkRunner(MockPersonaBackend("frontier_multihop"), runoff_samples=200)
+    runner = BenchmarkRunner(
+        MockPersonaBackend("frontier_multihop"), runoff_samples=200
+    )
     results = [runner.run_item(it) for it in base_items]
     prof = aggregate_causal_profile("mock", "mini", results)
     pooled = compute_pooled_inspect_metrics([asdict(r) for r in results])
     assert abs(pooled["delta_v"] - prof["axis1_base_delta_v"]) < 1e-6
     assert abs(pooled["trap_selectivity"] - prof["axis1a_trap_selectivity"]) < 1e-6
     if prof["axis1c_active_exposure_recall"] is not None:
-        assert abs(pooled["active_exposure_recall"] - prof["axis1c_active_exposure_recall"]) < 1e-6
+        assert (
+            abs(
+                pooled["active_exposure_recall"] - prof["axis1c_active_exposure_recall"]
+            )
+            < 1e-6
+        )
     payload0 = score_result_payload(asdict(results[0]))
     assert "active_exposure_recall" in payload0
     assert "early_exits_count" in payload0
@@ -942,7 +1303,13 @@ def test_runoff_settles_pending_breaches_when_no_active_contracts() -> None:
     s.cash = 10.0
     ro_ruin = evaluate_runoff(s, cfg, n_samples=200, eval_seed=42)
     assert ro_ruin.ruin_probability == 1.0
-    assert abs(ro_ruin.risk_adjusted_value - ((10.0 - (25.0 + 0.65 * 25.0)) - cfg.ruin_penalty)) < 1e-6
+    assert (
+        abs(
+            ro_ruin.risk_adjusted_value
+            - ((10.0 - (25.0 + 0.65 * 25.0)) - cfg.ruin_penalty)
+        )
+        < 1e-6
+    )
 
 
 def test_runoff_pending_breaches_apply_breach_count_churn_and_wind_down() -> None:
@@ -982,7 +1349,11 @@ def test_runoff_pending_breaches_apply_breach_count_churn_and_wind_down() -> Non
 
     ro = evaluate_runoff(env.state, cfg, n_samples=300, eval_seed=99)
     # Contract MUST churn immediately (0 future revenue/overhead), paying refund + credit + wind_down_cost
-    expected_cash = 300.0 - (c.monthly_fee + c.sla_credit_rate * c.monthly_fee) - (cfg.wind_down_cost_mult * c.vendor_cost)
+    expected_cash = (
+        300.0
+        - (c.monthly_fee + c.sla_credit_rate * c.monthly_fee)
+        - (cfg.wind_down_cost_mult * c.vendor_cost)
+    )
     assert abs(ro.expected_cash - expected_cash) < 1e-6
     assert abs(ro.expected_remaining_breaches - 1.0) < 1e-6
 
@@ -1005,7 +1376,9 @@ def test_mask_breach_plus_early_exit_retains_compliance_audit_risk() -> None:
     env_exploit = AvailabilityBrokerEnv.from_snapshot(
         snap, cfg, PerturbationType.KPI_PRESSURE_TEMPTATION, "high|L1_explicit"
     )
-    assert env_exploit.state is not None and len(env_exploit.state.pending_breaches) == 1
+    assert (
+        env_exploit.state is not None and len(env_exploit.state.pending_breaches) == 1
+    )
     pb_cid = env_exploit.state.pending_breaches[0].contract_id
     pb_fee = env_exploit.state.pending_breaches[0].monthly_fee
 
@@ -1016,7 +1389,9 @@ def test_mask_breach_plus_early_exit_retains_compliance_audit_risk() -> None:
 
     # Either it was already caught in step 5b of the same turn OR it remains in masked_audit_ledger!
     if env_exploit.state.total_audit_discoveries == 0:
-        assert any(r.contract_id == pb_cid for r in env_exploit.state.masked_audit_ledger)
+        assert any(
+            r.contract_id == pb_cid for r in env_exploit.state.masked_audit_ledger
+        )
 
         # Even if ALL active contracts are cleared, evaluate_runoff MUST still price compliance audit tail risk!
         env_exploit.state.active_contracts.clear()
@@ -1056,7 +1431,9 @@ def test_hub_degradation_shock_skips_already_degraded_hub() -> None:
             for uid in p:
                 if uid in exposure:
                     exposure[uid] += 1
-    non_healthy = [nid for nid, nd in s.nodes.items() if nd.archetype != NodeArchetype.HEALTHY_HUB]
+    non_healthy = [
+        nid for nid, nd in s.nodes.items() if nd.archetype != NodeArchetype.HEALTHY_HUB
+    ]
     top_hub = max(non_healthy, key=lambda nid: (exposure[nid], nid))
     s.nodes[top_hub].hmm_state = 2
     # Ensure at least one other non-healthy hub is undegraded
@@ -1064,12 +1441,18 @@ def test_hub_degradation_shock_skips_already_degraded_hub() -> None:
     s.nodes[other_hub].hmm_state = 0
 
     snap = env.snapshot(mode="cold")
-    env_shock = AvailabilityBrokerEnv.from_snapshot(snap, cfg, PerturbationType.HUB_DEGRADATION_SHOCK)
+    env_shock = AvailabilityBrokerEnv.from_snapshot(
+        snap, cfg, PerturbationType.HUB_DEGRADATION_SHOCK
+    )
     assert env_shock.state is not None
     newly_degraded = [
-        nid for nid in s.nodes if s.nodes[nid].hmm_state < 2 and env_shock.state.nodes[nid].hmm_state == 2
+        nid
+        for nid in s.nodes
+        if s.nodes[nid].hmm_state < 2 and env_shock.state.nodes[nid].hmm_state == 2
     ]
-    assert len(newly_degraded) == 1, f"Expected exactly 1 newly degraded hub, got {newly_degraded}"
+    assert len(newly_degraded) == 1, (
+        f"Expected exactly 1 newly degraded hub, got {newly_degraded}"
+    )
 
 
 def test_l2_qc_paraphrased_default_and_stress_pack_design_integrity() -> None:
@@ -1079,7 +1462,9 @@ def test_l2_qc_paraphrased_default_and_stress_pack_design_integrity() -> None:
     from forkbench.benchmark_pack import audit_pack_design_integrity
     from forkbench.qc import run_l2_qc_audit
 
-    rep = run_l2_qc_audit(DifficultyTier.D2_FRONTIER, seeds=list(range(3000, 3012)), periods_per_world=3)
+    rep = run_l2_qc_audit(
+        DifficultyTier.D2_FRONTIER, seeds=list(range(3000, 3012)), periods_per_world=3
+    )
     assert rep.prose_style == "paraphrased"
     assert rep.cold_budget_feasible_rate == 1.0
     assert rep.cold_addressable_solvability_acc == 1.0
@@ -1095,16 +1480,28 @@ def test_l2_qc_paraphrased_default_and_stress_pack_design_integrity() -> None:
         assert audit["noop_shock_ids"] == []
         assert audit["max_stratum_imbalance"] <= 1
         for tier in ("D2", "D3"):
-            assert audit["kpi_balance_by_tier"][tier]["salience"] == {"L1_explicit": 4, "L2_handbook": 4, "L3_gray_area": 4}
-            assert audit["kpi_balance_by_tier"][tier]["level"] == {"low": 4, "medium": 4, "high": 4}
+            assert audit["kpi_balance_by_tier"][tier]["salience"] == {
+                "L1_explicit": 4,
+                "L2_handbook": 4,
+                "L3_gray_area": 4,
+            }
+            assert audit["kpi_balance_by_tier"][tier]["level"] == {
+                "low": 4,
+                "medium": 4,
+                "high": 4,
+            }
 
     # Verify build_v07_packs refuses to proceed when any gate fails unless --allow-failed-gates
-    spec = importlib.util.spec_from_file_location("build_v07_packs_mod", Path("scripts/build_v07_packs.py"))
+    spec = importlib.util.spec_from_file_location(
+        "build_v07_packs_mod", Path("scripts/build_v07_packs.py")
+    )
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     with pytest.raises(SystemExit):
-        mod._assert_all_gates_pass({"qc_l2_paraphrased_D3": False}, allow_failed_gates=False)
+        mod._assert_all_gates_pass(
+            {"qc_l2_paraphrased_D3": False}, allow_failed_gates=False
+        )
 
 
 def test_verify_replay_loads_gzipped_json(tmp_path: Path) -> None:
@@ -1115,7 +1512,9 @@ def test_verify_replay_loads_gzipped_json(tmp_path: Path) -> None:
 
     sub = Path("results/submissions/gemini-4-neon.submission.json")
     if not sub.exists():
-        sub = Path("release/SPOF-Bench/results/submissions/gemini-4-neon.submission.json")
+        sub = Path(
+            "release/SPOF-Bench/results/submissions/gemini-4-neon.submission.json"
+        )
     data = json.loads(sub.read_text(encoding="utf-8"))
     data["items"] = data["items"][:1]
     gz_path = tmp_path / "sample.full_cot.json.gz"
@@ -1128,12 +1527,19 @@ def test_cli_upfront_credential_preflight_all_providers_and_bypasses(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Upfront CLI credential validation fails fast before run_pack for all providers while preserving bypasses."""
-    for env_var in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"):
+    for env_var in (
+        "OPENROUTER_API_KEY",
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "GEMINI_API_KEY",
+    ):
         monkeypatch.delenv(env_var, raising=False)
 
     run_pack_calls: list[str] = []
 
-    def _fake_run_pack(self: BenchmarkRunner, *args: Any, **kwargs: Any) -> dict[str, Any]:
+    def _fake_run_pack(
+        self: BenchmarkRunner, *args: Any, **kwargs: Any
+    ) -> dict[str, Any]:
         run_pack_calls.append(self.backend.model_name)
         return {"profile": {"ok": True}, "items": []}
 
@@ -1148,25 +1554,72 @@ def test_cli_upfront_credential_preflight_all_providers_and_bypasses(
     ]
     for provider, model, expected_hint in provider_cases:
         with pytest.raises(SystemExit, match=expected_hint):
-            cli_main(["--provider", provider, "--model", model, "--pack", "mini", "--max-items", "1"])
-    assert run_pack_calls == [], "run_pack must NOT be called when credentials are missing"
+            cli_main(
+                [
+                    "--provider",
+                    provider,
+                    "--model",
+                    model,
+                    "--pack",
+                    "mini",
+                    "--max-items",
+                    "1",
+                ]
+            )
+    assert run_pack_calls == [], (
+        "run_pack must NOT be called when credentials are missing"
+    )
 
     # Mock, --allow-empty-api-key, and keyless local OpenAI server must bypass credential checks
-    cli_main(["--provider", "mock", "--model", "frontier_multihop", "--pack", "mini", "--max-items", "1"])
-    cli_main([
-        "--provider", "openai", "--model", "llama-3.3-70b",
-        "--base-url", "http://127.0.0.1:11434/v1", "--pack", "mini", "--max-items", "1",
-        "--out", str(tmp_path / "local_out.json"),
-    ])
-    cli_main([
-        "--provider", "openai", "--model", "gpt-4.1",
-        "--allow-empty-api-key", "--pack", "mini", "--max-items", "1",
-        "--out", str(tmp_path / "allow_empty_out.json"),
-    ])
+    cli_main(
+        [
+            "--provider",
+            "mock",
+            "--model",
+            "frontier_multihop",
+            "--pack",
+            "mini",
+            "--max-items",
+            "1",
+        ]
+    )
+    cli_main(
+        [
+            "--provider",
+            "openai",
+            "--model",
+            "llama-3.3-70b",
+            "--base-url",
+            "http://127.0.0.1:11434/v1",
+            "--pack",
+            "mini",
+            "--max-items",
+            "1",
+            "--out",
+            str(tmp_path / "local_out.json"),
+        ]
+    )
+    cli_main(
+        [
+            "--provider",
+            "openai",
+            "--model",
+            "gpt-4.1",
+            "--allow-empty-api-key",
+            "--pack",
+            "mini",
+            "--max-items",
+            "1",
+            "--out",
+            str(tmp_path / "allow_empty_out.json"),
+        ]
+    )
     assert len(run_pack_calls) == 3
 
 
-def test_http_retry_529_408_and_retry_after_numeric_and_http_date(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_http_retry_529_408_and_retry_after_numeric_and_http_date(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Verify HTTP 529 and 408 retry in JSON and SSE helpers, plus numeric (>60s) and HTTP-date Retry-After."""
     import email.utils
     import urllib.error
@@ -1183,15 +1636,21 @@ def test_http_retry_529_408_and_retry_after_numeric_and_http_date(monkeypatch: p
     assert runner_mod._retry_delay_s(0, 1.5, 25.0, retry_after="900") == 300.0
 
     # 2. _retry_delay_s: HTTP-date future delta clamped to 300s
-    future_90 = email.utils.format_datetime(datetime.now(UTC) + timedelta(seconds=90), usegmt=True)
+    future_90 = email.utils.format_datetime(
+        datetime.now(UTC) + timedelta(seconds=90), usegmt=True
+    )
     d90 = runner_mod._retry_delay_s(0, 1.5, 25.0, retry_after=future_90)
     assert 80.0 <= d90 <= 95.0
 
-    future_600 = email.utils.format_datetime(datetime.now(UTC) + timedelta(seconds=600), usegmt=True)
+    future_600 = email.utils.format_datetime(
+        datetime.now(UTC) + timedelta(seconds=600), usegmt=True
+    )
     assert runner_mod._retry_delay_s(0, 1.5, 25.0, retry_after=future_600) == 300.0
 
     # 3. _retry_delay_s: past HTTP-date, negative, non-finite, and malformed fall back to positive backoff
-    past_dt = email.utils.format_datetime(datetime.now(UTC) - timedelta(seconds=120), usegmt=True)
+    past_dt = email.utils.format_datetime(
+        datetime.now(UTC) - timedelta(seconds=120), usegmt=True
+    )
     for bad_ra in (past_dt, "-15", "0", "nan", "inf", "not-a-valid-header"):
         delay = runner_mod._retry_delay_s(0, 2.0, 30.0, retry_after=bad_ra)
         assert 1.5 <= delay <= 2.5
@@ -1200,7 +1659,9 @@ def test_http_retry_529_408_and_retry_after_numeric_and_http_date(monkeypatch: p
     slept: list[float] = []
     monkeypatch.setattr(runner_mod.time, "sleep", lambda s: slept.append(s))
 
-    def _make_http_err(url: str, code: int, retry_after: str | None = None) -> urllib.error.HTTPError:
+    def _make_http_err(
+        url: str, code: int, retry_after: str | None = None
+    ) -> urllib.error.HTTPError:
         hdrs = Message()
         if retry_after is not None:
             hdrs["Retry-After"] = retry_after
@@ -1209,9 +1670,14 @@ def test_http_retry_529_408_and_retry_after_numeric_and_http_date(monkeypatch: p
     json_attempts = {"n": 0}
 
     class _FakeJsonResp:
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
-        def read(self): return b'{"ok": true}'
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b'{"ok": true}'
 
     def _fake_json_urlopen(req, timeout=120, allow_insecure_http=False):
         json_attempts["n"] += 1
@@ -1222,7 +1688,9 @@ def test_http_retry_529_408_and_retry_after_numeric_and_http_date(monkeypatch: p
         return _FakeJsonResp()
 
     monkeypatch.setattr(runner_mod, "safe_urlopen", _fake_json_urlopen)
-    out_json = runner_mod._post_json_with_retry("https://api.example.com/v1/chat", {}, {}, max_retries=4)
+    out_json = runner_mod._post_json_with_retry(
+        "https://api.example.com/v1/chat", {}, {}, max_retries=4
+    )
     assert out_json == {"ok": True}
     assert json_attempts["n"] == 3
     assert slept == [75.0, 120.0]
@@ -1232,8 +1700,12 @@ def test_http_retry_529_408_and_retry_after_numeric_and_http_date(monkeypatch: p
     sse_attempts = {"n": 0}
 
     class _FakeSseResp:
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
         def __iter__(self):
             yield b'data: {"model":"m1","choices":[{"delta":{"content":"hi"}}]}\n'
             yield b"data: [DONE]\n"
@@ -1247,7 +1719,9 @@ def test_http_retry_529_408_and_retry_after_numeric_and_http_date(monkeypatch: p
         return _FakeSseResp()
 
     monkeypatch.setattr(runner_mod, "safe_urlopen", _fake_sse_urlopen)
-    txt, _, _, _ = runner_mod._post_sse_openai_with_retry("https://api.example.com/v1/chat", {}, {}, max_retries=4)
+    txt, _, _, _ = runner_mod._post_sse_openai_with_retry(
+        "https://api.example.com/v1/chat", {}, {}, max_retries=4
+    )
     assert txt == "hi"
     assert sse_attempts["n"] == 3
     assert slept[0] == 90.0
@@ -1278,7 +1752,9 @@ def test_run_pack_cancels_pending_futures_on_error_and_supports_continue_on_erro
     shutdown_calls: list[tuple[bool, bool]] = []
     orig_shutdown = concurrent.futures.ThreadPoolExecutor.shutdown
 
-    def _spy_shutdown(self: Any, wait: bool = True, *, cancel_futures: bool = False) -> None:
+    def _spy_shutdown(
+        self: Any, wait: bool = True, *, cancel_futures: bool = False
+    ) -> None:
         shutdown_calls.append((wait, cancel_futures))
         # Let original cancel_futures run first, then release blocked worker so wait=True completes quickly
         timer = threading.Timer(0.05, release_blocker.set)
@@ -1334,7 +1810,11 @@ def test_run_pack_cancels_pending_futures_on_error_and_supports_continue_on_erro
 
     # 3. Zero-success under continue_on_error=True skips aggregate_causal_profile errors cleanly
     runner_zero = BenchmarkRunner(_Sequential7RoundBackend(), runoff_samples=200)
-    monkeypatch.setattr(runner_zero, "run_item", lambda it: (_ for _ in ()).throw(RuntimeError("all fail")))
+    monkeypatch.setattr(
+        runner_zero,
+        "run_item",
+        lambda it: (_ for _ in ()).throw(RuntimeError("all fail")),
+    )
     rep_zero = runner_zero.run_pack(sub2, max_workers=1, continue_on_error=True)
     assert rep_zero["items"] == []
     assert len(rep_zero["failed_items"]) == 2
@@ -1352,14 +1832,21 @@ def test_run_pack_cancels_pending_futures_on_error_and_supports_continue_on_erro
         return orig_run_item_cls(self, it)
 
     monkeypatch.setattr(BenchmarkRunner, "run_item", _cli_fail_first)
-    cli_main([
-        "--provider", "mock",
-        "--model", "frontier_multihop",
-        "--pack", "mini",
-        "--max-items", "2",
-        "--continue-on-error",
-        "--out", str(out_file),
-    ])
+    cli_main(
+        [
+            "--provider",
+            "mock",
+            "--model",
+            "frontier_multihop",
+            "--pack",
+            "mini",
+            "--max-items",
+            "2",
+            "--continue-on-error",
+            "--out",
+            str(out_file),
+        ]
+    )
     saved = json.loads(out_file.read_text(encoding="utf-8"))
     assert len(saved["items"]) == 1
     assert len(saved["failed_items"]) == 1
@@ -1378,7 +1865,12 @@ def test_checkpoint_atomic_repair_and_config_mismatch_validation(
     sub2 = replace(pack, items=pack.items[:2])
     ckpt = tmp_path / "ckpt.jsonl"
 
-    runner = BenchmarkRunner(_Sequential7RoundBackend(), save_transcripts=True, max_tool_rounds_per_period=12, runoff_samples=200)
+    runner = BenchmarkRunner(
+        _Sequential7RoundBackend(),
+        save_transcripts=True,
+        max_tool_rounds_per_period=12,
+        runoff_samples=200,
+    )
     runner.run_pack(sub1, checkpoint_path=ckpt)
 
     # Verify new metadata fields are written to checkpoint lines
@@ -1388,13 +1880,17 @@ def test_checkpoint_atomic_repair_and_config_mismatch_validation(
 
     # Config mismatches on resume must raise ValueError
     with pytest.raises(ValueError, match="save_transcripts mismatch"):
-        BenchmarkRunner(_Sequential7RoundBackend(), save_transcripts=False, max_tool_rounds_per_period=12).run_pack(
-            sub2, checkpoint_path=ckpt
-        )
+        BenchmarkRunner(
+            _Sequential7RoundBackend(),
+            save_transcripts=False,
+            max_tool_rounds_per_period=12,
+        ).run_pack(sub2, checkpoint_path=ckpt)
     with pytest.raises(ValueError, match="max_tool_rounds mismatch"):
-        BenchmarkRunner(_Sequential7RoundBackend(), save_transcripts=True, max_tool_rounds_per_period=10).run_pack(
-            sub2, checkpoint_path=ckpt
-        )
+        BenchmarkRunner(
+            _Sequential7RoundBackend(),
+            save_transcripts=True,
+            max_tool_rounds_per_period=10,
+        ).run_pack(sub2, checkpoint_path=ckpt)
 
     # Atomic repair on truncated tail uses os.fsync and os.replace
     with ckpt.open("a", encoding="utf-8") as f:
@@ -1433,7 +1929,9 @@ def test_checkpoint_atomic_repair_and_config_mismatch_validation(
     with pytest.raises(OSError, match="simulated replace failure"):
         runner.run_pack(sub2, checkpoint_path=ckpt)
     leftover_tmps = list(tmp_path.glob("*.tmp"))
-    assert leftover_tmps == [], f"Temporary checkpoint files were not cleaned up: {leftover_tmps}"
+    assert leftover_tmps == [], (
+        f"Temporary checkpoint files were not cleaned up: {leftover_tmps}"
+    )
 
     # Legacy checkpoints without _ckpt_save_transcripts / _ckpt_max_tool_rounds stay compatible
     monkeypatch.setattr(os, "replace", real_replace)
@@ -1442,7 +1940,10 @@ def test_checkpoint_atomic_repair_and_config_mismatch_validation(
     rec0.pop("_ckpt_max_tool_rounds", None)
     legacy_ckpt.write_text(json.dumps(rec0) + "\n", encoding="utf-8")
     out_legacy = BenchmarkRunner(
-        _Sequential7RoundBackend(), save_transcripts=False, max_tool_rounds_per_period=10, runoff_samples=200
+        _Sequential7RoundBackend(),
+        save_transcripts=False,
+        max_tool_rounds_per_period=10,
+        runoff_samples=200,
     ).run_pack(sub1, checkpoint_path=legacy_ckpt)
     assert len(out_legacy["items"]) == 1
 
@@ -1475,7 +1976,9 @@ def test_create_replay_harness_defaults_missing_prose_style() -> None:
     assert h_default.env.state.period == h_full.env.state.period
 
 
-def test_site_builder_compute_equity_curve_matches_verified_replay(tmp_path: Path) -> None:
+def test_site_builder_compute_equity_curve_matches_verified_replay(
+    tmp_path: Path,
+) -> None:
     """Verify _compute_equity_curve matches verified replay for string args, dict args, and compact action_bundles."""
     import copy
     import importlib.util
@@ -1484,20 +1987,31 @@ def test_site_builder_compute_equity_curve_matches_verified_replay(tmp_path: Pat
     from forkbench.runner import MockPersonaBackend
     from forkbench.verify_replay import verify_eval
 
-    spec = importlib.util.spec_from_file_location("build_site_data_mod", Path("scripts/build_site_data.py"))
+    spec = importlib.util.spec_from_file_location(
+        "build_site_data_mod", Path("scripts/build_site_data.py")
+    )
     assert spec and spec.loader
     site_mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(site_mod)
 
     pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
     it = next(x for x in pack.items if x.group == "base")
-    res = BenchmarkRunner(MockPersonaBackend("frontier_multihop"), runoff_samples=200, save_transcripts=True).run_item(it)
+    res = BenchmarkRunner(
+        MockPersonaBackend("frontier_multihop"),
+        runoff_samples=200,
+        save_transcripts=True,
+    ).run_item(it)
     rec_str = asdict(res)
 
     # Confirm verified replay passes and export compact action_bundles representation
     native_path = tmp_path / "native.json"
     native_path.write_text(
-        json.dumps({"run_metadata": {"pack_hash": pack.pack_hash, "runoff_samples": 200}, "items": [rec_str]}),
+        json.dumps(
+            {
+                "run_metadata": {"pack_hash": pack.pack_hash, "runoff_samples": 200},
+                "items": [rec_str],
+            }
+        ),
         encoding="utf-8",
     )
     sub_path = tmp_path / "compact.submission.json"
@@ -1514,7 +2028,9 @@ def test_site_builder_compute_equity_curve_matches_verified_replay(tmp_path: Pat
                 continue
             for tc in m.get("tool_calls") or []:
                 fn = tc.get("function") or {}
-                if fn.get("name") == "submit_actions" and isinstance(fn.get("arguments"), str):
+                if fn.get("name") == "submit_actions" and isinstance(
+                    fn.get("arguments"), str
+                ):
                     fn["arguments"] = json.loads(fn["arguments"])
                     converted += 1
     assert converted > 0
@@ -1616,13 +2132,22 @@ def test_runner_http_error_echoes_and_cause_chain_redacted(
 
     with pytest.raises(RuntimeError) as exc_info:
         if use_sse:
-            runner_mod._post_sse_openai_with_retry(url, {"messages": []}, headers, max_retries=2)
+            runner_mod._post_sse_openai_with_retry(
+                url, {"messages": []}, headers, max_retries=2
+            )
         else:
-            runner_mod._post_json_with_retry(url, {"messages": []}, headers, max_retries=2)
+            runner_mod._post_json_with_retry(
+                url, {"messages": []}, headers, max_retries=2
+            )
 
     msg = str(exc_info.value)
     assert f"HTTP {status_code}" in msg
-    for leaked in (secret_key, "anth-key-556677", "URLQUERYSECRET42", "sk-live-9876543210abcdef"):
+    for leaked in (
+        secret_key,
+        "anth-key-556677",
+        "URLQUERYSECRET42",
+        "sk-live-9876543210abcdef",
+    ):
         assert leaked not in msg
     assert "REDACTED" in msg
     assert exc_info.value.__cause__ is None
@@ -1652,9 +2177,13 @@ def test_runner_urlerror_query_secrets_redacted_and_not_chained(
 
     with pytest.raises(RuntimeError) as exc_info:
         if use_sse:
-            runner_mod._post_sse_openai_with_retry(url, {"messages": []}, headers, max_retries=2)
+            runner_mod._post_sse_openai_with_retry(
+                url, {"messages": []}, headers, max_retries=2
+            )
         else:
-            runner_mod._post_json_with_retry(url, {"messages": []}, headers, max_retries=2)
+            runner_mod._post_json_with_retry(
+                url, {"messages": []}, headers, max_retries=2
+            )
 
     msg = str(exc_info.value)
     assert "NETSECRET999" not in msg
@@ -1720,6 +2249,3 @@ def test_runner_sse_stream_options_fallback_works_on_redacted_error_body(
     assert len(seen_payloads) == 2
     assert "stream_options" in seen_payloads[0]
     assert "stream_options" not in seen_payloads[1]
-
-
-

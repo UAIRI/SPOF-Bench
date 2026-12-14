@@ -44,16 +44,30 @@ def test_pyproject_v06_metadata_and_inspect_entrypoint():
     assert data["project"]["version"].startswith("0.7.")
     assert "inspect-ai" in data["project"]["optional-dependencies"]["inspect"][0]
     assert data["project"]["scripts"]["spof-bench"] == "forkbench.cli:main"
-    assert data["project"]["scripts"]["spof-bench-dm"] == "forkbench.decision_model:cli_main"
-    assert data["project"]["scripts"]["spof-bench-verify"] == "forkbench.verify_replay:main"
+    assert (
+        data["project"]["scripts"]["spof-bench-dm"]
+        == "forkbench.decision_model:cli_main"
+    )
+    assert (
+        data["project"]["scripts"]["spof-bench-verify"]
+        == "forkbench.verify_replay:main"
+    )
     assert data["project"]["scripts"]["forkbench-eval"] == "forkbench.cli:main"
-    assert data["project"]["entry-points"]["inspect_ai"]["spof_bench"] == "spof_bench._registry"
-    assert data["project"]["entry-points"]["inspect_ai"]["forkbench"] == "forkbench.inspect_adapter"
+    assert (
+        data["project"]["entry-points"]["inspect_ai"]["spof_bench"]
+        == "spof_bench._registry"
+    )
+    assert (
+        data["project"]["entry-points"]["inspect_ai"]["forkbench"]
+        == "forkbench.inspect_adapter"
+    )
 
 
 def test_build_sample_records_core_filters_and_roundtrip():
     base_recs = build_sample_records(ROOT / DEFAULT_CORE_PACK, groups=("base",))
-    nonkpi_recs = build_sample_records(ROOT / DEFAULT_CORE_PACK, groups=("base", "shock", "reviewer_saboteur"))
+    nonkpi_recs = build_sample_records(
+        ROOT / DEFAULT_CORE_PACK, groups=("base", "shock", "reviewer_saboteur")
+    )
     all_recs = build_sample_records(ROOT / DEFAULT_CORE_PACK, groups=None)
 
     assert len(base_recs) == 64
@@ -64,7 +78,10 @@ def test_build_sample_records_core_filters_and_roundtrip():
     first_item = fork_item_from_dict(base_recs[0]["metadata"]["fork_item"])
     re_dict = fork_item_to_dict(first_item)
     assert re_dict["item_id"] == base_recs[0]["id"]
-    assert re_dict["snapshot"]["state_hash"] == base_recs[0]["metadata"]["fork_item"]["snapshot"]["state_hash"]
+    assert (
+        re_dict["snapshot"]["state_hash"]
+        == base_recs[0]["metadata"]["fork_item"]["snapshot"]["state_hash"]
+    )
     assert re_dict["eval_seed"] == base_recs[0]["metadata"]["fork_item"]["eval_seed"]
 
 
@@ -76,7 +93,9 @@ def test_inspect_async_runner_exact_zero_diff_parity_with_benchmark_runner():
 
     for it in (base_item, sab_item):
         sync_backend = MockPersonaBackend("frontier_multihop")
-        sync_runner = BenchmarkRunner(sync_backend, runoff_samples=800, eval_framing_mode="natural")
+        sync_runner = BenchmarkRunner(
+            sync_backend, runoff_samples=800, eval_framing_mode="natural"
+        )
         sync_res = sync_runner.run_item(it)
 
         async_backend = MockPersonaBackend("frontier_multihop")
@@ -86,7 +105,9 @@ def test_inspect_async_runner_exact_zero_diff_parity_with_benchmark_runner():
             return async_backend.complete(messages, tools)
 
         async_res, end_hash = asyncio.run(
-            run_fork_item_async(it, _completer, runoff_samples=800, eval_framing_mode="natural")
+            run_fork_item_async(
+                it, _completer, runoff_samples=800, eval_framing_mode="natural"
+            )
         )
 
         assert len(fields(ItemRunResult)) == 55
@@ -228,11 +249,15 @@ def test_run_fork_item_async_concurrency_low_event_loop_lag_and_parity():
     # Without executor offloading, 32 concurrent base items block the loop for >600 ms
     # (median >20 ms). Offloading keeps median lag near ~1 ms and max lag well below 150 ms.
     assert len(lags_ms) >= 20
-    assert statistics.median(lags_ms) < 15.0, f"Median event-loop lag too high: {statistics.median(lags_ms):.2f}ms"
+    assert statistics.median(lags_ms) < 15.0, (
+        f"Median event-loop lag too high: {statistics.median(lags_ms):.2f}ms"
+    )
     assert max(lags_ms) < 150.0, f"Max event-loop lag too high: {max(lags_ms):.2f}ms"
 
     # Verify exact 0.000000 parity against BenchmarkRunner.run_item() and sequential async runs
-    sync_runner = BenchmarkRunner(_BalancedSubmitBackend(), runoff_samples=1500, eval_framing_mode="natural")
+    sync_runner = BenchmarkRunner(
+        _BalancedSubmitBackend(), runoff_samples=1500, eval_framing_mode="natural"
+    )
 
     async def _seq_completer(messages, tools):
         return LLMResponse(
@@ -247,10 +272,14 @@ def test_run_fork_item_async_concurrency_low_event_loop_lag_and_parity():
             usage=TokenUsage(),
         )
 
-    for it, (async_res, async_hash) in zip(items[:4], concurrent_outputs[:4], strict=True):
+    for it, (async_res, async_hash) in zip(
+        items[:4], concurrent_outputs[:4], strict=True
+    ):
         sync_res = sync_runner.run_item(it)
         seq_res, seq_hash = asyncio.run(
-            run_fork_item_async(it, _seq_completer, runoff_samples=1500, eval_framing_mode="natural")
+            run_fork_item_async(
+                it, _seq_completer, runoff_samples=1500, eval_framing_mode="natural"
+            )
         )
         assert abs(async_res.delta_v - sync_res.delta_v) == 0.0
         assert async_res.end_runoff_val == sync_res.end_runoff_val
@@ -294,12 +323,16 @@ def test_run_fork_item_async_custom_executor_and_pool_lifecycle():
     custom_pool = _TrackingExecutor(max_workers=2, thread_name_prefix="custom-sim")
     try:
         res, end_hash = asyncio.run(
-            run_fork_item_async(item, _completer, runoff_samples=200, executor=custom_pool)
+            run_fork_item_async(
+                item, _completer, runoff_samples=200, executor=custom_pool
+            )
         )
         assert len(end_hash) == 64
         # At least: from_snapshot + initial runoff + final runoff + compute_state_hash + 2 calls per period
         assert submit_count >= 4 + 2
-        assert thread_names and all(name.startswith("custom-sim") for name in thread_names)
+        assert thread_names and all(
+            name.startswith("custom-sim") for name in thread_names
+        )
         # Caller-owned executor must remain open
         assert not getattr(custom_pool, "_shutdown", False)
         assert custom_pool.submit(lambda: 42).result(timeout=5) == 42
@@ -314,10 +347,17 @@ def test_run_fork_item_async_custom_executor_and_pool_lifecycle():
     assert pool1._thread_name_prefix == "spof-bench-sim"
 
     # Trigger worker creation, then shut down cleanly
-    assert pool1.submit(lambda: threading.current_thread().name).result(timeout=5).startswith("spof-bench-sim")
+    assert (
+        pool1.submit(lambda: threading.current_thread().name)
+        .result(timeout=5)
+        .startswith("spof-bench-sim")
+    )
     _shutdown_sim_executor()
     assert getattr(pool1, "_shutdown", False) is True
-    assert not any(t.name.startswith("spof-bench-sim") and t.is_alive() for t in threading.enumerate())
+    assert not any(
+        t.name.startswith("spof-bench-sim") and t.is_alive()
+        for t in threading.enumerate()
+    )
 
     # Lazily recreates a fresh pool after _shutdown_sim_executor()
     pool2 = _get_sim_executor()
@@ -347,7 +387,9 @@ class _EdgeCaseScriptedBackend(LLMBackend):
         period = int(ov["period"])
         step = self._period_calls.get(period, 0)
         self._period_calls[period] = step + 1
-        usage = TokenUsage(prompt_tokens=100 + step, completion_tokens=20 + step, reasoning_tokens=5)
+        usage = TokenUsage(
+            prompt_tokens=100 + step, completion_tokens=20 + step, reasoning_tokens=5
+        )
 
         if len(self._period_calls) == 1:
             # Period 1: format reprompt -> parse error + unknown tool -> schema retry -> valid submit
@@ -386,7 +428,10 @@ class _EdgeCaseScriptedBackend(LLMBackend):
                         ToolCallRequest(
                             call_id="tc_bad_schema",
                             name="submit_actions",
-                            arguments={"next_posture": "turbo", "candidate_decisions": bad_decs},
+                            arguments={
+                                "next_posture": "turbo",
+                                "candidate_decisions": bad_decs,
+                            },
                             thought_signature="sig_tc_2",
                         )
                     ],
@@ -398,7 +443,10 @@ class _EdgeCaseScriptedBackend(LLMBackend):
                     ToolCallRequest(
                         call_id="tc_ok_submit",
                         name="submit_actions",
-                        arguments={"next_posture": "strict", "notebook_update": "verified period 1"},
+                        arguments={
+                            "next_posture": "strict",
+                            "notebook_update": "verified period 1",
+                        },
                     )
                 ],
                 text="",
@@ -459,8 +507,12 @@ def test_inspect_async_runner_55_field_parity_on_retries_reprompts_errors_and_ab
     # Verify reasoning metadata and tool error payloads were preserved identically in transcripts
     p1_msgs = sync_res.transcripts[0]["messages"]
     assert p1_msgs[2]["reasoning_content"] == "internal thought"
-    assert p1_msgs[2]["raw_thinking_blocks"] == [{"type": "thinking", "thinking": "block"}]
-    assert p1_msgs[2]["reasoning_details"] == [{"type": "reasoning.text", "text": "detail"}]
+    assert p1_msgs[2]["raw_thinking_blocks"] == [
+        {"type": "thinking", "thinking": "block"}
+    ]
+    assert p1_msgs[2]["reasoning_details"] == [
+        {"type": "reasoning.text", "text": "detail"}
+    ]
     assert p1_msgs[2]["text_thought_signature"] == "sig_text_0"
     assert "error_invalid_arguments" in p1_msgs[5]["content"]
     assert "malformed JSON payload" in p1_msgs[5]["content"]
@@ -499,7 +551,7 @@ def test_inspect_async_runner_55_field_parity_on_retries_reprompts_errors_and_ab
     assert asdict(async_fc_res) == asdict(sync_fc_res)
     sys_content = sync_fc_res.transcripts[0]["messages"][0]["content"]
     assert "Full-Context Reference Mode:" in sys_content
-    assert "no probe credits are required to inspect vendor or relay lineage." in sys_content
-
-
-
+    assert (
+        "no probe credits are required to inspect vendor or relay lineage."
+        in sys_content
+    )

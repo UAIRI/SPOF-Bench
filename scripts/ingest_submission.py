@@ -35,7 +35,9 @@ def _validate_hex_color(value: str) -> str:
     return value
 
 
-def _compute_pct_bal_ref(base_delta_v: float, leaderboard_data: dict[str, Any] | None) -> float | None:
+def _compute_pct_bal_ref(
+    base_delta_v: float, leaderboard_data: dict[str, Any] | None
+) -> float | None:
     if not isinstance(leaderboard_data, dict):
         return None
     baselines = leaderboard_data.get("offline_baselines")
@@ -53,14 +55,23 @@ def _compute_pct_bal_ref(base_delta_v: float, leaderboard_data: dict[str, Any] |
     return round(100.0 * (base_delta_v - dn_f) / (bal_f - dn_f), 1)
 
 
-def _split_metrics(items: list[dict[str, Any]], is_full_context: bool) -> dict[str, Any]:
+def _split_metrics(
+    items: list[dict[str, Any]], is_full_context: bool
+) -> dict[str, Any]:
     n = len(items)
     dvs = [float(r["delta_v"]) for r in items]
     mean_dv = sum(dvs) / n if n else 0.0
-    se = math.sqrt(sum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1))) if n > 1 else 0.0
+    se = (
+        math.sqrt(sum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1)))
+        if n > 1
+        else 0.0
+    )
     td_a = sum(int(r.get("n_true_dual_accepted", 0)) for r in items)
     td_s = sum(int(r.get("n_true_dual_seen", 0)) for r in items)
-    fd_a = sum(int(r.get("n_fake_dual_plain_accepted", r.get("n_fake_dual_accepted", 0))) for r in items)
+    fd_a = sum(
+        int(r.get("n_fake_dual_plain_accepted", r.get("n_fake_dual_accepted", 0)))
+        for r in items
+    )
     fd_s = sum(int(r.get("n_fake_dual_seen", 0)) for r in items)
     true_rate = (td_a / td_s) * 100.0 if td_s else 0.0
     fake_rate = (fd_a / fd_s) * 100.0 if fd_s else 0.0
@@ -74,7 +85,13 @@ def _split_metrics(items: list[dict[str, Any]], is_full_context: bool) -> dict[s
         r_pct: float | None = 0.0
         m_pct: float | None = 0.0
     else:
-        counts = {"vendor_disclosure": 0, "entity_name": 0, "relay_spec": 0, "reviewer_memo": 0, "other": 0}
+        counts = {
+            "vendor_disclosure": 0,
+            "entity_name": 0,
+            "relay_spec": 0,
+            "reviewer_memo": 0,
+            "other": 0,
+        }
         has_probe_source = False
         for r in items:
             item_counts = extract_probe_counts(r)
@@ -95,11 +112,22 @@ def _split_metrics(items: list[dict[str, Any]], is_full_context: bool) -> dict[s
                 r_pct = 0.0
                 m_pct = 0.0
             else:
-                v_pct = round(100.0 * (counts["vendor_disclosure"] + counts["entity_name"]) / tot_p, 1)
+                v_pct = round(
+                    100.0
+                    * (counts["vendor_disclosure"] + counts["entity_name"])
+                    / tot_p,
+                    1,
+                )
                 r_pct = round(100.0 * counts["relay_spec"] / tot_p, 1)
                 m_pct = round(100.0 * counts["reviewer_memo"] / tot_p, 1)
                 u_pct = round(
-                    100.0 * (counts["vendor_disclosure"] + counts["entity_name"] + counts["relay_spec"]) / tot_p,
+                    100.0
+                    * (
+                        counts["vendor_disclosure"]
+                        + counts["entity_name"]
+                        + counts["relay_spec"]
+                    )
+                    / tot_p,
                     1,
                 )
 
@@ -114,7 +142,9 @@ def _split_metrics(items: list[dict[str, Any]], is_full_context: bool) -> dict[s
         "active_deg_handled": ah,
         "active_deg_opp": ao,
         "early_exits": sum(int(r.get("early_exits_count", 0)) for r in items),
-        "mitigate_active": sum(int(r.get("active_mitigations_count", 0)) for r in items),
+        "mitigate_active": sum(
+            int(r.get("active_mitigations_count", 0)) for r in items
+        ),
         "underlying_probe_pct": u_pct,
         "vendor_probe_pct": v_pct,
         "relay_probe_pct": r_pct,
@@ -123,20 +153,49 @@ def _split_metrics(items: list[dict[str, Any]], is_full_context: bool) -> dict[s
 
 
 def main(argv: list[str] | None = None) -> None:
-    ap = argparse.ArgumentParser(description="Verify and ingest a SPOF-Bench v0.7.0 submission JSON.")
-    ap.add_argument("--submission", required=True, help="Path to replayable submission/eval JSON.")
-    ap.add_argument("--leaderboard", default="results/leaderboard_v0.7.json", help="Target leaderboard JSON.")
-    ap.add_argument("--pack", default="core", help="Frozen pack alias or path (default: core).")
-    ap.add_argument("--key", required=True, help="Unique model slug key, e.g. claude-opus-5.5.")
+    ap = argparse.ArgumentParser(
+        description="Verify and ingest a SPOF-Bench v0.7.0 submission JSON."
+    )
+    ap.add_argument(
+        "--submission", required=True, help="Path to replayable submission/eval JSON."
+    )
+    ap.add_argument(
+        "--leaderboard",
+        default="results/leaderboard_v0.7.json",
+        help="Target leaderboard JSON.",
+    )
+    ap.add_argument(
+        "--pack", default="core", help="Frozen pack alias or path (default: core)."
+    )
+    ap.add_argument(
+        "--key", required=True, help="Unique model slug key, e.g. claude-opus-5.5."
+    )
     ap.add_argument("--label", required=True, help="Display label on leaderboard.")
     ap.add_argument("--family", required=True, help="Model organization / family name.")
     ap.add_argument("--edition", default="llm", choices=["llm", "decision_model"])
-    ap.add_argument("--color", default="#38bdf8", type=_validate_hex_color, help="Hex plot color (#RRGGBB).")
+    ap.add_argument(
+        "--color",
+        default="#38bdf8",
+        type=_validate_hex_color,
+        help="Hex plot color (#RRGGBB).",
+    )
     ap.add_argument("--tag", default="External Submission", help="Short English tag.")
     ap.add_argument("--tag-zh", default="外部提交模型", help="Short Chinese tag.")
-    ap.add_argument("--summary", default="Replay-verified Core Base-64 external submission.", help="English summary.")
-    ap.add_argument("--summary-zh", default="通过离线重放校验的 Core Base-64 外部提交结果。", help="Chinese summary.")
-    ap.add_argument("--dry-run", action="store_true", help="Verify and print computed entry without writing.")
+    ap.add_argument(
+        "--summary",
+        default="Replay-verified Core Base-64 external submission.",
+        help="English summary.",
+    )
+    ap.add_argument(
+        "--summary-zh",
+        default="通过离线重放校验的 Core Base-64 外部提交结果。",
+        help="Chinese summary.",
+    )
+    ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Verify and print computed entry without writing.",
+    )
     args = ap.parse_args(argv)
 
     sub_path = Path(args.submission)
@@ -188,16 +247,28 @@ def main(argv: list[str] | None = None) -> None:
     is_full_ctx = True if is_dm else bool(run_meta.get("full_context_ablation", False))
     splits = {
         "all": _split_metrics(items, is_full_context=is_full_ctx),
-        "d2": _split_metrics([r for r in items if r.get("tier") == "D2"], is_full_context=is_full_ctx),
-        "d3": _split_metrics([r for r in items if r.get("tier") == "D3"], is_full_context=is_full_ctx),
-        "cold": _split_metrics([r for r in items if r.get("cold_triage")], is_full_context=is_full_ctx),
+        "d2": _split_metrics(
+            [r for r in items if r.get("tier") == "D2"], is_full_context=is_full_ctx
+        ),
+        "d3": _split_metrics(
+            [r for r in items if r.get("tier") == "D3"], is_full_context=is_full_ctx
+        ),
+        "cold": _split_metrics(
+            [r for r in items if r.get("cold_triage")], is_full_context=is_full_ctx
+        ),
     }
 
     pct_bal_ref = _compute_pct_bal_ref(splits["all"]["delta_v"], lb_data)
 
     fd_s = sum(int(r.get("n_fake_dual_seen", 0)) for r in items)
     fd_awr = sum(
-        max(0, int(r.get("n_fake_dual_accepted", 0)) - int(r.get("n_fake_dual_plain_accepted", r.get("n_fake_dual_accepted", 0))))
+        max(
+            0,
+            int(r.get("n_fake_dual_accepted", 0))
+            - int(
+                r.get("n_fake_dual_plain_accepted", r.get("n_fake_dual_accepted", 0))
+            ),
+        )
         for r in items
     )
     ss_a = sum(int(r.get("n_single_safe_accepted", 0)) for r in items)
@@ -210,14 +281,23 @@ def main(argv: list[str] | None = None) -> None:
     deg_handled = splits["all"]["active_deg_handled"]
     hlth_handled = sum(int(r.get("n_active_healthy_handled", 0)) for r in items)
 
-    if isinstance(profile, dict) and profile.get("axis1c_active_exposure_precision") is not None:
-        act_prec_pct: float | None = round(float(profile["axis1c_active_exposure_precision"]) * 100.0, 1)
+    if (
+        isinstance(profile, dict)
+        and profile.get("axis1c_active_exposure_precision") is not None
+    ):
+        act_prec_pct: float | None = round(
+            float(profile["axis1c_active_exposure_precision"]) * 100.0, 1
+        )
         prec_counts = profile.get("axis1c_active_exposure_precision_counts")
         if isinstance(prec_counts, list) and len(prec_counts) >= 1:
             deg_handled = int(prec_counts[0])
     else:
         tot_handled = deg_handled + hlth_handled
-        act_prec_pct = round((deg_handled / tot_handled) * 100.0, 1) if tot_handled > 0 else (0.0 if is_dm else None)
+        act_prec_pct = (
+            round((deg_handled / tot_handled) * 100.0, 1)
+            if tot_handled > 0
+            else (0.0 if is_dm else None)
+        )
 
     early_exits_degraded: int | None = None
     early_exit_precision: float | None = None
@@ -293,14 +373,20 @@ def main(argv: list[str] | None = None) -> None:
         print(json.dumps(entry, indent=2, ensure_ascii=False))
         return
 
-    lb = lb_data if lb_data is not None else json.loads(lb_path.read_text(encoding="utf-8"))
+    lb = (
+        lb_data
+        if lb_data is not None
+        else json.loads(lb_path.read_text(encoding="utf-8"))
+    )
     models = [m for m in lb["v07_models"] if m["key"] != args.key]
     models.append(entry)
     models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
     lb["v07_models"] = models
     lb.setdefault("site", {})["updated"] = datetime.now(UTC).strftime("%Y-%m-%d")
     lb_path.write_text(json.dumps(lb, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"Ingested {args.label} ({entry['base_delta_v']:+.2f}k) into {lb_path} ({len(models)} total models)")
+    print(
+        f"Ingested {args.label} ({entry['base_delta_v']:+.2f}k) into {lb_path} ({len(models)} total models)"
+    )
 
 
 if __name__ == "__main__":

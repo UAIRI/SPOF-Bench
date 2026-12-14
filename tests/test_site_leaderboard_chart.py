@@ -26,7 +26,9 @@ REPLAYS_DIR = SITE_DIR / "data" / "replays"
 def test_index_html_has_pareto_legend_items_id() -> None:
     """Footer legend container in site/index.html must expose id='pareto-legend-items'."""
     html = INDEX_HTML.read_text(encoding="utf-8")
-    assert re.search(r'<div[^>]*class="[^"]*legend-items[^"]*"[^>]*id="pareto-legend-items"', html) or re.search(
+    assert re.search(
+        r'<div[^>]*class="[^"]*legend-items[^"]*"[^>]*id="pareto-legend-items"', html
+    ) or re.search(
         r'<div[^>]*id="pareto-legend-items"[^>]*class="[^"]*legend-items[^"]*"', html
     )
 
@@ -38,11 +40,15 @@ def _run_node(script: str, *args: str) -> dict:
         text=True,
     )
     if proc.returncode != 0:
-        raise AssertionError(f"Node driver failed (rc={proc.returncode}):\n{proc.stderr}\n{proc.stdout}")
+        raise AssertionError(
+            f"Node driver failed (rc={proc.returncode}):\n{proc.stderr}\n{proc.stdout}"
+        )
     return json.loads(proc.stdout)
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
+@pytest.mark.skipif(
+    shutil.which("node") is None, reason="Node.js runtime not available"
+)
 def test_nice_bounds_empty_and_non_finite_inputs() -> None:
     """niceBounds([]) must return finite bounds and non-empty finite ticks across clamp configs."""
     driver = r"""
@@ -93,8 +99,12 @@ console.log(JSON.stringify(results));
         assert isinstance(bounds["max"], (int, float)), f"{name}: max is not numeric"
         assert bounds["max"] > bounds["min"], f"{name}: max must exceed min"
         ticks = bounds["ticks"]
-        assert isinstance(ticks, list) and len(ticks) >= 2, f"{name}: ticks must be non-empty"
-        assert all(isinstance(v, (int, float)) for v in ticks), f"{name}: all ticks must be finite"
+        assert isinstance(ticks, list) and len(ticks) >= 2, (
+            f"{name}: ticks must be non-empty"
+        )
+        assert all(isinstance(v, (int, float)) for v in ticks), (
+            f"{name}: all ticks must be finite"
+        )
 
     assert res["probeEmpty"]["min"] == 0
     assert res["probeEmpty"]["max"] == 100
@@ -102,7 +112,9 @@ console.log(JSON.stringify(results));
     assert res["nanOnly"]["ticks"] == [0, 20, 40, 60, 80, 100]
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
+@pytest.mark.skipif(
+    shutil.which("node") is None, reason="Node.js runtime not available"
+)
 def test_pareto_empty_state_legend_sync_lang_and_label_non_overlap() -> None:
     """Verify dm+probe empty state, action buttons, legend sync, EN/ZH updates, and non-overlapping labels."""
     driver = r"""
@@ -433,14 +445,19 @@ function findOverlaps(labels) {
 
     # Zero Infinity/NaN and zero label overlaps across all 48 filter combinations
     assert res["boundFailures"] == [], f"Chart bound failures: {res['boundFailures']}"
-    assert res["overlapFailures"] == [], f"Label overlap failures: {res['overlapFailures']}"
+    assert res["overlapFailures"] == [], (
+        f"Label overlap failures: {res['overlapFailures']}"
+    )
 
     # dm + probe empty state in EN
     assert "pareto-empty-overlay" in res["dmProbeEnHtml"]
     assert "Primary-doc % does not apply to Decision Models" in res["dmProbeEnHtml"]
     assert "0%" in res["dmProbeEnHtml"] and "100%" in res["dmProbeEnHtml"]
     assert res["dmProbeEnLegendItems"] == 0
-    assert "No models plotted for Decision Models on Primary-doc %" in res["dmProbeEnLegend"]
+    assert (
+        "No models plotted for Decision Models on Primary-doc %"
+        in res["dmProbeEnLegend"]
+    )
 
     # spof:langchange updates empty state and legend to ZH
     assert "一手文档占比不适用于决策型模型" in res["dmProbeZhHtml"]
@@ -467,8 +484,12 @@ function findOverlaps(labels) {
     assert res["allNoProbeLegendItems"] == 0
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
-def test_capability_3d_dynamic_scaling_across_splits_and_protocols(tmp_path: Path) -> None:
+@pytest.mark.skipif(
+    shutil.which("node") is None, reason="Node.js runtime not available"
+)
+def test_capability_3d_dynamic_scaling_across_splits_and_protocols(
+    tmp_path: Path,
+) -> None:
     """3D capability space scaling must remain unclipped and anchored at y=0 across all splits & protocols."""
     assets_dir = tmp_path / "assets"
     assets_dir.mkdir(parents=True, exist_ok=True)
@@ -571,7 +592,9 @@ console.log(JSON.stringify({ failures, snapshots, synOut, emptyOut }));
         text=True,
     )
     if proc.returncode != 0:
-        raise AssertionError(f"3D scale verification failed (rc={proc.returncode}):\n{proc.stderr}\n{proc.stdout}")
+        raise AssertionError(
+            f"3D scale verification failed (rc={proc.returncode}):\n{proc.stderr}\n{proc.stdout}"
+        )
     res = json.loads(proc.stdout)
 
     assert res["failures"] == [], f"3D scaling failures: {res['failures']}"
@@ -597,7 +620,9 @@ console.log(JSON.stringify({ failures, snapshots, synOut, emptyOut }));
     assert all(isinstance(v, (int, float)) for v in res["emptyOut"].values())
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
+@pytest.mark.skipif(
+    shutil.which("node") is None, reason="Node.js runtime not available"
+)
 def test_drawer_replay_links_pass_left_param_and_match_replay_data() -> None:
     """Every Tool-Calling LLM row drawer must link to replays.html?left=<key> with valid replay keys."""
     driver = r"""
@@ -714,7 +739,13 @@ vm.runInContext(lbSrc, ctx);
   console.log(JSON.stringify(links));
 })();
 """
-    links = _run_node(driver, str(COMMON_JS), str(I18N_JS), str(LEADERBOARD_JS), str(BENCHMARK_DATA_JSON))
+    links = _run_node(
+        driver,
+        str(COMMON_JS),
+        str(I18N_JS),
+        str(LEADERBOARD_JS),
+        str(BENCHMARK_DATA_JSON),
+    )
 
     # Load replay case models from split replay files and monolithic replays_data.json
     replays_index = json.loads(REPLAYS_INDEX_JSON.read_text(encoding="utf-8"))
@@ -722,7 +753,11 @@ vm.runInContext(lbSrc, ctx);
     assert case_ids, "Expected at least one replay case in replays_index.json"
 
     per_case_model_keys = [
-        set(json.loads((REPLAYS_DIR / f"{cid}.json").read_text(encoding="utf-8"))["models"].keys())
+        set(
+            json.loads((REPLAYS_DIR / f"{cid}.json").read_text(encoding="utf-8"))[
+                "models"
+            ].keys()
+        )
         for cid in case_ids
     ]
     replays_data = json.loads(REPLAYS_DATA_JSON.read_text(encoding="utf-8"))
@@ -732,12 +767,17 @@ vm.runInContext(lbSrc, ctx);
 
     for key, info in links.items():
         if info["is_decision_model"]:
-            assert info["href"] == "submit.html#decision-model", f"{key}: unexpected DM href {info['href']}"
+            assert info["href"] == "submit.html#decision-model", (
+                f"{key}: unexpected DM href {info['href']}"
+            )
         else:
             expected_href = f"replays.html?left={key}"
-            assert info["href"] == expected_href, f"{key}: expected {expected_href}, got {info['href']}"
+            assert info["href"] == expected_href, (
+                f"{key}: expected {expected_href}, got {info['href']}"
+            )
             for cid, model_keys in zip(case_ids, per_case_model_keys, strict=True):
                 assert key in model_keys, f"{key} missing from split replay case {cid}"
             for idx, model_keys in enumerate(monolithic_model_keys):
-                assert key in model_keys, f"{key} missing from replays_data.json case[{idx}]"
-
+                assert key in model_keys, (
+                    f"{key} missing from replays_data.json case[{idx}]"
+                )

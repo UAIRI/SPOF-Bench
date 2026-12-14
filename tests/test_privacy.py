@@ -322,7 +322,9 @@ def test_all_published_repo_json_files_have_zero_privacy_findings() -> None:
     site_dir = REPO_ROOT / "site" / "data"
     site_files = sorted(site_dir.rglob("*.json"))
     replay_files = sorted((site_dir / "replays").glob("*.json"))
-    submission_files = sorted((REPO_ROOT / "results" / "submissions").glob("*.submission.json"))
+    submission_files = sorted(
+        (REPO_ROOT / "results" / "submissions").glob("*.submission.json")
+    )
     leaderboard_file = REPO_ROOT / "results" / "leaderboard_v0.7.json"
 
     assert len(site_files) >= 8
@@ -341,7 +343,9 @@ def test_privacy_cli_pass_and_fail_without_leaking_secret(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     clean_file = tmp_path / "clean.json"
-    clean_file.write_text(json.dumps({"model": "qwen4-max", "delta_v": 510.2}), encoding="utf-8")
+    clean_file.write_text(
+        json.dumps({"model": "qwen4-max", "delta_v": 510.2}), encoding="utf-8"
+    )
 
     privacy_cli_main([str(clean_file)])
     captured = capsys.readouterr()
@@ -371,8 +375,12 @@ def test_privacy_cli_pass_and_fail_without_leaking_secret(
 # ---------------------------------------------------------------------------
 
 
-def test_extract_replay_periods_redacts_four_synthetic_markers_before_truncation() -> None:
-    build_site_data = _load_script_module("scripts/build_site_data.py", "build_site_data_under_test")
+def test_extract_replay_periods_redacts_four_synthetic_markers_before_truncation() -> (
+    None
+):
+    build_site_data = _load_script_module(
+        "scripts/build_site_data.py", "build_site_data_under_test"
+    )
 
     bearer_tok = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.synthetic.token"
     api_key = "sk-proj-SyntheticApiKey9876543210abcdef"
@@ -434,9 +442,21 @@ def test_extract_replay_periods_redacts_four_synthetic_markers_before_truncation
                             },
                         ],
                     },
-                    {"role": "tool", "tool_call_id": "call_1", "content": json.dumps({"status": "ok"})},
-                    {"role": "tool", "tool_call_id": "call_2", "content": json.dumps({"status": "ok"})},
-                    {"role": "tool", "tool_call_id": "call_3", "content": json.dumps({"status": "accepted"})},
+                    {
+                        "role": "tool",
+                        "tool_call_id": "call_1",
+                        "content": json.dumps({"status": "ok"}),
+                    },
+                    {
+                        "role": "tool",
+                        "tool_call_id": "call_2",
+                        "content": json.dumps({"status": "ok"}),
+                    },
+                    {
+                        "role": "tool",
+                        "tool_call_id": "call_3",
+                        "content": json.dumps({"status": "accepted"}),
+                    },
                 ],
             }
         ]
@@ -461,7 +481,9 @@ def test_extract_replay_periods_redacts_four_synthetic_markers_before_truncation
 
 
 def test_build_play_challenge_redacts_probe_arguments() -> None:
-    build_site_data = _load_script_module("scripts/build_site_data.py", "build_site_data_play_test")
+    build_site_data = _load_script_module(
+        "scripts/build_site_data.py", "build_site_data_play_test"
+    )
     pack = BenchmarkPack.load(resolve_pack_path("core"), verify=True)
     pack_by_id = {it.item_id: it for it in pack.items}
     iid = "CORE_V07_006_D2_BASE"
@@ -484,7 +506,9 @@ def test_build_play_challenge_redacts_probe_arguments() -> None:
                                         "function": {
                                             "name": "probe_document",
                                             "arguments": json.dumps(
-                                                {"doc_id": "vendor_disclosure:/Users/alice/secret.txt"}
+                                                {
+                                                    "doc_id": "vendor_disclosure:/Users/alice/secret.txt"
+                                                }
                                             ),
                                         },
                                     },
@@ -492,7 +516,9 @@ def test_build_play_challenge_redacts_probe_arguments() -> None:
                                         "id": "s1",
                                         "function": {
                                             "name": "submit_actions",
-                                            "arguments": json.dumps({"candidate_decisions": {}}),
+                                            "arguments": json.dumps(
+                                                {"candidate_decisions": {}}
+                                            ),
                                         },
                                     },
                                 ],
@@ -524,12 +550,16 @@ def test_verify_eval_export_submission_scrubs_metadata_and_preserves_replay_pari
     raw["items"] = raw["items"][:2]
     raw["run_metadata"]["operator_email"] = "maintainer@example.org"
     raw["run_metadata"]["local_workdir"] = "/Users/maintainer/spof-bench"
-    raw["run_metadata"]["backend"]["auth_header"] = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.abc.def"
+    raw["run_metadata"]["backend"]["auth_header"] = (
+        "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.abc.def"
+    )
     raw["run_metadata"]["backend"]["base_url"] = (
         "https://alice:hunter2@api.example.com/v1/chat?api_key=sk-proj-1234567890abcdef#frag"
     )
     raw["profile"]["model"] = "cloudflare/clef-2 (key=sk-proj-1234567890abcdefghij)"
-    raw["items"][0]["debug_note"] = "Saved at /home/runner/trace.json by ops@example.org"
+    raw["items"][0]["debug_note"] = (
+        "Saved at /home/runner/trace.json by ops@example.org"
+    )
 
     leaky_input = tmp_path / "leaky_eval.json"
     leaky_input.write_text(json.dumps(raw, indent=2), encoding="utf-8")
@@ -547,10 +577,16 @@ def test_verify_eval_export_submission_scrubs_metadata_and_preserves_replay_pari
     assert exported["run_metadata"]["local_workdir"] == "[REDACTED_PATH]"
     assert exported["run_metadata"]["backend"]["auth_header"] == "[REDACTED_SECRET]"
     # sanitize_endpoint_url runs BEFORE sanitize_mapping so userinfo/query are cleanly stripped
-    assert exported["run_metadata"]["backend"]["base_url"] == "https://api.example.com/v1/chat"
+    assert (
+        exported["run_metadata"]["backend"]["base_url"]
+        == "https://api.example.com/v1/chat"
+    )
     assert "[REDACTED_EMAIL]" not in exported["run_metadata"]["backend"]["base_url"]
     assert "[REDACTED_SECRET]" in exported["profile"]["model"]
-    assert exported["items"][0]["debug_note"] == "Saved at [REDACTED_PATH] by [REDACTED_EMAIL]"
+    assert (
+        exported["items"][0]["debug_note"]
+        == "Saved at [REDACTED_PATH] by [REDACTED_EMAIL]"
+    )
 
     # action_bundles and numeric scores must remain completely unchanged
     for orig_item, exp_item in zip(raw["items"], exported["items"], strict=True):
@@ -570,10 +606,14 @@ def test_verify_eval_export_submission_scrubs_metadata_and_preserves_replay_pari
 def test_ingest_submission_rejects_leaky_submission_without_modifying_leaderboard(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    ingest_mod = _load_script_module("scripts/ingest_submission.py", "ingest_submission_test_1")
+    ingest_mod = _load_script_module(
+        "scripts/ingest_submission.py", "ingest_submission_test_1"
+    )
 
     lb_path = tmp_path / "leaderboard.json"
-    initial_lb = json.dumps({"site": {"updated": "2026-12-01"}, "v07_models": []}, indent=2)
+    initial_lb = json.dumps(
+        {"site": {"updated": "2026-12-01"}, "v07_models": []}, indent=2
+    )
     lb_path.write_text(initial_lb, encoding="utf-8")
 
     secret = "sk-proj-LeakySubmissionKey999999999"
@@ -624,14 +664,20 @@ def test_ingest_submission_rejects_leaky_cli_metadata_flags(
     leaky_value: str,
     expected_rule: str,
 ) -> None:
-    ingest_mod = _load_script_module("scripts/ingest_submission.py", "ingest_submission_test_2")
+    ingest_mod = _load_script_module(
+        "scripts/ingest_submission.py", "ingest_submission_test_2"
+    )
 
     lb_path = tmp_path / "leaderboard.json"
-    initial_lb = json.dumps({"site": {"updated": "2026-12-01"}, "v07_models": []}, indent=2)
+    initial_lb = json.dumps(
+        {"site": {"updated": "2026-12-01"}, "v07_models": []}, indent=2
+    )
     lb_path.write_text(initial_lb, encoding="utf-8")
 
     clean_sub = tmp_path / "clean.submission.json"
-    clean_sub.write_text(json.dumps({"run_metadata": {}, "items": []}), encoding="utf-8")
+    clean_sub.write_text(
+        json.dumps({"run_metadata": {}, "items": []}), encoding="utf-8"
+    )
 
     cli_args = [
         "--submission",

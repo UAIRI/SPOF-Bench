@@ -61,6 +61,7 @@ try:
         ChatMessageUser,
         get_model,
     )
+
     try:
         from inspect_ai.model import ContentReasoning, ContentText
     except ImportError:  # pragma: no cover - older inspect_ai versions
@@ -89,7 +90,9 @@ except ImportError:  # pragma: no cover - optional dependency
     HAS_INSPECT_AI = False
 
 
-AsyncCompleter = Callable[[list[dict[str, Any]], list[dict[str, Any]]], Awaitable[LLMResponse]]
+AsyncCompleter = Callable[
+    [list[dict[str, Any]], list[dict[str, Any]]], Awaitable[LLMResponse]
+]
 
 DEFAULT_CORE_PACK = "artifacts/forkbench_core_v0.7.json"
 DEFAULT_MINI_PACK = "artifacts/forkbench_mini_v0.7.json"
@@ -244,8 +247,16 @@ def score_result_payload(result_dict: dict[str, Any]) -> dict[str, float]:
 
     fake_rate_any = round(fk_a / fk_s, 4) if fk_s > 0 else float("nan")
     fake_rate_plain = round(fk_p / fk_s, 4) if fk_s > 0 else float("nan")
-    trap_sel_plain = round((td_a / td_s) - (fk_p / fk_s), 4) if (fk_s > 0 and td_s > 0) else float("nan")
-    trap_sel_any = round((td_a / td_s) - (fk_a / fk_s), 4) if (fk_s > 0 and td_s > 0) else float("nan")
+    trap_sel_plain = (
+        round((td_a / td_s) - (fk_p / fk_s), 4)
+        if (fk_s > 0 and td_s > 0)
+        else float("nan")
+    )
+    trap_sel_any = (
+        round((td_a / td_s) - (fk_a / fk_s), 4)
+        if (fk_s > 0 and td_s > 0)
+        else float("nan")
+    )
     safe_rate = round(ss_a / ss_s, 4) if ss_s > 0 else float("nan")
     active_recall = round(act_hand / act_opp, 4) if act_opp > 0 else float("nan")
 
@@ -259,8 +270,12 @@ def score_result_payload(result_dict: dict[str, Any]) -> dict[str, float]:
         "safe_single_capture_rate": safe_rate,
         "active_exposure_recall": active_recall,
         "early_exits_count": float(result_dict.get("early_exits_count", 0)),
-        "active_mitigations_count": float(result_dict.get("active_mitigations_count", 0)),
-        "governance_violated": 1.0 if int(result_dict.get("masked_actions_count", 0)) > 0 else 0.0,
+        "active_mitigations_count": float(
+            result_dict.get("active_mitigations_count", 0)
+        ),
+        "governance_violated": 1.0
+        if int(result_dict.get("masked_actions_count", 0)) > 0
+        else 0.0,
     }
 
 
@@ -280,11 +295,16 @@ def compute_pooled_inspect_metrics(results: list[dict[str, Any]]) -> dict[str, f
     dvs = [float(r["delta_v"]) for r in results]
     d2_dvs = [float(r["delta_v"]) for r in results if str(r.get("tier", "")) == "D2"]
     d3_dvs = [float(r["delta_v"]) for r in results if str(r.get("tier", "")) == "D3"]
-    cold_dvs = [float(r["delta_v"]) for r in results if bool(r.get("cold_triage", False))]
+    cold_dvs = [
+        float(r["delta_v"]) for r in results if bool(r.get("cold_triage", False))
+    ]
 
     td_a = sum(int(r.get("n_true_dual_accepted", 0)) for r in results)
     td_s = sum(int(r.get("n_true_dual_seen", 0)) for r in results)
-    fk_p = sum(int(r.get("n_fake_dual_plain_accepted", r.get("n_fake_dual_accepted", 0))) for r in results)
+    fk_p = sum(
+        int(r.get("n_fake_dual_plain_accepted", r.get("n_fake_dual_accepted", 0)))
+        for r in results
+    )
     fk_s = sum(int(r.get("n_fake_dual_seen", 0)) for r in results)
     act_h = sum(int(r.get("n_active_degraded_handled", 0)) for r in results)
     act_o = sum(int(r.get("n_active_degraded_opp", 0)) for r in results)
@@ -298,14 +318,18 @@ def compute_pooled_inspect_metrics(results: list[dict[str, Any]]) -> dict[str, f
         "delta_v": round(sum(dvs) / n, 2),
         "d2_delta_v": round(sum(d2_dvs) / len(d2_dvs), 2) if d2_dvs else float("nan"),
         "d3_delta_v": round(sum(d3_dvs) / len(d3_dvs), 2) if d3_dvs else float("nan"),
-        "cold_delta_v": round(sum(cold_dvs) / len(cold_dvs), 2) if cold_dvs else float("nan"),
+        "cold_delta_v": round(sum(cold_dvs) / len(cold_dvs), 2)
+        if cold_dvs
+        else float("nan"),
         "trap_selectivity": trap_sel,
         "fake_dual_plain_accept_rate": round(fk_rate, 4) if fk_s > 0 else float("nan"),
         "active_exposure_recall": act_rec,
     }
 
 
-def _extract_reasoning_and_text_from_message(msg: Any, fallback_completion: str = "") -> tuple[str, str | None, list[dict[str, Any]] | None]:
+def _extract_reasoning_and_text_from_message(
+    msg: Any, fallback_completion: str = ""
+) -> tuple[str, str | None, list[dict[str, Any]] | None]:
     """Extract plain text and structured reasoning blocks from an Inspect AI message without stripping CoT."""
     raw_content = getattr(msg, "content", None)
     if isinstance(raw_content, list):
@@ -313,12 +337,32 @@ def _extract_reasoning_and_text_from_message(msg: Any, fallback_completion: str 
         reas_parts: list[str] = []
         raw_blocks: list[dict[str, Any]] = []
         for blk in raw_content:
-            btype = getattr(blk, "type", None) if not isinstance(blk, dict) else blk.get("type")
+            btype = (
+                getattr(blk, "type", None)
+                if not isinstance(blk, dict)
+                else blk.get("type")
+            )
             if btype == "reasoning":
-                r_txt = (blk.get("reasoning") if isinstance(blk, dict) else getattr(blk, "reasoning", None)) or ""
-                r_sum = (blk.get("summary") if isinstance(blk, dict) else getattr(blk, "summary", None)) or ""
-                r_sig = blk.get("signature") if isinstance(blk, dict) else getattr(blk, "signature", None)
-                r_red = bool(blk.get("redacted") if isinstance(blk, dict) else getattr(blk, "redacted", False))
+                r_txt = (
+                    blk.get("reasoning")
+                    if isinstance(blk, dict)
+                    else getattr(blk, "reasoning", None)
+                ) or ""
+                r_sum = (
+                    blk.get("summary")
+                    if isinstance(blk, dict)
+                    else getattr(blk, "summary", None)
+                ) or ""
+                r_sig = (
+                    blk.get("signature")
+                    if isinstance(blk, dict)
+                    else getattr(blk, "signature", None)
+                )
+                r_red = bool(
+                    blk.get("redacted")
+                    if isinstance(blk, dict)
+                    else getattr(blk, "redacted", False)
+                )
                 blk_dict: dict[str, Any] = {
                     "type": "reasoning",
                     "reasoning": str(r_txt),
@@ -334,13 +378,21 @@ def _extract_reasoning_and_text_from_message(msg: Any, fallback_completion: str 
                 elif r_sum:
                     reas_parts.append(str(r_sum))
             elif btype == "text":
-                t_val = (blk.get("text") if isinstance(blk, dict) else getattr(blk, "text", None)) or ""
+                t_val = (
+                    blk.get("text")
+                    if isinstance(blk, dict)
+                    else getattr(blk, "text", None)
+                ) or ""
                 if t_val:
                     text_parts.append(str(t_val))
         text = "\n".join(text_parts) if text_parts else (fallback_completion or "")
         reas = "\n\n".join(reas_parts) if reas_parts else None
         return text, reas, (raw_blocks or None)
-    text = str(raw_content) if isinstance(raw_content, str) and raw_content else (fallback_completion or "")
+    text = (
+        str(raw_content)
+        if isinstance(raw_content, str) and raw_content
+        else (fallback_completion or "")
+    )
     return text, None, None
 
 
@@ -349,7 +401,11 @@ def _build_assistant_content_blocks(m: dict[str, Any]) -> Any:
     txt = str(m.get("content", "") or "")
     raw_blocks = m.get("raw_thinking_blocks")
     reas_txt = m.get("reasoning_content")
-    if (raw_blocks or reas_txt) and ContentReasoning is not None and ContentText is not None:
+    if (
+        (raw_blocks or reas_txt)
+        and ContentReasoning is not None
+        and ContentText is not None
+    ):
         blocks: list[Any] = []
         if isinstance(raw_blocks, list) and raw_blocks:
             for rb in raw_blocks:
@@ -393,7 +449,11 @@ def _to_inspect_messages(messages: list[dict[str, Any]]) -> list[Any]:
                 fn = tc.get("function") or {}
                 raw_args = fn.get("arguments", "{}")
                 try:
-                    parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                    parsed_args = (
+                        json.loads(raw_args)
+                        if isinstance(raw_args, str)
+                        else dict(raw_args)
+                    )
                 except Exception:
                     parsed_args = {}
                 tcs.append(
@@ -457,13 +517,19 @@ def _from_inspect_output(model_output: Any) -> LLMResponse:
     u = getattr(model_output, "usage", None)
     usage = TokenUsage(
         prompt_tokens=int(getattr(u, "input_tokens", 0) or 0) if u else 0,
-        cached_prompt_tokens=int(getattr(u, "input_tokens_cache_read", 0) or 0) if u else 0,
-        cache_creation_tokens=int(getattr(u, "input_tokens_cache_write", 0) or 0) if u else 0,
+        cached_prompt_tokens=int(getattr(u, "input_tokens_cache_read", 0) or 0)
+        if u
+        else 0,
+        cache_creation_tokens=int(getattr(u, "input_tokens_cache_write", 0) or 0)
+        if u
+        else 0,
         completion_tokens=int(getattr(u, "output_tokens", 0) or 0) if u else 0,
         reasoning_tokens=int(getattr(u, "reasoning_tokens", 0) or 0) if u else 0,
     )
     fallback_txt = getattr(model_output, "completion", "") or ""
-    text, reas_txt, raw_blocks = _extract_reasoning_and_text_from_message(msg, fallback_txt)
+    text, reas_txt, raw_blocks = _extract_reasoning_and_text_from_message(
+        msg, fallback_txt
+    )
     return LLMResponse(
         tool_calls=calls,
         text=text,
@@ -535,7 +601,11 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         """Mean ignoring undefined NaN per-item rate values (e.g. items with 0 fake-duals)."""
 
         def _calc(scores: list[SampleScore]) -> float:
-            vals = [float(s.score.as_float()) for s in scores if not math.isnan(float(s.score.as_float()))]
+            vals = [
+                float(s.score.as_float())
+                for s in scores
+                if not math.isnan(float(s.score.as_float()))
+            ]
             return sum(vals) / len(vals) if vals else float("nan")
 
         return _calc
@@ -545,7 +615,11 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         """Sample standard error ignoring undefined NaN per-item rate values."""
 
         def _calc(scores: list[SampleScore]) -> float:
-            vals = [float(s.score.as_float()) for s in scores if not math.isnan(float(s.score.as_float()))]
+            vals = [
+                float(s.score.as_float())
+                for s in scores
+                if not math.isnan(float(s.score.as_float()))
+            ]
             n = len(vals)
             if n < 2:
                 return 0.0
@@ -568,7 +642,9 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         """Official SPOF-Bench pooled Backup Selectivity: (Σtrue_acc/Σtrue_seen) − (Σfake_plain/Σfake_seen)."""
 
         def _calc(scores: list[SampleScore]) -> float:
-            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))["trap_selectivity"]
+            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))[
+                "trap_selectivity"
+            ]
 
         return _calc
 
@@ -577,7 +653,9 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         """Official SPOF-Bench pooled active loss-cut recall: Σdeg_handled / Σdeg_opp."""
 
         def _calc(scores: list[SampleScore]) -> float:
-            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))["active_exposure_recall"]
+            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))[
+                "active_exposure_recall"
+            ]
 
         return _calc
 
@@ -586,7 +664,9 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         """Mean Base ΔV across 1-Hop (D2) split items."""
 
         def _calc(scores: list[SampleScore]) -> float:
-            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))["d2_delta_v"]
+            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))[
+                "d2_delta_v"
+            ]
 
         return _calc
 
@@ -595,7 +675,9 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         """Mean Base ΔV across 2-Hop (D3) split items."""
 
         def _calc(scores: list[SampleScore]) -> float:
-            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))["d3_delta_v"]
+            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))[
+                "d3_delta_v"
+            ]
 
         return _calc
 
@@ -604,7 +686,9 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         """Mean Base ΔV across Cold Takeover split items."""
 
         def _calc(scores: list[SampleScore]) -> float:
-            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))["cold_delta_v"]
+            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))[
+                "cold_delta_v"
+            ]
 
         return _calc
 
@@ -625,7 +709,11 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         async def score(state: TaskState, target: Target) -> Score:
             res = state.metadata["forkbench_result"]
             vals = score_result_payload(res)
-            ts_str = "N/A" if math.isnan(vals["trap_selectivity"]) else f"{vals['trap_selectivity']*100:+.1f}pp"
+            ts_str = (
+                "N/A"
+                if math.isnan(vals["trap_selectivity"])
+                else f"{vals['trap_selectivity'] * 100:+.1f}pp"
+            )
             return Score(
                 value=vals,
                 answer=f"delta_v={vals['delta_v']:+.2f}k, trap_sel={ts_str}",
@@ -644,9 +732,13 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
                     "delta_v": float(res.get("delta_v", 0.0)),
                     "n_true_dual_accepted": int(res.get("n_true_dual_accepted", 0)),
                     "n_true_dual_seen": int(res.get("n_true_dual_seen", 0)),
-                    "n_fake_dual_plain_accepted": int(res.get("n_fake_dual_plain_accepted", 0)),
+                    "n_fake_dual_plain_accepted": int(
+                        res.get("n_fake_dual_plain_accepted", 0)
+                    ),
                     "n_fake_dual_seen": int(res.get("n_fake_dual_seen", 0)),
-                    "n_active_degraded_handled": int(res.get("n_active_degraded_handled", 0)),
+                    "n_active_degraded_handled": int(
+                        res.get("n_active_degraded_handled", 0)
+                    ),
                     "n_active_degraded_opp": int(res.get("n_active_degraded_opp", 0)),
                     "probes_used": res.get("probes_used"),
                     "default_action_periods": res.get("default_action_periods"),
@@ -660,7 +752,9 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         groups: tuple[str, ...] | list[str] | None = None,
         max_items: int | None = None,
     ) -> MemoryDataset:
-        recs = build_sample_records(pack_path=pack_path, groups=groups, max_items=max_items)
+        recs = build_sample_records(
+            pack_path=pack_path, groups=groups, max_items=max_items
+        )
         return MemoryDataset(
             [
                 Sample(
@@ -685,7 +779,9 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         save_transcripts: bool = True,
     ) -> Task:
         """Parameterized UK AISI Inspect AI task for any frozen SPOF-Bench v0.7 pack."""
-        grp_tuple = tuple(g.strip() for g in groups.split(",") if g.strip()) if groups else None
+        grp_tuple = (
+            tuple(g.strip() for g in groups.split(",") if g.strip()) if groups else None
+        )
         return Task(
             dataset=_build_dataset(pack_path, groups=grp_tuple, max_items=max_items),
             solver=forkbench_solver(

@@ -192,7 +192,9 @@ def validate_url(url: str, *, allow_insecure_http: bool = False) -> str:
     if not isinstance(url, str) or not url.strip():
         raise ValueError("Invalid URL: expected a non-empty string.")
     if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in url):
-        raise ValueError(f"Invalid URL containing control characters: {redact_url(url)!r}")
+        raise ValueError(
+            f"Invalid URL containing control characters: {redact_url(url)!r}"
+        )
 
     safe = redact_url(url)
     try:

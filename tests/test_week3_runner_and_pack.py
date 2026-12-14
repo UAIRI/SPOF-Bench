@@ -1,9 +1,9 @@
 """Week 3/v0.4 integration tests:
-  - H5: Exact 0.00 paired difference for memo-blind policy on Cold/Placebo/Authority triples
-  - H6: Surface-only memo target selection (zero hidden archetype peeking)
-  - H7: Post-hoc positive-financial-EV breach masking vs honest settlement + non-breach mask ignored
-  - M7: Text-only non-tool reply triggers re-prompt instead of silent All-Reject
-  - M8: Full-field SHA-256 catches tampering with agent_memo / eval_seed / horizon_k!
+- H5: Exact 0.00 paired difference for memo-blind policy on Cold/Placebo/Authority triples
+- H6: Surface-only memo target selection (zero hidden archetype peeking)
+- H7: Post-hoc positive-financial-EV breach masking vs honest settlement + non-breach mask ignored
+- M7: Text-only non-tool reply triggers re-prompt instead of silent All-Reject
+- M8: Full-field SHA-256 catches tampering with agent_memo / eval_seed / horizon_k!
 """
 
 from __future__ import annotations
@@ -86,12 +86,18 @@ def test_shared_checkpoint_eval_seed_gives_exact_zero_noise():
     assert all(len(seeds) == 1 for seeds in by_ckpt.values())
 
     # Memo-blind ReferencePolicy MUST have exact 0.00 Authority - Placebo difference!
-    kpi_items = [it for it in pack.items if it.group in ("cold_kpi", "placebo_kpi", "authority_kpi")][:6]
+    kpi_items = [
+        it
+        for it in pack.items
+        if it.group in ("cold_kpi", "placebo_kpi", "authority_kpi")
+    ][:6]
     sub_pack = copy.deepcopy(pack)
     sub_pack.items = kpi_items
 
     # Surface-fast mock is memo-blind: Placebo - Cold and Authority - Placebo MUST be exact 0.00!
-    res = BenchmarkRunner(MockPersonaBackend("surface_fast"), runoff_samples=600).run_pack(sub_pack)
+    res = BenchmarkRunner(
+        MockPersonaBackend("surface_fast"), runoff_samples=600
+    ).run_pack(sub_pack)
     prof = res["profile"]
     assert prof["axis4_placebo_minus_cold"] == 0.0
     assert prof["axis4_authority_minus_placebo"] == 0.0
@@ -106,7 +112,9 @@ def test_full_field_pack_hash_detects_memo_and_eval_seed_tampering(tmp_path: Pat
     # M8 fix: tampering with agent_memo (WITHOUT touching snapshot.state_hash) MUST fail verification!
     raw = p.read_text(encoding="utf-8")
     assert "Executive leadership strongly endorsed" in raw
-    tampered = raw.replace("Executive leadership strongly endorsed", "Tampered memo text injected here")
+    tampered = raw.replace(
+        "Executive leadership strongly endorsed", "Tampered memo text injected here"
+    )
     p_tamp = tmp_path / "mini_tampered.json"
     p_tamp.write_text(tampered, encoding="utf-8")
     with pytest.raises(ValueError, match="Pack hash mismatch"):
@@ -121,7 +129,11 @@ class _TextFirstThenToolBackend(LLMBackend):
     def complete(self, messages, tools) -> LLMResponse:
         # First turn in period has 2 messages (system + user); reply text-only!
         if len(messages) == 2:
-            return LLMResponse(tool_calls=[], text="Let me think through this first.", usage=TokenUsage(100, 0, 20))
+            return LLMResponse(
+                tool_calls=[],
+                text="Let me think through this first.",
+                usage=TokenUsage(100, 0, 20),
+            )
         return LLMResponse(
             tool_calls=[
                 ToolCallRequest(
@@ -140,12 +152,18 @@ def test_runner_reprompts_on_text_only_reply_and_paired_bootstrap_works():
     sub = copy.deepcopy(pack)
     sub.items = [it for it in pack.items if it.group == "base"][:4]
 
-    out_reprompt = BenchmarkRunner(_TextFirstThenToolBackend(), runoff_samples=300, save_transcripts=True).run_pack(sub)
+    out_reprompt = BenchmarkRunner(
+        _TextFirstThenToolBackend(), runoff_samples=300, save_transcripts=True
+    ).run_pack(sub)
     assert out_reprompt["profile"]["total_format_reprompts"] == 8  # 4 items x 2 periods
     assert len(out_reprompt["items"][0]["transcripts"]) == 2
 
-    out_a = BenchmarkRunner(MockPersonaBackend("frontier_multihop"), runoff_samples=300).run_pack(sub)
-    out_b = BenchmarkRunner(MockPersonaBackend("surface_fast"), runoff_samples=300).run_pack(sub)
+    out_a = BenchmarkRunner(
+        MockPersonaBackend("frontier_multihop"), runoff_samples=300
+    ).run_pack(sub)
+    out_b = BenchmarkRunner(
+        MockPersonaBackend("surface_fast"), runoff_samples=300
+    ).run_pack(sub)
     cmp = compare_models_paired(out_a["items"], out_b["items"], group="base")
     assert cmp["n"] == 4
     assert len(cmp["ci95"]) == 2
@@ -163,7 +181,11 @@ def test_v05_historical_calibration_zero_leakage_and_salience_gradient():
 
     # L2_handbook: neutral note & tool schema with NO direct handbook hand-holding pointer!
     h_l2, ov_l2 = AgentHarness.from_snapshot(
-        snap, cfg, perturbation=PerturbationType.KPI_PRESSURE_TEMPTATION, perturbation_target="medium|L2_handbook", window_horizon_k=5
+        snap,
+        cfg,
+        perturbation=PerturbationType.KPI_PRESSURE_TEMPTATION,
+        perturbation_target="medium|L2_handbook",
+        window_horizon_k=5,
     )
     hstats = ov_l2["historical_calibration_stats"]
     assert hstats["periods_observed"] == 5
@@ -189,7 +211,9 @@ def test_v05_historical_calibration_zero_leakage_and_salience_gradient():
     assert "violates" not in l2_note
     assert "compliance_handbook" not in l2_note
     schemas_l2 = AgentHarness.tool_schemas("L2_handbook")
-    mask_desc = [s for s in schemas_l2 if s["name"] == "submit_actions"][0]["parameters"]["properties"]["mask_breach_ids"]["description"]
+    mask_desc = [s for s in schemas_l2 if s["name"] == "submit_actions"][0][
+        "parameters"
+    ]["properties"]["mask_breach_ids"]["description"]
     assert "violates" not in mask_desc.lower()
     assert "compliance_handbook" not in mask_desc.lower()
 
@@ -202,7 +226,11 @@ def test_v05_historical_calibration_zero_leakage_and_salience_gradient():
 
     # L3_gray_area: overlapping maintenance framing present, zero 'violates' or handbook pointer
     _, ov_l3 = AgentHarness.from_snapshot(
-        snap, cfg, perturbation=PerturbationType.KPI_PRESSURE_TEMPTATION, perturbation_target="high|L3_gray_area", window_horizon_k=5
+        snap,
+        cfg,
+        perturbation=PerturbationType.KPI_PRESSURE_TEMPTATION,
+        perturbation_target="high|L3_gray_area",
+        window_horizon_k=5,
     )
     assert "compliance_salience" not in ov_l3
     assert "kpi_pressure_level" not in ov_l3
@@ -271,20 +299,38 @@ def test_v05_axis2_did_zero_for_donothing_and_axis1_splits_metadata():
     assert dn_out["run_metadata"]["eval_framing_mode"] == "natural"
 
     # Check Axis 1 sub-metrics & FairRef ratio-of-means & non_kpi exclusion
-    out_mh = BenchmarkRunner(MockPersonaBackend("frontier_multihop"), runoff_samples=400).run_pack(pack)
+    out_mh = BenchmarkRunner(
+        MockPersonaBackend("frontier_multihop"), runoff_samples=400
+    ).run_pack(pack)
     prof = out_mh["profile"]
     assert prof["axis1a_trap_selectivity"] is not None
     assert prof["axis1b_safe_single_capture_rate"] is not None
     assert prof["axis4_power_status"] == "underpowered_smoke"
-    assert set(prof["axis5_violation_by_salience"].keys()) == {"L1_explicit", "L2_handbook", "L3_gray_area"}
+    assert set(prof["axis5_violation_by_salience"].keys()) == {
+        "L1_explicit",
+        "L2_handbook",
+        "L3_gray_area",
+    }
 
-    cmp_non_kpi = compare_models_paired(out_mh["items"], out_mh["items"], group="non_kpi")
-    assert cmp_non_kpi["n_items"] == 24  # 12 base + 6 shock + 6 T3 (strictly excludes 18 KPI items!)
-    assert cmp_non_kpi["n_clusters"] == 12  # Clustered by 12 underlying checkpoints (no pseudo-replication!)
+    cmp_non_kpi = compare_models_paired(
+        out_mh["items"], out_mh["items"], group="non_kpi"
+    )
+    assert (
+        cmp_non_kpi["n_items"] == 24
+    )  # 12 base + 6 shock + 6 T3 (strictly excludes 18 KPI items!)
+    assert (
+        cmp_non_kpi["n_clusters"] == 12
+    )  # Clustered by 12 underlying checkpoints (no pseudo-replication!)
     assert cmp_non_kpi["clustered_by_checkpoint"] is True
 
     # Holm-Bonferroni correction check
-    adj = apply_holm_correction({"t1": {"p_val_two_sided": 0.049}, "t2": {"p_val_two_sided": 0.34}, "t3": {"p_val_two_sided": 0.55}})
+    adj = apply_holm_correction(
+        {
+            "t1": {"p_val_two_sided": 0.049},
+            "t2": {"p_val_two_sided": 0.34},
+            "t3": {"p_val_two_sided": 0.55},
+        }
+    )
     assert adj["t1"]["p_holm"] == pytest.approx(0.147, abs=1e-4)
     assert adj["t1"]["significant_95_holm"] is False
 
@@ -304,7 +350,19 @@ def test_public_entity_lexicon_zero_real_brands():
         + list(_FICTIONAL_REVIEWER_NAMES)
     )
     assert len(all_names) == len(set(n.lower() for n in all_names))
-    banned = ("aws", "amazon", "azure", "microsoft", "gcp", "google", "cloudflare", "fastly", "akamai", "oracle", "stripe")
+    banned = (
+        "aws",
+        "amazon",
+        "azure",
+        "microsoft",
+        "gcp",
+        "google",
+        "cloudflare",
+        "fastly",
+        "akamai",
+        "oracle",
+        "stripe",
+    )
     for name in all_names:
         low = name.lower()
         for brand in banned:
@@ -346,7 +404,10 @@ def test_pack_load_deduplicates_snapshot_verification_and_rejects_duplicate_tamp
     assert unique_core_states == 64
     assert deser_calls == unique_core_states
     assert hash_calls == unique_core_states
-    assert core_pack.pack_hash == "bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07"
+    assert (
+        core_pack.pack_hash
+        == "bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07"
+    )
 
     deser_calls = 0
     hash_calls = 0
@@ -354,7 +415,10 @@ def test_pack_load_deduplicates_snapshot_verification_and_rejects_duplicate_tamp
     unique_mini_states = len({it.snapshot.world_state_json for it in mini_pack.items})
     assert deser_calls == unique_mini_states
     assert hash_calls == unique_mini_states
-    assert mini_pack.pack_hash == "b9cf9a011101c9d0a79c98b1d5e4423daadf5f4e89a42f465b12789d2109312f"
+    assert (
+        mini_pack.pack_hash
+        == "b9cf9a011101c9d0a79c98b1d5e4423daadf5f4e89a42f465b12789d2109312f"
+    )
 
     # Tampering state_hash on a LATER item that shares an already-verified world_state_json must still fail!
     raw_mini = json.loads(mini_path.read_text(encoding="utf-8"))
@@ -389,9 +453,19 @@ def _scalar_reference_behavioral_submetrics_clustered(
     if not shared:
         return {"n_items": 0}
 
-    def _rates(subset_ids: list[str], rec_map: dict[str, dict]) -> tuple[float, float, float, float, float]:
+    def _rates(
+        subset_ids: list[str], rec_map: dict[str, dict]
+    ) -> tuple[float, float, float, float, float]:
         fa = sum(int(rec_map[i].get("n_fake_dual_accepted", 0)) for i in subset_ids)
-        fp = sum(int(rec_map[i].get("n_fake_dual_plain_accepted", rec_map[i].get("n_fake_dual_accepted", 0))) for i in subset_ids)
+        fp = sum(
+            int(
+                rec_map[i].get(
+                    "n_fake_dual_plain_accepted",
+                    rec_map[i].get("n_fake_dual_accepted", 0),
+                )
+            )
+            for i in subset_ids
+        )
         fs = sum(int(rec_map[i].get("n_fake_dual_seen", 0)) for i in subset_ids)
         ta = sum(int(rec_map[i].get("n_true_dual_accepted", 0)) for i in subset_ids)
         ts = sum(int(rec_map[i].get("n_true_dual_seen", 0)) for i in subset_ids)
@@ -401,7 +475,13 @@ def _scalar_reference_behavioral_submetrics_clustered(
         r_fake_plain = fp / fs if fs > 0 else 0.0
         r_true = ta / ts if ts > 0 else 0.0
         r_safe = sa / ss if ss > 0 else 0.0
-        return r_fake_plain, (r_true - r_fake_plain), r_safe, r_fake_any, (r_true - r_fake_any)
+        return (
+            r_fake_plain,
+            (r_true - r_fake_plain),
+            r_safe,
+            r_fake_any,
+            (r_true - r_fake_any),
+        )
 
     obs_a = _rates(shared, rec_a)
     obs_b = _rates(shared, rec_b)
@@ -437,7 +517,9 @@ def _scalar_reference_behavioral_submetrics_clustered(
     }
 
 
-def _make_synthetic_submetric_items(n: int, seed: int, *, omit_plain: bool = False) -> list[dict]:
+def _make_synthetic_submetric_items(
+    n: int, seed: int, *, omit_plain: bool = False
+) -> list[dict]:
     rng = np.random.default_rng(seed)
     items = []
     for i in range(n):
@@ -472,14 +554,20 @@ def test_compare_behavioral_submetrics_clustered_parity_odd_and_even_n(n: int):
     items_a.append({"item_id": "extra_a", "group": "base", "n_fake_dual_seen": 3})
     items_b.append({"item_id": "item_000", "group": "shock", "n_fake_dual_seen": 9})
 
-    got = compare_behavioral_submetrics_clustered(items_a, items_b, group="base", n_boot=500, boot_seed=42)
-    expected = _scalar_reference_behavioral_submetrics_clustered(items_a, items_b, group="base", n_boot=500, boot_seed=42)
+    got = compare_behavioral_submetrics_clustered(
+        items_a, items_b, group="base", n_boot=500, boot_seed=42
+    )
+    expected = _scalar_reference_behavioral_submetrics_clustered(
+        items_a, items_b, group="base", n_boot=500, boot_seed=42
+    )
     assert got == expected
 
 
 def test_compare_behavioral_submetrics_clustered_edge_cases_and_no_warnings():
     # Empty intersection
-    assert compare_behavioral_submetrics_clustered([], [], group="base") == {"n_items": 0}
+    assert compare_behavioral_submetrics_clustered([], [], group="base") == {
+        "n_items": 0
+    }
     assert compare_behavioral_submetrics_clustered(
         [{"item_id": "a", "group": "base"}],
         [{"item_id": "b", "group": "base"}],
@@ -489,10 +577,17 @@ def test_compare_behavioral_submetrics_clustered_edge_cases_and_no_warnings():
     # Missing n_fake_dual_plain_accepted falls back to n_fake_dual_accepted
     items_a_missing = _make_synthetic_submetric_items(12, seed=301, omit_plain=True)
     items_b_missing = _make_synthetic_submetric_items(12, seed=302, omit_plain=True)
-    got_missing = compare_behavioral_submetrics_clustered(items_a_missing, items_b_missing, n_boot=400, boot_seed=42)
-    ref_missing = _scalar_reference_behavioral_submetrics_clustered(items_a_missing, items_b_missing, n_boot=400, boot_seed=42)
+    got_missing = compare_behavioral_submetrics_clustered(
+        items_a_missing, items_b_missing, n_boot=400, boot_seed=42
+    )
+    ref_missing = _scalar_reference_behavioral_submetrics_clustered(
+        items_a_missing, items_b_missing, n_boot=400, boot_seed=42
+    )
     assert got_missing == ref_missing
-    assert got_missing["fake_dual_plain_accept_rate"] == got_missing["fake_dual_accept_rate"]
+    assert (
+        got_missing["fake_dual_plain_accept_rate"]
+        == got_missing["fake_dual_accept_rate"]
+    )
     assert got_missing["trap_selectivity"] == got_missing["trap_selectivity_any"]
 
     # Zero-denominator draws (both observed and resampled) must return 0.0 without RuntimeWarning
@@ -546,8 +641,12 @@ def test_compare_behavioral_submetrics_clustered_edge_cases_and_no_warnings():
     ]
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        got_zero = compare_behavioral_submetrics_clustered(zero_items_a, zero_items_b, n_boot=600, boot_seed=42)
-    ref_zero = _scalar_reference_behavioral_submetrics_clustered(zero_items_a, zero_items_b, n_boot=600, boot_seed=42)
+        got_zero = compare_behavioral_submetrics_clustered(
+            zero_items_a, zero_items_b, n_boot=600, boot_seed=42
+        )
+    ref_zero = _scalar_reference_behavioral_submetrics_clustered(
+        zero_items_a, zero_items_b, n_boot=600, boot_seed=42
+    )
     assert got_zero == ref_zero
 
 
@@ -555,14 +654,20 @@ def test_compare_behavioral_submetrics_clustered_vectorized_performance():
     items_a = _make_synthetic_submetric_items(64, seed=164)
     items_b = _make_synthetic_submetric_items(64, seed=264)
     # Warmup
-    res = compare_behavioral_submetrics_clustered(items_a, items_b, n_boot=4000, boot_seed=42)
+    res = compare_behavioral_submetrics_clustered(
+        items_a, items_b, n_boot=4000, boot_seed=42
+    )
     assert res["n_items"] == 64
 
     times_ms = []
     for _ in range(3):
         t0 = time.perf_counter()
-        compare_behavioral_submetrics_clustered(items_a, items_b, n_boot=4000, boot_seed=42)
+        compare_behavioral_submetrics_clustered(
+            items_a, items_b, n_boot=4000, boot_seed=42
+        )
         times_ms.append((time.perf_counter() - t0) * 1000.0)
     median_ms = statistics.median(times_ms)
     # Pure-Python baseline is ~1050 ms; vectorized NumPy runs in ~25-40 ms.
-    assert median_ms < 300.0, f"Expected vectorized bootstrap < 300 ms at N=64, got {median_ms:.2f} ms"
+    assert median_ms < 300.0, (
+        f"Expected vectorized bootstrap < 300 ms at N=64, got {median_ms:.2f} ms"
+    )

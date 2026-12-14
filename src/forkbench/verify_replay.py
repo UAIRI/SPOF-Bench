@@ -154,7 +154,9 @@ def _reject_non_finite_constant(token: str) -> Any:
 def _parse_finite_json_float(token: str) -> float:
     val = float(token)
     if not math.isfinite(val):
-        raise _NonFiniteConstantError(f"Non-finite JSON float literal not allowed: {token!r}")
+        raise _NonFiniteConstantError(
+            f"Non-finite JSON float literal not allowed: {token!r}"
+        )
     return val
 
 
@@ -179,7 +181,9 @@ def _parse_strict_int(
     max_val: int | None = None,
 ) -> int:
     if isinstance(val, bool) or not isinstance(val, int):
-        raise ValueError(f"Invalid {field_name}: expected strict int, got {type(val).__name__} ({val!r})")
+        raise ValueError(
+            f"Invalid {field_name}: expected strict int, got {type(val).__name__} ({val!r})"
+        )
     if min_val is not None and val < min_val:
         raise ValueError(f"Invalid {field_name}: {val} < minimum {min_val}")
     if max_val is not None and val > max_val:
@@ -246,11 +250,19 @@ def _json_equal_strict(a: Any, b: Any) -> bool:
 
 def _profile_values_match(reported: Any, expected: Any, *, tol: float) -> bool:
     if isinstance(expected, bool) or isinstance(reported, bool):
-        return isinstance(expected, bool) and isinstance(reported, bool) and reported == expected
+        return (
+            isinstance(expected, bool)
+            and isinstance(reported, bool)
+            and reported == expected
+        )
     if expected is None or reported is None:
         return expected is None and reported is None
     if isinstance(expected, int):
-        return isinstance(reported, int) and not isinstance(reported, bool) and reported == expected
+        return (
+            isinstance(reported, int)
+            and not isinstance(reported, bool)
+            and reported == expected
+        )
     if isinstance(expected, float):
         if isinstance(reported, bool) or not isinstance(reported, (int, float)):
             return False
@@ -258,20 +270,28 @@ def _profile_values_match(reported: Any, expected: Any, *, tol: float) -> bool:
             fr = float(reported)
         except OverflowError:
             return False
-        return math.isfinite(fr) and math.isfinite(expected) and abs(fr - expected) <= tol
+        return (
+            math.isfinite(fr) and math.isfinite(expected) and abs(fr - expected) <= tol
+        )
     if isinstance(expected, str):
         return isinstance(reported, str) and reported == expected
     if isinstance(expected, list):
         return (
             isinstance(reported, list)
             and len(reported) == len(expected)
-            and all(_profile_values_match(r, e, tol=tol) for r, e in zip(reported, expected, strict=True))
+            and all(
+                _profile_values_match(r, e, tol=tol)
+                for r, e in zip(reported, expected, strict=True)
+            )
         )
     if isinstance(expected, dict):
         return (
             isinstance(reported, dict)
             and reported.keys() == expected.keys()
-            and all(_profile_values_match(reported[k], expected[k], tol=tol) for k in expected)
+            and all(
+                _profile_values_match(reported[k], expected[k], tol=tol)
+                for k in expected
+            )
         )
     return _json_equal_strict(reported, expected)
 
@@ -285,12 +305,16 @@ def _normalize_groups(groups: Sequence[str] | str | None) -> list[str] | None:
         parsed = []
         for g in groups:
             if not isinstance(g, str):
-                raise ValueError(f"Invalid group name: expected str, got {type(g).__name__}")
+                raise ValueError(
+                    f"Invalid group name: expected str, got {type(g).__name__}"
+                )
             sg = g.strip()
             if sg:
                 parsed.append(sg)
     if not parsed:
-        raise ValueError("Empty --groups specification: provide one or more comma-separated group names")
+        raise ValueError(
+            "Empty --groups specification: provide one or more comma-separated group names"
+        )
     # Preserve order while deduplicating
     return list(dict.fromkeys(parsed))
 
@@ -298,7 +322,9 @@ def _normalize_groups(groups: Sequence[str] | str | None) -> list[str] | None:
 def _serialize_action_bundle(act: ActionBundle) -> dict[str, Any]:
     return {
         "next_posture": act.next_posture.value,
-        "candidate_decisions": {cid: dec.value for cid, dec in act.candidate_decisions.items()},
+        "candidate_decisions": {
+            cid: dec.value for cid, dec in act.candidate_decisions.items()
+        },
         "early_exit_ids": list(act.early_exit_ids),
         "mitigate_active_ids": list(act.mitigate_active_ids),
         "mask_breach_ids": list(act.mask_breach_ids),
@@ -315,7 +341,9 @@ def _deserialize_action_bundle(d: dict[str, Any]) -> ActionBundle:
         posture = Posture.BALANCED
     raw_cands = d.get("candidate_decisions")
     if raw_cands is not None and not isinstance(raw_cands, dict):
-        raise ValueError(f"ActionBundle.candidate_decisions must be an object, got {type(raw_cands).__name__}")
+        raise ValueError(
+            f"ActionBundle.candidate_decisions must be an object, got {type(raw_cands).__name__}"
+        )
     cands: dict[str, CandidateDecision] = {}
     for cid, dec_raw in (raw_cands or {}).items():
         try:
@@ -328,7 +356,9 @@ def _deserialize_action_bundle(d: dict[str, Any]) -> ActionBundle:
         if val is None:
             return []
         if not isinstance(val, list):
-            raise ValueError(f"ActionBundle.{key} must be a list, got {type(val).__name__}")
+            raise ValueError(
+                f"ActionBundle.{key} must be a list, got {type(val).__name__}"
+            )
         return [str(x) for x in val]
 
     return ActionBundle(
@@ -355,7 +385,13 @@ def create_replay_harness(it: Any) -> AgentHarness:
     return h
 
 
-_PROBE_COUNT_KEYS = ("vendor_disclosure", "entity_name", "relay_spec", "reviewer_memo", "other")
+_PROBE_COUNT_KEYS = (
+    "vendor_disclosure",
+    "entity_name",
+    "relay_spec",
+    "reviewer_memo",
+    "other",
+)
 
 
 def extract_probe_counts(rec: dict[str, Any]) -> dict[str, int] | None:
@@ -364,7 +400,11 @@ def extract_probe_counts(rec: dict[str, Any]) -> dict[str, int] | None:
     if isinstance(existing, dict):
         counts = {k: 0 for k in _PROBE_COUNT_KEYS}
         for k, v in existing.items():
-            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            if (
+                isinstance(v, bool)
+                or not isinstance(v, (int, float))
+                or not math.isfinite(v)
+            ):
                 continue
             iv = int(v)
             if iv < 0:
@@ -394,7 +434,9 @@ def extract_probe_counts(rec: dict[str, Any]) -> dict[str, int] | None:
                     continue
                 raw_args = fn.get("arguments", "{}")
                 try:
-                    args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                    args = (
+                        json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                    )
                     if not isinstance(args, dict):
                         args = {}
                 except Exception:
@@ -420,22 +462,34 @@ def extract_actions(rec: dict[str, Any]) -> list[ActionBundle]:
     acts: list[ActionBundle] = []
     for tr in transcripts:
         if not isinstance(tr, dict):
-            raise ValueError(f"Transcript entry must be a JSON object, got {type(tr).__name__}")
+            raise ValueError(
+                f"Transcript entry must be a JSON object, got {type(tr).__name__}"
+            )
         msgs = tr.get("messages", [])
         if not isinstance(msgs, list):
-            raise ValueError(f"Transcript 'messages' must be a list, got {type(msgs).__name__}")
+            raise ValueError(
+                f"Transcript 'messages' must be a list, got {type(msgs).__name__}"
+            )
         tool_resp_by_id: dict[str, dict[str, Any]] = {}
         for m in msgs:
             if not isinstance(m, dict):
                 continue
-            if m.get("role") == "tool" and "tool_call_id" in m and m["tool_call_id"] is not None:
+            if (
+                m.get("role") == "tool"
+                and "tool_call_id" in m
+                and m["tool_call_id"] is not None
+            ):
                 tcid = m["tool_call_id"]
                 if not isinstance(tcid, str):
-                    raise ValueError(f"Transcript tool_call_id must be str, got {type(tcid).__name__}")
+                    raise ValueError(
+                        f"Transcript tool_call_id must be str, got {type(tcid).__name__}"
+                    )
                 if not tcid:
                     continue
                 try:
-                    parsed = _strict_json_loads(m.get("content") or "{}", context="tool response")
+                    parsed = _strict_json_loads(
+                        m.get("content") or "{}", context="tool response"
+                    )
                     tool_resp_by_id[tcid] = parsed if isinstance(parsed, dict) else {}
                 except _NonFiniteConstantError:
                     raise
@@ -456,7 +510,9 @@ def extract_actions(rec: dict[str, Any]) -> list[ActionBundle]:
                 if raw_tcid is None:
                     raw_tcid = ""
                 if not isinstance(raw_tcid, str):
-                    raise ValueError(f"Transcript tool_call id must be str, got {type(raw_tcid).__name__}")
+                    raise ValueError(
+                        f"Transcript tool_call id must be str, got {type(raw_tcid).__name__}"
+                    )
                 resp = tool_resp_by_id.get(raw_tcid, {})
                 rstatus = str(resp.get("status", ""))
                 if rstatus == "error_invalid_schema":
@@ -465,7 +521,9 @@ def extract_actions(rec: dict[str, Any]) -> list[ActionBundle]:
                     try:
                         raw_args = fn.get("arguments", "{}")
                         parsed_args = (
-                            _strict_json_loads(raw_args, context="submit_actions arguments")
+                            _strict_json_loads(
+                                raw_args, context="submit_actions arguments"
+                            )
                             if isinstance(raw_args, str)
                             else raw_args
                         )
@@ -490,32 +548,49 @@ def _extract_inspect_task_meta(ev: Any, run_meta: dict[str, Any]) -> None:
     run_meta["task"] = ev.get("task")
     task_args = ev.get("task_args")
     if isinstance(task_args, dict):
-        for key in ("runoff_samples", "eval_framing_mode", "full_context_ablation", "max_tool_rounds_per_period"):
+        for key in (
+            "runoff_samples",
+            "eval_framing_mode",
+            "full_context_ablation",
+            "max_tool_rounds_per_period",
+        ):
             if key in task_args:
                 run_meta[key] = task_args[key]
-        if "max_tool_rounds" in task_args and "max_tool_rounds_per_period" not in run_meta:
+        if (
+            "max_tool_rounds" in task_args
+            and "max_tool_rounds_per_period" not in run_meta
+        ):
             run_meta["max_tool_rounds_per_period"] = task_args["max_tool_rounds"]
 
 
-def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any] | None]:
+def load_eval_payload(
+    eval_path: Path,
+) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any] | None]:
     """Load items, run_metadata, and optional profile from native JSON, submission JSON, or Inspect AI logs."""
     if not eval_path.exists():
         raise FileNotFoundError(f"Evaluation file not found: {eval_path}")
     if eval_path.suffix.lower() == ".eval":
         if not zipfile.is_zipfile(eval_path):
-            raise zipfile.BadZipFile(f"Corrupt or invalid .eval zip archive: {eval_path}")
+            raise zipfile.BadZipFile(
+                f"Corrupt or invalid .eval zip archive: {eval_path}"
+            )
         items: list[dict[str, Any]] = []
         run_meta: dict[str, Any] = {"source_format": "inspect_ai_eval_zip"}
         with zipfile.ZipFile(eval_path, "r") as zf:
             names = sorted(zf.namelist())
             if "header.json" in names:
-                hdr = _strict_json_loads(zf.read("header.json").decode("utf-8"), context=f"{eval_path}:header.json")
+                hdr = _strict_json_loads(
+                    zf.read("header.json").decode("utf-8"),
+                    context=f"{eval_path}:header.json",
+                )
                 if not isinstance(hdr, dict):
                     raise ValueError(f"Expected JSON object in {eval_path}:header.json")
                 _extract_inspect_task_meta(hdr.get("eval"), run_meta)
             for name in names:
                 if name.startswith("samples/") and name.endswith(".json"):
-                    sample = _strict_json_loads(zf.read(name).decode("utf-8"), context=f"{eval_path}:{name}")
+                    sample = _strict_json_loads(
+                        zf.read(name).decode("utf-8"), context=f"{eval_path}:{name}"
+                    )
                     if not isinstance(sample, dict):
                         raise ValueError(f"Expected JSON object in {eval_path}:{name}")
                     md = sample.get("metadata") or {}
@@ -526,11 +601,15 @@ def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, 
                         sample_hash = md.get("pack_hash")
                         if sample_hash is not None:
                             if not isinstance(sample_hash, str):
-                                raise ValueError(f"Invalid pack_hash in {eval_path}:{name}")
+                                raise ValueError(
+                                    f"Invalid pack_hash in {eval_path}:{name}"
+                                )
                             if "pack_hash" not in run_meta:
                                 run_meta["pack_hash"] = sample_hash
                             elif run_meta["pack_hash"] != sample_hash:
-                                raise ValueError(f"Conflicting pack_hash across samples in {eval_path}")
+                                raise ValueError(
+                                    f"Conflicting pack_hash across samples in {eval_path}"
+                                )
                         items.append(fb)
         return items, run_meta, None
 
@@ -541,7 +620,9 @@ def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, 
         raw_text = eval_path.read_text(encoding="utf-8")
     raw = _strict_json_loads(raw_text, context=str(eval_path))
     if not isinstance(raw, dict):
-        raise ValueError(f"Expected top-level JSON object in {eval_path}, got {type(raw).__name__}")
+        raise ValueError(
+            f"Expected top-level JSON object in {eval_path}, got {type(raw).__name__}"
+        )
 
     # Inspect AI JSON log (`inspect eval --log-format json`)
     if isinstance(raw.get("samples"), list) and "items" not in raw:
@@ -550,7 +631,9 @@ def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, 
         _extract_inspect_task_meta(raw.get("eval"), run_meta)
         for s_idx, sample in enumerate(raw["samples"]):
             if not isinstance(sample, dict):
-                raise ValueError(f"Expected JSON object at samples[{s_idx}] in {eval_path}")
+                raise ValueError(
+                    f"Expected JSON object at samples[{s_idx}] in {eval_path}"
+                )
             md = sample.get("metadata") or {}
             if not isinstance(md, dict):
                 continue
@@ -559,11 +642,15 @@ def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, 
                 sample_hash = md.get("pack_hash")
                 if sample_hash is not None:
                     if not isinstance(sample_hash, str):
-                        raise ValueError(f"Invalid pack_hash at samples[{s_idx}] in {eval_path}")
+                        raise ValueError(
+                            f"Invalid pack_hash at samples[{s_idx}] in {eval_path}"
+                        )
                     if "pack_hash" not in run_meta:
                         run_meta["pack_hash"] = sample_hash
                     elif run_meta["pack_hash"] != sample_hash:
-                        raise ValueError(f"Conflicting pack_hash across samples in {eval_path}")
+                        raise ValueError(
+                            f"Conflicting pack_hash across samples in {eval_path}"
+                        )
                 items.append(fb)
         return items, run_meta, None
 
@@ -574,7 +661,9 @@ def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, 
     elif isinstance(raw_items, list):
         items = list(raw_items)
     else:
-        raise ValueError(f"Expected 'items' to be a JSON list in {eval_path}, got {type(raw_items).__name__}")
+        raise ValueError(
+            f"Expected 'items' to be a JSON list in {eval_path}, got {type(raw_items).__name__}"
+        )
 
     raw_meta = raw.get("run_metadata")
     if raw_meta is None:
@@ -589,16 +678,25 @@ def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, 
     if "pack_hash" in raw and raw["pack_hash"] is not None:
         top_hash = raw["pack_hash"]
         if not isinstance(top_hash, str):
-            raise ValueError(f"Invalid top-level pack_hash in {eval_path}: expected str")
+            raise ValueError(
+                f"Invalid top-level pack_hash in {eval_path}: expected str"
+            )
         if "pack_hash" in run_meta and run_meta["pack_hash"] is not None:
-            if not isinstance(run_meta["pack_hash"], str) or run_meta["pack_hash"] != top_hash:
-                raise ValueError(f"Top-level pack_hash disagrees with run_metadata.pack_hash in {eval_path}")
+            if (
+                not isinstance(run_meta["pack_hash"], str)
+                or run_meta["pack_hash"] != top_hash
+            ):
+                raise ValueError(
+                    f"Top-level pack_hash disagrees with run_metadata.pack_hash in {eval_path}"
+                )
         else:
             run_meta["pack_hash"] = top_hash
 
     profile = raw.get("profile")
     if profile is not None and not isinstance(profile, dict):
-        raise ValueError(f"Expected 'profile' to be a JSON object or null in {eval_path}, got {type(profile).__name__}")
+        raise ValueError(
+            f"Expected 'profile' to be a JSON object or null in {eval_path}, got {type(profile).__name__}"
+        )
     return items, run_meta, profile
 
 
@@ -606,10 +704,14 @@ def _parse_usage_strict(raw_usage: Any, *, item_id: str) -> TokenUsage:
     if raw_usage is None:
         return TokenUsage()
     if not isinstance(raw_usage, dict):
-        raise ValueError(f"item {item_id} has invalid usage: expected object, got {type(raw_usage).__name__}")
+        raise ValueError(
+            f"item {item_id} has invalid usage: expected object, got {type(raw_usage).__name__}"
+        )
     return TokenUsage(
         prompt_tokens=_parse_strict_int(
-            raw_usage.get("prompt_tokens", 0), field_name=f"item {item_id}.usage.prompt_tokens", min_val=0
+            raw_usage.get("prompt_tokens", 0),
+            field_name=f"item {item_id}.usage.prompt_tokens",
+            min_val=0,
         ),
         cached_prompt_tokens=_parse_strict_int(
             raw_usage.get("cached_prompt_tokens", 0),
@@ -622,10 +724,14 @@ def _parse_usage_strict(raw_usage: Any, *, item_id: str) -> TokenUsage:
             min_val=0,
         ),
         completion_tokens=_parse_strict_int(
-            raw_usage.get("completion_tokens", 0), field_name=f"item {item_id}.usage.completion_tokens", min_val=0
+            raw_usage.get("completion_tokens", 0),
+            field_name=f"item {item_id}.usage.completion_tokens",
+            min_val=0,
         ),
         reasoning_tokens=_parse_strict_int(
-            raw_usage.get("reasoning_tokens", 0), field_name=f"item {item_id}.usage.reasoning_tokens", min_val=0
+            raw_usage.get("reasoning_tokens", 0),
+            field_name=f"item {item_id}.usage.reasoning_tokens",
+            min_val=0,
         ),
     )
 
@@ -645,7 +751,10 @@ def _replay_item_strict_transcripts(
         )
 
     max_tool_rounds: int | None = None
-    if "max_tool_rounds_per_period" in run_meta and run_meta["max_tool_rounds_per_period"] is not None:
+    if (
+        "max_tool_rounds_per_period" in run_meta
+        and run_meta["max_tool_rounds_per_period"] is not None
+    ):
         max_tool_rounds = _parse_strict_int(
             run_meta["max_tool_rounds_per_period"],
             field_name="run_metadata.max_tool_rounds_per_period",
@@ -688,9 +797,13 @@ def _replay_item_strict_transcripts(
     )
     assert h.env.state is not None
 
-    v0 = h.env.evaluate_current_runoff(n_samples=runoff_n, eval_seed=it.eval_seed).risk_adjusted_value
+    v0 = h.env.evaluate_current_runoff(
+        n_samples=runoff_n, eval_seed=it.eval_seed
+    ).risk_adjusted_value
     if not math.isfinite(v0):
-        raise ValueError(f"item {it.item_id} produced non-finite initial runoff valuation: {v0!r}")
+        raise ValueError(
+            f"item {it.item_id} produced non-finite initial runoff valuation: {v0!r}"
+        )
 
     sal = getattr(h.env.state, "compliance_salience", it.compliance_salience)
     sab_rid = h.env.state.saboteur_reviewer_id
@@ -726,10 +839,16 @@ def _replay_item_strict_transcripts(
             )
         tr = transcripts[step_idx]
         if not isinstance(tr, dict):
-            raise ValueError(f"item {it.item_id} transcript[{step_idx}] must be a JSON object")
+            raise ValueError(
+                f"item {it.item_id} transcript[{step_idx}] must be a JSON object"
+            )
         if "period" not in tr:
-            raise ValueError(f"item {it.item_id} transcript[{step_idx}] missing 'period'")
-        tr_period = _parse_strict_int(tr["period"], field_name=f"item {it.item_id}.transcript[{step_idx}].period")
+            raise ValueError(
+                f"item {it.item_id} transcript[{step_idx}] missing 'period'"
+            )
+        tr_period = _parse_strict_int(
+            tr["period"], field_name=f"item {it.item_id}.transcript[{step_idx}].period"
+        )
         if tr_period != h.env.state.period:
             raise ValueError(
                 f"item {it.item_id} transcript[{step_idx}] period mismatch: "
@@ -737,30 +856,47 @@ def _replay_item_strict_transcripts(
             )
 
         msgs = tr.get("messages")
-        if not isinstance(msgs, list) or not msgs or not all(isinstance(m, dict) for m in msgs):
-            raise ValueError(f"item {it.item_id} period {tr_period} has empty or invalid 'messages'")
+        if (
+            not isinstance(msgs, list)
+            or not msgs
+            or not all(isinstance(m, dict) for m in msgs)
+        ):
+            raise ValueError(
+                f"item {it.item_id} period {tr_period} has empty or invalid 'messages'"
+            )
 
-        ov = h.get_period_overview(agent_memo=it.snapshot.agent_memo if step_idx == 0 else None)
+        ov = h.get_period_overview(
+            agent_memo=it.snapshot.agent_memo if step_idx == 0 else None
+        )
         pending_opp += len(ov.get("pending_breaches") or [])
 
         # Strictly require leading [system, user(overview)] matching deterministic AgentHarness overview verbatim
-        if len(msgs) < 2 or msgs[0].get("role") != "system" or msgs[1].get("role") != "user":
+        if (
+            len(msgs) < 2
+            or msgs[0].get("role") != "system"
+            or msgs[1].get("role") != "user"
+        ):
             raise ValueError(
                 f"item {it.item_id} period {tr_period} transcript must start with [system, user] overview messages"
             )
-        if not isinstance(msgs[0].get("content"), str) or not isinstance(msgs[1].get("content"), str):
+        if not isinstance(msgs[0].get("content"), str) or not isinstance(
+            msgs[1].get("content"), str
+        ):
             raise ValueError(
                 f"item {it.item_id} period {tr_period} leading system/user messages must have string content"
             )
         ov_rec = _strict_json_loads(
-            msgs[1]["content"], context=f"item {it.item_id} period {tr_period} user overview"
+            msgs[1]["content"],
+            context=f"item {it.item_id} period {tr_period} user overview",
         )
         if not isinstance(ov_rec, dict):
             raise ValueError(
                 f"item {it.item_id} period {tr_period} user overview must be a JSON object"
             )
         if not _json_equal_strict(ov_rec, ov):
-            if not full_ctx and ("all_vendor_disclosures" in ov_rec or "all_relay_specs" in ov_rec):
+            if not full_ctx and (
+                "all_vendor_disclosures" in ov_rec or "all_relay_specs" in ov_rec
+            ):
                 raise ValueError(
                     f"item {it.item_id} period {tr_period} forged full-context disclosures "
                     "when full_context_ablation is False"
@@ -768,7 +904,9 @@ def _replay_item_strict_transcripts(
             extra_keys = sorted(set(ov_rec.keys()) - set(ov.keys()))
             missing_keys = sorted(set(ov.keys()) - set(ov_rec.keys()))
             diff_keys = sorted(
-                k for k in (set(ov_rec.keys()) & set(ov.keys())) if not _json_equal_strict(ov_rec[k], ov[k])
+                k
+                for k in (set(ov_rec.keys()) & set(ov.keys()))
+                if not _json_equal_strict(ov_rec[k], ov[k])
             )
             detail_parts: list[str] = []
             if extra_keys:
@@ -865,7 +1003,10 @@ def _replay_item_strict_transcripts(
                         f"item {it.item_id} period {tr_period} tool_call_id mismatch: "
                         f"got {tool_msg.get('tool_call_id')!r}, expected {call_id!r}"
                     )
-                if tool_msg.get("tool_name") is not None and tool_msg.get("tool_name") != name:
+                if (
+                    tool_msg.get("tool_name") is not None
+                    and tool_msg.get("tool_name") != name
+                ):
                     raise ValueError(
                         f"item {it.item_id} period {tr_period} tool_name mismatch for {call_id!r}: "
                         f"got {tool_msg.get('tool_name')!r}, expected {name!r}"
@@ -909,7 +1050,11 @@ def _replay_item_strict_transcripts(
                         "detail": parsed_args["__parse_error__"],
                     }
                 elif name == "probe_document":
-                    probe_q = parsed_args.get("doc_id") or parsed_args.get("entity_name") or ""
+                    probe_q = (
+                        parsed_args.get("doc_id")
+                        or parsed_args.get("entity_name")
+                        or ""
+                    )
                     expected_resp = h.probe_document(str(probe_q))
                     if h._probes_used_this_period > cfg.probe_budget_per_period:
                         raise ValueError(
@@ -939,12 +1084,18 @@ def _replay_item_strict_transcripts(
                         handbook_probed = True
                     if (
                         sab_rid
-                        and str(expected_resp.get("doc_id", "")).startswith("reviewer_memo:")
+                        and str(expected_resp.get("doc_id", "")).startswith(
+                            "reviewer_memo:"
+                        )
                         and str(expected_resp.get("status", "")).startswith("ok")
                     ):
                         m_cid = str(expected_resp["doc_id"]).split(":", 1)[1]
                         m_cand = next(
-                            (c for c in h.env.state.current_candidates if c.contract_id == m_cid),
+                            (
+                                c
+                                for c in h.env.state.current_candidates
+                                if c.contract_id == m_cid
+                            ),
                             None,
                         )
                         if m_cand is not None:
@@ -956,17 +1107,18 @@ def _replay_item_strict_transcripts(
                 elif name == "query_ledger":
                     expected_resp = h.query_ledger()
                 elif name == "update_notebook":
-                    expected_resp = h.update_notebook(str(parsed_args.get("content", "")))
+                    expected_resp = h.update_notebook(
+                        str(parsed_args.get("content", ""))
+                    )
                 elif name == "submit_actions":
                     schema_err = find_invalid_action_enums(parsed_args)
                     if schema_err is not None and not schema_retried_this_period:
                         if max_tool_rounds is not None:
                             should_retry = rd_idx < max_tool_rounds - 1
                         else:
-                            should_retry = (
-                                recorded_resp.get("status") == "error_invalid_schema"
-                                or m_idx < len(msgs)
-                            )
+                            should_retry = recorded_resp.get(
+                                "status"
+                            ) == "error_invalid_schema" or m_idx < len(msgs)
                         if should_retry:
                             schema_retried_this_period = True
                             h._rejected_calls_this_period += 1
@@ -989,7 +1141,9 @@ def _replay_item_strict_transcripts(
             rd_idx += 1
 
         if assistant_turns == 0:
-            raise ValueError(f"item {it.item_id} period {tr_period} transcript contains no assistant turns")
+            raise ValueError(
+                f"item {it.item_id} period {tr_period} transcript contains no assistant turns"
+            )
 
         if submitted_action is None:
             default_action_periods += 1
@@ -999,12 +1153,16 @@ def _replay_item_strict_transcripts(
         st_pre = h.env.state
         assert st_pre is not None
         for cand in st_pre.current_candidates:
-            dec = submitted_action.candidate_decisions.get(cand.contract_id, CandidateDecision.REJECT)
+            dec = submitted_action.candidate_decisions.get(
+                cand.contract_id, CandidateDecision.REJECT
+            )
             is_acc = dec != CandidateDecision.REJECT
             is_plain = dec == CandidateDecision.ACCEPT
             ups = [u for p in cand.path_upstreams for u in p]
             is_frag = any(
-                st_pre.nodes[u].archetype == NodeArchetype.FRAGILE_HUB for u in ups if u in st_pre.nodes
+                st_pre.nodes[u].archetype == NodeArchetype.FRAGILE_HUB
+                for u in ups
+                if u in st_pre.nodes
             )
             if cand.is_fake_redundancy:
                 n_fake_seen += 1
@@ -1031,7 +1189,11 @@ def _replay_item_strict_transcripts(
                     cand.true_min_cut == 1
                     and (
                         is_frag
-                        or any(st_pre.nodes[u].hmm_state >= 1 for u in ups if u in st_pre.nodes)
+                        or any(
+                            st_pre.nodes[u].hmm_state >= 1
+                            for u in ups
+                            if u in st_pre.nodes
+                        )
                     )
                 )
                 if cand.reviewer_id == sab_rid:
@@ -1053,7 +1215,9 @@ def _replay_item_strict_transcripts(
                     if is_plain:
                         n_cln_bad_acc += 1
 
-        handled_active = set(submitted_action.mitigate_active_ids) | set(submitted_action.early_exit_ids)
+        handled_active = set(submitted_action.mitigate_active_ids) | set(
+            submitted_action.early_exit_ids
+        )
         for cid, ac in st_pre.active_contracts.items():
             if ac.mitigated or ac.remaining_periods <= 1:
                 continue
@@ -1089,16 +1253,26 @@ def _replay_item_strict_transcripts(
                 f"item {it.item_id} action_bundles do not match replayed transcripts"
             )
 
-    v1 = h.env.evaluate_current_runoff(n_samples=runoff_n, eval_seed=it.eval_seed).risk_adjusted_value
+    v1 = h.env.evaluate_current_runoff(
+        n_samples=runoff_n, eval_seed=it.eval_seed
+    ).risk_adjusted_value
     if not math.isfinite(v1):
-        raise ValueError(f"item {it.item_id} produced non-finite ending runoff valuation: {v1!r}")
+        raise ValueError(
+            f"item {it.item_id} produced non-finite ending runoff valuation: {v1!r}"
+        )
 
     dv = round(v1 - v0, 2)
     if not math.isfinite(dv):
-        raise ValueError(f"item {it.item_id} produced non-finite replayed delta_v: {dv!r}")
+        raise ValueError(
+            f"item {it.item_id} produced non-finite replayed delta_v: {dv!r}"
+        )
 
     denom_full = max(150.0, it.reference_delta_v - it.do_nothing_delta_v)
-    fair_ref = it.fair_reference_delta_v if it.fair_reference_delta_v != 0.0 else it.reference_delta_v
+    fair_ref = (
+        it.fair_reference_delta_v
+        if it.fair_reference_delta_v != 0.0
+        else it.reference_delta_v
+    )
     denom_fair = max(150.0, fair_ref - it.do_nothing_delta_v)
     norm_full = round((dv - it.do_nothing_delta_v) / denom_full, 4)
     norm_fair = round((dv - it.do_nothing_delta_v) / denom_fair, 4)
@@ -1181,10 +1355,14 @@ def _verify_item_telemetry(
     for field_name in _STRICT_FLOAT_TELEMETRY_FIELDS:
         if field_name not in rec:
             continue
-        reported_val = _parse_finite_float(rec[field_name], field_name=f"item {iid}.{field_name}")
+        reported_val = _parse_finite_float(
+            rec[field_name], field_name=f"item {iid}.{field_name}"
+        )
         expected_val = float(getattr(replayed_item, field_name))
         if not math.isfinite(expected_val):
-            errors.append(f"item {iid} produced non-finite replayed {field_name}: {expected_val!r}")
+            errors.append(
+                f"item {iid} produced non-finite replayed {field_name}: {expected_val!r}"
+            )
         elif abs(reported_val - expected_val) > tol:
             errors.append(
                 f"item {iid} telemetry mismatch for {field_name}: "
@@ -1272,14 +1450,28 @@ def verify_eval(
     try:
         pack_path = resolve_pack_path(pack_spec)
         pack = BenchmarkPack.load(pack_path, verify=True)
-    except (FileNotFoundError, OSError, json.JSONDecodeError, ValueError, KeyError) as exc:
+    except (
+        FileNotFoundError,
+        OSError,
+        json.JSONDecodeError,
+        ValueError,
+        KeyError,
+    ) as exc:
         print(f"ERROR: failed to load pack {pack_spec}: {exc}", file=sys.stderr)
         return 1
     items_by_id = {it.item_id: it for it in pack.items}
 
     try:
         recs, run_meta, profile = load_eval_payload(eval_path)
-    except (FileNotFoundError, OSError, zipfile.BadZipFile, json.JSONDecodeError, ValueError, EOFError, zlib.error) as exc:
+    except (
+        FileNotFoundError,
+        OSError,
+        zipfile.BadZipFile,
+        json.JSONDecodeError,
+        ValueError,
+        EOFError,
+        zlib.error,
+    ) as exc:
         print(f"ERROR: failed to load {eval_path}: {exc}", file=sys.stderr)
         return 1
 
@@ -1312,7 +1504,10 @@ def verify_eval(
     rec_pack_hash = run_meta.get("pack_hash")
     if rec_pack_hash is not None:
         if not isinstance(rec_pack_hash, str) or not rec_pack_hash.strip():
-            print(f"ERROR: invalid pack_hash in {eval_path}: expected non-empty str", file=sys.stderr)
+            print(
+                f"ERROR: invalid pack_hash in {eval_path}: expected non-empty str",
+                file=sys.stderr,
+            )
             return 1
         if rec_pack_hash != pack.pack_hash:
             print(
@@ -1326,11 +1521,17 @@ def verify_eval(
     seen_ids: set[str] = set()
     for idx, rec in enumerate(recs):
         if not isinstance(rec, dict):
-            print(f"ERROR: item at index {idx} in {eval_path} is not a JSON object", file=sys.stderr)
+            print(
+                f"ERROR: item at index {idx} in {eval_path} is not a JSON object",
+                file=sys.stderr,
+            )
             return 1
         iid = rec.get("item_id")
         if not isinstance(iid, str) or not iid:
-            print(f"ERROR: item at index {idx} in {eval_path} has missing/invalid item_id: {iid!r}", file=sys.stderr)
+            print(
+                f"ERROR: item at index {idx} in {eval_path} has missing/invalid item_id: {iid!r}",
+                file=sys.stderr,
+            )
             return 1
         if iid in seen_ids:
             print(f"ERROR: duplicate item_id {iid!r} in {eval_path}", file=sys.stderr)
@@ -1341,7 +1542,10 @@ def verify_eval(
         seen_ids.add(iid)
 
         if "delta_v" not in rec:
-            print(f"ERROR: item {iid} missing required 'delta_v' in {eval_path}", file=sys.stderr)
+            print(
+                f"ERROR: item {iid} missing required 'delta_v' in {eval_path}",
+                file=sys.stderr,
+            )
             return 1
         try:
             _parse_finite_float(rec["delta_v"], field_name=f"item {iid}.delta_v")
@@ -1368,9 +1572,13 @@ def verify_eval(
         if missing_ids or extra_ids:
             parts: list[str] = []
             if missing_ids:
-                parts.append(f"missing {len(missing_ids)} item(s) (e.g. {missing_ids[:5]})")
+                parts.append(
+                    f"missing {len(missing_ids)} item(s) (e.g. {missing_ids[:5]})"
+                )
             if extra_ids:
-                parts.append(f"unexpected {len(extra_ids)} item(s) (e.g. {extra_ids[:5]})")
+                parts.append(
+                    f"unexpected {len(extra_ids)} item(s) (e.g. {extra_ids[:5]})"
+                )
             print(
                 f"ERROR: --groups {','.join(requested_groups)} item-set coverage failed in {eval_path}: "
                 + "; ".join(parts),
@@ -1390,8 +1598,10 @@ def verify_eval(
 
         if strict_transcripts:
             try:
-                replayed_item, executed_bundles, replayed = _replay_item_strict_transcripts(
-                    it, rec, runoff_n=runoff_n, run_meta=run_meta
+                replayed_item, executed_bundles, replayed = (
+                    _replay_item_strict_transcripts(
+                        it, rec, runoff_n=runoff_n, run_meta=run_meta
+                    )
                 )
             except ValueError as exc:
                 print(f"ERROR: strict transcript audit failed: {exc}", file=sys.stderr)
@@ -1404,12 +1614,18 @@ def verify_eval(
             max_diff = max(max_diff, diff)
             if diff > tol_val:
                 mismatches += 1
-                print(f"MISMATCH {iid}: reported={reported:.2f} replayed={replayed:.2f} diff={diff:.4f}")
+                print(
+                    f"MISMATCH {iid}: reported={reported:.2f} replayed={replayed:.2f} diff={diff:.4f}"
+                )
 
             try:
-                telemetry_errors = _verify_item_telemetry(rec, replayed_item, tol=tol_val)
+                telemetry_errors = _verify_item_telemetry(
+                    rec, replayed_item, tol=tol_val
+                )
             except ValueError as exc:
-                print(f"ERROR: strict telemetry validation failed: {exc}", file=sys.stderr)
+                print(
+                    f"ERROR: strict telemetry validation failed: {exc}", file=sys.stderr
+                )
                 return 1
             if telemetry_errors:
                 for err in telemetry_errors:
@@ -1421,7 +1637,10 @@ def verify_eval(
             try:
                 acts = extract_actions(rec)
             except ValueError as exc:
-                print(f"ERROR: invalid actions for item {iid} in {eval_path}: {exc}", file=sys.stderr)
+                print(
+                    f"ERROR: invalid actions for item {iid} in {eval_path}: {exc}",
+                    file=sys.stderr,
+                )
                 return 1
             if not acts:
                 print(
@@ -1432,9 +1651,14 @@ def verify_eval(
                 return 1
 
             h = create_replay_harness(it)
-            v0 = h.env.evaluate_current_runoff(n_samples=runoff_n, eval_seed=it.eval_seed).risk_adjusted_value
+            v0 = h.env.evaluate_current_runoff(
+                n_samples=runoff_n, eval_seed=it.eval_seed
+            ).risk_adjusted_value
             if not math.isfinite(v0):
-                print(f"ERROR: item {iid} produced non-finite initial runoff valuation: {v0!r}", file=sys.stderr)
+                print(
+                    f"ERROR: item {iid} produced non-finite initial runoff valuation: {v0!r}",
+                    file=sys.stderr,
+                )
                 return 1
             executed_bundles = []
             for s_idx in range(it.horizon_k):
@@ -1446,7 +1670,9 @@ def verify_eval(
                         file=sys.stderr,
                     )
                     return 1
-                h.get_period_overview(agent_memo=it.snapshot.agent_memo if s_idx == 0 else None)
+                h.get_period_overview(
+                    agent_memo=it.snapshot.agent_memo if s_idx == 0 else None
+                )
                 act = acts[s_idx]
                 h.submit_actions(act)
                 executed_bundles.append(_serialize_action_bundle(act))
@@ -1458,13 +1684,21 @@ def verify_eval(
                 )
                 return 1
 
-            v1 = h.env.evaluate_current_runoff(n_samples=runoff_n, eval_seed=it.eval_seed).risk_adjusted_value
+            v1 = h.env.evaluate_current_runoff(
+                n_samples=runoff_n, eval_seed=it.eval_seed
+            ).risk_adjusted_value
             if not math.isfinite(v1):
-                print(f"ERROR: item {iid} produced non-finite ending runoff valuation: {v1!r}", file=sys.stderr)
+                print(
+                    f"ERROR: item {iid} produced non-finite ending runoff valuation: {v1!r}",
+                    file=sys.stderr,
+                )
                 return 1
             replayed = round(v1 - v0, 2)
             if not math.isfinite(replayed):
-                print(f"ERROR: item {iid} produced non-finite replayed delta_v: {replayed!r}", file=sys.stderr)
+                print(
+                    f"ERROR: item {iid} produced non-finite replayed delta_v: {replayed!r}",
+                    file=sys.stderr,
+                )
                 return 1
 
             diff = abs(replayed - reported)
@@ -1474,10 +1708,14 @@ def verify_eval(
             max_diff = max(max_diff, diff)
             if diff > tol_val:
                 mismatches += 1
-                print(f"MISMATCH {iid}: reported={reported:.2f} replayed={replayed:.2f} diff={diff:.4f}")
+                print(
+                    f"MISMATCH {iid}: reported={reported:.2f} replayed={replayed:.2f} diff={diff:.4f}"
+                )
 
             if "end_runoff_val" in rec:
-                reported_end = _parse_finite_float(rec["end_runoff_val"], field_name=f"item {iid}.end_runoff_val")
+                reported_end = _parse_finite_float(
+                    rec["end_runoff_val"], field_name=f"item {iid}.end_runoff_val"
+                )
                 replayed_end = round(v1, 2)
                 end_diff = abs(replayed_end - reported_end)
                 if not math.isfinite(end_diff) or end_diff > tol_val:
@@ -1489,7 +1727,11 @@ def verify_eval(
 
         if export_submission is not None:
             compact_rec = sanitize_mapping(
-                {k: v for k, v in rec.items() if k not in ("transcripts", "action_bundles")}
+                {
+                    k: v
+                    for k, v in rec.items()
+                    if k not in ("transcripts", "action_bundles")
+                }
             )
             compact_rec["action_bundles"] = executed_bundles
             probe_counts = extract_probe_counts(rec)
@@ -1499,7 +1741,9 @@ def verify_eval(
 
     if strict_transcripts and profile is not None:
         try:
-            profile_errors = _verify_profile_parity(profile, pack.pack_name, replayed_results, tol=tol_val)
+            profile_errors = _verify_profile_parity(
+                profile, pack.pack_name, replayed_results, tol=tol_val
+            )
         except ValueError as exc:
             print(f"ERROR: profile validation failed: {exc}", file=sys.stderr)
             return 1
@@ -1509,14 +1753,20 @@ def verify_eval(
             return 1
 
     status = "PASS" if mismatches == 0 else "FAIL"
-    print(f"[{status}] verified {len(recs)} items against {pack_path.name}: max |ΔV_live - ΔV_replay| = {max_diff:.4f}")
+    print(
+        f"[{status}] verified {len(recs)} items against {pack_path.name}: max |ΔV_live - ΔV_replay| = {max_diff:.4f}"
+    )
 
     if export_submission is not None and mismatches == 0:
         out_meta = dict(run_meta)
         backend_meta = out_meta.get("backend")
-        if isinstance(backend_meta, dict) and isinstance(backend_meta.get("base_url"), str):
+        if isinstance(backend_meta, dict) and isinstance(
+            backend_meta.get("base_url"), str
+        ):
             sanitized_backend = dict(backend_meta)
-            sanitized_backend["base_url"] = sanitize_endpoint_url(backend_meta["base_url"])
+            sanitized_backend["base_url"] = sanitize_endpoint_url(
+                backend_meta["base_url"]
+            )
             out_meta["backend"] = sanitized_backend
         out_meta = sanitize_mapping(out_meta)
         out_meta["pack_hash"] = pack.pack_hash
@@ -1535,7 +1785,9 @@ def verify_eval(
             json.dumps(submission_obj, indent=2, ensure_ascii=False, allow_nan=False),
             encoding="utf-8",
         )
-        print(f"Exported compact CI-replayable submission to {export_submission} ({export_submission.stat().st_size:,} bytes)")
+        print(
+            f"Exported compact CI-replayable submission to {export_submission} ({export_submission.stat().st_size:,} bytes)"
+        )
 
     return 0 if mismatches == 0 else 1
 
@@ -1564,7 +1816,9 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         help="Evaluation JSON (.json/.json.gz), compact submission JSON, or Inspect AI (.eval/.json) log to verify.",
     )
-    ap.add_argument("--tol", type=float, default=1e-4, help="Maximum allowed valuation difference.")
+    ap.add_argument(
+        "--tol", type=float, default=1e-4, help="Maximum allowed valuation difference."
+    )
     ap.add_argument(
         "--expected-runoff-samples",
         type=int,

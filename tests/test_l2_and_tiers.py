@@ -59,7 +59,11 @@ def test_isomorphic_skin_a_and_skin_b_structural_parity():
 
 
 def test_l2_strict_two_sided_numeric_text_and_budget_qc_gates_pass():
-    for tier in (DifficultyTier.D2_FRONTIER, DifficultyTier.D3_HIGH_CEILING, DifficultyTier.D4_ADVERSARIAL):
+    for tier in (
+        DifficultyTier.D2_FRONTIER,
+        DifficultyTier.D3_HIGH_CEILING,
+        DifficultyTier.D4_ADVERSARIAL,
+    ):
         rep_a = run_l2_qc_audit(
             tier=tier,
             skin=Skin.SKIN_A_AVAILABILITY,
@@ -84,7 +88,9 @@ def test_harness_entity_addressable_probing_and_intra_period_cache_only():
     harness = AgentHarness(env, skin=Skin.SKIN_A_AVAILABILITY)
 
     ov = harness.get_period_overview()
-    v_entries = [r for r in ov["probeable_docs_index"] if r["doc_type"] == "vendor_disclosure"]
+    v_entries = [
+        r for r in ov["probeable_docs_index"] if r["doc_type"] == "vendor_disclosure"
+    ]
     assert len(v_entries) == cfg.n_vendors
 
     # H2 fix: probe directly by entity_name!
@@ -98,12 +104,19 @@ def test_harness_entity_addressable_probing_and_intra_period_cache_only():
     # Spend remaining budget, verify next probe fails
     for i in range(1, cfg.probe_budget_per_period):
         assert harness.probe_document(v_entries[i]["entity_name"])["status"] == "ok"
-    assert harness.probe_document(v_entries[cfg.probe_budget_per_period]["entity_name"])["status"] == "error_budget_exhausted"
+    assert (
+        harness.probe_document(v_entries[cfg.probe_budget_per_period]["entity_name"])[
+            "status"
+        ]
+        == "error_budget_exhausted"
+    )
 
     # M2 fix: after advancing 1 period, intra-period cache is cleared!
     harness.submit_actions(ActionBundle())
     r0_next = harness.probe_document(v_entries[0]["entity_name"])
-    assert r0_next["status"] == "ok"  # Costs 1 probe in the new period (NOT free across periods!)
+    assert (
+        r0_next["status"] == "ok"
+    )  # Costs 1 probe in the new period (NOT free across periods!)
 
     # End-to-end text agents run cleanly
     for agent_cls in (RealTextSingleDocExtractor, BudgetedMultiHopTextAgent):
