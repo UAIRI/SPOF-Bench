@@ -62,6 +62,7 @@ forkbench-eval = "spof_bench.cli:main"
 
 [project.entry-points."inspect_ai"]
 spof_bench = "spof_bench._registry"
+# Compatibility alias for wheel installs (use `spof_bench/spofbench_*` for editable & wheel installs)
 forkbench = "forkbench.inspect_adapter"
 
 [tool.hatch.build.targets.wheel]

@@ -5,7 +5,7 @@ Enables zero-friction, standardized evaluation via UK AISI Inspect AI once insta
     pip install "spof-bench[inspect]"
     inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
     inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
-    # Deprecated legacy alias:
+    # Deprecated legacy wheel compatibility alias via `forkbench` namespace:
     inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 
 Design guarantees:
@@ -371,6 +371,50 @@ def _build_assistant_content_blocks(m: dict[str, Any]) -> Any:
     return txt
 
 
+def _project_transcript_messages(transcripts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Flatten multi-period ForkBench transcripts for Inspect AI `state.messages`.
+
+    Emits the shared system prompt once (omitting identical repeats on subsequent periods) and
+    inserts clear period boundary markers before each period's conversation turns so Inspect View
+    remains readable across 8-period episodes without mutating `transcripts`.
+    """
+    projected: list[dict[str, Any]] = []
+    seen_system_prompt: str | None = None
+    total_periods = len(transcripts)
+
+    for idx, entry in enumerate(transcripts):
+        if not isinstance(entry, dict):
+            continue
+        period = entry.get("period")
+        period_msgs = entry.get("messages") or []
+        if not isinstance(period_msgs, list) or not period_msgs:
+            continue
+
+        non_system_msgs: list[dict[str, Any]] = []
+        for m in period_msgs:
+            if not isinstance(m, dict):
+                continue
+            if m.get("role") == "system":
+                sys_content = str(m.get("content", ""))
+                if seen_system_prompt is None or sys_content != seen_system_prompt:
+                    projected.append(m)
+                    seen_system_prompt = sys_content
+            else:
+                non_system_msgs.append(m)
+
+        if non_system_msgs:
+            period_label = f"Period {period}" if period is not None else f"Period {idx + 1}"
+            projected.append(
+                {
+                    "role": "user",
+                    "content": f"--- {period_label} ({idx + 1}/{total_periods}) ---",
+                }
+            )
+            projected.extend(non_system_msgs)
+
+    return projected
+
+
 def _to_inspect_messages(messages: list[dict[str, Any]]) -> list[Any]:
     """Convert ForkBench OpenAI-style period messages into `inspect_ai.model.ChatMessage` objects."""
     from inspect_ai.tool import ToolCall
@@ -518,6 +562,9 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
                 full_context_ablation=full_context_ablation,
                 save_transcripts=save_transcripts,
             )
+            projected_msgs = _project_transcript_messages(result.transcripts)
+            if projected_msgs:
+                state.messages = _to_inspect_messages(projected_msgs)
             state.metadata["forkbench_result"] = asdict(result)
             state.metadata["end_state_hash"] = end_hash
             state.completed = True

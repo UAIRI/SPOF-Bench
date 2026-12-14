@@ -385,6 +385,11 @@ def test_remote_http_rejected_by_default_and_allowed_with_opt_in(
         seen.append(req.full_url)
         url = req.full_url
         if url.endswith("/responses"):
+            payload = json.loads(req.data.decode("utf-8"))
+            if payload.get("stream"):
+                return _DummyResp(
+                    b'data: {"type":"response.completed","response":{"output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}],"usage":{"input_tokens":1,"output_tokens":1}}}\n\n'
+                )
             return _DummyResp(
                 b'{"output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}],"usage":{"input_tokens":1,"output_tokens":1}}'
             )
@@ -398,6 +403,15 @@ def test_remote_http_rejected_by_default_and_allowed_with_opt_in(
                 b'{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}'
             )
         if url.endswith("/messages"):
+            payload = json.loads(req.data.decode("utf-8"))
+            if payload.get("stream"):
+                return _DummyResp(
+                    b'data: {"type":"message_start","message":{"model":"claude-sonnet-4-5","usage":{"input_tokens":1}}}\n\n'
+                    b'data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n'
+                    b'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"ok"}}\n\n'
+                    b'data: {"type":"message_delta","usage":{"output_tokens":1}}\n\n'
+                    b'data: {"type":"message_stop"}\n\n'
+                )
             return _DummyResp(
                 b'{"content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":1,"output_tokens":1}}'
             )

@@ -128,13 +128,14 @@ def test_ingest_compact_llm_submission_schema_and_pct_bal_ref(tmp_path: Path) ->
         for sp_name in ("all", "d2", "d3", "cold"):
             assert entry["splits"][sp_name][k] is None
 
-    # Unavailable diagnostics are explicitly None (present as keys, never omitted)
+    # Unavailable transcript-only diagnostics are explicitly None (present as keys, never omitted)
     assert entry["d3_reprobe_pct"] is None
     assert entry["d3_nb_revision_pct"] is None
-    assert entry["early_exits_degraded"] is None
-    assert entry["early_exit_precision"] is None
-    assert entry["mitigate_active_degraded"] is None
-    assert entry["mitigate_precision"] is None
+    # Action-derived exit/mitigation precision is deterministically recomputed via replay
+    assert entry["early_exits_degraded"] == canonical["early_exits_degraded"]
+    assert entry["early_exit_precision"] == canonical["early_exit_precision"]
+    assert entry["mitigate_active_degraded"] == canonical["mitigate_active_degraded"]
+    assert entry["mitigate_precision"] == canonical["mitigate_precision"]
 
     # Also verify non-dry-run upsert into a temporary leaderboard copy
     tmp_lb = tmp_path / "leaderboard.json"
