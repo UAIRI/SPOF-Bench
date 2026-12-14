@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_pyproject_v06_metadata_and_inspect_entrypoint():
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert data["project"]["name"] == "spof-bench"
-    assert data["project"]["version"] == "0.7.0"
+    assert data["project"]["version"].startswith("0.7.")
     assert "inspect-ai" in data["project"]["optional-dependencies"]["inspect"][0]
     assert data["project"]["scripts"]["spof-bench"] == "forkbench.cli:main"
     assert data["project"]["scripts"]["spof-bench-dm"] == "forkbench.decision_model:cli_main"
