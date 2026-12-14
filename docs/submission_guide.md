@@ -2,33 +2,38 @@
 
 SPOF-Bench maintains two verification tracks:
 
-## Track 1: Public Replay-Verified Submission (Pull Request)
+## Track 1: Public CI Replay-Verified Submission (Pull Request)
 
 1. **Run the frozen primary split (`Core Base-64`):**
    ```bash
-   PYTHONPATH=src python -m forkbench.cli \
-     --pack artifacts/forkbench_core_v0.7.json --groups base \
+   spof-bench \
+     --pack core --groups base \
      --provider openai --model YOUR_MODEL \
      --max-tool-rounds 12 --workers 8 \
-     --checkpoint artifacts/ckpt_run.jsonl \
-     --save-transcripts --out artifacts/eval_run.json
+     --checkpoint ckpt_run.jsonl \
+     --save-transcripts --out eval_run.json
    ```
-   *(Or via UK AISI Inspect AI: `inspect eval src/forkbench/inspect_adapter.py@spofbench_core_v07 --model PROVIDER/MODEL`.)*
+   *(Or via UK AISI Inspect AI: `inspect eval forkbench/spofbench_core_v07 --model PROVIDER/MODEL` — or `spof_bench/spofbench_core_v07` — which saves transcripts automatically.)*
 
-2. **Run deterministic offline replay verification:**
+2. **Verify deterministic offline replay and export a compact CI-replayable submission:**
    ```bash
-   PYTHONPATH=src python scripts/verify_replay.py \
-     --pack artifacts/forkbench_core_v0.7.json \
-     --eval artifacts/eval_run.json \
-     --tol 1e-4
+   spof-bench-verify \
+     --pack core \
+     --eval eval_run.json \
+     --tol 1e-4 \
+     --export-submission results/submissions/your-model-slug.submission.json
    ```
    Confirm the output ends with:
    `[PASS] verified 64 items against forkbench_core_v0.7.json: max |ΔV_live - ΔV_replay| = 0.0000`
 
-3. **Open a Pull Request on GitHub** using `.github/PULL_REQUEST_TEMPLATE.md` and include:
-   - Exact model identifier, provider, date evaluated, and decoding parameters.
+   *Why export a submission JSON?* Full raw evaluation logs with chain-of-thought text are typically 15–45 MB each. `--export-submission` strips verbose prose/CoT while retaining the exact deterministic per-period `action_bundles`, metadata, and verified metrics (~200–400 KB), so GitHub Actions CI replays your entire 64-game run automatically in pull requests without bloating git history.
+
+3. **Open a Pull Request on GitHub** committing **only** `results/submissions/your-model-slug.submission.json` using `.github/PULL_REQUEST_TEMPLATE.md` and include:
+   - Exact model identifier, provider, date evaluated, and decoding parameters (`temperature`, `reasoning_effort` / thinking config, `max_tokens`, `max_tool_rounds`).
    - Summary metrics (`Base ΔV`, `Backup Selectivity`, `Loss-Cut Rate`, `1-Hop`, `2-Hop`, `Cold`).
-   - Verification output and a downloadable link to the saved `eval_run.json` transcript archive for maintainer audit.
+   - Optional external link to your full raw transcript archive (do **not** commit multi-megabyte raw transcripts or `.ckpt.jsonl` files directly into git).
+
+   GitHub Actions CI automatically runs `spof-bench-verify --pack core` on every `results/submissions/*.submission.json` file in your PR. Once CI passes, maintainers ingest the verified entry via `scripts/ingest_submission.py`.
 
 ## Track 2: Held-Out Private-Split Verification
 

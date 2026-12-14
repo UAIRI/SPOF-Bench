@@ -577,7 +577,7 @@ def test_v07_zero_shortcut_structural_gates_schema_retry_and_free_handbook() -> 
       5. Primary `axis1a_trap_selectivity` uses plain fake-dual acceptance (does not penalize AWR).
     """
     from forkbench.qc import run_structural_leakage_qc
-    from forkbench.runner import aggregate_causal_profile
+    from forkbench.runner import MockPersonaBackend, aggregate_causal_profile
 
     # 1. Permanent Structural Zero-Shortcut QC Gates 6 & 7 (D2 & D3)
     for tier, s0 in ((DifficultyTier.D2_FRONTIER, 3000), (DifficultyTier.D3_HIGH_CEILING, 4000)):
@@ -658,3 +658,174 @@ def test_v07_zero_shortcut_structural_gates_schema_retry_and_free_handbook() -> 
     assert prof["axis1a_trap_selectivity"] == 0.7  # 0.9 - 0.2 (Plain!)
     assert prof["axis1a_trap_selectivity_any"] == 0.3  # 0.9 - 0.6 (Legacy Any)
     assert prof["axis1a_fake_dual_awr_rate"] == 0.4
+
+
+
+def test_openrouter_never_leaks_openai_key_and_keyless_local_proxy_works(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify credential isolation, keyless local servers, --no-stream, and institutional OpenAI proxies."""
+    import forkbench.runner as runner_mod
+    from forkbench import cli as cli_mod
+
+    # 1. OpenRouter MUST NEVER silently fall back to OPENAI_API_KEY
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-secret-DO-NOT-LEAK")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    be_or = runner_mod.OpenAICompatibleBackend(
+        "anthropic/claude-opus-5.5",
+        base_url="https://openrouter.ai/api/v1",
+    )
+    assert be_or.api_key == "", "OpenRouter backend must never read OPENAI_API_KEY!"
+    with pytest.raises(RuntimeError, match="OPENROUTER_API_KEY"):
+        be_or.complete([{"role": "user", "content": "hi"}], [])
+
+    with pytest.raises(SystemExit, match="OPENROUTER_API_KEY"):
+        cli_mod.main(["--provider", "openrouter", "--model", "anthropic/claude-opus-5.5", "--pack", "mini", "--max-items", "1"])
+
+    # 2. Keyless local server works with no Authorization header and use_streaming=False
+    captured: list[tuple[str, dict[str, Any], dict[str, str]]] = []
+
+    def fake_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120) -> dict[str, Any]:
+        captured.append((url, payload, headers))
+        return {
+            "model": payload["model"],
+            "choices": [{"message": {"content": "ok", "tool_calls": []}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+        }
+
+    monkeypatch.setattr(runner_mod, "_post_json_with_retry", fake_post)
+    be_local = runner_mod.OpenAICompatibleBackend(
+        "llama-3.3-70b",
+        base_url="http://127.0.0.1:11434/v1",
+        use_streaming=False,
+    )
+    assert be_local.api_key == ""
+    assert be_local.allow_empty_api_key is True
+    be_local.complete([{"role": "user", "content": "ping"}], [])
+    assert captured[-1][0] == "http://127.0.0.1:11434/v1/chat/completions"
+    assert "Authorization" not in captured[-1][2]
+
+    # 3. Institutional proxy hosting OpenAI reasoning model receives reasoning_effort + max_completion_tokens
+    be_proxy = runner_mod.OpenAICompatibleBackend(
+        "gpt-6.3-astra",
+        api_key="proxy-token",
+        base_url="https://llm-proxy.university.edu/v1",
+        reasoning_effort="medium",
+        max_tokens=8192,
+        use_streaming=False,
+    )
+    be_proxy.complete([{"role": "user", "content": "ping"}], [])
+    url_p, pay_p, hdr_p = captured[-1]
+    assert url_p == "https://llm-proxy.university.edu/v1/chat/completions"
+    assert hdr_p["Authorization"] == "Bearer proxy-token"
+    assert pay_p["reasoning_effort"] == "medium"
+    assert pay_p["max_completion_tokens"] == 8192
+    assert "max_tokens" not in pay_p
+    assert "temperature" not in pay_p
+
+
+def test_verify_replay_aliases_rejects_missing_transcripts_and_supports_inspect_logs(tmp_path: Path) -> None:
+    """Verify spof-bench-verify pack aliases, fail-loud on empty transcripts, Inspect logs, and submission export."""
+    from dataclasses import asdict
+    from forkbench.runner import MockPersonaBackend, aggregate_causal_profile
+    from forkbench.verify_replay import verify_eval
+
+    pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    it = next(x for x in pack.items if x.group == "base")
+    res = BenchmarkRunner(MockPersonaBackend("frontier_multihop"), runoff_samples=200, save_transcripts=True).run_item(it)
+
+    # 1. Valid native JSON verifies cleanly via bundled alias 'mini' and exports compact submission
+    native_path = tmp_path / "native.json"
+    native_path.write_text(
+        json.dumps(
+            {
+                "run_metadata": {"pack_hash": pack.pack_hash, "runoff_samples": 200},
+                "profile": aggregate_causal_profile("mock/frontier_multihop", pack.pack_name, [res]),
+                "items": [asdict(res)],
+            }
+        ),
+        encoding="utf-8",
+    )
+    sub_path = tmp_path / "sub.submission.json"
+    assert (
+        verify_eval(
+            "mini",
+            native_path,
+            allow_subset=True,
+            expected_runoff_samples=200,
+            export_submission=sub_path,
+        )
+        == 0
+    )
+    assert sub_path.exists()
+    sub_obj = json.loads(sub_path.read_text(encoding="utf-8"))
+    assert "transcripts" not in sub_obj["items"][0]
+    assert len(sub_obj["items"][0]["action_bundles"]) == it.horizon_k
+    assert verify_eval("mini", sub_path, allow_subset=True, expected_runoff_samples=200) == 0
+
+    # 2. Missing/empty transcripts MUST fail loudly (never silently replay default BALANCED actions)
+    bad_rec = asdict(res)
+    bad_rec["transcripts"] = []
+    bad_path = tmp_path / "no_transcripts.json"
+    bad_path.write_text(
+        json.dumps(
+            {
+                "run_metadata": {"pack_hash": pack.pack_hash, "runoff_samples": 200},
+                "profile": aggregate_causal_profile("mock/frontier_multihop", pack.pack_name, [res]),
+                "items": [bad_rec],
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert verify_eval("mini", bad_path, allow_subset=True, expected_runoff_samples=200) == 1
+
+    # 3. Inspect AI JSON log (`samples[].metadata.forkbench_result`) verifies cleanly
+    ins_path = tmp_path / "inspect_log.json"
+    # Use runoff_samples=1500 default match by running one 1500-sample item
+    res1500 = BenchmarkRunner(MockPersonaBackend("frontier_multihop"), runoff_samples=1500, save_transcripts=True).run_item(it)
+    ins_path.write_text(
+        json.dumps(
+            {
+                "eval": {"model": "mock/test", "task": "forkbench/spofbench_mini_v07"},
+                "samples": [{"id": it.item_id, "metadata": {"pack_hash": pack.pack_hash, "forkbench_result": asdict(res1500)}}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert verify_eval("mini", ins_path, allow_subset=True) == 0
+
+
+def test_inspect_adapter_reasoning_preservation_and_pooled_metrics() -> None:
+    """Verify Inspect AI adapter preserves multi-turn reasoning blocks and matches official pooled metrics."""
+    from dataclasses import asdict
+    from types import SimpleNamespace
+    from forkbench.inspect_adapter import (
+        _extract_reasoning_and_text_from_message,
+        compute_pooled_inspect_metrics,
+        score_result_payload,
+    )
+    from forkbench.runner import MockPersonaBackend, aggregate_causal_profile
+
+    fake_msg = SimpleNamespace(
+        content=[
+            SimpleNamespace(type="reasoning", reasoning="check V01 relay", signature="sig_abc", redacted=False, summary="trace"),
+            SimpleNamespace(type="text", text="Calling probe_document."),
+        ]
+    )
+    txt, reas, raw_blocks = _extract_reasoning_and_text_from_message(fake_msg)
+    assert txt == "Calling probe_document."
+    assert reas == "check V01 relay"
+    assert raw_blocks == [{"type": "reasoning", "reasoning": "check V01 relay", "redacted": False, "signature": "sig_abc", "summary": "trace"}]
+
+    # Pooled metrics must match aggregate_causal_profile identically (not macro-averaged!)
+    pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    base_items = [x for x in pack.items if x.group == "base"][:4]
+    runner = BenchmarkRunner(MockPersonaBackend("frontier_multihop"), runoff_samples=200)
+    results = [runner.run_item(it) for it in base_items]
+    prof = aggregate_causal_profile("mock", "mini", results)
+    pooled = compute_pooled_inspect_metrics([asdict(r) for r in results])
+    assert abs(pooled["delta_v"] - prof["axis1_base_delta_v"]) < 1e-6
+    assert abs(pooled["trap_selectivity"] - prof["axis1a_trap_selectivity"]) < 1e-6
+    if prof["axis1c_active_exposure_recall"] is not None:
+        assert abs(pooled["active_exposure_recall"] - prof["axis1c_active_exposure_recall"]) < 1e-6
+    payload0 = score_result_payload(asdict(results[0]))
+    assert "active_exposure_recall" in payload0
+    assert "early_exits_count" in payload0

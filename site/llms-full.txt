@@ -59,7 +59,7 @@ Decision Model Edition rows use a unified full-context closed-set choice protoco
 1. **Net Gain (Base ΔV, $k)**: Expected change in portfolio value from Round 0 to Round 8 across 1,500 paired Monte Carlo simulated futures. Captures underwriting profit, correlated outage penalties (refunds, breach fees, multi-round reputation decay), exit fees, and backup costs.
 2. **Backup Selectivity (TrapSel, pp)**: True-backup signing rate minus unhedged fake-backup signing rate in percentage points. Separates risk discrimination from blanket conservatism; paying to hedge a detected fake backup is not penalized.
 3. **Process Diagnostics**: Loss-cut recall on failing active contracts, re-check rate after silent 2-hop migrations, and primary-document share of checks.
-4. **Statistical Testing**: Paired Student-t tests on identical 64-game snapshots and shared seeds, with unified 15-pair Holm-Bonferroni step-down adjustment across both co-primary endpoints for all six tool-calling LLMs.
+4. **Statistical Testing**: Paired Student-t tests on identical 64-game snapshots and shared seeds across all 11 models (55 total pairs: 15 tool-calling LLM pairs, 10 Decision Model pairs, and 30 cross-protocol pairs), with Holm-Bonferroni step-down adjustment across both co-primary endpoints.
 
 ---
 
@@ -74,36 +74,34 @@ Decision Model Edition rows use a unified full-context closed-set choice protoco
 ## 5. Reproduction & Verification
 
 ```bash
-git clone https://github.com/UAIRI/SPOF-Bench.git
-cd SPOF-Bench
-python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[inspect]"
+pip install "spof-bench[inspect]"
 
 # 12-game smoke test (UK AISI Inspect AI)
-inspect eval src/forkbench/inspect_adapter.py@spofbench_mini_v07 --model openai/your-model
+inspect eval forkbench/spofbench_mini_v07 --model openai/your-model
 
-# 64-game primary leaderboard run (UK AISI Inspect AI)
-inspect eval src/forkbench/inspect_adapter.py@spofbench_core_v07 --model openai/your-model
+# 64-game primary leaderboard run (UK AISI Inspect AI; saves transcripts by default)
+inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 
-# Native CLI with resumable checkpoints
-PYTHONPATH=src python -m forkbench.cli \
-  --pack artifacts/forkbench_core_v0.7.json --groups base \
+# Native CLI with resumable checkpoints (supports local keyless servers via --base-url --no-stream)
+spof-bench \
+  --pack core --groups base \
   --provider openai --model your-model \
-  --checkpoint artifacts/ckpt_core_base64.jsonl \
-  --save-transcripts --out artifacts/eval_out.json
+  --checkpoint ckpt_core_base64.jsonl \
+  --save-transcripts --out eval_out.json
 
 # Decision Model Edition (Full-Context Closed-Set Policy)
-PYTHONPATH=src python scripts/run_decision_model.py \
-  --provider jev --model jev-latest \
-  --pack artifacts/forkbench_core_v0.7.json --groups base \
-  --checkpoint artifacts/ckpt_dm_core_base64.jsonl \
-  --save-transcripts --out artifacts/eval_dm_out.json
+spof-bench-dm \
+  --provider openrouter --model cloudflare/clef-2 \
+  --pack core --groups base \
+  --checkpoint ckpt_dm_core_base64.jsonl \
+  --save-transcripts --out eval_dm_out.json
 
-# Deterministic offline replay verification
-PYTHONPATH=src python scripts/verify_replay.py \
-  --pack artifacts/forkbench_core_v0.7.json \
-  --eval artifacts/eval_out.json \
-  --tol 1e-4
+# Deterministic offline replay verification & compact CI submission export
+spof-bench-verify \
+  --pack core \
+  --eval eval_out.json \
+  --tol 1e-4 \
+  --export-submission results/submissions/your-model.submission.json
 ```
 
 ### Frozen Pack SHA-256 Checksums (v0.7.0)
@@ -118,11 +116,11 @@ PYTHONPATH=src python scripts/verify_replay.py \
 
 ```bibtex
 @misc{spofbench2026uairi,
-  title        = {SPOF-Bench: Evaluating Agentic Due Diligence Under Hidden Single Points of Failure},
+  title        = {SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure},
   author       = {Universal Artificial Intelligence Research Institute (UAIRI)},
   organization = {UAIRI},
   year         = {2026},
-  note         = {v0.7.0 frozen packs, Inspect AI adapter, and deterministic replay suite},
+  note         = {v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, and deterministic replay suite},
   url          = {https://spof-bench.uairi.org/}
 }
 ```

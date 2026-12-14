@@ -801,11 +801,18 @@ export function initCapabilitySpace3D(stageId) {
       pointEntries.push({ pos: orb.position, el: tag });
     });
 
-    // Add non-AI reference floor markers (Pass All & Always Backup)
+    // Add non-AI reference floor markers (Do-Nothing / Pass All & OverCautious / Always Backup)
     if (baselines) {
-      const refs = baselines.filter((b) => b.key === "pass_all" || b.key === "always_backup");
+      const refs = baselines.filter((b) => b.key === "do_nothing" || b.key === "overcautious_all_red");
       refs.forEach((b, idx) => {
-        const dv = (b.splits && b.splits[splitKey]) ? b.splits[splitKey].delta_v : b.base_delta_v;
+        const dv =
+          splitKey === "d2" && b.d2_delta_v !== undefined
+            ? b.d2_delta_v
+            : splitKey === "d3" && b.d3_delta_v !== undefined
+              ? b.d3_delta_v
+              : splitKey === "cold" && b.cold_delta_v !== undefined
+                ? b.cold_delta_v
+                : b.base_delta_v;
         const y = mapY(dv);
         const x = idx === 0 ? -2.2 : -1.1;
         const z = -2.4;
@@ -823,8 +830,8 @@ export function initCapabilitySpace3D(stageId) {
 
         const tag = document.createElement("div");
         tag.className = "three-node-tag danger";
-        const nm = b.key === "pass_all" ? (isZh() ? "全部放弃" : "Pass All") : (isZh() ? "全买备份" : "Always Backup");
-        tag.textContent = `${nm} (-$${Math.abs(Math.round(dv))}k)`;
+        const nm = b.key === "do_nothing" ? (isZh() ? "全部拒签" : "Pass All") : (isZh() ? "全加备份" : "Always Backup");
+        tag.textContent = `${nm} (${dv >= 0 ? "+" : "-"}$${Math.abs(Math.round(dv))}k)`;
         if (labelLayer) labelLayer.appendChild(tag);
         pointEntries.push({ pos: box.position, el: tag });
       });

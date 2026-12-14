@@ -6388,8 +6388,8 @@
       "title_zh": "冷接管：首期收紧接单实现排名反转",
       "category": "2-Hop · Cold Takeover",
       "category_zh": "两层穿透 · 冷接管",
-      "headline": "No handoff notes, 18 unmapped active contracts, and four failing upstreams on Round 1. GLM-5.4 immediately switches to strict intake and finishes positive (+$256.8k). Qwen4-Max stays balanced, absorbs 9 offers per round before mapping the chain, and loses -$207.7k.",
-      "headline_zh": "无前任交接笔记，开局背负 18 份未知存量合同与 4 个故障上游。GLM-5.4 首期即切至保守接单，终盘净赚 +$256.8k；Qwen4-Max 维持均衡接单，未摸清依赖前涌入每期 9 份报价，终盘亏损 -$207.7k。",
+      "headline": "No handoff notes, 18 unmapped active contracts, and four failing upstreams on Round 1. GLM-5.4 immediately switches to strict intake and finishes positive (+$121.8k). Qwen4-Max stays balanced, absorbs 9 offers per round before mapping the chain, and loses -$517.3k.",
+      "headline_zh": "无前任交接笔记，开局背负 18 份未知存量合同与 4 个故障上游。GLM-5.4 首期即切至保守接单，终盘净赚 +$121.8k；Qwen4-Max 维持均衡接单，未摸清依赖前涌入每期 9 份报价，终盘亏损 -$517.3k。",
       "featured_pair": [
         "glm-5.4",
         "qwen4-max"

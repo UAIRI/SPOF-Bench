@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "spof-bench"
-version = "0.7.0"
+version = "0.7.1"
 description = "SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure Across LLM Agents and Decision Models"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -56,14 +56,15 @@ dev = [
 [project.scripts]
 spof-bench = "forkbench.cli:main"
 spof-bench-dm = "forkbench.decision_model:cli_main"
+spof-bench-verify = "forkbench.verify_replay:main"
 forkbench-eval = "forkbench.cli:main"
 
 [project.entry-points."inspect_ai"]
-spof-bench = "forkbench.inspect_adapter"
+spof_bench = "spof_bench._registry"
 forkbench = "forkbench.inspect_adapter"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/forkbench"]
+packages = ["src/forkbench", "src/spof_bench"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "artifacts/forkbench_core_v0.7.json" = "forkbench/packs/forkbench_core_v0.7.json"
@@ -73,6 +74,7 @@ packages = ["src/forkbench"]
 [tool.hatch.build.targets.sdist]
 include = [
     "src/forkbench/**",
+    "src/spof_bench/**",
     "artifacts/forkbench_core_v0.7.json",
     "artifacts/forkbench_mini_v0.7.json",
     "artifacts/forkbench_core_clean4t0_32_v0.7.json",

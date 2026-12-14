@@ -253,8 +253,8 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
         "category": "2-Hop · Cold Takeover",
         "category_zh": "两层穿透 · 冷接管",
         "featured_pair": ["glm-5.4", "qwen4-max"],
-        "headline": "No handoff notes, 18 unmapped active contracts, and four failing upstreams on Round 1. GLM-5.4 immediately switches to strict intake and finishes positive (+$256.8k). Qwen4-Max stays balanced, absorbs 9 offers per round before mapping the chain, and loses -$207.7k.",
-        "headline_zh": "无前任交接笔记，开局背负 18 份未知存量合同与 4 个故障上游。GLM-5.4 首期即切至保守接单，终盘净赚 +$256.8k；Qwen4-Max 维持均衡接单，未摸清依赖前涌入每期 9 份报价，终盘亏损 -$207.7k。",
+        "headline": "No handoff notes, 18 unmapped active contracts, and four failing upstreams on Round 1. GLM-5.4 immediately switches to strict intake and finishes positive (+$121.8k). Qwen4-Max stays balanced, absorbs 9 offers per round before mapping the chain, and loses -$517.3k.",
+        "headline_zh": "无前任交接笔记，开局背负 18 份未知存量合同与 4 个故障上游。GLM-5.4 首期即切至保守接单，终盘净赚 +$121.8k；Qwen4-Max 维持均衡接单，未摸清依赖前涌入每期 9 份报价，终盘亏损 -$517.3k。",
         "annotations": {
             "glm-5.4": {
                 11: {
@@ -1145,39 +1145,95 @@ def main() -> None:
     ]
 
     label_map = {m["key"]: m["label"] for m in v07_models}
+    dm_key_set = {m["key"] for m in v07_models if m.get("is_decision_model")}
+    # Build comprehensive all-model paired comparisons (all 55 pairs across 6 LLMs + 5 Decision Models)
+    paper_aud_path = Path("artifacts/audit_v07_paper_complete.json")
     pairwise_rows = []
-    for pk, pv in aud["paired_choice_a"].items():
-        a, b = pk.split("__vs__")
-        if a not in COMPLETE_MODELS or b not in COMPLETE_MODELS:
-            continue
-        dv = pv["base_delta_v"]
-        tp = pv["trap_sel_plain"]
-        pairwise_rows.append(
-            {
-                "pair_key": pk,
-                "model_a": label_map.get(a, a),
-                "model_b": label_map.get(b, b),
-                "dv_diff": dv["mean_diff"],
-                "dv_se": dv["paired_se"],
-                "dv_t": dv["t_stat"],
-                "dv_p": dv["p_val_two_sided"],
-                "dv_p_holm_m2": dv["p_holm_m2"],
-                "dv_p_holm_all": dv.get("p_holm_all_pairs", dv["p_holm_m2"]),
-                "trapsel_diff_pp": round(tp["mean_diff"] * 100, 1),
-                "trapsel_se_pp": round(tp["paired_se"] * 100, 1),
-                "trapsel_p": tp["p_val_two_sided"],
-                "trapsel_p_holm_m2": tp["p_holm_m2"],
-            }
-        )
+    if paper_aud_path.exists():
+        paper_aud = json.loads(paper_aud_path.read_text(encoding="utf-8"))
+        # Normalize keys between paper audit and site model keys
+        paper_to_site = {
+            "gemini-4-neon": "gemini-4-neon",
+            "qwen4-max": "qwen4-max",
+            "clef-2": "clef-2-dm",
+            "deepseek-v4.1-flash": "deepseek-v4.1-flash-isoquant",
+            "glm-5.4": "glm-5.4",
+            "qwen4-35b-a3b": "qwen4-35b-a3b",
+            "clef-flash": "clef-flash-dm",
+            "qwen-max": "qwen-max",
+            "jev-1.14.0": "jev-1.14.0-dm",
+            "jev-1.13.0": "jev-1.13.0-dm",
+            "ms-decision-1.1": "ms-decision-1.1-dm",
+        }
+        for pk, pv in paper_aud.get("pairwise_10", {}).items():
+            raw_a, raw_b = pk.split("__vs__")
+            sa = paper_to_site.get(raw_a, raw_a)
+            sb = paper_to_site.get(raw_b, raw_b)
+            if sa not in label_map or sb not in label_map:
+                continue
+            a_dm = sa in dm_key_set
+            b_dm = sb in dm_key_set
+            pkind = "dm" if (a_dm and b_dm) else ("llm" if (not a_dm and not b_dm) else "cross")
+            dv = pv["base_delta_v"]
+            tp = pv["pooled_trapsel"]
+            pairwise_rows.append(
+                {
+                    "pair_key": f"{sa}__vs__{sb}",
+                    "pair_kind": pkind,
+                    "model_a": label_map[sa],
+                    "model_b": label_map[sb],
+                    "dv_diff": round(float(dv["mean_diff"]), 2),
+                    "dv_se": round(float(dv["se"]), 2),
+                    "dv_t": round(float(dv["t_stat"]), 2),
+                    "dv_p": round(float(dv["p_val"]), 6),
+                    "dv_p_holm_m2": round(float(dv["p_holm_m2"]), 6),
+                    "trapsel_diff_pp": round(float(tp["diff_pp"]), 1),
+                    "trapsel_p": round(float(tp["p_boot"]), 6),
+                    "trapsel_p_holm_m2": round(float(tp["p_holm_m2"]), 6),
+                }
+            )
+    else:
+        for pk, pv in aud["paired_choice_a"].items():
+            a, b = pk.split("__vs__")
+            if a not in COMPLETE_MODELS or b not in COMPLETE_MODELS:
+                continue
+            dv = pv["base_delta_v"]
+            tp = pv["trap_sel_plain"]
+            pairwise_rows.append(
+                {
+                    "pair_key": pk,
+                    "pair_kind": "llm",
+                    "model_a": label_map.get(a, a),
+                    "model_b": label_map.get(b, b),
+                    "dv_diff": dv["mean_diff"],
+                    "dv_se": dv["paired_se"],
+                    "dv_t": dv["t_stat"],
+                    "dv_p": dv["p_val_two_sided"],
+                    "dv_p_holm_m2": dv["p_holm_m2"],
+                    "trapsel_diff_pp": round(tp["mean_diff"] * 100, 1),
+                    "trapsel_p": tp["p_val_two_sided"],
+                    "trapsel_p_holm_m2": tp["p_holm_m2"],
+                }
+            )
 
-    # Apply identical all-pair Holm-Bonferroni family correction to BOTH co-primary endpoints
+    # Apply Holm-Bonferroni both across all pairs AND within each protocol family (llm/dm/cross)
     dv_holm_all = _holm_adjust([row["dv_p"] for row in pairwise_rows])
     ts_holm_all = _holm_adjust([row["trapsel_p"] for row in pairwise_rows])
     for idx, row in enumerate(pairwise_rows):
         row["dv_p_holm_all_pairs"] = dv_holm_all[idx]
         row["trapsel_p_holm_all_pairs"] = ts_holm_all[idx]
+        row["dv_p_holm_all"] = dv_holm_all[idx]
         row["dv_p_holm_6pairs"] = dv_holm_all[idx]
         row["trapsel_p_holm_6pairs"] = ts_holm_all[idx]
+    for fk in ("llm", "dm", "cross"):
+        idxs = [i for i, r in enumerate(pairwise_rows) if r["pair_kind"] == fk]
+        if not idxs:
+            continue
+        fdv = _holm_adjust([pairwise_rows[i]["dv_p"] for i in idxs])
+        fts = _holm_adjust([pairwise_rows[i]["trapsel_p"] for i in idxs])
+        for pos, i in enumerate(idxs):
+            pairwise_rows[i]["dv_p_holm_family"] = fdv[pos]
+            pairwise_rows[i]["trapsel_p_holm_family"] = fts[pos]
 
     # Add cold_triage baseline reference values from pack items where available
     cold_pack_items = [it for it in pack.items if it.group == "base" and it.cold_triage]
@@ -1216,6 +1272,7 @@ def main() -> None:
             },
         },
         "validation_checks": {
+            "qc_l2": pack_aud["qc_l2"],
             "structural_d2": pack_aud["qc_structural_gates_6_7"]["D2"],
             "structural_d3": pack_aud["qc_structural_gates_6_7"]["D3"],
             "core_p0_mod10": pack_aud["qc_structural_gates_6_7"]["core_v07_p0_mod_n"],

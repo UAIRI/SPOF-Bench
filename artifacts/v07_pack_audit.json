@@ -117,6 +117,32 @@
       "cold_addressable_solvability (100%)": true,
       "isomorphic_length_parity (0.85..1.15)": true,
       "zero_real_brands_and_skin_b_it_jargon": true
+    },
+    "D2_metrics": {
+      "n_worlds": 45,
+      "n_dual_candidates": 655,
+      "numeric_dual_auc_lr": 0.52,
+      "numeric_dual_auc_gbm": 0.4882,
+      "numeric_single_auc_lr": 0.4809,
+      "vendor_doc_text_auc": 0.5138,
+      "dual_brief_t23_text_auc": 0.5785
+    },
+    "D3_metrics": {
+      "n_worlds": 45,
+      "n_dual_candidates": 678,
+      "numeric_dual_auc_lr": 0.4349,
+      "numeric_dual_auc_gbm": 0.577,
+      "numeric_single_auc_lr": 0.5017,
+      "vendor_doc_text_auc": 0.4312,
+      "dual_brief_t23_text_auc": 0.5013
+    },
+    "D3_followup_200w": {
+      "n_worlds": 200,
+      "n_dual_candidates": 3081,
+      "numeric_dual_auc_lr": 0.4722,
+      "numeric_dual_auc_gbm": 0.5179,
+      "numeric_single_auc_lr": 0.5158,
+      "passed_all_gates": true
     }
   },
   "qc_paraphrase": {

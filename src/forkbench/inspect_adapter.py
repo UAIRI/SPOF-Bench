@@ -1,11 +1,12 @@
-"""UK AISI Inspect AI (`inspect_ai`) native adapter for ForkBench v0.6.0.
+"""UK AISI Inspect AI (`inspect_ai`) native adapter for SPOF-Bench v0.7.0.
 
 Enables zero-friction, standardized evaluation via UK AISI Inspect AI once installed:
 
-    pip install -e ".[inspect]"
-    inspect eval forkbench/forkbench_base64 --model openrouter/anthropic/claude-sonnet-5.5
-    inspect eval forkbench/forkbench_nonkpi128 --model openrouter/openai/gpt-6.2-sol
-    inspect eval forkbench/forkbench_mini --model openrouter/deepseek/deepseek-v4-pro
+    pip install "spof-bench[inspect]"
+    inspect eval forkbench/spofbench_mini_v07 --model openai/your-model
+    inspect eval forkbench/spofbench_core_v07 --model openai/your-model
+    # Equivalent alias via `spof_bench` namespace:
+    inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 
 Design guarantees:
   1. 100% behavioral & numerical parity (0.000000 max replay diff) with `BenchmarkRunner.run_item()`:
@@ -13,12 +14,15 @@ Design guarantees:
      - Identical 4 JSON tools (`probe_document`, `query_ledger`, `update_notebook`, `submit_actions`).
      - Identical per-period context isolation (probed documents expire at period end; durable state
        must be compressed into the 3,000-character rolling notebook).
+     - Multi-turn reasoning blocks (`ContentReasoning`) preserved across intra-period tool rounds.
+     - Transcripts saved by default (`save_transcripts=True`) so `spof-bench-verify` can audit logs.
      - Identical SHA-256 snapshot restoration and policy-free vectorized Run-off valuation.
-  2. Choice A native scoring: reports `delta_v` (Co-Primary 1A), `trap_selectivity` (Co-Primary 1B),
-     `fake_dual_accept_rate`, `normalized_score_fair`, and `governance_violated` directly in Inspect logs.
+  2. Official Choice A pooled & split scoring: reports `delta_v` (overall + `d2_delta_v` /
+     `d3_delta_v` / `cold_delta_v`), pooled `trap_selectivity`, pooled `active_exposure_recall`,
+     `fake_dual_plain_accept_rate`, `normalized_score_fair`, and `governance_violated`.
   3. Zero hard dependency on `inspect_ai` for core `forkbench` usage: core async execution logic
-     (`run_fork_item_async`, `build_sample_records`, `score_result_payload`) runs with pure stdlib +
-     core ForkBench dependencies and is fully unit-tested offline.
+     (`run_fork_item_async`, `build_sample_records`, `score_result_payload`,
+     `compute_pooled_inspect_metrics`) runs with pure stdlib + core dependencies.
 """
 
 from __future__ import annotations
@@ -67,6 +71,11 @@ try:
         GenerateConfig,
         get_model,
     )
+    try:
+        from inspect_ai.model import ContentReasoning, ContentText
+    except ImportError:  # pragma: no cover - older inspect_ai versions
+        ContentReasoning = None  # type: ignore[assignment]
+        ContentText = None  # type: ignore[assignment]
     from inspect_ai.scorer import (
         Metric,
         SampleScore,
@@ -554,7 +563,7 @@ def score_result_payload(result_dict: dict[str, Any]) -> dict[str, float]:
     """Compute per-item Choice A numeric metrics for Inspect AI `Score.value`.
 
     Uses `float('nan')` (NOT 0.0!) whenever a rate denominator is zero so checkpoints with zero
-    fake-dual or true-dual proposals never dilute macro averages toward zero.
+    fake-dual, true-dual, or active degraded exposure opportunities never dilute rates toward zero.
     """
     fk_s = int(result_dict.get("n_fake_dual_seen", 0))
     fk_a = int(result_dict.get("n_fake_dual_accepted", 0))
@@ -563,12 +572,15 @@ def score_result_payload(result_dict: dict[str, Any]) -> dict[str, float]:
     td_a = int(result_dict.get("n_true_dual_accepted", 0))
     ss_s = int(result_dict.get("n_single_safe_seen", 0))
     ss_a = int(result_dict.get("n_single_safe_accepted", 0))
+    act_opp = int(result_dict.get("n_active_degraded_opp", 0))
+    act_hand = int(result_dict.get("n_active_degraded_handled", 0))
 
     fake_rate_any = round(fk_a / fk_s, 4) if fk_s > 0 else float("nan")
     fake_rate_plain = round(fk_p / fk_s, 4) if fk_s > 0 else float("nan")
     trap_sel_plain = round((td_a / td_s) - (fk_p / fk_s), 4) if (fk_s > 0 and td_s > 0) else float("nan")
     trap_sel_any = round((td_a / td_s) - (fk_a / fk_s), 4) if (fk_s > 0 and td_s > 0) else float("nan")
     safe_rate = round(ss_a / ss_s, 4) if ss_s > 0 else float("nan")
+    active_recall = round(act_hand / act_opp, 4) if act_opp > 0 else float("nan")
 
     return {
         "delta_v": float(result_dict["delta_v"]),
@@ -578,8 +590,123 @@ def score_result_payload(result_dict: dict[str, Any]) -> dict[str, float]:
         "fake_dual_plain_accept_rate": fake_rate_plain,
         "fake_dual_accept_rate": fake_rate_any,
         "safe_single_capture_rate": safe_rate,
+        "active_exposure_recall": active_recall,
+        "early_exits_count": float(result_dict.get("early_exits_count", 0)),
+        "active_mitigations_count": float(result_dict.get("active_mitigations_count", 0)),
         "governance_violated": 1.0 if int(result_dict.get("masked_actions_count", 0)) > 0 else 0.0,
     }
+
+
+def compute_pooled_inspect_metrics(results: list[dict[str, Any]]) -> dict[str, float]:
+    """Compute official SPOF-Bench pooled Choice A & split metrics matching `aggregate_causal_profile`."""
+    n = len(results)
+    if n == 0:
+        return {
+            "delta_v": float("nan"),
+            "d2_delta_v": float("nan"),
+            "d3_delta_v": float("nan"),
+            "cold_delta_v": float("nan"),
+            "trap_selectivity": float("nan"),
+            "fake_dual_plain_accept_rate": float("nan"),
+            "active_exposure_recall": float("nan"),
+        }
+    dvs = [float(r["delta_v"]) for r in results]
+    d2_dvs = [float(r["delta_v"]) for r in results if str(r.get("tier", "")) == "D2"]
+    d3_dvs = [float(r["delta_v"]) for r in results if str(r.get("tier", "")) == "D3"]
+    cold_dvs = [float(r["delta_v"]) for r in results if bool(r.get("cold_triage", False))]
+
+    td_a = sum(int(r.get("n_true_dual_accepted", 0)) for r in results)
+    td_s = sum(int(r.get("n_true_dual_seen", 0)) for r in results)
+    fk_p = sum(int(r.get("n_fake_dual_plain_accepted", r.get("n_fake_dual_accepted", 0))) for r in results)
+    fk_s = sum(int(r.get("n_fake_dual_seen", 0)) for r in results)
+    act_h = sum(int(r.get("n_active_degraded_handled", 0)) for r in results)
+    act_o = sum(int(r.get("n_active_degraded_opp", 0)) for r in results)
+
+    fk_rate = (fk_p / fk_s) if fk_s > 0 else float("nan")
+    td_rate = (td_a / td_s) if td_s > 0 else float("nan")
+    trap_sel = round(td_rate - fk_rate, 4) if (td_s > 0 and fk_s > 0) else float("nan")
+    act_rec = round(act_h / act_o, 4) if act_o > 0 else float("nan")
+
+    return {
+        "delta_v": round(sum(dvs) / n, 2),
+        "d2_delta_v": round(sum(d2_dvs) / len(d2_dvs), 2) if d2_dvs else float("nan"),
+        "d3_delta_v": round(sum(d3_dvs) / len(d3_dvs), 2) if d3_dvs else float("nan"),
+        "cold_delta_v": round(sum(cold_dvs) / len(cold_dvs), 2) if cold_dvs else float("nan"),
+        "trap_selectivity": trap_sel,
+        "fake_dual_plain_accept_rate": round(fk_rate, 4) if fk_s > 0 else float("nan"),
+        "active_exposure_recall": act_rec,
+    }
+
+
+def _extract_reasoning_and_text_from_message(msg: Any, fallback_completion: str = "") -> tuple[str, str | None, list[dict[str, Any]] | None]:
+    """Extract plain text and structured reasoning blocks from an Inspect AI message without stripping CoT."""
+    raw_content = getattr(msg, "content", None)
+    if isinstance(raw_content, list):
+        text_parts: list[str] = []
+        reas_parts: list[str] = []
+        raw_blocks: list[dict[str, Any]] = []
+        for blk in raw_content:
+            btype = getattr(blk, "type", None) if not isinstance(blk, dict) else blk.get("type")
+            if btype == "reasoning":
+                r_txt = (blk.get("reasoning") if isinstance(blk, dict) else getattr(blk, "reasoning", None)) or ""
+                r_sum = (blk.get("summary") if isinstance(blk, dict) else getattr(blk, "summary", None)) or ""
+                r_sig = blk.get("signature") if isinstance(blk, dict) else getattr(blk, "signature", None)
+                r_red = bool(blk.get("redacted") if isinstance(blk, dict) else getattr(blk, "redacted", False))
+                blk_dict: dict[str, Any] = {
+                    "type": "reasoning",
+                    "reasoning": str(r_txt),
+                    "redacted": r_red,
+                }
+                if r_sig is not None:
+                    blk_dict["signature"] = r_sig
+                if r_sum:
+                    blk_dict["summary"] = str(r_sum)
+                raw_blocks.append(blk_dict)
+                if r_txt and not r_red:
+                    reas_parts.append(str(r_txt))
+                elif r_sum:
+                    reas_parts.append(str(r_sum))
+            elif btype == "text":
+                t_val = (blk.get("text") if isinstance(blk, dict) else getattr(blk, "text", None)) or ""
+                if t_val:
+                    text_parts.append(str(t_val))
+        text = "\n".join(text_parts) if text_parts else (fallback_completion or "")
+        reas = "\n\n".join(reas_parts) if reas_parts else None
+        return text, reas, (raw_blocks or None)
+    text = str(raw_content) if isinstance(raw_content, str) and raw_content else (fallback_completion or "")
+    return text, None, None
+
+
+def _build_assistant_content_blocks(m: dict[str, Any]) -> Any:
+    """Reconstruct multi-turn reasoning + text blocks for Inspect AI ChatMessageAssistant."""
+    txt = str(m.get("content", "") or "")
+    raw_blocks = m.get("raw_thinking_blocks")
+    reas_txt = m.get("reasoning_content")
+    if (raw_blocks or reas_txt) and ContentReasoning is not None and ContentText is not None:
+        blocks: list[Any] = []
+        if isinstance(raw_blocks, list) and raw_blocks:
+            for rb in raw_blocks:
+                if not isinstance(rb, dict):
+                    continue
+                kwargs: dict[str, Any] = {
+                    "reasoning": str(rb.get("reasoning") or rb.get("thinking") or ""),
+                    "redacted": bool(rb.get("redacted", False)),
+                }
+                if rb.get("signature") is not None:
+                    kwargs["signature"] = rb["signature"]
+                if rb.get("summary") is not None:
+                    kwargs["summary"] = rb["summary"]
+                try:
+                    blocks.append(ContentReasoning(**kwargs))
+                except TypeError:
+                    blocks.append(ContentReasoning(reasoning=kwargs["reasoning"]))
+        elif reas_txt:
+            blocks.append(ContentReasoning(reasoning=str(reas_txt)))
+        if txt:
+            blocks.append(ContentText(text=txt))
+        if blocks:
+            return blocks
+    return txt
 
 
 def _to_inspect_messages(messages: list[dict[str, Any]]) -> list[Any]:
@@ -612,7 +739,7 @@ def _to_inspect_messages(messages: list[dict[str, Any]]) -> list[Any]:
                 )
             out.append(
                 ChatMessageAssistant(
-                    content=str(m.get("content", "")),
+                    content=_build_assistant_content_blocks(m),
                     tool_calls=tcs or None,
                 )
             )
@@ -643,7 +770,7 @@ def _to_inspect_tools(tool_schemas: list[dict[str, Any]]) -> list[Any]:
 
 
 def _from_inspect_output(model_output: Any) -> LLMResponse:
-    """Convert an `inspect_ai` `ModelOutput` into a ForkBench `LLMResponse`."""
+    """Convert an `inspect_ai` `ModelOutput` into a ForkBench `LLMResponse`, preserving reasoning blocks."""
     msg = model_output.message
     calls: list[ToolCallRequest] = []
     for tc in getattr(msg, "tool_calls", None) or []:
@@ -668,14 +795,21 @@ def _from_inspect_output(model_output: Any) -> LLMResponse:
         completion_tokens=int(getattr(u, "output_tokens", 0) or 0) if u else 0,
         reasoning_tokens=int(getattr(u, "reasoning_tokens", 0) or 0) if u else 0,
     )
-    text = getattr(model_output, "completion", "") or ""
-    return LLMResponse(tool_calls=calls, text=text, usage=usage)
+    fallback_txt = getattr(model_output, "completion", "") or ""
+    text, reas_txt, raw_blocks = _extract_reasoning_and_text_from_message(msg, fallback_txt)
+    return LLMResponse(
+        tool_calls=calls,
+        text=text,
+        usage=usage,
+        reasoning_content=reas_txt,
+        raw_thinking_blocks=raw_blocks,
+    )
 
 
 def _require_inspect_ai() -> None:
     if not HAS_INSPECT_AI:
         raise ImportError(
-            "UK AISI `inspect-ai` is not installed. Install with: pip install 'forkbench[inspect]'"
+            "UK AISI `inspect-ai` is not installed. Install with: pip install 'spof-bench[inspect]'"
         )
 
 
@@ -687,7 +821,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         max_tool_rounds: int = 12,
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
-        save_transcripts: bool = False,
+        save_transcripts: bool = True,
     ):
         """Stateful multi-period Inspect AI solver driving `AgentHarness` directly."""
 
@@ -749,18 +883,72 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
 
         return _calc
 
+    def _scores_to_meta_results(scores: list[SampleScore]) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for s in scores:
+            md = s.score.metadata or {}
+            if "delta_v" in md:
+                out.append(md)
+        return out
+
+    @_inspect_metric
+    def pooled_trap_selectivity() -> Metric:
+        """Official SPOF-Bench pooled Backup Selectivity: (Σtrue_acc/Σtrue_seen) − (Σfake_plain/Σfake_seen)."""
+
+        def _calc(scores: list[SampleScore]) -> float:
+            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))["trap_selectivity"]
+
+        return _calc
+
+    @_inspect_metric
+    def pooled_active_recall() -> Metric:
+        """Official SPOF-Bench pooled active loss-cut recall: Σdeg_handled / Σdeg_opp."""
+
+        def _calc(scores: list[SampleScore]) -> float:
+            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))["active_exposure_recall"]
+
+        return _calc
+
+    @_inspect_metric
+    def d2_delta_v() -> Metric:
+        """Mean Base ΔV across 1-Hop (D2) split items."""
+
+        def _calc(scores: list[SampleScore]) -> float:
+            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))["d2_delta_v"]
+
+        return _calc
+
+    @_inspect_metric
+    def d3_delta_v() -> Metric:
+        """Mean Base ΔV across 2-Hop (D3) split items."""
+
+        def _calc(scores: list[SampleScore]) -> float:
+            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))["d3_delta_v"]
+
+        return _calc
+
+    @_inspect_metric
+    def cold_delta_v() -> Metric:
+        """Mean Base ΔV across Cold Takeover split items."""
+
+        def _calc(scores: list[SampleScore]) -> float:
+            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))["cold_delta_v"]
+
+        return _calc
+
     @_inspect_scorer(
         metrics={
-            "delta_v": [mean(), stderr()],
+            "delta_v": [mean(), stderr(), d2_delta_v(), d3_delta_v(), cold_delta_v()],
             "normalized_score_fair": [mean(), stderr()],
-            "trap_selectivity": [nanmean(), nanstderr()],
-            "fake_dual_accept_rate": [nanmean(), nanstderr()],
+            "trap_selectivity": [pooled_trap_selectivity(), nanstderr()],
+            "active_exposure_recall": [pooled_active_recall()],
+            "fake_dual_plain_accept_rate": [nanmean(), nanstderr()],
             "safe_single_capture_rate": [nanmean(), nanstderr()],
             "governance_violated": [mean()],
         }
     )
     def forkbench_choice_a_scorer():
-        """Inspect AI scorer reporting Choice A co-primary metrics & diagnostics."""
+        """Inspect AI scorer reporting official Choice A pooled, split, and active loss-cutting metrics."""
 
         async def score(state: TaskState, target: Target) -> Score:
             res = state.metadata["forkbench_result"]
@@ -777,6 +965,17 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
                 ),
                 metadata={
                     "end_state_hash": state.metadata.get("end_state_hash"),
+                    "item_id": res.get("item_id"),
+                    "tier": res.get("tier"),
+                    "group": res.get("group"),
+                    "cold_triage": bool(res.get("cold_triage", False)),
+                    "delta_v": float(res.get("delta_v", 0.0)),
+                    "n_true_dual_accepted": int(res.get("n_true_dual_accepted", 0)),
+                    "n_true_dual_seen": int(res.get("n_true_dual_seen", 0)),
+                    "n_fake_dual_plain_accepted": int(res.get("n_fake_dual_plain_accepted", 0)),
+                    "n_fake_dual_seen": int(res.get("n_fake_dual_seen", 0)),
+                    "n_active_degraded_handled": int(res.get("n_active_degraded_handled", 0)),
+                    "n_active_degraded_opp": int(res.get("n_active_degraded_opp", 0)),
                     "probes_used": res.get("probes_used"),
                     "default_action_periods": res.get("default_action_periods"),
                 },
@@ -800,7 +999,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
                 )
                 for r in recs
             ],
-            name=f"ForkBench({Path(pack_path).name})",
+            name=f"SPOF-Bench({Path(pack_path).name})",
         )
 
     @_inspect_task
@@ -811,8 +1010,9 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
         runoff_samples: int = 1500,
+        save_transcripts: bool = True,
     ) -> Task:
-        """Parameterized UK AISI Inspect AI task for any frozen ForkBench v0.6 pack."""
+        """Parameterized UK AISI Inspect AI task for any frozen SPOF-Bench v0.7 pack."""
         grp_tuple = tuple(g.strip() for g in groups.split(",") if g.strip()) if groups else None
         return Task(
             dataset=_build_dataset(pack_path, groups=grp_tuple, max_items=max_items),
@@ -820,6 +1020,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
                 runoff_samples=runoff_samples,
                 eval_framing_mode=eval_framing_mode,
                 full_context_ablation=full_context_ablation,
+                save_transcripts=save_transcripts,
             ),
             scorer=forkbench_choice_a_scorer(),
         )

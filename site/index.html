@@ -390,6 +390,11 @@
             </p>
           </div>
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div class="tab-group" id="protocol-tabs">
+              <button class="tab-btn active" data-protocol="all" data-i18n="home.proto.all">All Protocols (11)</button>
+              <button class="tab-btn" data-protocol="llm" data-i18n="home.proto.llm">Tool-Calling LLMs · Budgeted (6)</button>
+              <button class="tab-btn" data-protocol="dm" data-i18n="home.proto.dm">Decision Models · Full-Ctx (5)</button>
+            </div>
             <div class="tab-group" id="split-tabs">
               <button class="tab-btn active" data-split="all" data-i18n="home.split.all">All (64)</button>
               <button class="tab-btn" data-split="d2" data-i18n="home.split.d2">1-Hop (32)</button>
@@ -401,6 +406,10 @@
               <span data-i18n="home.showAdvanced">Show full capability metrics</span>
             </label>
           </div>
+        </div>
+
+        <div class="card" style="padding:10px 14px;margin-bottom:14px;font-size:12.5px;color:var(--ink-2);border-left:3px solid var(--accent);" data-i18n-html="home.proto.notice">
+          <strong>Protocol note:</strong> Tool-calling LLMs operate under a fixed 4–5 checks/round inspection budget. Entries labeled <span class="edition-pill">Decision Model</span> use the full-context closed-set protocol (all disclosures inline, 0 checks, no chain of thought). Use the protocol filter above for matched comparisons.
         </div>
 
         <div class="table-wrap" style="margin-bottom:24px;">
@@ -607,7 +616,7 @@
             </div>
             <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.rt3.title">Early intake throttling flips the ranking</h3>
             <p style="margin:0;color:var(--ink-2);flex:1;" data-i18n="home.rt3.body">
-              With 4 failing upstreams and no handoff notes, GLM-5.4 immediately switches to strict intake (+$257k) while Qwen4-Max absorbs unmapped offers (-$208k).
+              With 4 failing upstreams and no handoff notes, GLM-5.4 immediately switches to strict intake (+$122k) while Qwen4-Max absorbs unmapped offers (-$517k).
             </p>
             <div style="font-size:13px;color:var(--text-color-kumo-link);font-weight:500;" data-i18n="home.rt3.link">Open Round 11 →</div>
           </a>
@@ -769,11 +778,11 @@
           </div>
           <div class="kumo-layer-primary flush">
             <pre id="home-bibtex" class="code-block" style="box-shadow:none;border-radius:0;">@misc{spofbench2026uairi,
-  title        = {SPOF-Bench: Evaluating Agentic Due Diligence Under Hidden Single Points of Failure},
+  title        = {SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure},
   author       = {Universal Artificial Intelligence Research Institute (UAIRI)},
   organization = {UAIRI},
   year         = {2026},
-  note         = {v0.7.0 frozen packs, Inspect AI adapter, and deterministic replay suite},
+  note         = {v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, and deterministic replay suite},
   url          = {https://spof-bench.uairi.org/}
 }</pre>
           </div>
