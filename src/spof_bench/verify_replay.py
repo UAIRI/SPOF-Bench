@@ -1871,10 +1871,23 @@ def verify_and_replay_eval(
         if not isinstance(rec_pack_hash, str) or not rec_pack_hash.strip():
             errors.append(f"invalid pack_hash in {eval_path}: expected non-empty str")
         elif rec_pack_hash != pack.pack_hash:
-            errors.append(
-                f"pack_hash mismatch in {eval_path} "
-                f"(eval={rec_pack_hash[:16]}... != pack={pack.pack_hash[:16]}...)"
+            parent_base_hash = pack.metadata.get("parent_base_pack_hash")
+            all_base_in_pack = bool(recs) and all(
+                isinstance(r, dict)
+                and isinstance(r.get("item_id"), str)
+                and r["item_id"] in items_by_id
+                and items_by_id[r["item_id"]].group == "base"
+                for r in recs
             )
+            if not (
+                isinstance(parent_base_hash, str)
+                and rec_pack_hash == parent_base_hash
+                and all_base_in_pack
+            ):
+                errors.append(
+                    f"pack_hash mismatch in {eval_path} "
+                    f"(eval={rec_pack_hash[:16]}... != pack={pack.pack_hash[:16]}...)"
+                )
 
     is_inspect_source = run_meta.get("source_format") in (
         "inspect_ai_eval_zip",

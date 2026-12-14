@@ -76,15 +76,17 @@ def test_pyproject_v06_metadata_and_inspect_entrypoint():
 
 
 def test_build_sample_records_core_filters_and_roundtrip():
+    default_recs = build_sample_records(ROOT / DEFAULT_CORE_PACK, groups=None)
     base_recs = build_sample_records(ROOT / DEFAULT_CORE_PACK, groups=("base",))
     nonkpi_recs = build_sample_records(
         ROOT / DEFAULT_CORE_PACK, groups=("base", "shock", "reviewer_saboteur")
     )
-    all_recs = build_sample_records(ROOT / DEFAULT_CORE_PACK, groups=None)
+    all_recs = build_sample_records(ROOT / DEFAULT_CORE_PACK, groups=("all",))
 
+    assert len(default_recs) == 64
     assert len(base_recs) == 64
     assert len(nonkpi_recs) == 128
-    assert len(all_recs) == 200
+    assert len(all_recs) == 232
 
     # Round-trip ForkItem serialization preserves exact snapshot hash & eval_seed
     first_item = fork_item_from_dict(base_recs[0]["metadata"]["fork_item"])
@@ -95,6 +97,22 @@ def test_build_sample_records_core_filters_and_roundtrip():
         == base_recs[0]["metadata"]["fork_item"]["snapshot"]["state_hash"]
     )
     assert re_dict["eval_seed"] == base_recs[0]["metadata"]["fork_item"]["eval_seed"]
+
+
+def test_build_sample_records_core_stress_and_group_validation():
+    all_stress = build_sample_records("core_stress", groups=("all",))
+    default_stress = build_sample_records("core_stress", groups=None)
+    assert len(all_stress) == 168
+    assert len(default_stress) == 168
+
+    with pytest.raises(ValueError, match="Unknown group"):
+        build_sample_records("core_stress", groups=("base",))
+
+    with pytest.raises(ValueError, match="Unknown group"):
+        build_sample_records("core", groups=("nonexistent_group",))
+
+    with pytest.raises(ValueError, match="at least one group"):
+        build_sample_records("core", groups=())
 
 
 def test_inspect_async_runner_exact_zero_diff_parity_with_benchmark_runner():
@@ -183,6 +201,10 @@ def test_spof_bench_namespace_and_registry_importable():
     assert callable(spof_bench.verify_eval)
     assert callable(spof_bench.resolve_pack_path)
     assert hasattr(registry, "forkbench_task")
+    if HAS_INSPECT_AI:
+        assert hasattr(registry, "spofbench_core_stress_v07")
+        stress_task = registry.spofbench_core_stress_v07()
+        assert len(stress_task.dataset) == 168
 
 
 class _BalancedSubmitBackend(LLMBackend):

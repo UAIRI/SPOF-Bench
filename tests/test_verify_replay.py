@@ -1183,7 +1183,7 @@ def test_real_compact_submissions_verify_cleanly_and_reject_strict_transcripts(
         out = capsys.readouterr().out
         assert rc == 0
         assert (
-            "[PASS] verified 64 items against forkbench_core_v0.7.json: max |ΔV_live - ΔV_replay| = 0.0000"
+            "[PASS] verified 64 items against forkbench_core_v0.7.3.json: max |ΔV_live - ΔV_replay| = 0.0000"
             in out
         )
 

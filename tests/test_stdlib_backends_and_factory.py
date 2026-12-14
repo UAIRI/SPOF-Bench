@@ -823,7 +823,9 @@ def test_empty_text_reprompt_passes_strict_verify_replay_with_saved_transcripts(
 
     monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_post_json)
 
-    pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    from spof_bench.benchmark_pack import resolve_pack_path
+
+    pack = BenchmarkPack.load(resolve_pack_path("mini"), verify=True)
     pack.items = [next(x for x in pack.items if x.group == "base")]
     be = AnthropicBackend(
         "claude-sonnet-4-6", api_key="sk-ant-test", use_streaming=False

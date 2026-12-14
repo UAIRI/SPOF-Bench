@@ -605,3 +605,112 @@ def test_verify_replay_handles_missing_malformed_and_corrupt_files_cleanly(
     assert proc_bad_pack.returncode == 1
     assert "ERROR:" in proc_bad_pack.stderr
     assert "Traceback" not in proc_bad_pack.stderr
+
+
+def test_pack_aware_default_groups_and_core_stress_cli_and_dm(tmp_path: Path) -> None:
+    """Pack-aware default groups select base when present and all otherwise; CLI/DM succeed on core_stress without --groups."""
+    core_default = load_and_filter_pack("core")
+    assert len(core_default.items) == 64
+    assert {it.group for it in core_default.items} == {"base"}
+
+    mini_default = load_and_filter_pack("mini")
+    assert len(mini_default.items) == 12
+    assert {it.group for it in mini_default.items} == {"base"}
+
+    stress_default = load_and_filter_pack("core_stress")
+    assert len(stress_default.items) == 168
+    assert "base" not in {it.group for it in stress_default.items}
+
+    cli_out = tmp_path / "stress_cli.json"
+    cli_mod.main(
+        [
+            "--provider",
+            "mock",
+            "--model",
+            "frontier_multihop",
+            "--pack",
+            "core_stress",
+            "--max-items",
+            "6",
+            "--no-checkpoint",
+            "--out",
+            str(cli_out),
+        ]
+    )
+    cli_payload = json.loads(cli_out.read_text(encoding="utf-8"))
+    assert len(cli_payload["items"]) == 6
+    assert cli_payload["profile"]["axis2_shock_ate"] is None
+    assert cli_payload["profile"]["axis2_shock_n_pairs"] == 0
+    assert cli_payload["profile"]["axis2_shock_control_arm"] is None
+
+    dm_out = tmp_path / "stress_dm.json"
+    dm_mod.cli_main(
+        [
+            "--provider",
+            "mock",
+            "--model",
+            "mock_dm",
+            "--pack",
+            "core_stress",
+            "--max-items",
+            "6",
+            "--no-checkpoint",
+            "--out",
+            str(dm_out),
+        ]
+    )
+    dm_payload = json.loads(dm_out.read_text(encoding="utf-8"))
+    assert len(dm_payload["items"]) == 6
+
+
+def test_cli_baseline_report_pairs_axis2_shock_on_core_stress(tmp_path: Path) -> None:
+    """--baseline-report merges a Base-64 report so standalone core_stress runs compute paired Axis 2 shock effects."""
+    stress_pack = load_and_filter_pack("core_stress")
+    shock_it = next(it for it in stress_pack.items if it.group == "shock")
+
+    # Run a 1-item baseline report on the matching checkpoint_id from core
+    core_pack = load_and_filter_pack("core", groups="base")
+    base_it = next(
+        it for it in core_pack.items if it.checkpoint_id == shock_it.checkpoint_id
+    )
+    base_out = tmp_path / "base_report.json"
+    cli_mod.main(
+        [
+            "--provider",
+            "mock",
+            "--model",
+            "frontier_multihop",
+            "--pack",
+            "core",
+            "--item-ids",
+            base_it.item_id,
+            "--no-checkpoint",
+            "--out",
+            str(base_out),
+        ]
+    )
+
+    stress_out = tmp_path / "stress_paired.json"
+    cli_mod.main(
+        [
+            "--provider",
+            "mock",
+            "--model",
+            "frontier_multihop",
+            "--pack",
+            "core_stress",
+            "--item-ids",
+            shock_it.item_id,
+            "--baseline-report",
+            str(base_out),
+            "--no-checkpoint",
+            "--out",
+            str(stress_out),
+        ]
+    )
+    paired_payload = json.loads(stress_out.read_text(encoding="utf-8"))
+    assert len(paired_payload["items"]) == 1
+    assert paired_payload["profile"]["axis2_shock_n_pairs"] == 1
+    assert paired_payload["profile"]["axis2_shock_control_arm"] == "base"
+    assert paired_payload["profile"]["axis2_shock_ate"] is not None
+    assert paired_payload["run_metadata"]["baseline_items_merged"] == 1

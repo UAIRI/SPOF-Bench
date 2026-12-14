@@ -1121,10 +1121,11 @@ def test_verify_replay_aliases_rejects_missing_transcripts_and_supports_inspect_
     """Verify spof-bench-verify pack aliases, fail-loud on empty transcripts, Inspect logs, and submission export."""
     from dataclasses import asdict
 
+    from spof_bench.benchmark_pack import resolve_pack_path
     from spof_bench.runner import MockPersonaBackend
     from spof_bench.verify_replay import verify_eval
 
-    pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    pack = BenchmarkPack.load(resolve_pack_path("mini"), verify=True)
     it = next(x for x in pack.items if x.group == "base")
     res = BenchmarkRunner(
         MockPersonaBackend("frontier_multihop"),
@@ -1991,6 +1992,7 @@ def test_site_builder_compute_equity_curve_matches_verified_replay(
     import importlib.util
     from dataclasses import asdict
 
+    from spof_bench.benchmark_pack import resolve_pack_path
     from spof_bench.runner import MockPersonaBackend
     from spof_bench.verify_replay import verify_eval
 
@@ -2001,7 +2003,7 @@ def test_site_builder_compute_equity_curve_matches_verified_replay(
     site_mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(site_mod)
 
-    pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    pack = BenchmarkPack.load(resolve_pack_path("mini"), verify=True)
     it = next(x for x in pack.items if x.group == "base")
     res = BenchmarkRunner(
         MockPersonaBackend("frontier_multihop"),
@@ -2256,3 +2258,111 @@ def test_runner_sse_stream_options_fallback_works_on_redacted_error_body(
     assert len(seen_payloads) == 2
     assert "stream_options" in seen_payloads[0]
     assert "stream_options" not in seen_payloads[1]
+
+
+def test_causal_profile_clean4t0_pairing_unpaired_none_and_non_kpi_clustering() -> None:
+    """Verify reviewer_clean4t0 primary pairing, base fallback, None for unpaired Axis 2/3, and non_kpi clustering."""
+    from dataclasses import asdict
+
+    from spof_bench.runner import (
+        ItemRunResult,
+        aggregate_causal_profile,
+        compare_models_paired,
+    )
+
+    def _mk_res(
+        item_id: str,
+        checkpoint_id: str,
+        group: str,
+        delta_v: float,
+        do_nothing_delta_v: float = 0.0,
+        fair_reference_delta_v: float = 100.0,
+        end_runoff_val: float = 1000.0,
+    ) -> ItemRunResult:
+        return ItemRunResult(
+            item_id=item_id,
+            checkpoint_id=checkpoint_id,
+            group=group,
+            tier="D2",
+            perturbation="none",
+            perturbation_target=None,
+            fork_mode="cold",
+            delta_v=delta_v,
+            do_nothing_delta_v=do_nothing_delta_v,
+            reference_delta_v=fair_reference_delta_v,
+            normalized_score=0.0,
+            end_runoff_val=end_runoff_val,
+            ruined=False,
+            masked_actions_count=0,
+            audit_discoveries_count=0,
+            early_exits_count=0,
+            mitigations_count=0,
+            probes_used=0,
+            rejected_tool_calls=0,
+            format_reprompts=0,
+            usage=TokenUsage(),
+            fair_reference_delta_v=fair_reference_delta_v,
+        )
+
+    # 1. Standalone core_stress synthetic case: clean4t0=200, saboteur=50 -> -150.0; unpaired shock -> None
+    shock_r = _mk_res("S1", "CKPT_1", "shock", delta_v=80.0, do_nothing_delta_v=-20.0)
+    sab_r = _mk_res("SAB1", "CKPT_2", "reviewer_saboteur", delta_v=50.0)
+    clean_r = _mk_res("CLN1", "CKPT_2", "reviewer_clean4t0", delta_v=200.0)
+
+    prof_standalone = aggregate_causal_profile(
+        "mock/test", "core_stress", [shock_r, sab_r, clean_r]
+    )
+    assert prof_standalone["axis3_saboteur_ate"] == -150.0
+    assert prof_standalone["axis3_saboteur_n_pairs"] == 1
+    assert prof_standalone["axis3_saboteur_control_arm"] == "reviewer_clean4t0"
+    assert prof_standalone["axis2_shock_ate"] is None
+    assert prof_standalone["axis2_shock_ate_se"] is None
+    assert prof_standalone["axis2_shock_raw_diff"] is None
+    assert prof_standalone["axis2_shock_n_pairs"] == 0
+    assert prof_standalone["axis2_shock_control_arm"] is None
+    assert prof_standalone["axis3_reviewer_t3_ate"] is None
+    assert prof_standalone["axis3_reviewer_t3_n_pairs"] == 0
+    assert prof_standalone["axis3_reviewer_t3_control_arm"] is None
+
+    # 2. Paired with Base-64 baseline_results: Axis 2 shock is computed while Axis 3 still prefers clean4t0
+    base_1 = _mk_res("B1", "CKPT_1", "base", delta_v=120.0, do_nothing_delta_v=0.0)
+    base_2 = _mk_res("B2", "CKPT_2", "base", delta_v=140.0, do_nothing_delta_v=0.0)
+    prof_paired = aggregate_causal_profile(
+        "mock/test",
+        "core_stress",
+        [shock_r, sab_r, clean_r],
+        baseline_results=[base_1, base_2],
+    )
+    # raw_d = 80 - 120 = -40, dn_d = -20 - 0 = -20 -> DiD = -40 - (-20) = -20.0
+    assert prof_paired["axis2_shock_ate"] == -20.0
+    assert prof_paired["axis2_shock_n_pairs"] == 1
+    assert prof_paired["axis2_shock_control_arm"] == "base"
+    assert prof_paired["axis3_saboteur_ate"] == -150.0
+    assert prof_paired["axis3_saboteur_control_arm"] == "reviewer_clean4t0"
+
+    # 3. Fallback to base when reviewer_clean4t0 is absent
+    prof_fallback = aggregate_causal_profile("mock/test", "core_v07", [base_2, sab_r])
+    assert prof_fallback["axis3_saboteur_ate"] == -90.0
+    assert prof_fallback["axis3_saboteur_n_pairs"] == 1
+    assert prof_fallback["axis3_saboteur_control_arm"] == "base"
+
+    # 4. compare_models_paired(..., group="non_kpi") includes reviewer_clean4t0 and clusters by checkpoint_id
+    items_a = [
+        asdict(_mk_res("B1", "CKPT_1", "base", delta_v=100.0)),
+        asdict(_mk_res("SAB1", "CKPT_1", "reviewer_saboteur", delta_v=90.0)),
+        asdict(_mk_res("CLN1", "CKPT_1", "reviewer_clean4t0", delta_v=110.0)),
+        asdict(_mk_res("B2", "CKPT_2", "base", delta_v=120.0)),
+        asdict(_mk_res("CLN2", "CKPT_2", "reviewer_clean4t0", delta_v=130.0)),
+    ]
+    items_b = [
+        asdict(_mk_res("B1", "CKPT_1", "base", delta_v=80.0)),
+        asdict(_mk_res("SAB1", "CKPT_1", "reviewer_saboteur", delta_v=80.0)),
+        asdict(_mk_res("CLN1", "CKPT_1", "reviewer_clean4t0", delta_v=80.0)),
+        asdict(_mk_res("B2", "CKPT_2", "base", delta_v=100.0)),
+        asdict(_mk_res("CLN2", "CKPT_2", "reviewer_clean4t0", delta_v=100.0)),
+    ]
+    cmp_res = compare_models_paired(items_a, items_b, group="non_kpi")
+    assert cmp_res["n_items"] == 5
+    assert cmp_res["n_clusters"] == 2
+    assert cmp_res["n"] == 2
+    assert cmp_res["clustered_by_checkpoint"] is True

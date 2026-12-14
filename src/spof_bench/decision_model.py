@@ -1607,8 +1607,13 @@ def build_cli_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument(
         "--groups",
-        default="base",
-        help="Comma-separated pack group filter (use 'all' for entire pack; default: base).",
+        default=None,
+        help="Comma-separated pack group filter (use 'all' for entire pack; default: 'base' when present, otherwise 'all').",
+    )
+    ap.add_argument(
+        "--baseline-report",
+        default=None,
+        help="Optional Base-64 evaluation or submission JSON path to merge for paired Axis 2 shock scoring on stress packs.",
     )
     ap.add_argument(
         "--item-ids",
@@ -1650,7 +1655,13 @@ def cli_main(argv: list[str] | None = None) -> None:
         resolve_dm_api_key,
         resolve_run_paths,
     )
-    from .runner import BenchmarkRunner
+    from .runner import (
+        BenchmarkRunner,
+        ItemRunResult,
+        aggregate_causal_profile,
+        item_run_result_from_dict,
+        load_baseline_report_results,
+    )
 
     ap = build_cli_parser()
     args = ap.parse_args(argv)
@@ -1688,6 +1699,12 @@ def cli_main(argv: list[str] | None = None) -> None:
         max_items=args.max_items,
         verify=True,
     )
+    baseline_results: list[ItemRunResult] | None = None
+    if args.baseline_report is not None:
+        try:
+            baseline_results = load_baseline_report_results(args.baseline_report)
+        except (FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
+            raise SystemExit(f"ERROR: invalid --baseline-report: {exc}") from exc
 
     out_p, ckpt_p = resolve_run_paths(
         args.provider,
@@ -1726,6 +1743,21 @@ def cli_main(argv: list[str] | None = None) -> None:
         verbose=args.verbose,
         quiet=args.quiet,
     )
+    if baseline_results is not None:
+        run_results = [item_run_result_from_dict(r) for r in report.get("items", [])]
+        model_label = str(
+            report.get("profile", {}).get("model") or f"{args.provider}/{args.model}"
+        )
+        report["profile"] = aggregate_causal_profile(
+            model_label,
+            pack.pack_name,
+            run_results,
+            baseline_results=baseline_results,
+        )
+        run_meta = report.setdefault("run_metadata", {})
+        run_meta["baseline_report_path"] = str(args.baseline_report)
+        run_meta["baseline_items_merged"] = len(baseline_results)
+
     out_p.parent.mkdir(parents=True, exist_ok=True)
     out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(report["profile"], indent=2, ensure_ascii=False))

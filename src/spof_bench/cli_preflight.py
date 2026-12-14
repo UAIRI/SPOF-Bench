@@ -217,20 +217,24 @@ def resolve_dm_api_key(
 def load_and_filter_pack(
     pack_spec: str | Path,
     *,
-    groups: str | None = "base",
+    groups: str | None = None,
     item_ids: str | None = None,
     max_items: int | None = None,
     verify: bool = True,
 ) -> BenchmarkPack:
     """Resolve, load, and strictly filter a frozen SPOF-Bench pack.
 
-    Validates `--groups` against the pack's distinct groups and rejects empty item sets upfront.
+    When `groups` is `None`, selects `"base"` if present in the pack and `"all"` otherwise.
+    Validates explicit `--groups` against the pack's distinct groups and rejects empty item sets upfront.
     """
     pack_path = resolve_pack_path(pack_spec)
     pack = BenchmarkPack.load(pack_path, verify=verify)
     available_groups = sorted({it.group for it in pack.items})
 
-    if groups is not None:
+    if groups is None:
+        if "base" in available_groups:
+            pack.items = [it for it in pack.items if it.group == "base"]
+    else:
         raw_groups = groups.strip()
         if not raw_groups:
             raise SystemExit(

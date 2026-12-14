@@ -95,8 +95,9 @@ AsyncCompleter = Callable[
     [list[dict[str, Any]], list[dict[str, Any]]], Awaitable[LLMResponse]
 ]
 
-DEFAULT_CORE_PACK = "artifacts/forkbench_core_v0.7.json"
-DEFAULT_MINI_PACK = "artifacts/forkbench_mini_v0.7.json"
+DEFAULT_CORE_PACK = "artifacts/forkbench_core_v0.7.3.json"
+DEFAULT_MINI_PACK = "artifacts/forkbench_mini_v0.7.3.json"
+DEFAULT_CORE_STRESS_PACK = "artifacts/forkbench_core_stress_v0.7.2.json"
 
 _SIM_EXECUTOR_LOCK = threading.Lock()
 _SIM_EXECUTOR: concurrent.futures.ThreadPoolExecutor | None = None
@@ -150,18 +151,57 @@ def fork_item_from_dict(d: dict[str, Any]) -> ForkItem:
 
 def build_sample_records(
     pack_path: str | Path = DEFAULT_CORE_PACK,
-    groups: tuple[str, ...] | list[str] | None = None,
+    groups: tuple[str, ...] | list[str] | str | None = None,
     max_items: int | None = None,
 ) -> list[dict[str, Any]]:
-    """Build portable sample dictionaries (framework-independent) from a verified ForkBench pack."""
+    """Build portable sample dictionaries (framework-independent) from a verified SPOF-Bench pack."""
     resolved = _resolve_pack_path(pack_path)
     pack = BenchmarkPack.load(resolved, verify=True)
+    available_groups = sorted({it.group for it in pack.items})
     items = list(pack.items)
-    if groups is not None:
-        keep = set(groups)
-        items = [it for it in items if it.group in keep]
+
+    if groups is None:
+        if "base" in available_groups:
+            items = [it for it in items if it.group == "base"]
+    else:
+        if isinstance(groups, str):
+            requested = [g.strip() for g in groups.split(",") if g.strip()]
+        else:
+            requested = [str(g).strip() for g in groups if str(g).strip()]
+        if not requested:
+            raise ValueError(
+                f"groups must specify at least one group name for pack '{pack.pack_name}' "
+                f"(available: {available_groups}; or pass 'all')."
+            )
+        if not (len(requested) == 1 and requested[0].lower() == "all"):
+            if any(g.lower() == "all" for g in requested):
+                non_all = [g for g in requested if g.lower() != "all"]
+                unknown = sorted(set(non_all) - set(available_groups))
+                if unknown:
+                    raise ValueError(
+                        f"Unknown group(s) {unknown} for pack '{pack.pack_name}' "
+                        f"(available: {available_groups})."
+                    )
+            else:
+                unknown = sorted(set(requested) - set(available_groups))
+                if unknown:
+                    raise ValueError(
+                        f"Unknown group(s) {unknown} for pack '{pack.pack_name}' "
+                        f"(available: {available_groups})."
+                    )
+                keep = set(requested)
+                items = [it for it in items if it.group in keep]
+
     if max_items is not None:
+        if max_items <= 0:
+            raise ValueError(f"max_items must be >= 1, got {max_items}.")
         items = items[:max_items]
+
+    if not items:
+        raise ValueError(
+            f"No items matched groups={groups!r} in pack '{pack.pack_name}' "
+            f"(available: {available_groups})."
+        )
 
     records: list[dict[str, Any]] = []
     for it in items:
@@ -823,7 +863,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
     @_inspect_task
     def forkbench_task(
         pack_path: str = DEFAULT_CORE_PACK,
-        groups: str | None = "base",
+        groups: str | None = None,
         max_items: int | None = None,
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
@@ -832,7 +872,9 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
     ) -> Task:
         """Parameterized UK AISI Inspect AI task for any frozen SPOF-Bench v0.7 pack."""
         grp_tuple = (
-            tuple(g.strip() for g in groups.split(",") if g.strip()) if groups else None
+            tuple(g.strip() for g in groups.split(",") if g.strip())
+            if groups is not None
+            else None
         )
         return Task(
             dataset=_build_dataset(pack_path, groups=grp_tuple, max_items=max_items),
@@ -905,14 +947,14 @@ def forkbench_core200(
     )
     return forkbench_task(
         pack_path=pack_path,
-        groups=None,
+        groups="all",
         eval_framing_mode=eval_framing_mode,
     )
 
 
 def forkbench_mini(
     pack_path: str = DEFAULT_MINI_PACK,
-    groups: str | None = None,
+    groups: str | None = "all",
     eval_framing_mode: str = "natural",
     full_context_ablation: bool = False,
 ) -> Task:

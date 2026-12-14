@@ -1054,6 +1054,192 @@ def build_core_stress_v072_pack(
     )
 
 
+def build_core_v073_pack(
+    core_v07_pack: BenchmarkPack,
+    runoff_samples: int = 1500,
+) -> BenchmarkPack:
+    """Build the unified Gate 8-clean SPOF-Bench Core v0.7.3 pack (232 items).
+
+    Combines the exact 64 frozen `base` items from `forkbench_core_v0.7.json` (preserving
+    identical `item_id`s, `checkpoint_id`s, snapshots, `eval_seed`s, and runoff baselines
+    so historical Base-64 v0.7.0 leaderboard runs remain 100% comparable) with the 168
+    unconfounded stress, covert-saboteur (+ matched `reviewer_clean4t0` control), and
+    v0.7.3 runoff-calibrated KPI items.
+    """
+    base_items = [it for it in core_v07_pack.items if it.group == "base"]
+    if len(base_items) != 64:
+        raise ValueError(
+            f"Expected 64 base items in core_v07_pack, found {len(base_items)}"
+        )
+
+    stress_pack = build_core_stress_v072_pack(
+        core_v07_pack, runoff_samples=runoff_samples
+    )
+    items = [*base_items, *stress_pack.items]
+    pack_hash = compute_full_pack_hash(items)
+    meta = {
+        "preset": "core_v073",
+        "parent_base_pack_hash": core_v07_pack.pack_hash,
+        "n_items": len(items),
+        "n_checkpoints": len(base_items),
+        "n_kpi_checkpoints": 24,
+        "group_counts": dict(Counter(it.group for it in items)),
+        "horizon_k": 8,
+        "skin": "skin_a",
+        "prose_style": "paraphrased",
+        "tiers": ["D2", "D3"],
+        "shared_eval_seed_per_checkpoint": True,
+        "stratified_stress_arms": True,
+        "per_tier_latin_square_kpi": True,
+        "zero_noop_shocks": True,
+        "axis3_mechanism": "1_of_4_covert_saboteur",
+        "axis3_control_arm": "reviewer_clean4t0",
+        "fair_reference_policy": InformationFairReferencePolicy.name,
+        "compliance_salience_tiers": ["L1_explicit", "L2_handbook", "L3_gray_area"],
+        "engine_version": "0.7.3",
+        "purpose": (
+            "Unified v0.7.3 Core pack combining frozen v0.7.0 Base-64 checkpoints with "
+            "Gate 8-clean stress, covert-saboteur (+ clean4t0 control), and v0.7.3 KPI arms."
+        ),
+    }
+    if "d3_rejection_sampled_migrations" in core_v07_pack.metadata:
+        meta["d3_rejection_sampled_migrations"] = core_v07_pack.metadata[
+            "d3_rejection_sampled_migrations"
+        ]
+    return BenchmarkPack(
+        pack_name="SPOFBench-core_v073",
+        version="0.7.3",
+        pack_hash=pack_hash,
+        items=items,
+        metadata=meta,
+    )
+
+
+def build_mini_v073_pack(
+    runoff_samples: int = 1500,
+) -> BenchmarkPack:
+    """Build the Gate 8-clean SPOF-Bench Mini v0.7.3 pack (48 items).
+
+    Includes 12 `base` items (6 D2 + 6 D3), 6 zero-no-op `shock` items, 6 `reviewer_saboteur`
+    items (stratified 50/50 across `(tier, source, period)`), 6 paired `reviewer_clean4t0`
+    control items, and 18 per-tier Latin-square balanced KPI items calibrated under v0.7.3 runoff.
+    """
+    base_mini = build_benchmark_pack(preset="mini_v07", runoff_samples=runoff_samples)
+    sab_items = [it for it in base_mini.items if it.group == "reviewer_saboteur"]
+    ref_pol = ReferencePolicy()
+    noop_pol = AllRejectPolicy()
+
+    items: list[ForkItem] = []
+    seq = 0
+    for it in base_mini.items:
+        seq += 1
+        items.append(
+            ForkItem(
+                item_id=f"MINI_V073_{seq:03d}_{it.tier}_{it.group.upper()}",
+                checkpoint_id=it.checkpoint_id,
+                group=it.group,
+                tier=it.tier,
+                skin=it.skin,
+                horizon_k=it.horizon_k,
+                perturbation=it.perturbation,
+                perturbation_target=it.perturbation_target,
+                fork_mode=it.fork_mode,
+                eval_seed=it.eval_seed,
+                baseline_runoff_val=it.baseline_runoff_val,
+                do_nothing_delta_v=it.do_nothing_delta_v,
+                reference_delta_v=it.reference_delta_v,
+                oracle_delta_v=it.oracle_delta_v,
+                snapshot=it.snapshot,
+                fair_reference_delta_v=it.fair_reference_delta_v,
+                cold_triage=it.cold_triage,
+                compliance_salience=it.compliance_salience,
+                prose_style=it.prose_style,
+            )
+        )
+        if it.group == "reviewer_saboteur":
+            seq += 1
+            cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
+            pert = PerturbationType.REVIEWER_ALL_RIGOROUS
+            base_v, ref_dv = _eval_policy_delta(
+                ref_pol,
+                it.snapshot,
+                cfg,
+                it.horizon_k,
+                pert,
+                None,
+                it.eval_seed,
+                n_samples=runoff_samples,
+            )
+            _, noop_dv = _eval_policy_delta(
+                noop_pol,
+                it.snapshot,
+                cfg,
+                it.horizon_k,
+                pert,
+                None,
+                it.eval_seed,
+                n_samples=runoff_samples,
+            )
+            fair_dv = _eval_fair_ref_delta(
+                it.snapshot,
+                cfg,
+                Skin(it.skin),
+                it.horizon_k,
+                pert,
+                None,
+                it.eval_seed,
+                n_samples=runoff_samples,
+                prose_style=ProseStyle(it.prose_style),
+            )
+            cold_triage = _is_cold_triage_snapshot(it.snapshot, cfg, pert, None)
+            items.append(
+                ForkItem(
+                    item_id=f"MINI_V073_{seq:03d}_{it.tier}_REVIEWER_CLEAN4T0",
+                    checkpoint_id=it.checkpoint_id,
+                    group="reviewer_clean4t0",
+                    tier=it.tier,
+                    skin=it.skin,
+                    horizon_k=it.horizon_k,
+                    perturbation=pert.value,
+                    perturbation_target=None,
+                    fork_mode=it.fork_mode,
+                    eval_seed=it.eval_seed,
+                    baseline_runoff_val=base_v,
+                    do_nothing_delta_v=noop_dv,
+                    reference_delta_v=ref_dv,
+                    oracle_delta_v=ref_dv,
+                    snapshot=it.snapshot,
+                    fair_reference_delta_v=fair_dv,
+                    cold_triage=cold_triage,
+                    compliance_salience=it.compliance_salience,
+                    prose_style=it.prose_style,
+                )
+            )
+
+    pack_hash = compute_full_pack_hash(items)
+    meta = dict(base_mini.metadata)
+    meta.update(
+        {
+            "preset": "mini_v073",
+            "n_items": len(items),
+            "n_clean4t0_items": len(sab_items),
+            "group_counts": dict(Counter(it.group for it in items)),
+            "stratified_stress_arms": True,
+            "per_tier_latin_square_kpi": True,
+            "zero_noop_shocks": True,
+            "axis3_control_arm": "reviewer_clean4t0",
+            "engine_version": "0.7.3",
+        }
+    )
+    return BenchmarkPack(
+        pack_name="SPOFBench-mini_v073",
+        version="0.7.3",
+        pack_hash=pack_hash,
+        items=items,
+        metadata=meta,
+    )
+
+
 def audit_pack_design_integrity(
     pack: BenchmarkPack,
     base_pack: BenchmarkPack | None = None,
@@ -1145,12 +1331,14 @@ def audit_pack_design_integrity(
 
 
 PACK_ALIASES: dict[str, str] = {
-    "core": "forkbench_core_v0.7.json",
+    "core": "forkbench_core_v0.7.3.json",
+    "core_v0.7.3": "forkbench_core_v0.7.3.json",
     "core_v0.7": "forkbench_core_v0.7.json",
     "core_stress": "forkbench_core_stress_v0.7.2.json",
     "core_stress_v0.7.2": "forkbench_core_stress_v0.7.2.json",
     "stress": "forkbench_core_stress_v0.7.2.json",
-    "mini": "forkbench_mini_v0.7.json",
+    "mini": "forkbench_mini_v0.7.3.json",
+    "mini_v0.7.3": "forkbench_mini_v0.7.3.json",
     "mini_v0.7": "forkbench_mini_v0.7.json",
     "clean4t0": "forkbench_core_clean4t0_32_v0.7.json",
     "clean4t0_v0.7": "forkbench_core_clean4t0_32_v0.7.json",

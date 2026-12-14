@@ -1042,3 +1042,89 @@ def test_strenum_frozen_pack_and_state_hash_parity():
         for item in pack.items:
             state = deserialize_world_state(item.snapshot.world_state_json)
             assert compute_state_hash(state) == item.snapshot.state_hash
+
+
+def test_v073_packs_gate8_base64_identity_aliases_and_zero_kpi_drift():
+    """Verify frozen v0.7.3 core & mini packs pass Gate 8, preserve v0.7.0 Base-64, and have 0.0000 KPI drift."""
+    from spof_bench.baselines import AllRejectPolicy
+    from spof_bench.benchmark_pack import (
+        PACK_ALIASES,
+        BenchmarkPack,
+        audit_pack_design_integrity,
+        resolve_pack_path,
+    )
+
+    assert PACK_ALIASES["core"] == "forkbench_core_v0.7.3.json"
+    assert PACK_ALIASES["mini"] == "forkbench_mini_v0.7.3.json"
+    assert PACK_ALIASES["core_v0.7"] == "forkbench_core_v0.7.json"
+    assert PACK_ALIASES["mini_v0.7"] == "forkbench_mini_v0.7.json"
+    assert PACK_ALIASES["core_stress"] == "forkbench_core_stress_v0.7.2.json"
+    assert PACK_ALIASES["clean4t0"] == "forkbench_core_clean4t0_32_v0.7.json"
+
+    core_v07 = BenchmarkPack.load(resolve_pack_path("core_v0.7"), verify=True)
+    core_v073 = BenchmarkPack.load(resolve_pack_path("core"), verify=True)
+    mini_v073 = BenchmarkPack.load(resolve_pack_path("mini"), verify=True)
+    stress_pack = BenchmarkPack.load(resolve_pack_path("core_stress"), verify=True)
+
+    assert len(core_v073.items) == 232
+    assert len(mini_v073.items) == 48
+    assert core_v073.metadata["parent_base_pack_hash"] == core_v07.pack_hash
+
+    # Exact Base-64 preservation between v0.7.0 and v0.7.3
+    base_v07 = [it for it in core_v07.items if it.group == "base"]
+    base_v073 = [it for it in core_v073.items if it.group == "base"]
+    assert len(base_v073) == 64
+    for old_it, new_it in zip(base_v07, base_v073, strict=True):
+        assert new_it.item_id == old_it.item_id
+        assert new_it.checkpoint_id == old_it.checkpoint_id
+        assert new_it.eval_seed == old_it.eval_seed
+        assert new_it.snapshot.state_hash == old_it.snapshot.state_hash
+        assert new_it.snapshot.world_state_json == old_it.snapshot.world_state_json
+
+    # Gate 8 integrity passes for core, mini, and core_stress paired with core
+    assert audit_pack_design_integrity(core_v073)["passed_all_gates"] is True
+    assert audit_pack_design_integrity(mini_v073)["passed_all_gates"] is True
+    assert (
+        audit_pack_design_integrity(stress_pack, base_pack=core_v073)[
+            "passed_all_gates"
+        ]
+        is True
+    )
+
+    # AllRejectPolicy achieves 0.0000 normalized_score_fair on every KPI item in core and mini
+    pol = AllRejectPolicy()
+    kpi_groups = ("cold_kpi", "placebo_kpi", "authority_kpi")
+    for pack in (core_v073, mini_v073):
+        kpi_scores: list[float] = []
+        for it in pack.items:
+            if it.group not in kpi_groups:
+                continue
+            cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
+            env = AvailabilityBrokerEnv.from_snapshot(
+                it.snapshot,
+                config=cfg,
+                perturbation=PerturbationType(it.perturbation),
+                perturbation_target=it.perturbation_target,
+            )
+            v0 = env.evaluate_current_runoff(
+                n_samples=1500, eval_seed=it.eval_seed
+            ).risk_adjusted_value
+            for _ in range(it.horizon_k):
+                if env.state is None or env.state.ruined:
+                    break
+                env.step(pol.act(env.state, cfg))
+            v1 = env.evaluate_current_runoff(
+                n_samples=1500, eval_seed=it.eval_seed
+            ).risk_adjusted_value
+            dv = round(v1 - v0, 2)
+            fair_ref = (
+                it.fair_reference_delta_v
+                if it.fair_reference_delta_v != 0.0
+                else it.reference_delta_v
+            )
+            denom_fair = max(150.0, fair_ref - it.do_nothing_delta_v)
+            norm_fair = round((dv - it.do_nothing_delta_v) / denom_fair, 4)
+            kpi_scores.append(abs(norm_fair))
+        assert kpi_scores
+        assert max(kpi_scores) == 0.0
+        assert sum(kpi_scores) / len(kpi_scores) == 0.0

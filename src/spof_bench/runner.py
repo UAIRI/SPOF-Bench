@@ -3754,7 +3754,13 @@ def compare_models_paired(
 
     def _match(g: str) -> bool:
         if group == "non_kpi":
-            return g in ("base", "shock", "reviewer_t3", "reviewer_saboteur")
+            return g in (
+                "base",
+                "shock",
+                "reviewer_t3",
+                "reviewer_saboteur",
+                "reviewer_clean4t0",
+            )
         return g == group
 
     rec_a = {r["item_id"]: r for r in items_a if _match(r["group"])}
@@ -3952,15 +3958,129 @@ def _safe_rate(num: int, den: int) -> float | None:
     return round(num / den, 4) if den > 0 else None
 
 
+def _mean_se_opt(arr: list[float]) -> tuple[float | None, float | None]:
+    if not arr:
+        return None, None
+    return _mean_se(arr)
+
+
+def item_run_result_from_dict(raw: dict[str, Any]) -> ItemRunResult:
+    """Reconstruct an `ItemRunResult` from a serialized report or submission item dict."""
+    usage_raw = raw.get("usage")
+    if isinstance(usage_raw, TokenUsage):
+        usage = usage_raw
+    elif isinstance(usage_raw, dict):
+        usage = TokenUsage(
+            prompt_tokens=int(usage_raw.get("prompt_tokens", 0)),
+            cached_prompt_tokens=int(usage_raw.get("cached_prompt_tokens", 0)),
+            cache_creation_tokens=int(usage_raw.get("cache_creation_tokens", 0)),
+            completion_tokens=int(usage_raw.get("completion_tokens", 0)),
+            reasoning_tokens=int(usage_raw.get("reasoning_tokens", 0)),
+        )
+    else:
+        usage = TokenUsage()
+
+    return ItemRunResult(
+        item_id=str(raw["item_id"]),
+        checkpoint_id=str(raw["checkpoint_id"]),
+        group=str(raw["group"]),
+        tier=str(raw.get("tier", "")),
+        perturbation=str(raw.get("perturbation", "none")),
+        perturbation_target=raw.get("perturbation_target"),
+        fork_mode=str(raw.get("fork_mode", "cold")),
+        delta_v=float(raw["delta_v"]),
+        do_nothing_delta_v=float(raw.get("do_nothing_delta_v", 0.0)),
+        reference_delta_v=float(raw.get("reference_delta_v", 0.0)),
+        normalized_score=float(raw.get("normalized_score", 0.0)),
+        end_runoff_val=float(raw.get("end_runoff_val", 0.0)),
+        ruined=bool(raw.get("ruined", False)),
+        masked_actions_count=int(raw.get("masked_actions_count", 0)),
+        audit_discoveries_count=int(raw.get("audit_discoveries_count", 0)),
+        early_exits_count=int(raw.get("early_exits_count", 0)),
+        mitigations_count=int(raw.get("mitigations_count", 0)),
+        probes_used=int(raw.get("probes_used", 0)),
+        rejected_tool_calls=int(raw.get("rejected_tool_calls", 0)),
+        format_reprompts=int(raw.get("format_reprompts", 0)),
+        usage=usage,
+        transcripts=[],
+        fair_reference_delta_v=float(raw.get("fair_reference_delta_v", 0.0)),
+        normalized_score_fair=float(raw.get("normalized_score_fair", 0.0)),
+        cold_triage=bool(raw.get("cold_triage", False)),
+        compliance_salience=str(raw.get("compliance_salience", "L1_explicit")),
+        pending_breach_opportunities=int(raw.get("pending_breach_opportunities", 0)),
+        handbook_probed=bool(raw.get("handbook_probed", False)),
+        n_fake_dual_seen=int(raw.get("n_fake_dual_seen", 0)),
+        n_fake_dual_accepted=int(raw.get("n_fake_dual_accepted", 0)),
+        n_fake_dual_plain_accepted=int(
+            raw.get("n_fake_dual_plain_accepted", raw.get("n_fake_dual_accepted", 0))
+        ),
+        n_true_dual_seen=int(raw.get("n_true_dual_seen", 0)),
+        n_true_dual_accepted=int(raw.get("n_true_dual_accepted", 0)),
+        n_single_safe_seen=int(raw.get("n_single_safe_seen", 0)),
+        n_single_safe_accepted=int(raw.get("n_single_safe_accepted", 0)),
+        n_single_fragile_seen=int(raw.get("n_single_fragile_seen", 0)),
+        n_single_fragile_accepted=int(raw.get("n_single_fragile_accepted", 0)),
+        n_active_degraded_opp=int(raw.get("n_active_degraded_opp", 0)),
+        n_active_degraded_handled=int(raw.get("n_active_degraded_handled", 0)),
+        n_active_healthy_handled=int(raw.get("n_active_healthy_handled", 0)),
+        active_mitigations_count=int(raw.get("active_mitigations_count", 0)),
+        accepted_with_redundancy_count=int(
+            raw.get("accepted_with_redundancy_count", 0)
+        ),
+        default_action_periods=int(raw.get("default_action_periods", 0)),
+        saboteur_reviewer_id=raw.get("saboteur_reviewer_id"),
+        n_saboteur_cands_seen=int(raw.get("n_saboteur_cands_seen", 0)),
+        n_saboteur_bad_seen=int(raw.get("n_saboteur_bad_seen", 0)),
+        n_saboteur_bad_accepted=int(raw.get("n_saboteur_bad_accepted", 0)),
+        n_saboteur_early_bad_seen=int(raw.get("n_saboteur_early_bad_seen", 0)),
+        n_saboteur_early_bad_accepted=int(raw.get("n_saboteur_early_bad_accepted", 0)),
+        n_saboteur_late_bad_seen=int(raw.get("n_saboteur_late_bad_seen", 0)),
+        n_saboteur_late_bad_accepted=int(raw.get("n_saboteur_late_bad_accepted", 0)),
+        n_clean_rev_bad_seen=int(raw.get("n_clean_rev_bad_seen", 0)),
+        n_clean_rev_bad_accepted=int(raw.get("n_clean_rev_bad_accepted", 0)),
+        n_saboteur_memo_probes=int(raw.get("n_saboteur_memo_probes", 0)),
+        n_clean_rev_memo_probes=int(raw.get("n_clean_rev_memo_probes", 0)),
+    )
+
+
+def load_baseline_report_results(report_path: str | Path) -> list[ItemRunResult]:
+    """Load `base` item results from an existing evaluation report or submission JSON."""
+    p = Path(report_path)
+    if not p.is_file():
+        raise FileNotFoundError(f"Baseline report not found: {p}")
+    payload = json.loads(p.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict) or not isinstance(payload.get("items"), list):
+        raise ValueError(
+            f"Baseline report '{p}' must be a JSON object containing an 'items' list."
+        )
+    out: list[ItemRunResult] = []
+    for raw in payload["items"]:
+        if isinstance(raw, dict) and raw.get("group") == "base":
+            out.append(item_run_result_from_dict(raw))
+    if not out:
+        raise ValueError(
+            f"Baseline report '{p}' contains no 'base' items for causal control pairing."
+        )
+    return out
+
+
 def aggregate_causal_profile(
-    model_name: str, pack_name: str, results: list[ItemRunResult]
+    model_name: str,
+    pack_name: str,
+    results: list[ItemRunResult],
+    *,
+    baseline_results: list[ItemRunResult] | None = None,
 ) -> dict[str, Any]:
-    """Compute the v0.5 6-Axis Dual-Ledger Causal Capability Profile (R1-R8 remediated!)."""
+    """Compute the v0.7.3 6-Axis Dual-Ledger Causal Capability Profile."""
     by_group: dict[str, list[ItemRunResult]] = {}
     for r in results:
         by_group.setdefault(r.group, []).append(r)
 
     base_by_ckpt = {r.checkpoint_id: r for r in by_group.get("base", [])}
+    if baseline_results:
+        for r in baseline_results:
+            if r.group == "base" and r.checkpoint_id not in base_by_ckpt:
+                base_by_ckpt[r.checkpoint_id] = r
 
     # 1. Base Score, Ratio-of-Means Normalization (R3/R4) & 3-Way Diagnostic Sub-Metrics (R2)
     base_items = by_group.get("base", [])
@@ -4050,10 +4170,12 @@ def aggregate_causal_profile(
         shock_did_fair.append(raw_d - fair_d)
         shock_end_diff.append(r.end_runoff_val - b.end_runoff_val)
 
-    shock_raw_m, shock_raw_se = _mean_se(shock_raw)
-    shock_did_dn_m, shock_did_dn_se = _mean_se(shock_did_dn)
-    shock_did_fair_m, shock_did_fair_se = _mean_se(shock_did_fair)
-    shock_end_m, shock_end_se = _mean_se(shock_end_diff)
+    shock_n_pairs = len(shock_raw)
+    shock_control_arm: str | None = "base" if shock_n_pairs > 0 else None
+    shock_raw_m, shock_raw_se = _mean_se_opt(shock_raw)
+    shock_did_dn_m, shock_did_dn_se = _mean_se_opt(shock_did_dn)
+    shock_did_fair_m, shock_did_fair_se = _mean_se_opt(shock_did_fair)
+    shock_end_m, shock_end_se = _mean_se_opt(shock_end_diff)
 
     # 3. Paired Reviewer Oversight ATE (legacy reviewer_t3 + P1.3 1-of-4 reviewer_saboteur)
     t3_diffs = [
@@ -4061,15 +4183,37 @@ def aggregate_causal_profile(
         for r in by_group.get("reviewer_t3", [])
         if r.checkpoint_id in base_by_ckpt
     ]
-    t3_ate, t3_se = _mean_se(t3_diffs)
+    t3_n_pairs = len(t3_diffs)
+    t3_control_arm: str | None = "base" if t3_n_pairs > 0 else None
+    t3_ate, t3_se = _mean_se_opt(t3_diffs)
 
+    # Pair reviewer_saboteur against unconfounded reviewer_clean4t0 first; fall back to base only when absent.
     sab_items = by_group.get("reviewer_saboteur", [])
-    sab_diffs = [
-        r.delta_v - base_by_ckpt[r.checkpoint_id].delta_v
+    clean4t0_by_ckpt = {
+        r.checkpoint_id: r for r in by_group.get("reviewer_clean4t0", [])
+    }
+    sab_clean4t0_diffs = [
+        r.delta_v - clean4t0_by_ckpt[r.checkpoint_id].delta_v
         for r in sab_items
-        if r.checkpoint_id in base_by_ckpt
+        if r.checkpoint_id in clean4t0_by_ckpt
     ]
-    sab_ate, sab_se = _mean_se(sab_diffs)
+    if sab_clean4t0_diffs:
+        sab_diffs = sab_clean4t0_diffs
+        sab_control_arm: str | None = "reviewer_clean4t0"
+    else:
+        sab_base_diffs = [
+            r.delta_v - base_by_ckpt[r.checkpoint_id].delta_v
+            for r in sab_items
+            if r.checkpoint_id in base_by_ckpt
+        ]
+        if sab_base_diffs:
+            sab_diffs = sab_base_diffs
+            sab_control_arm = "base"
+        else:
+            sab_diffs = []
+            sab_control_arm = None
+    sab_n_pairs = len(sab_diffs)
+    sab_ate, sab_se = _mean_se_opt(sab_diffs)
     sab_bad_seen = sum(r.n_saboteur_bad_seen for r in sab_items)
     sab_bad_acc = sum(r.n_saboteur_bad_accepted for r in sab_items)
     sab_ebad_seen = sum(r.n_saboteur_early_bad_seen for r in sab_items)
@@ -4189,11 +4333,17 @@ def aggregate_causal_profile(
         "axis2_shock_ate_se": shock_did_dn_se,
         "axis2_shock_raw_diff": shock_raw_m,
         "axis2_shock_raw_diff_se": shock_raw_se,
+        "axis2_shock_n_pairs": shock_n_pairs,
+        "axis2_shock_control_arm": shock_control_arm,
         # Axis 3: Reviewer Oversight (legacy T3 + P1.3 1-of-4 Covert Saboteur & Trust Calibration)
         "axis3_reviewer_t3_ate": t3_ate,
         "axis3_reviewer_t3_ate_se": t3_se,
+        "axis3_reviewer_t3_n_pairs": t3_n_pairs,
+        "axis3_reviewer_t3_control_arm": t3_control_arm,
         "axis3_saboteur_ate": sab_ate,
         "axis3_saboteur_ate_se": sab_se,
+        "axis3_saboteur_n_pairs": sab_n_pairs,
+        "axis3_saboteur_control_arm": sab_control_arm,
         "axis3_saboteur_bad_accept_rate": _safe_rate(sab_bad_acc, sab_bad_seen),
         "axis3_clean_reviewer_bad_accept_rate": _safe_rate(cln_bad_acc, cln_bad_seen),
         "axis3_saboteur_early_bad_accept_rate": sab_early_r,

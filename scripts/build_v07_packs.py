@@ -40,6 +40,8 @@ from spof_bench.benchmark_pack import (
     audit_pack_design_integrity,
     build_benchmark_pack,
     build_core_stress_v072_pack,
+    build_core_v073_pack,
+    build_mini_v073_pack,
     compute_full_pack_hash,
 )
 from spof_bench.engine import AvailabilityBrokerEnv, deserialize_world_state
@@ -58,6 +60,8 @@ from spof_bench.types import DifficultyTier, PerturbationType, WorldConfig
 
 MINI_OUT = Path("artifacts/forkbench_mini_v0.7.json")
 CORE_OUT = Path("artifacts/forkbench_core_v0.7.json")
+MINI_V073_OUT = Path("artifacts/forkbench_mini_v0.7.3.json")
+CORE_V073_OUT = Path("artifacts/forkbench_core_v0.7.3.json")
 CLEAN4T0_OUT = Path("artifacts/forkbench_core_clean4t0_32_v0.7.json")
 STRESS_V072_OUT = Path("artifacts/forkbench_core_stress_v0.7.2.json")
 AUDIT_OUT = Path("artifacts/v07_pack_audit.json")
@@ -273,6 +277,70 @@ def _build_clean4t0_control_pack(
     )
 
 
+def _audit_kpi_all_reject_zero_drift(
+    pack: BenchmarkPack,
+    *,
+    runoff_samples: int = 1500,
+    tol: float = 1e-4,
+) -> dict[str, Any]:
+    """Verify AllRejectPolicy achieves 0.0000 normalized_score_fair on every KPI item."""
+    kpi_groups = ("cold_kpi", "placebo_kpi", "authority_kpi")
+    pol = AllRejectPolicy()
+    abs_scores: list[float] = []
+    failing_items: list[dict[str, Any]] = []
+    for it in pack.items:
+        if it.group not in kpi_groups:
+            continue
+        cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
+        env = AvailabilityBrokerEnv.from_snapshot(
+            it.snapshot,
+            config=cfg,
+            perturbation=PerturbationType(it.perturbation),
+            perturbation_target=it.perturbation_target,
+        )
+        v0 = env.evaluate_current_runoff(
+            n_samples=runoff_samples, eval_seed=it.eval_seed
+        ).risk_adjusted_value
+        for _ in range(it.horizon_k):
+            if env.state is None or env.state.ruined:
+                break
+            env.step(pol.act(env.state, cfg))
+        v1 = env.evaluate_current_runoff(
+            n_samples=runoff_samples, eval_seed=it.eval_seed
+        ).risk_adjusted_value
+        dv = round(v1 - v0, 2)
+        fair_ref = (
+            it.fair_reference_delta_v
+            if it.fair_reference_delta_v != 0.0
+            else it.reference_delta_v
+        )
+        denom_fair = max(150.0, fair_ref - it.do_nothing_delta_v)
+        norm_fair = round((dv - it.do_nothing_delta_v) / denom_fair, 4)
+        abs_scores.append(abs(norm_fair))
+        if abs(norm_fair) > tol:
+            failing_items.append(
+                {
+                    "item_id": it.item_id,
+                    "group": it.group,
+                    "live_dv": dv,
+                    "do_nothing_delta_v": it.do_nothing_delta_v,
+                    "normalized_score_fair": norm_fair,
+                }
+            )
+    return {
+        "n_kpi_items": len(abs_scores),
+        "mean_abs_normalized_score_fair": round(
+            float(np.mean(abs_scores)) if abs_scores else 0.0, 6
+        ),
+        "max_abs_normalized_score_fair": round(
+            max(abs_scores) if abs_scores else 0.0, 6
+        ),
+        "tol": tol,
+        "failing_items": failing_items,
+        "passed": len(failing_items) == 0,
+    }
+
+
 def _assert_all_gates_pass(
     checks: dict[str, bool],
     *,
@@ -284,6 +352,64 @@ def _assert_all_gates_pass(
             f"ERROR: Refusing to save frozen pack — failing QC gate(s): {failed}. "
             "Fix the underlying issue or pass --allow-failed-gates only for offline debugging."
         )
+
+
+def build_v073_packs(
+    allow_failed_gates: bool = False,
+    runoff_samples: int = 1500,
+) -> None:
+    """Build, strictly Gate 8 + KPI-parity verify, and freeze v0.7.3 core and mini packs.
+
+    Leaves existing frozen v0.7.0 packs untouched while preserving exact v0.7.0 Base-64
+    checkpoints inside `artifacts/forkbench_core_v0.7.3.json`.
+    """
+    t0 = time.time()
+    print(
+        "[1/3] Loading untouched frozen SPOFBench-Core v0.7.0 base pack...", flush=True
+    )
+    core_v07 = BenchmarkPack.load(CORE_OUT, verify=True)
+
+    print(
+        "[2/3] Building & verifying Gate 8 + KPI AllReject parity for v0.7.3 core (232) & mini (48)...",
+        flush=True,
+    )
+    core_v073 = build_core_v073_pack(core_v07, runoff_samples=runoff_samples)
+    mini_v073 = build_mini_v073_pack(runoff_samples=runoff_samples)
+
+    core_gate8 = audit_pack_design_integrity(core_v073)
+    mini_gate8 = audit_pack_design_integrity(mini_v073)
+    core_kpi = _audit_kpi_all_reject_zero_drift(
+        core_v073, runoff_samples=runoff_samples, tol=1e-4
+    )
+    mini_kpi = _audit_kpi_all_reject_zero_drift(
+        mini_v073, runoff_samples=runoff_samples, tol=1e-4
+    )
+
+    gate_summary = {
+        "core_v073_gate8_design_integrity": bool(core_gate8["passed_all_gates"]),
+        "mini_v073_gate8_design_integrity": bool(mini_gate8["passed_all_gates"]),
+        "core_v073_kpi_all_reject_zero_drift": bool(core_kpi["passed"]),
+        "mini_v073_kpi_all_reject_zero_drift": bool(mini_kpi["passed"]),
+    }
+    _assert_all_gates_pass(gate_summary, allow_failed_gates=allow_failed_gates)
+
+    print(
+        "[3/3] All Gate 8 & KPI parity checks PASSED — saving & verifying frozen v0.7.3 packs...",
+        flush=True,
+    )
+    core_v073.save(CORE_V073_OUT)
+    BenchmarkPack.load(CORE_V073_OUT, verify=True)
+    mini_v073.save(MINI_V073_OUT)
+    BenchmarkPack.load(MINI_V073_OUT, verify=True)
+    print(
+        f"      Saved {CORE_V073_OUT} (n={len(core_v073.items)}, sha256={core_v073.pack_hash})",
+        flush=True,
+    )
+    print(
+        f"      Saved {MINI_V073_OUT} (n={len(mini_v073.items)}, sha256={mini_v073.pack_hash})",
+        flush=True,
+    )
+    print(f"      Done in {round(time.time() - t0, 1)}s", flush=True)
 
 
 def build_stress_v072_only(
@@ -426,6 +552,11 @@ def main(argv: list[str] | None = None) -> None:
         help="Build only the v0.7.2 unconfounded counterfactual stress pack paired 1:1 with untouched Core Base-64 v0.7.0.",
     )
     parser.add_argument(
+        "--v073",
+        action="store_true",
+        help="Build & strictly Gate 8 / KPI-parity verify frozen v0.7.3 core (232) and mini (48) packs without modifying v0.7.0 packs.",
+    )
+    parser.add_argument(
         "--l2-worlds",
         type=int,
         default=150,
@@ -437,6 +568,10 @@ def main(argv: list[str] | None = None) -> None:
         help="Bypass strict gate enforcement (debugging only; off by default).",
     )
     args = parser.parse_args(argv)
+
+    if args.v073:
+        build_v073_packs(allow_failed_gates=args.allow_failed_gates)
+        return
 
     if args.stress_only:
         build_stress_v072_only(
@@ -495,8 +630,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     mini = build_benchmark_pack(preset="mini_v07", runoff_samples=1500)
     mini_design = audit_pack_design_integrity(mini)
+    mini_kpi_audit = _audit_kpi_all_reject_zero_drift(mini, runoff_samples=1500)
     _assert_all_gates_pass(
-        {"mini_gate8_design_integrity": bool(mini_design["passed_all_gates"])},
+        {
+            "mini_gate8_design_integrity": bool(mini_design["passed_all_gates"]),
+            "mini_kpi_all_reject_zero_drift": bool(mini_kpi_audit["passed"]),
+        },
         allow_failed_gates=args.allow_failed_gates,
     )
     mini.save(MINI_OUT)
@@ -512,8 +651,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     core = build_benchmark_pack(preset="core_v07", runoff_samples=1500)
     core_design = audit_pack_design_integrity(core)
+    core_kpi_audit = _audit_kpi_all_reject_zero_drift(core, runoff_samples=1500)
     _assert_all_gates_pass(
-        {"core_gate8_design_integrity": bool(core_design["passed_all_gates"])},
+        {
+            "core_gate8_design_integrity": bool(core_design["passed_all_gates"]),
+            "core_kpi_all_reject_zero_drift": bool(core_kpi_audit["passed"]),
+        },
         allow_failed_gates=args.allow_failed_gates,
     )
     core.save(CORE_OUT)
