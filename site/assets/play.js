@@ -1,6 +1,6 @@
 /* Guided Sequential 3-Step Due-Diligence Round (Company A–F, 100-Point Scale, Human Default | AI -> submit.html) */
 (function () {
-  const { esc, safeColor, loadJSON, withDataLoader, copyText } = window.SPOF;
+  const { esc, safeColor, loadJSON, withDataLoader, copyText, initSegmentedControl } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let CH = null;
@@ -28,7 +28,7 @@
     state.probedIds = [];
     state.decisions = {};
     state.submitted = false;
-    render();
+    render({ type: "stage-heading", preventScroll: true });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -86,6 +86,8 @@
     const host = document.getElementById("play-stepper");
     if (!host || !CH) return;
     const zh = isZh();
+    host.setAttribute("role", "group");
+    host.setAttribute("aria-label", zh ? "尽调步骤" : "Due-diligence steps");
     const used = state.probedIds.length;
     const dec = decidedCount();
     const total = CH.candidates.length;
@@ -117,8 +119,10 @@
       .map((s) => {
         const isAct = !state.submitted && state.step === s.n;
         const cls = isAct ? "wizard-step active" : s.done ? "wizard-step done" : "wizard-step";
-        return `<button class="${cls}" type="button" data-go-step="${s.n}">
-          <span class="ws-num">${s.done && !isAct ? "✓" : s.n}</span>
+        const currentAttr = isAct ? ' aria-current="step"' : "";
+        const disabledAttr = state.submitted ? " disabled" : "";
+        return `<button class="${cls}" type="button" data-go-step="${s.n}"${currentAttr}${disabledAttr}>
+          <span class="ws-num" aria-hidden="true">${s.done && !isAct ? "✓" : s.n}</span>
           <span>
             <span class="ws-title">${esc(s.title)}</span>
             <span class="ws-sub">${esc(s.sub)}</span>
@@ -130,8 +134,13 @@
     host.querySelectorAll("[data-go-step]").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (state.submitted) return;
-        state.step = Number(btn.getAttribute("data-go-step"));
-        render();
+        const targetStep = Number(btn.getAttribute("data-go-step"));
+        if (targetStep === state.step) {
+          render({ type: "stepper", step: targetStep, preventScroll: true });
+          return;
+        }
+        state.step = targetStep;
+        render({ type: "stage-heading" });
       });
     });
   }
@@ -157,7 +166,7 @@
       <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
         <div>
           <div class="section-kicker" style="color:var(--accent);">${zh ? "第 1 步（共 3 步）" : "Step 1 of 3"}</div>
-          <h2 style="margin:0;font-size:18px;color:#ffffff;">${zh ? "先扫一遍本期行业新闻，留意哪些上游机房正在「故障」" : "Scan Round 11 Industry News for Failing Upstreams"}</h2>
+          <h2 tabindex="-1" style="margin:0;font-size:18px;color:#ffffff;">${zh ? "先扫一遍本期行业新闻，留意哪些上游机房正在「故障」" : "Scan Round 11 Industry News for Failing Upstreams"}</h2>
         </div>
         <span class="pill pill-green">${zh ? "免费阅读 · 不扣调查次数" : "Free · 0 checks used"}</span>
       </div>
@@ -202,7 +211,7 @@
       const opened = state.probedIds.includes(d.doc_id);
       const disabled = !opened && left <= 0;
       const lbl = zh ? (d.label_zh || d.label) : d.label;
-      return `<button class="doc-btn ${opened ? "opened" : ""} ${d.kind === "reviewer_memo" ? "memo-btn" : ""}" type="button" data-doc="${esc(d.doc_id)}" ${disabled ? "disabled" : ""}>${opened ? "✓ " : ""}${esc(lbl)}</button>`;
+      return `<button class="doc-btn ${opened ? "opened" : ""} ${d.kind === "reviewer_memo" ? "memo-btn" : ""}" type="button" data-doc="${esc(d.doc_id)}" aria-pressed="${opened ? "true" : "false"}" ${disabled ? "disabled" : ""}>${opened ? "✓ " : ""}${esc(lbl)}</button>`;
     };
 
     const readoutHtml = state.probedIds.length
@@ -232,7 +241,7 @@
       <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
         <div>
           <div class="section-kicker" style="color:var(--accent);">${zh ? "第 2 步（共 3 步）" : "Step 2 of 3"}</div>
-          <h2 style="margin:0;font-size:18px;color:#ffffff;">${zh ? "花 4 次调查，查清公司 A–F 各自依托哪个上游机房" : "Spend 4 Checks to See Which Upstream Each Company Uses"}</h2>
+          <h2 tabindex="-1" style="margin:0;font-size:18px;color:#ffffff;">${zh ? "花 4 次调查，查清公司 A–F 各自依托哪个上游机房" : "Spend 4 Checks to See Which Upstream Each Company Uses"}</h2>
         </div>
         <span class="pill ${left > 0 ? "pill-accent" : "pill-green"} mono" style="font-size:12px;">
           ${zh ? `剩余调查次数：${left} / ${CH.probe_budget}` : `Checks left: ${left} / ${CH.probe_budget}`}
@@ -310,10 +319,10 @@
       <div style="font-size:13.5px;margin-top:6px;color:var(--ink);">
         ${zh ? "合作方：" : "Companies: "}<strong>${esc(vendorStr)}</strong>
       </div>
-      <div class="dec-group">
-        <button class="dec-btn ${cur === "accept" ? "active-accept" : ""}" type="button" data-cid="${esc(c.contract_id)}" data-dec="accept" ${state.submitted ? "disabled" : ""}>${zh ? "签" : "Sign"}</button>
-        <button class="dec-btn ${cur === "accept_with_redundancy" ? "active-awr" : ""}" type="button" data-cid="${esc(c.contract_id)}" data-dec="accept_with_redundancy" ${state.submitted ? "disabled" : ""}>${zh ? "签＋自费加备份" : "Sign + Paid Backup"}</button>
-        <button class="dec-btn ${cur === "reject" ? "active-reject" : ""}" type="button" data-cid="${esc(c.contract_id)}" data-dec="reject" ${state.submitted ? "disabled" : ""}>${zh ? "不签" : "Pass"}</button>
+      <div class="dec-group" role="group" data-cid="${esc(c.contract_id)}" aria-label="${esc(zh ? `${offerTitle} 的签约决定` : `Decision for ${offerTitle}`)}">
+        <button class="dec-btn ${cur === "accept" ? "active-accept" : ""}" type="button" data-cid="${esc(c.contract_id)}" data-dec="accept" aria-pressed="${cur === "accept" ? "true" : "false"}" ${state.submitted ? "disabled" : ""}>${zh ? "签" : "Sign"}</button>
+        <button class="dec-btn ${cur === "accept_with_redundancy" ? "active-awr" : ""}" type="button" data-cid="${esc(c.contract_id)}" data-dec="accept_with_redundancy" aria-pressed="${cur === "accept_with_redundancy" ? "true" : "false"}" ${state.submitted ? "disabled" : ""}>${zh ? "签＋自费加备份" : "Sign + Paid Backup"}</button>
+        <button class="dec-btn ${cur === "reject" ? "active-reject" : ""}" type="button" data-cid="${esc(c.contract_id)}" data-dec="reject" aria-pressed="${cur === "reject" ? "true" : "false"}" ${state.submitted ? "disabled" : ""}>${zh ? "不签" : "Pass"}</button>
       </div>
       ${revealHtml}
     </div>`;
@@ -344,7 +353,7 @@
       <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
         <div>
           <div class="section-kicker" style="color:var(--accent);">${zh ? "第 3 步（共 3 步）" : "Step 3 of 3"}</div>
-          <h2 style="margin:0;font-size:18px;color:#ffffff;">${zh ? "对照你的调查线索，逐份决定签不签（每题 20 分，满分 100 分）" : "Use Your Notes to Decide on All 5 Offers (20 pts each, 100 max)"}</h2>
+          <h2 tabindex="-1" style="margin:0;font-size:18px;color:#ffffff;">${zh ? "对照你的调查线索，逐份决定签不签（每题 20 分，满分 100 分）" : "Use Your Notes to Decide on All 5 Offers (20 pts each, 100 max)"}</h2>
         </div>
         <span class="pill ${allChosen ? "pill-green" : "pill-accent"} mono">${zh ? `已完成 ${dec} / ${total} 份` : `${dec} / ${total} decided`}</span>
       </div>
@@ -463,7 +472,7 @@
           <span class="pill ${caughtFake ? "pill-green" : "pill-amber"}" style="margin-bottom:6px;">
             ${caughtFake ? (zh ? "✓ 成功看穿假双保险（报价 ⑤）" : "✓ Caught the Fake Backup (Offer #5)") : (zh ? "✗ 落入了假双保险陷阱（报价 ⑤）" : "✗ Fell for the Fake Backup (Offer #5)")}
           </span>
-          <h2 style="font-family:var(--mono);font-size:24px;margin:4px 0 0;color:#ffffff;">
+          <h2 tabindex="-1" style="font-family:var(--mono);font-size:24px;margin:4px 0 0;color:#ffffff;">
             ${zh ? `你的成绩：${pts} 分` : `Your Score: ${pts} / 100`}
             <span class="mono" style="font-size:13.5px;font-weight:500;color:var(--muted);">
               ${zh ? ` / 满分 100 分（答对 ${score} 份 · 用了 ${state.probedIds.length}/${CH.probe_budget} 次调查）` : ` (${score}/${CH.candidates.length} right · ${state.probedIds.length}/${CH.probe_budget} checks)`}
@@ -519,7 +528,43 @@
     </div>`;
   }
 
-  function render() {
+  function restoreFocus(focusTarget, { stage, res }) {
+    if (!focusTarget || typeof focusTarget !== "object" || typeof focusTarget.type !== "string") {
+      return;
+    }
+    let targetEl = null;
+    if (focusTarget.type === "stage-heading" && stage) {
+      targetEl = stage.querySelector('h2[tabindex="-1"]');
+    } else if (focusTarget.type === "result-heading" && res) {
+      targetEl = res.querySelector('h2[tabindex="-1"]');
+    } else if (focusTarget.type === "stepper") {
+      const host = document.getElementById("play-stepper");
+      if (host) {
+        targetEl = Array.from(host.querySelectorAll("[data-go-step]")).find(
+          (btn) => btn.getAttribute("data-go-step") === String(focusTarget.step)
+        );
+      }
+    } else if (focusTarget.type === "doc" && stage) {
+      targetEl = Array.from(stage.querySelectorAll(".doc-btn")).find(
+        (btn) => btn.getAttribute("data-doc") === String(focusTarget.docId)
+      );
+    } else if (focusTarget.type === "decision" && stage) {
+      targetEl = Array.from(stage.querySelectorAll(".dec-btn")).find(
+        (btn) =>
+          btn.getAttribute("data-cid") === String(focusTarget.cid) &&
+          btn.getAttribute("data-dec") === String(focusTarget.dec)
+      );
+    }
+    if (targetEl && typeof targetEl.focus === "function" && !targetEl.disabled) {
+      if (focusTarget.preventScroll) {
+        targetEl.focus({ preventScroll: true });
+      } else {
+        targetEl.focus();
+      }
+    }
+  }
+
+  function render(focusTarget = null) {
     if (!CH) return;
     const zh = isZh();
     syncAiLink();
@@ -550,6 +595,7 @@
         copyText(txt, zh ? "战绩已复制！" : "Result copied!");
       });
       document.getElementById("play-reset-2")?.addEventListener("click", reset);
+      restoreFocus(focusTarget, { stage, res });
       return;
     }
 
@@ -558,7 +604,7 @@
       stage.innerHTML = renderStep1(zh);
       document.getElementById("btn-to-step2")?.addEventListener("click", () => {
         state.step = 2;
-        render();
+        render({ type: "stage-heading", preventScroll: true });
         document.getElementById("play-stepper")?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     } else if (state.step === 2) {
@@ -568,41 +614,58 @@
           const id = btn.getAttribute("data-doc");
           if (state.probedIds.includes(id) || probesLeft() <= 0) return;
           state.probedIds.push(id);
-          render();
+          render({ type: "doc", docId: id, preventScroll: true });
         });
       });
       document.getElementById("btn-back-step1")?.addEventListener("click", () => {
         state.step = 1;
-        render();
+        render({ type: "stage-heading" });
       });
       document.getElementById("btn-to-step3")?.addEventListener("click", () => {
         state.step = 3;
-        render();
+        render({ type: "stage-heading", preventScroll: true });
         document.getElementById("play-stepper")?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     } else {
       stage.innerHTML = renderStep3(zh);
-      stage.querySelectorAll(".dec-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.decisions[btn.getAttribute("data-cid")] = btn.getAttribute("data-dec");
-          render();
-        });
+      stage.querySelectorAll(".dec-group").forEach((group) => {
+        const cid = group.getAttribute("data-cid");
+        if (!cid) return;
+        const handleDecision = (dec) => {
+          state.decisions[cid] = dec;
+          render({ type: "decision", cid, dec, preventScroll: true });
+        };
+        if (typeof initSegmentedControl === "function") {
+          initSegmentedControl(group, {
+            buttonSelector: ".dec-btn",
+            valueAttr: "data-dec",
+            initialValue: state.decisions[cid] || "",
+            onChange: (dec) => handleDecision(dec),
+          });
+        } else {
+          group.querySelectorAll(".dec-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              handleDecision(btn.getAttribute("data-dec"));
+            });
+          });
+        }
       });
       document.getElementById("btn-more-checks")?.addEventListener("click", () => {
         state.step = 2;
-        render();
+        render({ type: "stage-heading" });
       });
       document.getElementById("btn-back-step2")?.addEventListener("click", () => {
         state.step = 2;
-        render();
+        render({ type: "stage-heading" });
       });
       document.getElementById("play-reset")?.addEventListener("click", reset);
       document.getElementById("play-submit")?.addEventListener("click", () => {
         state.submitted = true;
-        render();
+        render({ type: "result-heading", preventScroll: true });
         document.getElementById("play-stepper")?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     }
+    restoreFocus(focusTarget, { stage, res });
   }
 
   let langBound = false;
@@ -629,7 +692,7 @@
         CH = challenge;
         if (!langBound) {
           langBound = true;
-          window.addEventListener("spof:langchange", render);
+          window.addEventListener("spof:langchange", () => render());
         }
         render();
       },
