@@ -9,6 +9,7 @@
     probedIds: [],
     decisions: {},
     submitted: false,
+    resultEdition: "all", // all | llm | decision
   };
 
   function probesLeft() {
@@ -446,16 +447,43 @@
     const fakeLabel = zh ? "报价 ⑤ 假双保险" : "Offer #5 (Fake)";
     const singleLabel = zh ? "报价 ② 故障单线" : "Offer #2 (Outage)";
 
-    const modelRows = CH.model_benchmarks
+    const allBench = CH.model_benchmarks || [];
+    const isDM = (m) => Boolean(m && (m.edition === "decision_model" || m.is_full_context));
+    const llmCount = allBench.filter((m) => !isDM(m)).length;
+    const dmCount = allBench.filter((m) => isDM(m)).length;
+    const visibleBench = allBench.filter((m) => {
+      if (state.resultEdition === "llm") return !isDM(m);
+      if (state.resultEdition === "decision") return isDM(m);
+      return true;
+    });
+
+    const modelRows = visibleBench
       .map((m) => {
         const mPts = toPts(m.score, m.total);
+        const dm = isDM(m);
+        const badge = dm
+          ? `<span class="edition-pill" style="margin-left:6px;">${zh ? "决策型模型 · 全量上下文" : "Decision Model · Full-Context"}</span>`
+          : `<span class="edition-pill-llm" style="margin-left:6px;">${zh ? "工具调用大模型" : "Tool-Calling LLM"}</span>`;
         return `<tr>
-          <td class="left"><span class="dot" style="background:${safeColor(m.color)};margin-right:7px;"></span><strong style="color:#ffffff;">${esc(m.label)}</strong></td>
+          <td class="left"><span class="dot" style="background:${safeColor(m.color)};margin-right:7px;"></span><strong style="color:#ffffff;">${esc(m.label)}</strong>${badge}</td>
           <td class="num"><strong style="color:${mPts >= 80 ? "var(--green)" : mPts >= 60 ? "var(--amber)" : "var(--red)"};">${zh ? `${mPts} 分` : `${mPts} / 100`}</strong></td>
           <td class="left" style="font-size:12.5px;">${fakeLabel}: <strong>${esc(fmtAction(m.decisions["C_11_04"], zh))}</strong> · ${singleLabel}: <strong>${esc(fmtAction(m.decisions["C_11_01"], zh))}</strong></td>
         </tr>`;
       })
       .join("");
+
+    const protocolNoteHtml = dmCount
+      ? `<div class="play-protocol-note">
+          <span>${zh
+            ? "协议说明：工具调用大模型与人类一样受限于每回合 4 次查档预算；决策型模型（Decision Model · Full-Context）在无思维链条件下直接接收全部供应商披露，不设 4 次查档上限。"
+            : "Protocol note: Tool-Calling LLMs share your 4-probe limit per round; Decision Models (Full-Context) receive all vendor disclosures inline without chain of thought or the 4-probe limit."}</span>
+          <div class="tab-group" id="play-edition-tabs" role="group" aria-label="${zh ? "模型协议筛选" : "Model protocol filter"}">
+            <button class="tab-btn ${state.resultEdition === "all" ? "active" : ""}" type="button" data-edition="all" aria-pressed="${state.resultEdition === "all"}">${zh ? `全部 ${allBench.length}` : `All ${allBench.length}`}</button>
+            <button class="tab-btn ${state.resultEdition === "llm" ? "active" : ""}" type="button" data-edition="llm" aria-pressed="${state.resultEdition === "llm"}">${zh ? `${llmCount} 大模型` : `${llmCount} LLMs`}</button>
+            <button class="tab-btn ${state.resultEdition === "decision" ? "active" : ""}" type="button" data-edition="decision" aria-pressed="${state.resultEdition === "decision"}">${zh ? `${dmCount} 决策模型` : `${dmCount} Decision Models`}</button>
+          </div>
+        </div>`
+      : "";
 
     return `<div class="card card-pad" style="border-color:var(--accent);">
       <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;">
@@ -478,11 +506,13 @@
 
       ${buildRevealSVG(zh)}
 
+      ${protocolNoteHtml}
+
       <div class="table-scroll" style="margin-bottom:18px;">
         <table class="lb-table">
           <thead>
             <tr>
-              <th class="left">${zh ? "同一回合的大模型实测对比" : "How Frontier Models Did on This Exact Round"}</th>
+              <th class="left">${zh ? `同一回合全部 ${allBench.length} 个实测模型对比` : `How All ${allBench.length} Evaluated Models Did on This Exact Round`}</th>
               <th>${zh ? "得分（满分 100）" : "Score (/ 100)"}</th>
               <th class="left">${zh ? "两道关键雷区怎么选" : "Calls on the Two Traps"}</th>
             </tr>
@@ -547,6 +577,12 @@
         copyText(txt, zh ? "战绩已复制！" : "Result copied!");
       });
       document.getElementById("play-reset-2")?.addEventListener("click", reset);
+      document.querySelectorAll("#play-edition-tabs .tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.resultEdition = btn.getAttribute("data-edition") || "all";
+          render();
+        });
+      });
       return;
     }
 

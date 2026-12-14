@@ -314,7 +314,8 @@
           "relay_probe_pct": 38.8,
           "memo_probe_pct": 2.5
         }
-      }
+      },
+      "short_label": "Gemini 4 Neon"
     },
     {
       "key": "qwen4-max",
@@ -431,7 +432,8 @@
           "relay_probe_pct": 37.2,
           "memo_probe_pct": 5.8
         }
-      }
+      },
+      "short_label": "Qwen4-Max"
     },
     {
       "key": "clef-2-dm",
@@ -551,7 +553,8 @@
           "relay_probe_pct": 0.0,
           "memo_probe_pct": 0.0
         }
-      }
+      },
+      "short_label": "Clef 2"
     },
     {
       "key": "deepseek-v4.1-flash-isoquant",
@@ -668,7 +671,8 @@
           "relay_probe_pct": 18.9,
           "memo_probe_pct": 25.8
         }
-      }
+      },
+      "short_label": "DS-V4.1-1017 (iq)"
     },
     {
       "key": "glm-5.4",
@@ -681,8 +685,8 @@
       "profile_tag": "Intake Throttling in Crises",
       "profile_tag_zh": "危机下先收紧接单",
       "color": "#34d399",
-      "summary": "Leads on re-probing after silent upstream migrations and tightens intake posture immediately during cold takeovers to finish positive (+$12k), but allocates one-third of probes to analyst memos and rarely exits exposed contracts.",
-      "summary_zh": "在隐蔽迁移后的复查率最高，冷接管场景下能第一时间收紧接单节奏并取得正收益（+$12k）；但约三分之一调查用于分析师点评，在手合同出事后较少退单止损。",
+      "summary": "Re-probes 75.5% of silent upstream migrations (second behind Gemini 4 Neon's 81.6%) and tightens intake posture immediately during cold takeovers to finish positive (+$12k), but allocates one-third of probes to analyst memos and rarely exits exposed contracts.",
+      "summary_zh": "静默迁移复查率达 75.5%（仅次于 Gemini 4 Neon 的 81.6%），冷接管场景下能第一时间收紧接单节奏并取得正收益（+$12k）；但约三分之一调查用于分析师点评，在手合同出事后较少退单止损。",
       "n_items": 64,
       "base_delta_v": 275.46,
       "base_se": 71.71,
@@ -785,7 +789,8 @@
           "relay_probe_pct": 14.1,
           "memo_probe_pct": 39.9
         }
-      }
+      },
+      "short_label": "GLM-5.4"
     },
     {
       "key": "qwen4-35b-a3b",
@@ -902,7 +907,8 @@
           "relay_probe_pct": 14.4,
           "memo_probe_pct": 15.1
         }
-      }
+      },
+      "short_label": "Qwen4-35B-A3B"
     },
     {
       "key": "clef-flash-dm",
@@ -1022,7 +1028,8 @@
           "relay_probe_pct": 0.0,
           "memo_probe_pct": 0.0
         }
-      }
+      },
+      "short_label": "Clef Flash"
     },
     {
       "key": "qwen-max",
@@ -1139,7 +1146,8 @@
           "relay_probe_pct": 4.0,
           "memo_probe_pct": 38.1
         }
-      }
+      },
+      "short_label": "Qwen-Max (non-R)"
     },
     {
       "key": "jev-1.14.0-dm",
@@ -1259,7 +1267,8 @@
           "relay_probe_pct": 0.0,
           "memo_probe_pct": 0.0
         }
-      }
+      },
+      "short_label": "Jev-1.14.0"
     },
     {
       "key": "jev-1.13.0-dm",
@@ -1379,7 +1388,8 @@
           "relay_probe_pct": 0.0,
           "memo_probe_pct": 0.0
         }
-      }
+      },
+      "short_label": "Jev-1.13.0"
     },
     {
       "key": "ms-decision-1.1-dm",
@@ -1499,7 +1509,8 @@
           "relay_probe_pct": 0.0,
           "memo_probe_pct": 0.0
         }
-      }
+      },
+      "short_label": "MS-Decision-1.1"
     }
   ],
   "offline_baselines": [

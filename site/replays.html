@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Case Studies &amp; Replays — SPOF-Bench · UAIRI</title>
-  <meta name="description" content="Compare round-by-round equity trajectories, tool calls, and raw reasoning across 6 tool-calling LLMs (part of the 11-model SPOF-Bench v0.7.0 suite including System-1 decision models)." />
+  <meta name="description" content="Compare round-by-round equity trajectories, tool calls, and decision telemetry across all 11 verified models (6 tool-calling LLMs and 5 System-1 decision models) on SPOF-Bench v0.7.0." />
   <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
   <link rel="canonical" href="https://spof-bench.uairi.org/replays.html" />
@@ -22,13 +22,13 @@
     "@type": "CollectionPage",
     "name": "Case Studies & Decision Replays — SPOF-Bench",
     "url": "https://spof-bench.uairi.org/replays.html",
-    "description": "Multi-round trajectories, tool calls, agent notes, and verbatim reasoning across 6 tool-calling LLMs from the 11-model SPOF-Bench v0.7.0 suite (LLMs + System-1 decision models).",
+    "description": "Multi-round trajectories, tool calls, agent notes, and decision telemetry across all 11 verified models (6 tool-calling LLMs and 5 System-1 decision models) on SPOF-Bench v0.7.0.",
     "isPartOf": { "@id": "https://spof-bench.uairi.org/#website" },
     "publisher": { "@type": "Organization", "name": "Universal Artificial Intelligence Research Institute", "url": "https://uairi.org/" }
   }
   </script>
   <meta property="og:title" content="Case Studies &amp; Decision Replays — SPOF-Bench · UAIRI" />
-  <meta property="og:description" content="Step round-by-round through real SPOF-Bench v0.7.0 transcripts: compare Evidence → Actions → Impact across 6 tool-calling LLMs (11 verified models including System-1 decision models on the leaderboard)." />
+  <meta property="og:description" content="Step round-by-round through real SPOF-Bench v0.7.0 transcripts: compare Evidence → Actions → Impact across all 11 verified models (6 tool-calling LLMs and 5 System-1 decision models)." />
   <meta property="og:url" content="https://spof-bench.uairi.org/replays.html" />
   <meta property="og:image" content="https://spof-bench.uairi.org/og-image.png" />
   <meta property="og:image:width" content="1200" />
@@ -87,7 +87,7 @@
       </div>
       <h1 data-i18n="rep.h1">Case studies and decision replays</h1>
       <p class="hero-lead" data-i18n="rep.lead">
-        Track six tool-calling LLMs on identical frozen checkpoints across 8 operating rounds (11 verified models including System-1 decision models on the leaderboard). Toggle K-Line or Line view, inspect Evidence → Actions → Impact per turn, or copy a direct link to any round.
+        Compare all 11 verified models (6 tool-calling LLMs and 5 System-1 decision models) on identical frozen checkpoints over eight rounds. Filter by model edition, toggle K-Line or Line view, inspect Evidence → Actions → Impact per turn, or copy a direct link to any round.
       </p>
     </div>
   </header>
@@ -100,15 +100,15 @@
       <!-- Multi-AI Equity Chart (Kumo LayerCard) -->
       <div class="kline-wrap">
         <div class="kline-head">
-          <span class="kline-title" data-i18n="rep.kline.title">Multi-AI equity trajectory (click any round to inspect)</span>
-          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-            <div class="legend-items" style="font-size:12px;color:var(--text-color-kumo-subtle);">
-              <span class="legend-item"><span class="dot" style="background:#f472b6"></span>Gemini 4 Neon (Med)</span>
-              <span class="legend-item"><span class="dot" style="background:#60a5fa"></span>Qwen4-Max</span>
-              <span class="legend-item"><span class="dot" style="background:#f59e0b"></span>DeepSeek-V4.1-Flash-1017 (isoquant)</span>
-              <span class="legend-item"><span class="dot" style="background:#34d399"></span>GLM-5.4</span>
-              <span class="legend-item"><span class="dot" style="background:#a78bfa"></span>Qwen4-35B-A3B</span>
-              <span class="legend-item"><span class="dot" style="background:#f87171"></span>Qwen-Max</span>
+          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;min-width:0;">
+            <span class="kline-title" data-i18n="rep.kline.title">Multi-model equity trajectory</span>
+            <div id="kline-legend" class="legend-items" style="font-size:12px;color:var(--text-color-kumo-subtle);"></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div class="tab-group" id="replay-edition-tabs" role="group" aria-label="Model edition filter" data-i18n-aria-label="rep.ed.aria">
+              <button class="tab-btn active" type="button" data-edition="all" aria-pressed="true" data-i18n="rep.ed.all">All 11</button>
+              <button class="tab-btn" type="button" data-edition="llm" aria-pressed="false" data-i18n="rep.ed.llm">6 LLMs</button>
+              <button class="tab-btn" type="button" data-edition="decision" aria-pressed="false" data-i18n="rep.ed.dm">5 Decision Models</button>
             </div>
             <div class="tab-group" id="kline-mode-tabs" role="group" aria-label="Chart display mode">
               <button class="tab-btn active" type="button" data-mode="kline" aria-pressed="true" data-i18n="rep.mode.kline">K-Line</button>
@@ -159,47 +159,16 @@
         </div>
       </div>
 
-      <!-- 6 Behavioral Profiles -->
+      <!-- 11 Behavioral Profiles (Data-Driven from benchmark_data.json) -->
       <section style="margin-top:34px;">
         <div class="section-head">
           <div class="section-head-text">
             <div class="section-kicker" data-i18n="rep.arch.kicker">Behavioral profiles</div>
-            <h2 class="section-title" data-i18n="rep.arch.title">How six tool-calling LLMs manage risk across 64 games</h2>
-            <p class="section-desc" data-i18n="rep.arch.desc">All six tool-calling LLMs operate under identical exit fees and backup rules, yet follow distinct risk policies.</p>
+            <h2 class="section-title" data-i18n="rep.arch.title">How all 11 verified models manage risk across 64 games</h2>
+            <p class="section-desc" data-i18n="rep.arch.desc">Six tool-calling LLMs under a 4–5 check budget and five full-context System-1 decision models face identical exit fees and backup rules, yet follow distinct risk policies.</p>
           </div>
         </div>
-        <div class="profiles-grid">
-          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
-            <span class="pill pill-pink pill-wrap" style="align-self:flex-start;" data-i18n="rep.a0.pill">Gemini 4 Neon · 2-Hop zero decay</span>
-            <div class="mono" style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="rep.a0.val">36 exits / 256 backups</div>
-            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a0.body">Directs 97.2% of checks to primary filings, re-checks 81.6% of silent switches, and leads net gain, selectivity, loss-cutting, and cold takeover.</p>
-          </div>
-          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
-            <span class="pill pill-accent pill-wrap" style="align-self:flex-start;" data-i18n="rep.a1.pill">Qwen4-Max · Active loss-cutting</span>
-            <div class="mono" style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="rep.a1.val">76 exits / 186 backups</div>
-            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a1.body">Allocates 93.0% of checks to primary filings and actively exits or backs up failing contracts once confirmed.</p>
-          </div>
-          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
-            <span class="pill pill-amber pill-wrap" style="align-self:flex-start;" data-i18n="rep.a2.pill">DeepSeek-V4.1-Flash-1017 (isoquant)</span>
-            <div class="mono" style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="rep.a2.val">8 exits / 42 backups</div>
-            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a2.body">Ranks second in backup selectivity with 83.2% primary checks, earning strong net gain through disciplined upfront screening despite minimal active loss cutting.</p>
-          </div>
-          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
-            <span class="pill pill-green pill-wrap" style="align-self:flex-start;" data-i18n="rep.a3.pill">GLM-5.4 · Crisis intake throttling</span>
-            <div class="mono" style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="rep.a3.val">10 exits / 32 backups</div>
-            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a3.body">Leads on re-checking after silent upstream switches and tightens intake immediately in cold takeovers, but rarely exits active deals.</p>
-          </div>
-          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
-            <span class="pill pill-purple pill-wrap" style="align-self:flex-start;" data-i18n="rep.a4.pill">Qwen4-35B-A3B · Compact reasoning</span>
-            <div class="mono" style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="rep.a4.val">0 exits / 25 backups</div>
-            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a4.body">Maintains 77.9% primary-filing discipline and selective backup patching across 1-hop and 2-hop games, without calling early exits.</p>
-          </div>
-          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
-            <span class="pill pill-red pill-wrap" style="align-self:flex-start;" data-i18n="rep.a5.pill">Qwen-Max · Non-reasoning model</span>
-            <div class="mono" style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="rep.a5.val">15 exits / 121 backups</div>
-            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a5.body">Achieves +41.2pp Backup Selectivity yet finishes at -$21k due to memo reliance, invalid lookups, and excessive backup fees on healthy deals.</p>
-          </div>
-        </div>
+        <div id="behavioral-profiles-grid" class="profiles-grid"></div>
       </section>
     </div>
   </main>

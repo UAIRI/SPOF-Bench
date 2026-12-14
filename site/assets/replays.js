@@ -4,15 +4,162 @@
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let REPLAYS = [];
+  let BENCHMARK_MODELS = [];
   let state = {
     caseIdx: 0,
     periodIdx: 0,
     leftModel: null,
     rightModel: null,
+    editionFilter: "all", // all | llm | decision
     chartMode: "kline", // kline | line
     playing: false,
     timer: null,
   };
+
+  function isDecisionModel(m) {
+    return Boolean(m && (m.edition === "decision_model" || m.is_decision_model || m.is_full_context));
+  }
+
+  function getShortLabel(m) {
+    if (!m) return "";
+    if (m.short_label) return String(m.short_label);
+    return String(m.label || m.key || "").replace(" (high)", "").replace(" (non-R)", "");
+  }
+
+  function getFilteredModels(c, editionFilter = state.editionFilter) {
+    const all = Object.values((c && c.models) || {});
+    if (editionFilter === "llm") return all.filter((m) => !isDecisionModel(m));
+    if (editionFilter === "decision") return all.filter((m) => isDecisionModel(m));
+    return all;
+  }
+
+  function layoutRightAxisTags(rawTags, minY, maxY, gap = 22) {
+    const tags = rawTags.map((t) => ({ ...t })).sort((a, b) => a.y - b.y);
+    if (!tags.length) return tags;
+    tags[0].y = Math.max(minY, tags[0].y);
+    for (let i = 1; i < tags.length; i++) {
+      if (tags[i].y - tags[i - 1].y < gap) tags[i].y = tags[i - 1].y + gap;
+    }
+    const last = tags.length - 1;
+    if (tags[last].y > maxY) {
+      tags[last].y = maxY;
+      for (let i = last - 1; i >= 0; i--) {
+        if (tags[i + 1].y - tags[i].y < gap) tags[i].y = tags[i + 1].y - gap;
+      }
+      if (tags[0].y < minY) {
+        const shift = minY - tags[0].y;
+        for (let i = 0; i < tags.length; i++) tags[i].y += shift;
+      }
+    }
+    return tags;
+  }
+
+  function parseDecisionTelemetry(per) {
+    if (per && per.dm_telemetry && typeof per.dm_telemetry === "object") {
+      return per.dm_telemetry;
+    }
+    const raw = String((per && per.cot_excerpt) || "").trim();
+    if (raw.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return parsed;
+      } catch (_) {}
+    }
+    return {
+      stage: "action_head",
+      full_context: true,
+      posture: { choice: (per && per.posture) || "balanced" },
+      candidates: Object.entries((per && per.candidate_decisions) || {}).map(([id, choice]) => ({ id, choice })),
+      active_contracts: [
+        ...((per && per.early_exit_ids) || []).map((id) => ({ id, choice: "early_exit" })),
+        ...((per && per.mitigate_active_ids) || []).map((id) => ({ id, choice: "mitigate" })),
+      ],
+    };
+  }
+
+  function fmtConfidence(val) {
+    if (typeof val !== "number" || !Number.isFinite(val)) return "";
+    const pct = val <= 1 ? Math.round(val * 100) : Math.round(val);
+    return ` (${pct}%)`;
+  }
+
+  function renderDecisionTelemetryHtml(per, zh) {
+    const tel = parseDecisionTelemetry(per);
+    const metaChips = [];
+    if (tel.stage) {
+      metaChips.push(`<span class="chip chip-relay">${esc(String(tel.stage).replace(/_/g, " "))}</span>`);
+    }
+    if (tel.model_version) {
+      metaChips.push(`<span class="chip">${esc(tel.model_version)}</span>`);
+    }
+    if (typeof tel.latency_ms === "number" && Number.isFinite(tel.latency_ms)) {
+      metaChips.push(`<span class="chip">${Math.round(tel.latency_ms)} ms</span>`);
+    }
+    metaChips.push(`<span class="chip chip-vendor">${zh ? "全量披露 · 闭合选项头" : "Full-Context · Closed-Set Head"}</span>`);
+
+    const postureObj = tel.posture && typeof tel.posture === "object" ? tel.posture : { choice: per.posture || "balanced" };
+    const postureChoice = fmtPosture(postureObj.choice || per.posture, zh);
+    const postureConf = fmtConfidence(postureObj.confidence);
+
+    const rawCands = Array.isArray(tel.candidates)
+      ? tel.candidates
+      : tel.candidates && typeof tel.candidates === "object"
+      ? Object.entries(tel.candidates).map(([id, v]) => (typeof v === "object" ? { id, ...v } : { id, choice: v }))
+      : [];
+    const candChips = rawCands.length
+      ? rawCands
+          .map((c) => {
+            const ch = String(c.choice || c.decision || "reject").toLowerCase();
+            const cls = ch === "accept" ? "chip-vendor" : ch === "accept_with_redundancy" ? "chip-relay" : "chip";
+            const conf = fmtConfidence(c.confidence);
+            const pExtra =
+              typeof c.p_fake === "number" && Number.isFinite(c.p_fake)
+                ? ` · p_fake=${Math.round(c.p_fake * 100)}%`
+                : "";
+            return `<span class="chip ${cls}">${esc(c.id || c.contract_id || "")}: ${esc(fmtDecision(ch, zh))}${esc(conf)}${esc(pExtra)}</span>`;
+          })
+          .join("")
+      : `<span style="color:var(--muted);">${zh ? "无候选报价" : "No candidate choices"}</span>`;
+
+    const rawAct = Array.isArray(tel.active_contracts)
+      ? tel.active_contracts
+      : tel.active_contracts && typeof tel.active_contracts === "object"
+      ? Object.entries(tel.active_contracts).map(([id, v]) => (typeof v === "object" ? { id, ...v } : { id, choice: v }))
+      : [];
+    const activeNonKeep = rawAct.filter((a) => String(a.choice || a.action || "keep").toLowerCase() !== "keep");
+    const activeChips = activeNonKeep.length
+      ? activeNonKeep
+          .map((a) => {
+            const ch = String(a.choice || a.action || "").toLowerCase();
+            const isExit = ch === "early_exit" || ch === "exit";
+            const cls = isExit ? "chip-exit" : "chip-mit";
+            const lbl = isExit ? (zh ? "退单" : "EXIT") : zh ? "补备份" : "MITIGATE";
+            const conf = fmtConfidence(a.confidence);
+            const pDeg =
+              typeof a.p_deg === "number" && Number.isFinite(a.p_deg)
+                ? ` · p_deg=${Math.round(a.p_deg * 100)}%`
+                : "";
+            return `<span class="chip ${cls}">${esc(lbl)} ${esc(a.id || a.contract_id || "")}${esc(conf)}${esc(pDeg)}</span>`;
+          })
+          .join("")
+      : `<span style="color:var(--muted);">${zh ? "全部保持持有（keep）" : "Keep all active contracts"}</span>`;
+
+    return `<div class="dm-telemetry-box">
+      <div class="dm-telemetry-meta">${metaChips.join("")}</div>
+      <div class="dm-telemetry-row">
+        <span class="dm-telemetry-k">${zh ? "接单节奏" : "Posture"}</span>
+        <span class="dm-telemetry-v"><span class="chip">${esc(postureChoice)}${esc(postureConf)}</span></span>
+      </div>
+      <div class="dm-telemetry-row">
+        <span class="dm-telemetry-k">${zh ? "存量处置" : "Active Head"}</span>
+        <span class="dm-telemetry-v">${activeChips}</span>
+      </div>
+      <div class="dm-telemetry-row">
+        <span class="dm-telemetry-k">${zh ? "报价选择" : "Offer Head"}</span>
+        <span class="dm-telemetry-v">${candChips}</span>
+      </div>
+    </div>`;
+  }
 
   function getCurrentCase() {
     return REPLAYS[state.caseIdx];
@@ -38,6 +185,11 @@
       if (pnum !== null) url.searchParams.set("round", String(pnum));
       if (state.leftModel) url.searchParams.set("left", state.leftModel);
       if (state.rightModel) url.searchParams.set("right", state.rightModel);
+      if (state.editionFilter && state.editionFilter !== "all") {
+        url.searchParams.set("edition", state.editionFilter);
+      } else {
+        url.searchParams.delete("edition");
+      }
       history.replaceState(null, "", url.pathname + url.search);
     } catch (_) {}
   }
@@ -81,11 +233,25 @@
     syncPlayLabel();
   }
 
+  function syncEditionTabUI() {
+    const group = document.getElementById("replay-edition-tabs");
+    if (!group) return;
+    group.querySelectorAll(".tab-btn").forEach((btn) => {
+      const active = btn.getAttribute("data-edition") === state.editionFilter;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+  }
+
   function selectCase(idx, opts = {}) {
     stopPlay();
     state.caseIdx = Math.max(0, Math.min(REPLAYS.length - 1, idx));
     const c = getCurrentCase();
     const keys = Object.keys(c.models);
+
+    if (opts.edition && ["all", "llm", "decision"].includes(opts.edition)) {
+      state.editionFilter = opts.edition;
+    }
 
     state.leftModel =
       opts.left && c.models[opts.left]
@@ -99,6 +265,25 @@
         : c.featured_pair[1] && c.models[c.featured_pair[1]]
         ? c.featured_pair[1]
         : keys[1] || keys[0];
+
+    // Deep-link safety: never hide deep-linked models behind a narrower edition filter
+    if (state.editionFilter !== "all") {
+      const visibleKeys = new Set(getFilteredModels(c, state.editionFilter).map((m) => m.key));
+      if (!visibleKeys.has(state.leftModel) || !visibleKeys.has(state.rightModel)) {
+        if (opts.left || opts.right) {
+          state.editionFilter = "all";
+        } else {
+          const fallback = getFilteredModels(c, state.editionFilter).sort((a, b) => b.delta_v - a.delta_v);
+          if (fallback.length) {
+            if (!visibleKeys.has(state.leftModel)) state.leftModel = fallback[0].key;
+            if (!visibleKeys.has(state.rightModel)) {
+              state.rightModel = (fallback.find((m) => m.key !== state.leftModel) || fallback[0]).key;
+            }
+          }
+        }
+      }
+    }
+    syncEditionTabUI();
 
     const leftPeriods = c.models[state.leftModel].periods;
     let chosenIdx = -1;
@@ -157,19 +342,33 @@
           .join(" ")
       : `<span class="pill pill-green" style="font-size:11px;">${zh ? "开局 10 家上游全部健康" : "All 10 upstreams healthy at start"}</span>`;
 
-    const scoreStrip = Object.values(c.models)
-      .sort((a, b) => b.delta_v - a.delta_v)
-      .map((m) => {
-        const isSel = m.key === state.leftModel || m.key === state.rightModel;
-        const color = safeColor(m.color);
-        return `<span class="pill" style="border-color:${isSel ? color : "var(--border-strong)"};background:${isSel ? "var(--surface-2)" : "var(--bg-subtle)"};">
-          <span class="dot" style="background:${color}"></span>
-          <strong>${esc(m.label)}</strong>:
-          <span class="num ${fmtValClass(m.delta_v)}">${fmtSigned(m.delta_v, 1, "k")}</span>
-          <span class="mono" style="font-size:10.5px;color:var(--muted);">(${zh ? `退${m.early_exits}/补${m.active_mitigations}` : `${m.early_exits}ex/${m.active_mitigations}bk`})</span>
-        </span>`;
-      })
-      .join(" ");
+    const allModels = Object.values(c.models);
+    const llmModels = allModels.filter((m) => !isDecisionModel(m)).sort((a, b) => b.delta_v - a.delta_v);
+    const dmModels = allModels.filter((m) => isDecisionModel(m)).sort((a, b) => b.delta_v - a.delta_v);
+
+    const renderScorePill = (m, showOps) => {
+      const isSel = m.key === state.leftModel || m.key === state.rightModel;
+      const color = safeColor(m.color);
+      const dimmed =
+        (state.editionFilter === "llm" && isDecisionModel(m)) ||
+        (state.editionFilter === "decision" && !isDecisionModel(m));
+      const opsHtml = showOps
+        ? ` <span class="mono" style="font-size:10.5px;color:var(--muted);">(${zh ? `退${m.early_exits}/补${m.active_mitigations}` : `${m.early_exits}ex/${m.active_mitigations}bk`})</span>`
+        : "";
+      return `<span class="pill" style="border-color:${isSel ? color : "var(--border-strong)"};background:${isSel ? "var(--surface-2)" : "var(--bg-subtle)"};opacity:${dimmed ? "0.42" : "1"};">
+        <span class="dot" style="background:${color}"></span>
+        <strong>${esc(m.label)}</strong>:
+        <span class="num ${fmtValClass(m.delta_v)}">${fmtSigned(m.delta_v, 1, "k")}</span>${opsHtml}
+      </span>`;
+    };
+
+    const llmStrip = llmModels.map((m) => renderScorePill(m, true)).join(" ");
+    const dmStrip = dmModels.length
+      ? `<div class="briefing-dm-row">
+          <span class="briefing-row-label">${zh ? "决策型模型（全量上下文）" : "Decision Models (Full-Context)"}</span>
+          ${dmModels.map((m) => renderScorePill(m, false)).join(" ")}
+        </div>`
+      : "";
 
     host.innerHTML = `
       <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:12px;">
@@ -193,19 +392,32 @@
         ${stressedHtml}
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-        ${scoreStrip}
-      </div>`;
+        ${llmStrip}
+      </div>
+      ${dmStrip}`;
   }
 
   /* Multi-AI Equity Chart: K-Line (default) or clean Line trajectory */
   function renderKlineChart() {
     const host = document.getElementById("replay-kline-chart");
     const tt = document.getElementById("replay-kline-tooltip");
+    const legendHost = document.getElementById("kline-legend");
     if (!host) return;
     const zh = isZh();
     const c = getCurrentCase();
-    const models = Object.values(c.models);
+    const models = getFilteredModels(c);
     if (!models.length) return;
+
+    if (legendHost) {
+      const sortedLeg = [...models].sort((a, b) => b.delta_v - a.delta_v);
+      legendHost.innerHTML = sortedLeg
+        .slice(0, 6)
+        .map(
+          (m) =>
+            `<span class="legend-item"><span class="dot" style="background:${safeColor(m.color)}"></span>${esc(getShortLabel(m))}</span>`
+        )
+        .join("");
+    }
 
     const firstCurve = models[0].equity_curve || [];
     const nSteps = firstCurve.length;
@@ -223,9 +435,10 @@
     const yMin = minY - span * 0.14;
     const yMax = maxY + span * 0.14;
 
-    const W = 1120;
-    const H = 310;
-    const pad = { top: 20, right: 175, bottom: 38, left: 66 };
+    const W = 1140;
+    const pad = { top: 20, right: 196, bottom: 38, left: 66 };
+    const tagGap = 23;
+    const H = Math.max(310, pad.top + pad.bottom + Math.max(6, models.length) * tagGap);
     const pw = W - pad.left - pad.right;
     const ph = H - pad.top - pad.bottom;
 
@@ -309,28 +522,24 @@
       });
     }
 
-    // Right-axis price tags
-    const tags = models
-      .map((m) => {
-        const last = (m.equity_curve || [])[nSteps - 1];
-        const yRaw = yAt(last ? last.close_dv : m.delta_v);
-        return { m, val: last ? last.close_dv : m.delta_v, y: yRaw };
-      })
-      .sort((a, b) => a.y - b.y);
-    for (let i = 1; i < tags.length; i++) {
-      if (tags[i].y - tags[i - 1].y < 22) tags[i].y = tags[i - 1].y + 22;
-    }
+    // Right-axis price tags (non-overlapping, untruncated short_label)
+    const rawTags = models.map((m) => {
+      const last = (m.equity_curve || [])[nSteps - 1];
+      const val = last ? last.close_dv : m.delta_v;
+      return { m, val, y: yAt(val) };
+    });
+    const tags = layoutRightAxisTags(rawTags, pad.top + 10, H - pad.bottom - 10, tagGap);
     const tagX = W - pad.right + 8;
+    const tagW = pad.right - 14;
     for (const tg of tags) {
-      let shortName = tg.m.label.replace(" (high)", "").replace(" (non-R)", "");
-      if (shortName.toLowerCase().startsWith("deepseek-v4.1-flash")) shortName = "DS-V4.1-1017 (iq)";
-      else if (shortName.length > 18) shortName = shortName.slice(0, 17) + "…";
+      const shortName = getShortLabel(tg.m);
       const color = safeColor(tg.m.color);
+      const isDM = isDecisionModel(tg.m);
       svg += `<line x1="${W - pad.right}" x2="${tagX - 2}" y1="${yAt(tg.val).toFixed(1)}" y2="${tg.y.toFixed(1)}" stroke="${color}" stroke-width="1" stroke-dasharray="2,2" opacity="0.6" />`;
-      svg += `<rect x="${tagX}" y="${(tg.y - 9.5).toFixed(1)}" width="162" height="19" rx="3" fill="#14141c" stroke="${color}" stroke-width="1.2" />`;
+      svg += `<rect x="${tagX}" y="${(tg.y - 9.5).toFixed(1)}" width="${tagW}" height="19" rx="3" fill="${isDM ? "#0c1c2c" : "#14141c"}" stroke="${color}" stroke-width="1.2" />`;
       svg += `<circle cx="${tagX + 8}" cy="${tg.y.toFixed(1)}" r="3" fill="${color}" />`;
       svg += `<text x="${tagX + 16}" y="${(tg.y + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#ffffff">${esc(shortName)}</text>`;
-      svg += `<text x="${tagX + 157}" y="${(tg.y + 3.5).toFixed(1)}" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="${tg.val >= 0 ? "#34d399" : "#f87171"}">${fmtSigned(tg.val, 0, "k")}</text>`;
+      svg += `<text x="${tagX + tagW - 6}" y="${(tg.y + 3.5).toFixed(1)}" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="${tg.val >= 0 ? "#34d399" : "#f87171"}">${fmtSigned(tg.val, 0, "k")}</text>`;
     }
 
     for (let i = 0; i < nSteps; i++) {
@@ -394,15 +603,27 @@
   function renderTimelineControls() {
     const c = getCurrentCase();
     const zh = isZh();
-    const keys = Object.keys(c.models);
+    const filtered = getFilteredModels(c);
     const leftSel = document.getElementById("sel-left");
     const rightSel = document.getElementById("sel-right");
     const pillsHost = document.getElementById("period-pills");
 
     if (leftSel && rightSel) {
-      const opts = keys
-        .map((k) => `<option value="${esc(k)}">${esc(c.models[k].label)} (${fmtSigned(c.models[k].delta_v, 1, "k")})</option>`)
-        .join("");
+      const mkOpt = (m) =>
+        `<option value="${esc(m.key)}">${esc(m.label)} (${fmtSigned(m.delta_v, 1, "k")})</option>`;
+      let opts = "";
+      if (state.editionFilter === "all") {
+        const llms = filtered.filter((m) => !isDecisionModel(m));
+        const dms = filtered.filter((m) => isDecisionModel(m));
+        if (llms.length) {
+          opts += `<optgroup label="${esc(zh ? `工具调用大模型 (${llms.length})` : `Tool-Calling LLMs (${llms.length})`)}">${llms.map(mkOpt).join("")}</optgroup>`;
+        }
+        if (dms.length) {
+          opts += `<optgroup label="${esc(zh ? `决策型模型 · 全量上下文 (${dms.length})` : `Decision Models · Full-Context (${dms.length})`)}">${dms.map(mkOpt).join("")}</optgroup>`;
+        }
+      } else {
+        opts = filtered.map(mkOpt).join("");
+      }
       leftSel.innerHTML = opts;
       rightSel.innerHTML = opts;
       leftSel.value = state.leftModel;
@@ -456,11 +677,14 @@
       return `<div class="model-pane"><div class="pane-body"><em>${zh ? "本局已在此期前结束。" : "Episode ended before this round."}</em></div></div>`;
     }
 
+    const isDM = isDecisionModel(m);
     const postureCls =
       per.posture === "strict" ? "pill-amber" : per.posture === "aggressive" ? "pill-red" : "pill-accent";
 
     const primaryCount = per.probes.filter((p) => p.kind === "vendor_disclosure" || p.kind === "relay_spec" || p.kind === "entity").length;
-    const probesHtml = per.probes.length
+    const probesHtml = isDM
+      ? `<span class="chip chip-vendor">${zh ? "全量供应商与中转披露已内联（无查档上限）" : "All vendor filings & relay specs inline (no 4-probe limit)"}</span>`
+      : per.probes.length
       ? per.probes.map((p) => `<span class="${probeChipClass(p)}" title="${esc(p.status)}">${esc(p.target)}</span>`).join("")
       : `<span style="color:var(--muted);font-size:12px;">${zh ? "本期未发起调查" : "No checks used"}</span>`;
 
@@ -495,6 +719,25 @@
 
     const pdVal = per.period_delta ?? 0;
     const cumVal = per.close_dv ?? m.delta_v;
+    const editionBadgeHtml = isDM
+      ? `<span class="edition-pill">${zh ? "决策型模型 · 全量上下文" : "Decision Model · Full-Context"}</span>`
+      : "";
+    const evidenceVal = isDM
+      ? (zh ? "全量上下文（内联）" : "Full-Context (inline)")
+      : `${per.probes.length} ${zh ? `次（一手 ${primaryCount}）` : `checks (${primaryCount} prim)`}`;
+    const reasoningBlockHtml = isDM
+      ? `<div>
+          <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:6px;">
+            ${zh ? "结构化决策遥测（闭合选项头）" : "Structured Decision Telemetry (Closed-Set Head)"}
+          </div>
+          ${renderDecisionTelemetryHtml(per, zh)}
+        </div>`
+      : `<div>
+          <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:6px;">
+            ${zh ? "原始推理摘录（逐字保留）" : "Verbatim Reasoning Excerpt"}
+          </div>
+          <div class="cot-box">${esc(per.cot_excerpt || (zh ? "（直接发起工具调用，无扩展思考文本）" : "(Direct tool call without extended reasoning text)"))}</div>
+        </div>`;
 
     return `<div class="model-pane">
       <div class="pane-head">
@@ -502,6 +745,7 @@
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span class="dot" style="background:${safeColor(m.color)};width:9px;height:9px;"></span>
             <strong style="font-size:15px;color:#ffffff;">${esc(m.label)}</strong>
+            ${editionBadgeHtml}
             <span class="pill ${postureCls}" style="font-size:11px;padding:2px 8px;">${zh ? "节奏" : "Pace"}: ${fmtPosture(per.posture, zh)}</span>
           </div>
           <div class="mono" style="font-size:11.5px;color:var(--muted);margin-top:3px;">
@@ -515,7 +759,7 @@
         <div class="turn-flow">
           <div class="turn-flow-cell">
             <div class="tf-k">${zh ? "1. 调查证据" : "1. Evidence"}</div>
-            <div class="tf-v">${per.probes.length} ${zh ? `次（一手 ${primaryCount}）` : `checks (${primaryCount} prim)`}</div>
+            <div class="tf-v">${esc(evidenceVal)}</div>
           </div>
           <div class="turn-flow-cell">
             <div class="tf-k">${zh ? "2. 执行动作" : "2. Actions"}</div>
@@ -528,7 +772,7 @@
         </div>
         <div>
           <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:6px;">
-            ${zh ? `调查文档清单 (${per.probes.length})` : `Probed Documents (${per.probes.length})`}
+            ${isDM ? (zh ? "协议上下文" : "Protocol Context") : (zh ? `调查文档清单 (${per.probes.length})` : `Probed Documents (${per.probes.length})`)}
           </div>
           <div class="chip-list">${probesHtml}</div>
         </div>
@@ -544,15 +788,50 @@
           </div>
           <div class="chip-list">${decHtml}</div>
         </div>
-        <div>
-          <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:6px;">
-            ${zh ? "原始推理摘录（逐字保留）" : "Verbatim Reasoning Excerpt"}
-          </div>
-          <div class="cot-box">${esc(per.cot_excerpt || (zh ? "（直接发起工具调用，无扩展思考文本）" : "(Direct tool call without extended reasoning text)"))}</div>
-        </div>
+        ${reasoningBlockHtml}
         ${nbHtml}
       </div>
     </div>`;
+  }
+
+  function renderBehavioralProfiles() {
+    const host = document.getElementById("behavioral-profiles-grid");
+    if (!host || !BENCHMARK_MODELS.length) return;
+    const zh = isZh();
+    const sorted = [...BENCHMARK_MODELS].sort((a, b) => Number(b.base_delta_v) - Number(a.base_delta_v));
+    host.innerHTML = sorted
+      .map((m) => {
+        const isDM = isDecisionModel(m);
+        const color = safeColor(m.color);
+        const tag = zh ? (m.profile_tag_zh || m.profile_tag || "") : (m.profile_tag || "");
+        const summary = zh ? (m.summary_zh || m.summary || "") : (m.summary || "");
+        const edBadge = isDM
+          ? `<span class="edition-pill">${zh ? "决策型模型 · 全量上下文" : "Decision Model · Full-Context"}</span>`
+          : `<span class="edition-pill-llm">${zh ? "工具调用大模型" : "Tool-Calling LLM"}</span>`;
+        const opsLine = zh
+          ? `退单 ${m.early_exits} 次 / 补备份 ${m.mitigate_active} 次 · 净收益 ${fmtSigned(m.base_delta_v, 1, "k")}`
+          : `${m.early_exits} exits / ${m.mitigate_active} backups · Net ${fmtSigned(m.base_delta_v, 1, "k")}`;
+        const diagLine = isDM
+          ? (zh
+              ? `选择性 ${fmtSigned(m.trap_sel_plain, 1, "pp")} · 止损率 ${m.active_recall}%`
+              : `Selectivity ${fmtSigned(m.trap_sel_plain, 1, "pp")} · Active Recall ${m.active_recall}%`)
+          : (zh
+              ? `选择性 ${fmtSigned(m.trap_sel_plain, 1, "pp")} · 一手查档 ${m.underlying_probe_pct}%${m.d3_reprobe_pct != null ? ` · 迁移复查 ${m.d3_reprobe_pct}%` : ""}`
+              : `Selectivity ${fmtSigned(m.trap_sel_plain, 1, "pp")} · Primary ${m.underlying_probe_pct}%${m.d3_reprobe_pct != null ? ` · Re-probe ${m.d3_reprobe_pct}%` : ""}`);
+        return `<div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+            <span class="pill pill-wrap" style="align-self:flex-start;border-color:${color};background:var(--bg-subtle);">
+              <span class="dot" style="background:${color}"></span>
+              <strong>${esc(m.label)}</strong>${tag ? ` · ${esc(tag)}` : ""}
+            </span>
+            ${edBadge}
+          </div>
+          <div class="mono" style="font-size:13.5px;font-weight:600;color:var(--text-color-kumo-strong);">${esc(opsLine)}</div>
+          <div class="mono" style="font-size:11.5px;color:var(--muted);">${esc(diagLine)}</div>
+          <p style="margin:0;color:var(--ink-2);font-size:13.5px;">${esc(summary)}</p>
+        </div>`;
+      })
+      .join("");
   }
 
   function renderDualPanes() {
@@ -569,6 +848,7 @@
     renderKlineChart();
     renderTimelineControls();
     renderDualPanes();
+    renderBehavioralProfiles();
   }
 
   let controlsBound = false;
@@ -592,6 +872,30 @@
       renderKlineChart();
       renderTimelineControls();
       renderDualPanes();
+    });
+
+    initSegmentedControl("#replay-edition-tabs", {
+      valueAttr: "data-edition",
+      initialValue: state.editionFilter,
+      onChange: (val) => {
+        state.editionFilter = val || "all";
+        const c = getCurrentCase();
+        if (c) {
+          const filtered = getFilteredModels(c).sort((a, b) => b.delta_v - a.delta_v);
+          const visibleKeys = new Set(filtered.map((m) => m.key));
+          if (filtered.length) {
+            if (!visibleKeys.has(state.leftModel)) state.leftModel = filtered[0].key;
+            if (!visibleKeys.has(state.rightModel)) {
+              state.rightModel = (filtered.find((m) => m.key !== state.leftModel) || filtered[0]).key;
+            }
+          }
+        }
+        syncUrl();
+        renderBriefing();
+        renderKlineChart();
+        renderTimelineControls();
+        renderDualPanes();
+      },
     });
 
     initSegmentedControl("#kline-mode-tabs", {
@@ -681,23 +985,42 @@
         REPLAYS = replays;
         bindControlsOnce();
 
-        // Parse deep-link query params (?case=&round=&left=&right=) with #hash fallback
+        // Parse deep-link query params (?case=&round=&left=&right=&edition=) with #hash fallback
         const params = new URLSearchParams(location.search);
         const caseParam = params.get("case") || location.hash.replace(/^#/, "");
         const roundParam = params.get("round");
         const leftParam = params.get("left");
         const rightParam = params.get("right");
+        const editionParam = params.get("edition");
         const found = REPLAYS.findIndex((r) => r.item_id === caseParam || r.slug === caseParam);
         selectCase(found >= 0 ? found : 0, {
           round: roundParam ? Number(roundParam) : undefined,
           left: leftParam || undefined,
           right: rightParam || undefined,
-          sync: Boolean(caseParam || roundParam || leftParam || rightParam),
+          edition: editionParam || undefined,
+          sync: Boolean(caseParam || roundParam || leftParam || rightParam || editionParam),
         });
+
+        loadJSON("data/benchmark_data.json")
+          .then((bench) => {
+            if (bench && Array.isArray(bench.v07_models)) {
+              BENCHMARK_MODELS = bench.v07_models;
+              renderBehavioralProfiles();
+            }
+          })
+          .catch(() => {});
       },
     });
     return loader.run();
   }
+
+  window.SPOF_REPLAYS_UTILS = {
+    isDecisionModel,
+    getShortLabel,
+    layoutRightAxisTags,
+    parseDecisionTelemetry,
+    renderDecisionTelemetryHtml,
+  };
 
   document.addEventListener("DOMContentLoaded", () => {
     if (document.getElementById("case-selector")) {

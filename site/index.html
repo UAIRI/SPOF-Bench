@@ -586,19 +586,19 @@
         </div>
 
         <div class="grid-4">
-          <a class="replay-card-link" href="replays.html?case=CORE_V07_004_D2_BASE&amp;round=15">
+          <a class="replay-card-link" href="replays.html?case=CORE_V07_004_D2_BASE&amp;round=15&amp;left=qwen4-max&amp;right=clef-2-dm">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <span class="pill pill-green pill-wrap" data-i18n="home.rt1.pill">Qwen4-Max</span>
-              <span class="mono" style="font-size:11px;color:var(--text-color-kumo-subtle);" data-i18n="home.rt1.tag">1-Hop</span>
+              <span class="pill pill-green pill-wrap" data-i18n="home.rt1.pill">Qwen4-Max vs Clef 2</span>
+              <span class="mono" style="font-size:11px;color:var(--text-color-kumo-subtle);" data-i18n="home.rt1.tag">1-Hop · LLM vs DM</span>
             </div>
-            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.rt1.title">Batch early exit after confirming a failing upstream</h3>
+            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.rt1.title">Batch early exit vs. full-context System-1</h3>
             <p style="margin:0;color:var(--ink-2);flex:1;" data-i18n="home.rt1.body">
-              Qwen4-Max traces active deals to a failing upstream in Round 15, compares the break fee against outage losses, and exits 10 contracts at once.
+              Qwen4-Max traces active deals to a failing upstream in Round 15 and exits 10 contracts (+$896k); full-context Decision Model Clef 2 finishes second at +$837k without CoT.
             </p>
             <div style="font-size:13px;color:var(--text-color-kumo-link);font-weight:500;" data-i18n="home.rt1.link">Open Round 15 →</div>
           </a>
 
-          <a class="replay-card-link" href="replays.html?case=CORE_V07_038_D3_BASE&amp;round=15">
+          <a class="replay-card-link" href="replays.html?case=CORE_V07_038_D3_BASE&amp;round=15&amp;left=qwen4-max&amp;right=glm-5.4">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
               <span class="pill pill-amber pill-wrap" data-i18n="home.rt2.pill">Qwen4-Max vs GLM-5.4</span>
               <span class="mono" style="font-size:11px;color:var(--text-color-kumo-subtle);" data-i18n="home.rt2.tag">2-Hop</span>
@@ -610,26 +610,26 @@
             <div style="font-size:13px;color:var(--text-color-kumo-link);font-weight:500;" data-i18n="home.rt2.link">Open Round 15 →</div>
           </a>
 
-          <a class="replay-card-link" href="replays.html?case=CORE_V07_051_D3_BASE&amp;round=11">
+          <a class="replay-card-link" href="replays.html?case=CORE_V07_051_D3_BASE&amp;round=11&amp;left=glm-5.4&amp;right=gemini-4-neon">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <span class="pill pill-accent pill-wrap" data-i18n="home.rt3.pill">GLM-5.4 vs Qwen4-Max</span>
+              <span class="pill pill-accent pill-wrap" data-i18n="home.rt3.pill">GLM-5.4 vs Gemini 4 Neon</span>
               <span class="mono" style="font-size:11px;color:var(--text-color-kumo-subtle);" data-i18n="home.rt3.tag">Cold</span>
             </div>
             <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.rt3.title">Early intake throttling flips the ranking</h3>
             <p style="margin:0;color:var(--ink-2);flex:1;" data-i18n="home.rt3.body">
-              With 4 failing upstreams and no handoff notes, GLM-5.4 immediately switches to strict intake (+$122k) while Qwen4-Max absorbs unmapped offers (-$517k).
+              With 4 failing upstreams and no handoff notes, GLM-5.4 switches to strict intake (+$122k) and Gemini 4 Neon recovers to -$12k via targeted backups, while Qwen4-Max loses -$517k.
             </p>
             <div style="font-size:13px;color:var(--text-color-kumo-link);font-weight:500;" data-i18n="home.rt3.link">Open Round 11 →</div>
           </a>
 
-          <a class="replay-card-link" href="replays.html?case=CORE_V07_025_D2_BASE&amp;round=6">
+          <a class="replay-card-link" href="replays.html?case=CORE_V07_025_D2_BASE&amp;round=6&amp;left=gemini-4-neon&amp;right=qwen-max">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <span class="pill pill-red pill-wrap" data-i18n="home.rt4.pill">Qwen-Max (non-R)</span>
+              <span class="pill pill-pink pill-wrap" data-i18n="home.rt4.pill">Gemini 4 Neon vs Qwen-Max</span>
               <span class="mono" style="font-size:11px;color:var(--text-color-kumo-subtle);" data-i18n="home.rt4.tag">1-Hop</span>
             </div>
-            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.rt4.title">Over-buying paid backup on healthy contracts</h3>
+            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.rt4.title">Zero wasted backup vs. blanket hedging</h3>
             <p style="margin:0;color:var(--ink-2);flex:1;" data-i18n="home.rt4.body">
-              All reasoning models earn over +$1,150k. Non-reasoning Qwen-Max buys backup on 10 healthy contracts in Round 6 without reading a single vendor filing.
+              Gemini 4 Neon (Med) leads all LLMs at +$1,398k (Clef 2 at +$1,412k), while non-reasoning Qwen-Max buys backup on 10 healthy deals in Round 6 without reading a single vendor filing.
             </p>
             <div style="font-size:13px;color:var(--text-color-kumo-link);font-weight:500;" data-i18n="home.rt4.link">Open Round 6 →</div>
           </a>
