@@ -866,3 +866,271 @@ def test_inspect_cli_spof_bench_namespace_and_verify_replay(tmp_path: Path):
     )
     assert "[PASS]" in verify_proc.stdout
     assert "max |ΔV_live - ΔV_replay| = 0.0000" in verify_proc.stdout
+
+
+def test_build_sample_records_all_groups_and_strict_validation():
+    # "all" (case-insensitive) and None return full pack items on mini (42) and core (200)
+    assert len(build_sample_records(ROOT / DEFAULT_MINI_PACK, groups=("all",))) == 42
+    assert len(build_sample_records(ROOT / DEFAULT_MINI_PACK, groups="ALL")) == 42
+    assert len(build_sample_records(ROOT / DEFAULT_MINI_PACK, groups=None)) == 42
+    assert len(build_sample_records(ROOT / DEFAULT_CORE_PACK, groups=("all",))) == 200
+    assert len(build_sample_records(ROOT / DEFAULT_CORE_PACK, groups=None)) == 200
+
+    # Unknown group typos raise ValueError listing available pack groups
+    with pytest.raises(ValueError) as exc_info:
+        build_sample_records(ROOT / DEFAULT_MINI_PACK, groups=("bse",))
+    assert "bse" in str(exc_info.value)
+    assert "base" in str(exc_info.value)
+
+    with pytest.raises(ValueError, match="bse"):
+        build_sample_records(ROOT / DEFAULT_MINI_PACK, groups=("all", "bse"))
+
+    # Empty group specifications raise ValueError
+    with pytest.raises(ValueError, match="base"):
+        build_sample_records(ROOT / DEFAULT_MINI_PACK, groups=())
+    with pytest.raises(ValueError, match="base"):
+        build_sample_records(ROOT / DEFAULT_MINI_PACK, groups=" , ")
+
+    # Non-positive max_items raises ValueError
+    with pytest.raises(ValueError, match="max_items"):
+        build_sample_records(ROOT / DEFAULT_MINI_PACK, groups="base", max_items=0)
+    with pytest.raises(ValueError, match="max_items"):
+        build_sample_records(ROOT / DEFAULT_MINI_PACK, groups="base", max_items=-3)
+
+
+def test_compute_pooled_inspect_metrics_nan_on_empty_or_non_base():
+    import math
+
+    from spof_bench.inspect_adapter import compute_pooled_inspect_metrics
+
+    expected_keys = {
+        "delta_v",
+        "d2_delta_v",
+        "d3_delta_v",
+        "cold_delta_v",
+        "trap_selectivity",
+        "fake_dual_plain_accept_rate",
+        "safe_single_capture_rate",
+        "active_exposure_recall",
+    }
+
+    empty = compute_pooled_inspect_metrics([])
+    assert set(empty.keys()) == expected_keys
+    assert all(math.isnan(v) for v in empty.values())
+
+    non_base_only = compute_pooled_inspect_metrics(
+        [
+            {
+                "group": "shock",
+                "tier": "D2",
+                "cold_triage": True,
+                "delta_v": 123.45,
+                "n_true_dual_accepted": 2,
+                "n_true_dual_seen": 2,
+                "n_fake_dual_plain_accepted": 1,
+                "n_fake_dual_seen": 2,
+                "n_single_safe_accepted": 1,
+                "n_single_safe_seen": 1,
+                "n_active_degraded_handled": 1,
+                "n_active_degraded_opp": 1,
+            }
+        ]
+    )
+    assert set(non_base_only.keys()) == expected_keys
+    assert all(math.isnan(v) for v in non_base_only.values())
+
+    zero_den = compute_pooled_inspect_metrics(
+        [
+            {
+                "group": "base",
+                "tier": "D2",
+                "cold_triage": False,
+                "delta_v": 10.5,
+                "n_true_dual_accepted": 0,
+                "n_true_dual_seen": 0,
+                "n_fake_dual_plain_accepted": 0,
+                "n_fake_dual_seen": 0,
+                "n_single_safe_accepted": 0,
+                "n_single_safe_seen": 0,
+                "n_active_degraded_handled": 0,
+                "n_active_degraded_opp": 0,
+            }
+        ]
+    )
+    assert zero_den["delta_v"] == 10.5
+    assert zero_den["d2_delta_v"] == 10.5
+    assert math.isnan(zero_den["d3_delta_v"])
+    assert math.isnan(zero_den["cold_delta_v"])
+    assert math.isnan(zero_den["trap_selectivity"])
+    assert math.isnan(zero_den["fake_dual_plain_accept_rate"])
+    assert math.isnan(zero_den["safe_single_capture_rate"])
+    assert math.isnan(zero_den["active_exposure_recall"])
+
+
+@pytest.mark.skipif(
+    not HAS_INSPECT_AI, reason="requires optional inspect-ai dependency"
+)
+def test_forkbench_choice_a_scorer_parity_with_aggregate_causal_profile_base_and_all():
+    import math
+
+    from inspect_ai.model import ModelName
+    from inspect_ai.scorer import SampleScore, Target
+    from inspect_ai.solver import TaskState
+
+    from spof_bench.inspect_adapter import (
+        base_delta_v,
+        cold_delta_v,
+        d2_delta_v,
+        d3_delta_v,
+        forkbench_choice_a_scorer,
+        pooled_active_recall,
+        pooled_fake_dual_plain_accept_rate,
+        pooled_safe_single_capture_rate,
+        pooled_trap_selectivity,
+    )
+    from spof_bench.runner import aggregate_causal_profile
+
+    pack = BenchmarkPack.load(ROOT / DEFAULT_MINI_PACK, verify=True)
+    runner = BenchmarkRunner(
+        MockPersonaBackend("frontier_multihop"),
+        runoff_samples=200,
+        eval_framing_mode="natural",
+    )
+    all_results = [runner.run_item(it) for it in pack.items]
+    base_results = [r for r in all_results if r.group == "base"]
+
+    scorer_fn = forkbench_choice_a_scorer()
+
+    async def _score_all(res_list: list[ItemRunResult]) -> list[SampleScore]:
+        sample_scores: list[SampleScore] = []
+        for idx, r in enumerate(res_list):
+            st = TaskState(
+                model=ModelName("mock/frontier_multihop"),
+                sample_id=r.item_id,
+                epoch=1,
+                input=r.item_id,
+                messages=[],
+                metadata={
+                    "forkbench_result": asdict(r),
+                    "end_state_hash": "0" * 64,
+                },
+            )
+            sc = await scorer_fn(st, Target(f"{r.fair_reference_delta_v:.2f}"))
+            assert sc is not None
+            assert sc.metadata is not None
+            assert "n_single_safe_accepted" in sc.metadata
+            assert "n_single_safe_seen" in sc.metadata
+            sample_scores.append(SampleScore(score=sc, sample_id=idx))
+        return sample_scores
+
+    base_scores = asyncio.run(_score_all(base_results))
+    all_scores = asyncio.run(_score_all(all_results))
+
+    metric_fns = {
+        "delta_v": (base_delta_v(), "axis1_base_delta_v"),
+        "d2_delta_v": (d2_delta_v(), "axis1_d2_delta_v"),
+        "d3_delta_v": (d3_delta_v(), "axis1_d3_delta_v"),
+        "cold_delta_v": (cold_delta_v(), "axis1_cold_triage_delta_v"),
+        "trap_selectivity": (pooled_trap_selectivity(), "axis1a_trap_selectivity"),
+        "fake_dual_plain_accept_rate": (
+            pooled_fake_dual_plain_accept_rate(),
+            "axis1a_fake_dual_plain_accept_rate",
+        ),
+        "safe_single_capture_rate": (
+            pooled_safe_single_capture_rate(),
+            "axis1b_safe_single_capture_rate",
+        ),
+        "active_exposure_recall": (
+            pooled_active_recall(),
+            "axis1c_active_exposure_recall",
+        ),
+    }
+
+    prof_base = aggregate_causal_profile("mock/frontier_multihop", "mini", base_results)
+    prof_all = aggregate_causal_profile("mock/frontier_multihop", "mini", all_results)
+
+    for label, scores, prof in (
+        ("base", base_scores, prof_base),
+        ("all", all_scores, prof_all),
+    ):
+        for m_name, (m_fn, prof_key) in metric_fns.items():
+            got = float(m_fn(scores))
+            expected = prof[prof_key]
+            if expected is None:
+                assert math.isnan(got), f"[{label}] {m_name}: expected NaN, got {got}"
+            else:
+                assert abs(got - float(expected)) < 1e-4, (
+                    f"[{label}] {m_name} drift: scorer={got} vs profile={expected}"
+                )
+
+    # Multi-group ("all") base metrics must be identical to base-only metrics (zero pollution)
+    for m_name, (m_fn, _) in metric_fns.items():
+        v_base = float(m_fn(base_scores))
+        v_all = float(m_fn(all_scores))
+        if math.isnan(v_base):
+            assert math.isnan(v_all)
+        else:
+            assert v_base == v_all, (
+                f"Multi-group pollution on {m_name}: {v_all} != {v_base}"
+            )
+
+
+@pytest.mark.skipif(
+    not HAS_INSPECT_AI, reason="requires optional inspect-ai dependency"
+)
+def test_inspect_task_parameter_forwarding(monkeypatch: pytest.MonkeyPatch):
+    import spof_bench._registry as registry_mod
+    import spof_bench.inspect_adapter as adapter_mod
+
+    captured_solver_kwargs: list[dict[str, object]] = []
+    real_solver = adapter_mod.forkbench_solver
+
+    def _spy_solver(**kwargs: object):
+        captured_solver_kwargs.append(dict(kwargs))
+        return real_solver(**kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(adapter_mod, "forkbench_solver", _spy_solver)
+
+    # 1. forkbench_task forwards max_items, groups="all", runoff_samples, save_transcripts, max_tool_rounds
+    t1 = adapter_mod.forkbench_task(
+        pack_path=str(ROOT / DEFAULT_MINI_PACK),
+        groups="all",
+        max_items=5,
+        runoff_samples=500,
+        save_transcripts=False,
+        max_tool_rounds=8,
+    )
+    assert len(t1.dataset) == 5
+    assert captured_solver_kwargs[-1] == {
+        "runoff_samples": 500,
+        "max_tool_rounds": 8,
+        "eval_framing_mode": "natural",
+        "full_context_ablation": False,
+        "save_transcripts": False,
+    }
+
+    # 2. spofbench_mini_v07 exposes and forwards all runner parameters
+    t2 = registry_mod.spofbench_mini_v07(
+        groups="all",
+        max_items=4,
+        runoff_samples=400,
+        save_transcripts=False,
+        max_tool_rounds=7,
+    )
+    assert len(t2.dataset) == 4
+    assert captured_solver_kwargs[-1]["runoff_samples"] == 400
+    assert captured_solver_kwargs[-1]["save_transcripts"] is False
+    assert captured_solver_kwargs[-1]["max_tool_rounds"] == 7
+
+    # 3. spofbench_core_v07 exposes and forwards all runner parameters
+    t3 = registry_mod.spofbench_core_v07(
+        groups="all",
+        max_items=6,
+        runoff_samples=300,
+        save_transcripts=False,
+        max_tool_rounds=9,
+    )
+    assert len(t3.dataset) == 6
+    assert captured_solver_kwargs[-1]["runoff_samples"] == 300
+    assert captured_solver_kwargs[-1]["save_transcripts"] is False
+    assert captured_solver_kwargs[-1]["max_tool_rounds"] == 9

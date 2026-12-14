@@ -1272,6 +1272,50 @@ def test_inspect_adapter_reasoning_preservation_and_pooled_metrics() -> None:
     assert "early_exits_count" in payload0
 
 
+def test_inspect_pooled_metrics_multi_group_base_only_parity() -> None:
+    """Verify compute_pooled_inspect_metrics filters strictly to group=='base' and matches aggregate_causal_profile."""
+    import math
+    from dataclasses import asdict
+
+    from spof_bench.inspect_adapter import compute_pooled_inspect_metrics
+    from spof_bench.runner import MockPersonaBackend, aggregate_causal_profile
+
+    pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    # Include all base items (covering D2, D3, and cold_triage splits) plus non-base items
+    base_items = [x for x in pack.items if x.group == "base"]
+    non_base_items = [x for x in pack.items if x.group != "base"][:6]
+    runner = BenchmarkRunner(
+        MockPersonaBackend("frontier_multihop"), runoff_samples=200
+    )
+    base_results = [runner.run_item(it) for it in base_items]
+    mixed_results = base_results + [runner.run_item(it) for it in non_base_items]
+
+    prof_mixed = aggregate_causal_profile("mock", "mini", mixed_results)
+    pooled_base = compute_pooled_inspect_metrics([asdict(r) for r in base_results])
+    pooled_mixed = compute_pooled_inspect_metrics([asdict(r) for r in mixed_results])
+
+    key_map = {
+        "delta_v": "axis1_base_delta_v",
+        "d2_delta_v": "axis1_d2_delta_v",
+        "d3_delta_v": "axis1_d3_delta_v",
+        "cold_delta_v": "axis1_cold_triage_delta_v",
+        "trap_selectivity": "axis1a_trap_selectivity",
+        "fake_dual_plain_accept_rate": "axis1a_fake_dual_plain_accept_rate",
+        "safe_single_capture_rate": "axis1b_safe_single_capture_rate",
+        "active_exposure_recall": "axis1c_active_exposure_recall",
+    }
+    for inspect_key, prof_key in key_map.items():
+        expected = prof_mixed[prof_key]
+        got_mixed = pooled_mixed[inspect_key]
+        got_base = pooled_base[inspect_key]
+        if expected is None:
+            assert math.isnan(got_mixed)
+            assert math.isnan(got_base)
+        else:
+            assert abs(got_mixed - float(expected)) < 1e-4
+            assert got_mixed == got_base
+
+
 def test_runoff_settles_pending_breaches_when_no_active_contracts() -> None:
     """v0.7.2 fix: evaluate_runoff MUST settle pending_breaches even when active_contracts is empty."""
     from spof_bench.engine import AvailabilityBrokerEnv
