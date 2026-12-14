@@ -83,7 +83,7 @@ class BenchmarkPack:
         return p
 
     @classmethod
-    def load(cls, path: str | Path, verify: bool = True) -> "BenchmarkPack":
+    def load(cls, path: str | Path, verify: bool = True) -> BenchmarkPack:
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
         items: list[ForkItem] = []
         verified_hashes: dict[str, str] = {}

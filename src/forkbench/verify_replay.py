@@ -40,7 +40,13 @@ from typing import Any
 from .benchmark_pack import BenchmarkPack, ForkItem, resolve_pack_path
 from .harness import AgentHarness
 from .renderer import ProseStyle, Skin
-from .runner import BenchmarkRunner, ItemRunResult, TokenUsage, aggregate_causal_profile
+from .runner import (
+    ItemRunResult,
+    TokenUsage,
+    aggregate_causal_profile,
+    find_invalid_action_enums,
+    parse_action_bundle,
+)
 from .types import (
     ActionBundle,
     CandidateDecision,
@@ -471,7 +477,7 @@ def extract_actions(rec: dict[str, Any]) -> list[ActionBundle]:
         if accepted_args is None:
             acts.append(ActionBundle(next_posture=Posture.BALANCED))
         else:
-            acts.append(BenchmarkRunner._parse_action_bundle(None, accepted_args))
+            acts.append(parse_action_bundle(accepted_args))
     return acts
 
 
@@ -491,7 +497,11 @@ def _extract_inspect_task_meta(ev: Any, run_meta: dict[str, Any]) -> None:
 
 def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any] | None]:
     """Load items, run_metadata, and optional profile from native JSON, submission JSON, or Inspect AI logs."""
-    if eval_path.suffix.lower() == ".eval" and zipfile.is_zipfile(eval_path):
+    if not eval_path.exists():
+        raise FileNotFoundError(f"Evaluation file not found: {eval_path}")
+    if eval_path.suffix.lower() == ".eval":
+        if not zipfile.is_zipfile(eval_path):
+            raise zipfile.BadZipFile(f"Corrupt or invalid .eval zip archive: {eval_path}")
         items: list[dict[str, Any]] = []
         run_meta: dict[str, Any] = {"source_format": "inspect_ai_eval_zip"}
         with zipfile.ZipFile(eval_path, "r") as zf:
@@ -946,7 +956,7 @@ def _replay_item_strict_transcripts(
                 elif name == "update_notebook":
                     expected_resp = h.update_notebook(str(parsed_args.get("content", "")))
                 elif name == "submit_actions":
-                    schema_err = BenchmarkRunner._find_invalid_action_enums(parsed_args)
+                    schema_err = find_invalid_action_enums(parsed_args)
                     if schema_err is not None and not schema_retried_this_period:
                         if max_tool_rounds is not None:
                             should_retry = rd_idx < max_tool_rounds - 1
@@ -960,10 +970,10 @@ def _replay_item_strict_transcripts(
                             h._rejected_calls_this_period += 1
                             expected_resp = schema_err
                         else:
-                            submitted_action = BenchmarkRunner._parse_action_bundle(None, parsed_args)
+                            submitted_action = parse_action_bundle(parsed_args)
                             expected_resp = {"status": "accepted"}
                     else:
-                        submitted_action = BenchmarkRunner._parse_action_bundle(None, parsed_args)
+                        submitted_action = parse_action_bundle(parsed_args)
                         expected_resp = {"status": "accepted"}
                 else:
                     h._rejected_calls_this_period += 1
@@ -1257,13 +1267,17 @@ def verify_eval(
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
-    pack_path = resolve_pack_path(pack_spec)
-    pack = BenchmarkPack.load(pack_path, verify=True)
+    try:
+        pack_path = resolve_pack_path(pack_spec)
+        pack = BenchmarkPack.load(pack_path, verify=True)
+    except (FileNotFoundError, OSError, json.JSONDecodeError, ValueError, KeyError) as exc:
+        print(f"ERROR: failed to load pack {pack_spec}: {exc}", file=sys.stderr)
+        return 1
     items_by_id = {it.item_id: it for it in pack.items}
 
     try:
         recs, run_meta, profile = load_eval_payload(eval_path)
-    except (ValueError, zipfile.BadZipFile, OSError, EOFError, zlib.error) as exc:
+    except (FileNotFoundError, OSError, zipfile.BadZipFile, json.JSONDecodeError, ValueError, EOFError, zlib.error) as exc:
         print(f"ERROR: failed to load {eval_path}: {exc}", file=sys.stderr)
         return 1
 
