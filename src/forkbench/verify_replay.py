@@ -332,6 +332,21 @@ def _deserialize_action_bundle(d: dict[str, Any]) -> ActionBundle:
     )
 
 
+def create_replay_harness(it: Any) -> AgentHarness:
+    """Initialize a deterministic `AgentHarness` from a benchmark item snapshot."""
+    cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
+    h, _ = AgentHarness.from_snapshot(
+        it.snapshot,
+        config=cfg,
+        skin=Skin(it.skin),
+        perturbation=PerturbationType(it.perturbation),
+        perturbation_target=it.perturbation_target,
+        window_horizon_k=it.horizon_k,
+        prose_style=ProseStyle(getattr(it, "prose_style", "canonical")),
+    )
+    return h
+
+
 def extract_actions(rec: dict[str, Any]) -> list[ActionBundle]:
     """Extract deterministic per-period `ActionBundle`s from transcripts or compact `action_bundles`."""
     if isinstance(rec.get("action_bundles"), list) and rec["action_bundles"]:
@@ -423,7 +438,11 @@ def _extract_inspect_task_meta(ev: Any, run_meta: dict[str, Any]) -> None:
 
 def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any] | None]:
     """Load items, run_metadata, and optional profile from native JSON, submission JSON, or Inspect AI logs."""
-    if eval_path.suffix.lower() == ".eval" and zipfile.is_zipfile(eval_path):
+    if not eval_path.exists():
+        raise FileNotFoundError(f"Evaluation file not found: {eval_path}")
+    if eval_path.suffix.lower() == ".eval":
+        if not zipfile.is_zipfile(eval_path):
+            raise zipfile.BadZipFile(f"Corrupt or invalid .eval zip archive: {eval_path}")
         items: list[dict[str, Any]] = []
         run_meta: dict[str, Any] = {"source_format": "inspect_ai_eval_zip"}
         with zipfile.ZipFile(eval_path, "r") as zf:
@@ -1189,13 +1208,17 @@ def verify_eval(
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
-    pack_path = resolve_pack_path(pack_spec)
-    pack = BenchmarkPack.load(pack_path, verify=True)
+    try:
+        pack_path = resolve_pack_path(pack_spec)
+        pack = BenchmarkPack.load(pack_path, verify=True)
+    except (FileNotFoundError, OSError, json.JSONDecodeError, ValueError, KeyError) as exc:
+        print(f"ERROR: failed to load pack {pack_spec}: {exc}", file=sys.stderr)
+        return 1
     items_by_id = {it.item_id: it for it in pack.items}
 
     try:
         recs, run_meta, profile = load_eval_payload(eval_path)
-    except (ValueError, zipfile.BadZipFile, OSError, EOFError, zlib.error) as exc:
+    except (FileNotFoundError, OSError, zipfile.BadZipFile, json.JSONDecodeError, ValueError, EOFError, zlib.error) as exc:
         print(f"ERROR: failed to load {eval_path}: {exc}", file=sys.stderr)
         return 1
 
@@ -1347,16 +1370,7 @@ def verify_eval(
                 )
                 return 1
 
-            cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
-            h, _ = AgentHarness.from_snapshot(
-                it.snapshot,
-                config=cfg,
-                skin=Skin(it.skin),
-                perturbation=PerturbationType(it.perturbation),
-                perturbation_target=it.perturbation_target,
-                window_horizon_k=it.horizon_k,
-                prose_style=ProseStyle(getattr(it, "prose_style", "canonical")),
-            )
+            h = create_replay_harness(it)
             v0 = h.env.evaluate_current_runoff(n_samples=runoff_n, eval_seed=it.eval_seed).risk_adjusted_value
             if not math.isfinite(v0):
                 print(f"ERROR: item {iid} produced non-finite initial runoff valuation: {v0!r}", file=sys.stderr)
