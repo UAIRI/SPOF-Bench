@@ -22,7 +22,15 @@ if TYPE_CHECKING:
     from forkbench.types import ActionBundle, Posture
     from forkbench.verify_replay import create_replay_harness, extract_actions
 
-COMPLETE_MODELS = ["gemini-4-neon", "qwen4-max", "deepseek-v4.1-flash-isoquant", "glm-5.4", "qwen4-35b-a3b", "qwen-max"]
+COMPLETE_MODELS = [
+    "gemini-4-neon",
+    "claude-opus-5.5",
+    "qwen4-max",
+    "deepseek-v4.1-flash-isoquant",
+    "glm-5.4",
+    "qwen4-35b-a3b",
+    "qwen-max",
+]
 
 DUPLICATED_PERIOD_EQUITY_FIELDS: tuple[str, ...] = (
     "open_dv",
@@ -160,10 +168,17 @@ DECISION_MODEL_RUNS: list[dict[str, Any]] = [
 PROFILES: dict[str, dict[str, str]] = {
     "gemini-4-neon": {
         "tag": "Frontier 2-Hop · Zero Decay",
-        "tag_zh": "两层零衰减 · 全维度第一",
+        "tag_zh": "两层零衰减 · 主榜第一",
         "color": "#f472b6",
-        "summary": "Leads the 11-model field across Net Gain (+$525.3k), Backup Selectivity (+58.0pp), Active Loss-Cut Recall (46.2%), and Cold Takeover (+$111.3k) at Medium reasoning effort. Directs 97.2% of probes to primary filings and relay specs, holding near-zero decay from 1-Hop (+$534.0k) to 2-Hop (+$516.7k).",
-        "summary_zh": "在 Medium 推理深度下同时包揽净收益（+$525.3k）、备份签约选择性（+58.0pp）、在手止损率（46.2%）与冷接管（+$111.3k）四项第一。将 97.2% 的查档投向一手清单与中转规格书，从一层穿透（+$534.0k）进入两层穿透（+$516.7k）几乎零衰减。",
+        "summary": "Leads the 12-model field on Net Gain (+$525.3k), Backup Selectivity (+58.0pp), Active Loss-Cut Recall (46.2%), and 2-Hop Re-Probing (81.6%) at Medium reasoning effort. Directs 97.2% of checks to primary filings and holds near-zero decay from 1-Hop (+$534.0k) to 2-Hop (+$516.7k).",
+        "summary_zh": "在 Medium 推理深度下位列 12 模型总榜第一（+$525.3k），同步领先备份签约选择性（+58.0pp）、在手止损率（46.2%）与静默迁移复查率（81.6%）。将 97.2% 的查档投向一手文档，从一层穿透（+$534.0k）进入两层穿透（+$516.7k）近乎零衰减。",
+    },
+    "claude-opus-5.5": {
+        "tag": "Top Cold Takeover · 4x Token Efficiency",
+        "tag_zh": "冷接管第一 · 4倍输出效率",
+        "color": "#d97757",
+        "summary": "Ranks second overall (+$419.2k) while leading all 12 models on Cold Takeover (+$155.1k), Primary-Doc Discipline (97.3%), and LLM Early-Exit Precision (81.3%, 13/16) using one-quarter the output tokens (1.06M) of Gemini 4 Neon. Matches top 1-Hop play (+$512.9k) before dropping -$187.5k on 2-Hop.",
+        "summary_zh": "以 1/4 输出词元量（1.06M）拿下总榜第二（+$419.2k），并包揽冷接管（+$155.1k）、一手文档查档率（97.3%）与大模型退单精度（81.3%, 13/16）第一。一层穿透紧咬榜首（+$512.9k），两层穿透回落 -$187.5k。",
     },
     "qwen4-max": {
         "tag": "Active Loss-Cutting + Backups",
@@ -173,11 +188,11 @@ PROFILES: dict[str, dict[str, str]] = {
         "summary_zh": "将 93% 的调查次数用于核查一级供应商清单与中转规格书，而非分析师点评；确认共享上游故障后，会及时退单或为在手合同追加备份。",
     },
     "deepseek-v4.1-flash-isoquant": {
-        "tag": "High Pre-Sign Selectivity",
+        "tag": "Pre-Sign Screening",
         "tag_zh": "高事前甄别率",
         "color": "#f59e0b",
-        "summary": "Achieves second-highest Backup Selectivity (+50.1pp) with 83.2% primary-filing checks and strong 2-hop notebook updates (83.7%). Earns +$353k primarily through disciplined pre-signing screening despite low active loss-cutting (7.4%).",
-        "summary_zh": "备份签约选择性位列全场第二（+50.1pp），一手文档核查占比 83.2%，两层穿透笔记更新率达 83.7%。虽较少在履约期主动退单（7.4%），但凭借扎实的事前风险过滤拿下 +$353k 净收益。",
+        "summary": "Achieves strong Backup Selectivity (+50.1pp) with 83.2% primary-filing checks and consistent 2-hop notebook updates (83.7%). Earns +$353k primarily through disciplined pre-signing screening despite low active loss-cutting (7.4%).",
+        "summary_zh": "备份签约选择性达 +50.1pp，一手文档核查占比 83.2%，两层穿透笔记更新率达 83.7%。虽较少在履约期主动退单（7.4%），但凭借扎实的事前风险过滤拿下 +$353k 净收益。",
     },
     "glm-5.4": {
         "tag": "Intake Throttling in Crises",
@@ -946,6 +961,7 @@ def main(argv: list[str] | None = None) -> None:
 
     raw_models: dict[str, dict[str, Any]] = {
         "gemini-4-neon": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_gemini_4_neon_core_base64.json").read_text())["items"]},
+        "claude-opus-5.5": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_claude_opus_5_5_core_base64.json").read_text())["items"]},
         "qwen4-max": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen4_max_core_base64.json").read_text())["items"]},
         "deepseek-v4.1-flash-isoquant": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_deepseek_v41_flash_isoquant_core_base64.json").read_text())["items"]},
         "glm-5.4": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_glm_5.4_core_base64.json").read_text())["items"]},
@@ -1208,6 +1224,7 @@ def main(argv: list[str] | None = None) -> None:
         # Normalize keys between paper audit and site model keys
         paper_to_site = {
             "gemini-4-neon": "gemini-4-neon",
+            "claude-opus-5.5": "claude-opus-5.5",
             "qwen4-max": "qwen4-max",
             "clef-2": "clef-2-dm",
             "deepseek-v4.1-flash": "deepseek-v4.1-flash-isoquant",

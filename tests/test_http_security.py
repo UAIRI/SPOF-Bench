@@ -26,6 +26,7 @@ from forkbench.http_security import (
     is_local_host,
     redact_url,
     safe_urlopen,
+    sanitize_endpoint_url,
     validate_url,
 )
 from forkbench.runner import (
@@ -132,16 +133,21 @@ def _load_script_module(script_name: str) -> Any:
 def test_redact_url_strips_userinfo_and_masks_sensitive_query_params() -> None:
     raw = (
         "https://alice:s3cr3t@api.example.com:8443/v1/chat"
-        "?key=K1&API_KEY=K2&apikey=K3&token=T1&Access_Token=T2&secret=S1&Auth=A1&region=us#frag"
+        "?key=K1&API_KEY=K2&apikey=K3&token=T1&Access_Token=T2&secret=S1&Auth=A1&password=P1&sig=SIG1&region=us#frag"
     )
     safe = redact_url(raw)
     assert safe == _redact_url(raw)
-    for leaked in ("alice", "s3cr3t", "K1", "K2", "K3", "T1", "T2", "S1", "A1"):
+    for leaked in ("alice", "s3cr3t", "K1", "K2", "K3", "T1", "T2", "S1", "A1", "P1", "SIG1"):
         assert leaked not in safe
     assert safe.startswith("https://api.example.com:8443/v1/chat?")
     assert "region=us" in safe
     assert safe.endswith("#frag")
-    assert safe.count("REDACTED") == 7
+    assert safe.count("REDACTED") == 9
+
+    # Acceptance criterion: strip userinfo, mask api_key and auth, preserve foo=bar
+    proxy_raw = "https://alice:s3cr3t@proxy.internal/v1?api_key=sk-123&auth=tok-456&foo=bar"
+    proxy_safe = _redact_url(proxy_raw)
+    assert proxy_safe == "https://proxy.internal/v1?api_key=REDACTED&auth=REDACTED&foo=bar"
 
     # Userinfo-only (no query string) must still be stripped
     assert redact_url("https://bob:hunter2@proxy.example.com/v1") == "https://proxy.example.com/v1"
@@ -155,19 +161,49 @@ def test_redact_url_strips_userinfo_and_masks_sensitive_query_params() -> None:
     assert redact_url("https://api.openai.com/v1") == "https://api.openai.com/v1"
 
     # Malformed IPv6 URL triggers safe regex fallback (still strips userinfo & masks secrets)
-    malformed = "https://alice:p@ss@bad[::1/v1?api_key=TOPSECRET&auth=BEARER&ok=1#sec"
+    malformed = "https://alice:p@ss@bad[::1/v1?api_key=TOPSECRET&auth=BEARER&password=PW1&sig=S1&ok=1#sec"
     safe_malformed = redact_url(malformed)
     assert "alice" not in safe_malformed
     assert "p@ss" not in safe_malformed
     assert "TOPSECRET" not in safe_malformed
     assert "BEARER" not in safe_malformed
+    assert "PW1" not in safe_malformed
+    assert "S1" not in safe_malformed
     assert "api_key=REDACTED" in safe_malformed
     assert "auth=REDACTED" in safe_malformed
+    assert "password=REDACTED" in safe_malformed
+    assert "sig=REDACTED" in safe_malformed
     assert "ok=1#sec" in safe_malformed
 
 
-def test_get_backend_metadata_redacts_base_url_for_all_backends() -> None:
-    secret_url = "https://user:pass123@proxy.example.com/v1?api_key=TOPSECRET&secret=S9&tenant=acme"
+def test_sanitize_endpoint_url_strips_userinfo_query_and_fragment() -> None:
+    assert (
+        sanitize_endpoint_url(
+            "https://alice:s3cr3t@proxy.internal/v1?api_key=sk-123&auth=tok-456&foo=bar#frag"
+        )
+        == "https://proxy.internal/v1"
+    )
+    assert (
+        sanitize_endpoint_url("https://alice:s3cr3t@proxy.internal:8443/v1/chat?tenant=acme#sec")
+        == "https://proxy.internal:8443/v1/chat"
+    )
+    assert (
+        sanitize_endpoint_url("http://user:p@ss@[::1]:8080/v1?secret=xyz#frag")
+        == "http://[::1]:8080/v1"
+    )
+    assert (
+        sanitize_endpoint_url("https://generativelanguage.googleapis.com/v1beta")
+        == "https://generativelanguage.googleapis.com/v1beta"
+    )
+    # Malformed URL triggers fallback that strips userinfo, query string, and fragment
+    assert (
+        sanitize_endpoint_url("https://alice:p@ss@bad[::1/v1?api_key=TOPSECRET#frag")
+        == "https://bad[::1/v1"
+    )
+
+
+def test_get_backend_metadata_sanitizes_base_url_for_all_backends() -> None:
+    secret_url = "https://alice:s3cr3t@proxy.internal/v1?api_key=sk-123&auth=tok-456#frag"
 
     backends = [
         OpenAICompatibleBackend("gpt-4.1", api_key="sk-test", base_url=secret_url),
@@ -176,14 +212,26 @@ def test_get_backend_metadata_redacts_base_url_for_all_backends() -> None:
     ]
     for be in backends:
         meta = be.get_backend_metadata()
-        burl = meta["base_url"]
-        assert "user" not in burl
-        assert "pass123" not in burl
-        assert "TOPSECRET" not in burl
-        assert "S9" not in burl
-        assert "api_key=REDACTED" in burl
-        assert "secret=REDACTED" in burl
-        assert "tenant=acme" in burl
+        assert meta["base_url"] == "https://proxy.internal/v1"
+        # Live HTTP requests must still retain the full authenticated base_url
+        assert be.base_url == secret_url
+
+
+def test_openai_missing_api_key_error_redacts_base_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    secret_url = (
+        "https://alice:s3cr3t@proxy.internal/v1"
+        "?api_key=sk-123&auth=tok-456&password=pw-789&sig=sig-000&foo=bar"
+    )
+    be = OpenAICompatibleBackend("gpt-4.1", api_key="", base_url=secret_url, allow_empty_api_key=False)
+    with pytest.raises(RuntimeError) as exc_info:
+        be.complete([{"role": "user", "content": "hi"}], [])
+    msg = str(exc_info.value)
+    for leaked in ("alice", "s3cr3t", "sk-123", "tok-456", "pw-789", "sig-000"):
+        assert leaked not in msg
+    assert "https://proxy.internal/v1?" in msg
+    assert "foo=bar" in msg
 
 
 # ---------------------------------------------------------------------------
