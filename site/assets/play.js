@@ -478,7 +478,7 @@
 
       ${buildRevealSVG(zh)}
 
-      <div class="table-scroll" style="margin-bottom:18px;">
+      <div class="table-scroll" data-scroll-label="${esc(zh ? "同一回合的大模型实测对比" : "How Frontier Models Did on This Exact Round")}" style="margin-bottom:18px;">
         <table class="lb-table">
           <thead>
             <tr>
@@ -532,6 +532,9 @@
     if (state.submitted) {
       stage.innerHTML = "";
       res.innerHTML = renderResult(zh);
+      if (window.SPOF && typeof window.SPOF.syncScrollableRegions === "function") {
+        window.SPOF.syncScrollableRegions(res);
+      }
       document.getElementById("play-share")?.addEventListener("click", () => {
         let score = 0;
         let caughtFake = false;

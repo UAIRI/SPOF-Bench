@@ -986,10 +986,13 @@
 
     const nbLowerQ = String(q || "").trim().toLowerCase();
     const nbHasHit = Boolean(nbLowerQ && per.notebook_excerpt && countOccurrences(per.notebook_excerpt, nbLowerQ) > 0);
+    const nbLabel = zh
+      ? `${m.label} — 智能体笔记本（第 ${per.period} 期）`
+      : `${m.label} — Agent Notebook (Round ${per.period})`;
     const nbHtml = per.notebook_excerpt
       ? `<details${nbHasHit ? " open" : ""} style="font-size:12px;color:var(--muted);">
           <summary style="cursor:pointer;font-weight:600;color:var(--ink-2);">${zh ? `智能体笔记本（第 ${per.period} 期）` : `Agent Notebook (Round ${per.period})`}</summary>
-          <div class="cot-box" style="margin-top:6px;max-height:150px;">${highlightEsc(per.notebook_excerpt, q)}</div>
+          <div class="cot-box" tabindex="0" data-scroll-label="${esc(nbLabel)}" style="margin-top:6px;max-height:150px;">${highlightEsc(per.notebook_excerpt, q)}</div>
         </details>`
       : "";
 
@@ -1097,7 +1100,7 @@
           <div class="pane-sec-head">
             <span>${zh ? "原始推理摘录（逐字保留）" : "Verbatim Reasoning Excerpt"}</span>
           </div>
-          <div class="cot-box">${highlightEsc(cotText, q)}</div>
+          <div class="cot-box" tabindex="0" data-scroll-label="${esc(zh ? `${m.label} — 原始推理摘录` : `${m.label} — Verbatim Reasoning Excerpt`)}">${highlightEsc(cotText, q)}</div>
         </div>
         ${nbHtml}
       </div>
@@ -1114,6 +1117,9 @@
     if (!leftM || !rightM) return;
     host.classList.toggle("diffs-only", Boolean(state.diffsOnly));
     host.innerHTML = renderModelPane(leftM, rightM) + renderModelPane(rightM, leftM);
+    if (window.SPOF && typeof window.SPOF.syncScrollableRegions === "function") {
+      window.SPOF.syncScrollableRegions(host);
+    }
   }
 
   function renderAll() {

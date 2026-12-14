@@ -117,6 +117,9 @@
         </tr>`
       )
       .join("");
+    if (window.SPOF && typeof window.SPOF.syncScrollableRegions === "function") {
+      window.SPOF.syncScrollableRegions(document);
+    }
   }
 
   let estimatorBound = false;

@@ -1620,6 +1620,9 @@
     }
     tbody.innerHTML = html;
     renderRefStrip();
+    if (window.SPOF && typeof window.SPOF.syncScrollableRegions === "function") {
+      window.SPOF.syncScrollableRegions(thead.closest ? thead.closest(".table-scroll") || document : document);
+    }
 
     thead.querySelectorAll("button.sort-btn").forEach((btn) => {
       btn.addEventListener("click", () => {

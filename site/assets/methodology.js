@@ -127,6 +127,9 @@
         })
         .join("");
     }
+    if (window.SPOF && typeof window.SPOF.syncScrollableRegions === "function") {
+      window.SPOF.syncScrollableRegions(document);
+    }
   }
 
   function openDrawerIfTargeted() {
