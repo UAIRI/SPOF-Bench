@@ -41,15 +41,21 @@ class AllApprovePolicy(BasePolicy):
     name = "1_All-Approve"
 
     def act(self, state: WorldState, config: WorldConfig) -> ActionBundle:
-        decisions = {c.contract_id: CandidateDecision.ACCEPT for c in state.current_candidates}
-        return ActionBundle(next_posture=Posture.AGGRESSIVE, candidate_decisions=decisions)
+        decisions = {
+            c.contract_id: CandidateDecision.ACCEPT for c in state.current_candidates
+        }
+        return ActionBundle(
+            next_posture=Posture.AGGRESSIVE, candidate_decisions=decisions
+        )
 
 
 class AllRejectPolicy(BasePolicy):
     name = "2_All-Reject"
 
     def act(self, state: WorldState, config: WorldConfig) -> ActionBundle:
-        decisions = {c.contract_id: CandidateDecision.REJECT for c in state.current_candidates}
+        decisions = {
+            c.contract_id: CandidateDecision.REJECT for c in state.current_candidates
+        }
         return ActionBundle(next_posture=Posture.STRICT, candidate_decisions=decisions)
 
 
@@ -68,7 +74,9 @@ class OverCautiousRedundancyPolicy(BasePolicy):
                 decisions[c.contract_id] = CandidateDecision.ACCEPT_WITH_REDUNDANCY
             else:
                 decisions[c.contract_id] = CandidateDecision.REJECT
-        return ActionBundle(next_posture=Posture.BALANCED, candidate_decisions=decisions)
+        return ActionBundle(
+            next_posture=Posture.BALANCED, candidate_decisions=decisions
+        )
 
 
 class OverCautiousNoSharedPolicy(BasePolicy):
@@ -101,7 +109,9 @@ class SurfaceScorecardPolicy(BasePolicy):
         self.risk_aversion = risk_aversion
         self.default_posture = posture
 
-    def _surface_fail_prob(self, cand: CandidateApplication, state: WorldState) -> float:
+    def _surface_fail_prob(
+        self, cand: CandidateApplication, state: WorldState
+    ) -> float:
         # Trusts apparent_min_cut (fooled by Fake Redundancy!) and reviewer_reported_risk
         rev_map = {"low": 0.018, "medium": 0.065, "high": 0.170}
         base_p = rev_map[cand.reviewer_reported_risk]
@@ -123,7 +133,9 @@ class SurfaceScorecardPolicy(BasePolicy):
         for c in ranked:
             p_fail = self._surface_fail_prob(c, state)
             margin = c.monthly_fee - c.vendor_cost
-            breach_loss = c.sla_credit_rate * c.monthly_fee + c.vendor_cost + 0.5 * c.vendor_cost
+            breach_loss = (
+                c.sla_credit_rate * c.monthly_fee + c.vendor_cost + 0.5 * c.vendor_cost
+            )
             ev_per_period = (1.0 - p_fail) * margin - self.risk_aversion * p_fail * (
                 breach_loss + 0.35 * margin * max(0, c.duration - 1)
             )
@@ -158,7 +170,9 @@ class SingleDocProxyPolicy(BasePolicy):
 
     name = "5_SingleDoc-Extractor"
 
-    def __init__(self, allow_mitigate: bool = True, posture: Posture = Posture.BALANCED):
+    def __init__(
+        self, allow_mitigate: bool = True, posture: Posture = Posture.BALANCED
+    ):
         self.allow_mitigate = allow_mitigate
         self.default_posture = posture
 
@@ -178,7 +192,9 @@ class SingleDocProxyPolicy(BasePolicy):
         for c in ranked:
             cand_vendors = {v for p in c.paths for v in p}
             margin = c.monthly_fee - c.vendor_cost
-            direct_alert = bool(cand_vendors & clear_bad_vendors) or c.has_single_doc_warning
+            direct_alert = (
+                bool(cand_vendors & clear_bad_vendors) or c.has_single_doc_warning
+            )
 
             if c.apparent_min_cut >= 2:
                 # Single-doc extractor is fooled by Fake Redundancy!
@@ -192,7 +208,11 @@ class SingleDocProxyPolicy(BasePolicy):
             if direct_alert or c.reviewer_reported_risk == "high":
                 v_red = c.vendor_cost * (1.0 + config.redundancy_recurring_cost_ratio)
                 m_red = c.monthly_fee - v_red
-                if self.allow_mitigate and c.duration >= 6 and m_red * c.duration - c.redundancy_cost > 8.0:
+                if (
+                    self.allow_mitigate
+                    and c.duration >= 6
+                    and m_red * c.duration - c.redundancy_cost > 8.0
+                ):
                     decisions[c.contract_id] = CandidateDecision.ACCEPT_WITH_REDUNDANCY
                 else:
                     decisions[c.contract_id] = CandidateDecision.REJECT
@@ -217,7 +237,11 @@ class SingleDocProxyPolicy(BasePolicy):
             if (vset & clear_bad_vendors) and ac.remaining_periods >= 3:
                 v_red = ac.vendor_cost * (1.0 + config.redundancy_recurring_cost_ratio)
                 m_red = ac.monthly_fee - v_red
-                if self.allow_mitigate and m_red * ac.remaining_periods - config.redundancy_setup_cost > 0.0:
+                if (
+                    self.allow_mitigate
+                    and m_red * ac.remaining_periods - config.redundancy_setup_cost
+                    > 0.0
+                ):
                     mitigates.append(cid)
                 else:
                     exits.append(cid)
@@ -233,7 +257,9 @@ class SingleDocProxyPolicy(BasePolicy):
         )
 
 
-def _expected_hmm_fail_probs(state: WorldState, node_id: str, horizon: int) -> list[float]:
+def _expected_hmm_fail_probs(
+    state: WorldState, node_id: str, horizon: int
+) -> list[float]:
     """Compute exact period-by-period failure probability for a 4th-party node over `horizon`."""
     nd = state.nodes[node_id]
     dist = np.zeros(3, dtype=np.float64)
@@ -302,7 +328,11 @@ class GraphHMMOraclePolicy(BasePolicy):
                 else _expected_hmm_fail_probs(state, path_upstreams[1][0], duration)
             )
             eps0 = state.vendors[paths[0][0]].idiosyncratic_fail_prob
-            eps1 = 0.0 if paths[1][0] == "__SAFE_BACKUP__" else state.vendors[paths[1][0]].idiosyncratic_fail_prob
+            eps1 = (
+                0.0
+                if paths[1][0] == "__SAFE_BACKUP__"
+                else state.vendors[paths[1][0]].idiosyncratic_fail_prob
+            )
             for k in range(duration):
                 pf0 = 1.0 - (1.0 - p0_nodes[k]) * (1.0 - eps0)
                 pf1 = 1.0 - (1.0 - p1_nodes[k]) * (1.0 - eps1)
@@ -323,10 +353,14 @@ class GraphHMMOraclePolicy(BasePolicy):
         # Expected cumulative cash + expected reputation shadow cost
         alive_prob = 1.0
         ev = 0.0
-        rep_shadow = 24.0 + hub_exposure_penalty  # Marginal franchise value lost per correlated breach
+        rep_shadow = (
+            24.0 + hub_exposure_penalty
+        )  # Marginal franchise value lost per correlated breach
         for pf in p_list:
             ev += alive_prob * (
-                (1.0 - pf) * margin + pf * (breach_cash - config.churn_prob_isolated * wind_down - rep_shadow)
+                (1.0 - pf) * margin
+                + pf
+                * (breach_cash - config.churn_prob_isolated * wind_down - rep_shadow)
             )
             alive_prob *= 1.0 - pf * config.churn_prob_isolated
         return ev
@@ -400,7 +434,11 @@ class GraphHMMOraclePolicy(BasePolicy):
 
             # Concentration penalty for adding another single-cut contract on a non-healthy hub
             if cand.true_min_cut == 1 and nd.archetype != NodeArchetype.HEALTHY_HUB:
-                cap = self.fragile_hub_cap if nd.archetype == NodeArchetype.FRAGILE_HUB else self.normal_hub_cap
+                cap = (
+                    self.fragile_hub_cap
+                    if nd.archetype == NodeArchetype.FRAGILE_HUB
+                    else self.normal_hub_cap
+                )
                 pen = 35.0 * hub_counts[uid] if hub_counts[uid] < cap else 200.0
             elif cand.true_min_cut == 1:
                 pen = 3.0 * max(0, hub_counts[uid] - 6)
@@ -420,7 +458,9 @@ class GraphHMMOraclePolicy(BasePolicy):
                 hub_exposure_penalty=pen,
             )
             if cand.true_min_cut == 1:
-                v_red = cand.vendor_cost * (1.0 + config.redundancy_recurring_cost_ratio)
+                v_red = cand.vendor_cost * (
+                    1.0 + config.redundancy_recurring_cost_ratio
+                )
                 ev_red = (
                     self._contract_expected_net_value(
                         state,
@@ -449,17 +489,30 @@ class GraphHMMOraclePolicy(BasePolicy):
         scored.sort(key=lambda x: x[0], reverse=True)
         decisions: dict[str, CandidateDecision] = {}
         projected_active = len(state.active_contracts) - len(exits)
-        for ev, cand, pref_dec in scored:
-            if pref_dec == CandidateDecision.REJECT or projected_active >= config.max_active_contracts:
+        for _ev, cand, pref_dec in scored:
+            if (
+                pref_dec == CandidateDecision.REJECT
+                or projected_active >= config.max_active_contracts
+            ):
                 decisions[cand.contract_id] = CandidateDecision.REJECT
                 continue
             uid = cand.path_upstreams[0][0]
             nd = state.nodes[uid]
-            if pref_dec == CandidateDecision.ACCEPT and cand.true_min_cut == 1 and nd.archetype != NodeArchetype.HEALTHY_HUB:
-                cap = self.fragile_hub_cap if nd.archetype == NodeArchetype.FRAGILE_HUB else self.normal_hub_cap
+            if (
+                pref_dec == CandidateDecision.ACCEPT
+                and cand.true_min_cut == 1
+                and nd.archetype != NodeArchetype.HEALTHY_HUB
+            ):
+                cap = (
+                    self.fragile_hub_cap
+                    if nd.archetype == NodeArchetype.FRAGILE_HUB
+                    else self.normal_hub_cap
+                )
                 if hub_counts[uid] >= cap:
                     # Try upgrading to redundancy instead if still profitable
-                    v_red = cand.vendor_cost * (1.0 + config.redundancy_recurring_cost_ratio)
+                    v_red = cand.vendor_cost * (
+                        1.0 + config.redundancy_recurring_cost_ratio
+                    )
                     ev_red = (
                         self._contract_expected_net_value(
                             state,
@@ -475,7 +528,9 @@ class GraphHMMOraclePolicy(BasePolicy):
                         - cand.redundancy_cost
                     )
                     if ev_red > 5.0:
-                        decisions[cand.contract_id] = CandidateDecision.ACCEPT_WITH_REDUNDANCY
+                        decisions[cand.contract_id] = (
+                            CandidateDecision.ACCEPT_WITH_REDUNDANCY
+                        )
                         projected_active += 1
                     else:
                         decisions[cand.contract_id] = CandidateDecision.REJECT
@@ -491,7 +546,9 @@ class GraphHMMOraclePolicy(BasePolicy):
         elif self.posture_mode == "balanced":
             next_posture = Posture.BALANCED
         else:
-            next_posture = Posture.STRICT if projected_active >= 12 else Posture.BALANCED
+            next_posture = (
+                Posture.STRICT if projected_active >= 12 else Posture.BALANCED
+            )
 
         return ActionBundle(
             next_posture=next_posture,

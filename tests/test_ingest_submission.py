@@ -19,7 +19,9 @@ from spof_bench.verify_replay import extract_probe_counts, verify_eval
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INGEST_SCRIPT = REPO_ROOT / "scripts" / "ingest_submission.py"
 LEADERBOARD_JSON = REPO_ROOT / "results" / "leaderboard_v0.7.json"
-GEMINI_SUBMISSION = REPO_ROOT / "results" / "submissions" / "gemini-4-neon.submission.json"
+GEMINI_SUBMISSION = (
+    REPO_ROOT / "results" / "submissions" / "gemini-4-neon.submission.json"
+)
 CLEF2_SUBMISSION = REPO_ROOT / "results" / "submissions" / "clef-2.submission.json"
 COMMON_JS = REPO_ROOT / "site" / "assets" / "common.js"
 LEADERBOARD_JS = REPO_ROOT / "site" / "assets" / "leaderboard.js"
@@ -33,7 +35,9 @@ def _load_ingest_module():
     return mod
 
 
-def _run_ingest_dry(submission: Path, *, extra_args: list[str] | None = None) -> dict[str, Any]:
+def _run_ingest_dry(
+    submission: Path, *, extra_args: list[str] | None = None
+) -> dict[str, Any]:
     mod = _load_ingest_module()
     argv = [
         "--submission",
@@ -123,7 +127,12 @@ def test_ingest_compact_llm_submission_schema_and_pct_bal_ref(tmp_path: Path) ->
     assert entry["is_full_context"] is False
 
     # Compact submission without transcripts/probe_counts must emit None (not 0.0) for probe shares
-    for k in ("underlying_probe_pct", "vendor_probe_pct", "relay_probe_pct", "memo_probe_pct"):
+    for k in (
+        "underlying_probe_pct",
+        "vendor_probe_pct",
+        "relay_probe_pct",
+        "memo_probe_pct",
+    ):
         assert entry[k] is None
         for sp_name in ("all", "d2", "d3", "cold"):
             assert entry["splits"][sp_name][k] is None
@@ -158,7 +167,9 @@ def test_ingest_compact_llm_submission_schema_and_pct_bal_ref(tmp_path: Path) ->
         ]
     )
     updated = json.loads(tmp_lb.read_text(encoding="utf-8"))
-    ingested = next(m for m in updated["v07_models"] if m["key"] == "gemini-4-neon-reingested")
+    ingested = next(
+        m for m in updated["v07_models"] if m["key"] == "gemini-4-neon-reingested"
+    )
     assert ingested["pct_bal_ref"] == 79.4
 
 
@@ -188,7 +199,9 @@ def test_ingest_decision_model_submission_parity() -> None:
     assert entry["memo_probe_pct"] == 0.0
 
 
-def test_probe_counts_preserved_on_export_and_split_metrics_parity(tmp_path: Path) -> None:
+def test_probe_counts_preserved_on_export_and_split_metrics_parity(
+    tmp_path: Path,
+) -> None:
     """Exporting a transcript-backed eval preserves probe_counts and yields identical probe shares."""
     mod = _load_ingest_module()
     pack_path = resolve_pack_path("mini")
@@ -218,14 +231,23 @@ def test_probe_counts_preserved_on_export_and_split_metrics_parity(tmp_path: Pat
     assert rc == 0
 
     exported = json.loads(exported_path.read_text(encoding="utf-8"))
-    for raw_item, compact_item in zip(eval_payload["items"], exported["items"]):
+    for raw_item, compact_item in zip(
+        eval_payload["items"], exported["items"], strict=True
+    ):
         assert "transcripts" not in compact_item
         assert "probe_counts" in compact_item
         assert compact_item["probe_counts"] == extract_probe_counts(raw_item)
 
-    m_from_transcripts = mod._split_metrics(eval_payload["items"], is_full_context=False)
+    m_from_transcripts = mod._split_metrics(
+        eval_payload["items"], is_full_context=False
+    )
     m_from_compact = mod._split_metrics(exported["items"], is_full_context=False)
-    for k in ("underlying_probe_pct", "vendor_probe_pct", "relay_probe_pct", "memo_probe_pct"):
+    for k in (
+        "underlying_probe_pct",
+        "vendor_probe_pct",
+        "relay_probe_pct",
+        "memo_probe_pct",
+    ):
         assert m_from_compact[k] == m_from_transcripts[k]
         assert m_from_compact[k] is not None
 
@@ -242,11 +264,46 @@ def test_split_metrics_exact_probe_share_math() -> None:
                     {
                         "role": "assistant",
                         "tool_calls": [
-                            {"function": {"name": "probe_document", "arguments": json.dumps({"doc_id": "vendor_disclosure:V1"})}},
-                            {"function": {"name": "probe_document", "arguments": json.dumps({"entity_name": "AcmeCorp"})}},
-                            {"function": {"name": "probe_document", "arguments": json.dumps({"doc_id": "relay_spec:R1"})}},
-                            {"function": {"name": "probe_document", "arguments": json.dumps({"doc_id": "reviewer_memo:C1"})}},
-                            {"function": {"name": "probe_document", "arguments": json.dumps({"doc_id": "compliance_handbook:G01"})}},
+                            {
+                                "function": {
+                                    "name": "probe_document",
+                                    "arguments": json.dumps(
+                                        {"doc_id": "vendor_disclosure:V1"}
+                                    ),
+                                }
+                            },
+                            {
+                                "function": {
+                                    "name": "probe_document",
+                                    "arguments": json.dumps(
+                                        {"entity_name": "AcmeCorp"}
+                                    ),
+                                }
+                            },
+                            {
+                                "function": {
+                                    "name": "probe_document",
+                                    "arguments": json.dumps(
+                                        {"doc_id": "relay_spec:R1"}
+                                    ),
+                                }
+                            },
+                            {
+                                "function": {
+                                    "name": "probe_document",
+                                    "arguments": json.dumps(
+                                        {"doc_id": "reviewer_memo:C1"}
+                                    ),
+                                }
+                            },
+                            {
+                                "function": {
+                                    "name": "probe_document",
+                                    "arguments": json.dumps(
+                                        {"doc_id": "compliance_handbook:G01"}
+                                    ),
+                                }
+                            },
                         ],
                     }
                 ],
@@ -259,7 +316,10 @@ def test_split_metrics_exact_probe_share_math() -> None:
     assert m_tr["memo_probe_pct"] == 20.0
     assert m_tr["underlying_probe_pct"] == 60.0
 
-    compact_item = {"delta_v": 100.0, "probe_counts": extract_probe_counts(transcript_item)}
+    compact_item = {
+        "delta_v": 100.0,
+        "probe_counts": extract_probe_counts(transcript_item),
+    }
     m_cp = mod._split_metrics([compact_item], is_full_context=False)
     assert m_cp["vendor_probe_pct"] == 40.0
     assert m_cp["relay_probe_pct"] == 20.0
@@ -326,7 +386,9 @@ def test_ingest_rejects_invalid_hex_color(bad_color: str) -> None:
     assert exc_info.value.code != 0
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
+@pytest.mark.skipif(
+    shutil.which("node") is None, reason="Node.js runtime not available"
+)
 def test_leaderboard_js_renders_ingested_entries_safely() -> None:
     """Node runtime check: renderTable() and renderPareto() render ingested entries without throwing or printing undefined."""
     ingested_llm = _run_ingest_dry(GEMINI_SUBMISSION, extra_args=["--color", "#f472b6"])
@@ -477,7 +539,14 @@ vm.runInNewContext(lbSrc, sandbox);
 """
 
     proc = subprocess.run(
-        ["node", "-e", driver, str(COMMON_JS), str(LEADERBOARD_JS), json.dumps(test_data)],
+        [
+            "node",
+            "-e",
+            driver,
+            str(COMMON_JS),
+            str(LEADERBOARD_JS),
+            json.dumps(test_data),
+        ],
         check=True,
         capture_output=True,
         text=True,

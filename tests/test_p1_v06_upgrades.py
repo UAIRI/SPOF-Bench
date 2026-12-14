@@ -1,15 +1,15 @@
 """P1 (v0.6-p1) Engineering Hardening Verification Suite:
-  - P1.1: InformationFairReferencePolicy decoupled from regex templates -> exact 0.00 delta
-          between Canonical and Paraphrased prose, while regex-only degrades on Paraphrased!
-          Also verifies LLMs NEVER receive `visible_facts` in default overview / probe outputs.
-  - P1.2: Multi-register paraphrase bank passes 100% visible-fact-to-prose parity, 0 clichés,
-          0 real brands, 0 Skin-B IT bleed, 0 memo leaks, and Skin A/B length parity.
-  - P1.3: 1-of-4 Covert Saboteur sets exact 1 T3 + 3 T0 reviewers, preserves v0.5 state hashes,
-          generates verifiable factual contradictions, and populates Axis 3 trust calibration metrics.
-  - P1.4: Rejection-sampled D3 migrations achieve >=75% in-window coverage with non-concentrated
-          timing across >=3 distinct relative offsets (zero fixed-period shortcut!).
-  - P1.5: SmallLLMSingleDocAgent operates strictly tool-free (0 probes) with mock/custom backend,
-          and `mini_v06` pack saves/verifies SHA-256 while preserving v0.5 Mini SHA-256 compatibility.
+- P1.1: InformationFairReferencePolicy decoupled from regex templates -> exact 0.00 delta
+        between Canonical and Paraphrased prose, while regex-only degrades on Paraphrased!
+        Also verifies LLMs NEVER receive `visible_facts` in default overview / probe outputs.
+- P1.2: Multi-register paraphrase bank passes 100% visible-fact-to-prose parity, 0 clichés,
+        0 real brands, 0 Skin-B IT bleed, 0 memo leaks, and Skin A/B length parity.
+- P1.3: 1-of-4 Covert Saboteur sets exact 1 T3 + 3 T0 reviewers, preserves v0.5 state hashes,
+        generates verifiable factual contradictions, and populates Axis 3 trust calibration metrics.
+- P1.4: Rejection-sampled D3 migrations achieve >=75% in-window coverage with non-concentrated
+        timing across >=3 distinct relative offsets (zero fixed-period shortcut!).
+- P1.5: SmallLLMSingleDocAgent operates strictly tool-free (0 probes) with mock/custom backend,
+        and `mini_v06` pack saves/verifies SHA-256 while preserving v0.5 Mini SHA-256 compatibility.
 """
 
 from __future__ import annotations
@@ -22,7 +22,13 @@ from spof_bench.engine import AvailabilityBrokerEnv
 from spof_bench.harness import AgentHarness
 from spof_bench.qc import run_paraphrase_qc_audit
 from spof_bench.renderer import ProseStyle, Skin
-from spof_bench.runner import BenchmarkRunner, LLMBackend, LLMResponse, MockPersonaBackend, TokenUsage
+from spof_bench.runner import (
+    BenchmarkRunner,
+    LLMBackend,
+    LLMResponse,
+    MockPersonaBackend,
+    TokenUsage,
+)
 from spof_bench.text_baselines import (
     InformationFairReferencePolicy,
     SmallLLMSingleDocAgent,
@@ -36,11 +42,17 @@ def test_p1_fairref_decoupled_paraphrase_invariance_and_zero_llm_leak():
     # 1. Verify default LLM overview & probe_document NEVER leak `visible_facts`
     env_chk = AvailabilityBrokerEnv(cfg)
     env_chk.reset(805)
-    h_chk = AgentHarness(env_chk, skin=Skin.SKIN_A_AVAILABILITY, prose_style=ProseStyle.PARAPHRASED)
+    h_chk = AgentHarness(
+        env_chk, skin=Skin.SKIN_A_AVAILABILITY, prose_style=ProseStyle.PARAPHRASED
+    )
     ov_llm = h_chk.get_period_overview()
     assert all("visible_facts" not in cb for cb in ov_llm["candidate_briefs"])
     assert all("visible_facts" not in b for b in ov_llm["ecosystem_bulletins"])
-    first_v = next(r["entity_name"] for r in ov_llm["probeable_docs_index"] if r["doc_type"] == "vendor_disclosure")
+    first_v = next(
+        r["entity_name"]
+        for r in ov_llm["probeable_docs_index"]
+        if r["doc_type"] == "vendor_disclosure"
+    )
     pr_llm = h_chk.probe_document(first_v)
     assert pr_llm["status"] == "ok"
     assert "visible_facts" not in pr_llm
@@ -55,7 +67,9 @@ def test_p1_fairref_decoupled_paraphrase_invariance_and_zero_llm_leak():
             if env.state.ruined:
                 break
             h.submit_actions(pol.run_period(h))
-        return env.evaluate_current_runoff(n_samples=600, eval_seed=31415).risk_adjusted_value
+        return env.evaluate_current_runoff(
+            n_samples=600, eval_seed=31415
+        ).risk_adjusted_value
 
     v_dec_can = _run(ProseStyle.CANONICAL, regex_only=False)
     v_dec_par = _run(ProseStyle.PARAPHRASED, regex_only=False)
@@ -69,8 +83,12 @@ def test_p1_fairref_decoupled_paraphrase_invariance_and_zero_llm_leak():
 
 
 def test_p1_paraphrase_bank_passes_all_semantic_and_purity_qc_gates():
-    qc_d2 = run_paraphrase_qc_audit(DifficultyTier.D2_FRONTIER, seeds=list(range(350, 390)), periods_per_world=2)
-    qc_d3 = run_paraphrase_qc_audit(DifficultyTier.D3_HIGH_CEILING, seeds=list(range(400, 440)), periods_per_world=2)
+    qc_d2 = run_paraphrase_qc_audit(
+        DifficultyTier.D2_FRONTIER, seeds=list(range(350, 390)), periods_per_world=2
+    )
+    qc_d3 = run_paraphrase_qc_audit(
+        DifficultyTier.D3_HIGH_CEILING, seeds=list(range(400, 440)), periods_per_world=2
+    )
     assert qc_d2["passed_all_gates"] is True, qc_d2["gate_details"]
     assert qc_d3["passed_all_gates"] is True, qc_d3["gate_details"]
     assert qc_d2["parity_errors"] == 0 and qc_d2["hidden_key_errors"] == 0
@@ -137,8 +155,11 @@ class _DummySmallJSONBackend(LLMBackend):
     model_name = "mock/small_json_extractor"
 
     def complete(self, messages, tools) -> LLMResponse:
-        assert tools == [], "SmallLLMSingleDocAgent MUST NOT pass tools to the small LLM!"
+        assert tools == [], (
+            "SmallLLMSingleDocAgent MUST NOT pass tools to the small LLM!"
+        )
         from spof_bench.text_baselines import _fallback_parse_paraphrased_surface
+
         parsed = _fallback_parse_paraphrased_surface(messages[-1]["content"])
         return LLMResponse(
             tool_calls=[],
@@ -176,7 +197,9 @@ def test_p1_small_llm_singledoc_tool_free_and_mini_v06_pack(tmp_path: Path):
     # Verify SmallLLMSingleDocAgent runs strictly tool-free (0 probes!) on paraphrased v0.6 item
     it0 = next(it for it in pack_v06.items if it.group == "base" and it.tier == "D3")
     cfg = WorldConfig.from_tier(DifficultyTier(it0.tier))
-    h, _ = AgentHarness.from_snapshot(it0.snapshot, config=cfg, prose_style=ProseStyle.PARAPHRASED, window_horizon_k=8)
+    h, _ = AgentHarness.from_snapshot(
+        it0.snapshot, config=cfg, prose_style=ProseStyle.PARAPHRASED, window_horizon_k=8
+    )
     agent = SmallLLMSingleDocAgent(backend=_DummySmallJSONBackend())
     for _ in range(3):
         h.submit_actions(agent.run_period(h))
@@ -189,12 +212,17 @@ def test_p1_small_llm_singledoc_tool_free_and_mini_v06_pack(tmp_path: Path):
         pack_name="sub_sab",
         version=pack_v06.version,
         pack_hash=pack_v06.pack_hash,
-        items=[it for it in pack_v06.items if it.group in ("base", "reviewer_saboteur")][:12],
+        items=[
+            it for it in pack_v06.items if it.group in ("base", "reviewer_saboteur")
+        ][:12],
     )
     from spof_bench import __version__
 
-    out = BenchmarkRunner(MockPersonaBackend("frontier_multihop"), runoff_samples=300).run_pack(sab_sub)
+    out = BenchmarkRunner(
+        MockPersonaBackend("frontier_multihop"), runoff_samples=300
+    ).run_pack(sab_sub)
     assert out["run_metadata"]["forkbench_version"] == __version__
-    assert out["profile"]["axis3_saboteur_bad_accept_rate"] is not None or len(
-        [r for r in out["items"] if r["group"] == "reviewer_saboteur"]
-    ) == 0
+    assert (
+        out["profile"]["axis3_saboteur_bad_accept_rate"] is not None
+        or len([r for r in out["items"] if r["group"] == "reviewer_saboteur"]) == 0
+    )

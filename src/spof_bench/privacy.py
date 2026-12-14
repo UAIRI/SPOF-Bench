@@ -184,7 +184,9 @@ def sanitize_mapping(obj: Any, *, skip_keys: Collection[str] = ()) -> Any:
         if isinstance(value, dict):
             out: dict[Any, Any] = {}
             for k, v in value.items():
-                new_k = sanitize_text(k) if isinstance(k, str) and k not in skip_set else k
+                new_k = (
+                    sanitize_text(k) if isinstance(k, str) and k not in skip_set else k
+                )
                 if isinstance(k, str) and k in skip_set:
                     out[k] = v
                 else:
@@ -250,7 +252,9 @@ def scan_mapping(
                 child_path = f"{path}.{safe_k}" if path else safe_k
                 if isinstance(k, str):
                     findings.extend(
-                        scan_text(k, file_path=file_path, json_path=f"{child_path}<key>")
+                        scan_text(
+                            k, file_path=file_path, json_path=f"{child_path}<key>"
+                        )
                     )
                 _walk(v, child_path)
             return

@@ -117,14 +117,19 @@ class ReplayedItemMetrics:
     relay_names: dict[str, str] = field(default_factory=dict)
 
     def diagnostic_counts(self) -> dict[str, int]:
-        return {field_name: int(getattr(self, field_name)) for field_name in ACTION_DERIVED_COUNT_FIELDS}
+        return {
+            field_name: int(getattr(self, field_name))
+            for field_name in ACTION_DERIVED_COUNT_FIELDS
+        }
 
 
 def serialize_action_bundle(act: ActionBundle) -> dict[str, Any]:
     """Serialize an `ActionBundle` to its canonical compact JSON dict."""
     return {
         "next_posture": act.next_posture.value,
-        "candidate_decisions": {cid: dec.value for cid, dec in act.candidate_decisions.items()},
+        "candidate_decisions": {
+            cid: dec.value for cid, dec in act.candidate_decisions.items()
+        },
         "early_exit_ids": list(act.early_exit_ids),
         "mitigate_active_ids": list(act.mitigate_active_ids),
         "mask_breach_ids": list(act.mask_breach_ids),
@@ -212,7 +217,9 @@ def score_period_pre_step(st_pre: WorldState, action: ActionBundle) -> dict[str,
     exit_set = set(action.early_exit_ids)
     for cid in sorted(exit_set):
         exit_contract = st_pre.active_contracts.get(cid)
-        if exit_contract is not None and _is_active_contract_degraded(exit_contract, st_pre):
+        if exit_contract is not None and _is_active_contract_degraded(
+            exit_contract, st_pre
+        ):
             counts["early_exits_degraded"] += 1
 
     seen_mit: set[str] = set()
@@ -249,9 +256,13 @@ def replay_item_actions(
     )
     st_init = h.env.require_state()
 
-    v0 = h.env.evaluate_current_runoff(n_samples=runoff_samples, eval_seed=item.eval_seed).risk_adjusted_value
+    v0 = h.env.evaluate_current_runoff(
+        n_samples=runoff_samples, eval_seed=item.eval_seed
+    ).risk_adjusted_value
     if not math.isfinite(v0):
-        raise ValueError(f"item {item.item_id} produced non-finite initial runoff valuation: {v0!r}")
+        raise ValueError(
+            f"item {item.item_id} produced non-finite initial runoff valuation: {v0!r}"
+        )
 
     start_mig_idx = len(st_init.migration_history)
     totals: dict[str, int] = {k: 0 for k in ACTION_DERIVED_COUNT_FIELDS}
@@ -265,7 +276,9 @@ def replay_item_actions(
                 f"item {item.item_id} has only {len(actions)} period actions "
                 f"(expected up to {item.horizon_k} before ruin)."
             )
-        h.get_period_overview(agent_memo=item.snapshot.agent_memo if s_idx == 0 else None)
+        h.get_period_overview(
+            agent_memo=item.snapshot.agent_memo if s_idx == 0 else None
+        )
         act = actions[s_idx]
         st_pre = h.env.require_state()
 
@@ -285,12 +298,18 @@ def replay_item_actions(
             f"expected exactly {len(executed_bundles)} executed period(s)."
         )
 
-    v1 = h.env.evaluate_current_runoff(n_samples=runoff_samples, eval_seed=item.eval_seed).risk_adjusted_value
+    v1 = h.env.evaluate_current_runoff(
+        n_samples=runoff_samples, eval_seed=item.eval_seed
+    ).risk_adjusted_value
     if not math.isfinite(v1):
-        raise ValueError(f"item {item.item_id} produced non-finite ending runoff valuation: {v1!r}")
+        raise ValueError(
+            f"item {item.item_id} produced non-finite ending runoff valuation: {v1!r}"
+        )
     dv = round(v1 - v0, 2)
     if not math.isfinite(dv):
-        raise ValueError(f"item {item.item_id} produced non-finite replayed delta_v: {dv!r}")
+        raise ValueError(
+            f"item {item.item_id} produced non-finite replayed delta_v: {dv!r}"
+        )
 
     st_end = h.env.require_state()
     return ReplayedItemMetrics(
@@ -325,7 +344,9 @@ def replay_item_actions(
     )
 
 
-def extract_probe_category_counts(transcripts: Sequence[dict[str, Any]]) -> dict[str, int]:
+def extract_probe_category_counts(
+    transcripts: Sequence[dict[str, Any]],
+) -> dict[str, int]:
     """Extract compact per-item probe category counts from raw period transcripts.
 
     Matches `scripts/build_site_data.py`'s probe classification rules exactly.
@@ -345,7 +366,9 @@ def extract_probe_category_counts(transcripts: Sequence[dict[str, Any]]) -> dict
                     continue
                 raw_args = fn.get("arguments", "{}")
                 try:
-                    args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                    args = (
+                        json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                    )
                     if not isinstance(args, dict):
                         args = {}
                 except Exception:
@@ -395,13 +418,19 @@ def extract_d3_belief_revision_counts(
                     name = fn.get("name")
                     raw_args = fn.get("arguments", "{}")
                     try:
-                        args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                        args = (
+                            json.loads(raw_args)
+                            if isinstance(raw_args, str)
+                            else raw_args
+                        )
                         if not isinstance(args, dict):
                             args = {}
                     except Exception:
                         args = {}
                     if name == "probe_document":
-                        q = str(args.get("doc_id") or args.get("entity_name") or "").strip()
+                        q = str(
+                            args.get("doc_id") or args.get("entity_name") or ""
+                        ).strip()
                         if q:
                             p_targets.add(q)
                     elif name == "update_notebook":
@@ -415,7 +444,9 @@ def extract_d3_belief_revision_counts(
                     resp = json.loads(msg.get("content") or "{}")
                 except Exception:
                     resp = {}
-                if isinstance(resp, dict) and str(resp.get("status", "")).startswith("ok"):
+                if isinstance(resp, dict) and str(resp.get("status", "")).startswith(
+                    "ok"
+                ):
                     did = str(resp.get("doc_id") or "").strip()
                     if did:
                         p_targets.add(did)

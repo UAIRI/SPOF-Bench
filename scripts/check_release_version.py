@@ -56,16 +56,27 @@ def _inspect_init_version(
             for target in node.targets:
                 if isinstance(target, ast.Name) and target.id == "__version__":
                     has_version = True
-                    if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                    if isinstance(node.value, ast.Constant) and isinstance(
+                        node.value.value, str
+                    ):
                         return node.value.value.strip(), True
         elif isinstance(node, ast.AnnAssign):
             if isinstance(node.target, ast.Name) and node.target.id == "__version__":
                 has_version = True
-                if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                if isinstance(node.value, ast.Constant) and isinstance(
+                    node.value.value, str
+                ):
                     return node.value.value.strip(), True
-        elif allow_reexport_from and isinstance(node, ast.ImportFrom) and node.module == allow_reexport_from:
+        elif (
+            allow_reexport_from
+            and isinstance(node, ast.ImportFrom)
+            and node.module == allow_reexport_from
+        ):
             for alias in node.names:
-                if alias.name == "*" or (alias.name == "__version__" and alias.asname in {None, "__version__"}):
+                if alias.name == "*" or (
+                    alias.name == "__version__"
+                    and alias.asname in {None, "__version__"}
+                ):
                     has_version = True
     return None, has_version
 
@@ -77,7 +88,9 @@ def read_spof_bench_init_literal_version(root: Path) -> str | None:
         raise ValueError(f"Missing src/spof_bench/__init__.py at {init_path}")
     literal, has_version = _inspect_init_version(init_path)
     if not has_version:
-        raise ValueError(f"Missing __version__ definition in src/spof_bench/__init__.py at {init_path}")
+        raise ValueError(
+            f"Missing __version__ definition in src/spof_bench/__init__.py at {init_path}"
+        )
     return literal
 
 
@@ -86,7 +99,9 @@ def read_forkbench_init_literal_version(root: Path) -> str | None:
     init_path = root / "src" / "forkbench" / "__init__.py"
     if not init_path.is_file():
         return None
-    literal, has_version = _inspect_init_version(init_path, allow_reexport_from="spof_bench")
+    literal, has_version = _inspect_init_version(
+        init_path, allow_reexport_from="spof_bench"
+    )
     if not has_version:
         raise ValueError(
             f"src/forkbench/__init__.py must define or re-export __version__ from spof_bench ({init_path})"
@@ -158,7 +173,10 @@ def check_release_versions(
     except ValueError as exc:
         errors.append(str(exc))
     else:
-        if spof_literal_version is not None and spof_literal_version != pyproject_version:
+        if (
+            spof_literal_version is not None
+            and spof_literal_version != pyproject_version
+        ):
             errors.append(
                 f"Version mismatch: src/spof_bench/__init__.py has {spof_literal_version!r}, expected {pyproject_version!r} (from pyproject.toml)"
             )
@@ -168,12 +186,19 @@ def check_release_versions(
     except ValueError as exc:
         errors.append(str(exc))
     else:
-        if forkbench_literal_version is not None and forkbench_literal_version != pyproject_version:
+        if (
+            forkbench_literal_version is not None
+            and forkbench_literal_version != pyproject_version
+        ):
             errors.append(
                 f"Version mismatch: src/forkbench/__init__.py has {forkbench_literal_version!r}, expected {pyproject_version!r} (from pyproject.toml)"
             )
 
-    should_import = check_runtime_import if check_runtime_import is not None else (root.resolve() == REPO_ROOT.resolve())
+    should_import = (
+        check_runtime_import
+        if check_runtime_import is not None
+        else (root.resolve() == REPO_ROOT.resolve())
+    )
     if should_import:
         try:
             spof_bench_ver, forkbench_ver = read_runtime_package_versions(root)
@@ -251,7 +276,9 @@ def main(argv: list[str] | None = None) -> int:
 
     version = read_pyproject_version(args.root)
     tag_note = f", tag={tag}" if tag is not None else ""
-    print(f"[OK] Release version {version} is in sync across pyproject.toml, spof_bench, forkbench, and CITATION.cff{tag_note}")
+    print(
+        f"[OK] Release version {version} is in sync across pyproject.toml, spof_bench, forkbench, and CITATION.cff{tag_note}"
+    )
     return 0
 
 

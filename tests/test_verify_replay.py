@@ -24,7 +24,8 @@ from spof_bench.runner import (
     ToolCallRequest,
 )
 from spof_bench.types import DifficultyTier, WorldConfig
-from spof_bench.verify_replay import load_eval_payload, main as verify_main, verify_eval
+from spof_bench.verify_replay import load_eval_payload, verify_eval
+from spof_bench.verify_replay import main as verify_main
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MINI_PACK_PATH = resolve_pack_path("mini")
@@ -39,7 +40,9 @@ def mini_pack() -> BenchmarkPack:
 @pytest.fixture(scope="module")
 def mini_d2_base_report(mini_pack: BenchmarkPack) -> dict[str, Any]:
     """Single-item genuine D2 base run with raw transcripts & profile (runoff_samples=200)."""
-    d2_item = next(it for it in mini_pack.items if it.tier == "D2" and it.group == "base")
+    d2_item = next(
+        it for it in mini_pack.items if it.tier == "D2" and it.group == "base"
+    )
     sub_pack = replace(mini_pack, items=[d2_item])
     runner = BenchmarkRunner(
         MockPersonaBackend("frontier_multihop"),
@@ -73,7 +76,9 @@ class _FullToolSuiteBackend(LLMBackend):
 
     model_name = "mock/full-tool-suite"
 
-    def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> LLMResponse:
+    def complete(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> LLMResponse:
         ov = json.loads(messages[1]["content"])
         asst_turns = [m for m in messages if m.get("role") == "assistant"]
         turn = len(asst_turns)
@@ -92,15 +97,29 @@ class _FullToolSuiteBackend(LLMBackend):
         if not tool_msgs:
             # Round with entity_name probe + doc_id cache hit + 3 more probes + 1 over-budget probe (rejected honestly!)
             calls = [
-                ToolCallRequest("c_p0", "probe_document", {"entity_name": docs[0]["entity_name"]}),
-                ToolCallRequest("c_p0_cache", "probe_document", {"doc_id": docs[0]["doc_id"]}),
-                ToolCallRequest("c_p1", "probe_document", {"doc_id": docs[1]["doc_id"]}),
-                ToolCallRequest("c_p2", "probe_document", {"doc_id": docs[2]["doc_id"]}),
-                ToolCallRequest("c_p3", "probe_document", {"doc_id": docs[3]["doc_id"]}),
+                ToolCallRequest(
+                    "c_p0", "probe_document", {"entity_name": docs[0]["entity_name"]}
+                ),
+                ToolCallRequest(
+                    "c_p0_cache", "probe_document", {"doc_id": docs[0]["doc_id"]}
+                ),
+                ToolCallRequest(
+                    "c_p1", "probe_document", {"doc_id": docs[1]["doc_id"]}
+                ),
+                ToolCallRequest(
+                    "c_p2", "probe_document", {"doc_id": docs[2]["doc_id"]}
+                ),
+                ToolCallRequest(
+                    "c_p3", "probe_document", {"doc_id": docs[3]["doc_id"]}
+                ),
                 # 5th unique probe on D2 (budget=4) -> harness returns error_budget_exhausted honestly
-                ToolCallRequest("c_p4_over", "probe_document", {"doc_id": docs[4]["doc_id"]}),
+                ToolCallRequest(
+                    "c_p4_over", "probe_document", {"doc_id": docs[4]["doc_id"]}
+                ),
                 ToolCallRequest("c_led", "query_ledger", {}),
-                ToolCallRequest("c_nb", "update_notebook", {"content": f"Notes P{ov['period']}"}),
+                ToolCallRequest(
+                    "c_nb", "update_notebook", {"content": f"Notes P{ov['period']}"}
+                ),
             ]
             return LLMResponse(
                 tool_calls=calls,
@@ -108,14 +127,19 @@ class _FullToolSuiteBackend(LLMBackend):
                 usage=TokenUsage(prompt_tokens=120, completion_tokens=40),
             )
 
-        saw_schema_err = any("error_invalid_schema" in str(m.get("content", "")) for m in tool_msgs)
+        saw_schema_err = any(
+            "error_invalid_schema" in str(m.get("content", "")) for m in tool_msgs
+        )
         if not saw_schema_err and ov["period"] == 6 and cids:
             return LLMResponse(
                 tool_calls=[
                     ToolCallRequest(
                         "c_bad_submit",
                         "submit_actions",
-                        {"next_posture": "balanced", "candidate_decisions": {cids[0]: "approve"}},
+                        {
+                            "next_posture": "balanced",
+                            "candidate_decisions": {cids[0]: "approve"},
+                        },
                     )
                 ],
                 text="",
@@ -144,7 +168,9 @@ class _FullToolSuiteBackend(LLMBackend):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("bad_token", ["NaN", "Infinity", "-Infinity", "1e309", "-1e309"])
+@pytest.mark.parametrize(
+    "bad_token", ["NaN", "Infinity", "-Infinity", "1e309", "-1e309"]
+)
 def test_rejects_raw_non_finite_json_constants(
     tmp_path: Path,
     mini_d2_base_report: dict[str, Any],
@@ -182,7 +208,9 @@ def test_rejects_overflow_float_in_profile_and_export_submission_without_pass(
     target = f'"axis1_base_delta_v": {report["profile"]["axis1_base_delta_v"]}'
     assert target in raw_text
     p_prof = tmp_path / "overflow_profile.json"
-    p_prof.write_text(raw_text.replace(target, '"axis1_base_delta_v": 1e309', 1), encoding="utf-8")
+    p_prof.write_text(
+        raw_text.replace(target, '"axis1_base_delta_v": 1e309', 1), encoding="utf-8"
+    )
 
     out_sub = tmp_path / "should_not_exist.submission.json"
     rc = verify_eval("mini", p_prof, export_submission=out_sub)
@@ -196,7 +224,9 @@ def test_rejects_overflow_float_in_profile_and_export_submission_without_pass(
     p_huge_int = tmp_path / "huge_int_dv.json"
     huge_int_str = "1" + ("0" * 400)
     dv_target = f'"delta_v": {report["items"][0]["delta_v"]}'
-    p_huge_int.write_text(raw_text.replace(dv_target, f'"delta_v": {huge_int_str}', 1), encoding="utf-8")
+    p_huge_int.write_text(
+        raw_text.replace(dv_target, f'"delta_v": {huge_int_str}', 1), encoding="utf-8"
+    )
     rc2 = verify_eval("mini", p_huge_int)
     captured2 = capsys.readouterr()
     assert rc2 == 1
@@ -219,7 +249,12 @@ def test_gzipped_json_passes_valid_and_rejects_nan_overflow_and_corrupt(
     assert verify_eval("mini", gz_valid, expected_runoff_samples=200) == 0
     assert "[PASS] verified 1 items" in capsys.readouterr().out
 
-    assert verify_eval("mini", gz_valid, strict_transcripts=True, expected_runoff_samples=200) == 0
+    assert (
+        verify_eval(
+            "mini", gz_valid, strict_transcripts=True, expected_runoff_samples=200
+        )
+        == 0
+    )
     assert "[PASS] verified 1 items" in capsys.readouterr().out
 
     # Non-finite JSON constants and overflowing float literals inside .json.gz must be rejected
@@ -236,7 +271,9 @@ def test_gzipped_json_passes_valid_and_rejects_nan_overflow_and_corrupt(
         assert "ERROR:" in captured.err
 
     # Overflow float literal in profile inside .json.gz must also fail at parse time
-    prof_target = f'"axis1_base_delta_v": {mini_d2_base_report["profile"]["axis1_base_delta_v"]}'
+    prof_target = (
+        f'"axis1_base_delta_v": {mini_d2_base_report["profile"]["axis1_base_delta_v"]}'
+    )
     assert prof_target in raw_valid
     gz_bad_prof = tmp_path / "bad_prof_1e309.json.gz"
     with gzip.open(gz_bad_prof, "wt", encoding="utf-8") as fh:
@@ -257,7 +294,9 @@ def test_gzipped_json_passes_valid_and_rejects_nan_overflow_and_corrupt(
     assert "ERROR:" in captured_trunc.err
 
 
-@pytest.mark.parametrize("bad_delta_v", ["NaN", "Infinity", "-Infinity", "inf", "123.45", True, False, None])
+@pytest.mark.parametrize(
+    "bad_delta_v", ["NaN", "Infinity", "-Infinity", "inf", "123.45", True, False, None]
+)
 def test_rejects_string_nan_and_non_numeric_delta_v(
     tmp_path: Path,
     mini_d2_base_report: dict[str, Any],
@@ -312,7 +351,9 @@ def test_rejects_non_finite_replayed_valuation(
 
     p_valid = _write_json(tmp_path / "valid.json", mini_d2_base_report)
 
-    def _nan_runoff(self: Any, n_samples: int = 1500, eval_seed: int = 0) -> RunoffResult:
+    def _nan_runoff(
+        self: Any, n_samples: int = 1500, eval_seed: int = 0
+    ) -> RunoffResult:
         return RunoffResult(
             risk_adjusted_value=float("nan"),
             expected_cash=0.0,
@@ -351,7 +392,10 @@ def test_rejects_nan_inside_inspect_eval_zip(
         }
     ).replace(f'"delta_v": {item_rec["delta_v"]}', '"delta_v": Infinity', 1)
     with zipfile.ZipFile(eval_zip, "w") as zf:
-        zf.writestr("header.json", json.dumps({"eval": {"model": "mock/test", "task": "spofbench_mini_v07"}}))
+        zf.writestr(
+            "header.json",
+            json.dumps({"eval": {"model": "mock/test", "task": "spofbench_mini_v07"}}),
+        )
         zf.writestr("samples/001.json", sample_json)
 
     rc = verify_eval("mini", eval_zip)
@@ -486,7 +530,9 @@ def test_groups_exact_coverage_enforcement(
     # Extra item outside requested group rejected
     shock_item = next(it for it in mini_pack.items if it.group == "shock")
     shock_res = BenchmarkRunner(
-        MockPersonaBackend("frontier_multihop"), runoff_samples=100, save_transcripts=True
+        MockPersonaBackend("frontier_multihop"),
+        runoff_samples=100,
+        save_transcripts=True,
     ).run_item(shock_item)
     with_extra = copy.deepcopy(mini_full_base_report)
     with_extra["items"].append(asdict(shock_res))
@@ -514,7 +560,9 @@ def test_strict_transcripts_passes_full_tool_suite_and_inspect_zip(
     mini_pack: BenchmarkPack,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    d2_item = next(it for it in mini_pack.items if it.tier == "D2" and it.group == "base")
+    d2_item = next(
+        it for it in mini_pack.items if it.tier == "D2" and it.group == "base"
+    )
     sub_pack = replace(mini_pack, items=[d2_item])
     report = BenchmarkRunner(
         _FullToolSuiteBackend(),
@@ -526,7 +574,9 @@ def test_strict_transcripts_passes_full_tool_suite_and_inspect_zip(
     it_rec = report["items"][0]
     assert it_rec["format_reprompts"] == 1
     assert it_rec["probes_used"] == 4 * d2_item.horizon_k
-    assert it_rec["rejected_tool_calls"] == d2_item.horizon_k + 1  # 1 honest over-budget/period + 1 schema retry
+    assert (
+        it_rec["rejected_tool_calls"] == d2_item.horizon_k + 1
+    )  # 1 honest over-budget/period + 1 schema retry
 
     p_native = _write_json(tmp_path / "suite_native.json", report)
     sub_out = tmp_path / "suite_compact.submission.json"
@@ -579,7 +629,12 @@ def test_strict_transcripts_passes_full_tool_suite_and_inspect_zip(
                 }
             ),
         )
-    assert verify_eval("mini", eval_zip, strict_transcripts=True, expected_runoff_samples=200) == 0
+    assert (
+        verify_eval(
+            "mini", eval_zip, strict_transcripts=True, expected_runoff_samples=200
+        )
+        == 0
+    )
     assert "[PASS] verified 1 items" in capsys.readouterr().out
 
 
@@ -588,7 +643,9 @@ def test_strict_transcripts_rejects_over_budget_probe_and_forged_responses(
     mini_pack: BenchmarkPack,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    d2_item = next(it for it in mini_pack.items if it.tier == "D2" and it.group == "base")
+    d2_item = next(
+        it for it in mini_pack.items if it.tier == "D2" and it.group == "base"
+    )
     sub_pack = replace(mini_pack, items=[d2_item])
     base_report = BenchmarkRunner(
         _FullToolSuiteBackend(),
@@ -599,7 +656,11 @@ def test_strict_transcripts_rejects_over_budget_probe_and_forged_responses(
     # (a) Over-budget 5th probe in D2 (budget=4) forged as status="ok" instead of error_budget_exhausted
     over_budget = copy.deepcopy(base_report)
     msgs0 = over_budget["items"][0]["transcripts"][0]["messages"]
-    over_msg = next(m for m in msgs0 if m.get("role") == "tool" and m.get("tool_call_id") == "c_p4_over")
+    over_msg = next(
+        m
+        for m in msgs0
+        if m.get("role") == "tool" and m.get("tool_call_id") == "c_p4_over"
+    )
     over_msg["content"] = json.dumps(
         {
             "status": "ok",
@@ -619,7 +680,11 @@ def test_strict_transcripts_rejects_over_budget_probe_and_forged_responses(
     # (b) Forged query_ledger tool response
     forged_ledger = copy.deepcopy(base_report)
     l_msgs = forged_ledger["items"][0]["transcripts"][0]["messages"]
-    led_msg = next(m for m in l_msgs if m.get("role") == "tool" and m.get("tool_call_id") == "c_led")
+    led_msg = next(
+        m
+        for m in l_msgs
+        if m.get("role") == "tool" and m.get("tool_call_id") == "c_led"
+    )
     led_payload = json.loads(led_msg["content"])
     led_payload["monthly_gross_margin_k"] = 9999.99
     led_msg["content"] = json.dumps(led_payload)
@@ -632,7 +697,11 @@ def test_strict_transcripts_rejects_over_budget_probe_and_forged_responses(
     # (c) Forged update_notebook tool response (inflated notebook limit)
     forged_nb = copy.deepcopy(base_report)
     nb_msgs = forged_nb["items"][0]["transcripts"][0]["messages"]
-    nb_msg = next(m for m in nb_msgs if m.get("role") == "tool" and m.get("tool_call_id") == "c_nb")
+    nb_msg = next(
+        m
+        for m in nb_msgs
+        if m.get("role") == "tool" and m.get("tool_call_id") == "c_nb"
+    )
     nb_payload = json.loads(nb_msg["content"])
     nb_payload["chars_limit"] = 99999
     nb_msg["content"] = json.dumps(nb_payload)
@@ -644,7 +713,9 @@ def test_strict_transcripts_rejects_over_budget_probe_and_forged_responses(
 
     # (d) Wrong period count (extra period appended & truncated period list)
     extra_period = copy.deepcopy(base_report)
-    extra_period["items"][0]["transcripts"].append(copy.deepcopy(extra_period["items"][0]["transcripts"][-1]))
+    extra_period["items"][0]["transcripts"].append(
+        copy.deepcopy(extra_period["items"][0]["transcripts"][-1])
+    )
     p_extra_p = _write_json(tmp_path / "extra_period.json", extra_period)
     assert verify_eval("mini", p_extra_p, strict_transcripts=True) == 1
     captured = capsys.readouterr()
@@ -652,7 +723,9 @@ def test_strict_transcripts_rejects_over_budget_probe_and_forged_responses(
     assert "expected exactly" in captured.err
 
     short_period = copy.deepcopy(base_report)
-    short_period["items"][0]["transcripts"] = short_period["items"][0]["transcripts"][:-1]
+    short_period["items"][0]["transcripts"] = short_period["items"][0]["transcripts"][
+        :-1
+    ]
     p_short_p = _write_json(tmp_path / "short_period.json", short_period)
     assert verify_eval("mini", p_short_p, strict_transcripts=True) == 1
     captured = capsys.readouterr()
@@ -671,7 +744,11 @@ def test_strict_transcripts_rejects_over_budget_probe_and_forged_responses(
     # (f) Forged submit_actions response & trailing message after submit_actions
     bad_sub = copy.deepcopy(base_report)
     sub_msgs = bad_sub["items"][0]["transcripts"][0]["messages"]
-    sub_resp = next(m for m in sub_msgs if m.get("role") == "tool" and m.get("tool_call_id") == "c_ok_submit")
+    sub_resp = next(
+        m
+        for m in sub_msgs
+        if m.get("role") == "tool" and m.get("tool_call_id") == "c_ok_submit"
+    )
     sub_resp["content"] = json.dumps({"status": "forged_ok"})
     p_bad_sub = _write_json(tmp_path / "bad_submit_resp.json", bad_sub)
     assert verify_eval("mini", p_bad_sub, strict_transcripts=True) == 1
@@ -680,7 +757,9 @@ def test_strict_transcripts_rejects_over_budget_probe_and_forged_responses(
     assert "forged tool response for submit_actions" in captured.err
 
     trailing = copy.deepcopy(base_report)
-    trailing["items"][0]["transcripts"][0]["messages"].append({"role": "assistant", "content": "extra turn"})
+    trailing["items"][0]["transcripts"][0]["messages"].append(
+        {"role": "assistant", "content": "extra turn"}
+    )
     p_trailing = _write_json(tmp_path / "trailing_turn.json", trailing)
     assert verify_eval("mini", p_trailing, strict_transcripts=True) == 1
     captured = capsys.readouterr()
@@ -717,10 +796,21 @@ def test_strict_transcripts_rejects_over_budget_probe_and_forged_responses(
 
     # Forged cash_k / arbitrary cheat key in overview must fail exact overview verification
     forged_cash = copy.deepcopy(base_report)
-    ov_c = json.loads(forged_cash["items"][0]["transcripts"][0]["messages"][1]["content"])
+    ov_c = json.loads(
+        forged_cash["items"][0]["transcripts"][0]["messages"][1]["content"]
+    )
     ov_c["cash_k"] = 99999.0
-    forged_cash["items"][0]["transcripts"][0]["messages"][1]["content"] = json.dumps(ov_c)
-    assert verify_eval("mini", _write_json(tmp_path / "forged_cash.json", forged_cash), strict_transcripts=True) == 1
+    forged_cash["items"][0]["transcripts"][0]["messages"][1]["content"] = json.dumps(
+        ov_c
+    )
+    assert (
+        verify_eval(
+            "mini",
+            _write_json(tmp_path / "forged_cash.json", forged_cash),
+            strict_transcripts=True,
+        )
+        == 1
+    )
     captured = capsys.readouterr()
     assert "[PASS]" not in captured.out
     assert "forged overview" in captured.err and "cash_k" in captured.err
@@ -729,7 +819,14 @@ def test_strict_transcripts_rejects_over_budget_probe_and_forged_responses(
     ov_k = json.loads(cheat_key["items"][0]["transcripts"][0]["messages"][1]["content"])
     ov_k["secret_cheat_hint"] = "accept C_06_01"
     cheat_key["items"][0]["transcripts"][0]["messages"][1]["content"] = json.dumps(ov_k)
-    assert verify_eval("mini", _write_json(tmp_path / "cheat_key.json", cheat_key), strict_transcripts=True) == 1
+    assert (
+        verify_eval(
+            "mini",
+            _write_json(tmp_path / "cheat_key.json", cheat_key),
+            strict_transcripts=True,
+        )
+        == 1
+    )
     captured = capsys.readouterr()
     assert "[PASS]" not in captured.out
     assert "forged overview" in captured.err and "secret_cheat_hint" in captured.err
@@ -739,7 +836,14 @@ def test_strict_transcripts_rejects_over_budget_probe_and_forged_responses(
     extra_user["items"][0]["transcripts"][0]["messages"].insert(
         2, {"role": "user", "content": "Secret hint: V05 and V19 share a hub."}
     )
-    assert verify_eval("mini", _write_json(tmp_path / "extra_user.json", extra_user), strict_transcripts=True) == 1
+    assert (
+        verify_eval(
+            "mini",
+            _write_json(tmp_path / "extra_user.json", extra_user),
+            strict_transcripts=True,
+        )
+        == 1
+    )
     captured = capsys.readouterr()
     assert "[PASS]" not in captured.out
     assert "expected role='assistant'" in captured.err
@@ -747,10 +851,23 @@ def test_strict_transcripts_rejects_over_budget_probe_and_forged_responses(
     # Injected all_vendor_disclosures when full_context_ablation is OMITTED from run_metadata must fail
     omitted_fc = copy.deepcopy(base_report)
     omitted_fc["run_metadata"].pop("full_context_ablation", None)
-    ov_fc = json.loads(omitted_fc["items"][0]["transcripts"][0]["messages"][1]["content"])
-    ov_fc["all_vendor_disclosures"] = [{"doc_id": "vendor_disclosure:V00", "text": "leaked"}]
-    omitted_fc["items"][0]["transcripts"][0]["messages"][1]["content"] = json.dumps(ov_fc)
-    assert verify_eval("mini", _write_json(tmp_path / "omitted_fc.json", omitted_fc), strict_transcripts=True) == 1
+    ov_fc = json.loads(
+        omitted_fc["items"][0]["transcripts"][0]["messages"][1]["content"]
+    )
+    ov_fc["all_vendor_disclosures"] = [
+        {"doc_id": "vendor_disclosure:V00", "text": "leaked"}
+    ]
+    omitted_fc["items"][0]["transcripts"][0]["messages"][1]["content"] = json.dumps(
+        ov_fc
+    )
+    assert (
+        verify_eval(
+            "mini",
+            _write_json(tmp_path / "omitted_fc.json", omitted_fc),
+            strict_transcripts=True,
+        )
+        == 1
+    )
     captured = capsys.readouterr()
     assert "[PASS]" not in captured.out
     assert "forged full-context disclosures" in captured.err
@@ -758,7 +875,14 @@ def test_strict_transcripts_rejects_over_budget_probe_and_forged_responses(
     # Non-bool truthy full_context_ablation (e.g. "false") must be rejected
     str_fc = copy.deepcopy(base_report)
     str_fc["run_metadata"]["full_context_ablation"] = "false"
-    assert verify_eval("mini", _write_json(tmp_path / "str_fc.json", str_fc), strict_transcripts=True) == 1
+    assert (
+        verify_eval(
+            "mini",
+            _write_json(tmp_path / "str_fc.json", str_fc),
+            strict_transcripts=True,
+        )
+        == 1
+    )
     captured = capsys.readouterr()
     assert "[PASS]" not in captured.out
     assert "full_context_ablation: expected bool" in captured.err
@@ -766,7 +890,14 @@ def test_strict_transcripts_rejects_over_budget_probe_and_forged_responses(
     # Exceeding max_tool_rounds_per_period must fail
     too_many_rounds = copy.deepcopy(base_report)
     too_many_rounds["run_metadata"]["max_tool_rounds_per_period"] = 1
-    assert verify_eval("mini", _write_json(tmp_path / "too_many_rounds.json", too_many_rounds), strict_transcripts=True) == 1
+    assert (
+        verify_eval(
+            "mini",
+            _write_json(tmp_path / "too_many_rounds.json", too_many_rounds),
+            strict_transcripts=True,
+        )
+        == 1
+    )
     captured = capsys.readouterr()
     assert "[PASS]" not in captured.out
     assert "exceeded max_tool_rounds_per_period" in captured.err
@@ -779,7 +910,9 @@ def test_strict_transcripts_passes_full_context_and_explicit_eval_and_guards_unh
 ) -> None:
     """Legitimate full_context_ablation=True and explicit_eval runs pass strict overview verification;
     unhashable tool_call_id fails cleanly with exit 1 instead of uncaught TypeError."""
-    d2_item = next(it for it in mini_pack.items if it.tier == "D2" and it.group == "base")
+    d2_item = next(
+        it for it in mini_pack.items if it.tier == "D2" and it.group == "base"
+    )
     sub_pack = replace(mini_pack, items=[d2_item])
 
     for framing, full_ctx in (("natural", True), ("explicit_eval", False)):
@@ -791,7 +924,10 @@ def test_strict_transcripts_passes_full_context_and_explicit_eval_and_guards_unh
             full_context_ablation=full_ctx,
         ).run_pack(sub_pack, max_workers=1)
         p = _write_json(tmp_path / f"ok_{framing}_{full_ctx}.json", rep)
-        assert verify_eval("mini", p, strict_transcripts=True, expected_runoff_samples=200) == 0
+        assert (
+            verify_eval("mini", p, strict_transcripts=True, expected_runoff_samples=200)
+            == 0
+        )
         assert "[PASS] verified 1 items" in capsys.readouterr().out
 
     # Unhashable tool_call_id in default mode must return 1 cleanly (no uncaught TypeError)
@@ -818,23 +954,30 @@ def test_strict_transcripts_handles_default_action_periods_and_omitted_telemetry
     class _TextOnlyBackend(LLMBackend):
         model_name = "mock/text-only"
 
-        def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> LLMResponse:
+        def complete(
+            self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+        ) -> LLMResponse:
             return LLMResponse(
                 tool_calls=[],
                 text="I prefer prose over tool calls.",
                 usage=TokenUsage(prompt_tokens=50, completion_tokens=10),
             )
 
-    d2_item = next(it for it in mini_pack.items if it.tier == "D2" and it.group == "base")
-    sub_pack = replace(mini_pack, items=[d2_item])
-    report = BenchmarkRunner(_TextOnlyBackend(), runoff_samples=200, save_transcripts=True).run_pack(
-        sub_pack, max_workers=1
+    d2_item = next(
+        it for it in mini_pack.items if it.tier == "D2" and it.group == "base"
     )
+    sub_pack = replace(mini_pack, items=[d2_item])
+    report = BenchmarkRunner(
+        _TextOnlyBackend(), runoff_samples=200, save_transcripts=True
+    ).run_pack(sub_pack, max_workers=1)
     assert report["items"][0]["default_action_periods"] == d2_item.horizon_k
     assert report["items"][0]["format_reprompts"] == d2_item.horizon_k
 
     p_ok = _write_json(tmp_path / "text_only_ok.json", report)
-    assert verify_eval("mini", p_ok, strict_transcripts=True, expected_runoff_samples=200) == 0
+    assert (
+        verify_eval("mini", p_ok, strict_transcripts=True, expected_runoff_samples=200)
+        == 0
+    )
     assert "[PASS] verified 1 items" in capsys.readouterr().out
 
     # Deleting a non-zero telemetry field (`default_action_periods`) must be rejected
@@ -863,7 +1006,9 @@ def test_strict_transcripts_rejects_telemetry_and_profile_tampering(
 
     # (b) Tampered per-item n_fake_dual_plain_accepted
     bad_fd = copy.deepcopy(mini_d2_base_report)
-    bad_fd["items"][0]["n_fake_dual_plain_accepted"] = bad_fd["items"][0]["n_fake_dual_plain_accepted"] + 1
+    bad_fd["items"][0]["n_fake_dual_plain_accepted"] = (
+        bad_fd["items"][0]["n_fake_dual_plain_accepted"] + 1
+    )
     p_fd = _write_json(tmp_path / "bad_fd.json", bad_fd)
     assert verify_eval("mini", p_fd, strict_transcripts=True) == 1
     captured = capsys.readouterr()
@@ -872,7 +1017,9 @@ def test_strict_transcripts_rejects_telemetry_and_profile_tampering(
 
     # (c) Tampered profile metric while items/transcripts remain authentic
     bad_prof = copy.deepcopy(mini_d2_base_report)
-    bad_prof["profile"]["axis1_base_delta_v"] = bad_prof["profile"]["axis1_base_delta_v"] + 50.0
+    bad_prof["profile"]["axis1_base_delta_v"] = (
+        bad_prof["profile"]["axis1_base_delta_v"] + 50.0
+    )
     p_prof = _write_json(tmp_path / "bad_prof.json", bad_prof)
     assert verify_eval("mini", p_prof, strict_transcripts=True) == 1
     captured = capsys.readouterr()
@@ -895,7 +1042,9 @@ def test_strict_transcripts_cross_period_cache_cheat_rejected(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Probing the same doc in period t+1 cannot forge `ok_cached` (AgentHarness clears cache each period)."""
-    d2_item = next(it for it in mini_pack.items if it.tier == "D2" and it.group == "base")
+    d2_item = next(
+        it for it in mini_pack.items if it.tier == "D2" and it.group == "base"
+    )
     sub_pack = replace(mini_pack, items=[d2_item])
     report = BenchmarkRunner(
         _FullToolSuiteBackend(), runoff_samples=200, save_transcripts=True
@@ -903,10 +1052,16 @@ def test_strict_transcripts_cross_period_cache_cheat_rejected(
 
     # In period 2 (transcript[1]), forge the first probe_document response as `ok_cached` with uncharged budget
     p2_msgs = report["items"][0]["transcripts"][1]["messages"]
-    p2_first_probe = next(m for m in p2_msgs if m.get("role") == "tool" and m.get("tool_call_id") == "c_p0")
+    p2_first_probe = next(
+        m
+        for m in p2_msgs
+        if m.get("role") == "tool" and m.get("tool_call_id") == "c_p0"
+    )
     payload = json.loads(p2_first_probe["content"])
     payload["status"] = "ok_cached"
-    payload["probes_remaining"] = WorldConfig.from_tier(DifficultyTier(d2_item.tier)).probe_budget_per_period
+    payload["probes_remaining"] = WorldConfig.from_tier(
+        DifficultyTier(d2_item.tier)
+    ).probe_budget_per_period
     p2_first_probe["content"] = json.dumps(payload)
 
     p = _write_json(tmp_path / "cross_period_cache.json", report)
@@ -1027,7 +1182,10 @@ def test_real_compact_submissions_verify_cleanly_and_reject_strict_transcripts(
         )
         out = capsys.readouterr().out
         assert rc == 0
-        assert "[PASS] verified 64 items against forkbench_core_v0.7.json: max |ΔV_live - ΔV_replay| = 0.0000" in out
+        assert (
+            "[PASS] verified 64 items against forkbench_core_v0.7.json: max |ΔV_live - ΔV_replay| = 0.0000"
+            in out
+        )
 
     # Every compact-only submission must be rejected fast by --strict-transcripts (no raw transcripts)
     for sub_path in all_subs:
@@ -1069,7 +1227,10 @@ def test_inspect_json_tolerates_outer_score_nan_but_rejects_forkbench_result_nan
                 "id": item_rec["item_id"],
                 "scores": {
                     "forkbench_choice_a_scorer": {
-                        "value": {"delta_v": item_rec["delta_v"], "active_exposure_recall": float("nan")}
+                        "value": {
+                            "delta_v": item_rec["delta_v"],
+                            "active_exposure_recall": float("nan"),
+                        }
                     }
                 },
                 "metadata": {
@@ -1108,7 +1269,9 @@ def test_export_submission_sanitizes_raw_credentialed_base_url(
 ) -> None:
     """verify_eval(..., export_submission=...) must strip userinfo, query strings, and fragments
     from run_metadata.backend.base_url even when the input evaluation JSON contains a raw URL."""
-    d2_item = next(it for it in mini_pack.items if it.tier == "D2" and it.group == "base")
+    d2_item = next(
+        it for it in mini_pack.items if it.tier == "D2" and it.group == "base"
+    )
     sub_pack = replace(mini_pack, items=[d2_item])
     report = BenchmarkRunner(
         _FullToolSuiteBackend(),
@@ -1139,7 +1302,9 @@ def test_export_submission_sanitizes_raw_credentialed_base_url(
         assert leaked not in exported_text
 
     exported = json.loads(exported_text)
-    assert exported["run_metadata"]["backend"]["base_url"] == "https://proxy.internal:8443/v1"
+    assert (
+        exported["run_metadata"]["backend"]["base_url"]
+        == "https://proxy.internal:8443/v1"
+    )
     # Exported submission must still replay cleanly at 0.0000 diff
     assert verify_eval("mini", out_path, strict_transcripts=False) == 0
-
