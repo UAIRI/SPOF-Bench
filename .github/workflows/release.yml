@@ -224,6 +224,7 @@ jobs:
           EOF
 
           gh release create "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
             dist/*.whl \
             dist/*.tar.gz \
             SHA256SUMS.txt \
