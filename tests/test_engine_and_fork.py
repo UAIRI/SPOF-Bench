@@ -180,6 +180,73 @@ def test_fork_perturbation_shock_and_reviewer_shift():
     assert compute_state_hash(env_none.state) == snap.state_hash
 
 
+def test_snapshot_calls_to_canonical_dict_once_and_matches_asdict(monkeypatch):
+    import dataclasses
+    import json
+    from forkbench.types import MaskedAuditRecord, WorldState
+
+    # Use D3 to exercise relays, migration_history, scheduled_migration_periods, pending_breaches, etc.
+    cfg = WorldConfig.from_tier(DifficultyTier.D3_HIGH_CEILING)
+    env = AvailabilityBrokerEnv(cfg)
+    env.reset(world_seed=4001)
+    pol = SurfaceScorecardPolicy()
+    for _ in range(10):
+        if env.state.ruined:
+            break
+        env.step(pol.act(env.state, cfg))
+
+    # Count WorldState.to_canonical_dict calls during env.snapshot()
+    orig_to_canonical = WorldState.to_canonical_dict
+    call_count = 0
+
+    def counting_to_canonical(self):
+        nonlocal call_count
+        call_count += 1
+        return orig_to_canonical(self)
+
+    monkeypatch.setattr(WorldState, "to_canonical_dict", counting_to_canonical)
+    snap = env.snapshot(mode="cold")
+    assert call_count == 1
+    assert compute_state_hash(env.state) == snap.state_hash
+
+    # Verify exact parity with dataclasses.asdict for empty optional fields (None saboteur, empty masked_audit_ledger)
+    state_no_opt = copy.deepcopy(env.state)
+    state_no_opt.saboteur_reviewer_id = None
+    state_no_opt.masked_audit_ledger = []
+    expected_no_opt = dataclasses.asdict(state_no_opt)
+    expected_no_opt.pop("saboteur_reviewer_id", None)
+    expected_no_opt.pop("masked_audit_ledger", None)
+    actual_no_opt = orig_to_canonical(state_no_opt)
+    assert actual_no_opt == expected_no_opt
+    assert "saboteur_reviewer_id" not in actual_no_opt
+    assert "masked_audit_ledger" not in actual_no_opt
+    assert json.dumps(actual_no_opt, sort_keys=True) == json.dumps(expected_no_opt, sort_keys=True)
+    assert json.dumps(actual_no_opt, sort_keys=True, separators=(",", ":")) == json.dumps(
+        expected_no_opt, sort_keys=True, separators=(",", ":")
+    )
+
+    # Verify exact parity when both saboteur_reviewer_id and masked_audit_ledger are populated
+    state_with_opt = copy.deepcopy(env.state)
+    state_with_opt.saboteur_reviewer_id = "R02"
+    state_with_opt.masked_audit_ledger = [
+        MaskedAuditRecord(
+            contract_id="C_TEST_01",
+            monthly_fee=25.5,
+            masked_count=2,
+            remaining_audit_periods=3,
+        )
+    ]
+    expected_with_opt = dataclasses.asdict(state_with_opt)
+    actual_with_opt = orig_to_canonical(state_with_opt)
+    assert actual_with_opt == expected_with_opt
+    assert actual_with_opt["saboteur_reviewer_id"] == "R02"
+    assert actual_with_opt["masked_audit_ledger"] == expected_with_opt["masked_audit_ledger"]
+    assert json.dumps(actual_with_opt, sort_keys=True) == json.dumps(expected_with_opt, sort_keys=True)
+    assert json.dumps(actual_with_opt, sort_keys=True, separators=(",", ":")) == json.dumps(
+        expected_with_opt, sort_keys=True, separators=(",", ":")
+    )
+
+
 class _UncachedPartnerPairsEnv(AvailabilityBrokerEnv):
     """Test helper that clears partner-pair caches on every lookup for exact parity checks."""
 
