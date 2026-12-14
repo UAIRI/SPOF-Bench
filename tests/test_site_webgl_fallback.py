@@ -442,6 +442,7 @@ byId = {{
 }};
 webglContextAvailable = true;
 loader.resetThreeModuleCache();
+loader.resetWebGLCache();
 
 let triggerContextLost = null;
 loader.initCapabilitySpaceSwitcher({{
@@ -460,9 +461,15 @@ const in3dBeforeLoss = wrap3dR.style.display === "" && wrap2dR.style.display ===
 triggerContextLost();
 const afterLoss = {{
   panelVisible: !panelR.hidden,
+  wrap3dVisible: wrap3dR.style.display === "",
+  wrap2dHidden: wrap2dR.style.display === "none",
   msgText: msgR.textContent,
   hintHidden: hintR.hidden,
   resetHidden: resetR.hidden,
+  btn2dActive: btn2dR.classList.contains("active"),
+  btn2dPressed: btn2dR.getAttribute("aria-pressed"),
+  btn3dActive: btn3dR.classList.contains("active"),
+  btn3dPressed: btn3dR.getAttribute("aria-pressed"),
   btn3dDisabled: btn3dR.disabled,
   inlineNoteVisible: !inlineNoteR.hidden,
 }};
@@ -472,6 +479,7 @@ const afterBack2d = {{
   wrap2dVisible: wrap2dR.style.display === "",
   wrap3dHidden: wrap3dR.style.display === "none",
   xaxisVisible: xaxisTabsR.style.display === "",
+  btn2dActive: btn2dR.classList.contains("active"),
   btn2dPressed: btn2dR.getAttribute("aria-pressed"),
   btn3dPressed: btn3dR.getAttribute("aria-pressed"),
 }};
@@ -539,13 +547,162 @@ emit(JSON.stringify({{
     s2 = res["s2"]
     assert s2["in3dBeforeLoss"] is True
     assert s2["afterLoss"]["panelVisible"] is True
+    assert s2["afterLoss"]["wrap3dVisible"] is True
+    assert s2["afterLoss"]["wrap2dHidden"] is True
     assert "WebGL" in s2["afterLoss"]["msgText"]
     assert s2["afterLoss"]["hintHidden"] is True
     assert s2["afterLoss"]["resetHidden"] is True
+    assert s2["afterLoss"]["btn2dActive"] is False
+    assert s2["afterLoss"]["btn2dPressed"] == "false"
+    assert s2["afterLoss"]["btn3dActive"] is False
+    assert s2["afterLoss"]["btn3dPressed"] == "false"
     assert s2["afterLoss"]["btn3dDisabled"] is True
     assert s2["afterLoss"]["inlineNoteVisible"] is True
     assert s2["afterBack2d"]["wrap2dVisible"] is True
     assert s2["afterBack2d"]["wrap3dHidden"] is True
     assert s2["afterBack2d"]["xaxisVisible"] is True
+    assert s2["afterBack2d"]["btn2dActive"] is True
     assert s2["afterBack2d"]["btn2dPressed"] == "true"
     assert s2["afterBack2d"]["btn3dPressed"] == "false"
+
+
+def test_index_load_creates_zero_webgl_contexts_and_memoizes_probe(tmp_path: Path) -> None:
+    """Loading index.html must not create any WebGL contexts, and hasWebGL() must be memoized."""
+    loader_copy, _ = _stage_esm_assets(tmp_path)
+    loader_uri = loader_copy.resolve().as_uri()
+    common_src = COMMON_JS.read_text(encoding="utf-8")
+
+    driver = f"""
+const emit = typeof print === "function" ? print : console.log.bind(console);
+let webglContextCreations = 0;
+let loseContextCalls = 0;
+
+function makeEl(tag, attrs = {{}}, id = "") {{
+  const listeners = {{}};
+  const classes = new Set((attrs.class || "").split(/\\s+/).filter(Boolean));
+  const attrMap = {{ ...attrs }};
+  if (id) attrMap.id = id;
+  const el = {{
+    tagName: tag.toUpperCase(),
+    id,
+    className: attrs.class || "",
+    style: {{}},
+    dataset: {{}},
+    children: [],
+    parentNode: null,
+    textContent: "",
+    disabled: false,
+    hidden: Object.prototype.hasOwnProperty.call(attrs, "hidden"),
+    getAttribute(name) {{
+      return Object.prototype.hasOwnProperty.call(attrMap, name) ? attrMap[name] : null;
+    }},
+    setAttribute(name, val) {{ attrMap[name] = String(val); }},
+    classList: {{
+      add(c) {{ classes.add(c); }},
+      remove(c) {{ classes.delete(c); }},
+      contains(c) {{ return classes.has(c); }},
+      toggle(c, force) {{
+        const on = force === undefined ? !classes.has(c) : Boolean(force);
+        if (on) classes.add(c);
+        else classes.delete(c);
+        return on;
+      }},
+    }},
+    appendChild(child) {{ child.parentNode = this; this.children.push(child); return child; }},
+    addEventListener(evt, fn) {{ (listeners[evt] = listeners[evt] || []).push(fn); }},
+    click() {{ if (!this.disabled) for (const fn of listeners.click || []) fn({{ target: el }}); }},
+    querySelector(sel) {{ return this.querySelectorAll(sel)[0] || null; }},
+    querySelectorAll(sel) {{
+      const matches = [];
+      const walk = (node) => {{
+        for (const ch of node.children) {{
+          if (
+            (sel.startsWith(".") && ch.classList.contains(sel.slice(1))) ||
+            (sel.startsWith("[") && sel.endsWith("]") && ch.getAttribute(sel.slice(1, -1)) !== null)
+          ) matches.push(ch);
+          walk(ch);
+        }}
+      }};
+      walk(this);
+      return matches;
+    }},
+  }};
+  return el;
+}}
+
+const btn2d = makeEl("button", {{ class: "tab-btn active", "data-cap-view": "2d", "aria-pressed": "true" }});
+const btn3d = makeEl("button", {{ class: "tab-btn", "data-cap-view": "3d", "aria-pressed": "false" }});
+const capViewTabs = makeEl("div", {{ class: "tabs", role: "group" }}, "cap-view-tabs");
+capViewTabs.appendChild(btn2d);
+capViewTabs.appendChild(btn3d);
+const paretoStage = makeEl("div", {{ class: "three-stage compact" }}, "pareto-3d-stage");
+const wrap2d = makeEl("div", {{}}, "cap-view-2d");
+const wrap3d = makeEl("div", {{}}, "cap-view-3d");
+wrap3d.style.display = "none";
+
+const byId = {{
+  "cap-view-tabs": capViewTabs,
+  "pareto-3d-stage": paretoStage,
+  "cap-view-2d": wrap2d,
+  "cap-view-3d": wrap3d,
+}};
+
+globalThis.window = {{
+  WebGLRenderingContext: function() {{}},
+  addEventListener() {{}},
+}};
+globalThis.document = {{
+  readyState: "loading",
+  hidden: false,
+  getElementById(id) {{ return byId[id] || null; }},
+  querySelector() {{ return null; }},
+  querySelectorAll() {{ return []; }},
+  createElement(tag) {{
+    const el = makeEl(tag);
+    if (tag === "canvas") {{
+      el.getContext = (kind) => {{
+        if (kind === "webgl2" || kind === "webgl") {{
+          webglContextCreations += 1;
+          return {{
+            getExtension(ext) {{
+              if (ext === "WEBGL_lose_context") {{
+                return {{ loseContext() {{ loseContextCalls += 1; }} }};
+              }}
+              return null;
+            }},
+          }};
+        }}
+        return null;
+      }};
+    }}
+    return el;
+  }},
+  addEventListener() {{}},
+}};
+
+(new Function("window", "document", {json.dumps(common_src)}))(globalThis.window, globalThis.document);
+const loader = await import({json.dumps(loader_uri)});
+
+// Simulate index.html boot (no [data-spof-3d-explorer] cards, has #pareto-3d-stage)
+loader.initSupplyChainExplorers();
+loader.initCapabilitySpaceSwitcher();
+const contextsAfterIndexLoad = webglContextCreations;
+
+// Subsequent hasWebGL() calls must be memoized
+const firstProbe = loader.hasWebGL();
+const secondProbe = loader.hasWebGL();
+
+emit(JSON.stringify({{
+  contextsAfterIndexLoad,
+  firstProbe,
+  secondProbe,
+  totalContextsAfterTwoProbes: webglContextCreations,
+  loseContextCalls,
+}}));
+"""
+    res = _run_js_module(driver, tmp_path)
+    assert res["contextsAfterIndexLoad"] == 0, "index.html load must not create WebGL contexts"
+    assert res["firstProbe"] is True
+    assert res["secondProbe"] is True
+    assert res["totalContextsAfterTwoProbes"] == 1, "hasWebGL() must be memoized"
+    assert res["loseContextCalls"] == 1

@@ -130,10 +130,22 @@ function tr(key, fallbackEn, fallbackZh) {
   return isZh() ? fallbackZh : fallbackEn;
 }
 
+let cachedWebGL = null;
+
+function isWebGLApiAbsent() {
+  return (
+    typeof window !== "undefined" &&
+    typeof HTMLCanvasElement !== "undefined" &&
+    !window.WebGLRenderingContext
+  );
+}
+
 export function hasWebGL() {
+  if (cachedWebGL !== null) return cachedWebGL;
   try {
     if (typeof document === "undefined" || typeof document.createElement !== "function") {
-      return false;
+      cachedWebGL = false;
+      return cachedWebGL;
     }
     const canvas = document.createElement("canvas");
     if (!canvas || typeof canvas.getContext !== "function") {
@@ -149,12 +161,18 @@ export function hasWebGL() {
       if (loseCtx && typeof loseCtx.loseContext === "function") {
         loseCtx.loseContext();
       }
-      return true;
+      cachedWebGL = true;
+    } else {
+      cachedWebGL = false;
     }
-    return false;
   } catch {
-    return false;
+    cachedWebGL = false;
   }
+  return cachedWebGL;
+}
+
+export function resetWebGLCache() {
+  cachedWebGL = null;
 }
 
 /* --------------------------------------------------------------------------
@@ -762,8 +780,11 @@ export function initCapabilitySpaceSwitcher(options = {}) {
   if (!stage) return null;
 
   const importer = options.importer;
-  const webglSupported =
+  const checkWebGL = () =>
     typeof options.webglSupported === "boolean" ? options.webglSupported : hasWebGL();
+  const eagerWebGLUnavailable =
+    options.webglSupported === false ||
+    (options.webglSupported === undefined && isWebGLApiAbsent());
   const capViewGroup =
     document.getElementById("cap-view-tabs") ||
     (document.querySelector("[data-cap-view]") && document.querySelector("[data-cap-view]").closest(".tabs"));
@@ -815,10 +836,6 @@ export function initCapabilitySpaceSwitcher(options = {}) {
       btn3d.classList.remove("active");
       btn3d.setAttribute("title", getCap3DUnavailableTitle());
     }
-    if (btn2d) {
-      btn2d.classList.add("active");
-      btn2d.setAttribute("aria-pressed", "true");
-    }
     if (inlineNote) {
       inlineNote.hidden = false;
       inlineNote.textContent = getCap3DUnavailableInline();
@@ -845,7 +862,12 @@ export function initCapabilitySpaceSwitcher(options = {}) {
 
   function showCap3DFallback(reasonKey) {
     fallbackReason = reasonKey;
+    cachedWebGL = false;
     disable3DTab();
+    if (currentView === "3d" && btn2d) {
+      btn2d.classList.remove("active");
+      btn2d.setAttribute("aria-pressed", "false");
+    }
     stage.classList.add("is-fallback");
     if (hudHint) {
       hudHint.hidden = true;
@@ -872,7 +894,7 @@ export function initCapabilitySpaceSwitcher(options = {}) {
 
   window.addEventListener("spof:langchange", syncCapFallbackLang);
 
-  if (!webglSupported) {
+  if (eagerWebGLUnavailable) {
     disable3DTab();
     show2DView();
     return { viewControl: null, mountCap3D: async () => null };
@@ -894,6 +916,10 @@ export function initCapabilitySpaceSwitcher(options = {}) {
 
   async function mountCap3D() {
     if (cap3d || mounting || webglDisabled) return cap3d;
+    if (!checkWebGL()) {
+      showCap3DFallback("cap3d_webgl_unavailable");
+      return null;
+    }
     mounting = true;
     try {
       const mod = await loadThreeModule(importer);
@@ -952,7 +978,8 @@ export function initCapabilitySpaceSwitcher(options = {}) {
     valueAttr: "data-cap-view",
     initialValue: "2d",
     onChange: (mode) => {
-      if (mode === "3d" && webglDisabled) {
+      if (mode === "3d" && (webglDisabled || !checkWebGL())) {
+        disable3DTab();
         show2DView();
         return;
       }
@@ -980,10 +1007,12 @@ export function initCapabilitySpaceSwitcher(options = {}) {
    3. Lazy-Loaded 3D Supply-Chain Explorers (Methodology [data-spof-3d-explorer])
    -------------------------------------------------------------------------- */
 export function initSupplyChainExplorers(options = {}) {
+  const cards = Array.from(document.querySelectorAll("[data-spof-3d-explorer]"));
+  if (!cards.length) return [];
+
   const importer = options.importer;
   const webglSupported =
     typeof options.webglSupported === "boolean" ? options.webglSupported : hasWebGL();
-  const cards = Array.from(document.querySelectorAll("[data-spof-3d-explorer]"));
   const controllers = [];
 
   cards.forEach((card) => {
@@ -1015,6 +1044,7 @@ export function initSupplyChainExplorers(options = {}) {
 
     function applyExplorerWebGLUnavailable(reasonKey = "webgl_unavailable") {
       webglDisabled = true;
+      cachedWebGL = false;
       if (io) {
         io.disconnect();
         io = null;
