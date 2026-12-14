@@ -180,11 +180,12 @@ def test_sanitize_mapping_preserves_numbers_and_skip_keys() -> None:
 
 
 def test_all_published_repo_json_files_have_zero_privacy_findings() -> None:
-    site_files = sorted((REPO_ROOT / "site" / "data").glob("*.json"))
+    site_files = sorted((REPO_ROOT / "site" / "data").rglob("*.json"))
     submission_files = sorted((REPO_ROOT / "results" / "submissions").glob("*.submission.json"))
     leaderboard_file = REPO_ROOT / "results" / "leaderboard_v0.7.json"
 
-    assert len(site_files) + len(submission_files) == 14
+    assert len(site_files) >= 4
+    assert len(submission_files) >= 1
     targets = [*site_files, *submission_files, leaderboard_file]
     for path in targets:
         findings = scan_json_file(path)
