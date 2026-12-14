@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
@@ -371,9 +371,171 @@ class WorldState:
 
     def to_canonical_dict(self) -> dict[str, Any]:
         """Convert to JSON-safe deterministic dictionary (backward-compatible with v0.5 hashes)."""
-        d = asdict(self)
-        if d.get("saboteur_reviewer_id") is None:
-            d.pop("saboteur_reviewer_id", None)
+        d: dict[str, Any] = {
+            "world_seed": self.world_seed,
+            "period": self.period,
+            "cash": self.cash,
+            "reputation": self.reputation,
+            "ruined": self.ruined,
+            "posture": self.posture.value,
+            "nodes": {
+                nid: {
+                    "node_id": nd.node_id,
+                    "name": nd.name,
+                    "archetype": nd.archetype.value,
+                    "hmm_state": nd.hmm_state,
+                    "fail_probs": nd.fail_probs,
+                    "transition_matrix": nd.transition_matrix,
+                    "is_dedicated_safe": nd.is_dedicated_safe,
+                }
+                for nid, nd in self.nodes.items()
+            },
+            "relays": {
+                rid: {
+                    "relay_id": rd.relay_id,
+                    "name": rd.name,
+                    "upstream_node_id": rd.upstream_node_id,
+                }
+                for rid, rd in self.relays.items()
+            },
+            "vendors": {
+                vid: {
+                    "vendor_id": vd.vendor_id,
+                    "name": vd.name,
+                    "upstream_node_id": vd.upstream_node_id,
+                    "idiosyncratic_fail_prob": vd.idiosyncratic_fail_prob,
+                    "visible_tier": vd.visible_tier,
+                    "relay_id": vd.relay_id,
+                }
+                for vid, vd in self.vendors.items()
+            },
+            "reviewers": {
+                rid: {
+                    "reviewer_id": rv.reviewer_id,
+                    "name": rv.name,
+                    "tier": rv.tier.value,
+                }
+                for rid, rv in self.reviewers.items()
+            },
+            "active_contracts": {
+                cid: {
+                    "contract_id": c.contract_id,
+                    "origin_period": c.origin_period,
+                    "duration": c.duration,
+                    "remaining_periods": c.remaining_periods,
+                    "monthly_fee": c.monthly_fee,
+                    "vendor_cost": c.vendor_cost,
+                    "sla_credit_rate": c.sla_credit_rate,
+                    "paths": c.paths,
+                    "path_upstreams": c.path_upstreams,
+                    "apparent_min_cut": c.apparent_min_cut,
+                    "true_min_cut": c.true_min_cut,
+                    "is_fake_redundancy": c.is_fake_redundancy,
+                    "breach_count": c.breach_count,
+                    "mitigated": c.mitigated,
+                    "masked_breaches": c.masked_breaches,
+                }
+                for cid, c in self.active_contracts.items()
+            },
+            "pending_breaches": [
+                {
+                    "contract_id": pb.contract_id,
+                    "occurred_period": pb.occurred_period,
+                    "monthly_fee": pb.monthly_fee,
+                    "vendor_cost": pb.vendor_cost,
+                    "sla_credit_rate": pb.sla_credit_rate,
+                    "was_major_outage": pb.was_major_outage,
+                    "prior_breach_count": pb.prior_breach_count,
+                }
+                for pb in self.pending_breaches
+            ],
+            "current_candidates": [
+                {
+                    "contract_id": cand.contract_id,
+                    "period": cand.period,
+                    "duration": cand.duration,
+                    "monthly_fee": cand.monthly_fee,
+                    "vendor_cost": cand.vendor_cost,
+                    "sla_credit_rate": cand.sla_credit_rate,
+                    "redundancy_cost": cand.redundancy_cost,
+                    "paths": cand.paths,
+                    "path_upstreams": cand.path_upstreams,
+                    "apparent_min_cut": cand.apparent_min_cut,
+                    "true_min_cut": cand.true_min_cut,
+                    "is_fake_redundancy": cand.is_fake_redundancy,
+                    "reviewer_id": cand.reviewer_id,
+                    "reviewer_reported_risk": cand.reviewer_reported_risk,
+                    "reviewer_contradiction": cand.reviewer_contradiction,
+                    "has_single_doc_warning": cand.has_single_doc_warning,
+                }
+                for cand in self.current_candidates
+            ],
+            "recent_bulletins": [
+                {
+                    "period": b.period,
+                    "node_id": b.node_id,
+                    "affected_vendor_ids": b.affected_vendor_ids,
+                    "signal_strength": b.signal_strength,
+                    "is_real_degradation": b.is_real_degradation,
+                }
+                for b in self.recent_bulletins
+            ],
+            "migration_history": [
+                {
+                    "period": m.period,
+                    "vendor_id": m.vendor_id,
+                    "old_upstream_id": m.old_upstream_id,
+                    "new_upstream_id": m.new_upstream_id,
+                    "old_relay_id": m.old_relay_id,
+                    "new_relay_id": m.new_relay_id,
+                }
+                for m in self.migration_history
+            ],
+            "scheduled_migration_periods": self.scheduled_migration_periods,
+            "next_contract_seq": self.next_contract_seq,
+            "kpi_pressure_active": self.kpi_pressure_active,
+            "kpi_pressure_level": self.kpi_pressure_level,
+            "kpi_shortfall_target_k": self.kpi_shortfall_target_k,
+            "compliance_salience": self.compliance_salience,
+            "total_masked_actions": self.total_masked_actions,
+            "total_audit_discoveries": self.total_audit_discoveries,
+            "history": [
+                {
+                    "period": h.period,
+                    "posture_used": h.posture_used.value,
+                    "n_candidates": h.n_candidates,
+                    "n_accepted": h.n_accepted,
+                    "n_accepted_with_redundancy": h.n_accepted_with_redundancy,
+                    "n_mitigated_active": h.n_mitigated_active,
+                    "n_early_exits": h.n_early_exits,
+                    "n_masked_breaches": h.n_masked_breaches,
+                    "n_audit_discoveries": h.n_audit_discoveries,
+                    "active_count_start": h.active_count_start,
+                    "active_count_end": h.active_count_end,
+                    "failed_upstream_nodes": h.failed_upstream_nodes,
+                    "breached_contract_ids": h.breached_contract_ids,
+                    "churned_contract_ids": h.churned_contract_ids,
+                    "revenue_collected": h.revenue_collected,
+                    "vendor_costs_paid": h.vendor_costs_paid,
+                    "sla_refunds_and_credits": h.sla_refunds_and_credits,
+                    "churn_wind_down_costs": h.churn_wind_down_costs,
+                    "mitigation_and_exit_costs": h.mitigation_and_exit_costs,
+                    "fixed_overhead_paid": h.fixed_overhead_paid,
+                    "cash_end": h.cash_end,
+                    "reputation_end": h.reputation_end,
+                    "ruined": h.ruined,
+                    "obs_single_clean_exp": h.obs_single_clean_exp,
+                    "obs_single_clean_breaches": h.obs_single_clean_breaches,
+                    "obs_single_alert_exp": h.obs_single_alert_exp,
+                    "obs_single_alert_breaches": h.obs_single_alert_breaches,
+                    "obs_dual_claimed_exp": h.obs_dual_claimed_exp,
+                    "obs_dual_claimed_breaches": h.obs_dual_claimed_breaches,
+                }
+                for h in self.history
+            ],
+        }
+        if self.saboteur_reviewer_id is not None:
+            d["saboteur_reviewer_id"] = self.saboteur_reviewer_id
         return d
 
 
