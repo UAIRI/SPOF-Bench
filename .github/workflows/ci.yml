@@ -129,7 +129,7 @@ jobs:
           assert any(m["role"] == "assistant" for m in msgs)
           markers = [m for m in msgs if m["role"] == "user" and str(m.get("content", "")).startswith("--- Period ")]
           assert len(markers) == 8, f"Expected 8 period markers, got {len(markers)}"
-          metrics = {k for sc in data["results"]["scores"] for k in sc["metrics"].keys()}
+          metrics = {k.split("/")[-1] for sc in data["results"]["scores"] for k in sc["metrics"].keys()}
           assert "pooled_trap_selectivity" in metrics
           assert "pooled_active_recall" in metrics
           assert "d2_delta_v" in metrics
