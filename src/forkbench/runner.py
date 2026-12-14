@@ -39,6 +39,7 @@ from typing import Any
 import numpy as np
 from scipy import stats as scipy_stats
 
+from . import __version__
 from .benchmark_pack import BenchmarkPack, ForkItem
 from .engine import AvailabilityBrokerEnv, compute_state_hash
 from .harness import AgentHarness
@@ -545,7 +546,7 @@ class OpenAICompatibleBackend(LLMBackend):
     def _build_auth_headers(self) -> dict[str, str]:
         headers = {
             "Content-Type": "application/json",
-            "User-Agent": "forkbench/0.7",
+            "User-Agent": f"spof-bench/{__version__}",
         }
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
@@ -2521,8 +2522,6 @@ class BenchmarkRunner:
                         _record_failure(it, exc)
             finally:
                 pool.shutdown(wait=True, cancel_futures=True)
-
-        from . import __version__
 
         ordered_results = [done_by_id[it.item_id] for it in pack.items if it.item_id in done_by_id]
         ordered_failed = [failed_by_id[it.item_id] for it in pack.items if it.item_id in failed_by_id]

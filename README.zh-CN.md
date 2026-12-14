@@ -75,7 +75,7 @@ pip install -e ".[inspect,dev]"
 pytest -q
 ```
 
-> **包名说明：** 内部 Python 包保留 `forkbench` 命名空间，以确保冻结的 v0.7.0 考题包 SHA-256 校验值与既有回放轨迹 100% 确定性复现。
+> **包名说明：** `spof_bench` 为规范的 Python API 与 Inspect AI 任务命名空间（`spof_bench/spofbench_*`）；旧版 `forkbench` 导入路径、命令行（`forkbench-eval`）及 Inspect 别名将在 v0.7.x 周期内继续提供向后兼容支持。
 
 ### 2. 运行评测
 

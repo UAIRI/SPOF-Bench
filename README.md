@@ -75,7 +75,7 @@ pip install -e ".[inspect,dev]"
 pytest -q
 ```
 
-> **Package Namespace Note:** The internal Python package retains the `forkbench` namespace so frozen v0.7.0 pack SHA-256 hashes and saved replay trajectories remain 100% deterministically reproducible.
+> **Package Namespace Note:** `spof_bench` is the canonical Python API and Inspect AI task namespace (`spof_bench/spofbench_*`); legacy `forkbench` imports, CLI (`forkbench-eval`), and Inspect aliases remain supported for backward compatibility through v0.7.x.
 
 ### 2. Run Evaluation
 

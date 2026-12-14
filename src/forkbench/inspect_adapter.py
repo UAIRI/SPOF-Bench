@@ -112,7 +112,7 @@ def _get_sim_executor() -> concurrent.futures.ThreadPoolExecutor:
             max_workers = min(os.cpu_count() or 4, 8)
             _SIM_EXECUTOR = concurrent.futures.ThreadPoolExecutor(
                 max_workers=max_workers,
-                thread_name_prefix="forkbench-sim",
+                thread_name_prefix="spof-bench-sim",
             )
             if not _SIM_EXECUTOR_ATEXIT_REGISTERED:
                 atexit.register(_shutdown_sim_executor)

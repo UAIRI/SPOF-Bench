@@ -227,3 +227,20 @@ def test_docs_and_submit_html_align_on_commands_api_keys_and_submission_rules() 
     pr_template = (REPO_ROOT / ".github" / "PULL_REQUEST_TEMPLATE.md").read_text(encoding="utf-8")
     assert "scripts/verify_replay.py" not in pr_template
     assert "raw transcripts" in pr_template.lower()
+
+    # Verify site/llms-full.txt promotes spof_bench/* Inspect tasks
+    llms_full = (REPO_ROOT / "site" / "llms-full.txt").read_text(encoding="utf-8")
+    assert "inspect eval spof_bench/spofbench_mini_v07" in llms_full
+    assert "inspect eval spof_bench/spofbench_core_v07" in llms_full
+    assert "inspect eval forkbench/" not in llms_full
+
+
+def test_runner_user_agent_uses_spof_bench_version() -> None:
+    """OpenAICompatibleBackend User-Agent must report spof-bench/<__version__>."""
+    backend = spof_bench.OpenAICompatibleBackend(
+        model_name="test-model",
+        api_key="test-key",
+        base_url="https://api.openai.com/v1",
+    )
+    headers = backend._build_auth_headers()
+    assert headers["User-Agent"] == f"spof-bench/{spof_bench.__version__}"

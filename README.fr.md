@@ -75,7 +75,7 @@ pip install -e ".[inspect,dev]"
 pytest -q
 ```
 
-> **Note sur l'espace de noms :** Le paquet Python interne conserve le nom `forkbench` afin de garantir une reproductibilité à 100 % des empreintes SHA-256 des packs v0.7.0 et des trajectoires enregistrées.
+> **Note sur l'espace de noms :** `spof_bench` est l'API Python et l'espace de noms Inspect AI canoniques (`spof_bench/spofbench_*`) ; les alias historiques `forkbench` (imports, CLI `forkbench-eval` et tâches Inspect) restent pris en charge pour compatibilité ascendante tout au long de v0.7.x.
 
 ### 2. Lancer une évaluation
 

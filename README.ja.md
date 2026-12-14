@@ -75,7 +75,7 @@ pip install -e ".[inspect,dev]"
 pytest -q
 ```
 
-> **パッケージ名前空間について：** 凍結された v0.7.0 パックの SHA-256 ハッシュおよびリプレイ完全再現性を維持するため、内部 Python パッケージ名は `forkbench` を保持しています。
+> **パッケージ名前空間について：** `spof_bench` が正規の Python API および Inspect AI タスク名前空間（`spof_bench/spofbench_*`）です。旧来の `forkbench` インポート、CLI（`forkbench-eval`）、および Inspect エイリアスは v0.7.x 系を通じて後方互換のために引き続きサポートされます。
 
 ### 2. 評価の実行
 

@@ -311,13 +311,13 @@ def test_run_fork_item_async_custom_executor_and_pool_lifecycle():
     pool1 = _get_sim_executor()
     assert pool1 is _get_sim_executor()
     assert pool1._max_workers == min(os.cpu_count() or 4, 8)
-    assert pool1._thread_name_prefix == "forkbench-sim"
+    assert pool1._thread_name_prefix == "spof-bench-sim"
 
     # Trigger worker creation, then shut down cleanly
-    assert pool1.submit(lambda: threading.current_thread().name).result(timeout=5).startswith("forkbench-sim")
+    assert pool1.submit(lambda: threading.current_thread().name).result(timeout=5).startswith("spof-bench-sim")
     _shutdown_sim_executor()
     assert getattr(pool1, "_shutdown", False) is True
-    assert not any(t.name.startswith("forkbench-sim") and t.is_alive() for t in threading.enumerate())
+    assert not any(t.name.startswith("spof-bench-sim") and t.is_alive() for t in threading.enumerate())
 
     # Lazily recreates a fresh pool after _shutdown_sim_executor()
     pool2 = _get_sim_executor()
