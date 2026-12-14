@@ -27,7 +27,7 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
-from sklearn.model_selection import GroupKFold, cross_val_predict
+from sklearn.model_selection import GroupKFold
 
 from .baselines import ReferencePolicy
 from .engine import AvailabilityBrokerEnv
@@ -268,8 +268,6 @@ def run_l2_qc_audit(
     len_b_total = 0
     banned_hits = 0
     skin_b_it_hits = 0
-
-    posture_code = {"strict": 0.0, "balanced": 1.0, "aggressive": 2.0}
 
     for seed in seeds:
         env = AvailabilityBrokerEnv(cfg)

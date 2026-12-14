@@ -1,6 +1,6 @@
 /* Validation Checks (with transparent qc_l2 reporting), All-55 Paired Statistical Tests & Technical Drawer */
 (function () {
-  const { esc, fmtSigned, fmtP, loadJSON, initSegmentedControl } = window.SPOF;
+  const { esc, fmtSigned, fmtP, loadJSON, withDataLoader, initSegmentedControl } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let DATA = null;
@@ -139,8 +139,12 @@
     }
   }
 
-  async function init() {
-    DATA = await loadJSON("data/benchmark_data.json");
+  let controlsBound = false;
+
+  function bindControlsOnce() {
+    if (controlsBound) return;
+    controlsBound = true;
+
     initSegmentedControl("#pair-filter-tabs", {
       valueAttr: "data-pair-filter",
       initialValue: pairFilter,
@@ -151,13 +155,45 @@
     });
     window.addEventListener("spof:langchange", render);
     window.addEventListener("hashchange", openDrawerIfTargeted);
-    render();
-    openDrawerIfTargeted();
+  }
+
+  function init() {
+    const loader = withDataLoader({
+      fetcher: () => loadJSON("data/benchmark_data.json"),
+      targets: [
+        {
+          target: "#gates-tbody",
+          variant: "inline",
+          colspan: 4,
+          loadingKey: "load.loadingMethodology",
+          loadingFallback: "Loading validation and statistical tables...",
+          titleKey: "load.errorMethodology",
+          titleFallback: "Could not load validation and statistical data",
+        },
+        {
+          target: "#pairwise-tbody",
+          variant: "inline",
+          colspan: 7,
+          loadingKey: "load.loadingMethodology",
+          loadingFallback: "Loading validation and statistical tables...",
+          titleKey: "load.errorMethodology",
+          titleFallback: "Could not load validation and statistical data",
+        },
+      ],
+      openDetailsOnError: ["#tech-details"],
+      onSuccess: (data) => {
+        DATA = data;
+        bindControlsOnce();
+        render();
+        openDrawerIfTargeted();
+      },
+    });
+    return loader.run();
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     if (document.getElementById("gates-tbody")) {
-      init().catch((err) => console.error(err));
+      init();
     }
   });
 })();
