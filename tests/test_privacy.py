@@ -85,7 +85,47 @@ def _load_script_module(rel_path: str, module_name: str):
             "provider_token",
         ),
         (
+            "STRIPE_LIVE=sk_live_0123456789abcdef012345",
+            "[REDACTED_SECRET]",
+            "provider_token",
+        ),
+        (
+            "STRIPE_TEST=sk_test_0123456789abcdef012345",
+            "[REDACTED_SECRET]",
+            "provider_token",
+        ),
+        (
+            "Authorization: Basic dXNlcjpzZWNyZXRwYXNz",
+            "[REDACTED_SECRET]",
+            "basic_auth",
+        ),
+        (
+            "token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
+            "[REDACTED_SECRET]",
+            "jwt_token",
+        ),
+        (
+            "https://api.example.com/v1/chat?api_key=supersecret987654&model=foo",
+            "[REDACTED_SECRET]",
+            "url_query_secret",
+        ),
+        (
+            "https://api.example.com/v1/chat?foo=1&access_token=abc123def456",
+            "[REDACTED_SECRET]",
+            "url_query_secret",
+        ),
+        (
+            "https://api.example.com/v1/chat?sig=deadbeef123456&password=hunter2",
+            "[REDACTED_SECRET]",
+            "url_query_secret",
+        ),
+        (
             "-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEAtestkeydata\n-----END RSA PRIVATE KEY-----",
+            "[REDACTED_SECRET]",
+            "private_key_block",
+        ),
+        (
+            "-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQOYBGtestpgpdata\n-----END PGP PRIVATE KEY BLOCK-----",
             "[REDACTED_SECRET]",
             "private_key_block",
         ),
@@ -96,6 +136,11 @@ def _load_script_module(rel_path: str, module_name: str):
         ),
         (
             "Call +1-415-555-0199 or (415) 555-0142 for escalation.",
+            "[REDACTED_PHONE]",
+            "phone_number",
+        ),
+        (
+            "Reach ops at +86 138 0013 8000 or (415) 555-0199.",
             "[REDACTED_PHONE]",
             "phone_number",
         ),
@@ -111,6 +156,16 @@ def _load_script_module(rel_path: str, module_name: str):
         ),
         (
             r"Exported at C:\Users\carol\Documents\spof\secret.json",
+            "[REDACTED_PATH]",
+            "local_path",
+        ),
+        (
+            r"Exported at c:\users\carol\documents\spof\secret.json",
+            "[REDACTED_PATH]",
+            "local_path",
+        ),
+        (
+            "Exported at D:/USERS/dave/evals/out.json",
             "[REDACTED_PATH]",
             "local_path",
         ),
@@ -144,10 +199,92 @@ def test_false_positive_checks_on_fictional_benchmark_entities() -> None:
         "PreCheck-Alpha flagged Drifter Relay as single upstream; early exit C_0042 and mitigate C_0019.",
         "https://spof-bench.uairi.org/methodology.html",
         "Bearer of operational risk should prefer strict posture when active contracts degrade.",
+        "Bearer responsibilities include verifying upstream disclosures.",
+        "Bearer responsibilities.",
+        "Bearer instrument/facility terms remain standard across rounds.",
+        "Net gain +548.88 71.13 122",
+        "DeltaV: +120.5 45.2 18",
+        "Score table: +120 30 40 50",
     ]
     for text in benign_samples:
         assert sanitize_text(text) == text
         assert scan_mapping({"text": text}) == []
+
+
+def test_phone_and_bearer_regression_pairs() -> None:
+    # Tabular numeric DeltaV sequences must never be redacted as phone numbers
+    for safe_numeric in (
+        "Net gain +548.88 71.13 122",
+        "DeltaV: +120.5 45.2 18",
+        "Score table: +120 30 40 50",
+    ):
+        assert sanitize_text(safe_numeric) == safe_numeric
+        assert scan_mapping({"v": safe_numeric}) == []
+
+    # Real phone numbers must be redacted
+    for real_phone in (
+        "+1-415-555-0199",
+        "+86 138 0013 8000",
+        "(415) 555-0199",
+    ):
+        assert sanitize_text(f"Call {real_phone} now") == "Call [REDACTED_PHONE] now"
+        findings = scan_mapping({"phone": real_phone})
+        assert any(f.rule == "phone_number" for f in findings)
+
+    # English prose starting with "Bearer" must not be redacted
+    for safe_bearer in (
+        "Bearer responsibilities",
+        "Bearer instrument/facility",
+    ):
+        assert sanitize_text(safe_bearer) == safe_bearer
+        assert scan_mapping({"v": safe_bearer}) == []
+
+    # Real Bearer tokens (header or token-shaped value) must be redacted
+    for real_bearer in (
+        "Authorization: Bearer opaque-secret-token-value",
+        "Bearer tok_1234567890abcdef",
+        "Bearer AbCdEfGhIjKlMnOpQrSt",
+        "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.payload.sig",
+    ):
+        cleaned = sanitize_text(real_bearer)
+        assert "[REDACTED_SECRET]" in cleaned
+        assert scan_mapping({"auth": cleaned}) == []
+        findings = scan_mapping({"auth": real_bearer})
+        assert any(f.rule == "bearer_token" for f in findings)
+
+
+def test_scan_mapping_never_echoes_raw_key_secrets_in_format_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    secret_key = "sk-proj-KeySecretDoNotEcho987654321"
+    email_key = "owner@secret-corp.example"
+    path_key = "/Users/alice/private/config"
+    nested_secret = "ghp_NestedValueSecret12345678901234"
+
+    payload = {
+        secret_key: {"inner": nested_secret},
+        email_key: "clean value",
+        path_key: "clean value",
+    }
+    findings = scan_mapping(payload, file_path="keys.json")
+    assert len(findings) >= 4
+    formatted = "\n".join(f.format_line() for f in findings)
+    for raw_sensitive in (secret_key, email_key, path_key, nested_secret):
+        assert raw_sensitive not in formatted
+    assert "[REDACTED_SECRET]" in formatted
+    assert "[REDACTED_EMAIL]" in formatted
+    assert "[REDACTED_PATH]" in formatted
+
+    # Verify CLI stderr also never echoes raw key secrets
+    key_file = tmp_path / "leaky_keys.json"
+    key_file.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(SystemExit) as exc_info:
+        privacy_cli_main([str(key_file)])
+    assert exc_info.value.code == 1
+    captured = capsys.readouterr()
+    for raw_sensitive in (secret_key, email_key, path_key, nested_secret):
+        assert raw_sensitive not in captured.err
+        assert raw_sensitive not in captured.out
 
 
 def test_sanitize_mapping_preserves_numbers_and_skip_keys() -> None:
@@ -180,12 +317,18 @@ def test_sanitize_mapping_preserves_numbers_and_skip_keys() -> None:
 
 
 def test_all_published_repo_json_files_have_zero_privacy_findings() -> None:
-    site_files = sorted((REPO_ROOT / "site" / "data").rglob("*.json"))
+    site_dir = REPO_ROOT / "site" / "data"
+    site_files = sorted(site_dir.rglob("*.json"))
+    replay_files = sorted((site_dir / "replays").glob("*.json"))
     submission_files = sorted((REPO_ROOT / "results" / "submissions").glob("*.submission.json"))
     leaderboard_file = REPO_ROOT / "results" / "leaderboard_v0.7.json"
 
-    assert len(site_files) >= 4
-    assert len(submission_files) >= 1
+    assert len(site_files) >= 8
+    assert len(replay_files) >= 4
+    assert set(replay_files).issubset(set(site_files))
+    assert len(submission_files) >= 12
+    assert leaderboard_file.exists()
+
     targets = [*site_files, *submission_files, leaderboard_file]
     for path in targets:
         findings = scan_json_file(path)
@@ -380,6 +523,9 @@ def test_verify_eval_export_submission_scrubs_metadata_and_preserves_replay_pari
     raw["run_metadata"]["operator_email"] = "maintainer@example.org"
     raw["run_metadata"]["local_workdir"] = "/Users/maintainer/spof-bench"
     raw["run_metadata"]["backend"]["auth_header"] = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.abc.def"
+    raw["run_metadata"]["backend"]["base_url"] = (
+        "https://alice:hunter2@api.example.com/v1/chat?api_key=sk-proj-1234567890abcdef#frag"
+    )
     raw["profile"]["model"] = "cloudflare/clef-2 (key=sk-proj-1234567890abcdefghij)"
     raw["items"][0]["debug_note"] = "Saved at /home/runner/trace.json by ops@example.org"
 
@@ -398,6 +544,9 @@ def test_verify_eval_export_submission_scrubs_metadata_and_preserves_replay_pari
     assert exported["run_metadata"]["operator_email"] == "[REDACTED_EMAIL]"
     assert exported["run_metadata"]["local_workdir"] == "[REDACTED_PATH]"
     assert exported["run_metadata"]["backend"]["auth_header"] == "[REDACTED_SECRET]"
+    # sanitize_endpoint_url runs BEFORE sanitize_mapping so userinfo/query are cleanly stripped
+    assert exported["run_metadata"]["backend"]["base_url"] == "https://api.example.com/v1/chat"
+    assert "[REDACTED_EMAIL]" not in exported["run_metadata"]["backend"]["base_url"]
     assert "[REDACTED_SECRET]" in exported["profile"]["model"]
     assert exported["items"][0]["debug_note"] == "Saved at [REDACTED_PATH] by [REDACTED_EMAIL]"
 

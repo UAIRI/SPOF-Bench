@@ -52,14 +52,45 @@ PRIVACY_RULES: tuple[PrivacyRule, ...] = (
         category="secret",
         placeholder="[REDACTED_SECRET]",
         pattern=re.compile(
-            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----)?"
+            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----"
+            r"(?:[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----)?"
         ),
     ),
     PrivacyRule(
         name="bearer_token",
         category="secret",
         placeholder="[REDACTED_SECRET]",
-        pattern=re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*"),
+        pattern=re.compile(
+            r"(?:"
+            r"(?i:\bAuthorization\s*:\s*Bearer\s+[A-Za-z0-9._~+/-]{11,}[A-Za-z0-9_~+/=-]=*)"
+            r"|\b[Bb][Ee][Aa][Rr][Ee][Rr]\s+"
+            r"(?=[A-Za-z0-9._~+/-]{15,}[A-Za-z0-9_~+/=-])"
+            r"(?=[A-Za-z0-9._~+/-]*(?:[0-9_~+=]|\.[A-Za-z0-9_-]|[a-z][A-Z]))"
+            r"[A-Za-z0-9._~+/-]{15,}[A-Za-z0-9_~+/=-]=*"
+            r")"
+        ),
+    ),
+    PrivacyRule(
+        name="basic_auth",
+        category="secret",
+        placeholder="[REDACTED_SECRET]",
+        pattern=re.compile(r"(?i)\bAuthorization\s*:\s*Basic\s+[A-Za-z0-9+/=_-]{8,}"),
+    ),
+    PrivacyRule(
+        name="url_query_secret",
+        category="secret",
+        placeholder="[REDACTED_SECRET]",
+        pattern=re.compile(
+            r"(?i)[?&](?:api[_-]?key|token|secret|password|sig|access_token)=[^&\s\"'<>)}\]]+"
+        ),
+    ),
+    PrivacyRule(
+        name="jwt_token",
+        category="secret",
+        placeholder="[REDACTED_SECRET]",
+        pattern=re.compile(
+            r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?![A-Za-z0-9_-])"
+        ),
     ),
     PrivacyRule(
         name="sk_api_key",
@@ -81,7 +112,7 @@ PRIVACY_RULES: tuple[PrivacyRule, ...] = (
             r"|AIza[0-9A-Za-z_-]{35}"
             r"|xox[baprs]-[0-9A-Za-z-]{10,}"
             r"|hf_[A-Za-z0-9]{20,}"
-            r"|(?:pk|rk)_(?:live|test)_[0-9A-Za-z]{16,}"
+            r"|(?:sk|pk|rk)_(?:live|test)_[0-9A-Za-z]{16,}"
             r")\b"
         ),
     ),
@@ -98,11 +129,18 @@ PRIVACY_RULES: tuple[PrivacyRule, ...] = (
         category="phone",
         placeholder="[REDACTED_PHONE]",
         pattern=re.compile(
-            r"(?:"
-            r"(?<!\d)\(\d{3}\)\s?\d{3}[-.\s]\d{4}(?!\d)"
-            r"|(?<![\d-])(?:\+?1[-.\s])?\d{3}[-.]\d{3}[-.]\d{4}(?![\d-])"
-            r"|(?<!\d)\+[1-9]\d{0,2}[-.\s](?:\(?\d{1,4}\)?[-.\s]){2,4}\d{2,4}(?!\d)"
-            r")"
+            r"(?<!\d)(?:"
+            r"(?:\+?1[-\s.])?\(\d{3}\)[-\s.]?\d{3}[-\s.]\d{4}"
+            r"|(?<![.\d-])(?:\+?1-)?\d{3}-\d{3}-\d{4}(?!-)"
+            r"|(?<![.\d-])(?:\+?1\.)?\d{3}\.\d{3}\.\d{4}(?!\.\d)"
+            r"|\+1\s\d{3}\s\d{3}\s\d{4}"
+            r"|\+(?:1|7|[2-689]\d{1,2})-(?:\(?\d{1,4}\)?-){1,2}\d{4,6}"
+            r"|\+(?:1|7|[2-689]\d{1,2})\s(?:\(\d{1,4}\)\s?\d{0,4}[-\s]|\d{1,4}[-\s])\d{3,4}[-\s]\d{4}"
+            r"|\+(?:1|7|[2-689]\d{1,2})\s\d{4}[-\s]\d{4}"
+            r"|\+(?:1|7|[2-689]\d{1,2})\s\(?\d{2,4}\)?[-\s]\d{6,8}"
+            r"|\+(?:1|7|[2-689]\d{1,2})[-\s]\d{9,11}"
+            r"|\+33\s[1-9](?:[-\s]\d{2}){4}"
+            r")(?!\d)(?!\.\d)"
         ),
     ),
     PrivacyRule(
@@ -112,7 +150,7 @@ PRIVACY_RULES: tuple[PrivacyRule, ...] = (
         pattern=re.compile(
             r"(?:"
             r"(?<![A-Za-z0-9_])/(?:Users|home)/[A-Za-z0-9._-]+(?:/[^\s\"'`,;)}\]]*)?"
-            r"|(?<![A-Za-z0-9_])[A-Za-z]:(?:\\|/)Users(?:\\|/)[A-Za-z0-9._-]+(?:(?:\\|/)[^\s\"'`,;)}\]]*)?"
+            r"|(?<![A-Za-z0-9_])(?i:[A-Za-z]:(?:\\|/)users(?:\\|/)[A-Za-z0-9._-]+(?:(?:\\|/)[^\s\"'`,;)}\]]*)?)"
             r")"
         ),
     ),
@@ -208,7 +246,8 @@ def scan_mapping(
             for k, v in value.items():
                 if isinstance(k, str) and k in skip_set:
                     continue
-                child_path = f"{path}.{k}" if path else str(k)
+                safe_k = sanitize_text(str(k))
+                child_path = f"{path}.{safe_k}" if path else safe_k
                 if isinstance(k, str):
                     findings.extend(
                         scan_text(k, file_path=file_path, json_path=f"{child_path}<key>")
