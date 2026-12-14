@@ -7,8 +7,8 @@
 [![机构](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](pyproject.toml)
-[![Inspect AI](https://img.shields.io/badge/Inspect%20AI-Compatible-a78bfa.svg)](src/forkbench/inspect_adapter.py)
-[![决策型模型](https://img.shields.io/badge/Protocol-LLM%20%2B%20决策型模型-14b8a6.svg)](src/forkbench/decision_model.py)
+[![Inspect AI](https://img.shields.io/badge/Inspect%20AI-Compatible-a78bfa.svg)](src/spof_bench/inspect_adapter.py)
+[![决策型模型](https://img.shields.io/badge/Protocol-LLM%20%2B%20决策型模型-14b8a6.svg)](src/spof_bench/decision_model.py)
 
 **SPOF-Bench** 是由 [UAIRI](https://uairi.org/) 发起并维护的八期**模拟经营 AI 模型评测基准**，用于系统评估**工具调用大模型智能体（Tool-Calling LLM）**与**单次前向决策型模型（System-1 Decision Model）**识别和管理隐蔽单点故障（SPOF）的能力。
 
@@ -35,7 +35,7 @@
 
 非自回归的**决策型模型**（如 `Clef 2`、`Clef Flash`、`Jev-1.14.0`、`Jev-1.13.0`、`Microsoft-Decision-1.1`）不输出自然语言思维链，而是在单次前向推理中（中位延迟约 100–800 ms，跑满 64 局约 `$0.20–$1.58`）直接对闭合选项集合输出校准概率分布。
 
-本仓库内置厂商无关的统一适配层（[src/forkbench/decision_model.py](src/forkbench/decision_model.py)）与已安装的命令行评测器（`spof-bench-dm`，仓库内的 [scripts/run_decision_model.py](scripts/run_decision_model.py) 为轻量兼容封装），同时支持 **OpenRouter Decisions API**（`/api/alpha/decisions`）与 **TypeSafe Jev**（`/v1/systemone`），提供两种模式：
+本仓库内置厂商无关的统一适配层（[src/spof_bench/decision_model.py](src/spof_bench/decision_model.py)）与已安装的命令行评测器（`spof-bench-dm`，仓库内的 [scripts/run_decision_model.py](scripts/run_decision_model.py) 为轻量兼容封装），同时支持 **OpenRouter Decisions API**（`/api/alpha/decisions`）与 **TypeSafe Jev**（`/v1/systemone`），提供两种模式：
 
 - **官方榜单协议（`Mode A · 全量披露闭合决策`，默认）：** 每期一次性提供当前状态与当期全部供应商披露及中转规格书，模型直接输出闭合动作选择（`next_posture`、逐个候选合同 `reject / accept / accept_with_redundancy`、逐个在手合同 `keep / mitigate / early_exit`），禁用一切外置求解器与手工规则。
 - **校准诊断探针（`Mode B · 信念优化器`，`--mode belief_optimizer`）：** 查询二元风险概率（`p_fake`、`p_deg`），用于剥离无思维链多跳图谱感知力（AUROC）与低基率经济校准误差（ECE）。
@@ -97,6 +97,7 @@ inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
 # 64 局主榜完整评测（默认保存可重放轨迹）
 inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
+# Wheel 兼容别名：inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### 方式 B — 原生断点续跑 CLI（工具调用大模型）
@@ -167,7 +168,8 @@ SPOF-Bench/
 ├── results/                      # 已验证的 v0.7.0 13 模型主榜汇总 JSON 与可重放提交 submissions/
 ├── scripts/                      # 考题生成、CLI 轻量兼容封装（eval_model/run_decision_model/verify_replay）、官网数据构建
 ├── site/                         # 中英双语静态官网（Cloudflare: spof-bench.uairi.org）
-├── src/forkbench/                # 模拟器核心、Run-off 估值、文本渲染、Inspect AI 与决策型模型适配层
+├── src/spof_bench/               # 规范主包：模拟器核心、Run-off 估值、文本渲染、Inspect AI 与决策型模型适配层
+├── src/forkbench/                # 已弃用的 v0.7.x 兼容垫片（转发至 spof_bench）
 ├── tests/                        # 自动化单元测试、安全校验、重放一致性与 Inspect/决策型模型协议测试
 ├── README.md                     # 英文 README（默认）
 ├── README.zh-CN.md               # 简体中文 README

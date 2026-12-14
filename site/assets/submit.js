@@ -5,7 +5,7 @@
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   const MAX_SUBMISSION_BYTES = 2 * 1024 * 1024; // 2 MB
-  const EXPECTED_SCHEMA = "spofbench_submission_v1";
+  const VALID_SCHEMAS = new Set(["spofbench_submission_v1", "spofbench_submission_v2"]);
   const EXPECTED_BASE_ITEMS = 64;
   const EXPECTED_RUNOFF_SAMPLES = 1500;
   const FALLBACK_CORE_SHA = "bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07";
@@ -183,17 +183,17 @@
     }
 
     // 2. Schema version
-    const schemaOk = data.schema_version === EXPECTED_SCHEMA;
+    const schemaOk = VALID_SCHEMAS.has(data.schema_version);
     checks.push({
       id: "schema",
       status: schemaOk ? "pass" : "fail",
       label: zh ? "Schema 版本：" : "Schema:",
-      detail: schemaOk ? EXPECTED_SCHEMA : String(data.schema_version || (zh ? "缺失" : "missing")),
+      detail: schemaOk ? String(data.schema_version) : String(data.schema_version || (zh ? "缺失" : "missing")),
       fix: schemaOk
         ? ""
         : zh
-        ? "请运行 spof-bench-verify --strict-submission --export-submission 生成 spofbench_submission_v1 文件。"
-        : "Run spof-bench-verify --strict-submission --export-submission to produce a spofbench_submission_v1 file.",
+        ? "请运行 spof-bench-verify --strict-submission --export-submission 生成 spofbench_submission_v2 文件。"
+        : "Run spof-bench-verify --strict-submission --export-submission to produce a spofbench_submission_v2 file.",
     });
 
     // 3. Core v0.7.0 pack_hash

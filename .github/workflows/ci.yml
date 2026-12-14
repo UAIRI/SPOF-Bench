@@ -57,7 +57,7 @@ jobs:
       - name: Verify frozen v0.7.x pack SHA-256 hashes
         run: |
           PYTHONPATH=src python - <<'PY'
-          from forkbench.benchmark_pack import BenchmarkPack
+          from spof_bench.benchmark_pack import BenchmarkPack
 
           expected = {
               "artifacts/forkbench_core_v0.7.json": "bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07",
@@ -84,6 +84,11 @@ jobs:
             spof-bench-verify --pack core --eval "$f" --strict-submission
           done
 
+      - name: Verify leaderboard and site benchmark_data.json stay synchronized
+        run: |
+          diff -u results/leaderboard_v0.7.json site/data/benchmark_data.json
+          echo "[OK] results/leaderboard_v0.7.json and site/data/benchmark_data.json are identical"
+
   inspect-and-packaging:
     runs-on: ubuntu-latest
 
@@ -105,6 +110,38 @@ jobs:
       - name: Run Inspect AI adapter tests
         run: pytest -q tests/test_inspect_adapter.py
 
+      - name: Run live Inspect AI integration check (editable install)
+        run: |
+          rm -rf /tmp/inspect-editable-logs
+          inspect eval spof_bench/spofbench_mini_v07 \
+            --model mockllm/model \
+            --limit 2 \
+            --log-dir /tmp/inspect-editable-logs \
+            --log-format json \
+            --display none
+          python - <<'PY'
+          import glob
+          import json
+
+          logs = glob.glob("/tmp/inspect-editable-logs/*.json")
+          assert len(logs) == 1, f"Expected 1 Inspect AI log, found {logs}"
+          data = json.loads(open(logs[0], encoding="utf-8").read())
+          assert len(data["samples"]) == 2
+          msgs = data["samples"][0]["messages"]
+          assert len(msgs) > 1, f"Expected multi-period messages, got {len(msgs)}"
+          assert msgs[0]["role"] == "system"
+          assert sum(1 for m in msgs if m["role"] == "system") == 1
+          assert any(m["role"] == "assistant" for m in msgs)
+          markers = [m for m in msgs if m["role"] == "user" and str(m.get("content", "")).startswith("--- Period ")]
+          assert len(markers) == 8, f"Expected 8 period markers, got {len(markers)}"
+          metrics = {k.split("/")[-1] for sc in data["results"]["scores"] for k in sc["metrics"].keys()}
+          assert "pooled_trap_selectivity" in metrics
+          assert "pooled_active_recall" in metrics
+          assert "d2_delta_v" in metrics
+          print(f"[OK] Editable Inspect AI log has {len(msgs)} synced messages and pooled metrics")
+          PY
+          spof-bench-verify --pack mini --eval /tmp/inspect-editable-logs/*.json --tol 1e-4
+
       - name: Build wheel/sdist and verify bundled frozen packs
         run: |
           python -m build
@@ -115,10 +152,10 @@ jobs:
           wheels = glob.glob("dist/*.whl")
           assert len(wheels) == 1, f"Expected 1 wheel, found {wheels}"
           expected_packs = {
-              "forkbench/packs/forkbench_core_v0.7.json",
-              "forkbench/packs/forkbench_core_stress_v0.7.2.json",
-              "forkbench/packs/forkbench_mini_v0.7.json",
-              "forkbench/packs/forkbench_core_clean4t0_32_v0.7.json",
+              "spof_bench/packs/forkbench_core_v0.7.json",
+              "spof_bench/packs/forkbench_core_stress_v0.7.2.json",
+              "spof_bench/packs/forkbench_mini_v0.7.json",
+              "spof_bench/packs/forkbench_core_clean4t0_32_v0.7.json",
           }
           with zipfile.ZipFile(wheels[0]) as zf:
               names = set(zf.namelist())
@@ -126,3 +163,44 @@ jobs:
           assert not missing, f"Missing bundled packs in wheel: {missing}"
           print(f"[OK] Wheel {wheels[0]} bundles all {len(expected_packs)} frozen packs")
           PY
+
+      - name: Verify Inspect AI wheel install (spof_bench & forkbench namespaces)
+        run: |
+          WHEEL_PATH="$(realpath dist/*.whl)"
+          rm -rf /tmp/wheel-venv /tmp/inspect-wheel-spof /tmp/inspect-wheel-fb
+          python -m venv /tmp/wheel-venv
+          /tmp/wheel-venv/bin/python -m pip install --upgrade pip
+          /tmp/wheel-venv/bin/pip install "${WHEEL_PATH}[inspect]"
+          (
+            cd /tmp
+            /tmp/wheel-venv/bin/inspect eval spof_bench/spofbench_mini_v07 \
+              --model mockllm/model \
+              --limit 2 \
+              --log-dir /tmp/inspect-wheel-spof \
+              --log-format json \
+              --display none
+            /tmp/wheel-venv/bin/inspect eval forkbench/spofbench_mini_v07 \
+              --model mockllm/model \
+              --limit 2 \
+              --log-dir /tmp/inspect-wheel-fb \
+              --log-format json \
+              --display none
+            /tmp/wheel-venv/bin/python - <<'PY'
+          import glob
+          import json
+
+          for label, pattern in [
+              ("spof_bench", "/tmp/inspect-wheel-spof/*.json"),
+              ("forkbench", "/tmp/inspect-wheel-fb/*.json"),
+          ]:
+              logs = glob.glob(pattern)
+              assert len(logs) == 1, f"[{label}] Expected 1 log, found {logs}"
+              data = json.loads(open(logs[0], encoding="utf-8").read())
+              msgs = data["samples"][0]["messages"]
+              assert len(msgs) > 1 and msgs[0]["role"] == "system"
+              assert any(m["role"] == "assistant" for m in msgs)
+              print(f"[OK] Wheel ({label}) Inspect AI log has {len(msgs)} synced messages")
+          PY
+            /tmp/wheel-venv/bin/spof-bench-verify --pack mini --eval /tmp/inspect-wheel-spof/*.json --tol 1e-4
+            /tmp/wheel-venv/bin/spof-bench-verify --pack mini --eval /tmp/inspect-wheel-fb/*.json --tol 1e-4
+          )

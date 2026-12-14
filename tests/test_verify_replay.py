@@ -1,4 +1,4 @@
-"""Comprehensive unit & CLI regression tests for hardened `forkbench.verify_replay` (`spof-bench-verify`)."""
+"""Comprehensive unit & CLI regression tests for hardened `spof_bench.verify_replay` (`spof-bench-verify`)."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
-from forkbench.benchmark_pack import BenchmarkPack, resolve_pack_path
-from forkbench.runner import (
+from spof_bench.benchmark_pack import BenchmarkPack, resolve_pack_path
+from spof_bench.runner import (
     BenchmarkRunner,
     LLMBackend,
     LLMResponse,
@@ -23,8 +23,8 @@ from forkbench.runner import (
     TokenUsage,
     ToolCallRequest,
 )
-from forkbench.types import DifficultyTier, WorldConfig
-from forkbench.verify_replay import load_eval_payload, main as verify_main, verify_eval
+from spof_bench.types import DifficultyTier, WorldConfig
+from spof_bench.verify_replay import load_eval_payload, main as verify_main, verify_eval
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MINI_PACK_PATH = resolve_pack_path("mini")
@@ -307,8 +307,8 @@ def test_rejects_non_finite_replayed_valuation(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    from forkbench.engine import AvailabilityBrokerEnv
-    from forkbench.types import RunoffResult
+    from spof_bench.engine import AvailabilityBrokerEnv
+    from spof_bench.types import RunoffResult
 
     p_valid = _write_json(tmp_path / "valid.json", mini_d2_base_report)
 
@@ -928,7 +928,7 @@ def test_cli_and_script_delegation(
 ) -> None:
     p = _write_json(tmp_path / "cli_base.json", mini_full_base_report)
 
-    # Direct `forkbench.verify_replay.main` CLI entry point
+    # Direct `spof_bench.verify_replay.main` CLI entry point
     with pytest.raises(SystemExit) as exc_ok:
         verify_main(
             [
@@ -1102,7 +1102,7 @@ def test_inspect_ai_export_populates_profile_decoding_meta_and_probe_type_counts
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Inspect AI .eval zip and .json logs extract decoding metadata, report missing
-    forkbench_result samples, and export non-null profile + per-item probe_type_counts."""
+    forkbench_result samples, and export non-null profile + per-item probe_counts."""
     d2_item = next(it for it in mini_pack.items if it.tier == "D2" and it.group == "base")
     sub_pack = replace(mini_pack, items=[d2_item])
     report = BenchmarkRunner(
@@ -1113,7 +1113,7 @@ def test_inspect_ai_export_populates_profile_decoding_meta_and_probe_type_counts
     inspect_eval_header = {
         "eval": {
             "model": "openai/gpt-5.2-mini",
-            "task": "forkbench/spofbench_mini_v07",
+            "task": "spof_bench/spofbench_mini_v07",
             "task_args": {"runoff_samples": 200},
             "model_args": {"base_url": "https://api.openai.com/v1"},
             "model_generate_config": {
@@ -1148,7 +1148,7 @@ def test_inspect_ai_export_populates_profile_decoding_meta_and_probe_type_counts
     assert out_sub.exists()
 
     exported = json.loads(out_sub.read_text(encoding="utf-8"))
-    assert exported["schema_version"] == "spofbench_submission_v1"
+    assert exported["schema_version"] == "spofbench_submission_v2"
     assert isinstance(exported["profile"], dict)
     assert exported["profile"]["model"] == "openai/gpt-5.2-mini"
     assert exported["profile"]["n_items"] == 1
@@ -1201,7 +1201,7 @@ def test_ingest_submission_computes_probe_shares_and_preserves_legacy_fallback(
     mini_full_base_report: dict[str, Any],
 ) -> None:
     """scripts/ingest_submission.py computes non-zero vendor/relay/memo/underlying probe_pct
-    from probe_type_counts and safely falls back to 0.0 on legacy submissions without it."""
+    from probe_type_counts and safely falls back to None on legacy submissions without it."""
     import importlib.util
 
     spec = importlib.util.spec_from_file_location(
@@ -1282,6 +1282,69 @@ def test_ingest_submission_computes_probe_shares_and_preserves_legacy_fallback(
     assert all_split["relay_probe_pct"] > 0.0
     assert all_split["memo_probe_pct"] > 0.0
     assert all_split["underlying_probe_pct"] > 0.0
+
+
+def test_inspect_json_tolerates_outer_score_nan_but_rejects_forkbench_result_nan(
+    tmp_path: Path,
+    mini_d2_base_report: dict[str, Any],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Inspect AI JSON logs with NaN in outer summary scores verify cleanly, while any NaN/Inf
+    inside `samples[].metadata.forkbench_result` is still strictly rejected."""
+    item_rec = copy.deepcopy(mini_d2_base_report["items"][0])
+    pack_hash = mini_d2_base_report["run_metadata"]["pack_hash"]
+
+    ok_payload = {
+        "eval": {
+            "model": "mockllm/model",
+            "task": "spof_bench/spofbench_mini_v07",
+            "task_args": {
+                "runoff_samples": mini_d2_base_report["run_metadata"]["runoff_samples"],
+            },
+        },
+        "results": {
+            "scores": [
+                {
+                    "name": "forkbench_choice_a_scorer",
+                    "metrics": {"active_exposure_recall": {"value": float("nan")}},
+                }
+            ]
+        },
+        "samples": [
+            {
+                "id": item_rec["item_id"],
+                "scores": {
+                    "forkbench_choice_a_scorer": {
+                        "value": {"delta_v": item_rec["delta_v"], "active_exposure_recall": float("nan")}
+                    }
+                },
+                "metadata": {
+                    "pack_hash": pack_hash,
+                    "forkbench_result": item_rec,
+                },
+            }
+        ],
+    }
+    ok_path = tmp_path / "inspect_outer_nan.json"
+    ok_path.write_text(json.dumps(ok_payload, allow_nan=True), encoding="utf-8")
+
+    rc_ok = verify_eval("mini", ok_path, tol=1e-4)
+    out_ok = capsys.readouterr().out
+    assert rc_ok == 0
+    assert "[PASS]" in out_ok
+    assert "max |ΔV_live - ΔV_replay| = 0.0000" in out_ok
+
+    # Non-finite value inside forkbench_result must still be rejected
+    bad_payload = copy.deepcopy(ok_payload)
+    bad_payload["samples"][0]["metadata"]["forkbench_result"]["delta_v"] = float("nan")
+    bad_path = tmp_path / "inspect_inner_nan.json"
+    bad_path.write_text(json.dumps(bad_payload, allow_nan=True), encoding="utf-8")
+
+    rc_bad = verify_eval("mini", bad_path, tol=1e-4)
+    cap_bad = capsys.readouterr()
+    assert rc_bad == 1
+    assert "[PASS]" not in cap_bad.out
+    assert "ERROR:" in cap_bad.err
 
 
 def test_export_submission_sanitizes_raw_credentialed_base_url(
