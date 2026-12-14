@@ -1193,3 +1193,188 @@ def test_site_builder_compute_equity_curve_matches_verified_replay(tmp_path: Pat
     assert curve_short[0] == curve_str[0]
 
 
+def test_runner_redact_text_and_header_secret_extraction() -> None:
+    """Verify _redact_text scrubs explicit secrets, bearer tokens, query secrets, and common API keys while ignoring short secrets."""
+    import forkbench.runner as runner_mod
+
+    extracted = runner_mod._extract_header_secrets(
+        {
+            "Authorization": "Bearer custom-bearer-998877",
+            "x-api-key": "anth-secret-112233",
+            "x-goog-api-key": "goog-secret-445566",
+            "Content-Type": "application/json",
+            "X-Short-Key": "ab",
+        }
+    )
+    assert "custom-bearer-998877" in extracted
+    assert "anth-secret-112233" in extracted
+    assert "goog-secret-445566" in extracted
+    assert "ab" not in extracted
+    assert "application/json" not in extracted
+
+    raw = (
+        "Auth failed for custom-bearer-998877 with Bearer other-token-xyz123, "
+        "url=https://alice:pw99@api.example.com/v1?key=QSECRET1&ok=1, "
+        "oai=sk-proj-ABCDEFGHIJKLMNOP1234, gem=AIzaSyA1234567890123456789012345, "
+        "anth=anth-secret-112233, goog=goog-secret-445566"
+    )
+    redacted = runner_mod._redact_text(raw, secrets=extracted + ["", "a", "ok"])
+    for secret in (
+        "custom-bearer-998877",
+        "other-token-xyz123",
+        "alice",
+        "pw99",
+        "QSECRET1",
+        "sk-proj-ABCDEFGHIJKLMNOP1234",
+        "AIzaSyA1234567890123456789012345",
+        "anth-secret-112233",
+        "goog-secret-445566",
+    ):
+        assert secret not in redacted
+    # Short/empty secrets must not corrupt normal text
+    assert "Auth failed" in redacted
+    assert "ok=1" in redacted
+
+
+@pytest.mark.parametrize("status_code", [401, 500])
+@pytest.mark.parametrize("use_sse", [False, True])
+def test_runner_http_error_echoes_and_cause_chain_redacted(
+    status_code: int,
+    use_sse: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify 401 and 500 error echoes redact credentials and suppress raw HTTPError causes."""
+    import io
+    import urllib.error
+    import forkbench.runner as runner_mod
+
+    monkeypatch.setattr(runner_mod.time, "sleep", lambda _s: None)
+    secret_key = "custom-runner-secret-7788"
+    url = "https://api.example.com/v1/chat/completions?key=URLQUERYSECRET42&ok=1"
+    headers = {
+        "Authorization": f"Bearer {secret_key}",
+        "x-api-key": "anth-key-556677",
+    }
+
+    def _raise_http_error(req: Any, timeout: float = 120) -> Any:
+        body = (
+            f'{{"error": "rejected Bearer {secret_key} and anth-key-556677 '
+            f'for {req.full_url} with sk-live-9876543210abcdef"}}'
+        ).encode("utf-8")
+        raise urllib.error.HTTPError(
+            req.full_url,
+            status_code,
+            "Unauthorized" if status_code == 401 else "Internal Server Error",
+            hdrs=None,
+            fp=io.BytesIO(body),
+        )
+
+    monkeypatch.setattr(runner_mod.urllib.request, "urlopen", _raise_http_error)
+
+    with pytest.raises(RuntimeError) as exc_info:
+        if use_sse:
+            runner_mod._post_sse_openai_with_retry(url, {"messages": []}, headers, max_retries=2)
+        else:
+            runner_mod._post_json_with_retry(url, {"messages": []}, headers, max_retries=2)
+
+    msg = str(exc_info.value)
+    assert f"HTTP {status_code}" in msg
+    for leaked in (secret_key, "anth-key-556677", "URLQUERYSECRET42", "sk-live-9876543210abcdef"):
+        assert leaked not in msg
+    assert "REDACTED" in msg
+    assert exc_info.value.__cause__ is None
+    assert exc_info.value.__suppress_context__ is True
+
+
+@pytest.mark.parametrize("use_sse", [False, True])
+def test_runner_urlerror_query_secrets_redacted_and_not_chained(
+    use_sse: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify exhausted URLError exceptions scrub query secrets and do not chain raw URLError."""
+    import urllib.error
+    import forkbench.runner as runner_mod
+
+    monkeypatch.setattr(runner_mod.time, "sleep", lambda _s: None)
+    url = "https://api.example.com/v1/chat/completions?api_key=NETSECRET999&mode=fast"
+    headers = {"x-goog-api-key": "goog-net-secret-3344"}
+
+    def _raise_url_error(req: Any, timeout: float = 120) -> Any:
+        raise urllib.error.URLError(
+            f"tunnel failed for {req.full_url} using goog-net-secret-3344"
+        )
+
+    monkeypatch.setattr(runner_mod.urllib.request, "urlopen", _raise_url_error)
+
+    with pytest.raises(RuntimeError) as exc_info:
+        if use_sse:
+            runner_mod._post_sse_openai_with_retry(url, {"messages": []}, headers, max_retries=2)
+        else:
+            runner_mod._post_json_with_retry(url, {"messages": []}, headers, max_retries=2)
+
+    msg = str(exc_info.value)
+    assert "NETSECRET999" not in msg
+    assert "goog-net-secret-3344" not in msg
+    assert "REDACTED" in msg
+    assert exc_info.value.__cause__ is None
+    assert exc_info.value.__suppress_context__ is True
+
+
+@pytest.mark.parametrize("status_code", [400, 422])
+def test_runner_sse_stream_options_fallback_works_on_redacted_error_body(
+    status_code: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify _post_sse_openai_with_retry still drops stream_options on 400/422 bodies after redaction."""
+    import io
+    import urllib.error
+    import forkbench.runner as runner_mod
+
+    monkeypatch.setattr(runner_mod.time, "sleep", lambda _s: None)
+    seen_payloads: list[dict[str, Any]] = []
+
+    class _FakeSSEResp:
+        def __enter__(self) -> _FakeSSEResp:
+            return self
+
+        def __exit__(self, *args: Any) -> bool:
+            return False
+
+        def __iter__(self):
+            return iter(
+                [
+                    b'data: {"choices":[{"delta":{"content":"fallback-ok"}}]}\n\n',
+                    b"data: [DONE]\n\n",
+                ]
+            )
+
+    def _fake_urlopen(req: Any, timeout: float = 180) -> Any:
+        payload = json.loads(req.data.decode("utf-8"))
+        seen_payloads.append(payload)
+        if "stream_options" in payload:
+            body = b'{"error": "unsupported stream_options for Bearer secret-sse-token-99"}'
+            raise urllib.error.HTTPError(
+                req.full_url,
+                status_code,
+                "Unprocessable Entity",
+                hdrs=None,
+                fp=io.BytesIO(body),
+            )
+        return _FakeSSEResp()
+
+    monkeypatch.setattr(runner_mod.urllib.request, "urlopen", _fake_urlopen)
+
+    text, _reas, _calls, _usage = runner_mod._post_sse_openai_with_retry(
+        "https://api.example.com/v1/chat/completions",
+        {"model": "test", "messages": []},
+        {"Authorization": "Bearer secret-sse-token-99"},
+        max_retries=3,
+        include_usage=True,
+    )
+    assert text == "fallback-ok"
+    assert len(seen_payloads) == 2
+    assert "stream_options" in seen_payloads[0]
+    assert "stream_options" not in seen_payloads[1]
+
+
+

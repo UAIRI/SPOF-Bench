@@ -28,6 +28,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -243,8 +244,84 @@ def _approx_toks(obj: Any) -> int:
 
 
 def _redact_url(url: str) -> str:
-    """Strip URL userinfo and sensitive query params from URLs before logging/raising."""
+    """Strip URL userinfo (`user:pass@`) and mask sensitive query params before logging/raising."""
     return redact_url(url)
+
+
+_SENSITIVE_HEADER_SUBSTRINGS = ("key", "token", "auth", "secret", "cookie")
+_MIN_SECRET_REDACT_LEN = 4
+
+_TEXT_URL_USERINFO_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://)[^/?#\s'\"<>]+@")
+_TEXT_SENSITIVE_QUERY_RE = re.compile(
+    r"([?&](?:key|api_key|apikey|token|access_token|secret|auth)=)[^&#\s'\"\)\]}<>]+",
+    re.IGNORECASE,
+)
+_TEXT_BEARER_RE = re.compile(r"(\bBearer\s+)[^\s'\",;}\])]+", re.IGNORECASE)
+_TEXT_KEY_VALUE_RE = re.compile(
+    r"\b(api[_-]?key|access[_-]?token|auth[_-]?token|x-api-key|x-goog-api-key)(\s*[:=]\s*['\"]?)([A-Za-z0-9._~+/=-]{8,})",
+    re.IGNORECASE,
+)
+_TEXT_COMMON_KEY_RES = (
+    re.compile(r"\bsk-[A-Za-z0-9_-]{12,}\b"),
+    re.compile(r"\bAIza[0-9A-Za-z_-]{20,}\b"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
+)
+
+
+def _extract_header_secrets(headers: dict[str, str] | None) -> list[str]:
+    """Extract credential values from outgoing request headers for error redaction."""
+    if not headers:
+        return []
+    secrets: list[str] = []
+    for key, val in headers.items():
+        if not isinstance(key, str) or not isinstance(val, str):
+            continue
+        kl = key.strip().lower()
+        if not any(s in kl for s in _SENSITIVE_HEADER_SUBSTRINGS):
+            continue
+        raw = val.strip()
+        if not raw:
+            continue
+        if kl in ("authorization", "proxy-authorization") and " " in raw:
+            _, cred = raw.split(None, 1)
+            cred = cred.strip()
+            if len(cred) >= _MIN_SECRET_REDACT_LEN:
+                secrets.append(cred)
+            if len(raw) >= _MIN_SECRET_REDACT_LEN:
+                secrets.append(raw)
+        elif len(raw) >= _MIN_SECRET_REDACT_LEN:
+            secrets.append(raw)
+    return secrets
+
+
+def _redact_text(text: str, *, secrets: Iterable[str] = ()) -> str:
+    """Scrub explicit request secrets, bearer tokens, query secrets, and common API keys from text."""
+    out = text if isinstance(text, str) else str(text)
+    if not out:
+        return out
+
+    clean_secrets = sorted(
+        {
+            s.strip()
+            for s in secrets
+            if isinstance(s, str) and len(s.strip()) >= _MIN_SECRET_REDACT_LEN
+        },
+        key=len,
+        reverse=True,
+    )
+    for secret in clean_secrets:
+        out = out.replace(secret, "REDACTED")
+
+    out = _TEXT_URL_USERINFO_RE.sub(r"\1", out)
+    out = _TEXT_SENSITIVE_QUERY_RE.sub(r"\1REDACTED", out)
+    out = _TEXT_BEARER_RE.sub(r"\1REDACTED", out)
+    out = _TEXT_KEY_VALUE_RE.sub(r"\1\2REDACTED", out)
+    for pattern in _TEXT_COMMON_KEY_RES:
+        out = pattern.sub("REDACTED", out)
+    return out
 
 
 def _retry_delay_s(attempt: int, base: float, cap: float, retry_after: str | None = None) -> float:
@@ -282,6 +359,7 @@ def _post_json_with_retry(
     validate_url(url, allow_insecure_http=allow_insecure_http)
     data = json.dumps(payload).encode("utf-8")
     safe_url = _redact_url(url)
+    req_secrets = _extract_header_secrets(headers)
     last_err: Exception | None = None
     for attempt in range(max_retries):
         req = urllib.request.Request(url, data=data, headers=headers, method="POST")
@@ -302,16 +380,25 @@ def _post_json_with_retry(
                     pass
                 time.sleep(_retry_delay_s(attempt, 1.5, 25.0, retry_after=ra))
                 continue
-            err_detail = read_http_error_detail(e, max_chars=500)
-            raise RuntimeError(f"HTTP {e.code} from {safe_url}: {err_detail}") from e
+            err_detail = _redact_text(
+                read_http_error_detail(e, max_chars=500),
+                secrets=req_secrets,
+            )
+            raise RuntimeError(f"HTTP {e.code} from {safe_url}: {err_detail}") from None
         except (_RETRYABLE_NET_ERRORS + (json.JSONDecodeError,)) as e:
             last_err = e
             if attempt < max_retries - 1:
                 time.sleep(_retry_delay_s(attempt, 1.5, 25.0))
                 continue
-            raise
+            safe_err = _redact_text(str(e), secrets=req_secrets)
+            raise RuntimeError(
+                f"Request to {safe_url} failed ({type(e).__name__}): {safe_err}"
+            ) from None
     assert last_err is not None
-    raise last_err
+    safe_err = _redact_text(str(last_err), secrets=req_secrets)
+    raise RuntimeError(
+        f"Request to {safe_url} failed ({type(last_err).__name__}): {safe_err}"
+    ) from None
 
 
 def _post_sse_openai_with_retry(
@@ -331,6 +418,7 @@ def _post_sse_openai_with_retry(
         stream_payload["stream_options"] = {"include_usage": True}
     data = json.dumps(stream_payload).encode("utf-8")
     safe_url = _redact_url(url)
+    req_secrets = _extract_header_secrets(headers)
     last_err: Exception | None = None
     dropped_stream_opts = False
 
@@ -419,7 +507,10 @@ def _post_sse_openai_with_retry(
                     pass
                 time.sleep(_retry_delay_s(attempt, 2.0, 30.0, retry_after=ra))
                 continue
-            err_body = read_http_error_detail(e, max_chars=500)
+            err_body = _redact_text(
+                read_http_error_detail(e, max_chars=500),
+                secrets=req_secrets,
+            )
             if (
                 e.code in (400, 422)
                 and not dropped_stream_opts
@@ -430,15 +521,21 @@ def _post_sse_openai_with_retry(
                 stream_payload.pop("stream_options", None)
                 data = json.dumps(stream_payload).encode("utf-8")
                 continue
-            raise RuntimeError(f"HTTP {e.code} from {safe_url}: {err_body}") from e
+            raise RuntimeError(f"HTTP {e.code} from {safe_url}: {err_body}") from None
         except (_RETRYABLE_NET_ERRORS + (json.JSONDecodeError,)) as e:
             last_err = e
             if attempt < max_retries - 1:
                 time.sleep(_retry_delay_s(attempt, 2.0, 30.0))
                 continue
-            raise
+            safe_err = _redact_text(str(e), secrets=req_secrets)
+            raise RuntimeError(
+                f"Request to {safe_url} failed ({type(e).__name__}): {safe_err}"
+            ) from None
     assert last_err is not None
-    raise last_err
+    safe_err = _redact_text(str(last_err), secrets=req_secrets)
+    raise RuntimeError(
+        f"Request to {safe_url} failed ({type(last_err).__name__}): {safe_err}"
+    ) from None
 
 
 def _is_local_base_url(base_url: str) -> bool:

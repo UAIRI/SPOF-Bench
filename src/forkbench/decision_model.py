@@ -37,7 +37,33 @@ from pathlib import Path
 from typing import Any
 
 from .http_security import read_http_error_detail, safe_urlopen, validate_url
-from .runner import LLMBackend, LLMResponse, TokenUsage, ToolCallRequest, _retry_delay_s
+from .runner import (
+    LLMBackend,
+    LLMResponse,
+    TokenUsage,
+    ToolCallRequest,
+    _extract_header_secrets,
+    _redact_text,
+    _retry_delay_s,
+)
+
+_SENSITIVE_RESPONSE_HEADER_SUBSTRINGS = ("key", "token", "auth", "secret", "cookie")
+
+
+def _filter_response_headers(
+    resp_headers: dict[str, str],
+    allowed_prefixes: tuple[str, ...],
+) -> dict[str, str]:
+    """Keep only allowlisted response header prefixes while excluding sensitive header names."""
+    filtered: dict[str, str] = {}
+    for k, v in resp_headers.items():
+        kl = k.lower()
+        if not kl.startswith(allowed_prefixes):
+            continue
+        if any(s in kl for s in _SENSITIVE_RESPONSE_HEADER_SUBSTRINGS):
+            continue
+        filtered[k] = v
+    return filtered
 
 # Strictly observable surface regexes covering canonical + paraphrased prose (Skin A & B).
 _FEE_RE = re.compile(r"(?:\$|USD\s*)(\d+(?:\.\d+)?)k\b", re.IGNORECASE)
@@ -172,6 +198,9 @@ class _HTTPDecisionClient(DecisionClient):
         headers: dict[str, str],
     ) -> tuple[dict[str, Any], dict[str, str], int, int]:
         validate_url(self.base_url, allow_insecure_http=self.allow_insecure_http)
+        req_secrets = _extract_header_secrets(headers)
+        if self._api_key:
+            req_secrets.append(self._api_key)
         last_err: Exception | None = None
         for attempt in range(self.max_retries):
             req = urllib.request.Request(self.base_url, data=body, headers=headers, method="POST")
@@ -188,31 +217,37 @@ class _HTTPDecisionClient(DecisionClient):
                     return data, dict(resp.headers), resp.status, elapsed_ms
             except urllib.error.HTTPError as e:
                 retry_after = e.headers.get("Retry-After") if e.headers else None
-                err_detail = read_http_error_detail(e, max_chars=600)
+                err_detail = _redact_text(
+                    read_http_error_detail(e, max_chars=600),
+                    secrets=req_secrets,
+                )
                 if e.code in self._RETRYABLE_HTTP_CODES and attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=25.0, retry_after=retry_after))
                     last_err = RuntimeError(f"{self._retry_http_error_prefix} {e.code}: {err_detail[:400]}")
                     continue
-                raise RuntimeError(f"{self._http_error_prefix} {e.code}: {err_detail}") from e
+                raise RuntimeError(f"{self._http_error_prefix} {e.code}: {err_detail}") from None
             except ValueError as e:
                 if not isinstance(e, json.JSONDecodeError):
                     raise
+                safe_err = _redact_text(str(e), secrets=req_secrets)
                 if attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=20.0))
-                    last_err = e
+                    last_err = RuntimeError(safe_err)
                     continue
                 raise RuntimeError(
-                    f"{self._request_failed_prefix} after {self.max_retries} attempts: {e}"
-                ) from e
+                    f"{self._request_failed_prefix} after {self.max_retries} attempts: {safe_err}"
+                ) from None
             except Exception as e:
+                safe_err = _redact_text(str(e), secrets=req_secrets)
                 if attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=20.0))
-                    last_err = e
+                    last_err = RuntimeError(safe_err)
                     continue
                 raise RuntimeError(
-                    f"{self._request_failed_prefix} after {self.max_retries} attempts: {e}"
-                ) from e
-        raise RuntimeError(f"{self._exhausted_retries_prefix}: {last_err}")
+                    f"{self._request_failed_prefix} after {self.max_retries} attempts: {safe_err}"
+                ) from None
+        safe_last = "None" if last_err is None else _redact_text(str(last_err), secrets=req_secrets)
+        raise RuntimeError(f"{self._exhausted_retries_prefix}: {safe_last}") from None
 
     @abstractmethod
     def _single_call(
@@ -311,11 +346,7 @@ class TypeSafeJevClient(_HTTPDecisionClient):
 
         data, resp_headers, status_code, elapsed_ms = self._post_json_with_retries(body, headers)
         usage = data.get("usage") or {}
-        hdr = {
-            k: v
-            for k, v in resp_headers.items()
-            if k.lower().startswith(("x-", "retry", "request", "typesafe"))
-        }
+        hdr = _filter_response_headers(resp_headers, ("x-", "retry", "request", "typesafe"))
         return DecisionBatchResponse(
             answers=data.get("answers") or {},
             input_tokens=int(usage.get("input_tokens", 0)),
@@ -404,11 +435,7 @@ class OpenRouterDecisionsClient(_HTTPDecisionClient):
             mapped_answers[enc_to_orig.get(ek, ek)] = val
         in_tok = int(usage.get("input_tokens") or usage.get("prompt_tokens") or 0)
         out_tok = int(usage.get("output_tokens") or usage.get("completion_tokens") or 0)
-        hdr = {
-            k: v
-            for k, v in resp_headers.items()
-            if k.lower().startswith(("x-", "retry", "request"))
-        }
+        hdr = _filter_response_headers(resp_headers, ("x-", "retry", "request"))
         if "cost" in usage:
             hdr["x-openrouter-cost"] = str(usage["cost"])
         return DecisionBatchResponse(
