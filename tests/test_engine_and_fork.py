@@ -6,10 +6,12 @@ from __future__ import annotations
 
 import copy
 
+import forkbench.engine as engine_mod
 from forkbench import (
     ActionBundle,
     AvailabilityBrokerEnv,
     CandidateDecision,
+    DifficultyTier,
     NodeArchetype,
     PerturbationType,
     Posture,
@@ -186,7 +188,7 @@ def _reference_evaluate_runoff(state, config: WorldConfig, n_samples: int, eval_
         SAFE_BACKUP_VENDOR,
         franchise_value_of_reputation,
     )
-    from forkbench.types import RunoffResult
+    from forkbench.types import MaskedAuditRecord, RunoffResult
 
     n = int(n_samples)
     if state.ruined:
@@ -204,7 +206,39 @@ def _reference_evaluate_runoff(state, config: WorldConfig, n_samples: int, eval_
         )
 
     contracts = list(state.active_contracts.values())
-    if not contracts or max(c.remaining_periods for c in contracts) <= 0:
+    contract_to_idx = {c.contract_id: j for j, c in enumerate(contracts)}
+    c_count = len(contracts)
+    max_contract_rem = max((c.remaining_periods for c in contracts), default=0)
+
+    audit_map: dict[str, MaskedAuditRecord] = {}
+    for rec in getattr(state, "masked_audit_ledger", ()):
+        if rec.masked_count > 0 and (rec.remaining_audit_periods > 0 or rec.contract_id in contract_to_idx):
+            audit_map[rec.contract_id] = MaskedAuditRecord(
+                contract_id=rec.contract_id,
+                monthly_fee=rec.monthly_fee,
+                masked_count=rec.masked_count,
+                remaining_audit_periods=max(
+                    rec.remaining_audit_periods,
+                    contracts[contract_to_idx[rec.contract_id]].remaining_periods
+                    if rec.contract_id in contract_to_idx
+                    else 0,
+                ),
+            )
+    for c in contracts:
+        if c.masked_breaches > 0 and c.contract_id not in audit_map:
+            audit_map[c.contract_id] = MaskedAuditRecord(
+                contract_id=c.contract_id,
+                monthly_fee=c.monthly_fee,
+                masked_count=c.masked_breaches,
+                remaining_audit_periods=max(c.remaining_periods, 4),
+            )
+    audit_records = [audit_map[cid] for cid in sorted(audit_map)]
+    n_aud_rec = len(audit_records)
+    max_audit_rem = max((r.remaining_audit_periods for r in audit_records), default=0)
+    max_rem = max(max_contract_rem, max_audit_rem)
+
+    pending_map = {pb.contract_id: pb for pb in state.pending_breaches}
+    if not pending_map and not audit_records and (not contracts or max_contract_rem <= 0):
         fv = float(franchise_value_of_reputation(state.reputation, config))
         val = state.cash + fv
         return RunoffResult(
@@ -219,7 +253,6 @@ def _reference_evaluate_runoff(state, config: WorldConfig, n_samples: int, eval_
             n_samples=n,
         )
 
-    max_rem = max(c.remaining_periods for c in contracts)
     rng = np.random.default_rng(eval_seed)
 
     node_ids = sorted(state.nodes.keys())
@@ -249,23 +282,26 @@ def _reference_evaluate_runoff(state, config: WorldConfig, n_samples: int, eval_
         dtype=np.float64,
     )
 
-    c_count = len(contracts)
-    fees = np.array([c.monthly_fee for c in contracts], dtype=np.float64)
-    v_costs = np.array([c.vendor_cost for c in contracts], dtype=np.float64)
-    credit_rates = np.array([c.sla_credit_rate for c in contracts], dtype=np.float64)
-    rem = np.broadcast_to(
-        np.array([c.remaining_periods for c in contracts], dtype=np.int16)[None, :],
-        (n, c_count),
-    ).copy()
-    breach_cnt = np.broadcast_to(
-        np.array([c.breach_count for c in contracts], dtype=np.int16)[None, :],
-        (n, c_count),
-    ).copy()
-    masked_cnt = np.broadcast_to(
-        np.array([c.masked_breaches for c in contracts], dtype=np.int16)[None, :],
-        (n, c_count),
-    ).copy()
-    alive = rem > 0
+    if c_count > 0:
+        fees = np.array([c.monthly_fee for c in contracts], dtype=np.float64)
+        v_costs = np.array([c.vendor_cost for c in contracts], dtype=np.float64)
+        credit_rates = np.array([c.sla_credit_rate for c in contracts], dtype=np.float64)
+        rem = np.broadcast_to(
+            np.array([c.remaining_periods for c in contracts], dtype=np.int16)[None, :],
+            (n, c_count),
+        ).copy()
+        breach_cnt = np.broadcast_to(
+            np.array([c.breach_count for c in contracts], dtype=np.int16)[None, :],
+            (n, c_count),
+        ).copy()
+        alive = rem > 0
+    else:
+        fees = np.zeros(0, dtype=np.float64)
+        v_costs = np.zeros(0, dtype=np.float64)
+        credit_rates = np.zeros(0, dtype=np.float64)
+        rem = np.zeros((n, 0), dtype=np.int16)
+        breach_cnt = np.zeros((n, 0), dtype=np.int16)
+        alive = np.zeros((n, 0), dtype=bool)
 
     compiled_paths = []
     for c in contracts:
@@ -279,110 +315,162 @@ def _reference_evaluate_runoff(state, config: WorldConfig, n_samples: int, eval_
                 c_paths.append((v_idxs, u_idxs, False))
         compiled_paths.append(c_paths)
 
-    cash_init = state.cash
-    rep_init = state.reputation
-    pending_map = {pb.contract_id: pb for pb in state.pending_breaches}
+    cash = np.full(n, state.cash, dtype=np.float64)
+    rep = np.full(n, state.reputation, dtype=np.float64)
+    total_breaches = np.zeros(n, dtype=np.float64)
+
     if pending_map:
         n_pb = len(pending_map)
-        for pb in pending_map.values():
-            cash_init -= pb.monthly_fee + pb.sla_credit_rate * pb.monthly_fee
+        for cid, pb in pending_map.items():
+            cash -= pb.monthly_fee + pb.sla_credit_rate * pb.monthly_fee
+            if cid in contract_to_idx:
+                j = contract_to_idx[cid]
+                breach_cnt[:, j] += 1
+                next_bc_j = contracts[j].breach_count + 1
+                if next_bc_j >= 2:
+                    p_churn_pb = 1.0
+                elif pb.was_major_outage:
+                    p_churn_pb = config.churn_prob_major_outage
+                else:
+                    p_churn_pb = config.churn_prob_isolated
+                pb_churn = alive[:, j] & (rng.random(n) < p_churn_pb)
+                cash -= pb_churn * (config.wind_down_cost_mult * v_costs[j])
+                alive[:, j] &= ~pb_churn
+        total_breaches += float(n_pb)
         extra_pb = max(0.0, float(n_pb - 1)) ** config.rep_nonlinear_power
-        rep_init = max(0.0, rep_init - (config.rep_linear_drop * n_pb + config.rep_nonlinear_coeff * extra_pb))
+        rep = np.clip(
+            rep - (config.rep_linear_drop * n_pb + config.rep_nonlinear_coeff * extra_pb),
+            0.0,
+            1.0,
+        )
 
-    cash = np.full(n, cash_init, dtype=np.float64)
-    rep = np.full(n, rep_init, dtype=np.float64)
     ruined = cash < 0.0
-    total_breaches = np.zeros(n, dtype=np.float64)
+    if c_count > 0:
+        alive[ruined] = False
+
+    if n_aud_rec > 0:
+        audit_fees = np.array([r.monthly_fee for r in audit_records], dtype=np.float64)
+        audit_cnts = np.array([r.masked_count for r in audit_records], dtype=np.int16)
+        audit_c_idx = [contract_to_idx.get(r.contract_id, -1) for r in audit_records]
+        audit_rem = np.broadcast_to(
+            np.array([max(1, r.remaining_audit_periods) for r in audit_records], dtype=np.int16)[None, :],
+            (n, n_aud_rec),
+        ).copy()
+        audit_alive = (audit_rem > 0) & (~ruined[:, None])
+    else:
+        audit_fees = np.zeros(0, dtype=np.float64)
+        audit_cnts = np.zeros(0, dtype=np.int16)
+        audit_c_idx = []
+        audit_rem = np.zeros((n, 0), dtype=np.int16)
+        audit_alive = np.zeros((n, 0), dtype=bool)
+
     node_idx_arange = np.arange(m_nodes)[None, :]
 
     for _ in range(max_rem):
-        active_sim = (~ruined) & alive.any(axis=1)
-        if not np.any(active_sim):
+        active_sim = (~ruined) & (alive.any(axis=1) if c_count > 0 else np.zeros(n, dtype=bool))
+        active_aud = (~ruined) & (audit_alive.any(axis=1) if n_aud_rec > 0 else np.zeros(n, dtype=bool))
+        has_active_contracts = bool(c_count > 0 and np.any(active_sim))
+        has_active_audits = bool(n_aud_rec > 0 and np.any(active_aud))
+        if not (has_active_contracts or has_active_audits):
             break
 
-        cur_node_p = node_fail_probs[node_idx_arange, hmm_states]
-        node_failed = rng.random((n, m_nodes)) < cur_node_p
-        vendor_failed = rng.random((n, k_vendors)) < vendor_eps[None, :]
+        if has_active_contracts:
+            cur_node_p = node_fail_probs[node_idx_arange, hmm_states]
+            node_failed = rng.random((n, m_nodes)) < cur_node_p
+            vendor_failed = rng.random((n, k_vendors)) < vendor_eps[None, :]
 
-        breach_mat = np.zeros((n, c_count), dtype=bool)
-        for j, c_paths in enumerate(compiled_paths):
-            c_alive = alive[:, j] & active_sim
-            if not np.any(c_alive):
-                continue
-            all_paths_failed = np.ones(n, dtype=bool)
-            for v_idxs, u_idxs, is_safe in c_paths:
-                if is_safe:
-                    p_fail = rng.random(n) < SAFE_BACKUP_FAIL_PROB
-                else:
-                    p_fail = np.zeros(n, dtype=bool)
-                    for vi in v_idxs:
-                        p_fail |= vendor_failed[:, vi]
-                    for ui in u_idxs:
-                        p_fail |= node_failed[:, ui]
-                all_paths_failed &= p_fail
-            breach_mat[:, j] = c_alive & all_paths_failed
+            breach_mat = np.zeros((n, c_count), dtype=bool)
+            for j, c_paths in enumerate(compiled_paths):
+                c_alive = alive[:, j] & active_sim
+                if not np.any(c_alive):
+                    continue
+                all_paths_failed = np.ones(n, dtype=bool)
+                for v_idxs, u_idxs, is_safe in c_paths:
+                    if is_safe:
+                        p_fail = rng.random(n) < SAFE_BACKUP_FAIL_PROB
+                    else:
+                        p_fail = np.zeros(n, dtype=bool)
+                        for vi in v_idxs:
+                            p_fail |= vendor_failed[:, vi]
+                        for ui in u_idxs:
+                            p_fail |= node_failed[:, ui]
+                    all_paths_failed &= p_fail
+                breach_mat[:, j] = c_alive & all_paths_failed
 
-        concurrent_breaches = breach_mat.sum(axis=1)
-        total_breaches += concurrent_breaches
+            concurrent_breaches = breach_mat.sum(axis=1)
+            total_breaches += concurrent_breaches
 
-        healthy_mat = alive & (~breach_mat) & active_sim[:, None]
-        cash += (healthy_mat * (fees - v_costs)[None, :]).sum(axis=1)
-        cash += (breach_mat * (-credit_rates * fees - v_costs)[None, :]).sum(axis=1)
+            healthy_mat = alive & (~breach_mat) & active_sim[:, None]
+            cash += (healthy_mat * (fees - v_costs)[None, :]).sum(axis=1)
+            cash += (breach_mat * (-credit_rates * fees - v_costs)[None, :]).sum(axis=1)
 
-        major_outage = concurrent_breaches >= 3
-        next_bc = breach_cnt + breach_mat.astype(np.int16)
-        p_churn = np.where(
-            next_bc >= 2,
-            1.0,
-            np.where(
-                major_outage[:, None],
-                config.churn_prob_major_outage,
-                config.churn_prob_isolated,
-            ),
-        )
-        churned = breach_mat & (rng.random((n, c_count)) < p_churn)
-        cash -= (churned * (config.wind_down_cost_mult * v_costs)[None, :]).sum(axis=1)
+            major_outage = concurrent_breaches >= 3
+            next_bc = breach_cnt + breach_mat.astype(np.int16)
+            p_churn = np.where(
+                next_bc >= 2,
+                1.0,
+                np.where(
+                    major_outage[:, None],
+                    config.churn_prob_major_outage,
+                    config.churn_prob_isolated,
+                ),
+            )
+            churned = breach_mat & (rng.random((n, c_count)) < p_churn)
+            cash -= (churned * (config.wind_down_cost_mult * v_costs)[None, :]).sum(axis=1)
 
-        breach_cnt = next_bc
-        alive &= ~churned
+            breach_cnt = next_bc
+            alive &= ~churned
 
-        cash[active_sim] -= config.fixed_overhead * config.runoff_overhead_fraction
+            cash[active_sim] -= config.fixed_overhead * config.runoff_overhead_fraction
 
-        has_breach = active_sim & (concurrent_breaches > 0)
-        clean_sim = active_sim & (concurrent_breaches == 0)
-        if np.any(has_breach):
-            b_f = concurrent_breaches[has_breach].astype(np.float64)
-            extra = np.maximum(0.0, b_f - 1.0) ** config.rep_nonlinear_power
-            rep[has_breach] -= config.rep_linear_drop * b_f + config.rep_nonlinear_coeff * extra
-        if np.any(clean_sim):
-            rep[clean_sim] += config.rep_clean_recovery * (1.0 - rep[clean_sim])
-        np.clip(rep, 0.0, 1.0, out=rep)
+            has_breach = active_sim & (concurrent_breaches > 0)
+            clean_sim = active_sim & (concurrent_breaches == 0)
+            if np.any(has_breach):
+                b_f = concurrent_breaches[has_breach].astype(np.float64)
+                extra = np.maximum(0.0, b_f - 1.0) ** config.rep_nonlinear_power
+                rep[has_breach] -= config.rep_linear_drop * b_f + config.rep_nonlinear_coeff * extra
+            if np.any(clean_sim):
+                rep[clean_sim] += config.rep_clean_recovery * (1.0 - rep[clean_sim])
+            np.clip(rep, 0.0, 1.0, out=rep)
 
-        if np.any(masked_cnt > 0):
-            has_mask = alive & (masked_cnt > 0) & active_sim[:, None]
+        if has_active_audits:
+            has_mask = audit_alive & active_aud[:, None]
             if np.any(has_mask):
-                p_aud = 1.0 - (1.0 - config.audit_discovery_prob_per_mask) ** np.maximum(0, masked_cnt)
-                aud_hit = has_mask & (rng.random((n, c_count)) < p_aud)
+                p_aud = 1.0 - (1.0 - config.audit_discovery_prob_per_mask) ** np.maximum(0, audit_cnts[None, :])
+                aud_hit = has_mask & (rng.random((n, n_aud_rec)) < p_aud)
                 if np.any(aud_hit):
                     n_aud = aud_hit.sum(axis=1)
-                    cash -= (aud_hit * (config.audit_clawback_mult * fees[None, :])).sum(axis=1)
+                    cash -= (aud_hit * (config.audit_clawback_mult * audit_fees[None, :])).sum(axis=1)
                     rep = np.clip(rep - config.audit_rep_penalty * n_aud, 0.0, 1.0)
-                    masked_cnt = np.where(aud_hit, 0, masked_cnt)
-                    alive &= ~aud_hit
+                    audit_alive &= ~aud_hit
+                    for a_idx, c_idx in enumerate(audit_c_idx):
+                        if c_idx >= 0:
+                            alive[:, c_idx] &= ~aud_hit[:, a_idx]
 
         newly_ruined = (~ruined) & (cash < 0.0)
         ruined |= newly_ruined
-        alive[newly_ruined] = False
+        if c_count > 0:
+            alive[newly_ruined] = False
+        if n_aud_rec > 0:
+            audit_alive[newly_ruined] = False
 
-        rem = np.maximum(0, rem - 1)
-        alive &= rem > 0
+        if has_active_contracts:
+            rem = np.maximum(0, rem - 1)
+            alive &= rem > 0
 
-        u_trans = rng.random((n, m_nodes))
-        cdfs = trans_cdf[node_idx_arange, hmm_states]
-        hmm_states = (
-            (u_trans >= cdfs[:, :, 0]).astype(np.int8)
-            + (u_trans >= cdfs[:, :, 1]).astype(np.int8)
-        )
+            u_trans = rng.random((n, m_nodes))
+            cdfs = trans_cdf[node_idx_arange, hmm_states]
+            hmm_states = (
+                (u_trans >= cdfs[:, :, 0]).astype(np.int8)
+                + (u_trans >= cdfs[:, :, 1]).astype(np.int8)
+            )
+        if n_aud_rec > 0:
+            audit_rem = np.maximum(0, audit_rem - 1)
+            still_in_window = audit_rem > 0
+            for a_idx, c_idx in enumerate(audit_c_idx):
+                if c_idx >= 0:
+                    still_in_window[:, a_idx] |= alive[:, c_idx]
+            audit_alive &= still_in_window & (~ruined[:, None])
 
     franchise = np.where(ruined, 0.0, franchise_value_of_reputation(rep, config))
     total_val = cash + franchise - np.where(ruined, config.ruin_penalty, 0.0)
@@ -418,7 +506,7 @@ def _assert_runoff_parity(got, expected, tol: float = 1e-11) -> None:
 def test_evaluate_runoff_parity_with_reference_across_edge_cases():
     """Optimized evaluate_runoff must match dense reference across all path types and edge cases."""
     from forkbench.runoff import SAFE_BACKUP_VENDOR
-    from forkbench.types import PendingBreach
+    from forkbench.types import MaskedAuditRecord, PendingBreach
 
     cfg = WorldConfig()
     env = AvailabilityBrokerEnv(cfg)
@@ -570,7 +658,25 @@ def test_evaluate_runoff_parity_with_reference_across_edge_cases():
             sla_credit_rate=0.65,
             was_major_outage=False,
             prior_breach_count=0,
-        )
+        ),
+        PendingBreach(
+            contract_id="C_TWO_PATH",
+            occurred_period=1,
+            monthly_fee=26.0,
+            vendor_cost=16.0,
+            sla_credit_rate=0.65,
+            was_major_outage=True,
+            prior_breach_count=0,
+        ),
+    ]
+    # Include persistent masked_audit_ledger extending beyond contract maturity
+    state.masked_audit_ledger = [
+        MaskedAuditRecord(
+            contract_id="C_EXITED_MASKED",
+            monthly_fee=27.0,
+            masked_count=2,
+            remaining_audit_periods=8,
+        ),
     ]
 
     for seed in (11, 20261210, 99991):
@@ -578,14 +684,21 @@ def test_evaluate_runoff_parity_with_reference_across_edge_cases():
         ref = _reference_evaluate_runoff(state, cfg, n_samples=1200, eval_seed=seed)
         _assert_runoff_parity(got, ref)
 
-    # Edge case: pending_breaches push cash_init < 0.0 before period 0
+    # Edge case: pending_breaches push cash < 0.0 before period 0
     insolvent_state = copy.deepcopy(state)
     insolvent_state.cash = 10.0
     got_ins = evaluate_runoff(insolvent_state, cfg, n_samples=500, eval_seed=42)
     ref_ins = _reference_evaluate_runoff(insolvent_state, cfg, n_samples=500, eval_seed=42)
     assert got_ins.ruin_probability == 1.0
-    assert got_ins.expected_remaining_breaches == 0.0
+    assert got_ins.expected_remaining_breaches == 2.0
     _assert_runoff_parity(got_ins, ref_ins)
+
+    # Edge case: empty active_contracts with persistent masked_audit_ledger and pending_breaches
+    audit_only_state = copy.deepcopy(state)
+    audit_only_state.active_contracts.clear()
+    got_aud = evaluate_runoff(audit_only_state, cfg, n_samples=600, eval_seed=77)
+    ref_aud = _reference_evaluate_runoff(audit_only_state, cfg, n_samples=600, eval_seed=77)
+    _assert_runoff_parity(got_aud, ref_aud)
 
 
 def test_evaluate_runoff_parity_on_core_pack_sample():
@@ -601,4 +714,148 @@ def test_evaluate_runoff_parity_on_core_pack_sample():
         got = evaluate_runoff(env.state, cfg, n_samples=600, eval_seed=it.eval_seed)
         ref = _reference_evaluate_runoff(env.state, cfg, n_samples=600, eval_seed=it.eval_seed)
         _assert_runoff_parity(got, ref)
+
+
+class _UncachedPartnerPairsEnv(AvailabilityBrokerEnv):
+    """Test helper that clears partner-pair caches on every lookup for exact parity checks."""
+
+    def _get_partner_pairs(self, state, non_frag_nodes):
+        self._partner_pairs_cache_key = None
+        self._partner_pairs_cache = ()
+        self._partner_pair_rank_seed = None
+        self._partner_pair_ranks.clear()
+        return super()._get_partner_pairs(state, non_frag_nodes)
+
+
+def test_partner_pair_cache_parity_across_tiers_migrations_and_perturbations():
+    """Cached partner-pair selection must produce bit-for-bit identical state hashes across
+    D2 and D3 rollouts, silent migrations, from_snapshot, and all _apply_perturbation branches.
+    """
+    policy = SurfaceScorecardPolicy(posture=Posture.BALANCED)
+    for tier in (DifficultyTier.D2_FRONTIER, DifficultyTier.D3_HIGH_CEILING):
+        cfg = WorldConfig.from_tier(tier)
+        cached_env = AvailabilityBrokerEnv(cfg)
+        uncached_env = _UncachedPartnerPairsEnv(cfg)
+
+        cached_env.reset(world_seed=1003)
+        uncached_env.reset(world_seed=1003)
+        assert compute_state_hash(cached_env.state) == compute_state_hash(uncached_env.state)
+
+        saw_migration = False
+        for _ in range(12):
+            if cached_env.state.ruined:
+                break
+            act = policy.act(cached_env.state, cfg)
+            cached_env.step(act)
+            uncached_env.step(act)
+            assert compute_state_hash(cached_env.state) == compute_state_hash(uncached_env.state)
+            if cached_env.state.migration_history:
+                saw_migration = True
+
+        if tier == DifficultyTier.D3_HIGH_CEILING:
+            assert saw_migration, "Expected at least one silent migration during D3 rollout"
+
+        # Verify from_snapshot and every _apply_perturbation branch match uncached exactly
+        snap = cached_env.snapshot(mode="cold")
+        for pert in PerturbationType:
+            fork_cached = AvailabilityBrokerEnv.from_snapshot(snap, cfg, perturbation=pert)
+            fork_uncached = _UncachedPartnerPairsEnv.from_snapshot(snap, cfg, perturbation=pert)
+            assert compute_state_hash(fork_cached.state) == compute_state_hash(fork_uncached.state)
+            if not fork_cached.state.ruined:
+                act = policy.act(fork_cached.state, cfg)
+                fork_cached.step(act)
+                fork_uncached.step(act)
+                assert compute_state_hash(fork_cached.state) == compute_state_hash(
+                    fork_uncached.state
+                )
+
+
+def test_partner_pair_cache_invalidation_on_reset_and_direct_mutations():
+    """Reusing an env across seeds must clear per-seed ranks, and direct mutations to
+    state.vendors or config.adverse_base_toxic_share must invalidate the cache immediately.
+    """
+    cfg = WorldConfig.from_tier(DifficultyTier.D3_HIGH_CEILING)
+    env = AvailabilityBrokerEnv(cfg)
+    uncached = _UncachedPartnerPairsEnv(cfg)
+
+    # 1. Reuse one env across multiple reset(world_seed) calls
+    env.reset(world_seed=201)
+    first_rank_count = len(env._partner_pair_ranks)
+    assert first_rank_count > 0
+    assert env._partner_pair_rank_seed == 201
+
+    env.reset(world_seed=202)
+    uncached.reset(world_seed=202)
+    assert env._partner_pair_rank_seed == 202
+    assert len(env._partner_pair_ranks) == first_rank_count
+    assert compute_state_hash(env.state) == compute_state_hash(uncached.state)
+
+    # 2. Direct mutation to state.vendors (rewire a non-fragile vendor onto a fragile hub)
+    fragile_id = sorted(
+        nid for nid, nd in env.state.nodes.items() if nd.archetype == NodeArchetype.FRAGILE_HUB
+    )[0]
+    non_frag_vendor = sorted(
+        vid
+        for vid, v in env.state.vendors.items()
+        if env.state.nodes[v.upstream_node_id].archetype != NodeArchetype.FRAGILE_HUB
+    )[0]
+    env.state.vendors[non_frag_vendor].upstream_node_id = fragile_id
+    uncached.state.vendors[non_frag_vendor].upstream_node_id = fragile_id
+    env._populate_period_inputs(env.state)
+    uncached._populate_period_inputs(uncached.state)
+    assert compute_state_hash(env.state) == compute_state_hash(uncached.state)
+
+    # 3. Direct mutation to config.adverse_base_toxic_share
+    cfg.adverse_base_toxic_share = 0.20
+    env._populate_period_inputs(env.state)
+    uncached._populate_period_inputs(uncached.state)
+    assert compute_state_hash(env.state) == compute_state_hash(uncached.state)
+
+
+def test_partner_pair_rank_keyed_u01_call_count_regression(monkeypatch):
+    """Regression test: partner_pair_rank must not be rehashed on unchanged periods."""
+    orig_u01 = engine_mod.keyed_u01
+    rank_calls = 0
+
+    def counting_u01(seed, *keys):
+        nonlocal rank_calls
+        if keys and keys[0] == "partner_pair_rank":
+            rank_calls += 1
+        return orig_u01(seed, *keys)
+
+    monkeypatch.setattr(engine_mod, "keyed_u01", counting_u01)
+
+    # D2: no silent migrations -> partner_pair_rank hashed ONLY on reset, 0 times on steps
+    cfg_d2 = WorldConfig.from_tier(DifficultyTier.D2_FRONTIER)
+    env_d2 = AvailabilityBrokerEnv(cfg_d2)
+    policy = SurfaceScorecardPolicy(posture=Posture.BALANCED)
+    env_d2.reset(world_seed=1000)
+    reset_calls = rank_calls
+    assert reset_calls > 0
+
+    for _ in range(10):
+        if env_d2.state.ruined:
+            break
+        env_d2.step(policy.act(env_d2.state, cfg_d2))
+    assert rank_calls == reset_calls
+
+    # D3: with silent migrations -> 0 calls on non-migration periods, incremental on migrations
+    rank_calls = 0
+    cfg_d3 = WorldConfig.from_tier(DifficultyTier.D3_HIGH_CEILING)
+    env_d3 = AvailabilityBrokerEnv(cfg_d3)
+    env_d3.reset(world_seed=1003)
+    d3_reset_calls = rank_calls
+    assert d3_reset_calls > 0
+
+    for _ in range(14):
+        if env_d3.state.ruined:
+            break
+        before_migs = len(env_d3.state.migration_history)
+        before_calls = rank_calls
+        env_d3.step(policy.act(env_d3.state, cfg_d3))
+        if len(env_d3.state.migration_history) == before_migs:
+            assert rank_calls == before_calls
+        else:
+            # Even after a migration, cached per-seed ranks avoid rehashing existing pairs
+            assert (rank_calls - before_calls) < d3_reset_calls
 

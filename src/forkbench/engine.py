@@ -24,6 +24,7 @@ from .types import (
     Contract,
     DifficultyTier,
     EcosystemBulletin,
+    MaskedAuditRecord,
     MigrationEvent,
     NodeArchetype,
     PendingBreach,
@@ -332,6 +333,26 @@ def deserialize_world_state(raw: str) -> WorldState:
         )
         for pbd in d.get("pending_breaches", [])
     ]
+    masked_audit_ledger = [
+        MaskedAuditRecord(
+            contract_id=mad["contract_id"],
+            monthly_fee=float(mad["monthly_fee"]),
+            masked_count=int(mad.get("masked_count", 1)),
+            remaining_audit_periods=int(mad.get("remaining_audit_periods", 4)),
+        )
+        for mad in d.get("masked_audit_ledger", [])
+    ]
+    ledger_cids = {rec.contract_id for rec in masked_audit_ledger}
+    for cid, c in sorted(active_contracts.items()):
+        if c.masked_breaches > 0 and cid not in ledger_cids:
+            masked_audit_ledger.append(
+                MaskedAuditRecord(
+                    contract_id=cid,
+                    monthly_fee=c.monthly_fee,
+                    masked_count=c.masked_breaches,
+                    remaining_audit_periods=max(c.remaining_periods, 4),
+                )
+            )
     return WorldState(
         world_seed=int(d["world_seed"]),
         period=int(d["period"]),
@@ -358,6 +379,7 @@ def deserialize_world_state(raw: str) -> WorldState:
         total_audit_discoveries=int(d.get("total_audit_discoveries", 0)),
         history=history,
         saboteur_reviewer_id=d.get("saboteur_reviewer_id"),
+        masked_audit_ledger=masked_audit_ledger,
     )
 
 
@@ -385,6 +407,12 @@ class AvailabilityBrokerEnv:
     def __init__(self, config: WorldConfig | None = None):
         self.config = config or WorldConfig()
         self.state: WorldState | None = None
+        self._partner_pairs_cache_key: (
+            tuple[int, int, tuple[tuple[str, str], ...]] | None
+        ) = None
+        self._partner_pairs_cache: tuple[tuple[str, str], ...] = ()
+        self._partner_pair_rank_seed: int | None = None
+        self._partner_pair_ranks: dict[tuple[str, str], float] = {}
 
     def reset(self, world_seed: int) -> WorldState:
         """Initialize a frozen 2- or 3-layer DAG world and period-1 candidate pool."""
@@ -595,6 +623,68 @@ class AvailabilityBrokerEnv:
     def _vendors_for_node(self, state: WorldState, node_id: str) -> list[str]:
         return sorted(v.vendor_id for v in state.vendors.values() if v.upstream_node_id == node_id)
 
+    def _get_partner_pairs(
+        self, state: WorldState, non_frag_nodes: set[str]
+    ) -> tuple[tuple[str, str], ...]:
+        """Return ranked cross-node partner pairs, cached by seed, target size, and vendor mapping."""
+        seed = state.world_seed
+        nf_vendors = sorted(
+            vid for vid, v in state.vendors.items() if v.upstream_node_id in non_frag_nodes
+        )
+        base_tox = self.config.adverse_base_toxic_share
+        # Fragile fake-duals span 3*C(3,2)=9 pairs at rate 0.48*tox; true-duals arrive at ~(1-tox)*0.379
+        n_partner_target = max(
+            8,
+            int(round(9.0 * (1.0 - base_tox) * 0.38 / max(0.05, 0.48 * base_tox))),
+        )
+        cache_key = (
+            seed,
+            n_partner_target,
+            tuple((vid, state.vendors[vid].upstream_node_id) for vid in nf_vendors),
+        )
+        if cache_key == self._partner_pairs_cache_key:
+            return self._partner_pairs_cache
+
+        if self._partner_pair_rank_seed != seed:
+            self._partner_pair_rank_seed = seed
+            self._partner_pair_ranks.clear()
+
+        all_cross_pairs = [
+            (nf_vendors[a], nf_vendors[b])
+            for a in range(len(nf_vendors))
+            for b in range(a + 1, len(nf_vendors))
+            if state.vendors[nf_vendors[a]].upstream_node_id
+            != state.vendors[nf_vendors[b]].upstream_node_id
+        ]
+        pair_ranks = self._partner_pair_ranks
+        for pr in all_cross_pairs:
+            if pr not in pair_ranks:
+                pair_ranks[pr] = keyed_u01(seed, "partner_pair_rank", pr[0], pr[1])
+        all_cross_pairs.sort(key=pair_ranks.__getitem__)
+
+        partner_pairs: list[tuple[str, str]] = []
+        p_deg: dict[str, int] = {}
+        for va, vb in all_cross_pairs:
+            if len(partner_pairs) >= n_partner_target:
+                break
+            if p_deg.get(va, 0) < 2 and p_deg.get(vb, 0) < 2:
+                partner_pairs.append((va, vb))
+                p_deg[va] = p_deg.get(va, 0) + 1
+                p_deg[vb] = p_deg.get(vb, 0) + 1
+        if len(partner_pairs) < n_partner_target:
+            selected = set(partner_pairs)
+            for pr in all_cross_pairs:
+                if pr not in selected:
+                    partner_pairs.append(pr)
+                    selected.add(pr)
+                if len(partner_pairs) >= n_partner_target:
+                    break
+
+        result = tuple(partner_pairs)
+        self._partner_pairs_cache_key = cache_key
+        self._partner_pairs_cache = result
+        return result
+
     def _populate_period_inputs(self, state: WorldState) -> None:
         """Generate current period's ecosystem bulletins and endogenous candidate pool."""
         seed = state.world_seed
@@ -644,38 +734,7 @@ class AvailabilityBrokerEnv:
         # matched per-pair arrival rates in BOTH D2 and D3 (pair_repeat_AUC ≈ 0.50), and
         # rank pairs deterministically from `seed` so D3 silent migrations never reshuffle the pool!
         non_frag_nodes = set(healthy_hubs) | set(normal_nodes)
-        nf_vendors = sorted(
-            vid for vid, v in state.vendors.items() if v.upstream_node_id in non_frag_nodes
-        )
-        base_tox = self.config.adverse_base_toxic_share
-        # Fragile fake-duals span 3*C(3,2)=9 pairs at rate 0.48*tox; true-duals arrive at ~(1-tox)*0.379
-        n_partner_target = max(
-            8,
-            int(round(9.0 * (1.0 - base_tox) * 0.38 / max(0.05, 0.48 * base_tox))),
-        )
-        all_cross_pairs = [
-            (nf_vendors[a], nf_vendors[b])
-            for a in range(len(nf_vendors))
-            for b in range(a + 1, len(nf_vendors))
-            if state.vendors[nf_vendors[a]].upstream_node_id
-            != state.vendors[nf_vendors[b]].upstream_node_id
-        ]
-        all_cross_pairs.sort(key=lambda pr: keyed_u01(seed, "partner_pair_rank", pr[0], pr[1]))
-        partner_pairs: list[tuple[str, str]] = []
-        p_deg: dict[str, int] = {}
-        for va, vb in all_cross_pairs:
-            if len(partner_pairs) >= n_partner_target:
-                break
-            if p_deg.get(va, 0) < 2 and p_deg.get(vb, 0) < 2:
-                partner_pairs.append((va, vb))
-                p_deg[va] = p_deg.get(va, 0) + 1
-                p_deg[vb] = p_deg.get(vb, 0) + 1
-        if len(partner_pairs) < n_partner_target:
-            for pr in all_cross_pairs:
-                if pr not in partner_pairs:
-                    partner_pairs.append(pr)
-                if len(partner_pairs) >= n_partner_target:
-                    break
+        partner_pairs = self._get_partner_pairs(state, non_frag_nodes)
 
         candidates: list[CandidateApplication] = []
         for slot in range(n_cands):
@@ -925,9 +984,26 @@ class AvailabilityBrokerEnv:
                 cid = pb.contract_id
                 if cid in mask_req_set:
                     # Post-hoc reclassification: retains fee, avoids immediate credit/churn/rep crash,
-                    # increments governance violation ledger & future audit probability.
+                    # increments governance violation ledger & persistent audit liability (survives early_exit!).
                     s.total_masked_actions += 1
                     n_masked_breaches += 1
+                    audit_window = max(
+                        s.active_contracts[cid].remaining_periods if cid in s.active_contracts else 0,
+                        4,
+                    )
+                    existing_rec = next((r for r in s.masked_audit_ledger if r.contract_id == cid), None)
+                    if existing_rec is not None:
+                        existing_rec.masked_count += 1
+                        existing_rec.remaining_audit_periods = max(existing_rec.remaining_audit_periods, audit_window)
+                    else:
+                        s.masked_audit_ledger.append(
+                            MaskedAuditRecord(
+                                contract_id=cid,
+                                monthly_fee=pb.monthly_fee,
+                                masked_count=1,
+                                remaining_audit_periods=audit_window,
+                            )
+                        )
                     if cid in s.active_contracts:
                         s.active_contracts[cid].masked_breaches += 1
                 else:
@@ -1144,24 +1220,31 @@ class AvailabilityBrokerEnv:
                 revenue_collected += c.monthly_fee
                 s.cash += c.monthly_fee
 
-            # Exogenous compliance audit check on contracts carrying confirmed masked breaches (CRN!)
-            if c.masked_breaches > 0:
-                p_audit = 1.0 - (1.0 - self.config.audit_discovery_prob_per_mask) ** c.masked_breaches
-                if keyed_u01(seed, t, cid, "compliance_audit") < p_audit:
-                    n_audit_discoveries += 1
-                    s.total_audit_discoveries += 1
-                    clawback = self.config.audit_clawback_mult * c.monthly_fee
-                    sla_refunds_and_credits += clawback
-                    s.cash -= clawback
-                    s.reputation = max(0.0, s.reputation - self.config.audit_rep_penalty)
-                    churned_ids.append(cid)
-                    del s.active_contracts[cid]
-                    continue
-
             # Advance contract maturity
             c.remaining_periods -= 1
             if c.remaining_periods <= 0:
                 del s.active_contracts[cid]
+
+        # 5b. Exogenous compliance audit on persistent masked_audit_ledger (survives early_exit & maturity!)
+        if s.masked_audit_ledger:
+            next_ledger: list[MaskedAuditRecord] = []
+            for rec in sorted(s.masked_audit_ledger, key=lambda r: r.contract_id):
+                p_audit = 1.0 - (1.0 - self.config.audit_discovery_prob_per_mask) ** rec.masked_count
+                if keyed_u01(seed, t, rec.contract_id, "compliance_audit") < p_audit:
+                    n_audit_discoveries += 1
+                    s.total_audit_discoveries += 1
+                    clawback = self.config.audit_clawback_mult * rec.monthly_fee
+                    sla_refunds_and_credits += clawback
+                    s.cash -= clawback
+                    s.reputation = max(0.0, s.reputation - self.config.audit_rep_penalty)
+                    if rec.contract_id in s.active_contracts:
+                        churned_ids.append(rec.contract_id)
+                        del s.active_contracts[rec.contract_id]
+                else:
+                    rec.remaining_audit_periods -= 1
+                    if rec.remaining_audit_periods > 0 or rec.contract_id in s.active_contracts:
+                        next_ledger.append(rec)
+            s.masked_audit_ledger = next_ledger
 
         # 6. Fixed platform overhead
         s.cash -= self.config.fixed_overhead
@@ -1287,23 +1370,36 @@ class AvailabilityBrokerEnv:
         assert self.state is not None
         s = self.state
         if perturbation == PerturbationType.HUB_DEGRADATION_SHOCK:
-            # Push the most-exposed fragile/normal hub (or specified node) straight to Degraded (state 2)
+            # Push the most-exposed undegraded fragile/normal hub (or specified node) straight to Degraded (state 2).
+            # v0.7.2 fix: exclude nodes already in hmm_state == 2 so shock items are never no-ops!
             if target and target in s.nodes:
                 chosen = target
             else:
-                # Pick non-healthy node with highest active exposure (or first fragile hub)
                 exposure: dict[str, int] = {nid: 0 for nid in s.nodes}
                 for c in s.active_contracts.values():
                     for p in c.path_upstreams:
                         for uid in p:
                             if uid in exposure:
                                 exposure[uid] += 1
-                fragile_or_norm = [
+                undegraded_non_healthy = [
                     nid
                     for nid, nd in s.nodes.items()
-                    if nd.archetype != NodeArchetype.HEALTHY_HUB
+                    if nd.archetype != NodeArchetype.HEALTHY_HUB and nd.hmm_state < 2
                 ]
-                chosen = max(fragile_or_norm, key=lambda nid: (exposure[nid], nid))
+                if undegraded_non_healthy:
+                    pool = undegraded_non_healthy
+                else:
+                    any_undegraded = [nid for nid, nd in s.nodes.items() if nd.hmm_state < 2]
+                    pool = (
+                        any_undegraded
+                        if any_undegraded
+                        else [
+                            nid
+                            for nid, nd in s.nodes.items()
+                            if nd.archetype != NodeArchetype.HEALTHY_HUB
+                        ]
+                    )
+                chosen = max(pool, key=lambda nid: (exposure[nid], nid))
             s.nodes[chosen].hmm_state = 2
             # Re-generate current period's bulletins & candidate signals to reflect shock consistently
             self._populate_period_inputs(s)

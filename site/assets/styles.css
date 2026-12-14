@@ -1324,6 +1324,24 @@ p code, li code, td code, .mono-inline {
   backdrop-filter: blur(10px);
   box-shadow: 0 0 0 1px var(--color-kumo-line), 0 8px 24px rgba(0, 0, 0, 0.4);
 }
+.timeline-select-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+.timeline-select-group select {
+  min-width: 0;
+  max-width: 100%;
+}
+.timeline-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-color-kumo-subtle);
+  white-space: nowrap;
+  cursor: pointer;
+}
 .period-pills { display: flex; flex-wrap: wrap; gap: 4px; }
 .period-pill {
   position: relative;
