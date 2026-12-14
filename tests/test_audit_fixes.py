@@ -156,7 +156,7 @@ def test_checkpoint_resume_guards_against_corruption_and_cross_model_mix(
 def test_cli_refuses_to_silently_overwrite_missing_pack(tmp_path: Path) -> None:
     """Bug #2: forkbench-eval must NOT silently generate mini_v06 under a missing core pack filename."""
     missing = tmp_path / "nonexistent_core_v0.6.json"
-    with pytest.raises(FileNotFoundError, match="Refusing to silently generate"):
+    with pytest.raises(SystemExit, match="Refusing to silently generate") as exc_info:
         cli_main(
             [
                 "--provider",
@@ -167,6 +167,7 @@ def test_cli_refuses_to_silently_overwrite_missing_pack(tmp_path: Path) -> None:
                 str(missing),
             ]
         )
+    assert "ERROR:" in str(exc_info.value)
     assert not missing.exists()
 
 

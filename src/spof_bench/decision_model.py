@@ -1540,7 +1540,11 @@ def build_cli_parser() -> argparse.ArgumentParser:
     import argparse
 
     from . import __version__
-    from .cli_preflight import add_checkpoint_and_verbosity_args, add_transcript_args
+    from .cli_preflight import (
+        add_checkpoint_and_verbosity_args,
+        add_continue_on_error_arg,
+        add_transcript_args,
+    )
 
     ap = argparse.ArgumentParser(
         prog="spof-bench-dm",
@@ -1635,6 +1639,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
     )
     add_checkpoint_and_verbosity_args(ap)
     add_transcript_args(ap)
+    add_continue_on_error_arg(ap)
     ap.add_argument(
         "--out",
         default=None,
@@ -1646,90 +1651,118 @@ def build_cli_parser() -> argparse.ArgumentParser:
 def cli_main(argv: list[str] | None = None) -> None:
     """Installed CLI entry point (`spof-bench-dm`) for System-1 Decision Model evaluation."""
     from .cli_preflight import (
+        emit_stderr_status,
         load_and_filter_pack,
         resolve_dm_api_key,
         resolve_run_paths,
+        run_with_cli_error_boundary,
     )
     from .runner import BenchmarkRunner
 
     ap = build_cli_parser()
+    raw_argv = list(sys.argv[1:]) if argv is None else list(argv)
     args = ap.parse_args(argv)
 
     # 1. Upfront credential & key-file validation (before pack loading or worker threads)
     api_key = resolve_dm_api_key(args.provider, api_key_file=args.api_key_file)
 
     # 2. Instantiate client upfront (validates base_url security)
-    if args.provider == "jev":
-        client: DecisionClient = TypeSafeJevClient(
-            model_name=args.model,
-            api_key=api_key,
-            base_url=args.base_url or "https://api.typesafe.ai/v1/systemone",
-            allow_insecure_http=args.allow_insecure_http,
-        )
-    elif args.provider == "openrouter":
-        client = OpenRouterDecisionsClient(
-            model_name=args.model,
-            api_key=api_key,
-            base_url=args.base_url or "https://openrouter.ai/api/alpha/decisions",
-            allow_insecure_http=args.allow_insecure_http,
-        )
-    else:
-        client = MockDecisionClient(model_name=args.model)
+    def _setup_client() -> DecisionClient:
+        if args.provider == "jev":
+            return TypeSafeJevClient(
+                model_name=args.model,
+                api_key=api_key,
+                base_url=args.base_url or "https://api.typesafe.ai/v1/systemone",
+                allow_insecure_http=args.allow_insecure_http,
+            )
+        if args.provider == "openrouter":
+            return OpenRouterDecisionsClient(
+                model_name=args.model,
+                api_key=api_key,
+                base_url=args.base_url or "https://openrouter.ai/api/alpha/decisions",
+                allow_insecure_http=args.allow_insecure_http,
+            )
+        return MockDecisionClient(model_name=args.model)
+
+    client = run_with_cli_error_boundary(
+        _setup_client,
+        prog="spof-bench-dm",
+        argv=raw_argv,
+    )
 
     full_ctx = False if args.interactive else True
     if args.full_context_ablation:
         full_ctx = True
 
     # 3. Load and strictly validate pack / group / item filters
-    pack = load_and_filter_pack(
-        args.pack,
-        groups=args.groups,
-        item_ids=args.item_ids,
-        max_items=args.max_items,
-        verify=True,
+    pack = run_with_cli_error_boundary(
+        lambda: load_and_filter_pack(
+            args.pack,
+            groups=args.groups,
+            item_ids=args.item_ids,
+            max_items=args.max_items,
+            verify=True,
+        ),
+        prog="spof-bench-dm",
+        argv=raw_argv,
     )
 
-    out_p, ckpt_p = resolve_run_paths(
-        args.provider,
-        args.model,
-        out=args.out,
-        checkpoint=args.checkpoint,
-        no_checkpoint=args.no_checkpoint,
-        prefix="eval_dm",
+    out_p, ckpt_p = run_with_cli_error_boundary(
+        lambda: resolve_run_paths(
+            args.provider,
+            args.model,
+            out=args.out,
+            checkpoint=args.checkpoint,
+            no_checkpoint=args.no_checkpoint,
+            prefix="eval_dm",
+        ),
+        prog="spof-bench-dm",
+        argv=raw_argv,
     )
-    print(f"[info] Output JSON path: {out_p}", file=sys.stderr, flush=True)
+    emit_stderr_status(f"[info] Output JSON path: {out_p}", quiet=args.quiet)
     if ckpt_p is not None:
-        print(f"[info] Checkpoint JSONL path: {ckpt_p}", file=sys.stderr, flush=True)
+        emit_stderr_status(f"[info] Checkpoint JSONL path: {ckpt_p}", quiet=args.quiet)
     else:
-        print(
+        emit_stderr_status(
             "[info] Checkpointing disabled (--no-checkpoint)",
-            file=sys.stderr,
-            flush=True,
+            quiet=args.quiet,
         )
 
-    backend = DecisionModelBackend(
-        client=client,
-        mode=args.mode,
-        memory_mode=args.memory,
-    )
-    runner = BenchmarkRunner(
-        backend,
-        max_tool_rounds_per_period=args.max_tool_rounds,
-        save_transcripts=args.save_transcripts,
-        eval_framing_mode="natural",
-        full_context_ablation=full_ctx,
-    )
-    report = runner.run_pack(
-        pack,
-        max_workers=args.workers,
+    def _run_and_save() -> dict[str, Any]:
+        backend = DecisionModelBackend(
+            client=client,
+            mode=args.mode,
+            memory_mode=args.memory,
+        )
+        runner = BenchmarkRunner(
+            backend,
+            max_tool_rounds_per_period=args.max_tool_rounds,
+            save_transcripts=args.save_transcripts,
+            eval_framing_mode="natural",
+            full_context_ablation=full_ctx,
+        )
+        rep = runner.run_pack(
+            pack,
+            max_workers=args.workers,
+            checkpoint_path=ckpt_p,
+            verbose=args.verbose,
+            continue_on_error=args.continue_on_error,
+            quiet=args.quiet,
+        )
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(
+            json.dumps(rep, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        return rep
+
+    report = run_with_cli_error_boundary(
+        _run_and_save,
+        prog="spof-bench-dm",
+        argv=raw_argv,
         checkpoint_path=ckpt_p,
-        verbose=args.verbose,
-        quiet=args.quiet,
     )
-    out_p.parent.mkdir(parents=True, exist_ok=True)
-    out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(report["profile"], indent=2, ensure_ascii=False))
-    print(f"Saved full evaluation log to {out_p}", file=sys.stderr, flush=True)
+    emit_stderr_status(f"Saved full evaluation log to {out_p}", quiet=args.quiet)
 
 
 if __name__ == "__main__":

@@ -364,10 +364,8 @@ def test_opt_out_flags_no_checkpoint_no_transcripts_and_quiet(
     profile = json.loads(captured.out)
     assert profile["n_items"] == 1
 
-    # --quiet suppresses all progress lines from run_pack
-    assert "[1/1]" not in captured.err
-    assert "ETA" not in captured.err
-    assert "est $" not in captured.err
+    # --quiet suppresses all non-error stderr lines (banners, progress, saved-log)
+    assert captured.err == ""
 
     # --no-checkpoint skips writing any checkpoint file or logs/ dir
     assert not (tmp_path / "logs").exists()
@@ -376,6 +374,34 @@ def test_opt_out_flags_no_checkpoint_no_transcripts_and_quiet(
     # --no-save-transcripts omits transcripts
     payload = json.loads(out_json.read_text(encoding="utf-8"))
     assert payload["items"][0]["transcripts"] == []
+
+
+def test_decision_model_quiet_emits_zero_stderr_and_valid_json_stdout(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    out_json = tmp_path / "dm_quiet.json"
+    dm_mod.cli_main(
+        [
+            "--provider",
+            "mock",
+            "--pack",
+            "mini",
+            "--max-items",
+            "1",
+            "--out",
+            str(out_json),
+            "--no-checkpoint",
+            "--quiet",
+        ]
+    )
+    captured = capsys.readouterr()
+    profile = json.loads(captured.out)
+    assert profile["n_items"] == 1
+    assert captured.err == ""
+    assert out_json.exists()
 
 
 def test_backwards_compatible_flags_and_checkpoint_resume(

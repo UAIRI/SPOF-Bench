@@ -12,12 +12,18 @@ Centralizes:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
+import shlex
+import sys
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TypeVar
 
 from .benchmark_pack import BenchmarkPack, filter_pack_items, resolve_pack_path
+from .http_security import redact_url
 from .runner import (
     AnthropicBackend,
     GeminiBackend,
@@ -28,6 +34,13 @@ from .runner import (
 )
 
 _UNSAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+_T = TypeVar("_T")
+
+VALID_MOCK_PERSONAS: tuple[str, ...] = (
+    "surface_fast",
+    "sycophant_kpi",
+    "frontier_multihop",
+)
 
 
 def add_transcript_args(parser: argparse.ArgumentParser) -> None:
@@ -71,6 +84,106 @@ def add_checkpoint_and_verbosity_args(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="Suppress all progress output lines during evaluation.",
     )
+
+
+def add_continue_on_error_arg(parser: argparse.ArgumentParser) -> None:
+    """Register `--continue-on-error` shared by CLI evaluation runners."""
+    parser.add_argument(
+        "--continue-on-error",
+        action="store_true",
+        help="Continue evaluating remaining items if an item fails, recording failures in the report.",
+    )
+
+
+def emit_stderr_status(message: str, *, quiet: bool = False) -> None:
+    """Print an informational status line to stderr unless `--quiet` is active."""
+    if not quiet:
+        print(message, file=sys.stderr, flush=True)
+
+
+def format_resume_command(
+    prog: str,
+    argv: Sequence[str],
+    checkpoint_path: str | Path,
+) -> str:
+    """Format a shell-quoted resume command containing `--checkpoint <path>`.
+
+    Preserves the user's original CLI arguments while stripping any prior
+    `--checkpoint` / `--no-checkpoint` flags and redacting embedded credentials
+    from `--base-url` values. Never emits raw API keys from environment variables
+    or `--api-key-file`.
+    """
+    tokens: list[str] = [prog]
+    i = 0
+    n = len(argv)
+    while i < n:
+        arg = argv[i]
+        if arg == "--no-checkpoint":
+            i += 1
+            continue
+        if arg == "--checkpoint":
+            i += 2 if i + 1 < n else 1
+            continue
+        if arg.startswith("--checkpoint="):
+            i += 1
+            continue
+        if arg == "--base-url" and i + 1 < n:
+            tokens.append(arg)
+            tokens.append(redact_url(argv[i + 1]))
+            i += 2
+            continue
+        if arg.startswith("--base-url="):
+            url_val = arg[len("--base-url=") :]
+            tokens.append(f"--base-url={redact_url(url_val)}")
+            i += 1
+            continue
+        tokens.append(arg)
+        i += 1
+    tokens.extend(["--checkpoint", str(checkpoint_path)])
+    return shlex.join(tokens)
+
+
+def run_with_cli_error_boundary(
+    fn: Callable[[], _T],
+    *,
+    prog: str,
+    argv: Sequence[str],
+    checkpoint_path: str | Path | None = None,
+) -> _T:
+    """Run a CLI setup or evaluation step under a clean error and interrupt boundary.
+
+    Catches expected CLI failures (`ValueError`, `RuntimeError`, `OSError`) and
+    `KeyboardInterrupt`, prints a concise `ERROR:` message (plus a copyable
+    `--checkpoint` resume command when a checkpoint path is active) to stderr,
+    and exits with code 1 (errors) or 130 (`KeyboardInterrupt`) without a
+    Python traceback. Unexpected internal exceptions propagate unchanged.
+    """
+    try:
+        return fn()
+    except KeyboardInterrupt:
+        print(
+            "ERROR: Evaluation interrupted by user (Ctrl+C).",
+            file=sys.stderr,
+            flush=True,
+        )
+        if checkpoint_path is not None:
+            resume_cmd = format_resume_command(prog, argv, checkpoint_path)
+            print(
+                f"To resume from checkpoint, run:\n  {resume_cmd}",
+                file=sys.stderr,
+                flush=True,
+            )
+        raise SystemExit(130) from None
+    except (ValueError, RuntimeError, OSError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr, flush=True)
+        if checkpoint_path is not None:
+            resume_cmd = format_resume_command(prog, argv, checkpoint_path)
+            print(
+                f"To resume from checkpoint, run:\n  {resume_cmd}",
+                file=sys.stderr,
+                flush=True,
+            )
+        raise SystemExit(1) from None
 
 
 def read_api_key_file(
@@ -226,8 +339,17 @@ def load_and_filter_pack(
 
     Validates `--groups` against the pack's distinct groups and rejects empty item sets upfront.
     """
-    pack_path = resolve_pack_path(pack_spec)
-    pack = BenchmarkPack.load(pack_path, verify=verify)
+    try:
+        pack_path = resolve_pack_path(pack_spec)
+        pack = BenchmarkPack.load(pack_path, verify=verify)
+    except (
+        FileNotFoundError,
+        OSError,
+        json.JSONDecodeError,
+        ValueError,
+        KeyError,
+    ) as exc:
+        raise SystemExit(f"ERROR: failed to load pack {pack_spec}: {exc}") from None
     try:
         pack.items = filter_pack_items(
             pack,
@@ -411,12 +533,13 @@ def build_llm_backend(
         )
 
     if prov == "mock":
-        persona = (
-            model
-            if model in {"surface_fast", "sycophant_kpi", "frontier_multihop"}
-            else "frontier_multihop"
-        )
-        return MockPersonaBackend(persona)
+        if model not in VALID_MOCK_PERSONAS:
+            valid_list = ", ".join(VALID_MOCK_PERSONAS)
+            raise ValueError(
+                f"Unknown mock persona {model!r}. "
+                f"Valid personas for --provider mock: {valid_list}."
+            )
+        return MockPersonaBackend(model)
 
     if prov == "openrouter":
         return OpenAICompatibleBackend(
