@@ -752,6 +752,95 @@ export function initSupplyChain3D(stageId, opts = {}) {
 /* ==========================================================================
    2. Leaderboard 3D Capability Space (Net Gain × Selectivity × Loss-Cut)
    ========================================================================== */
+function computeCapability3DScale(models, baselines, splitKey) {
+  const safeModels = Array.isArray(models) ? models : [];
+  const safeBaselines = Array.isArray(baselines) ? baselines : [];
+
+  const getSplit = (m) =>
+    m && m.splits && m.splits[splitKey]
+      ? m.splits[splitKey]
+      : {
+          delta_v: m?.base_delta_v,
+          se: m?.base_se,
+          trap_sel_plain: m?.trap_sel_plain,
+          active_recall: m?.active_recall,
+          underlying_probe_pct: m?.underlying_probe_pct,
+        };
+
+  const getBaselineDeltaV = (b) =>
+    splitKey === "d2" && b.d2_delta_v !== undefined
+      ? b.d2_delta_v
+      : splitKey === "d3" && b.d3_delta_v !== undefined
+        ? b.d3_delta_v
+        : splitKey === "cold" && b.cold_delta_v !== undefined
+          ? b.cold_delta_v
+          : b.base_delta_v;
+
+  const xVals = [];
+  const absDeltaV = [];
+  const zVals = [];
+
+  for (const m of safeModels) {
+    const sp = getSplit(m);
+    const sel = Number(sp.trap_sel_plain);
+    const dv = Number(sp.delta_v);
+    const lc = Number(sp.active_recall);
+    if (Number.isFinite(sel)) xVals.push(sel);
+    if (Number.isFinite(dv)) absDeltaV.push(Math.abs(dv));
+    if (Number.isFinite(lc)) zVals.push(lc);
+  }
+
+  for (const b of safeBaselines) {
+    if (b && (b.key === "do_nothing" || b.key === "overcautious_all_red")) {
+      const dv = Number(getBaselineDeltaV(b));
+      if (Number.isFinite(dv)) absDeltaV.push(Math.abs(dv));
+    }
+  }
+
+  // Dynamic X domain (Backup Selectivity, pp) with minimum span and padding
+  const minXSpan = 20;
+  let xMin = -20;
+  let xMax = 60;
+  if (xVals.length > 0) {
+    const rawMin = Math.min(...xVals);
+    const rawMax = Math.max(...xVals);
+    const rawSpan = rawMax - rawMin;
+    const span = Math.max(minXSpan, rawSpan);
+    const pad = span * 0.12;
+    if (rawSpan < minXSpan) {
+      const mid = (rawMin + rawMax) / 2;
+      xMin = mid - minXSpan / 2 - pad;
+      xMax = mid + minXSpan / 2 + pad;
+    } else {
+      xMin = rawMin - pad;
+      xMax = rawMax + pad;
+    }
+  }
+
+  // Symmetric Y domain anchored at y = 0 ($0 Break-Even Plane) so top scores and cold lows never clip
+  const maxAbsY = Math.max(450, ...absDeltaV) * 1.1;
+  const yExtent = 2.0;
+
+  // Dynamic Z domain (Loss-Cut Rate, %) covering at least [0, 100] and expanding if out of range
+  let zMin = 0;
+  let zMax = 100;
+  if (zVals.length > 0) {
+    const rawZMin = Math.min(...zVals);
+    const rawZMax = Math.max(...zVals);
+    if (rawZMin < zMin) zMin = rawZMin - Math.max(5, Math.abs(rawZMin) * 0.1);
+    if (rawZMax > zMax) zMax = rawZMax + Math.max(5, (rawZMax - 100) * 0.1);
+  }
+
+  const xRange = xMax - xMin || 1;
+  const zRange = zMax - zMin || 1;
+
+  const mapX = (sel) => -3.0 + (((Number(sel) || 0) - xMin) / xRange) * 6.0;
+  const mapY = (dv) => ((Number(dv) || 0) / maxAbsY) * yExtent;
+  const mapZ = (lc) => -2.9 + (((Number(lc) || 0) - zMin) / zRange) * 5.8;
+
+  return { xMin, xMax, maxAbsY, yExtent, zMin, zMax, mapX, mapY, mapZ, getSplit, getBaselineDeltaV };
+}
+
 export function initCapabilitySpace3D(stageId, opts = {}) {
   const stage = document.getElementById(stageId);
   if (!stage || !hasWebGL()) return null;
@@ -850,14 +939,7 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
       return;
     }
 
-    const getSplit = (m) => (m.splits && m.splits[splitKey]) ? m.splits[splitKey] : {
-      delta_v: m.base_delta_v, se: m.base_se, trap_sel_plain: m.trap_sel_plain,
-      active_recall: m.active_recall, underlying_probe_pct: m.underlying_probe_pct
-    };
-
-    const mapX = (sel) => Math.max(-3.0, Math.min(3.0, ((Number(sel) || 0) - 20) / 40 * 3.0));
-    const mapY = (dv) => Math.max(-1.95, Math.min(2.45, (Number(dv) || 0) / 450 * 2.15));
-    const mapZ = (lc) => Math.max(-3.0, Math.min(3.0, ((Number(lc) || 0) - 50) / 50 * 2.9));
+    const { mapX, mapY, mapZ, getSplit, getBaselineDeltaV } = computeCapability3DScale(models, baselines, splitKey);
 
     models.forEach((m) => {
       const sp = getSplit(m);
@@ -915,14 +997,7 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
     if (baselines) {
       const refs = baselines.filter((b) => b.key === "do_nothing" || b.key === "overcautious_all_red");
       refs.forEach((b, idx) => {
-        const dv =
-          splitKey === "d2" && b.d2_delta_v !== undefined
-            ? b.d2_delta_v
-            : splitKey === "d3" && b.d3_delta_v !== undefined
-              ? b.d3_delta_v
-              : splitKey === "cold" && b.cold_delta_v !== undefined
-                ? b.cold_delta_v
-                : b.base_delta_v;
+        const dv = getBaselineDeltaV(b);
         const y = mapY(dv);
         const x = idx === 0 ? -2.2 : -1.1;
         const z = -2.4;
@@ -1194,3 +1269,5 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
     },
   };
 }
+
+initCapabilitySpace3D.computeScale = computeCapability3DScale;
