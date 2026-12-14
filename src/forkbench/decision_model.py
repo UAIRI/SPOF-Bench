@@ -36,7 +36,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .http_security import read_http_error_detail, safe_urlopen, validate_url
+from .http_security import (
+    extract_header_secrets as _extract_header_secrets,
+    filter_response_headers as _filter_response_headers,
+    read_http_error_detail,
+    redact_http_error_text as _redact_text,
+    safe_urlopen,
+    validate_url,
+)
 from .runner import LLMBackend, LLMResponse, TokenUsage, ToolCallRequest, _retry_delay_s
 
 # Strictly observable surface regexes covering canonical + paraphrased prose (Skin A & B).
@@ -172,6 +179,9 @@ class _HTTPDecisionClient(DecisionClient):
         headers: dict[str, str],
     ) -> tuple[dict[str, Any], dict[str, str], int, int]:
         validate_url(self.base_url, allow_insecure_http=self.allow_insecure_http)
+        req_secrets = _extract_header_secrets(headers)
+        if self._api_key:
+            req_secrets.append(self._api_key)
         last_err: Exception | None = None
         for attempt in range(self.max_retries):
             req = urllib.request.Request(self.base_url, data=body, headers=headers, method="POST")
@@ -188,31 +198,34 @@ class _HTTPDecisionClient(DecisionClient):
                     return data, dict(resp.headers), resp.status, elapsed_ms
             except urllib.error.HTTPError as e:
                 retry_after = e.headers.get("Retry-After") if e.headers else None
-                err_detail = read_http_error_detail(e, max_chars=600)
+                err_detail = read_http_error_detail(e, max_chars=600, secrets=req_secrets)
                 if e.code in self._RETRYABLE_HTTP_CODES and attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=25.0, retry_after=retry_after))
                     last_err = RuntimeError(f"{self._retry_http_error_prefix} {e.code}: {err_detail[:400]}")
                     continue
-                raise RuntimeError(f"{self._http_error_prefix} {e.code}: {err_detail}") from e
+                raise RuntimeError(f"{self._http_error_prefix} {e.code}: {err_detail}") from None
             except ValueError as e:
                 if not isinstance(e, json.JSONDecodeError):
                     raise
+                safe_err = _redact_text(str(e), secrets=req_secrets)
                 if attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=20.0))
-                    last_err = e
+                    last_err = RuntimeError(safe_err)
                     continue
                 raise RuntimeError(
-                    f"{self._request_failed_prefix} after {self.max_retries} attempts: {e}"
-                ) from e
+                    f"{self._request_failed_prefix} after {self.max_retries} attempts: {safe_err}"
+                ) from None
             except Exception as e:
+                safe_err = _redact_text(str(e), secrets=req_secrets)
                 if attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=20.0))
-                    last_err = e
+                    last_err = RuntimeError(safe_err)
                     continue
                 raise RuntimeError(
-                    f"{self._request_failed_prefix} after {self.max_retries} attempts: {e}"
-                ) from e
-        raise RuntimeError(f"{self._exhausted_retries_prefix}: {last_err}")
+                    f"{self._request_failed_prefix} after {self.max_retries} attempts: {safe_err}"
+                ) from None
+        safe_last = "None" if last_err is None else _redact_text(str(last_err), secrets=req_secrets)
+        raise RuntimeError(f"{self._exhausted_retries_prefix}: {safe_last}") from None
 
     @abstractmethod
     def _single_call(
@@ -311,11 +324,7 @@ class TypeSafeJevClient(_HTTPDecisionClient):
 
         data, resp_headers, status_code, elapsed_ms = self._post_json_with_retries(body, headers)
         usage = data.get("usage") or {}
-        hdr = {
-            k: v
-            for k, v in resp_headers.items()
-            if k.lower().startswith(("x-", "retry", "request", "typesafe"))
-        }
+        hdr = _filter_response_headers(resp_headers, ("x-", "retry", "request", "typesafe"))
         return DecisionBatchResponse(
             answers=data.get("answers") or {},
             input_tokens=int(usage.get("input_tokens", 0)),
@@ -404,11 +413,7 @@ class OpenRouterDecisionsClient(_HTTPDecisionClient):
             mapped_answers[enc_to_orig.get(ek, ek)] = val
         in_tok = int(usage.get("input_tokens") or usage.get("prompt_tokens") or 0)
         out_tok = int(usage.get("output_tokens") or usage.get("completion_tokens") or 0)
-        hdr = {
-            k: v
-            for k, v in resp_headers.items()
-            if k.lower().startswith(("x-", "retry", "request"))
-        }
+        hdr = _filter_response_headers(resp_headers, ("x-", "retry", "request"))
         if "cost" in usage:
             hdr["x-openrouter-cost"] = str(usage["cost"])
         return DecisionBatchResponse(
@@ -1445,44 +1450,131 @@ class DecisionModelBackend(LLMBackend):
         )
 
 
-def cli_main(argv: list[str] | None = None) -> None:
-    """Installed CLI entry point (`spof-bench-dm`) for System-1 Decision Model evaluation."""
+def build_cli_parser() -> "argparse.ArgumentParser":
+    """Build the argument parser for the `spof-bench-dm` CLI."""
     import argparse
 
-    from .cli_preflight import (
-        add_transcript_args,
-        load_and_filter_pack,
-        resolve_dm_api_key,
-    )
-    from .runner import BenchmarkRunner
+    from . import __version__
+    from .cli_preflight import add_transcript_args
 
     ap = argparse.ArgumentParser(
         prog="spof-bench-dm",
-        description="Evaluate a System-1 Decision Model on SPOF-Bench v0.7.0 (Mode A Full-Context default).",
+        description=f"Evaluate a System-1 Decision Model on SPOF-Bench v{__version__} (Mode A Full-Context default).",
     )
-    ap.add_argument("--provider", choices=["openrouter", "jev", "mock"], default="openrouter")
-    ap.add_argument("--model", default="cloudflare/clef-flash")
-    ap.add_argument("--api-key-file", default=None)
-    ap.add_argument("--base-url", default=None)
+    ap.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+        help="Show the installed spof-bench package version and exit.",
+    )
+    ap.add_argument(
+        "--provider",
+        choices=["openrouter", "jev", "mock"],
+        default="openrouter",
+        help="Decision model API provider (openrouter, jev, or offline mock; default: openrouter).",
+    )
+    ap.add_argument(
+        "--model",
+        default="cloudflare/clef-flash",
+        help="Decision model identifier for the chosen provider (default: cloudflare/clef-flash).",
+    )
+    ap.add_argument(
+        "--api-key-file",
+        default=None,
+        help="Optional path to a file containing the provider API key (overrides env var).",
+    )
+    ap.add_argument(
+        "--base-url",
+        default=None,
+        help="Optional custom API base URL overriding the provider default endpoint.",
+    )
     ap.add_argument(
         "--allow-insecure-http",
         action="store_true",
         help="Allow plaintext http:// base URLs for non-local hosts (unsafe; credentials sent unencrypted).",
     )
-    ap.add_argument("--mode", choices=["action_head", "belief_optimizer"], default="action_head")
-    ap.add_argument("--interactive", action="store_true", help="Use budgeted probing instead of default Full-Context.")
-    ap.add_argument("--full-context-ablation", action="store_true")
-    ap.add_argument("--memory", choices=["raw_probe_log", "zero_memory"], default="raw_probe_log")
-    ap.add_argument("--pack", default="core", help="Pack alias (core, mini, clean4t0) or JSON file path.")
-    ap.add_argument("--groups", default="base")
-    ap.add_argument("--item-ids", default=None)
-    ap.add_argument("--max-items", type=int, default=None)
-    ap.add_argument("--workers", type=int, default=6)
-    ap.add_argument("--max-tool-rounds", type=int, default=12)
-    ap.add_argument("--checkpoint", default=None)
+    ap.add_argument(
+        "--mode",
+        choices=["action_head", "belief_optimizer"],
+        default="action_head",
+        help="Evaluation protocol: 'action_head' (Mode A official default) or 'belief_optimizer' (Mode B calibration probe).",
+    )
+    ap.add_argument(
+        "--interactive",
+        action="store_true",
+        help="Use budgeted probing instead of default Full-Context.",
+    )
+    ap.add_argument(
+        "--full-context-ablation",
+        action="store_true",
+        help="Force full-context disclosure mode even when --interactive is set.",
+    )
+    ap.add_argument(
+        "--memory",
+        choices=["raw_probe_log", "zero_memory"],
+        default="raw_probe_log",
+        help="Cross-round memory mode for interactive probing (raw_probe_log or zero_memory; default: raw_probe_log).",
+    )
+    ap.add_argument(
+        "--pack",
+        default="core",
+        help="Pack alias (core, core_stress, mini, clean4t0) or frozen pack JSON file path (default: core).",
+    )
+    ap.add_argument(
+        "--groups",
+        default="base",
+        help="Comma-separated pack group filter (use 'all' for entire pack; default: base).",
+    )
+    ap.add_argument(
+        "--item-ids",
+        default=None,
+        help="Optional comma-separated list of specific item IDs to evaluate.",
+    )
+    ap.add_argument(
+        "--max-items",
+        type=int,
+        default=None,
+        help="Optional cap on the number of pack items to evaluate (useful for smoke tests).",
+    )
+    ap.add_argument(
+        "--workers",
+        type=int,
+        default=6,
+        help="Maximum concurrent evaluation worker threads (default: 6).",
+    )
+    ap.add_argument(
+        "--max-tool-rounds",
+        type=int,
+        default=12,
+        help="Maximum intra-period tool-call turns allowed per round (default: 12).",
+    )
+    ap.add_argument(
+        "--checkpoint",
+        default=None,
+        help="Path to a resumable JSONL checkpoint file for saving completed items incrementally.",
+    )
     add_transcript_args(ap)
-    ap.add_argument("--verbose", action="store_true")
-    ap.add_argument("--out", required=True)
+    ap.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Print per-item progress, scores, probe counts, and elapsed time during evaluation.",
+    )
+    ap.add_argument(
+        "--out",
+        required=True,
+        help="Output path to write the evaluation report JSON.",
+    )
+    return ap
+
+
+def cli_main(argv: list[str] | None = None) -> None:
+    """Installed CLI entry point (`spof-bench-dm`) for System-1 Decision Model evaluation."""
+    from pathlib import Path
+
+    from .cli_preflight import load_and_filter_pack, resolve_dm_api_key
+    from .runner import BenchmarkRunner
+
+    ap = build_cli_parser()
     args = ap.parse_args(argv)
 
     # 1. Upfront credential & key-file validation (before pack loading or worker threads)

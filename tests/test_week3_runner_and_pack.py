@@ -264,8 +264,10 @@ def test_v05_axis2_did_zero_for_donothing_and_axis1_splits_metadata():
     dn_out = BenchmarkRunner(_DoNothingBackend(), runoff_samples=400).run_pack(dn_sub)
     assert abs(dn_out["profile"]["axis2_shock_did_vs_dn"]) < 1e-6
     assert "run_metadata" in dn_out
+    from forkbench import __version__
+
     assert dn_out["run_metadata"]["pack_hash"] == pack.pack_hash
-    assert dn_out["run_metadata"]["forkbench_version"] == "0.7.0"
+    assert dn_out["run_metadata"]["forkbench_version"] == __version__
     assert dn_out["run_metadata"]["eval_framing_mode"] == "natural"
 
     # Check Axis 1 sub-metrics & FairRef ratio-of-means & non_kpi exclusion

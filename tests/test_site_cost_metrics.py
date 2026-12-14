@@ -132,16 +132,16 @@ if (typeof globalThis.CustomEvent === "undefined") {
 
 
 def test_benchmark_data_preserves_cost_and_token_fields() -> None:
-    """All 11 v07_models retain expected cost, token, and cache fields without schema changes."""
+    """All 12 v07_models retain expected cost, token, and cache fields without schema changes."""
     data = json.loads(BENCHMARK_DATA.read_text(encoding="utf-8"))
     models = data["v07_models"]
-    assert len(models) == 11
+    assert len(models) == 12
 
     usd_priced = [m for m in models if m.get("est_usd") is not None]
     rmb_priced = [m for m in models if m.get("est_usd") is None and m.get("est_rmb") is not None]
     unpriced = [m for m in models if m.get("est_usd") is None and m.get("est_rmb") is None]
 
-    assert len(usd_priced) == 6
+    assert len(usd_priced) == 7
     assert len(rmb_priced) == 4
     assert [m["key"] for m in unpriced] == ["deepseek-v4.1-flash-isoquant"]
     for m in models:
@@ -228,6 +228,7 @@ const byKey = Object.fromEntries(data.v07_models.map((m) => [m.key, m]));
 const out = {{
   fx: U.RMB_PER_USD,
   gemini: U.normalizeCost(byKey["gemini-4-neon"]),
+  opus55: U.normalizeCost(byKey["claude-opus-5.5"]),
   qwen4: U.normalizeCost(byKey["qwen4-max"]),
   qwen4Fmt: U.fmtCost(U.normalizeCost(byKey["qwen4-max"])),
   qwen4Title: U.fmtCostTitle(U.normalizeCost(byKey["qwen4-max"])),
@@ -282,6 +283,7 @@ __emit(JSON.stringify(out));
 
     assert res["fx"] == 7.25
     assert res["gemini"] == {"usd": 51.1, "converted": False, "nativeRmb": None}
+    assert res["opus55"] == {"usd": 63.03, "converted": False, "nativeRmb": None}
     assert res["qwen4"]["converted"] is True
     assert res["qwen4"]["nativeRmb"] == 208.57
     assert f"{res['qwen4']['usd']:.2f}" == "28.77"
@@ -323,7 +325,7 @@ __emit(JSON.stringify(out));
     assert any(t > 500 for t in res["logBounds"]["aboveFiveHundred"]["ticks"])
     assert any(t < 0.05 for t in res["logBounds"]["wideSpan"]["ticks"])
     assert any(t > 500 for t in res["logBounds"]["wideSpan"]["ticks"])
-    assert res["logBounds"]["realData"]["ticks"] == [0.2, 0.5, 1, 2, 5, 10, 20, 50]
+    assert res["logBounds"]["realData"]["ticks"] == [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100]
 
 
 def test_real_leaderboard_dom_cost_sorting_unpriced_and_empty_state(tmp_path: Path) -> None:
@@ -565,7 +567,7 @@ function plotNodeKeys(svgHtml) {{
   env.tbodyEl.querySelector('[data-model-row="deepseek-v4.1-flash-isoquant"]').click();
   const dsDrawerHtml = env.tbodyEl.innerHTML;
 
-  // 4. Pareto X-axis: cost excludes unpriced deepseek (10 nodes), tokens plots all 11
+  // 4. Pareto X-axis: cost excludes unpriced deepseek (11 nodes), tokens plots all 12
   env.xaxisGroup.clickValue("cost");
   const costSvg = env.paretoHost.innerHTML;
   const costNodeKeys = plotNodeKeys(costSvg);
@@ -670,7 +672,7 @@ function plotNodeKeys(svgHtml) {{
     assert res["coreHasCache"] is False
 
     # Cost sorting keeps unpriced model last in both directions
-    assert res["costDescOrder"][0] == "gemini-4-neon"
+    assert res["costDescOrder"][0] == "claude-opus-5.5"
     assert res["costDescOrder"][-1] == "deepseek-v4.1-flash-isoquant"
     assert res["costAscOrder"][0] == "clef-flash-dm"
     assert res["costAscOrder"][-1] == "deepseek-v4.1-flash-isoquant"
@@ -681,14 +683,14 @@ function plotNodeKeys(svgHtml) {{
     assert res["dsDrawerHasDash"] is True
 
     # Pareto cost & tokens plots
-    assert res["costNodeCount"] == 10
+    assert res["costNodeCount"] == 11
     assert res["costIncludesDeepseek"] is False
-    assert res["costLegendCount"] == 10
+    assert res["costLegendCount"] == 11
     assert res["costHasInvalidNumber"] is False
 
-    assert res["tokensNodeCount"] == 11
+    assert res["tokensNodeCount"] == 12
     assert res["tokensIncludesDeepseek"] is True
-    assert res["tokensLegendCount"] == 11
+    assert res["tokensLegendCount"] == 12
     assert res["tokensHasInvalidNumber"] is False
 
     # PR #43 empty-state overlay preserved for dm+probe and all-unpriced cost

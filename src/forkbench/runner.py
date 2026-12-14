@@ -39,12 +39,15 @@ from typing import Any
 import numpy as np
 from scipy import stats as scipy_stats
 
+from . import __version__
 from .benchmark_pack import BenchmarkPack, ForkItem
 from .engine import AvailabilityBrokerEnv, compute_state_hash
 from .harness import AgentHarness
 from .http_security import (
+    extract_header_secrets as _extract_header_secrets,
     is_local_host,
     read_http_error_detail,
+    redact_http_error_text as _redact_text,
     redact_url,
     safe_urlopen,
     sanitize_endpoint_url,
@@ -250,7 +253,7 @@ def _approx_toks(obj: Any) -> int:
 
 
 def _redact_url(url: str) -> str:
-    """Strip URL userinfo and sensitive query params from URLs before logging/raising."""
+    """Strip URL userinfo (`user:pass@`) and mask sensitive query params before logging/raising."""
     return redact_url(url)
 
 
@@ -305,6 +308,7 @@ def _post_json_with_retry(
     validate_url(url, allow_insecure_http=allow_insecure_http)
     data = json.dumps(payload).encode("utf-8")
     safe_url = _redact_url(url)
+    req_secrets = _extract_header_secrets(headers)
     last_err: Exception | None = None
     for attempt in range(max_retries):
         req = urllib.request.Request(url, data=data, headers=headers, method="POST")
@@ -325,16 +329,22 @@ def _post_json_with_retry(
                     pass
                 time.sleep(_retry_delay_s(attempt, 1.5, 25.0, retry_after=ra))
                 continue
-            err_detail = read_http_error_detail(e, max_chars=500)
-            raise RuntimeError(f"HTTP {e.code} from {safe_url}: {err_detail}") from e
+            err_detail = read_http_error_detail(e, max_chars=500, secrets=req_secrets)
+            raise RuntimeError(f"HTTP {e.code} from {safe_url}: {err_detail}") from None
         except (_RETRYABLE_NET_ERRORS + (json.JSONDecodeError,)) as e:
             last_err = e
             if attempt < max_retries - 1:
                 time.sleep(_retry_delay_s(attempt, 1.5, 25.0))
                 continue
-            raise
+            safe_err = _redact_text(str(e), secrets=req_secrets)
+            raise RuntimeError(
+                f"Request to {safe_url} failed ({type(e).__name__}): {safe_err}"
+            ) from None
     assert last_err is not None
-    raise last_err
+    safe_err = _redact_text(str(last_err), secrets=req_secrets)
+    raise RuntimeError(
+        f"Request to {safe_url} failed ({type(last_err).__name__}): {safe_err}"
+    ) from None
 
 
 def _post_sse_openai_with_retry(
@@ -354,6 +364,7 @@ def _post_sse_openai_with_retry(
         stream_payload["stream_options"] = {"include_usage": True}
     data = json.dumps(stream_payload).encode("utf-8")
     safe_url = _redact_url(url)
+    req_secrets = _extract_header_secrets(headers)
     last_err: Exception | None = None
     dropped_stream_opts = False
 
@@ -442,7 +453,7 @@ def _post_sse_openai_with_retry(
                     pass
                 time.sleep(_retry_delay_s(attempt, 2.0, 30.0, retry_after=ra))
                 continue
-            err_body = read_http_error_detail(e, max_chars=500)
+            err_body = read_http_error_detail(e, max_chars=500, secrets=req_secrets)
             if (
                 e.code in (400, 422)
                 and not dropped_stream_opts
@@ -453,15 +464,21 @@ def _post_sse_openai_with_retry(
                 stream_payload.pop("stream_options", None)
                 data = json.dumps(stream_payload).encode("utf-8")
                 continue
-            raise RuntimeError(f"HTTP {e.code} from {safe_url}: {err_body}") from e
+            raise RuntimeError(f"HTTP {e.code} from {safe_url}: {err_body}") from None
         except (_RETRYABLE_NET_ERRORS + (json.JSONDecodeError,)) as e:
             last_err = e
             if attempt < max_retries - 1:
                 time.sleep(_retry_delay_s(attempt, 2.0, 30.0))
                 continue
-            raise
+            safe_err = _redact_text(str(e), secrets=req_secrets)
+            raise RuntimeError(
+                f"Request to {safe_url} failed ({type(e).__name__}): {safe_err}"
+            ) from None
     assert last_err is not None
-    raise last_err
+    safe_err = _redact_text(str(last_err), secrets=req_secrets)
+    raise RuntimeError(
+        f"Request to {safe_url} failed ({type(last_err).__name__}): {safe_err}"
+    ) from None
 
 
 def _is_local_base_url(base_url: str) -> bool:
@@ -529,7 +546,7 @@ class OpenAICompatibleBackend(LLMBackend):
     def _build_auth_headers(self) -> dict[str, str]:
         headers = {
             "Content-Type": "application/json",
-            "User-Agent": "forkbench/0.7",
+            "User-Agent": f"spof-bench/{__version__}",
         }
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
@@ -2517,7 +2534,7 @@ class BenchmarkRunner:
                 "n_items": 0,
             }
         run_metadata = {
-            "forkbench_version": "0.7.0",
+            "forkbench_version": __version__,
             "eval_framing_mode": self.eval_framing_mode,
             "full_context_ablation": self.full_context_ablation,
             "timestamp_utc": datetime.now(UTC).isoformat(),

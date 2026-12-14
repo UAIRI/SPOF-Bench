@@ -4,7 +4,7 @@ We welcome leaderboard submissions, bug reports, adapter improvements, and docum
 
 ## Submitting a Model to the Leaderboard
 
-1. Run the frozen `core` pack (`--groups base`, 64 games) with `--save-transcripts` enabled (via `spof-bench`, `spof-bench-dm`, or `inspect eval spof_bench/spofbench_core_v07`).
+1. Configure your provider API key (`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or `TYPESAFE_API_KEY`) and run the frozen `core` pack (`--groups base`, 64 games) with `--save-transcripts` enabled (via `spof-bench`, `spof-bench-dm`, or `inspect eval spof_bench/spofbench_core_v07`).
 2. Verify deterministic offline replay parity locally and export a compact CI-replayable submission file (~200–400 KB):
    ```bash
    spof-bench-verify \

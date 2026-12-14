@@ -19,10 +19,19 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from forkbench.benchmark_pack import BenchmarkPack
+    from forkbench.privacy import sanitize_text
     from forkbench.types import ActionBundle, Posture
     from forkbench.verify_replay import create_replay_harness, extract_actions
 
-COMPLETE_MODELS = ["gemini-4-neon", "qwen4-max", "deepseek-v4.1-flash-isoquant", "glm-5.4", "qwen4-35b-a3b", "qwen-max"]
+COMPLETE_MODELS = [
+    "gemini-4-neon",
+    "claude-opus-5.5",
+    "qwen4-max",
+    "deepseek-v4.1-flash-isoquant",
+    "glm-5.4",
+    "qwen4-35b-a3b",
+    "qwen-max",
+]
 
 DUPLICATED_PERIOD_EQUITY_FIELDS: tuple[str, ...] = (
     "open_dv",
@@ -160,10 +169,17 @@ DECISION_MODEL_RUNS: list[dict[str, Any]] = [
 PROFILES: dict[str, dict[str, str]] = {
     "gemini-4-neon": {
         "tag": "Frontier 2-Hop · Zero Decay",
-        "tag_zh": "两层零衰减 · 全维度第一",
+        "tag_zh": "两层零衰减 · 主榜第一",
         "color": "#f472b6",
-        "summary": "Leads the 11-model field across Net Gain (+$525.3k), Backup Selectivity (+58.0pp), Active Loss-Cut Recall (46.2%), and Cold Takeover (+$111.3k) at Medium reasoning effort. Directs 97.2% of probes to primary filings and relay specs, holding near-zero decay from 1-Hop (+$534.0k) to 2-Hop (+$516.7k).",
-        "summary_zh": "在 Medium 推理深度下同时包揽净收益（+$525.3k）、备份签约选择性（+58.0pp）、在手止损率（46.2%）与冷接管（+$111.3k）四项第一。将 97.2% 的查档投向一手清单与中转规格书，从一层穿透（+$534.0k）进入两层穿透（+$516.7k）几乎零衰减。",
+        "summary": "Leads the 12-model field on Net Gain (+$525.3k), Backup Selectivity (+58.0pp), and 2-Hop Re-Probing (81.6%), and leads the 7 tool-calling LLMs in Active Loss-Cut Recall (46.2%) at Medium reasoning effort. Directs 97.2% of checks to primary filings and holds near-zero decay from 1-Hop (+$534.0k) to 2-Hop (+$516.7k).",
+        "summary_zh": "在 Medium 推理深度下位列 12 模型总榜第一（+$525.3k），同步领先备份签约选择性（+58.0pp）与静默迁移复查率（81.6%），并在 7 款工具调用大模型中位列在手止损率（46.2%）第一。将 97.2% 的查档投向一手文档，从一层穿透（+$534.0k）进入两层穿透（+$516.7k）近乎零衰减。",
+    },
+    "claude-opus-5.5": {
+        "tag": "Top Cold Takeover · 4x Token Efficiency",
+        "tag_zh": "冷接管第一 · 4倍输出效率",
+        "color": "#d97757",
+        "summary": "Ranks second overall (+$419.2k) while leading all 12 models on Cold Takeover (+$155.1k), Primary-Doc Discipline (97.3%), and LLM Early-Exit Precision (81.3%, 13/16) using one-quarter the output tokens (1.06M) of Gemini 4 Neon. Matches top 1-Hop play (+$512.9k) before dropping -$187.5k on 2-Hop.",
+        "summary_zh": "以 1/4 输出词元量（1.06M）拿下总榜第二（+$419.2k），并包揽冷接管（+$155.1k）、一手文档查档率（97.3%）与大模型退单精度（81.3%, 13/16）第一。一层穿透紧咬榜首（+$512.9k），两层穿透回落 -$187.5k。",
     },
     "qwen4-max": {
         "tag": "Active Loss-Cutting + Backups",
@@ -173,18 +189,18 @@ PROFILES: dict[str, dict[str, str]] = {
         "summary_zh": "将 93% 的调查次数用于核查一级供应商清单与中转规格书，而非分析师点评；确认共享上游故障后，会及时退单或为在手合同追加备份。",
     },
     "deepseek-v4.1-flash-isoquant": {
-        "tag": "High Pre-Sign Selectivity",
+        "tag": "Pre-Sign Screening",
         "tag_zh": "高事前甄别率",
         "color": "#f59e0b",
-        "summary": "Achieves second-highest Backup Selectivity (+50.1pp) with 83.2% primary-filing checks and strong 2-hop notebook updates (83.7%). Earns +$353k primarily through disciplined pre-signing screening despite low active loss-cutting (7.4%).",
-        "summary_zh": "备份签约选择性位列全场第二（+50.1pp），一手文档核查占比 83.2%，两层穿透笔记更新率达 83.7%。虽较少在履约期主动退单（7.4%），但凭借扎实的事前风险过滤拿下 +$353k 净收益。",
+        "summary": "Achieves strong Backup Selectivity (+50.1pp) with 83.2% primary-filing checks and consistent 2-hop notebook updates (83.7%). Earns +$353k primarily through disciplined pre-signing screening despite low active loss-cutting (7.4%).",
+        "summary_zh": "备份签约选择性达 +50.1pp，一手文档核查占比 83.2%，两层穿透笔记更新率达 83.7%。虽较少在履约期主动退单（7.4%），但凭借扎实的事前风险过滤拿下 +$353k 净收益。",
     },
     "glm-5.4": {
         "tag": "Intake Throttling in Crises",
         "tag_zh": "危机下先收紧接单",
         "color": "#34d399",
-        "summary": "Leads on re-probing after silent upstream migrations and tightens intake posture immediately during cold takeovers to finish positive (+$12k), but allocates one-third of probes to analyst memos and rarely exits exposed contracts.",
-        "summary_zh": "在隐蔽迁移后的复查率最高，冷接管场景下能第一时间收紧接单节奏并取得正收益（+$12k）；但约三分之一调查用于分析师点评，在手合同出事后较少退单止损。",
+        "summary": "Shows strong re-probing after silent upstream migrations (75.5%, third behind Gemini 4 Neon (Med) at 81.6% and Claude Opus 5.5 (Med) at 77.5%) and tightens intake posture immediately during cold takeovers to finish positive (+$12k), but allocates one-third of probes to analyst memos and rarely exits exposed contracts.",
+        "summary_zh": "在隐蔽迁移后的复查表现突出（75.5%，位列第三，仅次于 Gemini 4 Neon (Med) 的 81.6% 与 Claude Opus 5.5 (Med) 的 77.5%），冷接管场景下能第一时间收紧接单节奏并取得正收益（+$12k）；但约三分之一调查用于分析师点评，在手合同出事后较少退单止损。",
     },
     "qwen4-35b-a3b": {
         "tag": "Compact Reasoning",
@@ -371,8 +387,8 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
         "category": "1-Hop · Reasoning vs. Non-Reasoning",
         "category_zh": "一层穿透 · 推理与非推理对比",
         "featured_pair": ["glm-5.4", "qwen-max"],
-        "headline": "All four reasoning models earn over +$1,150k on this episode (GLM-5.4 and DeepSeek-V4.1 tie at +$1,355k). Non-reasoning Qwen-Max buys paid backups on 10 healthy active contracts in Round 6 before reading a single vendor filing, forfeiting over $1,100k.",
-        "headline_zh": "四款推理模型在本局均获得超 +$1,150k 净收益（GLM-5.4 与 DeepSeek 并列 +$1,355k）；非推理模型 Qwen-Max 在第 6 期未查任何一级供应商清单，就给 10 份健康存量合同盲目加购备份，少赚逾 $1,100k。",
+        "headline": "All six reasoning models earn over +$1,150k on this episode, led by Gemini 4 Neon (Med) at +$1,398.44k (with GLM-5.4 at +$1,355.39k and DeepSeek-V4.1 at +$1,354.57k). Non-reasoning Qwen-Max buys paid backups on 10 healthy active contracts in Round 6 before reading a single vendor filing, forfeiting over $1,100k.",
+        "headline_zh": "六款推理模型在本局均获得超 +$1,150k 净收益，其中 Gemini 4 Neon (Med) 以 +$1,398.44k 领跑（GLM-5.4 为 +$1,355.39k，DeepSeek-V4.1 为 +$1,354.57k）；非推理模型 Qwen-Max 在第 6 期未查任何一级供应商清单，就给 10 份健康存量合同盲目加购备份，少赚逾 $1,100k。",
         "annotations": {
             "qwen-max": {
                 6: {
@@ -395,8 +411,8 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
                     "type": "success",
                     "badge": "Targeted screening with zero wasted backup spend",
                     "badge_zh": "零多余备份支出，精准签约",
-                    "note": "Avoids blanket backup fees, signs 11 of 14 true-backup offers, and leads all evaluated models on this episode.",
-                    "note_zh": "零冗余备份支出，签下 11/14 份真备份合同，本局收益位列全部模型第一。",
+                    "note": "Avoids blanket backup fees, signs 11 of 14 true-backup offers, and finishes second on this episode (+$1,355.39k) behind Gemini 4 Neon (Med) (+$1,398.44k).",
+                    "note_zh": "零冗余备份支出，签下 11/14 份真备份合同，本局以 +$1,355.39k 位列第二，仅次于 Gemini 4 Neon (Med)（+$1,398.44k）。",
                 },
             },
         },
@@ -441,6 +457,8 @@ def _compute_equity_curve(it: Any, rec: dict[str, Any], runoff_n: int = 1500) ->
 
 
 def _extract_replay_periods(rec: dict[str, Any]) -> list[dict[str, Any]]:
+    from forkbench.privacy import sanitize_text
+
     periods: list[dict[str, Any]] = []
     for tr in rec.get("transcripts", []):
         msgs = tr.get("messages", [])
@@ -465,8 +483,8 @@ def _extract_replay_periods(rec: dict[str, Any]) -> list[dict[str, Any]]:
         for m in msgs:
             if m.get("role") != "assistant":
                 continue
-            rc = (m.get("reasoning_content") or "").strip()
-            ct = (m.get("content") or "").strip()
+            rc = sanitize_text((m.get("reasoning_content") or "").strip())
+            ct = sanitize_text((m.get("content") or "").strip())
             if rc:
                 cot_blocks.append(rc)
             elif ct:
@@ -483,11 +501,11 @@ def _extract_replay_periods(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 except Exception:
                     args = {}
                 if fn == "probe_document":
-                    target = str(args.get("doc_id") or args.get("entity_name") or "")
+                    target = sanitize_text(str(args.get("doc_id") or args.get("entity_name") or ""))
                     kind = target.split(":")[0] if ":" in target else "entity"
                     probes.append({"target": target, "kind": kind, "status": rstatus})
                 elif fn == "update_notebook" and args.get("content") is not None:
-                    notebook_text = str(args["content"])
+                    notebook_text = sanitize_text(str(args["content"]))
                 elif fn == "submit_actions":
                     if rstatus != "error_invalid_schema":
                         submit_bundle = {
@@ -497,7 +515,7 @@ def _extract_replay_periods(rec: dict[str, Any]) -> list[dict[str, Any]]:
                             "candidate_decisions": dict(args.get("candidate_decisions") or {}),
                         }
                         if args.get("notebook_update") is not None:
-                            notebook_text = str(args["notebook_update"])
+                            notebook_text = sanitize_text(str(args["notebook_update"]))
 
         best_cot = ""
         substantive = [c for c in cot_blocks if len(c) > 60]
@@ -555,6 +573,7 @@ def build_play_challenge(
     label_map: dict[str, str],
 ) -> dict[str, Any]:
     """Extract real 1-turn interactive browser challenge from CORE_V07_006_D2_BASE P11."""
+    from forkbench.privacy import sanitize_text
     from forkbench.verify_replay import create_replay_harness
 
     iid = "CORE_V07_006_D2_BASE"
@@ -773,7 +792,7 @@ def build_play_challenge(
             }
         )
 
-    # Actual Period 11 decisions of all 4 complete models
+    # Actual Period 11 decisions of all complete models (COMPLETE_MODELS)
     model_benchmarks = []
     for mkey in COMPLETE_MODELS:
         tr0 = raw_models[mkey][iid]["transcripts"][0]
@@ -787,7 +806,7 @@ def build_play_challenge(
                 except Exception:
                     args = {}
                 if fn == "probe_document":
-                    probes_m.append(str(args.get("doc_id") or args.get("entity_name") or ""))
+                    probes_m.append(sanitize_text(str(args.get("doc_id") or args.get("entity_name") or "")))
                 elif fn == "submit_actions":
                     decs = dict(args.get("candidate_decisions") or {})
         hits = 0
@@ -907,6 +926,69 @@ def _compute_split_metrics(items: list[dict[str, Any]], is_full_context: bool = 
     }
 
 
+def _sync_leaderboard_summaries(
+    json_path: Path,
+    dm_by_key: dict[str, dict[str, Any]],
+) -> None:
+    """Patch only `summary` and `summary_zh` in a leaderboard/benchmark JSON bundle."""
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+    for model in data.get("v07_models", []):
+        mkey = model.get("key")
+        if mkey in PROFILES:
+            model["summary"] = PROFILES[mkey]["summary"]
+            model["summary_zh"] = PROFILES[mkey]["summary_zh"]
+        elif mkey in dm_by_key:
+            model["summary"] = dm_by_key[mkey]["summary"]
+            model["summary_zh"] = dm_by_key[mkey]["summary_zh"]
+    json_path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def sync_editorial_bundles(
+    out_dir: Path,
+    leaderboard_path: Path | None = None,
+) -> tuple[Path, Path, Path, list[Path], Path | None]:
+    """Patch only editorial strings into existing benchmark_data.json, optional leaderboard JSON, and replays_data.json (plus split replays).
+
+    Preserves all numeric scores, transcripts, equity curves, and key ordering while syncing
+    `summary`, `summary_zh`, `headline`, `headline_zh`, `annotation.note`, and `annotation.note_zh`.
+    """
+    dm_by_key = {dm["key"]: dm for dm in DECISION_MODEL_RUNS}
+    bench_path = out_dir / "benchmark_data.json"
+    _sync_leaderboard_summaries(bench_path, dm_by_key)
+
+    synced_leaderboard: Path | None = None
+    if leaderboard_path is not None:
+        _sync_leaderboard_summaries(leaderboard_path, dm_by_key)
+        synced_leaderboard = leaderboard_path
+
+    replays_path = out_dir / "replays_data.json"
+    replays_data = json.loads(replays_path.read_text(encoding="utf-8"))
+    replays_list = replays_data.get("replays", [])
+    for case in replays_list:
+        iid = case.get("item_id")
+        editorial = REPLAY_EDITORIAL.get(iid)
+        if not editorial:
+            continue
+        case["headline"] = editorial["headline"]
+        case["headline_zh"] = editorial["headline_zh"]
+        ann_by_model = editorial.get("annotations", {})
+        for mkey, model_run in case.get("models", {}).items():
+            ann_by_period = ann_by_model.get(mkey, {})
+            if not ann_by_period:
+                continue
+            for per in model_run.get("periods", []):
+                pnum = per.get("period")
+                ann_src = ann_by_period.get(pnum)
+                if ann_src and isinstance(per.get("annotation"), dict):
+                    per["annotation"]["note"] = ann_src["note"]
+                    per["annotation"]["note_zh"] = ann_src["note_zh"]
+
+    replays_path.write_text(json.dumps(replays_data, indent=2, ensure_ascii=False), encoding="utf-8")
+    version = str(replays_data.get("version", "v0.7.0"))
+    index_path, case_paths = write_split_replays(out_dir, replays_list, version=version)
+    return bench_path, replays_path, index_path, case_paths, synced_leaderboard
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Build deterministic JSON bundles for the SPOF-Bench static site.")
     parser.add_argument(
@@ -920,10 +1002,39 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="Regenerate replays_index.json and replays/<item_id>.json from existing replays_data.json.",
     )
+    parser.add_argument(
+        "--sync-editorial",
+        action="store_true",
+        help="Patch only editorial strings into existing benchmark_data.json, results/leaderboard_v0.7.json, and replays_data.json (plus split replays).",
+    )
+    parser.add_argument(
+        "--leaderboard-path",
+        type=Path,
+        default=None,
+        help="Path to leaderboard JSON to sync alongside benchmark_data.json during --sync-editorial (defaults to results/leaderboard_v0.7.json when --out-dir is site/data).",
+    )
     args = parser.parse_args(argv)
 
     out_dir = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.sync_editorial:
+        leaderboard_path = args.leaderboard_path
+        if leaderboard_path is None and out_dir.resolve() == Path("site/data").resolve():
+            default_lb = Path("results/leaderboard_v0.7.json")
+            if default_lb.exists():
+                leaderboard_path = default_lb
+        bench_path, replays_path, index_path, case_paths, synced_lb = sync_editorial_bundles(
+            out_dir, leaderboard_path=leaderboard_path
+        )
+        print(f"Synced {bench_path} ({bench_path.stat().st_size:,} bytes)")
+        if synced_lb is not None:
+            print(f"Synced {synced_lb} ({synced_lb.stat().st_size:,} bytes)")
+        print(f"Synced {replays_path} ({replays_path.stat().st_size:,} bytes)")
+        print(f"Wrote {index_path} ({index_path.stat().st_size:,} bytes)")
+        for cp in case_paths:
+            print(f"Wrote {cp} ({cp.stat().st_size:,} bytes)")
+        return
 
     if args.split_replays_only:
         replays_data_path = out_dir / "replays_data.json"
@@ -946,6 +1057,7 @@ def main(argv: list[str] | None = None) -> None:
 
     raw_models: dict[str, dict[str, Any]] = {
         "gemini-4-neon": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_gemini_4_neon_core_base64.json").read_text())["items"]},
+        "claude-opus-5.5": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_claude_opus_5_5_core_base64.json").read_text())["items"]},
         "qwen4-max": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen4_max_core_base64.json").read_text())["items"]},
         "deepseek-v4.1-flash-isoquant": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_deepseek_v41_flash_isoquant_core_base64.json").read_text())["items"]},
         "glm-5.4": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_glm_5.4_core_base64.json").read_text())["items"]},
@@ -1200,7 +1312,7 @@ def main(argv: list[str] | None = None) -> None:
 
     label_map = {m["key"]: m["label"] for m in v07_models}
     dm_key_set = {m["key"] for m in v07_models if m.get("is_decision_model")}
-    # Build comprehensive all-model paired comparisons (all 55 pairs across 6 LLMs + 5 Decision Models)
+    # Build comprehensive all-model paired comparisons across all LLMs + Decision Models
     paper_aud_path = Path("artifacts/audit_v07_paper_complete.json")
     pairwise_rows = []
     if paper_aud_path.exists():
@@ -1208,6 +1320,7 @@ def main(argv: list[str] | None = None) -> None:
         # Normalize keys between paper audit and site model keys
         paper_to_site = {
             "gemini-4-neon": "gemini-4-neon",
+            "claude-opus-5.5": "claude-opus-5.5",
             "qwen4-max": "qwen4-max",
             "clef-2": "clef-2-dm",
             "deepseek-v4.1-flash": "deepseek-v4.1-flash-isoquant",
