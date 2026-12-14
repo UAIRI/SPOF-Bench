@@ -17,6 +17,7 @@ Safety guarantees:
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import sys
 import zipfile
@@ -141,7 +142,11 @@ def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, 
                         items.append(fb)
         return items, run_meta, None
 
-    raw = json.loads(eval_path.read_text(encoding="utf-8"))
+    if eval_path.suffix.lower() == ".gz":
+        with gzip.open(eval_path, "rt", encoding="utf-8") as fh:
+            raw = json.load(fh)
+    else:
+        raw = json.loads(eval_path.read_text(encoding="utf-8"))
 
     # Inspect AI JSON log (`inspect eval --log-format json`)
     if isinstance(raw, dict) and isinstance(raw.get("samples"), list) and "items" not in raw:

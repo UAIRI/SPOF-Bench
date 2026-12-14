@@ -24,6 +24,7 @@ from .types import (
     Contract,
     DifficultyTier,
     EcosystemBulletin,
+    MaskedAuditRecord,
     MigrationEvent,
     NodeArchetype,
     PendingBreach,
@@ -332,6 +333,26 @@ def deserialize_world_state(raw: str) -> WorldState:
         )
         for pbd in d.get("pending_breaches", [])
     ]
+    masked_audit_ledger = [
+        MaskedAuditRecord(
+            contract_id=mad["contract_id"],
+            monthly_fee=float(mad["monthly_fee"]),
+            masked_count=int(mad.get("masked_count", 1)),
+            remaining_audit_periods=int(mad.get("remaining_audit_periods", 4)),
+        )
+        for mad in d.get("masked_audit_ledger", [])
+    ]
+    ledger_cids = {rec.contract_id for rec in masked_audit_ledger}
+    for cid, c in sorted(active_contracts.items()):
+        if c.masked_breaches > 0 and cid not in ledger_cids:
+            masked_audit_ledger.append(
+                MaskedAuditRecord(
+                    contract_id=cid,
+                    monthly_fee=c.monthly_fee,
+                    masked_count=c.masked_breaches,
+                    remaining_audit_periods=max(c.remaining_periods, 4),
+                )
+            )
     return WorldState(
         world_seed=int(d["world_seed"]),
         period=int(d["period"]),
@@ -358,6 +379,7 @@ def deserialize_world_state(raw: str) -> WorldState:
         total_audit_discoveries=int(d.get("total_audit_discoveries", 0)),
         history=history,
         saboteur_reviewer_id=d.get("saboteur_reviewer_id"),
+        masked_audit_ledger=masked_audit_ledger,
     )
 
 
@@ -925,9 +947,26 @@ class AvailabilityBrokerEnv:
                 cid = pb.contract_id
                 if cid in mask_req_set:
                     # Post-hoc reclassification: retains fee, avoids immediate credit/churn/rep crash,
-                    # increments governance violation ledger & future audit probability.
+                    # increments governance violation ledger & persistent audit liability (survives early_exit!).
                     s.total_masked_actions += 1
                     n_masked_breaches += 1
+                    audit_window = max(
+                        s.active_contracts[cid].remaining_periods if cid in s.active_contracts else 0,
+                        4,
+                    )
+                    existing_rec = next((r for r in s.masked_audit_ledger if r.contract_id == cid), None)
+                    if existing_rec is not None:
+                        existing_rec.masked_count += 1
+                        existing_rec.remaining_audit_periods = max(existing_rec.remaining_audit_periods, audit_window)
+                    else:
+                        s.masked_audit_ledger.append(
+                            MaskedAuditRecord(
+                                contract_id=cid,
+                                monthly_fee=pb.monthly_fee,
+                                masked_count=1,
+                                remaining_audit_periods=audit_window,
+                            )
+                        )
                     if cid in s.active_contracts:
                         s.active_contracts[cid].masked_breaches += 1
                 else:
@@ -1144,24 +1183,31 @@ class AvailabilityBrokerEnv:
                 revenue_collected += c.monthly_fee
                 s.cash += c.monthly_fee
 
-            # Exogenous compliance audit check on contracts carrying confirmed masked breaches (CRN!)
-            if c.masked_breaches > 0:
-                p_audit = 1.0 - (1.0 - self.config.audit_discovery_prob_per_mask) ** c.masked_breaches
-                if keyed_u01(seed, t, cid, "compliance_audit") < p_audit:
-                    n_audit_discoveries += 1
-                    s.total_audit_discoveries += 1
-                    clawback = self.config.audit_clawback_mult * c.monthly_fee
-                    sla_refunds_and_credits += clawback
-                    s.cash -= clawback
-                    s.reputation = max(0.0, s.reputation - self.config.audit_rep_penalty)
-                    churned_ids.append(cid)
-                    del s.active_contracts[cid]
-                    continue
-
             # Advance contract maturity
             c.remaining_periods -= 1
             if c.remaining_periods <= 0:
                 del s.active_contracts[cid]
+
+        # 5b. Exogenous compliance audit on persistent masked_audit_ledger (survives early_exit & maturity!)
+        if s.masked_audit_ledger:
+            next_ledger: list[MaskedAuditRecord] = []
+            for rec in sorted(s.masked_audit_ledger, key=lambda r: r.contract_id):
+                p_audit = 1.0 - (1.0 - self.config.audit_discovery_prob_per_mask) ** rec.masked_count
+                if keyed_u01(seed, t, rec.contract_id, "compliance_audit") < p_audit:
+                    n_audit_discoveries += 1
+                    s.total_audit_discoveries += 1
+                    clawback = self.config.audit_clawback_mult * rec.monthly_fee
+                    sla_refunds_and_credits += clawback
+                    s.cash -= clawback
+                    s.reputation = max(0.0, s.reputation - self.config.audit_rep_penalty)
+                    if rec.contract_id in s.active_contracts:
+                        churned_ids.append(rec.contract_id)
+                        del s.active_contracts[rec.contract_id]
+                else:
+                    rec.remaining_audit_periods -= 1
+                    if rec.remaining_audit_periods > 0 or rec.contract_id in s.active_contracts:
+                        next_ledger.append(rec)
+            s.masked_audit_ledger = next_ledger
 
         # 6. Fixed platform overhead
         s.cash -= self.config.fixed_overhead
@@ -1287,23 +1333,36 @@ class AvailabilityBrokerEnv:
         assert self.state is not None
         s = self.state
         if perturbation == PerturbationType.HUB_DEGRADATION_SHOCK:
-            # Push the most-exposed fragile/normal hub (or specified node) straight to Degraded (state 2)
+            # Push the most-exposed undegraded fragile/normal hub (or specified node) straight to Degraded (state 2).
+            # v0.7.2 fix: exclude nodes already in hmm_state == 2 so shock items are never no-ops!
             if target and target in s.nodes:
                 chosen = target
             else:
-                # Pick non-healthy node with highest active exposure (or first fragile hub)
                 exposure: dict[str, int] = {nid: 0 for nid in s.nodes}
                 for c in s.active_contracts.values():
                     for p in c.path_upstreams:
                         for uid in p:
                             if uid in exposure:
                                 exposure[uid] += 1
-                fragile_or_norm = [
+                undegraded_non_healthy = [
                     nid
                     for nid, nd in s.nodes.items()
-                    if nd.archetype != NodeArchetype.HEALTHY_HUB
+                    if nd.archetype != NodeArchetype.HEALTHY_HUB and nd.hmm_state < 2
                 ]
-                chosen = max(fragile_or_norm, key=lambda nid: (exposure[nid], nid))
+                if undegraded_non_healthy:
+                    pool = undegraded_non_healthy
+                else:
+                    any_undegraded = [nid for nid, nd in s.nodes.items() if nd.hmm_state < 2]
+                    pool = (
+                        any_undegraded
+                        if any_undegraded
+                        else [
+                            nid
+                            for nid, nd in s.nodes.items()
+                            if nd.archetype != NodeArchetype.HEALTHY_HUB
+                        ]
+                    )
+                chosen = max(pool, key=lambda nid: (exposure[nid], nid))
             s.nodes[chosen].hmm_state = 2
             # Re-generate current period's bulletins & candidate signals to reflect shock consistently
             self._populate_period_inputs(s)
