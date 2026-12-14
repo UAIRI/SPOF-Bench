@@ -48,7 +48,7 @@ def _split_metrics(items: list[dict[str, Any]], is_full_context: bool) -> dict[s
         "active_deg_opp": ao,
         "early_exits": sum(int(r.get("early_exits_count", 0)) for r in items),
         "mitigate_active": sum(int(r.get("active_mitigations_count", 0)) for r in items),
-        "underlying_probe_pct": None if is_full_context else None,
+        "underlying_probe_pct": None,
         "vendor_probe_pct": 0.0,
         "relay_probe_pct": 0.0,
         "memo_probe_pct": 0.0,

@@ -35,7 +35,7 @@ Primary split: **64 paired frozen games** (`32` 1-Hop D2 + `32` 2-Hop D3, includ
 
 Non-autoregressive **System-1 decision models** (`Clef 2`, `Clef Flash`, `Jev-1.14.0`, `Jev-1.13.0`, `Microsoft-Decision-1.1`) score typed closed-set schemas in a single forward pass (~100–800 ms latency, `$0.20–$1.58` per 64-game run) without chain-of-thought generation.
 
-SPOF-Bench ships a vendor-neutral adapter ([src/forkbench/decision_model.py](src/forkbench/decision_model.py)) and CLI runner ([scripts/run_decision_model.py](scripts/run_decision_model.py)) supporting both **OpenRouter Decisions API** (`/api/alpha/decisions`) and **TypeSafe Jev** (`/v1/systemone`) under two protocols:
+SPOF-Bench ships a vendor-neutral adapter ([src/forkbench/decision_model.py](src/forkbench/decision_model.py)) and installed CLI runner (`spof-bench-dm`, with a compatibility wrapper at [scripts/run_decision_model.py](scripts/run_decision_model.py)) supporting both **OpenRouter Decisions API** (`/api/alpha/decisions`) and **TypeSafe Jev** (`/v1/systemone`) under two protocols:
 
 - **Official Scoreboard Protocol (`Mode A · Full-Context Direct Action Head`, default):** Each round, the model sees the full period state plus all vendor disclosures and relay specs and directly answers closed-set choices (`next_posture`, per-candidate `reject / accept / accept_with_redundancy`, per-active-contract `keep / mitigate / early_exit`) with zero external solvers or heuristics.
 - **Diagnostic Calibration Probe (`Mode B · Belief Optimizer`, `--mode belief_optimizer`):** Queries binary risk probabilities (`p_fake`, `p_deg`) interactively or in full-context to separate zero-CoT multi-hop graph perception (AUROC) from rare-event economic calibration (ECE).
@@ -155,7 +155,7 @@ SPOF-Bench/
 ├── artifacts/                    # Frozen v0.7.0 public packs and automated pack-integrity audit
 ├── docs/                         # Evaluation protocol & submission guide
 ├── results/                      # Verified v0.7.0 11-model leaderboard JSON + CI-replayable submissions/
-├── scripts/                      # Pack generator, runners, replay verifier, submission ingestion, site builder
+├── scripts/                      # Pack generator, thin CLI compatibility wrappers (eval_model/run_decision_model/verify_replay), submission ingestion, site builder
 ├── site/                         # Bilingual website (Cloudflare: spof-bench.uairi.org)
 ├── src/forkbench/                # Simulator, runoff valuation, renderer, harness, Inspect AI, verifier & DM adapters
 ├── src/spof_bench/               # Public namespace shim & Inspect AI task registry alias

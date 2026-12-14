@@ -2,17 +2,27 @@
 
 from __future__ import annotations
 
+import email.message
+import io
 import json
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+import forkbench.decision_model as dm_mod
 from forkbench.benchmark_pack import BenchmarkPack
 from forkbench.decision_model import (
+    DecisionClient,
     DecisionModelBackend,
     MockDecisionClient,
+    OpenRouterDecisionsClient,
+    TypeSafeJevClient,
+    _HTTPDecisionClient,
     _analytic_contract_ev,
     _build_verbatim_raw_notebook,
     _parse_candidate_surface,
@@ -123,3 +133,479 @@ def test_mock_decision_model_end_to_end_and_replay_parity(tmp_path: Path, mode: 
     )
     assert proc.returncode == 0, f"Replay verification failed:\n{proc.stdout}\n{proc.stderr}"
     assert "[PASS]" in proc.stdout
+
+
+# ---------------------------------------------------------------------------
+# HTTP Decision Client tests (TypeSafeJevClient & OpenRouterDecisionsClient)
+# ---------------------------------------------------------------------------
+
+
+class _FakeHTTPResponse:
+    def __init__(
+        self,
+        body: bytes | str,
+        *,
+        status: int = 200,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        self._body = body.encode("utf-8") if isinstance(body, str) else body
+        self.status = status
+        self.headers = headers or {}
+
+    def read(self) -> bytes:
+        return self._body
+
+    def __enter__(self) -> _FakeHTTPResponse:
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> bool:
+        return False
+
+
+def _make_http_error(
+    code: int,
+    *,
+    body: str = "error body",
+    reason: str = "Error",
+    headers: dict[str, str] | None = None,
+) -> urllib.error.HTTPError:
+    hdrs = email.message.Message()
+    for k, v in (headers or {}).items():
+        hdrs[k] = v
+    return urllib.error.HTTPError(
+        url="https://example.test/v1/decisions",
+        code=code,
+        msg=reason,
+        hdrs=hdrs,
+        fp=io.BytesIO(body.encode("utf-8")),
+    )
+
+
+def _make_client(client_kind: str, **kwargs: Any) -> _HTTPDecisionClient:
+    if client_kind == "jev":
+        return TypeSafeJevClient(api_key=kwargs.pop("api_key", "test-key"), **kwargs)
+    return OpenRouterDecisionsClient(
+        model_name=kwargs.pop("model_name", "cloudflare/clef-flash"),
+        api_key=kwargs.pop("api_key", "test-key"),
+        **kwargs,
+    )
+
+
+def test_http_decision_clients_inheritance_and_metadata_contract() -> None:
+    jev = TypeSafeJevClient(model_name="jev-v2", api_key="k1")
+    or_dm = OpenRouterDecisionsClient(model_name="cloudflare/clef-flash", api_key="k2")
+
+    assert isinstance(jev, DecisionClient)
+    assert isinstance(jev, _HTTPDecisionClient)
+    assert isinstance(or_dm, DecisionClient)
+    assert isinstance(or_dm, _HTTPDecisionClient)
+
+    assert jev.metadata() == {
+        "provider_class": "TypeSafeJevClient",
+        "provider": "typesafe_jev",
+        "model": "jev-v2",
+    }
+    assert or_dm.metadata() == {
+        "provider_class": "OpenRouterDecisionsClient",
+        "provider": "openrouter_decisions",
+        "model": "cloudflare/clef-flash",
+    }
+
+
+def test_typesafe_jev_api_key_resolution_precedence(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("JEV_KEY_FILE", raising=False)
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+
+    explicit_file = tmp_path / "explicit.key"
+    explicit_file.write_text("  from-explicit-file\n", encoding="utf-8")
+    env_file = tmp_path / "env.key"
+    env_file.write_text("  from-env-file\n", encoding="utf-8")
+
+    # Missing key raises exact ValueError
+    with pytest.raises(
+        ValueError,
+        match=r"^Jev API key not found\. Provide api_key_file, JEV_KEY_FILE, or TYPESAFE_API_KEY\.$",
+    ):
+        TypeSafeJevClient()
+
+    # TYPESAFE_API_KEY fallback
+    monkeypatch.setenv("TYPESAFE_API_KEY", "  from-env-var  ")
+    assert TypeSafeJevClient()._api_key == "from-env-var"
+
+    # JEV_KEY_FILE takes precedence over TYPESAFE_API_KEY
+    monkeypatch.setenv("JEV_KEY_FILE", str(env_file))
+    assert TypeSafeJevClient()._api_key == "from-env-file"
+
+    # api_key_file takes precedence over JEV_KEY_FILE
+    assert TypeSafeJevClient(api_key_file=explicit_file)._api_key == "from-explicit-file"
+
+    # Explicit api_key takes precedence over api_key_file
+    assert (
+        TypeSafeJevClient(api_key="  from-arg  ", api_key_file=explicit_file)._api_key
+        == "from-arg"
+    )
+
+
+def test_openrouter_api_key_resolution_precedence(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+
+    key_file = tmp_path / "openrouter.key"
+    key_file.write_text("  or-file-key\n", encoding="utf-8")
+
+    with pytest.raises(
+        ValueError,
+        match=r"^OpenRouter API key not found\. Provide api_key_file or OPENROUTER_API_KEY\.$",
+    ):
+        OpenRouterDecisionsClient("cloudflare/clef-flash")
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "  or-env-key  ")
+    assert OpenRouterDecisionsClient("cloudflare/clef-flash")._api_key == "or-env-key"
+
+    assert (
+        OpenRouterDecisionsClient("cloudflare/clef-flash", api_key_file=key_file)._api_key
+        == "or-file-key"
+    )
+    assert (
+        OpenRouterDecisionsClient(
+            "cloudflare/clef-flash", api_key="  or-arg-key  ", api_key_file=key_file
+        )._api_key
+        == "or-arg-key"
+    )
+
+
+@pytest.mark.parametrize("client_kind", ["jev", "openrouter"])
+def test_http_decision_client_empty_questions_early_return(
+    client_kind: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    called = False
+
+    def _fail_urlopen(*_args: Any, **_kwargs: Any) -> Any:
+        nonlocal called
+        called = True
+        raise AssertionError("urlopen should not be called for empty questions")
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fail_urlopen)
+    client = _make_client(client_kind)
+    res = client.ask({"period": 1}, {})
+    assert called is False
+    assert res.answers == {}
+    assert res.input_tokens == 0
+    assert res.output_tokens == 0
+    assert res.latency_ms == 0
+    assert res.status_code == 200
+    assert res.raw_headers == {}
+
+
+@pytest.mark.parametrize(
+    ("client_kind", "expected_prefix"),
+    [
+        ("jev", "Jev request exhausted retries: None"),
+        ("openrouter", "OpenRouter Decisions exhausted retries: None"),
+    ],
+)
+def test_http_decision_client_max_retries_zero_fallthrough(
+    client_kind: str,
+    expected_prefix: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("should not call urlopen")),
+    )
+    client = _make_client(client_kind, max_retries=0)
+    with pytest.raises(RuntimeError) as exc_info:
+        client.ask({"period": 1}, {"q1": {"type": "noul"}})
+    assert str(exc_info.value) == expected_prefix
+
+
+@pytest.mark.parametrize("client_kind", ["jev", "openrouter"])
+@pytest.mark.parametrize("status_code", [408, 429, 500, 502, 503, 504])
+def test_http_decision_client_retries_transient_http_errors_with_retry_after(
+    client_kind: str,
+    status_code: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleeps: list[float] = []
+    calls = 0
+
+    def _fake_urlopen(req: urllib.request.Request, timeout: float | None = None) -> _FakeHTTPResponse:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise _make_http_error(
+                status_code,
+                body="rate limited",
+                headers={"Retry-After": "3.5"},
+            )
+        return _FakeHTTPResponse(
+            json.dumps(
+                {
+                    "model": "resolved-v1",
+                    "answers": {"q1": {"type": "noul", "noul": 0.42}},
+                    "usage": {"input_tokens": 10, "output_tokens": 4},
+                }
+            )
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen)
+    monkeypatch.setattr(dm_mod.time, "sleep", lambda s: sleeps.append(s))
+
+    client = _make_client(client_kind, max_retries=3)
+    res = client.ask({"period": 1}, {"q1": {"type": "noul"}})
+
+    assert calls == 2
+    assert sleeps == [3.5]
+    assert res.answers == {"q1": {"type": "noul", "noul": 0.42}}
+    assert res.input_tokens == 10
+    assert res.output_tokens == 4
+    assert res.model_version == "resolved-v1"
+
+
+@pytest.mark.parametrize(
+    ("client_kind", "expected_prefix"),
+    [
+        ("jev", "Jev API error HTTP 400: bad payload"),
+        ("openrouter", "OpenRouter Decisions error HTTP 400: bad payload"),
+    ],
+)
+def test_http_decision_client_non_retryable_http_error_fails_immediately(
+    client_kind: str,
+    expected_prefix: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleeps: list[float] = []
+    calls = 0
+
+    def _fake_urlopen(*_args: Any, **_kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        raise _make_http_error(400, body="bad payload", reason="Bad Request")
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen)
+    monkeypatch.setattr(dm_mod.time, "sleep", lambda s: sleeps.append(s))
+
+    client = _make_client(client_kind, max_retries=4)
+    with pytest.raises(RuntimeError) as exc_info:
+        client.ask({"period": 1}, {"q1": {"type": "noul"}})
+
+    assert str(exc_info.value) == expected_prefix
+    assert calls == 1
+    assert sleeps == []
+
+
+@pytest.mark.parametrize(
+    ("client_kind", "expected_prefix"),
+    [
+        ("jev", "Jev request failed after 3 attempts:"),
+        ("openrouter", "OpenRouter Decisions request failed after 3 attempts:"),
+    ],
+)
+@pytest.mark.parametrize("failure_mode", ["json", "network"])
+def test_http_decision_client_retries_json_and_generic_errors_with_cap(
+    client_kind: str,
+    expected_prefix: str,
+    failure_mode: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleeps: list[float] = []
+    retry_delay_caps: list[float] = []
+    calls = 0
+
+    def _fake_urlopen(*_args: Any, **_kwargs: Any) -> _FakeHTTPResponse:
+        nonlocal calls
+        calls += 1
+        if failure_mode == "json":
+            return _FakeHTTPResponse("{not-valid-json")
+        raise TimeoutError("timed out")
+
+    def _spy_retry_delay(
+        attempt: int,
+        base: float = 1.0,
+        cap: float = 30.0,
+        retry_after: str | None = None,
+    ) -> float:
+        retry_delay_caps.append(cap)
+        return 0.0
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen)
+    monkeypatch.setattr(dm_mod, "_retry_delay_s", _spy_retry_delay)
+    monkeypatch.setattr(dm_mod.time, "sleep", lambda s: sleeps.append(s))
+
+    client = _make_client(client_kind, max_retries=3)
+    with pytest.raises(RuntimeError) as exc_info:
+        client.ask({"period": 1}, {"q1": {"type": "noul"}})
+
+    assert str(exc_info.value).startswith(expected_prefix)
+    assert calls == 3
+    assert len(sleeps) == 2
+    assert retry_delay_caps == [20.0, 20.0]
+
+
+@pytest.mark.parametrize("client_kind", ["jev", "openrouter"])
+def test_http_decision_client_batch_chunking_aggregates_and_omits_chunk_headers(
+    client_kind: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen_chunks: list[list[str]] = []
+
+    def _fake_urlopen(req: urllib.request.Request, timeout: float | None = None) -> _FakeHTTPResponse:
+        payload = json.loads(req.data.decode("utf-8"))
+        qkeys = list(payload["questions"].keys())
+        seen_chunks.append(qkeys)
+        answers = {k: {"choice": f"ans-{k}"} for k in qkeys}
+        return _FakeHTTPResponse(
+            json.dumps(
+                {
+                    "model": "chunk-model-v1",
+                    "answers": answers,
+                    "usage": {"input_tokens": 100, "output_tokens": 5},
+                }
+            ),
+            status=201,
+            headers={"X-Request-Id": f"req-{len(seen_chunks)}"},
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen)
+    client = _make_client(client_kind, max_questions_per_batch=2)
+    questions = {f"q{i}": {"type": "choice", "choices": ["a", "b"]} for i in range(5)}
+
+    res = client.ask({"period": 2}, questions)
+
+    assert seen_chunks == [["q0", "q1"], ["q2", "q3"], ["q4"]]
+    assert set(res.answers.keys()) == {"q0", "q1", "q2", "q3", "q4"}
+    assert res.input_tokens == 300
+    assert res.output_tokens == 15
+    assert res.model_version == "chunk-model-v1"
+    assert res.status_code == 200
+    assert res.raw_headers == {}
+
+
+def test_typesafe_jev_provider_headers_utf8_byte_threshold_and_model_field(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured_requests: list[urllib.request.Request] = []
+
+    def _fake_urlopen(req: urllib.request.Request, timeout: float | None = None) -> _FakeHTTPResponse:
+        captured_requests.append(req)
+        return _FakeHTTPResponse(
+            json.dumps(
+                {
+                    "answers": {"q1": {"type": "noul", "noul": 0.9}},
+                    "usage": {"input_tokens": 12, "output_tokens": 3},
+                }
+            ),
+            status=200,
+            headers={
+                "X-Trace-Id": "t-1",
+                "Retry-After": "0",
+                "Request-Id": "r-1",
+                "TypeSafe-Region": "us-west",
+                "Server": "nginx",
+            },
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen)
+
+    # Multibyte UTF-8 state: char count (100) < threshold (180) < UTF-8 encoded body bytes (>300)
+    multibyte_state = "中" * 100
+    client = TypeSafeJevClient(
+        model_name="jev-latest",
+        api_key="jev-secret",
+        long_context_char_threshold=180,
+    )
+    res_long = client.ask(multibyte_state, {"q1": {"type": "noul"}})
+
+    req_long = captured_requests[0]
+    assert req_long.get_header("Authorization") == "Bearer jev-secret"
+    assert req_long.get_header("Typesafe-danger-zone-long-context") == "true"
+    assert res_long.model_version is None
+    assert res_long.raw_headers == {
+        "X-Trace-Id": "t-1",
+        "Retry-After": "0",
+        "Request-Id": "r-1",
+        "TypeSafe-Region": "us-west",
+    }
+
+    # Short ASCII payload does not send long-context header
+    client.ask("short", {"q1": {"type": "noul"}})
+    req_short = captured_requests[1]
+    assert req_short.get_header("Typesafe-danger-zone-long-context") is None
+
+
+def test_openrouter_headers_qkey_roundtrip_fallbacks_and_cost(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured_requests: list[urllib.request.Request] = []
+    orig_key_1 = "cand:V01/primary:risk"
+    orig_key_2 = "very:long:" + ("x" * 70)
+    expected_enc_1 = OpenRouterDecisionsClient._encode_qkey(orig_key_1)
+    expected_enc_2 = OpenRouterDecisionsClient._encode_qkey(orig_key_2)
+
+    assert expected_enc_1 == "cand__V01__primary__risk"
+    assert len(expected_enc_2) == 64
+
+    def _fake_urlopen(req: urllib.request.Request, timeout: float | None = None) -> _FakeHTTPResponse:
+        captured_requests.append(req)
+        payload = json.loads(req.data.decode("utf-8"))
+        assert set(payload["questions"].keys()) == {expected_enc_1, expected_enc_2}
+        return _FakeHTTPResponse(
+            json.dumps(
+                {
+                    "results": {
+                        expected_enc_1: {"type": "noul", "noul": 0.15},
+                        expected_enc_2: {"type": "noul", "noul": 0.85},
+                        "unmapped_extra": {"type": "noul", "noul": 0.5},
+                    },
+                    "usage": {
+                        "prompt_tokens": 77,
+                        "completion_tokens": 9,
+                        "cost": 0.00123,
+                    },
+                }
+            ),
+            status=200,
+            headers={
+                "X-Request-Id": "or-req-1",
+                "TypeSafe-Ignored": "nope",
+                "Server": "cloudflare",
+            },
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen)
+
+    client = OpenRouterDecisionsClient(
+        model_name="cloudflare/clef-flash",
+        api_key="or-secret",
+    )
+    res = client.ask(
+        {"period": 3},
+        {
+            orig_key_1: {"type": "noul"},
+            orig_key_2: {"type": "noul"},
+        },
+    )
+
+    req = captured_requests[0]
+    assert req.get_header("Authorization") == "Bearer or-secret"
+    assert req.get_header("Http-referer") == "https://spof-bench.uairi.org"
+    assert req.get_header("X-title") == "SPOF-Bench Decision Model Edition"
+    assert res.answers == {
+        orig_key_1: {"type": "noul", "noul": 0.15},
+        orig_key_2: {"type": "noul", "noul": 0.85},
+        "unmapped_extra": {"type": "noul", "noul": 0.5},
+    }
+    assert res.input_tokens == 77
+    assert res.output_tokens == 9
+    assert res.model_version == "cloudflare/clef-flash"
+    assert res.raw_headers == {
+        "X-Request-Id": "or-req-1",
+        "x-openrouter-cost": "0.00123",
+    }

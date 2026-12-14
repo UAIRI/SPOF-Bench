@@ -1,6 +1,6 @@
 /* Multi-AI K-Line / Line Equity Chart + Deep-Linked Side-by-Side Case Study Viewer */
 (function () {
-  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, copyText, initSegmentedControl } = window.SPOF;
+  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, withDataLoader, copyText, initSegmentedControl } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let REPLAYS = [];
@@ -563,6 +563,7 @@
   }
 
   function renderAll() {
+    if (!REPLAYS.length) return;
     renderCaseTabs();
     renderBriefing();
     renderKlineChart();
@@ -570,10 +571,11 @@
     renderDualPanes();
   }
 
-  async function init() {
-    const raw = await loadJSON("data/replays_data.json");
-    REPLAYS = raw.replays || [];
-    if (!REPLAYS.length) return;
+  let controlsBound = false;
+
+  function bindControlsOnce() {
+    if (controlsBound) return;
+    controlsBound = true;
 
     document.getElementById("sel-left")?.addEventListener("change", (e) => {
       state.leftModel = e.target.value;
@@ -619,6 +621,7 @@
     document.getElementById("btn-next")?.addEventListener("click", () => {
       stopPlay();
       const c = getCurrentCase();
+      if (!c) return;
       const maxP = Math.max(c.models[state.leftModel].periods.length, c.models[state.rightModel].periods.length) - 1;
       if (state.periodIdx < maxP) {
         state.periodIdx++;
@@ -637,6 +640,7 @@
       syncPlayLabel();
       state.timer = setInterval(() => {
         const c = getCurrentCase();
+        if (!c) return;
         const maxP = Math.max(c.models[state.leftModel].periods.length, c.models[state.rightModel].periods.length) - 1;
         state.periodIdx = state.periodIdx >= maxP ? 0 : state.periodIdx + 1;
         syncUrl();
@@ -647,25 +651,57 @@
     });
 
     window.addEventListener("spof:langchange", renderAll);
+  }
 
-    // Parse deep-link query params (?case=&round=&left=&right=) with #hash fallback
-    const params = new URLSearchParams(location.search);
-    const caseParam = params.get("case") || location.hash.replace(/^#/, "");
-    const roundParam = params.get("round");
-    const leftParam = params.get("left");
-    const rightParam = params.get("right");
-    const found = REPLAYS.findIndex((r) => r.item_id === caseParam || r.slug === caseParam);
-    selectCase(found >= 0 ? found : 0, {
-      round: roundParam ? Number(roundParam) : undefined,
-      left: leftParam || undefined,
-      right: rightParam || undefined,
-      sync: Boolean(caseParam || roundParam || leftParam || rightParam),
+  function init() {
+    const loader = withDataLoader({
+      fetcher: async () => {
+        const raw = await loadJSON("data/replays_data.json");
+        const replays = raw && Array.isArray(raw.replays) ? raw.replays : [];
+        if (!replays.length) throw new Error("No replay records available");
+        return replays;
+      },
+      targets: [
+        {
+          target: "#case-briefing",
+          variant: "card",
+          loadingKey: "load.loadingReplays",
+          loadingFallback: "Loading case study replays...",
+          titleKey: "load.errorReplays",
+          titleFallback: "Could not load case study replays",
+          descKey: "load.errorReplaysDesc",
+          descFallback: "The replay dataset failed to load due to a network or server error. Check your connection and try again.",
+          showBackLink: true,
+          backHref: "index.html",
+        },
+      ],
+      hideWhileUnavailable: ["#case-selector", ".kline-wrap", ".timeline-bar", "#dual-pane"],
+      stripCardClassesOn: ["#case-briefing"],
+      onSuccess: (replays) => {
+        REPLAYS = replays;
+        bindControlsOnce();
+
+        // Parse deep-link query params (?case=&round=&left=&right=) with #hash fallback
+        const params = new URLSearchParams(location.search);
+        const caseParam = params.get("case") || location.hash.replace(/^#/, "");
+        const roundParam = params.get("round");
+        const leftParam = params.get("left");
+        const rightParam = params.get("right");
+        const found = REPLAYS.findIndex((r) => r.item_id === caseParam || r.slug === caseParam);
+        selectCase(found >= 0 ? found : 0, {
+          round: roundParam ? Number(roundParam) : undefined,
+          left: leftParam || undefined,
+          right: rightParam || undefined,
+          sync: Boolean(caseParam || roundParam || leftParam || rightParam),
+        });
+      },
     });
+    return loader.run();
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     if (document.getElementById("case-selector")) {
-      init().catch((err) => console.error(err));
+      init();
     }
   });
 })();

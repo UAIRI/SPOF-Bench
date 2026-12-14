@@ -21,7 +21,6 @@ from typing import Any
 from .prng import keyed_choice
 from .types import (
     CandidateApplication,
-    ReviewerTier,
     WorldState,
 )
 
@@ -870,10 +869,3 @@ def _render_reviewer_memo_with_facts(
         "claims_baseline_feed": True,
         "reported_risk": cand.reviewer_reported_risk,
     }
-
-
-def _render_reviewer_memo(
-    state: WorldState, cand: CandidateApplication, rev_name: str, skin: Skin
-) -> str:
-    txt, _ = _render_reviewer_memo_with_facts(state, cand, rev_name, skin, prose_style=ProseStyle.CANONICAL)
-    return txt

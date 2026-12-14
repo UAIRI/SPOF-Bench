@@ -10,7 +10,6 @@ import forkbench.engine as engine_mod
 from forkbench import (
     ActionBundle,
     AvailabilityBrokerEnv,
-    CandidateDecision,
     DifficultyTier,
     NodeArchetype,
     PerturbationType,

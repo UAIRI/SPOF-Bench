@@ -1,6 +1,6 @@
 /* Guided Sequential 3-Step Due-Diligence Round (Company A–F, 100-Point Scale, Human Default | AI -> submit.html) */
 (function () {
-  const { esc, safeColor, loadJSON, copyText } = window.SPOF;
+  const { esc, safeColor, loadJSON, withDataLoader, copyText } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let CH = null;
@@ -602,15 +602,41 @@
     }
   }
 
-  async function init() {
-    CH = await loadJSON("data/play_challenge.json");
-    window.addEventListener("spof:langchange", render);
-    render();
+  let langBound = false;
+
+  function init() {
+    const loader = withDataLoader({
+      fetcher: () => loadJSON("data/play_challenge.json"),
+      targets: [
+        {
+          target: "#play-stage",
+          variant: "card",
+          loadingKey: "load.loadingPlay",
+          loadingFallback: "Loading interactive round...",
+          titleKey: "load.errorPlay",
+          titleFallback: "Could not load interactive round",
+          descKey: "load.errorPlayDesc",
+          descFallback: "The interactive round dataset failed to load due to a network or server error. Check your connection and try again.",
+          showBackLink: true,
+          backHref: "index.html",
+        },
+      ],
+      hideWhileUnavailable: ["#play-stepper", "#play-result"],
+      onSuccess: (challenge) => {
+        CH = challenge;
+        if (!langBound) {
+          langBound = true;
+          window.addEventListener("spof:langchange", render);
+        }
+        render();
+      },
+    });
+    return loader.run();
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     if (document.getElementById("play-stage")) {
-      init().catch((err) => console.error(err));
+      init();
     }
   });
 })();
