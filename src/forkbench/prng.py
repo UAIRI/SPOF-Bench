@@ -12,8 +12,6 @@ from typing import Sequence, TypeVar
 
 T = TypeVar("T")
 
-_UINT64_MAX_F = float(1 << 64)
-
 
 def keyed_uint64(seed: int, *keys: object) -> int:
     """Return a deterministic unsigned 64-bit integer from (seed, *keys)."""
@@ -35,14 +33,6 @@ def keyed_u01(seed: int, *keys: object) -> float:
 def keyed_uniform(seed: int, low: float, high: float, *keys: object) -> float:
     """Return a deterministic uniform float in [low, high)."""
     return low + (high - low) * keyed_u01(seed, *keys)
-
-
-def keyed_int(seed: int, low: int, high_inclusive: int, *keys: object) -> int:
-    """Return a deterministic integer in [low, high_inclusive]."""
-    if high_inclusive < low:
-        raise ValueError(f"Invalid range [{low}, {high_inclusive}]")
-    span = high_inclusive - low + 1
-    return low + (keyed_uint64(seed, *keys) % span)
 
 
 def keyed_choice(seed: int, items: Sequence[T], *keys: object) -> T:
