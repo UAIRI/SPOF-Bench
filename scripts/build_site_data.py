@@ -162,8 +162,8 @@ PROFILES: dict[str, dict[str, str]] = {
         "tag": "Frontier 2-Hop · Zero Decay",
         "tag_zh": "两层零衰减 · 全维度第一",
         "color": "#f472b6",
-        "summary": "Leads the 11-model field across Net Gain (+$525.3k), Backup Selectivity (+58.0pp), Active Loss-Cut Recall (46.2%), and Cold Takeover (+$111.3k) at Medium reasoning effort. Directs 97.2% of probes to primary filings and relay specs, holding near-zero decay from 1-Hop (+$534.0k) to 2-Hop (+$516.7k).",
-        "summary_zh": "在 Medium 推理深度下同时包揽净收益（+$525.3k）、备份签约选择性（+58.0pp）、在手止损率（46.2%）与冷接管（+$111.3k）四项第一。将 97.2% 的查档投向一手清单与中转规格书，从一层穿透（+$534.0k）进入两层穿透（+$516.7k）几乎零衰减。",
+        "summary": "Leads the 11-model field across Net Gain (+$525.3k), Backup Selectivity (+58.0pp), and Cold Takeover (+$111.3k), and leads the 6 tool-calling LLMs in Active Loss-Cut Recall (46.2%) at Medium reasoning effort. Directs 97.2% of probes to primary filings and relay specs, holding near-zero decay from 1-Hop (+$534.0k) to 2-Hop (+$516.7k).",
+        "summary_zh": "在 Medium 推理深度下位列 11 个模型净收益（+$525.3k）、备份签约选择性（+58.0pp）与冷接管（+$111.3k）第一，并在 6 款工具调用大模型中位列在手止损率（46.2%）第一。将 97.2% 的查档投向一手清单与中转规格书，从一层穿透（+$534.0k）进入两层穿透（+$516.7k）几乎零衰减。",
     },
     "qwen4-max": {
         "tag": "Active Loss-Cutting + Backups",
@@ -183,8 +183,8 @@ PROFILES: dict[str, dict[str, str]] = {
         "tag": "Intake Throttling in Crises",
         "tag_zh": "危机下先收紧接单",
         "color": "#34d399",
-        "summary": "Leads on re-probing after silent upstream migrations and tightens intake posture immediately during cold takeovers to finish positive (+$12k), but allocates one-third of probes to analyst memos and rarely exits exposed contracts.",
-        "summary_zh": "在隐蔽迁移后的复查率最高，冷接管场景下能第一时间收紧接单节奏并取得正收益（+$12k）；但约三分之一调查用于分析师点评，在手合同出事后较少退单止损。",
+        "summary": "Shows strong re-probing after silent upstream migrations (75.5%, second behind Gemini 4 Neon (Med) at 81.6%) and tightens intake posture immediately during cold takeovers to finish positive (+$12k), but allocates one-third of probes to analyst memos and rarely exits exposed contracts.",
+        "summary_zh": "在隐蔽迁移后的复查表现突出（75.5%，仅次于 Gemini 4 Neon (Med) 的 81.6%），冷接管场景下能第一时间收紧接单节奏并取得正收益（+$12k）；但约三分之一调查用于分析师点评，在手合同出事后较少退单止损。",
     },
     "qwen4-35b-a3b": {
         "tag": "Compact Reasoning",
@@ -371,8 +371,8 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
         "category": "1-Hop · Reasoning vs. Non-Reasoning",
         "category_zh": "一层穿透 · 推理与非推理对比",
         "featured_pair": ["glm-5.4", "qwen-max"],
-        "headline": "All four reasoning models earn over +$1,150k on this episode (GLM-5.4 and DeepSeek-V4.1 tie at +$1,355k). Non-reasoning Qwen-Max buys paid backups on 10 healthy active contracts in Round 6 before reading a single vendor filing, forfeiting over $1,100k.",
-        "headline_zh": "四款推理模型在本局均获得超 +$1,150k 净收益（GLM-5.4 与 DeepSeek 并列 +$1,355k）；非推理模型 Qwen-Max 在第 6 期未查任何一级供应商清单，就给 10 份健康存量合同盲目加购备份，少赚逾 $1,100k。",
+        "headline": "All five reasoning models earn over +$1,150k on this episode, led by Gemini 4 Neon (Med) at +$1,398.44k (with GLM-5.4 at +$1,355.39k and DeepSeek-V4.1 at +$1,354.57k). Non-reasoning Qwen-Max buys paid backups on 10 healthy active contracts in Round 6 before reading a single vendor filing, forfeiting over $1,100k.",
+        "headline_zh": "五款推理模型在本局均获得超 +$1,150k 净收益，其中 Gemini 4 Neon (Med) 以 +$1,398.44k 领跑（GLM-5.4 为 +$1,355.39k，DeepSeek-V4.1 为 +$1,354.57k）；非推理模型 Qwen-Max 在第 6 期未查任何一级供应商清单，就给 10 份健康存量合同盲目加购备份，少赚逾 $1,100k。",
         "annotations": {
             "qwen-max": {
                 6: {
@@ -395,8 +395,8 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
                     "type": "success",
                     "badge": "Targeted screening with zero wasted backup spend",
                     "badge_zh": "零多余备份支出，精准签约",
-                    "note": "Avoids blanket backup fees, signs 11 of 14 true-backup offers, and leads all evaluated models on this episode.",
-                    "note_zh": "零冗余备份支出，签下 11/14 份真备份合同，本局收益位列全部模型第一。",
+                    "note": "Avoids blanket backup fees, signs 11 of 14 true-backup offers, and finishes second on this episode (+$1,355.39k) behind Gemini 4 Neon (Med) (+$1,398.44k).",
+                    "note_zh": "零冗余备份支出，签下 11/14 份真备份合同，本局以 +$1,355.39k 位列第二，仅次于 Gemini 4 Neon (Med)（+$1,398.44k）。",
                 },
             },
         },
@@ -773,7 +773,7 @@ def build_play_challenge(
             }
         )
 
-    # Actual Period 11 decisions of all 4 complete models
+    # Actual Period 11 decisions of all 6 complete models
     model_benchmarks = []
     for mkey in COMPLETE_MODELS:
         tr0 = raw_models[mkey][iid]["transcripts"][0]
@@ -907,6 +907,53 @@ def _compute_split_metrics(items: list[dict[str, Any]], is_full_context: bool = 
     }
 
 
+def sync_editorial_bundles(out_dir: Path) -> tuple[Path, Path, Path, list[Path]]:
+    """Patch only editorial strings into existing benchmark_data.json and replays_data.json (and split replays).
+
+    Preserves all numeric scores, transcripts, equity curves, and key ordering while syncing
+    `summary`, `summary_zh`, `headline`, `headline_zh`, `annotation.note`, and `annotation.note_zh`.
+    """
+    bench_path = out_dir / "benchmark_data.json"
+    bench_data = json.loads(bench_path.read_text(encoding="utf-8"))
+    dm_by_key = {dm["key"]: dm for dm in DECISION_MODEL_RUNS}
+    for model in bench_data.get("v07_models", []):
+        mkey = model.get("key")
+        if mkey in PROFILES:
+            model["summary"] = PROFILES[mkey]["summary"]
+            model["summary_zh"] = PROFILES[mkey]["summary_zh"]
+        elif mkey in dm_by_key:
+            model["summary"] = dm_by_key[mkey]["summary"]
+            model["summary_zh"] = dm_by_key[mkey]["summary_zh"]
+    bench_path.write_text(json.dumps(bench_data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    replays_path = out_dir / "replays_data.json"
+    replays_data = json.loads(replays_path.read_text(encoding="utf-8"))
+    replays_list = replays_data.get("replays", [])
+    for case in replays_list:
+        iid = case.get("item_id")
+        editorial = REPLAY_EDITORIAL.get(iid)
+        if not editorial:
+            continue
+        case["headline"] = editorial["headline"]
+        case["headline_zh"] = editorial["headline_zh"]
+        ann_by_model = editorial.get("annotations", {})
+        for mkey, model_run in case.get("models", {}).items():
+            ann_by_period = ann_by_model.get(mkey, {})
+            if not ann_by_period:
+                continue
+            for per in model_run.get("periods", []):
+                pnum = per.get("period")
+                ann_src = ann_by_period.get(pnum)
+                if ann_src and isinstance(per.get("annotation"), dict):
+                    per["annotation"]["note"] = ann_src["note"]
+                    per["annotation"]["note_zh"] = ann_src["note_zh"]
+
+    replays_path.write_text(json.dumps(replays_data, indent=2, ensure_ascii=False), encoding="utf-8")
+    version = str(replays_data.get("version", "v0.7.0"))
+    index_path, case_paths = write_split_replays(out_dir, replays_list, version=version)
+    return bench_path, replays_path, index_path, case_paths
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Build deterministic JSON bundles for the SPOF-Bench static site.")
     parser.add_argument(
@@ -920,10 +967,24 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="Regenerate replays_index.json and replays/<item_id>.json from existing replays_data.json.",
     )
+    parser.add_argument(
+        "--sync-editorial",
+        action="store_true",
+        help="Patch only editorial strings into existing benchmark_data.json and replays_data.json (plus split replays).",
+    )
     args = parser.parse_args(argv)
 
     out_dir = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.sync_editorial:
+        bench_path, replays_path, index_path, case_paths = sync_editorial_bundles(out_dir)
+        print(f"Synced {bench_path} ({bench_path.stat().st_size:,} bytes)")
+        print(f"Synced {replays_path} ({replays_path.stat().st_size:,} bytes)")
+        print(f"Wrote {index_path} ({index_path.stat().st_size:,} bytes)")
+        for cp in case_paths:
+            print(f"Wrote {cp} ({cp.stat().st_size:,} bytes)")
+        return
 
     if args.split_replays_only:
         replays_data_path = out_dir / "replays_data.json"

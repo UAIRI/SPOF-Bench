@@ -65,7 +65,7 @@ Decision Model Edition rows use a unified full-context closed-set choice protoco
 
 ## 4. Three Key Findings
 
-1. **Frontier 2-hop resilience and full-stack dominance**: Gemini 4 Neon (Med) ranks #1 across Net Gain (+$525.3k, +$139.0k over Qwen4-Max, `p_Holm = 0.0025`, and 110.2% of Full-Ref), Backup Selectivity (+58.0pp), Active Loss-Cut Recall (46.2%), Silent-Switch Re-Probing (81.6%), and Cold Takeover (+$111.3k), holding near-zero decay from 1-Hop (+$534.0k) to 2-Hop (+$516.7k).
+1. **Frontier 2-hop resilience and full-stack dominance**: Gemini 4 Neon (Med) ranks #1 across Net Gain (+$525.3k, +$139.0k over Qwen4-Max, `p_Holm = 0.0025`, and 110.2% of Full-Ref), Backup Selectivity (+58.0pp), Silent-Switch Re-Probing (81.6%), and Cold Takeover (+$111.3k), and leads the 6 tool-calling LLMs in Active Loss-Cut Recall (46.2%), holding near-zero decay from 1-Hop (+$534.0k) to 2-Hop (+$516.7k).
 2. **Screening accuracy and portfolio value diverge**: DeepSeek-V4.1-Flash-1017 (isoquant) ranks second on backup selectivity (+50.1pp), yet trails Qwen4-Max on net gain (+$353.3k vs +$386.3k) due to low active loss-cutting (7.4% vs 42.0%). Qwen-Max beats GLM-5.4 on selectivity (+41.2pp vs +34.8pp) yet finishes negative (-$20.8k) by buying paid backups on healthy deals.
 3. **1-Hop vs. 2-Hop separation and Cold Takeover shifts**: Without chain of thought, Clef 2 takes #1 on 1-Hop (+$548.9k, 76.9% loss-cut precision) then drops -$333.7k on 2-Hop (+$215.2k). Across the 4 no-handoff Cold Takeover games, only Gemini 4 Neon (+$111.3k) and GLM-5.4 (+$12.5k) finish positive, with GLM-5.4 flipping ahead of Qwen4-Max (-$53.7k) by tightening intake on Round 1.
 
