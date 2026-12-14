@@ -1157,7 +1157,7 @@ def test_inspect_ai_export_populates_profile_decoding_meta_and_probe_type_counts
     assert rm["model_args"] == {"base_url": "https://api.openai.com/v1"}
     assert "_inspect_missing_samples" not in rm
     assert len(exported["items"]) == 1
-    ptc = exported["items"][0]["probe_type_counts"]
+    ptc = exported["items"][0]["probe_counts"]
     assert isinstance(ptc, dict)
     assert set(ptc.keys()) == {"vendor_disclosure", "entity_name", "relay_spec", "reviewer_memo", "other"}
     assert sum(ptc.values()) > 0
@@ -1233,22 +1233,22 @@ def test_ingest_submission_computes_probe_shares_and_preserves_legacy_fallback(
     assert m_dm["underlying_probe_pct"] is None
     assert m_dm["vendor_probe_pct"] == 0.0
 
-    # Legacy submission without probe_type_counts falls back safely to 0.0
+    # Legacy submission without probe_counts emits None (not 0.0) for probe shares
     m_legacy = ingest_mod._split_metrics([{"delta_v": 50.0}], is_full_context=False)
-    assert m_legacy["vendor_probe_pct"] == 0.0
-    assert m_legacy["relay_probe_pct"] == 0.0
-    assert m_legacy["memo_probe_pct"] == 0.0
-    assert m_legacy["underlying_probe_pct"] == 0.0
+    assert m_legacy["vendor_probe_pct"] is None
+    assert m_legacy["relay_probe_pct"] is None
+    assert m_legacy["memo_probe_pct"] is None
+    assert m_legacy["underlying_probe_pct"] is None
 
-    # End-to-end: export mini_full_base_report with probe_type_counts and run ingest_submission.py --dry-run
+    # End-to-end: export mini_full_base_report with probe_counts and run ingest_submission.py --dry-run
     raw_path = _write_json(tmp_path / "mini_full.json", mini_full_base_report)
     sub_out = tmp_path / "mini_exported.submission.json"
     assert verify_eval("mini", raw_path, expected_runoff_samples=100, export_submission=sub_out) == 0
 
     # Inject a small relay/memo count onto item 0 so all three probe buckets are exercised in --dry-run
     sub_data = json.loads(sub_out.read_text(encoding="utf-8"))
-    sub_data["items"][0]["probe_type_counts"]["relay_spec"] = max(1, sub_data["items"][0]["probe_type_counts"]["relay_spec"])
-    sub_data["items"][0]["probe_type_counts"]["reviewer_memo"] = max(1, sub_data["items"][0]["probe_type_counts"]["reviewer_memo"])
+    sub_data["items"][0]["probe_counts"]["relay_spec"] = max(1, sub_data["items"][0]["probe_counts"]["relay_spec"])
+    sub_data["items"][0]["probe_counts"]["reviewer_memo"] = max(1, sub_data["items"][0]["probe_counts"]["reviewer_memo"])
     sub_out.write_text(json.dumps(sub_data, indent=2), encoding="utf-8")
 
     proc = subprocess.run(

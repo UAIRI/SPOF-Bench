@@ -212,6 +212,11 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--checkpoint", default=None)
     ap.add_argument("--verbose", action="store_true")
     add_transcript_args(ap)
+    ap.add_argument(
+        "--continue-on-error",
+        action="store_true",
+        help="Continue evaluating remaining items if an item fails, recording failures in the report.",
+    )
     ap.add_argument("--out", default=None, help="Output JSON path (defaults to artifacts/eval_<provider>_<model>.json for paid providers).")
     args = ap.parse_args(argv)
 
@@ -280,6 +285,11 @@ def main(argv: list[str] | None = None) -> None:
             allow_insecure_http=args.allow_insecure_http,
         )
 
+    try:
+        backend.validate_credentials()
+    except RuntimeError as exc:
+        raise SystemExit(f"ERROR: {exc}") from exc
+
     # 3. Load and strictly validate pack / group / item filters
     pack = load_and_filter_pack(
         args.pack,
@@ -319,6 +329,7 @@ def main(argv: list[str] | None = None) -> None:
             max_workers=args.workers,
             checkpoint_path=args.checkpoint,
             verbose=args.verbose,
+            continue_on_error=args.continue_on_error,
         )
 
     print(json.dumps(report["profile"], indent=2, ensure_ascii=False))

@@ -602,12 +602,12 @@ _SMALL_LLM_EXTRACTOR_SYSTEM = (
 
 def _fallback_parse_paraphrased_surface(text: str) -> dict[str, Any]:
     """Broad non-LLM fallback extractor used strictly in mock/offline mode or malformed JSON recovery."""
-    money = [float(x) for x in re.findall(r"(?:\$|USD\s*)(\d+(?:\.\d+)?)k", text, re.I)]
+    money = [float(x) for x in re.findall(r"(?:\$|USD\s*)(\d+(?:\.\d+)?)k", text, re.IGNORECASE)]
     fee = money[0] if len(money) >= 1 else 20.0
     cost = money[1] if len(money) >= 2 else 14.0
-    dur_m = re.search(r"(\d+)(?:-period|-month|\s+monthly\s+cycles|\s+periods|\s+cycles)", text, re.I)
+    dur_m = re.search(r"(\d+)(?:-period|-month|\s+monthly\s+cycles|\s+periods|\s+cycles)", text, re.IGNORECASE)
     dur = int(dur_m.group(1)) if dur_m else 6
-    risk_m = re.search(r"\b(low|medium|high)\s+(?:risk|exposure)", text, re.I)
+    risk_m = re.search(r"\b(low|medium|high)\s+(?:risk|exposure)", text, re.IGNORECASE)
     rev_risk = risk_m.group(1).lower() if risk_m else "medium"
     low = text.lower()
     is_dual = any(
@@ -678,7 +678,7 @@ class SmallLLMSingleDocAgent:
         self.total_completion_tokens += resp.usage.completion_tokens
         raw = (resp.text or "").strip()
         # Extract JSON block if wrapped in fences
-        m = re.search(r"\{.*\}", raw, re.S)
+        m = re.search(r"\{.*\}", raw, re.DOTALL)
         try:
             obj = json.loads(m.group(0) if m else raw)
             fee = float(obj["fee"])

@@ -22,7 +22,7 @@ SPOF-Bench maintains two verification tracks:
    Confirm the output ends with:
    `[PASS] verified 64 items against forkbench_core_v0.7.json: max |ΔV_live - ΔV_replay| = 0.0000`
 
-   *Why export a submission JSON?* Full raw evaluation logs with chain-of-thought text are typically 15–45 MB each. `--export-submission` strips verbose prose/CoT while retaining the exact deterministic per-period `action_bundles`, `probe_type_counts`, metadata, `profile`, and verified metrics (~200–400 KB), so GitHub Actions CI replays your entire 64-game run automatically in pull requests without bloating git history.
+   *Why export a submission JSON?* Full raw evaluation logs with chain-of-thought text are typically 15–45 MB each. `--export-submission` strips verbose prose/CoT while retaining the exact deterministic per-period `action_bundles`, `probe_counts`, metadata, `profile`, and verified metrics (~200–400 KB), so GitHub Actions CI replays your entire 64-game run automatically in pull requests without bloating git history.
 
 3. **Open a Pull Request on GitHub** committing **only** `results/submissions/<slug>.submission.json` using `.github/PULL_REQUEST_TEMPLATE.md` and include:
    - Exact model identifier, provider, date evaluated, and decoding parameters (`temperature`, `reasoning_effort` / thinking config, `max_tokens`, `max_tool_rounds`).

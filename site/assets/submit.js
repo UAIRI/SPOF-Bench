@@ -276,13 +276,18 @@
         : "Re-export using spof-bench-verify --strict-submission --export-submission to populate profile and model metadata.",
     });
 
-    // 7. Per-item probe_type_counts
+    // 7. Per-item probe_counts
     let itemsWithProbes = 0;
     let totalVendor = 0;
     let totalRelay = 0;
     let totalMemo = 0;
     items.forEach((it) => {
-      const ptc = it && typeof it === "object" ? it.probe_type_counts : null;
+      const ptc =
+        it && typeof it === "object"
+          ? it.probe_counts && typeof it.probe_counts === "object"
+            ? it.probe_counts
+            : it.probe_type_counts
+          : null;
       if (ptc && typeof ptc === "object") {
         const hasKeys = ["vendor_disclosure", "entity_name", "relay_spec", "reviewer_memo", "other"].every(
           (k) => typeof ptc[k] === "number" && Number.isInteger(ptc[k]) && ptc[k] >= 0
@@ -302,12 +307,12 @@
       label: zh ? "查档分类计数：" : "Probe counters:",
       detail: probeOk
         ? `vendor ${totalVendor} / relay ${totalRelay} / memo ${totalMemo}`
-        : `${itemsWithProbes} / ${items.length} ${zh ? "条含 probe_type_counts" : "items have probe_type_counts"}`,
+        : `${itemsWithProbes} / ${items.length} ${zh ? "条含 probe_counts" : "items have probe_counts"}`,
       fix: probeOk
         ? ""
         : zh
         ? "请使用最新版 spof-bench-verify --export-submission 从原始含 transcripts 日志重新导出以保留查档统计。"
-        : "Re-export from the raw eval log (with transcripts) using spof-bench-verify --export-submission to preserve probe_type_counts.",
+        : "Re-export from the raw eval log (with transcripts) using spof-bench-verify --export-submission to preserve probe_counts.",
     });
 
     const passed = checks.filter((c) => c.status === "pass").length;
