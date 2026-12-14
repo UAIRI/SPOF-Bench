@@ -353,6 +353,59 @@ def create_replay_harness(it: Any) -> AgentHarness:
     return h
 
 
+_PROBE_COUNT_KEYS = ("vendor_disclosure", "entity_name", "relay_spec", "reviewer_memo", "other")
+
+
+def extract_probe_counts(rec: dict[str, Any]) -> dict[str, int] | None:
+    """Extract per-document-type `probe_document` call counts from compact `probe_counts` or `transcripts`."""
+    existing = rec.get("probe_counts")
+    if isinstance(existing, dict):
+        counts = {k: 0 for k in _PROBE_COUNT_KEYS}
+        for k, v in existing.items():
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+                continue
+            iv = int(v)
+            if iv < 0:
+                continue
+            if k in counts:
+                counts[k] += iv
+            else:
+                counts["other"] += iv
+        return counts
+
+    transcripts = rec.get("transcripts")
+    if not isinstance(transcripts, list) or not transcripts:
+        return None
+
+    counts = {k: 0 for k in _PROBE_COUNT_KEYS}
+    for tr in transcripts:
+        if not isinstance(tr, dict):
+            continue
+        for msg in tr.get("messages") or []:
+            if not isinstance(msg, dict) or msg.get("role") != "assistant":
+                continue
+            for tc in msg.get("tool_calls") or []:
+                if not isinstance(tc, dict):
+                    continue
+                fn = tc.get("function") or {}
+                if not isinstance(fn, dict) or fn.get("name") != "probe_document":
+                    continue
+                raw_args = fn.get("arguments", "{}")
+                try:
+                    args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                    if not isinstance(args, dict):
+                        args = {}
+                except Exception:
+                    args = {}
+                q = str(args.get("doc_id") or args.get("entity_name") or "")
+                pt = q.split(":")[0] if ":" in q else "entity_name"
+                if pt in counts:
+                    counts[pt] += 1
+                else:
+                    counts["other"] += 1
+    return counts
+
+
 def extract_actions(rec: dict[str, Any]) -> list[ActionBundle]:
     """Extract deterministic per-period `ActionBundle`s from transcripts or compact `action_bundles`."""
     if isinstance(rec.get("action_bundles"), list) and rec["action_bundles"]:
@@ -1435,6 +1488,9 @@ def verify_eval(
         if export_submission is not None:
             compact_rec = {k: v for k, v in rec.items() if k != "transcripts"}
             compact_rec["action_bundles"] = executed_bundles
+            probe_counts = extract_probe_counts(rec)
+            if probe_counts is not None:
+                compact_rec["probe_counts"] = probe_counts
             compact_items.append(compact_rec)
 
     if strict_transcripts and profile is not None:
