@@ -8,151 +8,73 @@
 import * as THREE from "./vendor/three.module.min.js";
 
 const isZh = () => Boolean(window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh");
-const reducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const reducedMotionQuery =
+  typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)")
+    : null;
+let prefersReducedMotion = Boolean(reducedMotionQuery && reducedMotionQuery.matches);
+const reducedMotionListeners = new Set();
+
+function handleReducedMotionChange(event) {
+  prefersReducedMotion = Boolean(event && event.matches);
+  reducedMotionListeners.forEach((fn) => fn(prefersReducedMotion));
+}
+
+if (reducedMotionQuery) {
+  if (typeof reducedMotionQuery.addEventListener === "function") {
+    reducedMotionQuery.addEventListener("change", handleReducedMotionChange);
+  } else if (typeof reducedMotionQuery.addListener === "function") {
+    reducedMotionQuery.addListener(handleReducedMotionChange);
+  }
+}
+
+const reducedMotion = () => prefersReducedMotion;
 const esc = (s) => (window.SPOF && window.SPOF.esc ? window.SPOF.esc(s) : String(s ?? ""));
 const safeColor = (value, fallback = "#60a5fa") =>
   window.SPOF && window.SPOF.safeColor ? window.SPOF.safeColor(value, fallback) : fallback;
 
-function hasWebGL() {
+let cachedWebGL = null;
+export function hasWebGL() {
+  if (cachedWebGL !== null) return cachedWebGL;
   try {
     const c = document.createElement("canvas");
-    return Boolean(window.WebGLRenderingContext && (c.getContext("webgl2") || c.getContext("webgl")));
-  } catch {
-    return false;
-  }
-}
-
-/* ==========================================================================
-   1. Subtle Hero Ambient 3D Obsidian Dependency Lattice (#hero-three-bg)
-   ========================================================================== */
-export function initHeroAmbientLattice(containerId) {
-  const el = document.getElementById(containerId);
-  if (!el || !hasWebGL()) return;
-
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(42, el.clientWidth / Math.max(1, el.clientHeight), 0.1, 100);
-  camera.position.set(0, 1.4, 9.5);
-
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(el.clientWidth, el.clientHeight);
-  el.appendChild(renderer.domElement);
-
-  const root = new THREE.Group();
-  scene.add(root);
-
-  // Architectural recessed floor grid
-  const grid = new THREE.GridHelper(22, 26, 0x26262f, 0x181820);
-  grid.position.y = -2.2;
-  grid.material.opacity = 0.55;
-  grid.material.transparent = true;
-  root.add(grid);
-
-  // Two subtle depth layers of dependency nodes (strictly green & red — no blue!)
-  const nodes = [];
-  const nodeGeo = new THREE.OctahedronGeometry(0.085, 0);
-  const okMat = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.78 });
-  const redMat = new THREE.MeshBasicMaterial({ color: 0xf87171, transparent: true, opacity: 0.88 });
-
-  const seedPts = [
-    [-5.8, 1.2, -1.6], [-4.2, 1.3, -0.6], [-2.5, 1.1, -1.4], [-1.0, 1.3, -0.4],
-    [1.1, 1.2, -0.8], [2.7, 1.3, -1.5], [4.3, 1.1, -0.5], [5.9, 1.2, -1.3],
-    [-4.8, -0.9, -1.1], [-1.7, -0.9, -1.0], [1.8, -0.9, -1.2], [4.9, -0.9, -1.0],
-  ];
-  seedPts.forEach((p, i) => {
-    const isSpofBranch = i === 4 || i === 5 || i === 6 || i === 10;
-    const isSpofCore = i === 10;
-    const m = new THREE.Mesh(nodeGeo, isSpofBranch ? redMat : okMat);
-    m.position.set(p[0], p[1], p[2]);
-    if (isSpofCore) m.scale.setScalar(1.45);
-    root.add(m);
-    nodes.push(m);
-  });
-
-  // Subtle curved links + travelling optical pulses (emerald green & crimson red only)
-  const links = [
-    [0, 8, 0x34d399], [1, 8, 0x34d399],
-    [2, 9, 0x34d399], [3, 9, 0x34d399],
-    [4, 10, 0xf87171], [5, 10, 0xf87171], [6, 10, 0xf87171],
-    [7, 11, 0x34d399],
-  ];
-  const curves = [];
-  const pulses = [];
-  const pulseGeo = new THREE.SphereGeometry(0.055, 8, 8);
-
-  links.forEach(([aIdx, bIdx, hex], i) => {
-    const a = nodes[aIdx].position;
-    const b = nodes[bIdx].position;
-    const mid = new THREE.Vector3((a.x + b.x) * 0.5, (a.y + b.y) * 0.5 - 0.15, (a.z + b.z) * 0.5 + 0.35);
-    const curve = new THREE.QuadraticBezierCurve3(a.clone(), mid, b.clone());
-    const pts = curve.getPoints(24);
-    const geo = new THREE.BufferGeometry().setFromPoints(pts);
-    const mat = new THREE.LineBasicMaterial({ color: hex, transparent: true, opacity: hex === 0xf87171 ? 0.34 : 0.22 });
-    root.add(new THREE.Line(geo, mat));
-    curves.push(curve);
-
-    const pMesh = new THREE.Mesh(pulseGeo, new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.85 }));
-    root.add(pMesh);
-    pulses.push({ mesh: pMesh, curve, offset: i * 0.17, speed: hex === 0xf87171 ? 0.22 : 0.14 });
-  });
-
-  // Subtle radar ring around the single SPOF node
-  const ringGeo = new THREE.RingGeometry(0.22, 0.25, 32);
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xf87171, side: THREE.DoubleSide, transparent: true, opacity: 0.35 });
-  const ring = new THREE.Mesh(ringGeo, ringMat);
-  ring.position.copy(nodes[10].position);
-  ring.rotation.x = -Math.PI / 2;
-  root.add(ring);
-
-  let targetX = 0, targetY = 0;
-  window.addEventListener("pointermove", (e) => {
-    targetX = ((e.clientX / window.innerWidth) - 0.5) * 0.6;
-    targetY = ((e.clientY / window.innerHeight) - 0.5) * 0.35;
-  }, { passive: true });
-
-  let visible = true;
-  if ("IntersectionObserver" in window) {
-    new IntersectionObserver((entries) => {
-      visible = entries[0].isIntersecting;
-    }, { threshold: 0.02 }).observe(el);
-  }
-
-  const ro = new ResizeObserver(() => {
-    const w = el.clientWidth, h = Math.max(1, el.clientHeight);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
-  });
-  ro.observe(el);
-
-  const clock = new THREE.Clock();
-  function animate() {
-    requestAnimationFrame(animate);
-    if (!visible) return;
-    const t = clock.getElapsedTime();
-    const rm = reducedMotion();
-
-    camera.position.x += (targetX * 1.4 - camera.position.x) * 0.035;
-    camera.position.y += (1.35 - targetY * 0.9 - camera.position.y) * 0.035;
-    camera.lookAt(0, 0.15, -1);
-
-    if (!rm) {
-      root.rotation.y = Math.sin(t * 0.12) * 0.05;
-      pulses.forEach((p) => {
-        const u = (t * p.speed + p.offset) % 1;
-        p.curve.getPoint(u, p.mesh.position);
-      });
-      const rs = 1 + (t * 0.65) % 1.9;
-      ring.scale.setScalar(rs);
-      ringMat.opacity = Math.max(0, 0.38 * (1 - ((t * 0.65) % 1.9) / 1.9));
+    const gl =
+      typeof window !== "undefined" &&
+      window.WebGLRenderingContext &&
+      (c.getContext("webgl2") || c.getContext("webgl"));
+    if (gl) {
+      const loseCtx = typeof gl.getExtension === "function" ? gl.getExtension("WEBGL_lose_context") : null;
+      if (loseCtx && typeof loseCtx.loseContext === "function") {
+        loseCtx.loseContext();
+      }
+      cachedWebGL = true;
+    } else {
+      cachedWebGL = false;
     }
-    renderer.render(scene, camera);
+  } catch {
+    cachedWebGL = false;
   }
-  animate();
+  return cachedWebGL;
+}
+
+function isElementInViewport(el) {
+  if (!el || typeof el.getBoundingClientRect !== "function") return true;
+  const rect = el.getBoundingClientRect();
+  const vh = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 0;
+  const vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
+  return (
+    rect.width > 0 &&
+    rect.height > 0 &&
+    rect.bottom > 0 &&
+    rect.top < vh &&
+    rect.right > 0 &&
+    rect.left < vw
+  );
 }
 
 /* ==========================================================================
-   2. Interactive 3D Multi-Hop Supply-Chain X-Ray Explorer
+   1. Interactive 3D Multi-Hop Supply-Chain X-Ray Explorer
    Modes: "d2" (1-Hop) | "d3" (2-Hop) | "switch" (Silent Switch) | "paper" (Fog)
    Features: Drag-to-orbit, Raycaster hover tooltip, Click-to-probe, Trigger Outage
    ========================================================================== */
@@ -164,12 +86,14 @@ export function initSupplyChain3D(stageId, opts = {}) {
   const tooltipEl = stage.querySelector(".three-tooltip");
   const statusEl = stage.querySelector(".three-hud-status");
 
+  const initW = Math.max(1, stage.clientWidth);
+  const initH = Math.max(1, stage.clientHeight);
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(38, stage.clientWidth / Math.max(1, stage.clientHeight), 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(38, initW / initH, 0.1, 100);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(stage.clientWidth, stage.clientHeight);
+  renderer.setSize(initW, initH);
   stage.insertBefore(renderer.domElement, stage.firstChild);
 
   // Studio Kumo obsidian lighting
@@ -325,8 +249,25 @@ export function initSupplyChain3D(stageId, opts = {}) {
     tag.textContent = isZh() ? spec.zh : spec.en;
     if (labelLayer) labelLayer.appendChild(tag);
 
-    nodeMap[spec.id] = { spec, mesh, rim, tag, baseColor: mat.color.getHex() };
+    nodeMap[spec.id] = {
+      spec,
+      mesh,
+      rim,
+      tag,
+      baseColor: mat.color.getHex(),
+      lastX: NaN,
+      lastY: NaN,
+      lastOpacity: "",
+    };
   });
+
+  function invalidateLabelCache() {
+    Object.values(nodeMap).forEach((entry) => {
+      entry.lastX = NaN;
+      entry.lastY = NaN;
+      entry.lastOpacity = "";
+    });
+  }
 
   // Concentric shockwave rings under Upstream #4
   const shockRings = [];
@@ -411,11 +352,13 @@ export function initSupplyChain3D(stageId, opts = {}) {
       if (mode !== "paper") {
         const pMat = new THREE.MeshBasicMaterial({ color: isDanger ? 0xfecaca : hex });
         const pMesh = new THREE.Mesh(pulseGeo, pMat);
+        curve.getPoint((idx * 0.21) % 1, pMesh.position);
         edgeGroup.add(pMesh);
         activePulses.push({ mesh: pMesh, curve, offset: idx * 0.21, speed: isDanger ? 0.46 : 0.3, isDanger });
       }
     });
 
+    invalidateLabelCache();
     // Update vendor colors if silent switch exposed Offer A too
     updateStatusBadge();
   }
@@ -444,6 +387,7 @@ export function initSupplyChain3D(stageId, opts = {}) {
       tag.textContent = zh ? spec.zh : spec.en;
     });
     updateStatusBadge();
+    requestRender();
   }
 
   // Orbit & pointer raycasting state
@@ -451,11 +395,13 @@ export function initSupplyChain3D(stageId, opts = {}) {
   const spherical = { ...defaultSpherical };
   const targetSph = { ...defaultSpherical };
   let dragging = false, lastX = 0, lastY = 0, movedDist = 0;
+  let hoveredId = null;
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2(-9, -9);
 
   stage.addEventListener("pointerdown", (e) => {
+    if (e.target && typeof e.target.closest === "function" && e.target.closest("button")) return;
     dragging = true;
     movedDist = 0;
     lastX = e.clientX;
@@ -464,6 +410,7 @@ export function initSupplyChain3D(stageId, opts = {}) {
   });
   stage.addEventListener("pointermove", (e) => {
     const rect = stage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
     pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
@@ -475,6 +422,7 @@ export function initSupplyChain3D(stageId, opts = {}) {
       lastY = e.clientY;
       targetSph.theta -= dx * 0.0075;
       targetSph.phi = Math.max(0.45, Math.min(1.48, targetSph.phi - dy * 0.0065));
+      requestRender();
       return;
     }
 
@@ -486,6 +434,10 @@ export function initSupplyChain3D(stageId, opts = {}) {
       if (mode === "paper" && spec.layer > 1) {
         tooltipEl.classList.remove("visible");
         stage.style.cursor = "grab";
+        if (hoveredId !== null) {
+          hoveredId = null;
+          requestRender();
+        }
         return;
       }
       stage.style.cursor = "pointer";
@@ -497,15 +449,23 @@ export function initSupplyChain3D(stageId, opts = {}) {
         : (spec.type === "root_spof"
           ? (zh ? "单点故障：所有汇聚于此的合同同时违约" : "Single point of failure: all converging legs fail jointly")
           : (zh ? "点击下方“模拟故障”观察级联传播" : "Click Trigger Outage to watch cascade propagation"));
-      tooltipEl.innerHTML = `<div class="tt-head"><span>${title}</span><span class="mono" style="font-size:11px;color:var(--text-color-kumo-subtle)">L${spec.layer}</span></div><div style="color:var(--ink-2);margin-bottom:4px;">${role}</div><div style="font-size:11.5px;color:var(--text-color-kumo-subtle);">${extra}</div>`;
+      tooltipEl.innerHTML = `<div class="tt-head"><span>${esc(title)}</span><span class="mono" style="font-size:11px;color:var(--text-color-kumo-subtle)">L${esc(spec.layer)}</span></div><div style="color:var(--ink-2);margin-bottom:4px;">${esc(role)}</div><div style="font-size:11.5px;color:var(--text-color-kumo-subtle);">${esc(extra)}</div>`;
       const lx = Math.min(rect.width - 260, Math.max(12, e.clientX - rect.left + 14));
       const ly = Math.min(rect.height - 96, Math.max(12, e.clientY - rect.top - 12));
       tooltipEl.style.left = `${lx}px`;
       tooltipEl.style.top = `${ly}px`;
       tooltipEl.classList.add("visible");
+      if (hoveredId !== spec.id) {
+        hoveredId = spec.id;
+        requestRender();
+      }
     } else if (tooltipEl) {
       tooltipEl.classList.remove("visible");
       stage.style.cursor = dragging ? "grabbing" : "grab";
+      if (hoveredId !== null) {
+        hoveredId = null;
+        requestRender();
+      }
     }
   });
   stage.addEventListener("pointerup", (e) => {
@@ -521,7 +481,11 @@ export function initSupplyChain3D(stageId, opts = {}) {
           triggerOutage();
         } else {
           probedId = spec.id;
-          setTimeout(() => { probedId = null; }, 1600);
+          requestRender();
+          setTimeout(() => {
+            probedId = null;
+            requestRender();
+          }, 1600);
         }
       }
     }
@@ -529,6 +493,7 @@ export function initSupplyChain3D(stageId, opts = {}) {
   });
   stage.addEventListener("pointerleave", () => {
     dragging = false;
+    hoveredId = null;
     if (tooltipEl) tooltipEl.classList.remove("visible");
   });
 
@@ -536,52 +501,120 @@ export function initSupplyChain3D(stageId, opts = {}) {
     mode = nextMode;
     outageWave = 0;
     buildEdges();
+    requestRender();
     if (opts.onModeChange) opts.onModeChange(mode);
   }
 
   function triggerOutage() {
     if (mode === "paper") setMode("d3");
     outageWave = 1.0;
+    requestRender();
   }
 
   function resetCamera() {
     Object.assign(targetSph, defaultSpherical);
+    requestRender();
+  }
+
+  let stageWidth = stage.clientWidth;
+  let stageHeight = stage.clientHeight;
+  let visible = "IntersectionObserver" in window ? isElementInViewport(stage) : true;
+  let rafId = null;
+
+  function canRender() {
+    return visible && !document.hidden && stageWidth > 0 && stageHeight > 0;
+  }
+
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function requestRender() {
+    if (!canRender()) {
+      stopLoop();
+      return;
+    }
+    if (rafId === null) {
+      rafId = requestAnimationFrame(animate);
+    }
+  }
+
+  function syncLoop() {
+    if (!canRender()) {
+      stopLoop();
+      return;
+    }
+    requestRender();
   }
 
   buildEdges();
 
-  let visible = true;
   if ("IntersectionObserver" in window) {
     new IntersectionObserver((entries) => {
-      visible = entries[0].isIntersecting;
+      const entry = entries[entries.length - 1];
+      const nextVisible = Boolean(entry && entry.isIntersecting);
+      if (nextVisible && !visible) invalidateLabelCache();
+      visible = nextVisible;
+      syncLoop();
     }, { threshold: 0.02 }).observe(stage);
   }
 
-  const ro = new ResizeObserver(() => {
-    const w = stage.clientWidth, h = Math.max(1, stage.clientHeight);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
+  document.addEventListener("visibilitychange", syncLoop);
+  reducedMotionListeners.add((rm) => {
+    if (rm) {
+      stopLoop();
+      requestRender();
+    } else {
+      syncLoop();
+    }
   });
-  ro.observe(stage);
+
+  function updateSize() {
+    stageWidth = stage.clientWidth;
+    stageHeight = stage.clientHeight;
+    if (stageWidth <= 0 || stageHeight <= 0) {
+      stopLoop();
+      return;
+    }
+    camera.aspect = stageWidth / stageHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(stageWidth, stageHeight);
+    invalidateLabelCache();
+    syncLoop();
+  }
+
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(updateSize).observe(stage);
+  } else {
+    window.addEventListener("resize", updateSize, { passive: true });
+  }
 
   const clock = new THREE.Clock();
   const projVec = new THREE.Vector3();
 
   function animate() {
-    requestAnimationFrame(animate);
-    if (!visible) return;
+    rafId = null;
+    if (!canRender()) return;
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.getElapsedTime();
     const rm = reducedMotion();
 
     // Gentle idle architectural sway when not dragging
-    if (!dragging && !rm) {
-      targetSph.theta += Math.sin(t * 0.25) * 0.00045;
+    if (rm) {
+      spherical.theta = targetSph.theta;
+      spherical.phi = targetSph.phi;
+      spherical.radius = targetSph.radius;
+    } else {
+      if (!dragging) {
+        targetSph.theta += Math.sin(t * 0.25) * 0.00045;
+      }
+      spherical.theta += (targetSph.theta - spherical.theta) * 0.08;
+      spherical.phi += (targetSph.phi - spherical.phi) * 0.08;
+      spherical.radius += (targetSph.radius - spherical.radius) * 0.08;
     }
-    spherical.theta += (targetSph.theta - spherical.theta) * 0.08;
-    spherical.phi += (targetSph.phi - spherical.phi) * 0.08;
-    spherical.radius += (targetSph.radius - spherical.radius) * 0.08;
 
     camera.position.set(
       spherical.radius * Math.sin(spherical.phi) * Math.sin(spherical.theta),
@@ -592,12 +625,18 @@ export function initSupplyChain3D(stageId, opts = {}) {
 
     // Smoothly animate fog curtain for "paper" mode
     const fogTarget = mode === "paper" ? 0.94 : 0.0;
-    fogCurtain.material.opacity += (fogTarget - fogCurtain.material.opacity) * 0.12;
-    fogEdge.material.opacity += ((mode === "paper" ? 0.6 : 0.0) - fogEdge.material.opacity) * 0.12;
+    const fogEdgeTarget = mode === "paper" ? 0.6 : 0.0;
+    if (rm) {
+      fogCurtain.material.opacity = fogTarget;
+      fogEdge.material.opacity = fogEdgeTarget;
+    } else {
+      fogCurtain.material.opacity += (fogTarget - fogCurtain.material.opacity) * 0.12;
+      fogEdge.material.opacity += (fogEdgeTarget - fogEdge.material.opacity) * 0.12;
+    }
     fogCurtain.visible = fogCurtain.material.opacity > 0.02;
 
     // Outage cascade animation
-    if (outageWave > 0) {
+    if (!rm && outageWave > 0) {
       outageWave = Math.max(0, outageWave - dt * 0.34);
     }
     const exposedVendors = mode === "switch" ? ["vE", "vF", "vB"] : ["vE", "vF"];
@@ -636,35 +675,53 @@ export function initSupplyChain3D(stageId, opts = {}) {
         r.mesh.scale.setScalar(1 + prog * (outageWave > 0.1 ? 2.6 : 1.7));
         r.mat.opacity = mode === "paper" ? 0 : (1 - prog) * (outageWave > 0.1 ? 0.75 : 0.36);
       });
+    } else {
+      shockRings.forEach((r) => {
+        r.mat.opacity = mode === "paper" ? 0 : (outageWave > 0.1 ? 0.55 : 0.28);
+      });
     }
 
-    // Project 3D node positions to crisp HTML tags
-    const w = stage.clientWidth, h = stage.clientHeight;
-    Object.values(nodeMap).forEach(({ spec, mesh, tag }) => {
+    // Project 3D node positions to crisp HTML tags on the compositor thread
+    Object.values(nodeMap).forEach((entry) => {
+      const { spec, mesh, tag } = entry;
       if (!mesh.visible || (mode === "paper" && spec.layer > 1)) {
-        tag.style.opacity = "0";
+        if (entry.lastOpacity !== "0") {
+          tag.style.opacity = "0";
+          entry.lastOpacity = "0";
+        }
         return;
       }
       projVec.copy(mesh.position);
       projVec.y += spec.layer === 1 ? 0.56 : spec.layer === 3 ? -0.45 : 0.44;
       projVec.project(camera);
-      const sx = (projVec.x * 0.5 + 0.5) * w;
-      const sy = (-projVec.y * 0.5 + 0.5) * h;
-      tag.style.left = `${sx}px`;
-      tag.style.top = `${sy}px`;
-      tag.style.opacity = projVec.z < 1 ? "1" : "0";
+      const sx = Math.round((projVec.x * 0.5 + 0.5) * stageWidth);
+      const sy = Math.round((-projVec.y * 0.5 + 0.5) * stageHeight);
+      const opacity = projVec.z < 1 ? "1" : "0";
+      if (sx !== entry.lastX || sy !== entry.lastY) {
+        tag.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`;
+        entry.lastX = sx;
+        entry.lastY = sy;
+      }
+      if (opacity !== entry.lastOpacity) {
+        tag.style.opacity = opacity;
+        entry.lastOpacity = opacity;
+      }
     });
 
     renderer.render(scene, camera);
+
+    if (!rm && canRender()) {
+      rafId = requestAnimationFrame(animate);
+    }
   }
-  animate();
+  syncLoop();
 
   window.addEventListener("spof:langchange", syncLabelsLang);
   return { setMode, triggerOutage, resetCamera, syncLabelsLang };
 }
 
 /* ==========================================================================
-   3. Leaderboard 3D Capability Space (Net Gain × Selectivity × Loss-Cut)
+   2. Leaderboard 3D Capability Space (Net Gain × Selectivity × Loss-Cut)
    ========================================================================== */
 export function initCapabilitySpace3D(stageId) {
   const stage = document.getElementById(stageId);
@@ -673,12 +730,14 @@ export function initCapabilitySpace3D(stageId) {
   const labelLayer = stage.querySelector(".three-label-layer");
   const tooltipEl = stage.querySelector(".three-tooltip");
 
+  const initW = Math.max(1, stage.clientWidth);
+  const initH = Math.max(1, stage.clientHeight);
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(40, stage.clientWidth / Math.max(1, stage.clientHeight), 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.1, 100);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(stage.clientWidth, stage.clientHeight);
+  renderer.setSize(initW, initH);
   stage.insertBefore(renderer.domElement, stage.firstChild);
 
   scene.add(new THREE.AmbientLight(0xe4e4e7, 0.8));
@@ -721,13 +780,26 @@ export function initCapabilitySpace3D(stageId) {
     d.className = "three-node-tag muted";
     d.textContent = isZh() ? a.zh : a.en;
     if (labelLayer) labelLayer.appendChild(d);
-    return { ...a, el: d };
+    return { ...a, el: d, lastX: NaN, lastY: NaN, lastOpacity: "" };
   });
 
   const dataGroup = new THREE.Group();
   world.add(dataGroup);
   let pointEntries = [];
   let interactive = [];
+
+  function invalidateLabelCache() {
+    pointEntries.forEach((entry) => {
+      entry.lastX = NaN;
+      entry.lastY = NaN;
+      entry.lastOpacity = "";
+    });
+    axisEls.forEach((entry) => {
+      entry.lastX = NaN;
+      entry.lastY = NaN;
+      entry.lastOpacity = "";
+    });
+  }
 
   function clearData() {
     while (dataGroup.children.length) {
@@ -742,7 +814,11 @@ export function initCapabilitySpace3D(stageId) {
 
   function setData(models, baselines, splitKey) {
     clearData();
-    if (!models || !models.length) return;
+    if (!models || !models.length) {
+      invalidateLabelCache();
+      requestRender();
+      return;
+    }
 
     const getSplit = (m) => (m.splits && m.splits[splitKey]) ? m.splits[splitKey] : {
       delta_v: m.base_delta_v, se: m.base_se, trap_sel_plain: m.trap_sel_plain,
@@ -802,7 +878,7 @@ export function initCapabilitySpace3D(stageId) {
       const shortName = m.label.replace(" (isoquant)", "");
       tag.textContent = `${shortName} (${sign}$${Math.abs(Math.round(sp.delta_v))}k)`;
       if (labelLayer) labelLayer.appendChild(tag);
-      pointEntries.push({ pos: orb.position, el: tag });
+      pointEntries.push({ pos: orb.position, el: tag, lastX: NaN, lastY: NaN, lastOpacity: "" });
     });
 
     // Add non-AI reference floor markers (Do-Nothing / Pass All & OverCautious / Always Backup)
@@ -837,30 +913,37 @@ export function initCapabilitySpace3D(stageId) {
         const nm = b.key === "do_nothing" ? (isZh() ? "全部拒签" : "Pass All") : (isZh() ? "全加备份" : "Always Backup");
         tag.textContent = `${nm} (${dv >= 0 ? "+" : "-"}$${Math.abs(Math.round(dv))}k)`;
         if (labelLayer) labelLayer.appendChild(tag);
-        pointEntries.push({ pos: box.position, el: tag });
+        pointEntries.push({ pos: box.position, el: tag, lastX: NaN, lastY: NaN, lastOpacity: "" });
       });
     }
+
+    invalidateLabelCache();
+    requestRender();
   }
 
   // Orbit controls
   const sph = { theta: 0.62, phi: 1.05, radius: 11.2 };
   const tgt = { ...sph };
   let dragging = false, lx = 0, ly = 0;
+  let hoveredModelKey = null;
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2(-9, -9);
 
   stage.addEventListener("pointerdown", (e) => {
+    if (e.target && typeof e.target.closest === "function" && e.target.closest("button")) return;
     dragging = true; lx = e.clientX; ly = e.clientY;
     stage.setPointerCapture(e.pointerId);
   });
   stage.addEventListener("pointermove", (e) => {
     const rect = stage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
     pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     if (dragging) {
       tgt.theta -= (e.clientX - lx) * 0.0075;
       tgt.phi = Math.max(0.45, Math.min(1.42, tgt.phi - (e.clientY - ly) * 0.0065));
       lx = e.clientX; ly = e.clientY;
+      requestRender();
       return;
     }
     raycaster.setFromCamera(pointer, camera);
@@ -884,38 +967,123 @@ export function initCapabilitySpace3D(stageId) {
       tooltipEl.style.top = `${Math.min(rect.height - 120, Math.max(12, e.clientY - rect.top - 12))}px`;
       tooltipEl.classList.add("visible");
       stage.style.cursor = "pointer";
+      const nextKey = model.key || model.label;
+      if (hoveredModelKey !== nextKey) {
+        hoveredModelKey = nextKey;
+        requestRender();
+      }
     } else if (tooltipEl) {
       tooltipEl.classList.remove("visible");
       stage.style.cursor = "grab";
+      if (hoveredModelKey !== null) {
+        hoveredModelKey = null;
+        requestRender();
+      }
     }
   });
   stage.addEventListener("pointerup", () => { dragging = false; });
-  stage.addEventListener("pointerleave", () => { dragging = false; if (tooltipEl) tooltipEl.classList.remove("visible"); });
-
-  let visible = false;
-  if ("IntersectionObserver" in window) {
-    new IntersectionObserver((entries) => { visible = entries[0].isIntersecting; }, { threshold: 0.02 }).observe(stage);
-  }
-  const ro = new ResizeObserver(() => {
-    const w = stage.clientWidth, h = Math.max(1, stage.clientHeight);
-    if (w < 10 || h < 10) return;
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
+  stage.addEventListener("pointerleave", () => {
+    dragging = false;
+    hoveredModelKey = null;
+    if (tooltipEl) tooltipEl.classList.remove("visible");
   });
-  ro.observe(stage);
+
+  let stageWidth = stage.clientWidth;
+  let stageHeight = stage.clientHeight;
+  let visible = "IntersectionObserver" in window ? isElementInViewport(stage) : true;
+  let active = true;
+  let rafId = null;
+
+  function canRender() {
+    return visible && active && !document.hidden && stageWidth >= 10 && stageHeight >= 10;
+  }
+
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function requestRender() {
+    if (!canRender()) {
+      stopLoop();
+      return;
+    }
+    if (rafId === null) {
+      rafId = requestAnimationFrame(animate);
+    }
+  }
+
+  function syncLoop() {
+    if (!canRender()) {
+      stopLoop();
+      return;
+    }
+    requestRender();
+  }
+
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      const nextVisible = Boolean(entry && entry.isIntersecting);
+      if (nextVisible && !visible) invalidateLabelCache();
+      visible = nextVisible;
+      syncLoop();
+    }, { threshold: 0.02 }).observe(stage);
+  }
+
+  document.addEventListener("visibilitychange", syncLoop);
+  reducedMotionListeners.add((rm) => {
+    if (rm) {
+      stopLoop();
+      requestRender();
+    } else {
+      syncLoop();
+    }
+  });
+
+  function updateSize() {
+    stageWidth = stage.clientWidth;
+    stageHeight = stage.clientHeight;
+    if (stageWidth < 10 || stageHeight < 10) {
+      stopLoop();
+      return;
+    }
+    camera.aspect = stageWidth / stageHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(stageWidth, stageHeight);
+    invalidateLabelCache();
+    syncLoop();
+  }
+
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(updateSize).observe(stage);
+  } else {
+    window.addEventListener("resize", updateSize, { passive: true });
+  }
 
   const proj = new THREE.Vector3();
   const clock = new THREE.Clock();
   function animate() {
-    requestAnimationFrame(animate);
-    if (!visible || stage.clientWidth < 10) return;
+    rafId = null;
+    if (!canRender()) return;
     const t = clock.getElapsedTime();
-    if (!dragging && !reducedMotion()) {
-      tgt.theta += Math.sin(t * 0.2) * 0.0004;
+    const rm = reducedMotion();
+
+    if (rm) {
+      sph.theta = tgt.theta;
+      sph.phi = tgt.phi;
+      sph.radius = tgt.radius;
+    } else {
+      if (!dragging) {
+        tgt.theta += Math.sin(t * 0.2) * 0.0004;
+      }
+      sph.theta += (tgt.theta - sph.theta) * 0.08;
+      sph.phi += (tgt.phi - sph.phi) * 0.08;
+      sph.radius += (tgt.radius - sph.radius) * 0.08;
     }
-    sph.theta += (tgt.theta - sph.theta) * 0.08;
-    sph.phi += (tgt.phi - sph.phi) * 0.08;
+
     camera.position.set(
       sph.radius * Math.sin(sph.phi) * Math.sin(sph.theta),
       sph.radius * Math.cos(sph.phi),
@@ -923,107 +1091,57 @@ export function initCapabilitySpace3D(stageId) {
     );
     camera.lookAt(0, 0.25, 0);
 
-    const w = stage.clientWidth, h = stage.clientHeight;
-    const projectEl = (pos, el, dy = 0) => {
-      proj.copy(pos);
+    const projectEntry = (entry, dy = 0) => {
+      proj.copy(entry.pos);
       proj.y += dy;
       proj.project(camera);
-      el.style.left = `${(proj.x * 0.5 + 0.5) * w}px`;
-      el.style.top = `${(-proj.y * 0.5 + 0.5) * h}px`;
-      el.style.opacity = proj.z < 1 ? "1" : "0";
+      const sx = Math.round((proj.x * 0.5 + 0.5) * stageWidth);
+      const sy = Math.round((-proj.y * 0.5 + 0.5) * stageHeight);
+      const opacity = proj.z < 1 ? "1" : "0";
+      if (sx !== entry.lastX || sy !== entry.lastY) {
+        entry.el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`;
+        entry.lastX = sx;
+        entry.lastY = sy;
+      }
+      if (opacity !== entry.lastOpacity) {
+        entry.el.style.opacity = opacity;
+        entry.lastOpacity = opacity;
+      }
     };
-    pointEntries.forEach((p) => projectEl(p.pos, p.el, 0.4));
-    axisEls.forEach((a) => projectEl(a.pos, a.el, 0));
+    pointEntries.forEach((p) => projectEntry(p, 0.4));
+    axisEls.forEach((a) => projectEntry(a, 0));
 
     renderer.render(scene, camera);
+
+    if (!rm && canRender()) {
+      rafId = requestAnimationFrame(animate);
+    }
   }
-  animate();
+  syncLoop();
 
   window.addEventListener("spof:langchange", () => {
     axisEls.forEach((a) => { a.el.textContent = isZh() ? a.zh : a.en; });
+    requestRender();
   });
 
   return {
     setData,
-    resize: () => {
-      const w = stage.clientWidth, h = Math.max(1, stage.clientHeight);
-      if (w < 10 || h < 10) return;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+    resize: updateSize,
+    reset: () => {
+      Object.assign(tgt, { theta: 0.62, phi: 1.05, radius: 11.2 });
+      requestRender();
     },
-    reset: () => { Object.assign(tgt, { theta: 0.62, phi: 1.05, radius: 11.2 }); },
+    setActive: (nextActive) => {
+      active = Boolean(nextActive);
+      if (!active) {
+        stopLoop();
+      } else {
+        stageWidth = stage.clientWidth;
+        stageHeight = stage.clientHeight;
+        visible = "IntersectionObserver" in window ? isElementInViewport(stage) : true;
+        invalidateLabelCache();
+        syncLoop();
+      }
+    },
   };
 }
-
-/* ==========================================================================
-   Auto-bootstrap on pages that include data attributes or known stage IDs
-   ========================================================================== */
-window.addEventListener("DOMContentLoaded", () => {
-  // 1. Hero ambient lattice on Home
-  if (document.getElementById("hero-three-bg")) {
-    initHeroAmbientLattice("hero-three-bg");
-  }
-
-  // 2. Interactive 3D Supply-Chain X-Ray Explorer (Home & Methodology)
-  document.querySelectorAll("[data-spof-3d-explorer]").forEach((card) => {
-    const stage = card.querySelector(".three-stage");
-    if (!stage) return;
-    const initialMode = stage.dataset.initialMode || "d3";
-    let controller = null;
-    const modeControl = window.SPOF.initSegmentedControl(card, {
-      buttonSelector: "[data-3d-mode]",
-      valueAttr: "data-3d-mode",
-      initialValue: initialMode,
-      onChange: (m) => {
-        if (controller) controller.setMode(m);
-      },
-    });
-    controller = initSupplyChain3D(stage.id, {
-      initialMode,
-      onModeChange: (m) => {
-        if (modeControl) modeControl.setActive(m, { silent: true });
-      },
-    });
-    if (!controller) return;
-    const outBtn = card.querySelector("[data-3d-outage]");
-    if (outBtn) outBtn.addEventListener("click", () => controller.triggerOutage());
-    const resetBtn = card.querySelector("[data-3d-reset]");
-    if (resetBtn) resetBtn.addEventListener("click", () => controller.resetCamera());
-  });
-
-  // 3. Leaderboard 3D Capability Space switcher
-  const stage3d = document.getElementById("pareto-3d-stage");
-  if (stage3d) {
-    const cap3d = initCapabilitySpace3D("pareto-3d-stage");
-    window.SPOF_CAP_3D = cap3d;
-    const capViewGroup = document.querySelector("[data-cap-view]")?.closest(".tabs");
-    const wrap2d = document.getElementById("cap-view-2d");
-    const wrap3d = document.getElementById("cap-view-3d");
-    const xaxisTabs = document.getElementById("xaxis-tabs");
-    const reset3dBtn = document.getElementById("btn-cap3d-reset");
-    if (reset3dBtn && cap3d) reset3dBtn.addEventListener("click", () => cap3d.reset());
-
-    if (capViewGroup) {
-      window.SPOF.initSegmentedControl(capViewGroup, {
-        buttonSelector: "[data-cap-view]",
-        valueAttr: "data-cap-view",
-        initialValue: "2d",
-        onChange: (mode) => {
-          if (wrap2d) wrap2d.style.display = mode === "2d" ? "" : "none";
-          if (wrap3d) wrap3d.style.display = mode === "3d" ? "" : "none";
-          if (xaxisTabs) xaxisTabs.style.display = mode === "2d" ? "" : "none";
-          if (mode === "3d" && cap3d) {
-            requestAnimationFrame(() => cap3d.resize());
-          }
-        },
-      });
-    }
-
-    // If leaderboard already loaded data before module init, sync immediately
-    if (window.__SPOF_LATEST_CAP_DATA__ && cap3d) {
-      const { models, baselines, split } = window.__SPOF_LATEST_CAP_DATA__;
-      cap3d.setData(models, baselines, split);
-    }
-  }
-});
