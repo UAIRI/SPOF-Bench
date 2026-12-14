@@ -1061,6 +1061,18 @@ p code, li code, td code, .mono-inline {
 #pareto-chart-container { position: relative; }
 .pareto-svg, .kline-svg { width: 100%; height: auto; display: block; user-select: none; }
 .pareto-svg-empty .pareto-dimmable { opacity: 0.45; }
+.pareto-label-title,
+.pareto-label-sub,
+.pareto-ref-label {
+  paint-order: stroke;
+  stroke: var(--color-kumo-elevated);
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.pareto-label-connector {
+  pointer-events: none;
+}
 .pareto-empty-overlay {
   position: absolute;
   inset: 0;

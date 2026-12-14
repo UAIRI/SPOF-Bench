@@ -97,6 +97,7 @@ inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
 # Full 64-game primary leaderboard run (saves replayable transcripts by default)
 inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
+# Wheel compatibility alias: inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### Option B — Native CLI (Tool-Calling LLMs with Resumable Checkpoints)

@@ -21,6 +21,7 @@ from . import __version__
 from .benchmark_pack import BenchmarkPack
 from .cli_preflight import (
     add_transcript_args,
+    build_llm_backend,
     default_eval_output_path,
     load_and_filter_pack,
     resolve_llm_api_key,
@@ -28,13 +29,9 @@ from .cli_preflight import (
 from .harness import AgentHarness
 from .renderer import ProseStyle, Skin
 from .runner import (
-    AnthropicBackend,
     BenchmarkRunner,
-    GeminiBackend,
     ItemRunResult,
     LLMBackend,
-    MockPersonaBackend,
-    OpenAICompatibleBackend,
     TokenUsage,
     aggregate_causal_profile,
 )
@@ -359,62 +356,24 @@ def main(argv: list[str] | None = None) -> None:
         allow_empty_api_key=args.allow_empty_api_key,
     )
 
-    # 2. Instantiate backend upfront (validates base_url security and provider model names)
-    if args.provider == "mock":
-        persona = args.model if args.model in {"surface_fast", "sycophant_kpi", "frontier_multihop"} else "frontier_multihop"
-        backend: LLMBackend = MockPersonaBackend(persona)
-    elif args.provider == "openrouter":
-        backend = OpenAICompatibleBackend(
-            model_name=args.model,
-            api_key=api_key,
-            base_url=args.base_url or "https://openrouter.ai/api/v1",
-            temperature=args.temperature if args.temperature is not None else 0.6,
-            reasoning_effort=args.reasoning_effort,
-            max_tokens=args.max_tokens or 24576,
-            use_streaming=not args.no_stream,
-            echo_reasoning_content=not args.no_echo_reasoning,
-            allow_empty_api_key=args.allow_empty_api_key,
-            api_mode=args.api_mode,
-            allow_insecure_http=args.allow_insecure_http,
-        )
-    elif args.provider == "openai":
-        base_url = args.base_url or "https://api.openai.com/v1"
-        backend = OpenAICompatibleBackend(
-            model_name=args.model,
-            api_key=api_key,
-            base_url=base_url,
-            temperature=args.temperature if args.temperature is not None else 0.0,
-            reasoning_effort=args.reasoning_effort,
-            max_tokens=args.max_tokens,
-            use_streaming=not args.no_stream,
-            echo_reasoning_content=not args.no_echo_reasoning,
-            enable_thinking=True if args.enable_thinking else None,
-            allow_empty_api_key=allow_empty_flag,
-            api_mode=args.api_mode,
-            allow_insecure_http=args.allow_insecure_http,
-        )
-    elif args.provider == "anthropic":
-        backend = AnthropicBackend(
-            model_name=args.model,
-            api_key=api_key,
-            base_url=args.base_url or "https://api.anthropic.com/v1",
-            max_tokens=args.max_tokens or 4096,
-            temperature=args.temperature if args.temperature is not None else 0.0,
-            thinking_budget_tokens=args.thinking_budget,
-            allow_insecure_http=args.allow_insecure_http,
-        )
-    else:
-        backend = GeminiBackend(
-            model_name=args.model,
-            api_key=api_key,
-            base_url=args.base_url or "https://generativelanguage.googleapis.com/v1beta",
-            temperature=args.temperature,
-            thinking_budget=args.thinking_budget,
-            thinking_level=args.reasoning_effort,
-            max_output_tokens=args.max_tokens,
-            service_tier=args.service_tier,
-            allow_insecure_http=args.allow_insecure_http,
-        )
+    # 2. Instantiate backend upfront via shared factory (validates flags, base_url security, and model names)
+    backend = build_llm_backend(
+        args.provider,
+        args.model,
+        api_key=api_key,
+        base_url=args.base_url,
+        temperature=args.temperature,
+        max_tokens=args.max_tokens,
+        reasoning_effort=args.reasoning_effort,
+        thinking_budget=args.thinking_budget,
+        service_tier=args.service_tier,
+        no_stream=args.no_stream,
+        no_echo_reasoning=args.no_echo_reasoning,
+        enable_thinking=args.enable_thinking,
+        api_mode=args.api_mode,
+        allow_empty_api_key=allow_empty_flag if args.provider == "openai" else args.allow_empty_api_key,
+        allow_insecure_http=args.allow_insecure_http,
+    )
 
     try:
         backend.validate_credentials()

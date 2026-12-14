@@ -97,6 +97,7 @@ inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
 # 64 局主榜完整评测（默认保存可重放轨迹）
 inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
+# Wheel 兼容别名：inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### 方式 B — 原生断点续跑 CLI（工具调用大模型）

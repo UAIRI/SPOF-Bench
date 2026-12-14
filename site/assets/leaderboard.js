@@ -416,23 +416,394 @@
   }
 
   function shortChartLabel(label) {
-    if (label.length <= 20) return label;
+    if (label.length <= 22) return label;
     if (label.toLowerCase().startsWith("deepseek-v4.1-flash")) return "DeepSeek-V4.1-1017 (iq)";
     return label.slice(0, 20) + "…";
+  }
+
+  const LABEL_BOX_H = 30;
+  const LABEL_TITLE_OFFSET_Y = 11.5;
+  const LABEL_SUB_OFFSET_Y = 25.0;
+  const LABEL_GAP_X = 6;
+  const LABEL_GAP_Y = 4;
+  const MARKER_OBSTACLE_PAD = 8;
+
+  function isWideChar(code) {
+    return (
+      (code >= 0x2e80 && code <= 0x9fff) ||
+      (code >= 0xac00 && code <= 0xd7af) ||
+      (code >= 0xf900 && code <= 0xfaff) ||
+      (code >= 0xfe30 && code <= 0xfe4f) ||
+      (code >= 0xff00 && code <= 0xffef) ||
+      code === 0x2014 ||
+      code === 0x2026
+    );
   }
 
   function estimateTextWidth(text, asciiPx, widePx) {
     let width = 0;
     for (const ch of String(text ?? "")) {
-      width += ch.charCodeAt(0) > 0x7f ? widePx : asciiPx;
+      const code = ch.charCodeAt(0);
+      width += isWideChar(code) ? widePx : asciiPx;
     }
     return width;
   }
 
   function estimateLabelWidth(title, subMeta) {
-    const titleW = estimateTextWidth(title, 7.2, 12);
-    const subW = estimateTextWidth(subMeta, 6.6, 11);
+    // CJK/wide glyphs render at ~1.85x ASCII monospace advance; add 10px padding for stroke halo
+    const titleW = estimateTextWidth(title, 7.3, 13.6);
+    const subW = estimateTextWidth(subMeta, 6.7, 12.4);
     return Math.ceil(Math.max(titleW, subW)) + 10;
+  }
+
+  function computeMarkerRadius(m, splitData, xAxis) {
+    if (m && m.is_decision_model) {
+      return xAxis === "cost" ? 5.6 : 6.0;
+    }
+    if (xAxis === "cost") {
+      return 5.8;
+    }
+    const rawProbe = splitData ? splitData.underlying_probe_pct : null;
+    const probe = typeof rawProbe === "number" && Number.isFinite(rawProbe) ? Math.max(0, Math.min(100, rawProbe)) : 20;
+    return Number((5.0 + probe * 0.024).toFixed(2));
+  }
+
+  function boxesOverlap(a, b, gapX = 0, gapY = 0) {
+    return (
+      a.xMin - gapX < b.xMax &&
+      a.xMax + gapX > b.xMin &&
+      a.yMin - gapY < b.yMax &&
+      a.yMax + gapY > b.yMin
+    );
+  }
+
+  function boxHitsMarker(box, marker, padPx = MARKER_OBSTACLE_PAD) {
+    const nx = Math.max(box.xMin, Math.min(marker.cx, box.xMax));
+    const ny = Math.max(box.yMin, Math.min(marker.cy, box.yMax));
+    return Math.hypot(marker.cx - nx, marker.cy - ny) < marker.r + padPx;
+  }
+
+  function segmentHitsCircle(x1, y1, x2, y2, cx, cy, rad) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 1e-6) return Math.hypot(cx - x1, cy - y1) < rad;
+    let u = ((cx - x1) * dx + (cy - y1) * dy) / lenSq;
+    u = Math.max(0, Math.min(1, u));
+    return Math.hypot(cx - (x1 + u * dx), cy - (y1 + u * dy)) < rad;
+  }
+
+  function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+    const cross = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+    const d1 = cross(cx, cy, dx, dy, ax, ay);
+    const d2 = cross(cx, cy, dx, dy, bx, by);
+    const d3 = cross(ax, ay, bx, by, cx, cy);
+    const d4 = cross(ax, ay, bx, by, dx, dy);
+    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+  }
+
+  function segmentHitsBox(x1, y1, x2, y2, box) {
+    if (Math.max(x1, x2) < box.xMin || Math.min(x1, x2) > box.xMax) return false;
+    if (Math.max(y1, y2) < box.yMin || Math.min(y1, y2) > box.yMax) return false;
+    if (
+      (x1 >= box.xMin && x1 <= box.xMax && y1 >= box.yMin && y1 <= box.yMax) ||
+      (x2 >= box.xMin && x2 <= box.xMax && y2 >= box.yMin && y2 <= box.yMax)
+    ) {
+      return true;
+    }
+    return (
+      segmentsIntersect(x1, y1, x2, y2, box.xMin, box.yMin, box.xMax, box.yMin) ||
+      segmentsIntersect(x1, y1, x2, y2, box.xMax, box.yMin, box.xMax, box.yMax) ||
+      segmentsIntersect(x1, y1, x2, y2, box.xMax, box.yMax, box.xMin, box.yMax) ||
+      segmentsIntersect(x1, y1, x2, y2, box.xMin, box.yMax, box.xMin, box.yMin)
+    );
+  }
+
+  function computeLabelConnector(node, box) {
+    const bx1 = box.xMin - 3;
+    const bx2 = box.xMax + 3;
+    const by1 = box.yMin - 1;
+    const by2 = box.yMax + 1;
+    const x2 = Math.max(bx1, Math.min(node.cx, bx2));
+    const y2 = Math.max(by1, Math.min(node.cy, by2));
+    const dx = x2 - node.cx;
+    const dy = y2 - node.cy;
+    const dist = Math.hypot(dx, dy);
+    const ux = dist > 1e-6 ? dx / dist : 0;
+    const uy = dist > 1e-6 ? dy / dist : 0;
+    const x1 = node.cx + ux * (node.r + 2.5);
+    const y1 = node.cy + uy * (node.r + 2.5);
+    const connLen = Math.hypot(x2 - x1, y2 - y1);
+    const show = connLen >= 10;
+    return { x1, y1, x2, y2, dist, connLen, show };
+  }
+
+  const SEARCH_ANGLES_RAD = [
+    0, 180, -15, 15, -165, 165, -30, 30, -150, 150, -45, 45, -135, 135, -60, 60, -120, 120, -75, 75, -105, 105, -90,
+    90,
+  ].map((deg) => (deg * Math.PI) / 180);
+
+  const SEARCH_RADII = [12, 18, 26, 36, 48, 62, 78, 96, 116, 138, 162, 188];
+
+  function placeParetoLabels(nodes, refBoxes, bounds) {
+    if (!nodes.length) return [];
+
+    // Rank placement order by local cluster density + plot-wall proximity
+    // (wall-pinned & dense-cluster nodes have fewer open directions, so they claim clean nearby slots first)
+    const priorityByKey = new Map();
+    for (const a of nodes) {
+      let neighbors = 0;
+      let minDist = Infinity;
+      for (const b of nodes) {
+        if (a === b) continue;
+        const d = Math.hypot(a.cx - b.cx, a.cy - b.cy);
+        if (d < 95) neighbors += 1;
+        if (d < minDist) minDist = d;
+      }
+      const nearWall = a.cx - bounds.left < 135 || bounds.right - a.cx < 135 ? 85 : 0;
+      priorityByKey.set(a.key, neighbors * 100 + nearWall + (Number.isFinite(minDist) ? 100 / (1 + minDist) : 0));
+    }
+
+    const order = [...nodes].sort((a, b) => {
+      const dd = priorityByKey.get(b.key) - priorityByKey.get(a.key);
+      if (Math.abs(dd) > 1e-6) return dd;
+      if (Math.abs(a.cy - b.cy) > 1e-6) return a.cy - b.cy;
+      if (Math.abs(a.cx - b.cx) > 1e-6) return a.cx - b.cx;
+      return a.key.localeCompare(b.key);
+    });
+
+    const placed = [];
+    const placedByKey = new Map();
+    const minX = bounds.left;
+    const maxX = bounds.right;
+    const minY = bounds.top;
+    const maxY = bounds.bottom;
+
+    const isHardValid = (box) => {
+      if (box.xMin < minX || box.xMax > maxX || box.yMin < minY || box.yMax > maxY) return false;
+      for (let i = 0; i < nodes.length; i++) {
+        if (boxHitsMarker(box, nodes[i], MARKER_OBSTACLE_PAD)) return false;
+      }
+      for (let i = 0; i < placed.length; i++) {
+        if (boxesOverlap(box, placed[i].box, LABEL_GAP_X, LABEL_GAP_Y)) return false;
+      }
+      for (let i = 0; i < refBoxes.length; i++) {
+        if (boxesOverlap(box, refBoxes[i], 4, 2)) return false;
+      }
+      return true;
+    };
+
+    const scoreCandidate = (node, box, uyBias, isMiddle) => {
+      const conn = computeLabelConnector(node, box);
+      const gapDist = Math.max(0, conn.dist - node.r);
+      let score = gapDist * 1.15 + uyBias * 8 + (isMiddle ? 5 : 0);
+
+      for (let i = 0; i < nodes.length; i++) {
+        const other = nodes[i];
+        if (other !== node && segmentHitsCircle(conn.x1, conn.y1, conn.x2, conn.y2, other.cx, other.cy, other.r + 3.5)) {
+          score += 55;
+        }
+        // Soft penalty for sitting over a vertical error bar
+        if (
+          other.cx >= box.xMin - 2 &&
+          other.cx <= box.xMax + 2 &&
+          Math.min(other.yTop, other.yBot) <= box.yMax &&
+          Math.max(other.yTop, other.yBot) >= box.yMin
+        ) {
+          score += 8;
+        }
+      }
+
+      for (let i = 0; i < placed.length; i++) {
+        const prev = placed[i];
+        if (conn.show && segmentHitsBox(conn.x1, conn.y1, conn.x2, conn.y2, prev.box)) {
+          score += 75;
+        }
+        if (prev.conn.show && segmentHitsBox(prev.conn.x1, prev.conn.y1, prev.conn.x2, prev.conn.y2, box)) {
+          score += 75;
+        }
+        if (
+          conn.show &&
+          prev.conn.show &&
+          segmentsIntersect(conn.x1, conn.y1, conn.x2, conn.y2, prev.conn.x1, prev.conn.y1, prev.conn.x2, prev.conn.y2)
+        ) {
+          score += 40;
+        }
+      }
+
+      return { score, conn };
+    };
+
+    let needsRelaxation = false;
+
+    for (const node of order) {
+      const w = node.estW;
+      const h = node.boxH;
+      let best = null;
+
+      // 1. Multi-ring x 24-direction radial search around the marker
+      for (let ri = 0; ri < SEARCH_RADII.length; ri++) {
+        const dist = SEARCH_RADII[ri];
+        if (best && dist * 1.15 > best.score + 12) break;
+
+        for (let ai = 0; ai < SEARCH_ANGLES_RAD.length; ai++) {
+          const ang = SEARCH_ANGLES_RAD[ai];
+          const ux = Math.cos(ang);
+          const uy = Math.sin(ang);
+          const ax = node.cx + ux * (node.r + dist);
+          const ay = node.cy + uy * (node.r + dist);
+
+          let xMin;
+          let yMin;
+          let isMiddle = false;
+          if (ux > 0.32) {
+            xMin = ax;
+            yMin = ay - h * (0.5 - 0.35 * uy);
+          } else if (ux < -0.32) {
+            xMin = ax - w;
+            yMin = ay - h * (0.5 - 0.35 * uy);
+          } else {
+            xMin = ax - w / 2;
+            yMin = uy < 0 ? ay - h : ay;
+            isMiddle = true;
+          }
+
+          const rawBox = { xMin, xMax: xMin + w, yMin, yMax: yMin + h };
+          const tryBoxes = [rawBox];
+
+          // Also consider gently clamped-in-bounds variant if candidate touched plot edge
+          if (rawBox.xMin < minX || rawBox.xMax > maxX || rawBox.yMin < minY || rawBox.yMax > maxY) {
+            const cxMin = Math.max(minX, Math.min(maxX - w, xMin));
+            const cyMin = Math.max(minY, Math.min(maxY - h, yMin));
+            tryBoxes.push({ xMin: cxMin, xMax: cxMin + w, yMin: cyMin, yMax: cyMin + h });
+          }
+
+          for (const candBox of tryBoxes) {
+            if (!isHardValid(candBox)) continue;
+            const evalRes = scoreCandidate(node, candBox, Math.abs(uy), isMiddle);
+            if (!best || evalRes.score < best.score) {
+              best = { box: candBox, score: evalRes.score, conn: evalRes.conn };
+            }
+          }
+        }
+      }
+
+      // 2. Deterministic interior grid sweep fallback (handles dense vertical edge stacks)
+      if (!best) {
+        for (let gx = minX; gx <= maxX - w; gx += 12) {
+          for (let gy = minY; gy <= maxY - h; gy += 8) {
+            const candBox = { xMin: gx, xMax: gx + w, yMin: gy, yMax: gy + h };
+            if (!isHardValid(candBox)) continue;
+            const evalRes = scoreCandidate(node, candBox, 0.25, false);
+            if (!best || evalRes.score < best.score) {
+              best = { box: candBox, score: evalRes.score, conn: evalRes.conn };
+            }
+          }
+        }
+      }
+
+      // 3. Last-resort initial box (will be resolved by deterministic repulsion pass below)
+      if (!best) {
+        needsRelaxation = true;
+        const xMin = Math.max(minX, Math.min(maxX - w, node.cx + node.r + 12));
+        const yMin = Math.max(minY, Math.min(maxY - h, node.cy - h / 2));
+        const fallbackBox = { xMin, xMax: xMin + w, yMin, yMax: yMin + h };
+        best = { box: fallbackBox, score: Infinity, conn: computeLabelConnector(node, fallbackBox) };
+      }
+
+      const rec = { node, box: best.box, conn: best.conn };
+      placed.push(rec);
+      placedByKey.set(node.key, rec);
+    }
+
+    // 4. Deterministic repulsion/relaxation fallback if any box could not find an immediate collision-free slot
+    if (needsRelaxation) {
+      for (let iter = 0; iter < 60; iter++) {
+        let moved = false;
+        for (let i = 0; i < placed.length; i++) {
+          const a = placed[i].box;
+          const aw = a.xMax - a.xMin;
+          const ah = a.yMax - a.yMin;
+          let fx = 0;
+          let fy = 0;
+
+          // Repel from overlapping label boxes
+          for (let j = 0; j < placed.length; j++) {
+            if (i === j) continue;
+            const b = placed[j].box;
+            if (boxesOverlap(a, b, LABEL_GAP_X, LABEL_GAP_Y)) {
+              const ox = Math.min(a.xMax + LABEL_GAP_X - b.xMin, b.xMax + LABEL_GAP_X - a.xMin);
+              const oy = Math.min(a.yMax + LABEL_GAP_Y - b.yMin, b.yMax + LABEL_GAP_Y - a.yMin);
+              const acx = (a.xMin + a.xMax) / 2;
+              const acy = (a.yMin + a.yMax) / 2;
+              const bcx = (b.xMin + b.xMax) / 2;
+              const bcy = (b.yMin + b.yMax) / 2;
+              if (oy <= ox) {
+                fy += acy <= bcy ? -(oy * 0.55 + 1) : oy * 0.55 + 1;
+              } else {
+                fx += acx <= bcx ? -(ox * 0.55 + 1) : ox * 0.55 + 1;
+              }
+            }
+          }
+
+          // Repel from all markers
+          for (let m = 0; m < nodes.length; m++) {
+            const mk = nodes[m];
+            if (boxHitsMarker(a, mk, MARKER_OBSTACLE_PAD)) {
+              const acx = (a.xMin + a.xMax) / 2;
+              const acy = (a.yMin + a.yMax) / 2;
+              const dx = acx - mk.cx;
+              const dy = acy - mk.cy;
+              const d = Math.hypot(dx, dy) || 1;
+              fx += (dx / d) * 6;
+              fy += (dy / d) * 6;
+            }
+          }
+
+          if (Math.abs(fx) > 0.1 || Math.abs(fy) > 0.1) {
+            const nxMin = Math.max(minX, Math.min(maxX - aw, a.xMin + fx));
+            const nyMin = Math.max(minY, Math.min(maxY - ah, a.yMin + fy));
+            if (Math.abs(nxMin - a.xMin) > 0.1 || Math.abs(nyMin - a.yMin) > 0.1) {
+              a.xMin = nxMin;
+              a.xMax = nxMin + aw;
+              a.yMin = nyMin;
+              a.yMax = nyMin + ah;
+              moved = true;
+            }
+          }
+        }
+        if (!moved) break;
+      }
+      for (const rec of placed) {
+        rec.conn = computeLabelConnector(rec.node, rec.box);
+      }
+    }
+
+    return nodes.map((node) => {
+      const rec = placedByKey.get(node.key);
+      const box = rec.box;
+      let anchor;
+      let lx;
+      if (box.xMin >= node.cx) {
+        anchor = "start";
+        lx = box.xMin;
+      } else if (box.xMax <= node.cx) {
+        anchor = "end";
+        lx = box.xMax;
+      } else {
+        anchor = "middle";
+        lx = (box.xMin + box.xMax) / 2;
+      }
+      return {
+        node,
+        box,
+        anchor,
+        lx,
+        ly: box.yMin + LABEL_TITLE_OFFSET_Y,
+        subY: box.yMin + LABEL_SUB_OFFSET_Y,
+        conn: rec.conn,
+      };
+    });
   }
 
   function formatLegendLabel(m, zh) {
@@ -482,9 +853,9 @@
     const models = getFilteredModels();
     const blMap = Object.fromEntries(DATA.offline_baselines.map((b) => [b.key, b]));
 
-    const W = 980;
-    const H = 396;
-    const pad = { top: 24, right: 198, bottom: 52, left: 74 };
+    const W = 1000;
+    const H = 540;
+    const pad = { top: 36, right: 178, bottom: 58, left: 76 };
     const pw = W - pad.left - pad.right;
     const ph = H - pad.top - pad.bottom;
 
@@ -505,7 +876,7 @@
     // Exclude models missing a valid X value (e.g. Full-Context / Decision Models on probe, unpriced models on cost)
     const plotModels = models.filter((m) => {
       if (state.xAxis === "probe") {
-        return getSplit(m).underlying_probe_pct != null && !m.is_full_context && !m.is_decision_model;
+        return Number.isFinite(getSplit(m).underlying_probe_pct) && !m.is_full_context && !m.is_decision_model;
       }
       const xVal = cfg.getX(m);
       if (xVal == null || typeof xVal !== "number" || !Number.isFinite(xVal)) return false;
@@ -550,17 +921,21 @@
       svg += `<line x1="${px.toFixed(1)}" x2="${px.toFixed(1)}" y1="${pad.top}" y2="${H - pad.bottom}" stroke="var(--border)" stroke-width="1" stroke-dasharray="2,4" />`;
     }
 
-    // De-overlap right-hand reference line labels
+    // De-overlap right-hand reference line labels and record them as hard obstacles
     const refPlaced = activeRefs
       .map((rl) => ({ ...rl, py: yScale(rl.val), ly: yScale(rl.val) }))
       .sort((a, b) => a.py - b.py);
     for (let i = 1; i < refPlaced.length; i++) {
-      if (refPlaced[i].ly - refPlaced[i - 1].ly < 16) refPlaced[i].ly = refPlaced[i - 1].ly + 16;
+      if (refPlaced[i].ly - refPlaced[i - 1].ly < 18) refPlaced[i].ly = refPlaced[i - 1].ly + 18;
     }
+    const refLabelBoxes = [];
     for (const rl of refPlaced) {
       const lbl = `${zh ? rl.labelZh : rl.labelEn} ${fmtRoundK(rl.val)}`;
-      svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${rl.py.toFixed(1)}" y2="${rl.py.toFixed(1)}" stroke="${rl.color}" stroke-width="1.2" stroke-dasharray="${rl.dash}" opacity="0.65" />`;
-      svg += `<text x="${W - pad.right + 8}" y="${(rl.ly + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="10.5" font-weight="600" fill="${rl.color}">${esc(lbl)}</text>`;
+      const refX = W - pad.right + 8;
+      const refW = Math.ceil(estimateTextWidth(lbl, 6.7, 12.4)) + 8;
+      refLabelBoxes.push({ xMin: refX - 4, xMax: refX + refW, yMin: rl.ly - 10, yMax: rl.ly + 8 });
+      svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${rl.py.toFixed(1)}" y2="${rl.py.toFixed(1)}" stroke="${rl.color}" stroke-width="1.2" stroke-dasharray="${rl.dash}" opacity="0.6" />`;
+      svg += `<text class="pareto-ref-label" x="${refX}" y="${(rl.ly + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="10.5" font-weight="600" fill="${rl.color}">${esc(lbl)}</text>`;
     }
     svg += `</g>`;
 
@@ -571,209 +946,8 @@
 
     for (const xt of xB.ticks) {
       const px = xScale(xt);
-      svg += `<text x="${px.toFixed(1)}" y="${H - pad.bottom + 18}" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--muted)">${cfg.fmt(xt)}</text>`;
+      svg += `<text x="${px.toFixed(1)}" y="${H - pad.bottom + 20}" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--muted)">${cfg.fmt(xt)}</text>`;
     }
-
-    const placedLabels = [];
-    const minLy = pad.top + 14;
-    const maxLy = H - pad.bottom - 16;
-    const minGap = 29;
-    let labelsSvg = "";
-
-    for (const m of plotModels) {
-      const s = getSplit(m);
-      const cx = xScale(cfg.getX(m));
-      const cy = yScale(s.delta_v);
-      const yTop = yScale(s.delta_v + (s.se || 0));
-      const yBot = yScale(s.delta_v - (s.se || 0));
-      const isDm = Boolean(m.is_decision_model);
-      const r =
-        state.xAxis === "cost"
-          ? isDm
-            ? 5
-            : 7.5
-          : isDm
-          ? 9
-          : 8 + Math.max(0, ((s.underlying_probe_pct || 20) - 20) * 0.05);
-      const isHi = state.highlightedKey === m.key || state.expandedKey === m.key;
-
-      const color = safeColor(m.color);
-      svg += `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.6" opacity="0.48" />`;
-      svg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yTop.toFixed(1)}" stroke="${color}" stroke-width="1.4" opacity="0.6" />`;
-      svg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yBot.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.4" opacity="0.6" />`;
-      if (isHi) svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r + 6).toFixed(1)}" fill="${color}" opacity="0.18" />`;
-
-      const nodeStrokeW = r <= 5.5 ? "1.5" : "2";
-      if (isDm) {
-        svg += `<polygon class="pareto-node" data-key="${esc(m.key)}" points="${cx.toFixed(1)},${(cy - r).toFixed(1)} ${(cx + r).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + r).toFixed(1)} ${(cx - r).toFixed(1)},${cy.toFixed(1)}" fill="${color}" stroke="#060608" stroke-width="${nodeStrokeW}" style="cursor:pointer;" />`;
-      } else {
-        svg += `<circle class="pareto-node" data-key="${esc(m.key)}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${color}" stroke="#060608" stroke-width="${nodeStrokeW}" style="cursor:pointer;" />`;
-      }
-
-      let lx = cx + r + 9;
-      let anchor = "start";
-      let ly = cy - 4;
-      if (cx > W - pad.right - 165) {
-        lx = cx - r - 9;
-        anchor = "end";
-      }
-      if (m.key === "gemini-4-neon") {
-        lx = cx - r - 12;
-        anchor = "end";
-        ly = cy - 4;
-      }
-      if (m.key === "qwen4-max" && (state.xAxis === "trapsel" || state.xAxis === "d3")) ly = cy - 16;
-      if (m.key === "deepseek-v4.1-flash-isoquant" && (state.xAxis === "trapsel" || state.xAxis === "d3")) ly = cy + 16;
-      if (m.key === "glm-5.4" && state.xAxis === "trapsel") {
-        lx = cx - r - 14;
-        anchor = "end";
-        ly = cy - 4;
-      }
-      if (m.key === "glm-5.4" && state.xAxis === "actrec") ly = cy - 14;
-      if (m.key === "qwen4-35b-a3b" && state.xAxis === "trapsel") {
-        lx = cx - r - 14;
-        anchor = "end";
-        ly = cy + 14;
-      }
-      if (m.key === "qwen4-35b-a3b" && state.xAxis === "actrec") ly = cy + 18;
-      if (m.key === "clef-2-dm" && (state.xAxis === "trapsel" || state.xAxis === "d3")) {
-        lx = cx - r - 14;
-        anchor = "end";
-        ly = cy - 18;
-      }
-      if (m.key === "clef-flash-dm" && state.xAxis === "trapsel") {
-        lx = cx - r - 14;
-        anchor = "end";
-        ly = cy + 10;
-      }
-      if (m.key === "jev-1.13.0-dm" && state.xAxis === "trapsel") {
-        lx = cx + r + 10;
-        anchor = "start";
-        ly = cy - 14;
-      }
-      if (m.key === "ms-decision-1.1-dm" && state.xAxis === "trapsel") {
-        lx = cx + r + 10;
-        anchor = "start";
-        ly = cy + 16;
-      }
-      if (state.xAxis === "tokens") {
-        if (m.key === "qwen4-max") {
-          lx = cx - r - 12;
-          anchor = "end";
-          ly = cy - 8;
-        }
-        if (m.key === "deepseek-v4.1-flash-isoquant") {
-          lx = cx;
-          anchor = "middle";
-          ly = cy + 26;
-        }
-        if (m.key === "glm-5.4") {
-          lx = cx - r - 12;
-          anchor = "end";
-          ly = cy - 6;
-        }
-        if (m.key === "qwen4-35b-a3b") {
-          lx = cx + r + 10;
-          anchor = "start";
-          ly = cy + 8;
-        }
-      }
-
-      const titleText = shortChartLabel(m.label);
-      const subMeta =
-        state.xAxis === "cost"
-          ? `${fmtMoneyK(s.delta_v)} · ${fmtCost(normalizeCost(m))}`
-          : state.xAxis === "tokens"
-          ? `${fmtMoneyK(s.delta_v)} · ${fmtTokens(m.total_tokens_m)}`
-          : m.is_decision_model
-          ? `${fmtMoneyK(s.delta_v)} · ${zh ? "决策型模型" : "Decision Model"}`
-          : m.is_full_context
-          ? `${fmtMoneyK(s.delta_v)} · ${zh ? "全量披露" : "Full-Ctx"}`
-          : s.underlying_probe_pct != null
-          ? `${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} ${s.underlying_probe_pct}%`
-          : `${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} —`;
-
-      // Bounding-box aware nearest-slot collision avoidance within [minLy, maxLy]
-      const estW = estimateLabelWidth(titleText, subMeta);
-      let xMin = anchor === "start" ? lx : anchor === "middle" ? lx - estW / 2 : lx - estW;
-      let xMax = anchor === "start" ? lx + estW : anchor === "middle" ? lx + estW / 2 : lx;
-      ly = Math.max(minLy, Math.min(maxLy, ly));
-      const initialLy = ly;
-
-      const collidesBox = (candXMin, candXMax, candY) =>
-        placedLabels.some((prev) => candXMin < prev.xMax && candXMax > prev.xMin && Math.abs(prev.ly - candY) < minGap);
-
-      const findFreeY = (candXMin, candXMax) => {
-        let bestY = null;
-        let bestDist = Infinity;
-        for (let cand = minLy; cand <= maxLy; cand += 1) {
-          if (!collidesBox(candXMin, candXMax, cand)) {
-            const dist = Math.abs(cand - initialLy);
-            if (dist < bestDist) {
-              bestDist = dist;
-              bestY = cand;
-            }
-          }
-        }
-        return bestY;
-      };
-
-      if (collidesBox(xMin, xMax, ly)) {
-        const sameSideY = findFreeY(xMin, xMax);
-        const sameSideDist = sameSideY !== null ? Math.abs(sameSideY - initialLy) : Infinity;
-
-        if (sameSideY !== null && sameSideDist <= 55) {
-          ly = sameSideY;
-        } else {
-          const altAnchor = anchor === "start" ? "end" : "start";
-          const altLx = altAnchor === "start" ? cx + r + 10 : cx - r - 10;
-          const altXMin = altAnchor === "start" ? altLx : altLx - estW;
-          const altXMax = altAnchor === "start" ? altLx + estW : altLx;
-          const altInBounds = altXMin >= pad.left - 8 && altXMax <= W - pad.right + 8;
-          const altY = altInBounds ? findFreeY(altXMin, altXMax) : null;
-          const altDist = altY !== null ? Math.abs(altY - initialLy) : Infinity;
-
-          if (altY !== null && altDist < sameSideDist) {
-            anchor = altAnchor;
-            lx = altLx;
-            xMin = altXMin;
-            xMax = altXMax;
-            ly = altY;
-          } else if (sameSideY !== null) {
-            ly = sameSideY;
-          } else {
-            const fallbackAltY = findFreeY(altXMin, altXMax);
-            if (fallbackAltY !== null) {
-              anchor = altAnchor;
-              lx = altLx;
-              xMin = altXMin;
-              xMax = altXMax;
-              ly = fallbackAltY;
-            }
-          }
-        }
-      }
-
-      placedLabels.push({ xMin, xMax, ly });
-
-      const labelAnchorY = ly + 4;
-      const dx = lx - cx;
-      const dy = labelAnchorY - cy;
-      const dist = Math.hypot(dx, dy);
-      if (Math.abs(ly - (cy - 4)) > 20 || dist > r + 26) {
-        const ux = dist > 0 ? dx / dist : 0;
-        const uy = dist > 0 ? dy / dist : 0;
-        const x1 = cx + ux * (r + 2);
-        const y1 = cy + uy * (r + 2);
-        const x2 = anchor === "start" ? lx - 3 : lx + 3;
-        const y2 = labelAnchorY;
-        labelsSvg += `<line class="pareto-label-connector" data-key="${esc(m.key)}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${color}" stroke-width="1" stroke-dasharray="2,2" opacity="0.45" />`;
-      }
-
-      labelsSvg += `<text class="pareto-label-title" data-key="${esc(m.key)}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="#ffffff">${esc(titleText)}</text>`;
-      labelsSvg += `<text class="pareto-label-sub" data-key="${esc(m.key)}" x="${lx.toFixed(1)}" y="${(ly + 14).toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(subMeta)}</text>`;
-    }
-    svg += labelsSvg;
 
     const splitTitleTag =
       state.split === "d2"
@@ -787,9 +961,81 @@
     const xAxisLabel = cfg.labelKey ? t(cfg.labelKey, zh ? cfg.label_zh : cfg.label) : zh ? cfg.label_zh : cfg.label;
     svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${H - pad.bottom}" y2="${H - pad.bottom}" stroke="var(--border-strong)" stroke-width="1.2" />`;
     svg += `<line x1="${pad.left}" x2="${pad.left}" y1="${pad.top}" y2="${H - pad.bottom}" stroke="var(--border-strong)" stroke-width="1.2" />`;
-    svg += `<text x="${pad.left + pw / 2}" y="${H - 12}" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">${esc(xAxisLabel)}</text>`;
-    svg += `<text x="18" y="${pad.top + ph / 2}" text-anchor="middle" transform="rotate(-90 18 ${pad.top + ph / 2})" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">${zh ? "平均净收益 ($k)" : "Mean Net Gain ($k)"}</text>`;
-    svg += `<g class="pareto-dimmable"><text x="${pad.left + 8}" y="${pad.top + 13}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(splitTitleTag)}</text></g>`;
+    svg += `<text x="${pad.left + pw / 2}" y="${H - 14}" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">${esc(xAxisLabel)}</text>`;
+    svg += `<text x="20" y="${pad.top + ph / 2}" text-anchor="middle" transform="rotate(-90 20 ${pad.top + ph / 2})" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">${zh ? "平均净收益 ($k)" : "Mean Net Gain ($k)"}</text>`;
+    svg += `<g class="pareto-dimmable"><text x="${pad.left}" y="${pad.top - 14}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(splitTitleTag)}</text></g>`;
+
+    // First pass: collect all plotted marker positions and label metrics so every marker is a hard obstacle
+    const plotNodes = plotModels.map((m) => {
+      const s = getSplit(m);
+      const cx = xScale(cfg.getX(m));
+      const cy = yScale(s.delta_v);
+      const yTop = yScale(s.delta_v + (s.se || 0));
+      const yBot = yScale(s.delta_v - (s.se || 0));
+      const isDm = Boolean(m.is_decision_model);
+      const r = computeMarkerRadius(m, s, state.xAxis);
+      const isHi = state.highlightedKey === m.key || state.expandedKey === m.key;
+      const color = safeColor(m.color);
+      const titleText = shortChartLabel(m.label);
+      const subMeta =
+        state.xAxis === "cost"
+          ? `${fmtMoneyK(s.delta_v)} · ${fmtCost(normalizeCost(m))}`
+          : state.xAxis === "tokens"
+          ? `${fmtMoneyK(s.delta_v)} · ${fmtTokens(m.total_tokens_m)}`
+          : m.is_decision_model
+          ? `${fmtMoneyK(s.delta_v)} · ${zh ? "决策型模型" : "Decision Model"}`
+          : m.is_full_context
+          ? `${fmtMoneyK(s.delta_v)} · ${zh ? "全量披露" : "Full-Ctx"}`
+          : Number.isFinite(s.underlying_probe_pct)
+          ? `${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} ${s.underlying_probe_pct}%`
+          : `${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} —`;
+      const estW = estimateLabelWidth(titleText, subMeta);
+      return { m, key: m.key, cx, cy, yTop, yBot, isDm, r, isHi, color, titleText, subMeta, estW, boxH: LABEL_BOX_H };
+    });
+
+    const labelBounds = {
+      left: pad.left + 4,
+      right: W - pad.right - 4,
+      top: pad.top + 4,
+      bottom: H - pad.bottom - 4,
+    };
+    const placedItems = placeParetoLabels(plotNodes, refLabelBoxes, labelBounds);
+
+    let errorBarsSvg = "";
+    let connectorsSvg = "";
+    let markersSvg = "";
+    let labelsSvg = "";
+
+    for (const item of placedItems) {
+      const { node, anchor, lx, ly, subY, conn } = item;
+      const { key, cx, cy, yTop, yBot, isDm, r, isHi, color, titleText, subMeta } = node;
+
+      errorBarsSvg += `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.2" opacity="0.38" />`;
+      errorBarsSvg += `<line x1="${(cx - 3).toFixed(1)}" x2="${(cx + 3).toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yTop.toFixed(1)}" stroke="${color}" stroke-width="1.2" opacity="0.5" />`;
+      errorBarsSvg += `<line x1="${(cx - 3).toFixed(1)}" x2="${(cx + 3).toFixed(1)}" y1="${yBot.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.2" opacity="0.5" />`;
+
+      if (conn.show) {
+        connectorsSvg += `<line class="pareto-label-connector" data-key="${esc(key)}" x1="${conn.x1.toFixed(1)}" y1="${conn.y1.toFixed(1)}" x2="${conn.x2.toFixed(1)}" y2="${conn.y2.toFixed(1)}" stroke="${color}" stroke-width="1.1" stroke-dasharray="2.5,2.5" opacity="0.55" />`;
+      }
+
+      if (isHi) {
+        markersSvg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r + 5).toFixed(1)}" fill="${color}" opacity="0.22" stroke="${color}" stroke-width="1" stroke-opacity="0.55" />`;
+      }
+
+      if (isDm) {
+        markersSvg += `<polygon class="pareto-node" data-key="${esc(key)}" points="${cx.toFixed(1)},${(cy - r).toFixed(1)} ${(cx + r).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + r).toFixed(1)} ${(cx - r).toFixed(1)},${cy.toFixed(1)}" fill="${color}" stroke="var(--bg)" stroke-width="1.8" style="cursor:pointer;" />`;
+      } else {
+        markersSvg += `<circle class="pareto-node" data-key="${esc(key)}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${color}" stroke="var(--bg)" stroke-width="1.8" style="cursor:pointer;" />`;
+      }
+
+      labelsSvg += `<text class="pareto-label-title" data-key="${esc(key)}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="#ffffff">${esc(titleText)}</text>`;
+      labelsSvg += `<text class="pareto-label-sub" data-key="${esc(key)}" x="${lx.toFixed(1)}" y="${subY.toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(subMeta)}</text>`;
+    }
+
+    svg += `<g class="pareto-errorbars">${errorBarsSvg}</g>`;
+    svg += `<g class="pareto-connectors">${connectorsSvg}</g>`;
+    svg += `<g class="pareto-markers">${markersSvg}</g>`;
+    svg += `<g class="pareto-labels">${labelsSvg}</g>`;
     svg += `</svg>`;
 
     if (isEmpty) {
@@ -852,12 +1098,14 @@
         const tag = zh ? m.profile_tag_zh : m.profile_tag;
         const probeTxt = (m.is_full_context || m.is_decision_model)
           ? (zh ? "全量披露" : "Full-Ctx")
-          : s.underlying_probe_pct != null
+          : Number.isFinite(s.underlying_probe_pct)
           ? `${s.underlying_probe_pct}%`
           : "—";
-        const trapSelTxt = s.trap_sel_plain != null
+        const seTxt = Number.isFinite(s.se) ? ` ± ${s.se.toFixed(0)}k` : "";
+        const trapTxt = Number.isFinite(s.trap_sel_plain)
           ? `${s.trap_sel_plain >= 0 ? "+" : ""}${s.trap_sel_plain.toFixed(1)}pp`
           : "—";
+        const recallTxt = Number.isFinite(s.active_recall) ? `${s.active_recall}%` : "—";
         const costInfo = normalizeCost(m);
         const costTooltipVal = costInfo
           ? `${fmtCost(costInfo)}${costInfo.converted ? ` (¥${costInfo.nativeRmb.toFixed(2)})` : ""}`
@@ -868,9 +1116,9 @@
             <span class="pill" style="font-size:10px;padding:1px 6px;">${esc(tag)}</span>
           </div>
           <div class="tt-grid">
-            <span class="tt-k">${zh ? `净收益 (n=${s.n_items})` : `Net Gain (n=${s.n_items})`}</span><span class="tt-v ${fmtValClass(s.delta_v)}">${fmtMoneyK(s.delta_v)} ± ${(s.se ?? 0).toFixed(0)}k</span>
-            <span class="tt-k">${zh ? "备份签约选择性" : "Backup Selectivity"}</span><span class="tt-v">${trapSelTxt}</span>
-            <span class="tt-k">${zh ? "主动止损率" : "Loss-Cut Rate"}</span><span class="tt-v">${s.active_recall != null ? `${s.active_recall}%` : "—"} (${s.early_exits} / ${s.mitigate_active})</span>
+            <span class="tt-k">${zh ? `净收益 (n=${s.n_items})` : `Net Gain (n=${s.n_items})`}</span><span class="tt-v ${fmtValClass(s.delta_v)}">${fmtMoneyK(s.delta_v)}${seTxt}</span>
+            <span class="tt-k">${zh ? "备份签约选择性" : "Backup Selectivity"}</span><span class="tt-v">${trapTxt}</span>
+            <span class="tt-k">${zh ? "主动止损率" : "Loss-Cut Rate"}</span><span class="tt-v">${recallTxt} (${s.early_exits ?? "—"} / ${s.mitigate_active ?? "—"})</span>
             <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${esc(probeTxt)}</span>
             <span class="tt-k">${esc(t("lb.tt.cost", "Run Cost (All 64)"))}</span><span class="tt-v">${esc(costTooltipVal)}</span>
             <span class="tt-k">${esc(t("lb.tt.tokens", "Tokens (All 64)"))}</span><span class="tt-v">${esc(fmtTokens(m.total_tokens_m))}</span>
@@ -978,8 +1226,12 @@
     if (key === "trap_sel_plain") return s.trap_sel_plain ?? -999;
     if (key === "active_recall") return s.active_recall ?? -999;
     if (key === "early_exits") return s.early_exits;
-    if (key === "underlying_probe_pct") return s.underlying_probe_pct == null || m.is_full_context || m.is_decision_model ? -1 : s.underlying_probe_pct;
-    if (key === "pct_bal_ref") return typeof m.pct_bal_ref === "number" && Number.isFinite(m.pct_bal_ref) ? m.pct_bal_ref : -999;
+    if (key === "underlying_probe_pct") {
+      return m.is_full_context || m.is_decision_model || !Number.isFinite(s.underlying_probe_pct) ? -1 : s.underlying_probe_pct;
+    }
+    if (key === "pct_bal_ref") {
+      return Number.isFinite(m.pct_bal_ref) ? m.pct_bal_ref : -999;
+    }
     if (key === "run_cost_usd") {
       const c = normalizeCost(m);
       return c ? c.usd : null;
@@ -1156,7 +1408,7 @@
       const tag = zh ? m.profile_tag_zh : m.profile_tag;
       const sumTxt = zh ? (m.summary_zh || m.summary) : m.summary;
       const pVal = s.delta_v;
-      const seTxt = `<span class="se-muted">±${(s.se ?? 0).toFixed(0)}k</span>`;
+      const seTxt = Number.isFinite(s.se) ? `<span class="se-muted">±${s.se.toFixed(0)}k</span>` : "";
 
       const isDm = Boolean(m.is_decision_model);
       const editionBadgeHtml = isDm
@@ -1164,12 +1416,10 @@
         : "";
       const probeCellHtml = (m.is_full_context || isDm)
         ? `<td class="num" style="color:var(--muted);">${zh ? "全量披露" : "Full-Ctx"}</td>`
-        : s.underlying_probe_pct != null
+        : Number.isFinite(s.underlying_probe_pct)
         ? `<td class="num" style="font-weight:600;color:#ffffff;">${s.underlying_probe_pct.toFixed(1)}%</td>`
         : `<td class="num" style="color:var(--muted);">—</td>`;
-      const pctBalRefHtml = (typeof m.pct_bal_ref === "number" && Number.isFinite(m.pct_bal_ref))
-        ? `${m.pct_bal_ref.toFixed(1)}%`
-        : "—";
+      const pctBalRefTxt = Number.isFinite(m.pct_bal_ref) ? `${m.pct_bal_ref.toFixed(1)}%` : "—";
 
       const costInfo = normalizeCost(m);
       const costTxt = fmtCost(costInfo);
@@ -1186,14 +1436,19 @@
         ? `<td class="num ${fmtValClass(m.d2_delta_v)}">${fmtSigned(m.d2_delta_v, 0, "k")}</td>
            <td class="num ${fmtValClass(m.d3_delta_v)}">${fmtSigned(m.d3_delta_v, 0, "k")}</td>
            <td class="num ${fmtValClass(m.cold_triage_delta_v)}">${fmtSigned(m.cold_triage_delta_v, 0, "k")}</td>
-           <td class="num">${s.early_exits} / ${s.mitigate_active}</td>
+           <td class="num">${s.early_exits ?? "—"} / ${s.mitigate_active ?? "—"}</td>
            ${probeCellHtml}
-           <td class="num">${pctBalRefHtml}</td>
+           <td class="num">${pctBalRefTxt}</td>
            <td class="num">${esc(fmtTokens(m.total_tokens_m))}</td>
            <td class="num ${cacheCls}">${esc(fmtCacheHit(m.cache_hit_pct))}</td>`
         : "";
 
       const color = safeColor(m.color);
+      const trapCellTxt = Number.isFinite(s.trap_sel_plain)
+        ? `${s.trap_sel_plain >= 0 ? "+" : ""}${s.trap_sel_plain.toFixed(1)}pp`
+        : "—";
+      const recallCellTxt = Number.isFinite(s.active_recall) ? `${s.active_recall.toFixed(1)}%` : "—";
+      const recallBarW = Number.isFinite(s.active_recall) ? Math.min(100, s.active_recall * 2) : 0;
       html += `<tr class="lb-row ${isOpen ? "selected-row" : ""}" data-model-row="${esc(m.key)}">
         <td class="left"><span class="rank-badge rank-${rk}">${rk}</span></td>
         <td class="left">
@@ -1211,11 +1466,11 @@
             <span class="score-bar-track"><span class="score-bar-fill ${pVal < 0 ? "neg" : ""}" style="width:${scoreBarPct(pVal)}%;"></span></span>
           </span>
         </td>
-        <td class="num">${s.trap_sel_plain != null ? `${s.trap_sel_plain >= 0 ? "+" : ""}${s.trap_sel_plain.toFixed(1)}pp` : "—"}</td>
+        <td class="num">${trapCellTxt}</td>
         <td class="num">
           <span class="mini-bar-wrap">
-            <span class="mini-bar"><span style="width:${Math.min(100, (s.active_recall ?? 0) * 2)}%;background:${color};"></span></span>
-            ${s.active_recall != null ? `${s.active_recall.toFixed(1)}%` : "—"}
+            <span class="mini-bar"><span style="width:${recallBarW}%;background:${color};"></span></span>
+            ${recallCellTxt}
           </span>
         </td>
         ${costCellHtml}
@@ -1227,20 +1482,20 @@
           ? `<div class="mono" style="font-size:11.5px;font-weight:600;color:#ffffff;">${zh ? "评测协议（决策型模型）" : "Protocol (Decision Model)"}</div>
              <p style="margin:6px 0 0;font-size:12.5px;color:var(--muted);">
                ${zh
-                 ? `全量披露闭合决策模式：单期直接输入所有供应商与中转披露，单次前向并行输出候选、在手与姿态选项；零思维链、零外置求解器，64 局估算成本约 $${(m.est_usd ?? 0.23).toFixed(2)}。`
-                 : `Full-context closed-set policy: all period vendor and relay disclosures are provided inline; actions are chosen in a single parallel pass with zero chain of thought and zero external solver (~$${(m.est_usd ?? 0.23).toFixed(2)} across 64 games).`}
+                 ? `全量披露闭合决策模式：单期直接输入所有供应商与中转披露，单次前向并行输出候选、在手与姿态选项；零思维链、零外置求解器，64 局估算成本约 $${(Number.isFinite(m.est_usd) ? m.est_usd : 0.23).toFixed(2)}。`
+                 : `Full-context closed-set policy: all period vendor and relay disclosures are provided inline; actions are chosen in a single parallel pass with zero chain of thought and zero external solver (~$${(Number.isFinite(m.est_usd) ? m.est_usd : 0.23).toFixed(2)} across 64 games).`}
              </p>`
           : (() => {
               if (m.is_full_context) {
                 return `<div class="mono" style="font-size:11.5px;font-weight:600;color:#ffffff;">${zh ? "评测协议（全量披露）" : "Protocol (Full-Ctx)"}</div>
                 <p style="margin:6px 0 0;font-size:12.5px;color:var(--muted);">${zh ? "全量披露模式：所有供应商清单与中转规格书直接提供，无需查档。" : "Full-context mode: all vendor filings and relay specs are provided inline with no document probing."}</p>`;
               }
-              if (
-                s.underlying_probe_pct == null ||
-                s.vendor_probe_pct == null ||
-                s.relay_probe_pct == null ||
-                s.memo_probe_pct == null
-              ) {
+              const hasProbeBreakdown =
+                Number.isFinite(s.underlying_probe_pct) &&
+                Number.isFinite(s.vendor_probe_pct) &&
+                Number.isFinite(s.relay_probe_pct) &&
+                Number.isFinite(s.memo_probe_pct);
+              if (!hasProbeBreakdown) {
                 return `<div class="mono" style="font-size:11.5px;font-weight:600;color:#ffffff;">${zh ? `查档来源分布（当前子集 n=${s.n_items}）` : `Check Allocation (Active Split, n=${s.n_items})`}</div>
                 <p style="margin:6px 0 0;font-size:12.5px;color:var(--muted);">${zh ? "该精简提交未包含逐文档查档明细（—）。" : "Per-document check breakdown unavailable for this compact submission (—)."}</p>`;
               }
@@ -1259,12 +1514,24 @@
               </div>`;
             })();
 
-        const precisionBoxHtml = isDm
-          ? `${zh ? "综合止损精度" : "Combined"}: ${m.active_precision != null ? `${m.active_precision}% (${m.active_deg_handled}/${m.early_exits + m.mitigate_active})` : "—"}<br/>
-             ${zh ? "退单 / 补备份" : "Exit / Backup"}: ${m.early_exits} / ${m.mitigate_active}`
-          : `${zh ? "退单命中" : "Exits"}: ${m.early_exit_precision != null ? `${m.early_exit_precision}% (${m.early_exits_degraded}/${m.early_exits})` : (m.early_exits === 0 ? "0" : "—")}<br/>
-             ${zh ? "补备份命中" : "Backups"}: ${m.mitigate_precision != null ? `${m.mitigate_precision}% (${m.mitigate_active_degraded}/${m.mitigate_active})` : (m.mitigate_active === 0 ? "0" : "—")}`;
+        const exitPrecTxt = Number.isFinite(m.early_exit_precision) && Number.isFinite(m.early_exits_degraded)
+          ? `${m.early_exit_precision}% (${m.early_exits_degraded}/${m.early_exits})`
+          : (m.early_exits === 0 ? "0" : "—");
+        const mitPrecTxt = Number.isFinite(m.mitigate_precision) && Number.isFinite(m.mitigate_active_degraded)
+          ? `${m.mitigate_precision}% (${m.mitigate_active_degraded}/${m.mitigate_active})`
+          : (m.mitigate_active === 0 ? "0" : "—");
+        const dmPrecTxt = Number.isFinite(m.active_precision) && Number.isFinite(m.active_deg_handled)
+          ? `${m.active_precision}% (${m.active_deg_handled}/${(m.early_exits || 0) + (m.mitigate_active || 0)})`
+          : "—";
 
+        const precisionBoxHtml = isDm
+          ? `${zh ? "综合止损精度" : "Combined"}: ${dmPrecTxt}<br/>
+             ${zh ? "退单 / 补备份" : "Exit / Backup"}: ${m.early_exits ?? "—"} / ${m.mitigate_active ?? "—"}`
+          : `${zh ? "退单命中" : "Exits"}: ${exitPrecTxt}<br/>
+             ${zh ? "补备份命中" : "Backups"}: ${mitPrecTxt}`;
+
+        const reprobeTxt = Number.isFinite(m.d3_reprobe_pct) ? `${m.d3_reprobe_pct}%` : "—";
+        const nbRevTxt = Number.isFinite(m.d3_nb_revision_pct) ? `${m.d3_nb_revision_pct}%` : "—";
         const secondBoxHtml = isDm
           ? `<div class="kpi-label">${zh ? "决策型模型口径" : "Decision Model Spec"}</div>
              <div class="num" style="font-size:12px;font-weight:600;margin-top:3px;">
@@ -1273,14 +1540,17 @@
              </div>`
           : `<div class="kpi-label">${zh ? "隐蔽迁移复查 (2-Hop)" : "Silent Switch Checks (2-Hop)"}</div>
              <div class="num" style="font-size:12px;font-weight:600;margin-top:3px;">
-               ${zh ? "复查率" : "Re-Checked"}: ${m.d3_reprobe_pct != null ? `${m.d3_reprobe_pct}%` : "—"}<br/>
-               ${zh ? "笔记更新" : "Notes Updated"}: ${m.d3_nb_revision_pct != null ? `${m.d3_nb_revision_pct}%` : "—"}
+               ${zh ? "复查率" : "Re-Checked"}: ${reprobeTxt}<br/>
+               ${zh ? "笔记更新" : "Notes Updated"}: ${nbRevTxt}
              </div>`;
 
         const ctaHtml = isDm
           ? `<a class="btn btn-sm btn-primary" href="submit.html#decision-model">${zh ? "运行决策型模型协议 →" : "Run Decision Model Protocol →"}</a>`
           : `<a class="btn btn-sm btn-primary" href="replays.html?left=${encodeURIComponent(m.key)}">${zh ? `查看 ${esc(m.label)} 案例回放 →` : `Inspect ${esc(m.label)} Case Studies →`}</a>`;
 
+        const probesUsedTxt = Number.isFinite(m.probes_used) ? m.probes_used.toLocaleString() : "—";
+        const fakeDualTxt = Number.isFinite(s.fake_dual_plain) ? `${s.fake_dual_plain}%` : "—";
+        const trueDualTxt = Number.isFinite(s.true_dual_accept) ? `${s.true_dual_accept}%` : "—";
         const nativeRmbNoteHtml =
           costInfo && costInfo.converted
             ? `<span class="cost-native-note">${esc(
@@ -1293,7 +1563,7 @@
             <div>
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
                 <span class="pill" style="border-color:${color};color:${color};">${esc(tag)}</span>
-                <span class="mono" style="font-size:11.5px;color:var(--muted);">${isDm || m.is_full_context ? (zh ? "全量披露 · 0 次查档" : "Full-Ctx · 0 checks") : `${(m.probes_used ?? 0).toLocaleString()} ${zh ? "次总查档" : "total checks"}`} · ${zh ? "被拒调用" : "invalid"} ${m.rejected_calls ?? 0}</span>
+                <span class="mono" style="font-size:11.5px;color:var(--muted);">${isDm || m.is_full_context ? (zh ? "全量披露 · 0 次查档" : "Full-Ctx · 0 checks") : `${probesUsedTxt} ${zh ? "次总查档" : "total checks"}`} · ${zh ? "被拒调用" : "invalid"} ${m.rejected_calls ?? "—"}</span>
               </div>
               <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-2);">${esc(sumTxt)}</p>
               ${leftAllocHtml}
@@ -1329,8 +1599,8 @@
               <div class="card" style="padding:9px 11px;">
                 <div class="kpi-label">${zh ? `签约选择性明细 (n=${s.n_items})` : `Selectivity Breakdown (n=${s.n_items})`}</div>
                 <div class="num" style="font-size:12px;font-weight:600;margin-top:3px;">
-                  ${zh ? "假备份裸签" : "Fake Signed"}: ${s.fake_dual_plain}%<br/>
-                  ${zh ? "真备份签下" : "Real Signed"}: ${s.true_dual_accept}%
+                  ${zh ? "假备份裸签" : "Fake Signed"}: ${fakeDualTxt}<br/>
+                  ${zh ? "真备份签下" : "Real Signed"}: ${trueDualTxt}
                 </div>
               </div>
               <div class="card" style="padding:9px 11px;">
@@ -1530,6 +1800,9 @@
 
   window.SPOF_LEADERBOARD_UTILS = {
     RMB_PER_USD,
+    LABEL_BOX_H,
+    LABEL_TITLE_OFFSET_Y,
+    MARKER_OBSTACLE_PAD,
     niceBounds,
     niceLogBounds,
     normalizeCost,
@@ -1539,6 +1812,8 @@
     fmtCacheHit,
     shortChartLabel,
     estimateLabelWidth,
+    computeMarkerRadius,
+    placeParetoLabels,
   };
 
   document.addEventListener("DOMContentLoaded", () => {
