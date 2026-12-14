@@ -1,24 +1,40 @@
-# AGENTS.md
+# SPOF-Bench Agent & Release Verification Guide
 
-This file documents the local verification commands that mirror `.github/workflows/ci.yml` for `UAIRI/SPOF-Bench`. Run the relevant checks before opening or updating a pull request.
+This file documents the exact local commands that mirror the repository's CI and tag-triggered release validation pipeline (`.github/workflows/ci.yml` and `.github/workflows/release.yml`). Run the relevant checks before opening or updating a pull request or cutting a release.
 
-## Environment Setup
+## 1. Environment Setup
 
 For standard development and unit tests:
 
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
 pip install -e ".[dev]"
 ```
 
-For Inspect AI adapter tests and wheel/sdist packaging:
+For Inspect AI adapter tests, packaging, and release validation:
 
 ```bash
-pip install -e ".[inspect,dev]" build
+python -m pip install --upgrade pip
+pip install -e ".[inspect,dev]" build twine
 ```
 
-## CI Verification Commands
+## 2. Version Consistency Check
 
-### 1. Python Test Suite (`test-and-verify-packs`)
+Verify that `pyproject.toml`, canonical `src/spof_bench/__init__.py` (`spof_bench.__version__`), compatibility shim `src/forkbench/__init__.py` (`forkbench.__version__`), and `CITATION.cff` report the same version:
+
+```bash
+python scripts/check_release_version.py
+```
+
+Before pushing a release tag (for example `v0.7.2`), validate the target SemVer tag as well:
+
+```bash
+python scripts/check_release_version.py --tag v0.7.2
+```
+
+## 3. Python Test Suite (`test-and-verify-packs`)
 
 Runs across Python 3.11, 3.12, and 3.13 in CI:
 
@@ -26,7 +42,7 @@ Runs across Python 3.11, 3.12, and 3.13 in CI:
 pytest -q
 ```
 
-### 2. Site JavaScript Syntax Check (`js-syntax-check`)
+## 4. Site JavaScript Syntax Check (`js-syntax-check`)
 
 Requires Node.js 22+:
 
@@ -36,20 +52,20 @@ for f in site/assets/*.js; do
 done
 ```
 
-### 3. Privacy Scan, Frozen Pack Hashes, and Submission Replays (`verify-packs-and-replays`)
+## 5. Privacy Gate, Frozen Pack Hashes, Submission Replays, and Leaderboard Sync (`verify-packs-and-replays`)
 
-#### Privacy scan on published datasets and submissions
+### Privacy scan on published datasets and submissions
 
 ```bash
 shopt -s nullglob globstar
 spof-bench-privacy-check site/data/**/*.json results/submissions/*.submission.json results/leaderboard_v0.7.json
 ```
 
-#### Verify frozen v0.7.x pack SHA-256 hashes
+### Verify frozen v0.7.x pack SHA-256 hashes
 
 ```bash
 PYTHONPATH=src python - <<'PY'
-from forkbench.benchmark_pack import BenchmarkPack
+from spof_bench.benchmark_pack import BenchmarkPack
 
 expected = {
     "artifacts/forkbench_core_v0.7.json": "bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07",
@@ -64,39 +80,50 @@ for path, sha in expected.items():
 PY
 ```
 
-#### Replay-verify submitted leaderboard runs (`0.0000` parity gate)
+### Replay-verify submitted leaderboard runs (0.0000 parity gate)
 
 ```bash
 shopt -s nullglob
-for f in results/submissions/*.submission.json; do
+subs=(results/submissions/*.submission.json)
+for f in "${subs[@]}"; do
   echo "Verifying $f ..."
-  spof-bench-verify --pack core --eval "$f" --tol 1e-4 --groups base --expected-runoff-samples 1500
+  spof-bench-verify --pack core --eval "$f" --tol 1e-4 --require-group base --expected-runoff-samples 1500
 done
 ```
 
-### 4. Inspect AI Adapter Tests & Packaging (`inspect-and-packaging`)
+### Verify leaderboard and site `benchmark_data.json` stay synchronized
 
-#### Inspect AI adapter tests
+```bash
+diff -u results/leaderboard_v0.7.json site/data/benchmark_data.json
+```
+
+## 6. Inspect AI Adapter Tests, Wheel/Sdist Build, Metadata Validation, and Bundled Frozen Packs (`inspect-and-packaging`)
+
+### Inspect AI adapter tests
 
 ```bash
 pytest -q tests/test_inspect_adapter.py
 ```
 
-#### Build wheel/sdist and verify bundled frozen packs
+### Build wheel & sdist, validate metadata, and verify bundled frozen packs
 
 ```bash
+rm -rf dist
 python -m build
+twine check --strict dist/*
 python - <<'PY'
 import glob
 import zipfile
 
 wheels = glob.glob("dist/*.whl")
+sdists = glob.glob("dist/*.tar.gz")
 assert len(wheels) == 1, f"Expected 1 wheel, found {wheels}"
+assert len(sdists) == 1, f"Expected 1 sdist, found {sdists}"
 expected_packs = {
-    "forkbench/packs/forkbench_core_v0.7.json",
-    "forkbench/packs/forkbench_core_stress_v0.7.2.json",
-    "forkbench/packs/forkbench_mini_v0.7.json",
-    "forkbench/packs/forkbench_core_clean4t0_32_v0.7.json",
+    "spof_bench/packs/forkbench_core_v0.7.json",
+    "spof_bench/packs/forkbench_core_stress_v0.7.2.json",
+    "spof_bench/packs/forkbench_mini_v0.7.json",
+    "spof_bench/packs/forkbench_core_clean4t0_32_v0.7.json",
 }
 with zipfile.ZipFile(wheels[0]) as zf:
     names = set(zf.namelist())
@@ -105,3 +132,23 @@ assert not missing, f"Missing bundled packs in wheel: {missing}"
 print(f"[OK] Wheel {wheels[0]} bundles all {len(expected_packs)} frozen packs")
 PY
 ```
+
+## 7. Generate and Verify `SHA256SUMS.txt`
+
+```bash
+(cd dist && sha256sum *.whl *.tar.gz) > SHA256SUMS.txt
+(cd dist && sha256sum -c ../SHA256SUMS.txt)
+```
+
+## 8. Publishing a Release
+
+1. Update version metadata in `pyproject.toml` and `CITATION.cff` (`spof_bench.__version__` resolves dynamically from package metadata / `pyproject.toml`, and `forkbench.__version__` re-exports it).
+2. Run all checks in Sections 2–7 locally.
+3. Push a SemVer tag (e.g., `git tag v0.7.3 && git push origin v0.7.3`).
+4. `.github/workflows/release.yml` runs `validate-and-build` → `attest-build-provenance` → `publish-pypi` (via OIDC Trusted Publishing in the `pypi` GitHub Environment) → `github-release`.
+5. Evaluators can verify released artifacts with:
+   ```bash
+   sha256sum -c SHA256SUMS.txt
+   gh attestation verify spof_bench-*.whl --repo UAIRI/SPOF-Bench
+   gh attestation verify spof_bench-*.tar.gz --repo UAIRI/SPOF-Bench
+   ```
