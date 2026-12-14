@@ -468,6 +468,7 @@
                 <button class="tab-btn active" type="button" data-cap-view="2d" aria-pressed="true" data-i18n="home.cap.2d">2D plot</button>
                 <button class="tab-btn" type="button" data-cap-view="3d" aria-pressed="false" data-i18n="home.cap.3d">3D space</button>
               </div>
+              <span class="three-inline-note" id="cap-3d-unavailable-note" role="status" data-i18n="home.cap3d.unavailableInline" hidden>3D unavailable · WebGL required</span>
             </div>
           </div>
 
@@ -485,6 +486,10 @@
                 <div class="three-tooltip"></div>
                 <div class="three-hud-hint" data-i18n="home.cap3d.hint">Drag to orbit · Hover any model sphere to inspect 3D capability coordinates</div>
                 <button class="btn btn-sm" type="button" id="btn-cap3d-reset" style="position:absolute;top:12px;right:14px;z-index:6;" data-i18n="home.3d.reset">Reset view</button>
+                <div class="three-fallback three-fallback-panel" id="pareto-3d-fallback" role="status" hidden>
+                  <p class="three-fallback-msg" data-i18n="home.cap3d.fallbackMsg">3D capability space requires WebGL, which is unavailable in this browser.</p>
+                  <button class="btn btn-sm" type="button" data-cap-back-2d data-i18n="home.cap3d.back2d">Back to 2D plot</button>
+                </div>
               </div>
             </div>
           </div>
