@@ -3,6 +3,8 @@
   const {
     esc,
     safeColor,
+    safeStorageGet,
+    safeStorageSet,
     fmtSigned,
     fmtValClass,
     loadJSON,
@@ -12,7 +14,16 @@
     initSegmentedControl,
   } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
+  const t = (key, fallback) =>
+    window.SPOF_I18N && typeof window.SPOF_I18N.t === "function"
+      ? window.SPOF_I18N.t(key, fallback)
+      : fallback;
+  const readStorage = (key) => (typeof safeStorageGet === "function" ? safeStorageGet(key) : null);
+  const writeStorage = (key, val) => {
+    if (typeof safeStorageSet === "function") safeStorageSet(key, val);
+  };
 
+  const SHORTCUTS_STORAGE_KEY = "spof-replay-shortcuts";
   const ITEM_ID_RE = /^[A-Z0-9]+(?:_[A-Z0-9]+)+$/;
   let CASE_INDEX = [];
   const CASE_CACHE = new Map();
@@ -28,6 +39,7 @@
     playing: false,
     timer: null,
     diffsOnly: false,
+    shortcutsEnabled: readStorage(SHORTCUTS_STORAGE_KEY) !== "off",
     searchQuery: "",
     searchHitsByRound: new Map(),
     matchedRounds: [],
@@ -227,6 +239,60 @@
     const btn = document.getElementById("btn-diffs-only");
     if (btn) {
       btn.setAttribute("aria-pressed", state.diffsOnly ? "true" : "false");
+    }
+  }
+
+  function syncShortcutsToggle() {
+    const on = Boolean(state.shortcutsEnabled);
+    const toggleBtn = document.getElementById("btn-shortcuts-toggle");
+    if (toggleBtn) {
+      toggleBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+
+    const swapBtn = document.getElementById("btn-swap-models");
+    if (swapBtn) {
+      const swapAria = on
+        ? t("rep.swap.aria", "Swap left and right models (s)")
+        : t("rep.swap.ariaNoShortcut", "Swap left and right models");
+      const swapTitle = on
+        ? t("rep.swap.title", "Swap left and right models (s)")
+        : t("rep.swap.titleNoShortcut", "Swap left and right models");
+      swapBtn.setAttribute("aria-label", swapAria);
+      swapBtn.setAttribute("title", swapTitle);
+    }
+
+    const searchInput = document.getElementById("replay-search");
+    if (searchInput) {
+      const placeholder = on
+        ? t("rep.search.placeholder", "Search vendors, contracts, reasoning (/)")
+        : t("rep.search.placeholderNoShortcut", "Search vendors, contracts, reasoning");
+      searchInput.setAttribute("placeholder", placeholder);
+    }
+
+    const prevBtn = document.getElementById("btn-search-prev");
+    if (prevBtn) {
+      const prevLabel = on
+        ? t("rep.search.prev", "Previous match (p)")
+        : t("rep.search.prevNoShortcut", "Previous match");
+      prevBtn.setAttribute("aria-label", prevLabel);
+      prevBtn.setAttribute("title", prevLabel);
+    }
+
+    const nextBtn = document.getElementById("btn-search-next");
+    if (nextBtn) {
+      const nextLabel = on
+        ? t("rep.search.next", "Next match (n)")
+        : t("rep.search.nextNoShortcut", "Next match");
+      nextBtn.setAttribute("aria-label", nextLabel);
+      nextBtn.setAttribute("title", nextLabel);
+    }
+
+    const diffsBtn = document.getElementById("btn-diffs-only");
+    if (diffsBtn) {
+      const diffsTitle = on
+        ? t("rep.diffsOnly.title", "Dim matching chips to focus on differences (d)")
+        : t("rep.diffsOnly.titleNoShortcut", "Dim matching chips to focus on differences");
+      diffsBtn.setAttribute("title", diffsTitle);
     }
   }
 
@@ -846,6 +912,7 @@
     syncPlayLabel();
     syncShareLabel();
     syncDiffsToggle();
+    syncShortcutsToggle();
     syncSearchUI();
   }
 
@@ -1212,6 +1279,13 @@
       copyText(location.href, isZh() ? "已复制该回合直达链接！" : "Moment link copied!");
     });
 
+    document.getElementById("btn-shortcuts-toggle")?.addEventListener("click", () => {
+      state.shortcutsEnabled = !state.shortcutsEnabled;
+      writeStorage(SHORTCUTS_STORAGE_KEY, state.shortcutsEnabled ? "on" : "off");
+      syncShortcutsToggle();
+    });
+    syncShortcutsToggle();
+
     document.getElementById("btn-prev")?.addEventListener("click", () => stepPeriod(-1));
     document.getElementById("btn-next")?.addEventListener("click", () => stepPeriod(1));
     document.getElementById("btn-play")?.addEventListener("click", togglePlay);
@@ -1246,28 +1320,31 @@
         }
         e.preventDefault();
         togglePlay();
-      } else if (e.key === "/") {
-        e.preventDefault();
-        const searchEl = document.getElementById("replay-search");
-        if (searchEl) {
-          searchEl.focus();
-          searchEl.select();
-        }
-      } else if (e.key === "d" || e.key === "D") {
-        state.diffsOnly = !state.diffsOnly;
-        syncDiffsToggle();
-        renderDualPanes();
-      } else if (e.key === "s" || e.key === "S") {
-        swapModels();
-      } else if (e.key === "n" || e.key === "N") {
-        if (state.matchedRounds.length) {
+      } else {
+        if (!state.shortcutsEnabled) return;
+        if (e.key === "/") {
           e.preventDefault();
-          jumpSearchMatch(1);
-        }
-      } else if (e.key === "p" || e.key === "P") {
-        if (state.matchedRounds.length) {
-          e.preventDefault();
-          jumpSearchMatch(-1);
+          const searchEl = document.getElementById("replay-search");
+          if (searchEl) {
+            searchEl.focus();
+            searchEl.select();
+          }
+        } else if (e.key === "d" || e.key === "D") {
+          state.diffsOnly = !state.diffsOnly;
+          syncDiffsToggle();
+          renderDualPanes();
+        } else if (e.key === "s" || e.key === "S") {
+          swapModels();
+        } else if (e.key === "n" || e.key === "N") {
+          if (state.matchedRounds.length) {
+            e.preventDefault();
+            jumpSearchMatch(1);
+          }
+        } else if (e.key === "p" || e.key === "P") {
+          if (state.matchedRounds.length) {
+            e.preventDefault();
+            jumpSearchMatch(-1);
+          }
         }
       }
     });

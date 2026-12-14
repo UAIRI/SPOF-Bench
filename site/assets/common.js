@@ -619,9 +619,33 @@ window.SPOF = (function () {
     scheduleScrollableSync(document);
   });
 
+  function safeStorageGet(key) {
+    try {
+      const storage =
+        (typeof window !== "undefined" && window.localStorage) ||
+        (typeof localStorage !== "undefined" ? localStorage : null);
+      return storage ? storage.getItem(key) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function safeStorageSet(key, value) {
+    try {
+      const storage =
+        (typeof window !== "undefined" && window.localStorage) ||
+        (typeof localStorage !== "undefined" ? localStorage : null);
+      if (storage) storage.setItem(key, value);
+    } catch (_) {
+      // Restricted browser storage context: fall back to in-memory state
+    }
+  }
+
   return {
     esc,
     safeColor,
+    safeStorageGet,
+    safeStorageSet,
     fmtSigned,
     fmtValClass,
     fmtP,

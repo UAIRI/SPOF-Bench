@@ -35,6 +35,7 @@ def test_replays_html_contains_required_controls() -> None:
         "btn-play",
         "btn-next",
         "btn-share-moment",
+        "btn-shortcuts-toggle",
         "dual-pane",
     ):
         assert f'id="{elem_id}"' in html, (
@@ -226,6 +227,7 @@ for (const [id, tag] of [
   ["btn-play", "button"],
   ["btn-next", "button"],
   ["btn-share-moment", "button"],
+  ["btn-shortcuts-toggle", "button"],
   ["dual-pane", "div"],
   ["kline-mode-tabs", "div"],
 ]) {
@@ -329,6 +331,7 @@ const sandbox = {
 sandbox.window = {
   location: locationMock,
   history: historyMock,
+  localStorage: sandbox.localStorage,
   addEventListener(evt, fn) {
     winListeners[evt] = winListeners[evt] || [];
     winListeners[evt].push(fn);
@@ -483,6 +486,97 @@ function fireKey(key, extra = {}) {
   fireKey("/");
   results.slashFocusedSearch = documentMock.activeElement === byId["replay-search"];
 
+  // 9. Character shortcut toggle: defaults on, disables single-key shortcuts, persists, syncs hints, keeps nav keys active
+  documentMock.activeElement = documentMock.body;
+  results.shortcutsDefaultPressed = byId["btn-shortcuts-toggle"].getAttribute("aria-pressed") === "true";
+  results.swapHintWhenOn = byId["btn-swap-models"].getAttribute("title") === "Swap left and right models (s)";
+  results.searchHintWhenOn = byId["replay-search"].getAttribute("placeholder") === "Search vendors, contracts, reasoning (/)";
+  results.prevHintWhenOn = byId["btn-search-prev"].getAttribute("title") === "Previous match (p)";
+  results.nextHintWhenOn = byId["btn-search-next"].getAttribute("title") === "Next match (n)";
+  results.diffsHintWhenOn = byId["btn-diffs-only"].getAttribute("title") === "Dim matching chips to focus on differences (d)";
+
+  // Seed search matches so n/p would normally jump rounds
+  byId["replay-search"].value = "Halcyon";
+  byId["replay-search"].dispatchEvent({ type: "input", target: byId["replay-search"] });
+
+  // Disable character shortcuts via toolbar toggle
+  byId["btn-shortcuts-toggle"].click();
+  results.shortcutsPressedAfterDisable = byId["btn-shortcuts-toggle"].getAttribute("aria-pressed") === "false";
+  results.shortcutsPersistedOff = sandbox.localStorage.getItem("spof-replay-shortcuts") === "off";
+  results.swapHintWhenOff = byId["btn-swap-models"].getAttribute("title") === "Swap left and right models"
+    && byId["btn-swap-models"].getAttribute("aria-label") === "Swap left and right models";
+  results.searchHintWhenOff = byId["replay-search"].getAttribute("placeholder") === "Search vendors, contracts, reasoning";
+  results.prevHintWhenOff = byId["btn-search-prev"].getAttribute("title") === "Previous match"
+    && byId["btn-search-prev"].getAttribute("aria-label") === "Previous match";
+  results.nextHintWhenOff = byId["btn-search-next"].getAttribute("title") === "Next match"
+    && byId["btn-search-next"].getAttribute("aria-label") === "Next match";
+  results.diffsHintWhenOff = byId["btn-diffs-only"].getAttribute("title") === "Dim matching chips to focus on differences";
+
+  // All 5 single-character shortcuts (lower & upper) must be no-ops while disabled
+  const leftBeforeDisabledKeys = byId["sel-left"].value;
+  const rightBeforeDisabledKeys = byId["sel-right"].value;
+  const diffsBeforeDisabledKeys = byId["dual-pane"].classList.contains("diffs-only");
+  const urlBeforeDisabledKeys = locationMock.search;
+  const slashPreventedWhenOff = fireKey("/");
+  const dPreventedWhenOff = fireKey("d") || fireKey("D");
+  const sPreventedWhenOff = fireKey("s") || fireKey("S");
+  const nPreventedWhenOff = fireKey("n") || fireKey("N");
+  const pPreventedWhenOff = fireKey("p") || fireKey("P");
+  results.charKeysIgnoredWhenOff =
+    documentMock.activeElement === documentMock.body
+    && !slashPreventedWhenOff
+    && !dPreventedWhenOff
+    && !sPreventedWhenOff
+    && !nPreventedWhenOff
+    && !pPreventedWhenOff
+    && byId["sel-left"].value === leftBeforeDisabledKeys
+    && byId["sel-right"].value === rightBeforeDisabledKeys
+    && byId["dual-pane"].classList.contains("diffs-only") === diffsBeforeDisabledKeys
+    && locationMock.search === urlBeforeDisabledKeys;
+
+  // Non-printable navigation keys (ArrowLeft, ArrowRight, Space, Escape, Enter) still work while disabled
+  const urlBeforeNavWhenOff = locationMock.search;
+  fireKey("ArrowRight");
+  const urlAfterArrowRightWhenOff = locationMock.search;
+  fireKey("ArrowLeft");
+  const urlAfterArrowLeftWhenOff = locationMock.search;
+  const spaceStartedWhenOff = fireKey(" ") && activeTimer !== null;
+  fireKey(" ");
+  const spaceStoppedWhenOff = activeTimer === null;
+  documentMock.activeElement = byId["replay-search"];
+  const urlBeforeEnterWhenOff = locationMock.search;
+  fireKey("Enter");
+  const enterJumpedWhenOff = locationMock.search !== urlBeforeEnterWhenOff;
+  fireKey("Escape");
+  const escapeBlurredWhenOff = documentMock.activeElement === documentMock.body;
+  results.navKeysPreservedWhenOff =
+    urlAfterArrowRightWhenOff !== urlBeforeNavWhenOff
+    && urlAfterArrowLeftWhenOff === urlBeforeNavWhenOff
+    && spaceStartedWhenOff
+    && spaceStoppedWhenOff
+    && enterJumpedWhenOff
+    && escapeBlurredWhenOff;
+
+  // Language switch via spof:langchange keeps hints stripped while shortcuts remain off
+  sandbox.window.SPOF_I18N.setLang("zh");
+  results.zhHintsStrippedWhenOff =
+    byId["btn-swap-models"].getAttribute("title") === "交换左右模型"
+    && byId["replay-search"].getAttribute("placeholder") === "搜索供应商、合同号、推理"
+    && byId["btn-search-prev"].getAttribute("title") === "上一个命中"
+    && byId["btn-search-next"].getAttribute("title") === "下一个命中"
+    && byId["btn-diffs-only"].getAttribute("title") === "淡化相同项以聚焦差异";
+
+  // Re-enabling restores localized hints and re-activates character shortcuts
+  byId["btn-shortcuts-toggle"].click();
+  results.shortcutsPersistedOn = sandbox.localStorage.getItem("spof-replay-shortcuts") === "on";
+  results.zhHintsRestoredWhenOn =
+    byId["btn-swap-models"].getAttribute("title") === "交换左右模型 (s)"
+    && byId["replay-search"].getAttribute("placeholder") === "搜索供应商、合同号、推理 (/)"
+    && byId["btn-diffs-only"].getAttribute("title") === "淡化相同项以聚焦差异 (d)";
+  sandbox.window.SPOF_I18N.setLang("en");
+  fireKey("d");
+  results.keyDWorksAfterReenable = byId["dual-pane"].classList.contains("diffs-only") !== diffsBeforeDisabledKeys;
+
   process.stdout.write(JSON.stringify(results));
 })();
 """
@@ -533,3 +627,260 @@ function fireKey(key, extra = {}) {
     assert out["spaceStartedPlay"] is True
     assert out["spaceStoppedPlay"] is True
     assert out["slashFocusedSearch"] is True
+    assert out["shortcutsDefaultPressed"] is True
+    assert out["swapHintWhenOn"] is True
+    assert out["searchHintWhenOn"] is True
+    assert out["prevHintWhenOn"] is True
+    assert out["nextHintWhenOn"] is True
+    assert out["diffsHintWhenOn"] is True
+    assert out["shortcutsPressedAfterDisable"] is True
+    assert out["shortcutsPersistedOff"] is True
+    assert out["swapHintWhenOff"] is True
+    assert out["searchHintWhenOff"] is True
+    assert out["prevHintWhenOff"] is True
+    assert out["nextHintWhenOff"] is True
+    assert out["diffsHintWhenOff"] is True
+    assert out["charKeysIgnoredWhenOff"] is True
+    assert out["navKeysPreservedWhenOff"] is True
+    assert out["zhHintsStrippedWhenOff"] is True
+    assert out["shortcutsPersistedOn"] is True
+    assert out["zhHintsRestoredWhenOn"] is True
+    assert out["keyDWorksAfterReenable"] is True
+
+
+@pytest.mark.skipif(
+    shutil.which("node") is None, reason="Node.js runtime not available"
+)
+def test_replays_js_shortcuts_persistence_and_restricted_storage() -> None:
+    """Verify persisted 'off' state on load and graceful fallback when localStorage throws."""
+    driver = r"""
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const [commonPath, i18nPath, replaysPath, dataDir] = process.argv.slice(1);
+const commonSrc = fs.readFileSync(commonPath, "utf8");
+const i18nSrc = fs.readFileSync(i18nPath, "utf8");
+const replaysSrc = fs.readFileSync(replaysPath, "utf8");
+
+async function runScenario(storageImpl) {
+  function createClassList(initial = "") {
+    const set = new Set(String(initial).split(/\s+/).filter(Boolean));
+    return {
+      add(...cls) { cls.forEach((c) => c && set.add(c)); },
+      remove(...cls) { cls.forEach((c) => set.delete(c)); },
+      toggle(c, force) {
+        if (force === undefined) {
+          if (set.has(c)) { set.delete(c); return false; }
+          set.add(c); return true;
+        }
+        if (force) set.add(c); else set.delete(c);
+        return Boolean(force);
+      },
+      contains(c) { return set.has(c); },
+      toString() { return Array.from(set).join(" "); },
+    };
+  }
+
+  function makeEl(tag, id = "") {
+    const attrs = {};
+    const listeners = {};
+    const children = [];
+    let innerHtml = "";
+    let textContent = "";
+    return {
+      tagName: tag.toUpperCase(),
+      id,
+      value: "",
+      title: "",
+      hidden: false,
+      disabled: false,
+      isContentEditable: false,
+      dataset: {},
+      style: {},
+      children,
+      options: [],
+      classList: createClassList(),
+      get innerHTML() { return innerHtml; },
+      set innerHTML(v) { innerHtml = String(v); children.length = 0; },
+      get textContent() { return textContent; },
+      set textContent(v) { textContent = String(v); },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+      removeAttribute(k) { delete attrs[k]; },
+      appendChild(child) { children.push(child); return child; },
+      append(...nodes) { nodes.forEach((n) => children.push(n)); },
+      addEventListener(evt, fn) { (listeners[evt] = listeners[evt] || []).push(fn); },
+      click() { for (const fn of listeners.click || []) fn({ target: this, preventDefault() {} }); },
+      focus() { documentMock.activeElement = this; },
+      blur() { if (documentMock.activeElement === this) documentMock.activeElement = documentMock.body; },
+      select() {},
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+    };
+  }
+
+  const byId = {};
+  for (const [id, tag] of [
+    ["case-selector", "div"],
+    ["case-briefing", "div"],
+    ["replay-kline-chart", "div"],
+    ["replay-kline-tooltip", "div"],
+    ["sel-left", "select"],
+    ["sel-right", "select"],
+    ["btn-swap-models", "button"],
+    ["period-pills", "div"],
+    ["replay-search", "input"],
+    ["search-status", "span"],
+    ["btn-search-prev", "button"],
+    ["btn-search-next", "button"],
+    ["btn-diffs-only", "button"],
+    ["btn-prev", "button"],
+    ["btn-play", "button"],
+    ["btn-next", "button"],
+    ["btn-share-moment", "button"],
+    ["btn-shortcuts-toggle", "button"],
+    ["dual-pane", "div"],
+    ["kline-mode-tabs", "div"],
+  ]) {
+    byId[id] = makeEl(tag, id);
+  }
+
+  const docListeners = {};
+  const winListeners = {};
+  const documentMock = {
+    documentElement: { lang: "en" },
+    body: makeEl("body"),
+    activeElement: null,
+    createElement(tag) { return makeEl(tag); },
+    getElementById(id) { return byId[id] || null; },
+    querySelector(sel) { return sel.startsWith("#") ? byId[sel.slice(1)] || null : null; },
+    querySelectorAll() { return []; },
+    addEventListener(evt, fn) { (docListeners[evt] = docListeners[evt] || []).push(fn); },
+  };
+  documentMock.activeElement = documentMock.body;
+
+  const locationMock = {
+    href: "https://spof-bench.uairi.org/replays.html",
+    pathname: "/replays.html",
+    search: "",
+    hash: "",
+  };
+  const historyMock = { pushState() {}, replaceState() {} };
+
+  const sandbox = {
+    window: null,
+    document: documentMock,
+    location: locationMock,
+    history: historyMock,
+    localStorage: storageImpl,
+    URL,
+    URLSearchParams,
+    AbortController,
+    CustomEvent: class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
+    fetch: async (url) => {
+      const rel = String(url).replace(/^data\//, "");
+      const diskPath = path.join(dataDir, rel);
+      const payload = JSON.parse(fs.readFileSync(diskPath, "utf8"));
+      return { ok: true, status: 200, json: async () => payload };
+    },
+    navigator: { clipboard: { writeText: async () => {} } },
+    setTimeout,
+    clearTimeout,
+    setInterval() { return 1; },
+    clearInterval() {},
+    console,
+  };
+  sandbox.window = {
+    location: locationMock,
+    history: historyMock,
+    localStorage: storageImpl,
+    addEventListener(evt, fn) { (winListeners[evt] = winListeners[evt] || []).push(fn); },
+    dispatchEvent(evt) { for (const fn of winListeners[evt.type] || []) fn(evt); },
+  };
+  sandbox.globalThis = sandbox;
+
+  vm.runInNewContext(commonSrc, sandbox);
+  vm.runInNewContext(i18nSrc, sandbox);
+  vm.runInNewContext(replaysSrc, sandbox);
+
+  for (const fn of docListeners.DOMContentLoaded || []) fn();
+  await new Promise((r) => setTimeout(r, 20));
+
+  function fireSlash() {
+    let prevented = false;
+    const evt = { key: "/", code: "/", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, preventDefault() { prevented = true; } };
+    for (const fn of docListeners.keydown || []) fn(evt);
+    return prevented;
+  }
+
+  const initialPressed = byId["btn-shortcuts-toggle"].getAttribute("aria-pressed");
+  const initialPlaceholder = byId["replay-search"].getAttribute("placeholder");
+  const slashBeforeToggle = fireSlash();
+  const focusedBeforeToggle = documentMock.activeElement === byId["replay-search"];
+  documentMock.activeElement = documentMock.body;
+
+  byId["btn-shortcuts-toggle"].click();
+  const afterTogglePressed = byId["btn-shortcuts-toggle"].getAttribute("aria-pressed");
+  const afterTogglePlaceholder = byId["replay-search"].getAttribute("placeholder");
+
+  return {
+    initialPressed,
+    initialPlaceholder,
+    slashBeforeToggle,
+    focusedBeforeToggle,
+    afterTogglePressed,
+    afterTogglePlaceholder,
+  };
+}
+
+(async () => {
+  const persistedOff = await runScenario({
+    _m: { "spof-replay-shortcuts": "off" },
+    getItem(k) { return Object.prototype.hasOwnProperty.call(this._m, k) ? this._m[k] : null; },
+    setItem(k, v) { this._m[k] = String(v); },
+  });
+
+  const restrictedStorage = await runScenario({
+    getItem() { throw new Error("SecurityError"); },
+    setItem() { throw new Error("SecurityError"); },
+  });
+
+  process.stdout.write(JSON.stringify({ persistedOff, restrictedStorage }));
+})();
+"""
+    proc = subprocess.run(
+        [
+            "node",
+            "-e",
+            driver,
+            str(COMMON_JS),
+            str(I18N_JS),
+            str(REPLAYS_JS),
+            str(DATA_DIR),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    out = json.loads(proc.stdout)
+
+    persisted = out["persistedOff"]
+    assert persisted["initialPressed"] == "false"
+    assert persisted["initialPlaceholder"] == "Search vendors, contracts, reasoning"
+    assert persisted["slashBeforeToggle"] is False
+    assert persisted["focusedBeforeToggle"] is False
+    assert persisted["afterTogglePressed"] == "true"
+    assert (
+        persisted["afterTogglePlaceholder"]
+        == "Search vendors, contracts, reasoning (/)"
+    )
+
+    restricted = out["restrictedStorage"]
+    assert restricted["initialPressed"] == "true"
+    assert restricted["slashBeforeToggle"] is True
+    assert restricted["focusedBeforeToggle"] is True
+    assert restricted["afterTogglePressed"] == "false"
+    assert (
+        restricted["afterTogglePlaceholder"] == "Search vendors, contracts, reasoning"
+    )

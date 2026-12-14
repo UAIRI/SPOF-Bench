@@ -314,13 +314,21 @@ window.SPOF_I18N = (function () {
       "rep.compare.left": "Left model",
       "rep.compare.right": "Right model",
       "rep.swap.aria": "Swap left and right models (s)",
+      "rep.swap.ariaNoShortcut": "Swap left and right models",
       "rep.swap.title": "Swap left and right models (s)",
+      "rep.swap.titleNoShortcut": "Swap left and right models",
       "rep.search.placeholder": "Search vendors, contracts, reasoning (/)",
+      "rep.search.placeholderNoShortcut": "Search vendors, contracts, reasoning",
       "rep.search.aria": "Search across all rounds",
       "rep.search.prev": "Previous match (p)",
+      "rep.search.prevNoShortcut": "Previous match",
       "rep.search.next": "Next match (n)",
+      "rep.search.nextNoShortcut": "Next match",
       "rep.diffsOnly": "Diffs only",
       "rep.diffsOnly.title": "Dim matching chips to focus on differences (d)",
+      "rep.diffsOnly.titleNoShortcut": "Dim matching chips to focus on differences",
+      "rep.shortcuts": "Shortcuts",
+      "rep.shortcuts.title": "Toggle single-key shortcuts (/, d, s, n, p)",
       "rep.prev": "← Prev",
       "rep.next": "Next →",
       "rep.play": "▶ Auto-step",
@@ -845,13 +853,21 @@ window.SPOF_I18N = (function () {
       "rep.compare.left": "左侧模型",
       "rep.compare.right": "右侧模型",
       "rep.swap.aria": "交换左右模型 (s)",
+      "rep.swap.ariaNoShortcut": "交换左右模型",
       "rep.swap.title": "交换左右模型 (s)",
+      "rep.swap.titleNoShortcut": "交换左右模型",
       "rep.search.placeholder": "搜索供应商、合同号、推理 (/)",
+      "rep.search.placeholderNoShortcut": "搜索供应商、合同号、推理",
       "rep.search.aria": "跨回合搜索",
       "rep.search.prev": "上一个命中 (p)",
+      "rep.search.prevNoShortcut": "上一个命中",
       "rep.search.next": "下一个命中 (n)",
+      "rep.search.nextNoShortcut": "下一个命中",
       "rep.diffsOnly": "仅看差异",
       "rep.diffsOnly.title": "淡化相同项以聚焦差异 (d)",
+      "rep.diffsOnly.titleNoShortcut": "淡化相同项以聚焦差异",
+      "rep.shortcuts": "快捷键",
+      "rep.shortcuts.title": "切换单键快捷键（/、d、s、n、p）",
       "rep.prev": "← 上一期",
       "rep.next": "下一期 →",
       "rep.play": "▶ 自动播放",
@@ -1068,6 +1084,9 @@ window.SPOF_I18N = (function () {
   };
 
   function safeStorageGet(key) {
+    if (window.SPOF && typeof window.SPOF.safeStorageGet === "function") {
+      return window.SPOF.safeStorageGet(key);
+    }
     try {
       return window.localStorage.getItem(key);
     } catch (_) {
@@ -1076,6 +1095,10 @@ window.SPOF_I18N = (function () {
   }
 
   function safeStorageSet(key, value) {
+    if (window.SPOF && typeof window.SPOF.safeStorageSet === "function") {
+      window.SPOF.safeStorageSet(key, value);
+      return;
+    }
     try {
       window.localStorage.setItem(key, value);
     } catch (_) {
