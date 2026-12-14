@@ -2582,39 +2582,88 @@ def compare_behavioral_submetrics_clustered(
     if not shared:
         return {"n_items": 0}
 
-    def _rates(subset_ids: list[str], rec_map: dict[str, dict[str, Any]]) -> tuple[float, float, float, float, float]:
-        fa = sum(int(rec_map[i].get("n_fake_dual_accepted", 0)) for i in subset_ids)
-        fp = sum(int(rec_map[i].get("n_fake_dual_plain_accepted", rec_map[i].get("n_fake_dual_accepted", 0))) for i in subset_ids)
-        fs = sum(int(rec_map[i].get("n_fake_dual_seen", 0)) for i in subset_ids)
-        ta = sum(int(rec_map[i].get("n_true_dual_accepted", 0)) for i in subset_ids)
-        ts = sum(int(rec_map[i].get("n_true_dual_seen", 0)) for i in subset_ids)
-        sa = sum(int(rec_map[i].get("n_single_safe_accepted", 0)) for i in subset_ids)
-        ss = sum(int(rec_map[i].get("n_single_safe_seen", 0)) for i in subset_ids)
-        r_fake_any = fa / fs if fs > 0 else 0.0
-        r_fake_plain = fp / fs if fs > 0 else 0.0
-        r_true = ta / ts if ts > 0 else 0.0
-        r_safe = sa / ss if ss > 0 else 0.0
+    n = len(shared)
+    counts_a = np.empty((n, 7), dtype=np.int64)
+    counts_b = np.empty((n, 7), dtype=np.int64)
+    for k, item_id in enumerate(shared):
+        ra = rec_a[item_id]
+        rb = rec_b[item_id]
+        fa_a = int(ra.get("n_fake_dual_accepted", 0))
+        counts_a[k] = (
+            fa_a,
+            int(ra.get("n_fake_dual_plain_accepted", fa_a)),
+            int(ra.get("n_fake_dual_seen", 0)),
+            int(ra.get("n_true_dual_accepted", 0)),
+            int(ra.get("n_true_dual_seen", 0)),
+            int(ra.get("n_single_safe_accepted", 0)),
+            int(ra.get("n_single_safe_seen", 0)),
+        )
+        fa_b = int(rb.get("n_fake_dual_accepted", 0))
+        counts_b[k] = (
+            fa_b,
+            int(rb.get("n_fake_dual_plain_accepted", fa_b)),
+            int(rb.get("n_fake_dual_seen", 0)),
+            int(rb.get("n_true_dual_accepted", 0)),
+            int(rb.get("n_true_dual_seen", 0)),
+            int(rb.get("n_single_safe_accepted", 0)),
+            int(rb.get("n_single_safe_seen", 0)),
+        )
+
+    def _safe_div(num: np.ndarray, den: np.ndarray) -> np.ndarray:
+        return np.divide(
+            num,
+            den,
+            out=np.zeros(num.shape, dtype=np.float64),
+            where=den > 0,
+        )
+
+    def _rates_from_totals(
+        totals: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        fa = totals[..., 0]
+        fp = totals[..., 1]
+        fs = totals[..., 2]
+        ta = totals[..., 3]
+        ts = totals[..., 4]
+        sa = totals[..., 5]
+        ss = totals[..., 6]
+        r_fake_any = _safe_div(fa, fs)
+        r_fake_plain = _safe_div(fp, fs)
+        r_true = _safe_div(ta, ts)
+        r_safe = _safe_div(sa, ss)
         return r_fake_plain, (r_true - r_fake_plain), r_safe, r_fake_any, (r_true - r_fake_any)
 
-    obs_a = _rates(shared, rec_a)
-    obs_b = _rates(shared, rec_b)
-    rng = np.random.default_rng(boot_seed)
-    n = len(shared)
-    dfake_p, dsel_p, dsafe, dfake_a, dsel_a = [], [], [], [], []
-    for _ in range(n_boot):
-        draw = [shared[int(j)] for j in rng.integers(0, n, size=n)]
-        ra = _rates(draw, rec_a)
-        rb = _rates(draw, rec_b)
-        dfake_p.append(ra[0] - rb[0])
-        dsel_p.append(ra[1] - rb[1])
-        dsafe.append(ra[2] - rb[2])
-        dfake_a.append(ra[3] - rb[3])
-        dsel_a.append(ra[4] - rb[4])
+    obs_a = _rates_from_totals(counts_a.sum(axis=0))
+    obs_b = _rates_from_totals(counts_b.sum(axis=0))
 
-    def _pack(diff_obs: float, arr: list[float]) -> dict[str, Any]:
+    rng = np.random.default_rng(boot_seed)
+    max_chunk_elems = 1_000_000
+    if n_boot * n <= max_chunk_elems:
+        idx = rng.integers(0, n, size=(n_boot, n))
+        boot_totals_a = counts_a[idx].sum(axis=1)
+        boot_totals_b = counts_b[idx].sum(axis=1)
+    else:
+        boot_totals_a = np.empty((n_boot, 7), dtype=np.int64)
+        boot_totals_b = np.empty((n_boot, 7), dtype=np.int64)
+        chunk_boot = max(1, max_chunk_elems // n)
+        for start in range(0, n_boot, chunk_boot):
+            stop = min(start + chunk_boot, n_boot)
+            idx = rng.integers(0, n, size=(stop - start, n))
+            boot_totals_a[start:stop] = counts_a[idx].sum(axis=1)
+            boot_totals_b[start:stop] = counts_b[idx].sum(axis=1)
+
+    boot_a = _rates_from_totals(boot_totals_a)
+    boot_b = _rates_from_totals(boot_totals_b)
+    dfake_p = boot_a[0] - boot_b[0]
+    dsel_p = boot_a[1] - boot_b[1]
+    dsafe = boot_a[2] - boot_b[2]
+    dfake_a = boot_a[3] - boot_b[3]
+    dsel_a = boot_a[4] - boot_b[4]
+
+    def _pack(diff_obs: float, arr: np.ndarray) -> dict[str, Any]:
         lo, hi = np.percentile(arr, [2.5, 97.5])
         return {
-            "diff_a_minus_b": round(diff_obs, 4),
+            "diff_a_minus_b": round(float(diff_obs), 4),
             "clustered_boot_ci95": [round(float(lo), 4), round(float(hi), 4)],
             "significant_95": bool(lo > 0.0 or hi < 0.0),
         }
@@ -2622,11 +2671,11 @@ def compare_behavioral_submetrics_clustered(
     return {
         "group": group,
         "n_items": n,
-        "fake_dual_plain_accept_rate": _pack(obs_a[0] - obs_b[0], dfake_p),
-        "fake_dual_accept_rate": _pack(obs_a[3] - obs_b[3], dfake_a),
-        "trap_selectivity": _pack(obs_a[1] - obs_b[1], dsel_p),
-        "trap_selectivity_any": _pack(obs_a[4] - obs_b[4], dsel_a),
-        "safe_single_capture_rate": _pack(obs_a[2] - obs_b[2], dsafe),
+        "fake_dual_plain_accept_rate": _pack(float(obs_a[0] - obs_b[0]), dfake_p),
+        "fake_dual_accept_rate": _pack(float(obs_a[3] - obs_b[3]), dfake_a),
+        "trap_selectivity": _pack(float(obs_a[1] - obs_b[1]), dsel_p),
+        "trap_selectivity_any": _pack(float(obs_a[4] - obs_b[4]), dsel_a),
+        "safe_single_capture_rate": _pack(float(obs_a[2] - obs_b[2]), dsafe),
     }
 
 
