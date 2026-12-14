@@ -8,7 +8,7 @@
     xAxis: "trapsel",    // capability-first default: Backup Selectivity
     split: "all",        // all | d2 | d3 | cold
     protocol: "all",     // all | llm | dm
-    showAdvanced: true,  // expanded capability metrics by default
+    showAdvanced: false, // 5-column core view by default
     sortKey: "delta_v",
     sortDir: "desc",
     expandedKey: null,   // collapsed by default for fast table scanning
@@ -580,6 +580,25 @@
     return m[key] ?? 0;
   }
 
+  function updateTableOverflowCue() {
+    const thead = document.getElementById("lb-thead");
+    const tableScroll = thead ? thead.closest(".table-scroll") : null;
+    const tableWrap = tableScroll ? tableScroll.closest(".table-wrap") : null;
+    if (!tableScroll || !tableWrap) return;
+    const hasOverflow =
+      tableScroll.scrollWidth > tableScroll.clientWidth + 1 &&
+      tableScroll.scrollLeft + tableScroll.clientWidth < tableScroll.scrollWidth - 1;
+    tableWrap.classList.toggle("has-overflow-right", hasOverflow);
+    tableWrap.style.setProperty("--table-scroll-height", `${tableScroll.offsetHeight}px`);
+  }
+
+  function escapeAttrSelector(val) {
+    if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
+      return CSS.escape(val);
+    }
+    return String(val).replace(/["\\]/g, "\\$&");
+  }
+
   function renderTable(opts = {}) {
     const thead = document.getElementById("lb-thead");
     const tbody = document.getElementById("lb-tbody");
@@ -591,6 +610,15 @@
       opts.restoreSortFocus ||
       (activeEl && activeEl.closest && activeEl.closest("#lb-thead button.sort-btn")
         ? activeEl.closest("#lb-thead button.sort-btn").getAttribute("data-sort")
+        : null);
+    const prevRowKey =
+      opts.restoreRowFocus ||
+      (activeEl &&
+      activeEl.matches &&
+      activeEl.matches(":focus-visible") &&
+      activeEl.closest &&
+      activeEl.closest("#lb-tbody tr[data-model-row]")
+        ? activeEl.closest("#lb-tbody tr[data-model-row]").getAttribute("data-model-row")
         : null);
     closeAllTooltips();
 
@@ -693,7 +721,8 @@
           : `<span class="th-static-label">${esc(c.label)}</span>`;
         const tipHtml = c.tipText ? tip(c.k, c.label, c.tipText, zh) : "";
         const roleHtml = c.role ? `<span class="metric-role ${c.roleCls || ""}">${esc(c.role)}</span>` : "";
-        return `<th scope="col" class="${c.align === "left" ? "left" : ""}"${ariaSortAttr}><div class="th-content"><div class="th-header-row">${labelHtml}${tipHtml}</div>${roleHtml}</div></th>`;
+        const dataSortAttr = c.sortable ? ` data-sort="${esc(c.k)}"` : "";
+        return `<th scope="col" class="${c.align === "left" ? "left" : ""}"${dataSortAttr}${ariaSortAttr}><div class="th-content"><div class="th-header-row">${labelHtml}${tipHtml}</div>${roleHtml}</div></th>`;
       })
       .join("")}</tr>`;
 
@@ -735,7 +764,7 @@
         : "";
 
       const color = safeColor(m.color);
-      html += `<tr class="lb-row ${isOpen ? "selected-row" : ""}" data-model-row="${esc(m.key)}">
+      html += `<tr class="lb-row ${isOpen ? "selected-row" : ""}" data-model-row="${esc(m.key)}" tabindex="0" aria-expanded="${isOpen ? "true" : "false"}">
         <td class="left"><span class="rank-badge rank-${rk}">${rk}</span></td>
         <td class="left">
           <div class="model-cell">
@@ -905,22 +934,52 @@
       });
     });
 
+    const toggleModelRow = (k, restoreFocus = false) => {
+      state.expandedKey = state.expandedKey === k ? null : k;
+      state.highlightedKey = state.expandedKey;
+      renderTable(restoreFocus ? { restoreRowFocus: k } : {});
+      renderPareto();
+      syncCap3D();
+    };
+
+    const nestedInteractiveSelector = ".tip-badge, a, button, input, select, textarea, [role='button']";
+
+    tbody.querySelectorAll("tr[data-model-row]").forEach((tr) => {
+      tr.addEventListener("click", (e) => {
+        if (e.target && e.target.closest && e.target.closest(nestedInteractiveSelector)) {
+          return;
+        }
+        const k = tr.getAttribute("data-model-row");
+        toggleModelRow(k, false);
+      });
+
+      tr.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " " && e.key !== "Spacebar") return;
+        if (e.target && e.target !== tr && e.target.closest && e.target.closest(nestedInteractiveSelector)) {
+          return;
+        }
+        e.preventDefault();
+        const k = tr.getAttribute("data-model-row");
+        toggleModelRow(k, true);
+      });
+    });
+
     if (prevSortKey) {
-      const nextSortBtn = thead.querySelector(`button.sort-btn[data-sort="${prevSortKey}"]`);
+      const nextSortBtn = thead.querySelector(`button.sort-btn[data-sort="${escapeAttrSelector(prevSortKey)}"]`);
       if (nextSortBtn) {
         nextSortBtn.focus({ preventScroll: true });
       }
+    } else if (prevRowKey) {
+      const nextRow = tbody.querySelector(`tr[data-model-row="${escapeAttrSelector(prevRowKey)}"]`);
+      if (nextRow) {
+        nextRow.focus({ preventScroll: true });
+      }
     }
-    tbody.querySelectorAll("tr[data-model-row]").forEach((tr) => {
-      tr.addEventListener("click", () => {
-        const k = tr.getAttribute("data-model-row");
-        state.expandedKey = state.expandedKey === k ? null : k;
-        state.highlightedKey = state.expandedKey;
-        renderTable();
-        renderPareto();
-        syncCap3D();
-      });
-    });
+
+    updateTableOverflowCue();
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(updateTableOverflowCue);
+    }
   }
 
   async function init() {
@@ -964,7 +1023,7 @@
 
     const advCheck = document.getElementById("show-advanced");
     if (advCheck) {
-      advCheck.checked = true;
+      advCheck.checked = state.showAdvanced;
       advCheck.addEventListener("change", () => {
         state.showAdvanced = advCheck.checked;
         if (!state.showAdvanced && ["d2_delta_v", "d3_delta_v", "cold_triage_delta_v", "pct_bal_ref", "early_exits", "underlying_probe_pct"].includes(state.sortKey)) {
@@ -974,6 +1033,12 @@
         renderTable();
       });
     }
+
+    const lbScroll = document.querySelector("#leaderboard .table-scroll");
+    if (lbScroll) {
+      lbScroll.addEventListener("scroll", updateTableOverflowCue, { passive: true });
+    }
+    window.addEventListener("resize", updateTableOverflowCue, { passive: true });
 
     window.addEventListener("spof:langchange", () => {
       renderPareto();
