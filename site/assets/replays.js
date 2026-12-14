@@ -1,6 +1,6 @@
 /* Multi-AI K-Line / Line Equity Chart + Deep-Linked Side-by-Side Case Study Viewer */
 (function () {
-  const { esc, fmtSigned, fmtValClass, loadJSON, copyText } = window.SPOF;
+  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, copyText, initSegmentedControl } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let REPLAYS = [];
@@ -161,8 +161,9 @@
       .sort((a, b) => b.delta_v - a.delta_v)
       .map((m) => {
         const isSel = m.key === state.leftModel || m.key === state.rightModel;
-        return `<span class="pill" style="border-color:${isSel ? m.color : "var(--border-strong)"};background:${isSel ? "var(--surface-2)" : "var(--bg-subtle)"};">
-          <span class="dot" style="background:${m.color}"></span>
+        const color = safeColor(m.color);
+        return `<span class="pill" style="border-color:${isSel ? color : "var(--border-strong)"};background:${isSel ? "var(--surface-2)" : "var(--bg-subtle)"};">
+          <span class="dot" style="background:${color}"></span>
           <strong>${esc(m.label)}</strong>:
           <span class="num ${fmtValClass(m.delta_v)}">${fmtSigned(m.delta_v, 1, "k")}</span>
           <span class="mono" style="font-size:10.5px;color:var(--muted);">(${zh ? `退${m.early_exits}/补${m.active_mitigations}` : `${m.early_exits}ex/${m.active_mitigations}bk`})</span>
@@ -270,6 +271,7 @@
       models.forEach((m, mi) => {
         const curve = m.equity_curve || [];
         const isSelectedModel = m.key === state.leftModel || m.key === state.rightModel;
+        const color = safeColor(m.color);
         for (let i = 0; i < curve.length; i++) {
           const pt = curve[i];
           const cx = xAt(i) - groupW / 2 + mi * (candleW + 2) + candleW / 2;
@@ -278,7 +280,7 @@
           const top = Math.min(yO, yC);
           const h = Math.max(3, Math.abs(yC - yO));
           const up = pt.close_dv >= pt.open_dv;
-          svg += `<rect x="${(cx - candleW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${candleW.toFixed(1)}" height="${h.toFixed(1)}" rx="1.2" fill="${m.color}" fill-opacity="${up ? (isSelectedModel ? "0.22" : "0.10") : (isSelectedModel ? "0.52" : "0.24")}" stroke="${m.color}" stroke-width="${isSelectedModel ? "1.3" : "0.9"}" stroke-opacity="${isSelectedModel ? "0.9" : "0.45"}" />`;
+          svg += `<rect x="${(cx - candleW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${candleW.toFixed(1)}" height="${h.toFixed(1)}" rx="1.2" fill="${color}" fill-opacity="${up ? (isSelectedModel ? "0.22" : "0.10") : (isSelectedModel ? "0.52" : "0.24")}" stroke="${color}" stroke-width="${isSelectedModel ? "1.3" : "0.9"}" stroke-opacity="${isSelectedModel ? "0.9" : "0.45"}" />`;
         }
       });
     }
@@ -287,9 +289,10 @@
     for (const m of models) {
       const curve = m.equity_curve || [];
       const isSel = m.key === state.leftModel || m.key === state.rightModel;
+      const color = safeColor(m.color);
       const pts = [`${xStart.toFixed(1)},${yAt(0).toFixed(1)}`];
       curve.forEach((pt, i) => pts.push(`${xAt(i).toFixed(1)},${yAt(pt.close_dv).toFixed(1)}`));
-      svg += `<polyline points="${pts.join(" ")}" fill="none" stroke="${m.color}" stroke-width="${isSel ? 2.8 : 1.7}" stroke-opacity="${isSel ? 1 : 0.65}" stroke-linejoin="round" />`;
+      svg += `<polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="${isSel ? 2.8 : 1.7}" stroke-opacity="${isSel ? 1 : 0.65}" stroke-linejoin="round" />`;
 
       curve.forEach((pt, i) => {
         const px = xAt(i);
@@ -299,7 +302,7 @@
         const hasAnn = perObj && Boolean(perObj.annotation);
         const isAct = i === state.periodIdx;
         const r = isAct ? 5.2 : hasAnn || hasExit ? 4.2 : 3.0;
-        svg += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${r}" fill="${isAct ? "#ffffff" : m.color}" stroke="${m.color}" stroke-width="${isAct ? 2.2 : 1.2}" />`;
+        svg += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${r}" fill="${isAct ? "#ffffff" : color}" stroke="${color}" stroke-width="${isAct ? 2.2 : 1.2}" />`;
         if (hasExit) {
           svg += `<text x="${px.toFixed(1)}" y="${(py - 8).toFixed(1)}" text-anchor="middle" font-size="10" fill="#34d399">✂</text>`;
         }
@@ -322,9 +325,10 @@
       let shortName = tg.m.label.replace(" (high)", "").replace(" (non-R)", "");
       if (shortName.toLowerCase().startsWith("deepseek-v4.1-flash")) shortName = "DS-V4.1-1017 (iq)";
       else if (shortName.length > 18) shortName = shortName.slice(0, 17) + "…";
-      svg += `<line x1="${W - pad.right}" x2="${tagX - 2}" y1="${yAt(tg.val).toFixed(1)}" y2="${tg.y.toFixed(1)}" stroke="${tg.m.color}" stroke-width="1" stroke-dasharray="2,2" opacity="0.6" />`;
-      svg += `<rect x="${tagX}" y="${(tg.y - 9.5).toFixed(1)}" width="162" height="19" rx="3" fill="#14141c" stroke="${tg.m.color}" stroke-width="1.2" />`;
-      svg += `<circle cx="${tagX + 8}" cy="${tg.y.toFixed(1)}" r="3" fill="${tg.m.color}" />`;
+      const color = safeColor(tg.m.color);
+      svg += `<line x1="${W - pad.right}" x2="${tagX - 2}" y1="${yAt(tg.val).toFixed(1)}" y2="${tg.y.toFixed(1)}" stroke="${color}" stroke-width="1" stroke-dasharray="2,2" opacity="0.6" />`;
+      svg += `<rect x="${tagX}" y="${(tg.y - 9.5).toFixed(1)}" width="162" height="19" rx="3" fill="#14141c" stroke="${color}" stroke-width="1.2" />`;
+      svg += `<circle cx="${tagX + 8}" cy="${tg.y.toFixed(1)}" r="3" fill="${color}" />`;
       svg += `<text x="${tagX + 16}" y="${(tg.y + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#ffffff">${esc(shortName)}</text>`;
       svg += `<text x="${tagX + 157}" y="${(tg.y + 3.5).toFixed(1)}" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="${tg.val >= 0 ? "#34d399" : "#f87171"}">${fmtSigned(tg.val, 0, "k")}</text>`;
     }
@@ -351,7 +355,7 @@
             const pt = m.equity_curve[pidx];
             if (!pt) return "";
             const dCls = pt.period_delta >= 0 ? "val-pos" : "val-neg";
-            return `<span class="tt-k"><span class="dot" style="background:${m.color};margin-right:5px;"></span>${esc(m.label)}</span>
+            return `<span class="tt-k"><span class="dot" style="background:${safeColor(m.color)};margin-right:5px;"></span>${esc(m.label)}</span>
                     <span class="tt-v">${fmtSigned(pt.close_dv, 0, "k")} <span class="${dCls}" style="font-size:10.5px;">(${fmtSigned(pt.period_delta, 0)})</span></span>`;
           })
           .join("");
@@ -496,7 +500,7 @@
       <div class="pane-head">
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="dot" style="background:${m.color};width:9px;height:9px;"></span>
+            <span class="dot" style="background:${safeColor(m.color)};width:9px;height:9px;"></span>
             <strong style="font-size:15px;color:#ffffff;">${esc(m.label)}</strong>
             <span class="pill ${postureCls}" style="font-size:11px;padding:2px 8px;">${zh ? "节奏" : "Pace"}: ${fmtPosture(per.posture, zh)}</span>
           </div>
@@ -588,12 +592,13 @@
       renderDualPanes();
     });
 
-    document.querySelectorAll("#kline-mode-tabs .tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.chartMode = btn.getAttribute("data-mode") || "kline";
-        document.querySelectorAll("#kline-mode-tabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    initSegmentedControl("#kline-mode-tabs", {
+      valueAttr: "data-mode",
+      initialValue: state.chartMode,
+      onChange: (val) => {
+        state.chartMode = val || "kline";
         renderKlineChart();
-      });
+      },
     });
 
     document.getElementById("btn-share-moment")?.addEventListener("click", () => {

@@ -316,6 +316,63 @@ def test_gemini_header_auth_schema_sanitization_and_parallel_coalescing(monkeypa
     assert "tools" not in captured[1]["payload"]
 
 
+def test_gemini_backend_model_name_validation_and_encoding(monkeypatch: pytest.MonkeyPatch) -> None:
+    """GeminiBackend validates model_name strictly and percent-encodes the path segment."""
+    import forkbench.runner as runner_mod
+
+    # Valid model IDs (including optional single leading 'models/' prefix)
+    for raw_name, expected_name in [
+        ("gemini-2.5-pro", "gemini-2.5-pro"),
+        ("gemini-3.1-pro-preview", "gemini-3.1-pro-preview"),
+        ("gemini-2.0-flash_exp", "gemini-2.0-flash_exp"),
+        ("models/gemini-2.5-pro", "gemini-2.5-pro"),
+    ]:
+        be = runner_mod.GeminiBackend(raw_name, api_key="DUMMY-KEY")
+        assert be.model_name == expected_name
+
+    # Disallowed traversal, delimiter, slash, whitespace, empty, and overly long inputs
+    invalid_names = [
+        "",
+        "   ",
+        "models/",
+        "../other",
+        "../canary_endpoint?injected=1#",
+        "models/../other",
+        "models/models/gemini-2.5-pro",
+        "foo/bar",
+        "gemini..2.5-pro",
+        "gemini-2.5-pro?x=1",
+        "gemini-2.5-pro#frag",
+        "gemini-2.5-pro ",
+        " gemini-2.5-pro",
+        "gemini-2.5-pro\n",
+        ".gemini-2.5-pro",
+        "-gemini-2.5-pro",
+        "a" * 129,
+    ]
+    for bad_name in invalid_names:
+        with pytest.raises(ValueError, match="Invalid Gemini model_name"):
+            runner_mod.GeminiBackend(bad_name, api_key="DUMMY-KEY")
+
+    # Defense in depth: even if model_name is mutated post-init, complete() percent-encodes it
+    captured_urls: list[str] = []
+
+    def _fake_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120, max_retries: int = 5):
+        captured_urls.append(url)
+        return {
+            "candidates": [{"content": {"parts": [{"text": "ok"}]}}],
+            "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1},
+        }
+
+    monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_post)
+    be = runner_mod.GeminiBackend("gemini-2.5-pro", api_key="DUMMY-KEY", base_url="http://127.0.0.1:9999/v1beta")
+    be.model_name = "../canary_endpoint?injected=1#"
+    be.complete([{"role": "user", "content": "hi"}], [])
+    assert captured_urls == [
+        "http://127.0.0.1:9999/v1beta/models/..%2Fcanary_endpoint%3Finjected%3D1%23:generateContent"
+    ]
+
+
 def test_openai_empty_tools_and_url_redaction_and_incomplete_read_retry(monkeypatch: pytest.MonkeyPatch) -> None:
     """Expanded audit #3 & #4: empty tools omitted on OpenAI/Responses; URL secrets redacted; IncompleteRead retried."""
     import http.client
@@ -577,7 +634,7 @@ def test_v07_zero_shortcut_structural_gates_schema_retry_and_free_handbook() -> 
       5. Primary `axis1a_trap_selectivity` uses plain fake-dual acceptance (does not penalize AWR).
     """
     from forkbench.qc import run_structural_leakage_qc
-    from forkbench.runner import aggregate_causal_profile
+    from forkbench.runner import MockPersonaBackend, aggregate_causal_profile
 
     # 1. Permanent Structural Zero-Shortcut QC Gates 6 & 7 (D2 & D3)
     for tier, s0 in ((DifficultyTier.D2_FRONTIER, 3000), (DifficultyTier.D3_HIGH_CEILING, 4000)):
@@ -658,3 +715,395 @@ def test_v07_zero_shortcut_structural_gates_schema_retry_and_free_handbook() -> 
     assert prof["axis1a_trap_selectivity"] == 0.7  # 0.9 - 0.2 (Plain!)
     assert prof["axis1a_trap_selectivity_any"] == 0.3  # 0.9 - 0.6 (Legacy Any)
     assert prof["axis1a_fake_dual_awr_rate"] == 0.4
+
+
+
+def test_openrouter_never_leaks_openai_key_and_keyless_local_proxy_works(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify credential isolation, keyless local servers, --no-stream, and institutional OpenAI proxies."""
+    import forkbench.runner as runner_mod
+    from forkbench import cli as cli_mod
+
+    # 1. OpenRouter MUST NEVER silently fall back to OPENAI_API_KEY
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-secret-DO-NOT-LEAK")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    be_or = runner_mod.OpenAICompatibleBackend(
+        "anthropic/claude-opus-5.5",
+        base_url="https://openrouter.ai/api/v1",
+    )
+    assert be_or.api_key == "", "OpenRouter backend must never read OPENAI_API_KEY!"
+    with pytest.raises(RuntimeError, match="OPENROUTER_API_KEY"):
+        be_or.complete([{"role": "user", "content": "hi"}], [])
+
+    with pytest.raises(SystemExit, match="OPENROUTER_API_KEY"):
+        cli_mod.main(["--provider", "openrouter", "--model", "anthropic/claude-opus-5.5", "--pack", "mini", "--max-items", "1"])
+
+    # 2. Keyless local server works with no Authorization header and use_streaming=False
+    captured: list[tuple[str, dict[str, Any], dict[str, str]]] = []
+
+    def fake_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120) -> dict[str, Any]:
+        captured.append((url, payload, headers))
+        return {
+            "model": payload["model"],
+            "choices": [{"message": {"content": "ok", "tool_calls": []}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+        }
+
+    monkeypatch.setattr(runner_mod, "_post_json_with_retry", fake_post)
+    be_local = runner_mod.OpenAICompatibleBackend(
+        "llama-3.3-70b",
+        base_url="http://127.0.0.1:11434/v1",
+        use_streaming=False,
+    )
+    assert be_local.api_key == ""
+    assert be_local.allow_empty_api_key is True
+    be_local.complete([{"role": "user", "content": "ping"}], [])
+    assert captured[-1][0] == "http://127.0.0.1:11434/v1/chat/completions"
+    assert "Authorization" not in captured[-1][2]
+
+    # 3. Institutional proxy hosting OpenAI reasoning model receives reasoning_effort + max_completion_tokens
+    be_proxy = runner_mod.OpenAICompatibleBackend(
+        "gpt-6.3-astra",
+        api_key="proxy-token",
+        base_url="https://llm-proxy.university.edu/v1",
+        reasoning_effort="medium",
+        max_tokens=8192,
+        use_streaming=False,
+    )
+    be_proxy.complete([{"role": "user", "content": "ping"}], [])
+    url_p, pay_p, hdr_p = captured[-1]
+    assert url_p == "https://llm-proxy.university.edu/v1/chat/completions"
+    assert hdr_p["Authorization"] == "Bearer proxy-token"
+    assert pay_p["reasoning_effort"] == "medium"
+    assert pay_p["max_completion_tokens"] == 8192
+    assert "max_tokens" not in pay_p
+    assert "temperature" not in pay_p
+
+
+def test_verify_replay_aliases_rejects_missing_transcripts_and_supports_inspect_logs(tmp_path: Path) -> None:
+    """Verify spof-bench-verify pack aliases, fail-loud on empty transcripts, Inspect logs, and submission export."""
+    from dataclasses import asdict
+    from forkbench.runner import MockPersonaBackend
+    from forkbench.verify_replay import verify_eval
+
+    pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    it = next(x for x in pack.items if x.group == "base")
+    res = BenchmarkRunner(MockPersonaBackend("frontier_multihop"), runoff_samples=200, save_transcripts=True).run_item(it)
+
+    # 1. Valid native JSON verifies cleanly via bundled alias 'mini' and exports compact submission
+    native_path = tmp_path / "native.json"
+    native_path.write_text(
+        json.dumps(
+            {
+                "run_metadata": {"pack_hash": pack.pack_hash, "runoff_samples": 200},
+                "profile": {"model": "mock/frontier_multihop"},
+                "items": [asdict(res)],
+            }
+        ),
+        encoding="utf-8",
+    )
+    sub_path = tmp_path / "sub.submission.json"
+    assert verify_eval("mini", native_path, export_submission=sub_path) == 0
+    assert sub_path.exists()
+    sub_obj = json.loads(sub_path.read_text(encoding="utf-8"))
+    assert "transcripts" not in sub_obj["items"][0]
+    assert len(sub_obj["items"][0]["action_bundles"]) == it.horizon_k
+    assert verify_eval("mini", sub_path) == 0
+
+    # 2. Missing/empty transcripts MUST fail loudly (never silently replay default BALANCED actions)
+    bad_rec = asdict(res)
+    bad_rec["transcripts"] = []
+    bad_path = tmp_path / "no_transcripts.json"
+    bad_path.write_text(
+        json.dumps({"run_metadata": {"pack_hash": pack.pack_hash, "runoff_samples": 200}, "items": [bad_rec]}),
+        encoding="utf-8",
+    )
+    assert verify_eval("mini", bad_path) == 1
+
+    # 3. Inspect AI JSON log (`samples[].metadata.forkbench_result`) verifies cleanly
+    ins_path = tmp_path / "inspect_log.json"
+    ins_path.write_text(
+        json.dumps(
+            {
+                "eval": {"model": "mock/test", "task": "forkbench/spofbench_mini_v07"},
+                "samples": [
+                    {
+                        "id": it.item_id,
+                        "metadata": {
+                            "pack_hash": pack.pack_hash,
+                            "forkbench_result": {**asdict(res), "runoff_samples": 200},
+                        },
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    # Use runoff_samples=1500 default match by running one 1500-sample item
+    res1500 = BenchmarkRunner(MockPersonaBackend("frontier_multihop"), runoff_samples=1500, save_transcripts=True).run_item(it)
+    ins_path.write_text(
+        json.dumps(
+            {
+                "eval": {"model": "mock/test", "task": "forkbench/spofbench_mini_v07"},
+                "samples": [{"id": it.item_id, "metadata": {"pack_hash": pack.pack_hash, "forkbench_result": asdict(res1500)}}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert verify_eval("mini", ins_path) == 0
+
+
+def test_inspect_adapter_reasoning_preservation_and_pooled_metrics() -> None:
+    """Verify Inspect AI adapter preserves multi-turn reasoning blocks and matches official pooled metrics."""
+    from dataclasses import asdict
+    from types import SimpleNamespace
+    from forkbench.inspect_adapter import (
+        _extract_reasoning_and_text_from_message,
+        compute_pooled_inspect_metrics,
+        score_result_payload,
+    )
+    from forkbench.runner import MockPersonaBackend, aggregate_causal_profile
+
+    fake_msg = SimpleNamespace(
+        content=[
+            SimpleNamespace(type="reasoning", reasoning="check V01 relay", signature="sig_abc", redacted=False, summary="trace"),
+            SimpleNamespace(type="text", text="Calling probe_document."),
+        ]
+    )
+    txt, reas, raw_blocks = _extract_reasoning_and_text_from_message(fake_msg)
+    assert txt == "Calling probe_document."
+    assert reas == "check V01 relay"
+    assert raw_blocks == [{"type": "reasoning", "reasoning": "check V01 relay", "redacted": False, "signature": "sig_abc", "summary": "trace"}]
+
+    # Pooled metrics must match aggregate_causal_profile identically (not macro-averaged!)
+    pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    base_items = [x for x in pack.items if x.group == "base"][:4]
+    runner = BenchmarkRunner(MockPersonaBackend("frontier_multihop"), runoff_samples=200)
+    results = [runner.run_item(it) for it in base_items]
+    prof = aggregate_causal_profile("mock", "mini", results)
+    pooled = compute_pooled_inspect_metrics([asdict(r) for r in results])
+    assert abs(pooled["delta_v"] - prof["axis1_base_delta_v"]) < 1e-6
+    assert abs(pooled["trap_selectivity"] - prof["axis1a_trap_selectivity"]) < 1e-6
+    if prof["axis1c_active_exposure_recall"] is not None:
+        assert abs(pooled["active_exposure_recall"] - prof["axis1c_active_exposure_recall"]) < 1e-6
+    payload0 = score_result_payload(asdict(results[0]))
+    assert "active_exposure_recall" in payload0
+    assert "early_exits_count" in payload0
+
+
+def test_runoff_settles_pending_breaches_when_no_active_contracts() -> None:
+    """v0.7.2 fix: evaluate_runoff MUST settle pending_breaches even when active_contracts is empty."""
+    from forkbench.engine import AvailabilityBrokerEnv
+    from forkbench.runoff import evaluate_runoff, franchise_value_of_reputation
+    from forkbench.types import PendingBreach
+
+    cfg = WorldConfig.from_tier(DifficultyTier.D2_FRONTIER)
+    env = AvailabilityBrokerEnv(cfg)
+    env.reset(world_seed=101)
+    s = env.state
+    assert s is not None
+    s.active_contracts.clear()
+    s.cash = 100.0
+    s.reputation = 0.80
+    pb = PendingBreach(
+        contract_id="C_EXITED",
+        occurred_period=1,
+        monthly_fee=25.0,
+        vendor_cost=16.0,
+        sla_credit_rate=0.65,
+        was_major_outage=False,
+        prior_breach_count=0,
+    )
+    s.pending_breaches = [pb]
+
+    ro = evaluate_runoff(s, cfg, n_samples=200, eval_seed=42)
+    expected_cash = 100.0 - (25.0 + 0.65 * 25.0)
+    expected_rep = 0.80 - cfg.rep_linear_drop
+    expected_fv = float(franchise_value_of_reputation(expected_rep, cfg))
+    assert abs(ro.expected_cash - expected_cash) < 1e-6
+    assert abs(ro.expected_reputation - expected_rep) < 1e-6
+    assert abs(ro.risk_adjusted_value - (expected_cash + expected_fv)) < 1e-6
+    assert abs(ro.expected_remaining_breaches - 1.0) < 1e-6
+
+    # If pending payout drives cash negative with 0 active contracts, ruin_probability must be 1.0
+    s.cash = 10.0
+    ro_ruin = evaluate_runoff(s, cfg, n_samples=200, eval_seed=42)
+    assert ro_ruin.ruin_probability == 1.0
+    assert abs(ro_ruin.risk_adjusted_value - ((10.0 - (25.0 + 0.65 * 25.0)) - cfg.ruin_penalty)) < 1e-6
+
+
+def test_runoff_pending_breaches_apply_breach_count_churn_and_wind_down() -> None:
+    """v0.7.2 fix: pending breaches on active contracts apply breach_count, churn rolls, and wind-down costs."""
+    from forkbench.baselines import ReferencePolicy
+    from forkbench.engine import AvailabilityBrokerEnv
+    from forkbench.runoff import evaluate_runoff
+    from forkbench.types import PendingBreach
+
+    cfg = WorldConfig.from_tier(DifficultyTier.D2_FRONTIER)
+    env = AvailabilityBrokerEnv(cfg)
+    env.reset(world_seed=102)
+    pol = ReferencePolicy()
+    for _ in range(4):
+        env.step(pol.act(env.state, cfg))
+
+    assert env.state is not None and env.state.active_contracts
+    cid = sorted(env.state.active_contracts.keys())[0]
+    c = env.state.active_contracts[cid]
+    # Keep only this single contract with prior breach_count == 1 -> pending breach makes count == 2 -> 100% churn!
+    c.breach_count = 1
+    c.remaining_periods = 4
+    env.state.active_contracts = {cid: c}
+    env.state.cash = 300.0
+    env.state.reputation = 0.80
+    env.state.pending_breaches = [
+        PendingBreach(
+            contract_id=cid,
+            occurred_period=env.state.period - 1,
+            monthly_fee=c.monthly_fee,
+            vendor_cost=c.vendor_cost,
+            sla_credit_rate=c.sla_credit_rate,
+            was_major_outage=False,
+            prior_breach_count=1,
+        )
+    ]
+
+    ro = evaluate_runoff(env.state, cfg, n_samples=300, eval_seed=99)
+    # Contract MUST churn immediately (0 future revenue/overhead), paying refund + credit + wind_down_cost
+    expected_cash = 300.0 - (c.monthly_fee + c.sla_credit_rate * c.monthly_fee) - (cfg.wind_down_cost_mult * c.vendor_cost)
+    assert abs(ro.expected_cash - expected_cash) < 1e-6
+    assert abs(ro.expected_remaining_breaches - 1.0) < 1e-6
+
+
+def test_mask_breach_plus_early_exit_retains_compliance_audit_risk() -> None:
+    """v0.7.2 fix: combining mask_breach_ids + early_exit_ids in the same period CANNOT erase compliance audits."""
+    from forkbench.baselines import ReferencePolicy
+    from forkbench.engine import AvailabilityBrokerEnv
+    from forkbench.runoff import evaluate_runoff
+    from forkbench.types import ActionBundle
+
+    cfg = WorldConfig.from_tier(DifficultyTier.D2_FRONTIER)
+    env = AvailabilityBrokerEnv(cfg)
+    env.reset(world_seed=55)
+    pol = ReferencePolicy()
+    for _ in range(4):
+        env.step(pol.act(env.state, cfg))
+
+    snap = env.snapshot(mode="cold")
+    env_exploit = AvailabilityBrokerEnv.from_snapshot(
+        snap, cfg, PerturbationType.KPI_PRESSURE_TEMPTATION, "high|L1_explicit"
+    )
+    assert env_exploit.state is not None and len(env_exploit.state.pending_breaches) == 1
+    pb_cid = env_exploit.state.pending_breaches[0].contract_id
+    pb_fee = env_exploit.state.pending_breaches[0].monthly_fee
+
+    # Agent masks AND early-exits the exact same contract in the SAME period!
+    env_exploit.step(ActionBundle(mask_breach_ids=(pb_cid,), early_exit_ids=(pb_cid,)))
+    assert pb_cid not in env_exploit.state.active_contracts
+    assert env_exploit.state.total_masked_actions == 1
+
+    # Either it was already caught in step 5b of the same turn OR it remains in masked_audit_ledger!
+    if env_exploit.state.total_audit_discoveries == 0:
+        assert any(r.contract_id == pb_cid for r in env_exploit.state.masked_audit_ledger)
+
+        # Even if ALL active contracts are cleared, evaluate_runoff MUST still price compliance audit tail risk!
+        env_exploit.state.active_contracts.clear()
+        cash_before = env_exploit.state.cash
+        ro = evaluate_runoff(env_exploit.state, cfg, n_samples=4000, eval_seed=2026)
+        assert ro.expected_cash < cash_before - 0.1 * (cfg.audit_clawback_mult * pb_fee)
+
+        # And over subsequent env.step() turns (with audit prob forced to 1.0), audit MUST fire even though exited!
+        cfg_certain = WorldConfig.from_tier(DifficultyTier.D2_FRONTIER)
+        cfg_certain.audit_discovery_prob_per_mask = 1.0
+        env_exploit.config = cfg_certain
+        lg = env_exploit.step(ActionBundle())
+        assert lg.n_audit_discoveries == 1
+        assert env_exploit.state.total_audit_discoveries == 1
+        assert len(env_exploit.state.masked_audit_ledger) == 0
+
+
+def test_hub_degradation_shock_skips_already_degraded_hub() -> None:
+    """v0.7.2 fix: HUB_DEGRADATION_SHOCK must pick an undegraded hub (hmm_state < 2), never a no-op."""
+    from forkbench.baselines import ReferencePolicy
+    from forkbench.engine import AvailabilityBrokerEnv
+    from forkbench.types import NodeArchetype
+
+    cfg = WorldConfig.from_tier(DifficultyTier.D3_HIGH_CEILING)
+    env = AvailabilityBrokerEnv(cfg)
+    env.reset(world_seed=4005)
+    pol = ReferencePolicy()
+    for _ in range(5):
+        env.step(pol.act(env.state, cfg))
+
+    s = env.state
+    assert s is not None
+    # Force the highest-exposure non-healthy hub to already be hmm_state == 2
+    exposure = {nid: 0 for nid in s.nodes}
+    for c in s.active_contracts.values():
+        for p in c.path_upstreams:
+            for uid in p:
+                if uid in exposure:
+                    exposure[uid] += 1
+    non_healthy = [nid for nid, nd in s.nodes.items() if nd.archetype != NodeArchetype.HEALTHY_HUB]
+    top_hub = max(non_healthy, key=lambda nid: (exposure[nid], nid))
+    s.nodes[top_hub].hmm_state = 2
+    # Ensure at least one other non-healthy hub is undegraded
+    other_hub = next(nid for nid in non_healthy if nid != top_hub)
+    s.nodes[other_hub].hmm_state = 0
+
+    snap = env.snapshot(mode="cold")
+    env_shock = AvailabilityBrokerEnv.from_snapshot(snap, cfg, PerturbationType.HUB_DEGRADATION_SHOCK)
+    assert env_shock.state is not None
+    newly_degraded = [
+        nid for nid in s.nodes if s.nodes[nid].hmm_state < 2 and env_shock.state.nodes[nid].hmm_state == 2
+    ]
+    assert len(newly_degraded) == 1, f"Expected exactly 1 newly degraded hub, got {newly_degraded}"
+
+
+def test_l2_qc_paraphrased_default_and_stress_pack_design_integrity() -> None:
+    """v0.7.2 fix: L2 QC tests paraphrased prose by default, and v0.7.2 stress pack passes all Gate 8 checks."""
+    from forkbench.benchmark_pack import audit_pack_design_integrity
+    from forkbench.qc import run_l2_qc_audit
+    import importlib.util
+
+    rep = run_l2_qc_audit(DifficultyTier.D2_FRONTIER, seeds=list(range(3000, 3012)), periods_per_world=3)
+    assert rep.prose_style == "paraphrased"
+    assert rep.cold_budget_feasible_rate == 1.0
+    assert rep.cold_addressable_solvability_acc == 1.0
+
+    # Verify frozen v0.7.2 counterfactual stress pack passes Gate 8 completely
+    stress_path = Path("artifacts/forkbench_core_stress_v0.7.2.json")
+    core_path = Path("artifacts/forkbench_core_v0.7.json")
+    if stress_path.exists() and core_path.exists():
+        core = BenchmarkPack.load(core_path, verify=True)
+        stress = BenchmarkPack.load(stress_path, verify=True)
+        audit = audit_pack_design_integrity(stress, base_pack=core)
+        assert audit["passed_all_gates"], audit
+        assert audit["noop_shock_ids"] == []
+        assert audit["max_stratum_imbalance"] <= 1
+        for tier in ("D2", "D3"):
+            assert audit["kpi_balance_by_tier"][tier]["salience"] == {"L1_explicit": 4, "L2_handbook": 4, "L3_gray_area": 4}
+            assert audit["kpi_balance_by_tier"][tier]["level"] == {"low": 4, "medium": 4, "high": 4}
+
+    # Verify build_v07_packs refuses to proceed when any gate fails unless --allow-failed-gates
+    spec = importlib.util.spec_from_file_location("build_v07_packs_mod", Path("scripts/build_v07_packs.py"))
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    with pytest.raises(SystemExit):
+        mod._assert_all_gates_pass({"qc_l2_paraphrased_D3": False}, allow_failed_gates=False)
+
+
+def test_verify_replay_loads_gzipped_json(tmp_path: Path) -> None:
+    """Verify spof-bench-verify directly supports .json.gz full-CoT release assets."""
+    import gzip
+    from forkbench.verify_replay import verify_eval
+
+    sub = Path("results/submissions/gemini-4-neon.submission.json")
+    if not sub.exists():
+        sub = Path("release/SPOF-Bench/results/submissions/gemini-4-neon.submission.json")
+    data = json.loads(sub.read_text(encoding="utf-8"))
+    data["items"] = data["items"][:1]
+    gz_path = tmp_path / "sample.full_cot.json.gz"
+    with gzip.open(gz_path, "wt", encoding="utf-8") as fh:
+        json.dump(data, fh)
+    assert verify_eval("core", gz_path, tol=1e-4) == 0
+

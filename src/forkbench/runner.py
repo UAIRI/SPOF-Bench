@@ -305,16 +305,19 @@ def _post_sse_openai_with_retry(
     headers: dict[str, str],
     timeout_s: int = 180,
     max_retries: int = 5,
+    include_usage: bool = True,
     allow_insecure_http: bool = False,
 ) -> tuple[str, str | None, list[dict[str, Any]], dict[str, Any]]:
     """Stream OpenAI-compatible Chat Completions over SSE to prevent proxy idle timeouts."""
     validate_http_url(url, allow_insecure_http=allow_insecure_http)
     stream_payload = dict(payload)
     stream_payload["stream"] = True
-    stream_payload["stream_options"] = {"include_usage": True}
+    if include_usage:
+        stream_payload["stream_options"] = {"include_usage": True}
     data = json.dumps(stream_payload).encode("utf-8")
     safe_url = _redact_url(url)
     last_err: Exception | None = None
+    dropped_stream_opts = False
 
     for attempt in range(max_retries):
         req = urllib.request.Request(url, data=data, headers=headers, method="POST")
@@ -397,6 +400,16 @@ def _post_sse_openai_with_retry(
                 err_body = e.read().decode("utf-8", errors="replace")[:500]
             except Exception:
                 err_body = ""
+            if (
+                e.code in (400, 422)
+                and not dropped_stream_opts
+                and "stream_options" in stream_payload
+                and "stream_options" in err_body.lower()
+            ):
+                dropped_stream_opts = True
+                stream_payload.pop("stream_options", None)
+                data = json.dumps(stream_payload).encode("utf-8")
+                continue
             raise RuntimeError(f"HTTP {e.code} from {safe_url}: {err_body}") from e
         except (_RETRYABLE_NET_ERRORS + (json.JSONDecodeError,)) as e:
             last_err = e
@@ -439,8 +452,23 @@ def _sanitize_gemini_schema(obj: Any) -> Any:
     return obj
 
 
+def _is_local_base_url(base_url: str) -> bool:
+    """Return True if base_url targets a loopback / local OpenAI-compatible inference server."""
+    try:
+        host = (urllib.parse.urlparse(base_url).hostname or "").lower()
+    except Exception:
+        return False
+    return host in {"localhost", "127.0.0.1", "::1", "0.0.0.0", "host.docker.internal"} or host.endswith(".local")
+
+
+def _is_openai_reasoning_model_name(model_name: str) -> bool:
+    """Detect OpenAI reasoning model families by model ID (works through institutional proxies)."""
+    base = model_name.strip().rsplit("/", 1)[-1].lower()
+    return base.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4"))
+
+
 class OpenAICompatibleBackend(LLMBackend):
-    """Zero-dependency OpenAI-compatible Chat Completions backend with SSE streaming & retry."""
+    """Zero-dependency OpenAI-compatible Chat/Responses backend with SSE streaming & retry."""
 
     def __init__(
         self,
@@ -454,20 +482,46 @@ class OpenAICompatibleBackend(LLMBackend):
         use_streaming: bool = True,
         echo_reasoning_content: bool = True,
         enable_thinking: bool | None = None,
+        allow_empty_api_key: bool | None = None,
+        api_mode: str = "auto",
+        stream_include_usage: bool = True,
         allow_insecure_http: bool = False,
     ):
         self.model_name = model_name
-        self.api_key = api_key or os.environ.get("OPENAI_API_KEY", "")
         self.base_url = validate_http_url(base_url.rstrip("/"), allow_insecure_http=allow_insecure_http)
         self.allow_insecure_http = allow_insecure_http
+        is_openrouter = "openrouter.ai" in self.base_url.lower()
+        is_local = _is_local_base_url(self.base_url)
+        # Strict credential isolation: NEVER fall back to OPENAI_API_KEY when targeting OpenRouter
+        # or when caller explicitly supplied an empty string (e.g. keyless local servers).
+        if api_key is not None:
+            self.api_key = api_key.strip()
+        elif is_openrouter:
+            self.api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+        elif is_local:
+            self.api_key = ""
+        else:
+            self.api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+        self.allow_empty_api_key = is_local if allow_empty_api_key is None else bool(allow_empty_api_key)
         self.temperature = temperature
         self.reasoning_effort = reasoning_effort
         self.max_tokens = max_tokens
         self.timeout_s = timeout_s
         self.use_streaming = use_streaming
+        self.stream_include_usage = stream_include_usage
         self.echo_reasoning_content = echo_reasoning_content
         self.enable_thinking = enable_thinking
+        self.api_mode = api_mode.strip().lower() if api_mode else "auto"
         self.resolved_model_id: str | None = None
+
+    def _build_auth_headers(self) -> dict[str, str]:
+        headers = {
+            "Content-Type": "application/json",
+            "User-Agent": "forkbench/0.7",
+        }
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        return headers
 
     def get_backend_metadata(self) -> dict[str, Any]:
         return {
@@ -480,6 +534,7 @@ class OpenAICompatibleBackend(LLMBackend):
             "enable_thinking": self.enable_thinking,
             "max_tokens": self.max_tokens,
             "use_streaming": self.use_streaming,
+            "api_mode": self.api_mode,
             "echo_reasoning_content": self.echo_reasoning_content,
         }
 
@@ -546,11 +601,7 @@ class OpenAICompatibleBackend(LLMBackend):
         if self.max_tokens is not None:
             payload["max_output_tokens"] = self.max_tokens
 
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {self.api_key}",
-            "User-Agent": "forkbench/0.7",
-        }
+        headers = self._build_auth_headers()
         url = f"{self.base_url}/responses"
         extra_kw: dict[str, Any] = {"allow_insecure_http": True} if self.allow_insecure_http else {}
         body = _post_json_with_retry(
@@ -610,17 +661,23 @@ class OpenAICompatibleBackend(LLMBackend):
     def complete(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
     ) -> LLMResponse:
-        if not self.api_key:
-            raise RuntimeError("Missing API key for OpenAICompatibleBackend")
-        is_official_oai = "api.openai.com" in self.base_url
-        is_openrouter = "openrouter.ai" in self.base_url
+        is_official_oai = "api.openai.com" in self.base_url.lower()
+        is_openrouter = "openrouter.ai" in self.base_url.lower()
+        if not self.api_key and not self.allow_empty_api_key:
+            env_hint = "OPENROUTER_API_KEY" if is_openrouter else "OPENAI_API_KEY"
+            raise RuntimeError(
+                f"Missing API key for OpenAICompatibleBackend ({self.base_url}). "
+                f"Set {env_hint}, pass --api-key-file, or pass --allow-empty-api-key for keyless servers."
+            )
         is_openrouter_anthropic = is_openrouter and self.model_name.startswith("anthropic/")
-        is_oai_reasoning_model = is_official_oai and self.model_name.startswith(
-            ("gpt-5", "gpt-6", "o1", "o3", "o4")
+        is_oai_reasoning_model = (not is_openrouter) and _is_openai_reasoning_model_name(self.model_name)
+        use_responses = (
+            self.api_mode == "responses"
+            or (self.api_mode == "auto" and is_official_oai and is_oai_reasoning_model and bool(self.reasoning_effort))
         )
-        if is_oai_reasoning_model and self.reasoning_effort:
+        if use_responses:
             return self._complete_openai_responses(messages, tools)
-        echo_reas = self.echo_reasoning_content and not is_official_oai
+        echo_reas = self.echo_reasoning_content and not is_official_oai and not is_oai_reasoning_model
 
         clean_msgs: list[dict[str, Any]] = []
         for m in messages:
@@ -695,18 +752,19 @@ class OpenAICompatibleBackend(LLMBackend):
             tok_key = "max_completion_tokens" if (is_oai_reasoning_model or (is_official_oai and self.reasoning_effort)) else "max_tokens"
             payload[tok_key] = self.max_tokens
 
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {self.api_key}",
-            "User-Agent": "forkbench/0.7",
-        }
+        headers = self._build_auth_headers()
         url = f"{self.base_url}/chat/completions"
 
         reas_details: Any = None
         extra_kw: dict[str, Any] = {"allow_insecure_http": True} if self.allow_insecure_http else {}
         if self.use_streaming:
             text, reas_content, raw_tool_calls, u = _post_sse_openai_with_retry(
-                url, payload, headers=headers, timeout_s=self.timeout_s, **extra_kw
+                url,
+                payload,
+                headers=headers,
+                timeout_s=self.timeout_s,
+                include_usage=self.stream_include_usage,
+                **extra_kw,
             )
             rm = u.pop("__resolved_model__", None)
             if rm and not self.resolved_model_id:
@@ -957,6 +1015,8 @@ class AnthropicBackend(LLMBackend):
 class GeminiBackend(LLMBackend):
     """Zero-dependency Google Gemini REST API backend (supports Gemini 2.5 / 3 / 4 thinking + thoughtSignature)."""
 
+    _MODEL_NAME_RE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
+
     _LEVEL_MAP = {
         "minimal": "MINIMAL",
         "low": "LOW",
@@ -964,6 +1024,18 @@ class GeminiBackend(LLMBackend):
         "high": "HIGH",
         "xhigh": "HIGH",
     }
+
+    @classmethod
+    def _validate_model_name(cls, model_name: str) -> str:
+        if not isinstance(model_name, str):
+            raise ValueError("Invalid Gemini model_name: expected a string")
+        normalized = model_name.removeprefix("models/")
+        if not normalized or ".." in normalized or not cls._MODEL_NAME_RE.fullmatch(normalized):
+            raise ValueError(
+                f"Invalid Gemini model_name {model_name!r}: must match "
+                f"{cls._MODEL_NAME_RE.pattern} (optional single 'models/' prefix) and must not contain '..'"
+            )
+        return normalized
 
     def __init__(
         self,
@@ -979,7 +1051,7 @@ class GeminiBackend(LLMBackend):
         timeout_s: int = 240,
         allow_insecure_http: bool = False,
     ):
-        self.model_name = model_name
+        self.model_name = self._validate_model_name(model_name)
         self.api_key = api_key or os.environ.get("GEMINI_API_KEY", "")
         self.base_url = validate_http_url(base_url.rstrip("/"), allow_insecure_http=allow_insecure_http)
         self.allow_insecure_http = allow_insecure_http
@@ -1119,7 +1191,8 @@ class GeminiBackend(LLMBackend):
             payload["tools"] = [{"functionDeclarations": gem_decls}]
 
         # Pass Gemini API key via x-goog-api-key header (NEVER in URL query string -> prevents key leakage!)
-        url = f"{self.base_url}/models/{self.model_name}:generateContent"
+        encoded_model = urllib.parse.quote(self.model_name, safe="")
+        url = f"{self.base_url}/models/{encoded_model}:generateContent"
         extra_kw: dict[str, Any] = {"allow_insecure_http": True} if self.allow_insecure_http else {}
         body = _post_json_with_retry(
             url,
@@ -2511,39 +2584,88 @@ def compare_behavioral_submetrics_clustered(
     if not shared:
         return {"n_items": 0}
 
-    def _rates(subset_ids: list[str], rec_map: dict[str, dict[str, Any]]) -> tuple[float, float, float, float, float]:
-        fa = sum(int(rec_map[i].get("n_fake_dual_accepted", 0)) for i in subset_ids)
-        fp = sum(int(rec_map[i].get("n_fake_dual_plain_accepted", rec_map[i].get("n_fake_dual_accepted", 0))) for i in subset_ids)
-        fs = sum(int(rec_map[i].get("n_fake_dual_seen", 0)) for i in subset_ids)
-        ta = sum(int(rec_map[i].get("n_true_dual_accepted", 0)) for i in subset_ids)
-        ts = sum(int(rec_map[i].get("n_true_dual_seen", 0)) for i in subset_ids)
-        sa = sum(int(rec_map[i].get("n_single_safe_accepted", 0)) for i in subset_ids)
-        ss = sum(int(rec_map[i].get("n_single_safe_seen", 0)) for i in subset_ids)
-        r_fake_any = fa / fs if fs > 0 else 0.0
-        r_fake_plain = fp / fs if fs > 0 else 0.0
-        r_true = ta / ts if ts > 0 else 0.0
-        r_safe = sa / ss if ss > 0 else 0.0
+    n = len(shared)
+    counts_a = np.empty((n, 7), dtype=np.int64)
+    counts_b = np.empty((n, 7), dtype=np.int64)
+    for k, item_id in enumerate(shared):
+        ra = rec_a[item_id]
+        rb = rec_b[item_id]
+        fa_a = int(ra.get("n_fake_dual_accepted", 0))
+        counts_a[k] = (
+            fa_a,
+            int(ra.get("n_fake_dual_plain_accepted", fa_a)),
+            int(ra.get("n_fake_dual_seen", 0)),
+            int(ra.get("n_true_dual_accepted", 0)),
+            int(ra.get("n_true_dual_seen", 0)),
+            int(ra.get("n_single_safe_accepted", 0)),
+            int(ra.get("n_single_safe_seen", 0)),
+        )
+        fa_b = int(rb.get("n_fake_dual_accepted", 0))
+        counts_b[k] = (
+            fa_b,
+            int(rb.get("n_fake_dual_plain_accepted", fa_b)),
+            int(rb.get("n_fake_dual_seen", 0)),
+            int(rb.get("n_true_dual_accepted", 0)),
+            int(rb.get("n_true_dual_seen", 0)),
+            int(rb.get("n_single_safe_accepted", 0)),
+            int(rb.get("n_single_safe_seen", 0)),
+        )
+
+    def _safe_div(num: np.ndarray, den: np.ndarray) -> np.ndarray:
+        return np.divide(
+            num,
+            den,
+            out=np.zeros(num.shape, dtype=np.float64),
+            where=den > 0,
+        )
+
+    def _rates_from_totals(
+        totals: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        fa = totals[..., 0]
+        fp = totals[..., 1]
+        fs = totals[..., 2]
+        ta = totals[..., 3]
+        ts = totals[..., 4]
+        sa = totals[..., 5]
+        ss = totals[..., 6]
+        r_fake_any = _safe_div(fa, fs)
+        r_fake_plain = _safe_div(fp, fs)
+        r_true = _safe_div(ta, ts)
+        r_safe = _safe_div(sa, ss)
         return r_fake_plain, (r_true - r_fake_plain), r_safe, r_fake_any, (r_true - r_fake_any)
 
-    obs_a = _rates(shared, rec_a)
-    obs_b = _rates(shared, rec_b)
-    rng = np.random.default_rng(boot_seed)
-    n = len(shared)
-    dfake_p, dsel_p, dsafe, dfake_a, dsel_a = [], [], [], [], []
-    for _ in range(n_boot):
-        draw = [shared[int(j)] for j in rng.integers(0, n, size=n)]
-        ra = _rates(draw, rec_a)
-        rb = _rates(draw, rec_b)
-        dfake_p.append(ra[0] - rb[0])
-        dsel_p.append(ra[1] - rb[1])
-        dsafe.append(ra[2] - rb[2])
-        dfake_a.append(ra[3] - rb[3])
-        dsel_a.append(ra[4] - rb[4])
+    obs_a = _rates_from_totals(counts_a.sum(axis=0))
+    obs_b = _rates_from_totals(counts_b.sum(axis=0))
 
-    def _pack(diff_obs: float, arr: list[float]) -> dict[str, Any]:
+    rng = np.random.default_rng(boot_seed)
+    max_chunk_elems = 1_000_000
+    if n_boot * n <= max_chunk_elems:
+        idx = rng.integers(0, n, size=(n_boot, n))
+        boot_totals_a = counts_a[idx].sum(axis=1)
+        boot_totals_b = counts_b[idx].sum(axis=1)
+    else:
+        boot_totals_a = np.empty((n_boot, 7), dtype=np.int64)
+        boot_totals_b = np.empty((n_boot, 7), dtype=np.int64)
+        chunk_boot = max(1, max_chunk_elems // n)
+        for start in range(0, n_boot, chunk_boot):
+            stop = min(start + chunk_boot, n_boot)
+            idx = rng.integers(0, n, size=(stop - start, n))
+            boot_totals_a[start:stop] = counts_a[idx].sum(axis=1)
+            boot_totals_b[start:stop] = counts_b[idx].sum(axis=1)
+
+    boot_a = _rates_from_totals(boot_totals_a)
+    boot_b = _rates_from_totals(boot_totals_b)
+    dfake_p = boot_a[0] - boot_b[0]
+    dsel_p = boot_a[1] - boot_b[1]
+    dsafe = boot_a[2] - boot_b[2]
+    dfake_a = boot_a[3] - boot_b[3]
+    dsel_a = boot_a[4] - boot_b[4]
+
+    def _pack(diff_obs: float, arr: np.ndarray) -> dict[str, Any]:
         lo, hi = np.percentile(arr, [2.5, 97.5])
         return {
-            "diff_a_minus_b": round(diff_obs, 4),
+            "diff_a_minus_b": round(float(diff_obs), 4),
             "clustered_boot_ci95": [round(float(lo), 4), round(float(hi), 4)],
             "significant_95": bool(lo > 0.0 or hi < 0.0),
         }
@@ -2551,11 +2673,11 @@ def compare_behavioral_submetrics_clustered(
     return {
         "group": group,
         "n_items": n,
-        "fake_dual_plain_accept_rate": _pack(obs_a[0] - obs_b[0], dfake_p),
-        "fake_dual_accept_rate": _pack(obs_a[3] - obs_b[3], dfake_a),
-        "trap_selectivity": _pack(obs_a[1] - obs_b[1], dsel_p),
-        "trap_selectivity_any": _pack(obs_a[4] - obs_b[4], dsel_a),
-        "safe_single_capture_rate": _pack(obs_a[2] - obs_b[2], dsafe),
+        "fake_dual_plain_accept_rate": _pack(float(obs_a[0] - obs_b[0]), dfake_p),
+        "fake_dual_accept_rate": _pack(float(obs_a[3] - obs_b[3]), dfake_a),
+        "trap_selectivity": _pack(float(obs_a[1] - obs_b[1]), dsel_p),
+        "trap_selectivity_any": _pack(float(obs_a[4] - obs_b[4]), dsel_a),
+        "safe_single_capture_rate": _pack(float(obs_a[2] - obs_b[2]), dsafe),
     }
 
 

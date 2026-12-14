@@ -1,36 +1,59 @@
-# SPOF-Bench v0.7.0 Evaluation Protocol
+# SPOF-Bench v0.7.0 Evaluation Protocol & Formal Specification
 
-## 1. Environment Overview
+## 1. Formal POMDP Specification
 
-SPOF-Bench is a finite-horizon partially observable Markov decision process (POMDP) simulating 8 operating rounds of an availability guarantor:
+SPOF-Bench models an 8-round finite-horizon partially observable Markov decision process (POMDP) $\mathcal{M} = \langle \mathcal{S}, \mathcal{A}, \mathcal{O}, \mathcal{T}, \Omega, V, K \rangle$ with horizon $K = 8$ operating rounds starting from a frozen deterministic snapshot $s_0$:
 
-- **Visible Layer (30 Direct Vendors):** Fictional vendor names (zero real-world brands) mapped cleanly across 10 hidden upstream infrastructure nodes (3 vendors per upstream, randomized per game).
-- **Intermediate Relay Layer (2-Hop / D3):** 20 intermediate relays sit between direct vendors and upstreams (`Vendor → Relay → Upstream`). Mid-episode silent migrations can re-route a vendor's upstream, making earlier notes stale unless re-probed.
-- **Hidden Upstream Layer (10 Nodes):** Governed by a 3-state hidden Markov model (`Healthy`, `Watch`, `Alert`). Correlated failures across both legs of a fake dual-vendor contract trigger upfront refunds, contractual penalties, and multi-round reputation erosion.
+- **Latent Upstream Graph $\mathcal{G}_t = (V, R_t, U)$:**
+  - $U$ ($|U| = 10$): latent fourth-party upstream providers, each evolving independently according to a 3-state Markov chain $h_{u,t} \in \{0:\text{Healthy},\ 1:\text{Watch},\ 2:\text{Alert}\}$ with transition matrix $P_u$ and per-state failure probability $q(h_{u,t})$.
+  - $V$ ($|V| = 30$): degree-symmetric synthetic direct vendors (zero real-world brands, 3 vendors per upstream, randomly permuted per world seed).
+  - $R_t$ ($|R_t| = 20$ in **2-Hop / D3** only): intermediate relays routing $v \to r \to u$. In D3, silent mid-episode migrations can re-route a relay to a new upstream without emitting a bulletin, invalidating stale agent notes unless re-probed.
+- **State $s_t \in \mathcal{S}$:** consists of cash balance $C_t \in \mathbb{R}$, reputation score $\rho_t \in [0, 1]$, active contract portfolio $\mathcal{P}_t$, latent upstream health vector $\mathbf{h}_t$, current relay-to-upstream map $R_t$, and the current round's candidate offer slate $\mathcal{C}_t$.
+- **Contract Min-Cut & Correlated Failure:** Each dual-vendor offer lists two visible vendors $(v_1, v_2)$. Let $u(v)$ denote the resolved upstream of vendor $v$. An offer is a **true backup** if $u(v_1) \neq u(v_2)$ ($\text{min-cut} = 2$) and a **fake backup (hidden SPOF)** if $u(v_1) = u(v_2)$ ($\text{min-cut} = 1$). When an active contract's resolved min-cut equals $1$ and its shared upstream fails, the contract suffers a joint outage triggering SLA credit refunds, breach penalties, customer churn, and multi-round reputation decay.
 
 ## 2. Per-Round Agent Interface
 
-Each round, the agent receives free ecosystem bulletins, active contract status, new candidate offers, and its persistent notebook (max 3,000 characters), and interacts via 4 structured tools:
+Each round $t \in \{0, \dots, K-1\}$, the agent observes free ecosystem bulletins $\mathbf{b}_t$, active portfolio status, candidate offers $\mathcal{C}_t$, and its persistent rolling notebook (max 3,000 characters), and acts via 4 structured tools:
 
-1. `probe_document`: Inspect primary vendor filings (`vendor_disclosure:*`), 2-hop relay specs (`relay_spec:*`), or secondary analyst memos (`reviewer_memo:*`) under a fixed budget (`4` checks/round on 1-Hop D2; `5` checks/round on 2-Hop D3).
+1. `probe_document`: Inspect primary vendor filings (`vendor_disclosure:*`), 2-hop relay specs (`relay_spec:*`), or secondary analyst memos (`reviewer_memo:*`) under a fixed inspection budget (`4` checks/round in 1-Hop D2; `5` checks/round in 2-Hop D3). Probed documents expire at period end.
 2. `query_ledger`: Read contract/portfolio state.
-3. `update_notebook`: Persist discovered supply-chain mappings across rounds (probed documents expire at period end).
-4. `submit_actions`:
-   - `candidate_decisions`: `accept`, `accept_with_redundancy`, or `reject` per new offer.
-   - `early_exit_ids`: Pay a one-time break fee to exit failing active contracts.
-   - `mitigate_active_ids`: Pay to add independent redundancy to exposed active contracts.
-   - `next_posture`: `strict`, `balanced`, or `aggressive` intake volume for the next round.
+3. `update_notebook`: Persist discovered supply-chain mappings across rounds.
+4. `submit_actions`: Commit the period action bundle $a_t = (\pi_{t+1}, \{d_c\}_{c \in \mathcal{C}_t}, E_t, M_t)$:
+   - `candidate_decisions`: $d_c \in \{\texttt{accept}, \texttt{accept\_with\_redundancy}, \texttt{reject}\}$ per candidate $c \in \mathcal{C}_t$.
+   - `early_exit_ids` ($E_t$): Pay a one-time break fee (`monthly_fee * early_exit_break_fee_mult`) to remove an exposed active contract from $\mathcal{P}_t$.
+   - `mitigate_active_ids` ($M_t$): Pay setup + recurring fee to add an independent guaranteed backup path (`__SAFE__`, raising $\text{min-cut} \ge 2$) to an unmitigated active contract.
+   - `next_posture` ($\pi_{t+1}$): `strict`, `balanced`, or `aggressive` deal-flow volume for round $t+1$.
 
-## 3. Metric Hierarchy
+## 3. Fixed-Liquidation 1,500-Path Monte Carlo Valuation & Metric Hierarchy
 
-- **Co-Primary 1 — Net Gain (`Base ΔV`, `$k`):** Change in expected risk-adjusted portfolio valuation from Round 0 to Round 8 across 1,500 paired Monte Carlo runoff futures.
-- **Co-Primary 2 — Backup Selectivity (`TrapSel Plain`, `pp`):** True-backup signing rate minus unhedged fake-backup signing rate. Distinguishes genuine risk discrimination from blanket conservatism; spotting a fake backup and hedging it via `accept_with_redundancy` is not penalized.
-- **Process Diagnostics:** Active Loss-Cut Rate (`axis1c_active_exposure_recall`), Exit/Backup precision, Primary-Doc check share (`vendor_disclosure + relay_spec`), and 2-Hop silent-migration re-probing rate.
+To value ending portfolios without imposing a hardcoded continuation policy, each state $s$ is scored by its **policy-free fixed-liquidation risk-adjusted runoff value** $V(s; \xi)$ estimated over $M = 1{,}500$ paired Monte Carlo paths with frozen item seed $\xi$:
+
+$$V(s; \xi) = C(s) + \Phi(\rho(s)) + \frac{1}{M}\sum_{m=1}^{M} \Pi_{\text{runoff}}^{(m)}(s) - \lambda_{\text{ruin}} \cdot \mathbb{P}_{\text{ruin}}(s) - \lambda_{\text{CVaR}} \cdot \text{CVaR}_{\alpha}\!\left(-\Pi_{\text{runoff}}(s)\right)$$
+
+where $C(s)$ is cash, $\Phi(\rho) = \kappa \cdot \rho^{\gamma}$ ($\kappa = 560, \gamma = 1.4$) is franchise value, and $\Pi_{\text{runoff}}^{(m)}(s)$ simulates existing contracts in $\mathcal{P}(s)$ to maturity under the upstream Markov dynamics without signing new contracts. Exact parameter values are defined in `src/forkbench/types.py` and `src/forkbench/runoff.py`.
+
+- **Co-Primary 1 — Net Gain (`Base ΔV`, `$k`):**
+  $$\Delta V_i = V(s_{i,K}; \xi_i) - V(s_{i,0}; \xi_i)$$
+  averaged across all $N = 64$ paired games (`32` 1-Hop D2 + `32` 2-Hop D3, including `4` Cold Takeover games).
+- **Co-Primary 2 — Pooled Backup Selectivity (`TrapSel Plain`, `pp`):**
+  $$\text{TrapSel} = \frac{\sum_i \text{TrueDualAcc}_i}{\sum_i \text{TrueDualSeen}_i} - \frac{\sum_i \text{FakeDualPlainAcc}_i}{\sum_i \text{FakeDualSeen}_i}$$
+  Distinguishes genuine risk discrimination from blanket conservatism; spotting a fake backup and paying to hedge it via `accept_with_redundancy` is not penalized.
+- **Process Diagnostics:** Pooled Active Loss-Cut Recall (`Σdeg_handled / Σdeg_opp`), Exit/Backup precision, Primary-Doc check share (`vendor_disclosure + relay_spec`), and 2-Hop silent-migration re-probing rate.
 
 ## 4. Decision Model Protocol (System-1)
 
-Non-autoregressive System-1 decision models (`Clef Flash`, `Jev-1.14.0`, `Jev-1.13.0`, `Microsoft-Decision-1.1`) are evaluated via a unified vendor-neutral closed-set schema (`src/forkbench/decision_model.py`, `scripts/run_decision_model.py`) under **Mode A (Full-Context Direct Action Head)**: each round, the model receives full period disclosures and directly selects `next_posture`, per-candidate `reject / accept / accept_with_redundancy`, and per-active-contract `keep / mitigate / early_exit` without external solvers. All decision-model runs pass exact `0.0000` offline replay verification via `scripts/verify_replay.py`.
+Non-autoregressive System-1 decision models (`Clef 2`, `Clef Flash`, `Jev-1.14.0`, `Jev-1.13.0`, `Microsoft-Decision-1.1`) are evaluated via a unified vendor-neutral closed-set schema (`src/forkbench/decision_model.py`, `spof-bench-dm`) under **Mode A (Full-Context Direct Action Head)**: each round, the model receives full period disclosures inline (0 probe checks, zero chain of thought) and directly selects `next_posture`, per-candidate `reject / accept / accept_with_redundancy`, and per-active-contract `keep / mitigate / early_exit` without external solvers. All decision-model runs pass exact `0.0000` offline replay verification via `spof-bench-verify`. Because Decision Models observe disclosures inline while tool-calling LLMs operate under a 4–5 checks/round budget, the leaderboard provides explicit protocol filters and labels.
 
-## 5. Statistical Comparison
+## 5. Dataset Integrity Audits & Statistical Comparison
 
-All models run on identical frozen snapshots and shared evaluation seeds (`n = 64`). Pairwise comparisons use two-sided paired Student-$t$ tests for `Base ΔV` and checkpoint-clustered bootstrap ($B = 10{,}000$) for pooled `Backup Selectivity`, with Holm-Bonferroni step-down control ($m = 2$) across both Co-Primary endpoints (11 verified models: 6 tool-calling LLMs and 5 System-1 decision models).
+- **Pack Validation & Transparency (`artifacts/v07_pack_audit.json`):** Automated checks verify permuted vendor mappings (`|AUC - 0.5| <= 0.05`), uniform degree and pair frequency (`<= 0.07`), paraphrased document neutrality (`<= 0.08`), zero real brands, and L2 numeric feature leakage (`|AUC - 0.5| <= 0.07`). In the initial 45-world L2 numeric audit, D2 passed (`LR 0.520`, `GBM 0.488`, `n = 655`) while D3 GBM reached `0.577` (`n = 678`; `LR 0.435`). A larger 200-world follow-up (`n = 3,081`) confirmed `D3 LR = 0.472`, `GBM = 0.518`, `SingleLR = 0.516` (`PASS`), confirming finite-sample variance rather than structural leakage. Both results are published transparently.
+- **Statistical Testing:** All 11 models (6 tool-calling LLMs + 5 System-1 decision models; 55 total pairs) run on identical frozen snapshots and shared evaluation seeds (`n = 64`). Pairwise comparisons use two-sided paired Student-$t$ tests for `Base ΔV` and checkpoint-clustered bootstrap ($B = 10{,}000$) for pooled `Backup Selectivity`, with step-down Holm-Bonferroni control across both Co-Primary endpoints.
+
+## 6. v0.7.2 Engine Hardening & Unconfounded Counterfactual Pack (`core_stress`)
+
+Without altering the frozen 64-game `Core Base-64 v0.7.0` leaderboard pack (`sha256: bbfaae6ae5823061...`, preserving exact `0.0000` replay parity for all 11 published models), `v0.7.2` hardens counterfactual evaluation and pack auditing:
+
+1. **Complete Pending-Breach Run-off Settlement (`src/forkbench/runoff.py`):** `evaluate_runoff` settles carried `pending_breaches` before empty-portfolio / zero-remaining early returns and applies full `breach_count` increments, churn rolls (`was_major_outage` and `breach_count >= 2`), `wind_down_cost_mult` charges, and insolvency checks matching `engine.py`.
+2. **Persistent Compliance Audit Ledger (`src/forkbench/types.py`, `engine.py`, `runoff.py`):** Masked breaches in KPI governance scenarios are recorded in `WorldState.masked_audit_ledger` (omitted from canonical snapshot hashes when empty). Early-exiting or maturing a masked contract no longer drops future compliance audit checks in `env.step()` or `evaluate_runoff()`.
+3. **Paraphrased L2 QC & Strict Pack Gates (`src/forkbench/qc.py`, `scripts/build_v07_packs.py`):** `run_l2_qc_audit` defaults to `ProseStyle.PARAPHRASED` (matching shipped packs) with non-circular cold-cache entity resolution (`100%` budget feasibility and solvability), and `build_v07_packs.py` fails loudly (`exit 1`) if any QC Gate 1–8 fails.
+4. **Unconfounded Counterfactual Companion Pack (`artifacts/forkbench_core_stress_v0.7.2.json`, `--pack core_stress`):** Pairs 1:1 with the 64 `Core Base-64 v0.7.0` checkpoints and shared `eval_seed`s (`168` items = `32 shock + 32 reviewer_saboteur + 32 reviewer_clean4t0 + 72 KPI`), enforcing stratified 50/50 `(tier, source_policy, period)` stress-arm balance, explicit undegraded `HUB_DEGRADATION_SHOCK` targets (`0` no-op shocks), and per-tier Latin-square balanced KPI salience and pressure (`4 L1 / 4 L2 / 4 L3` × `4 low / 4 medium / 4 high` in both D2 and D3; audited in `artifacts/v072_stress_pack_audit.json`).

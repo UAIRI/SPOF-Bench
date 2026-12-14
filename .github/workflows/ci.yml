@@ -44,3 +44,16 @@ jobs:
               assert pack.pack_hash == sha, f"Hash mismatch for {path}: {pack.pack_hash} != {sha}"
               print(f"[OK] {path} ({len(pack.items)} items, sha256={sha[:12]}...)")
           PY
+
+      - name: Replay-verify submitted leaderboard runs (0.0000 parity gate)
+        run: |
+          shopt -s nullglob
+          subs=(results/submissions/*.submission.json)
+          if [ ${#subs[@]} -eq 0 ]; then
+            echo "No submission files found under results/submissions/"
+            exit 0
+          fi
+          for f in "${subs[@]}"; do
+            echo "Verifying $f ..."
+            spof-bench-verify --pack core --eval "$f" --tol 1e-4
+          done

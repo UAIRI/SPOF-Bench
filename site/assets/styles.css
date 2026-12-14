@@ -184,6 +184,54 @@ p code, li code, td code, .mono-inline {
 }
 
 /* ==========================================================================
+   Skip Link & Landmark Focus (WCAG 2.2 SC 2.4.1 Bypass Blocks — Technique C6)
+   ========================================================================== */
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 100;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+  text-decoration: none !important;
+}
+.skip-link:focus,
+.skip-link:focus-visible {
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  clip-path: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 14px;
+  border-radius: var(--radius-full);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  background: var(--color-kumo-base);
+  color: var(--text-color-kumo-strong);
+  border: 1px solid var(--color-kumo-brand);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-kumo-canvas), 0 0 0 4px var(--color-kumo-success), 0 8px 24px var(--color-kumo-shadow-drop);
+}
+#main-content {
+  scroll-margin-top: 72px;
+}
+#main-content:focus {
+  outline: none;
+}
+
+/* ==========================================================================
    Sticky Top Navigation (Kumo sticky-borders rule + UAIRI / SPOF-Bench lockup)
    ========================================================================== */
 .site-nav {
@@ -223,6 +271,12 @@ p code, li code, td code, .mono-inline {
 .uairi-parent-link:hover {
   background: var(--color-kumo-tint);
   color: var(--text-color-kumo-strong);
+}
+.uairi-parent-link:focus-visible,
+.brand:focus-visible {
+  outline: none;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 2px var(--color-kumo-brand);
 }
 .brand-sep {
   color: var(--text-color-kumo-inactive);
@@ -273,6 +327,10 @@ p code, li code, td code, .mono-inline {
   background: var(--color-kumo-base);
   color: var(--text-color-kumo-strong);
   box-shadow: 0 0 0 1px var(--color-kumo-line);
+}
+.nav-links a:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-kumo-brand);
 }
 .nav-right {
   display: flex;
@@ -381,6 +439,10 @@ p code, li code, td code, .mono-inline {
   background: var(--color-kumo-base);
   color: var(--text-color-kumo-strong);
   box-shadow: 0 0 0 1px var(--color-kumo-line), 0 1px 2px var(--color-kumo-shadow-drop);
+}
+.lang-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-kumo-brand);
 }
 
 /* ==========================================================================
@@ -534,9 +596,8 @@ p code, li code, td code, .mono-inline {
 
 /* Kumo Banner */
 .kumo-banner {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  display: block;
+  line-height: 1.6;
   padding: 12px 16px;
   border-radius: var(--radius-md);
   background: var(--color-kumo-info-tint);
@@ -1055,17 +1116,72 @@ p code, li code, td code, .mono-inline {
 .lb-table th {
   padding: 10px 8px;
   text-align: right;
+  vertical-align: top;
   font-size: 12px;
   font-weight: 500;
   color: var(--text-color-kumo-subtle);
   background: var(--color-kumo-elevated);
   border-bottom: 1px solid var(--color-kumo-hairline);
   white-space: nowrap;
-  cursor: pointer;
   user-select: none;
 }
-.lb-table th:hover { color: var(--text-color-kumo-strong); }
 .lb-table th.left, .lb-table td.left { text-align: left; }
+.th-content {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.th-content .metric-role {
+  padding-right: 26px;
+}
+.lb-table th.left .th-content {
+  align-items: flex-start;
+}
+.th-header-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.th-static-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+.sort-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 2px 5px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sort-btn:hover {
+  color: var(--text-color-kumo-strong);
+  background: rgba(255, 255, 255, 0.05);
+}
+.lb-table th[aria-sort="ascending"] .sort-btn,
+.lb-table th[aria-sort="descending"] .sort-btn {
+  color: var(--text-color-kumo-strong);
+}
+.sort-btn:focus-visible {
+  outline: none;
+  color: var(--text-color-kumo-strong);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 0 0 2px var(--color-kumo-success), 0 0 10px 1px rgba(52, 211, 153, 0.28);
+}
+.sort-arrow {
+  color: var(--color-kumo-success);
+  font-weight: 600;
+}
 .lb-table td {
   padding: 10px 8px;
   text-align: right;
@@ -1324,6 +1440,24 @@ p code, li code, td code, .mono-inline {
   background: rgba(14, 14, 17, 0.94);
   backdrop-filter: blur(10px);
   box-shadow: 0 0 0 1px var(--color-kumo-line), 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+.timeline-select-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+.timeline-select-group select {
+  min-width: 0;
+  max-width: 100%;
+}
+.timeline-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-color-kumo-subtle);
+  white-space: nowrap;
+  cursor: pointer;
 }
 .period-pills { display: flex; flex-wrap: wrap; gap: 4px; }
 .period-pill {
@@ -1615,51 +1749,113 @@ pre.code-block {
 }
 .field input:focus, .field select:focus { outline: none; box-shadow: 0 0 0 2px var(--color-kumo-brand); }
 
-.tip-badge {
+.tip-wrap {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 15px;
-  height: 15px;
-  margin-left: 4px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--color-kumo-line);
-  color: var(--text-color-kumo-subtle);
-  font-family: var(--sans);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: help;
   vertical-align: middle;
 }
-.tip-badge:hover, .tip-badge:focus { box-shadow: 0 0 0 1px var(--color-kumo-brand); color: var(--text-color-kumo-link); outline: none; }
-.tip-badge::after {
-  content: attr(data-tip);
+.tip-badge {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-color-kumo-subtle);
+  font-family: var(--sans);
+  cursor: pointer;
+}
+.tip-badge-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: 0 0 0 1px var(--color-kumo-line);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+.tip-badge:hover .tip-badge-icon {
+  box-shadow: 0 0 0 1px var(--text-color-kumo-subtle);
+  color: var(--text-color-kumo-strong);
+}
+.tip-badge:focus-visible {
+  outline: none;
+}
+.tip-badge:focus-visible .tip-badge-icon,
+.tip-badge[aria-expanded="true"] .tip-badge-icon {
+  background: var(--color-kumo-success-tint);
+  color: var(--text-color-kumo-success);
+  box-shadow: 0 0 0 1.5px var(--color-kumo-success), 0 0 8px rgba(52, 211, 153, 0.28);
+}
+.tip-popover {
   position: absolute;
   left: 50%;
-  top: calc(100% + 7px);
+  top: calc(100% + 8px);
   transform: translateX(-50%);
   width: max-content;
   max-width: 260px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
   background: var(--color-kumo-contrast);
   color: var(--text-color-kumo-inverse);
   font-family: var(--sans);
   font-size: 12px;
   font-weight: 500;
-  line-height: 1.45;
+  line-height: 1.5;
   white-space: normal;
   text-align: left;
   z-index: 80;
-  opacity: 0;
-  pointer-events: none;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
-.tip-badge:hover::after, .tip-badge:focus::after { opacity: 1; }
-.lb-table th:last-child .tip-badge::after,
-.lb-table th:nth-last-child(2) .tip-badge::after { left: auto; right: 0; transform: none; }
+.tip-popover[hidden] {
+  display: none;
+}
+.tip-popover::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -10px;
+  height: 10px;
+}
+.tip-popover::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -5px;
+  width: 10px;
+  height: 10px;
+  transform: translateX(-50%) rotate(45deg);
+  background: var(--color-kumo-contrast);
+}
+.lb-table th:last-child .tip-popover,
+.lb-table th:nth-last-child(2) .tip-popover {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+.lb-table th:last-child .tip-popover::after,
+.lb-table th:nth-last-child(2) .tip-popover::after {
+  left: auto;
+  right: 7px;
+  transform: rotate(45deg);
+}
 
 .diff-table td { vertical-align: top; font-size: 13.5px; line-height: 1.5; white-space: normal; }
 .diff-table tr.spof-row td { background: var(--color-kumo-info-tint); color: var(--text-color-kumo-strong); }

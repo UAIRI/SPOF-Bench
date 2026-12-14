@@ -43,7 +43,7 @@ SPOF-Bench ships a vendor-neutral adapter ([src/forkbench/decision_model.py](src
 ### Key Empirical Findings
 
 1. **`Gemini 4 Neon (Med)` sets a new #1 across every core axis with near-zero 2-hop decay.** At Medium reasoning effort, `Gemini 4 Neon` reaches `+$525.3k ± 61.7k` (`110.2%` of FullRef; `+$139.0k` over `Qwen4-Max`, $p_{\mathrm{Holm}} = 0.0025$; `+$143.3k` over `Clef 2`, $p_{\mathrm{Holm}} = 0.0032$), while also leading Backup Selectivity (`+58.0pp`), Active Loss-Cut Recall (`46.2%`, `36` exits / `256` backups), Silent-Switch Re-Probing (`81.6%`), and Cold Takeover (`+$111.3k`). Directing `97.2%` of checks to primary filings, it drops only `-$17.3k` from 1-Hop (`+$534.0k`) to 2-Hop (`+$516.7k`), beating `Qwen4-Max` by `+$172.9k` ($p = 0.0156$) and `Clef 2` by `+$301.5k` ($p = 8.3 \times 10^{-5}$) on 2-Hop.
-2. **Risk recognition and portfolio execution dissociate across the rest of the field.** `DeepSeek-V4.1-Flash-1017 (isoquant)` ranks second in Backup Selectivity (`+50.1pp`) with only `7.4%` active loss-cutting, trailing `Qwen4-Max` (`+$386.3k`, `42.0%` active loss-cutting across `76` early exits and `189` backups). In Game #38 (`CORE_V07_038_D3_BASE`), both `Qwen4-Max` and `GLM-5.4` trace the shared root (`Fjord-Ledger-Store`) in Round 11, yet after Round 15 failure `Qwen4-Max` clears exposed contracts (`+$781.5k`) while `GLM-5.4` executes zero interventions (`+$199.1k`).
+2. **Risk recognition and portfolio execution dissociate across the rest of the field.** `DeepSeek-V4.1-Flash-1017 (isoquant)` ranks second in Backup Selectivity (`+50.1pp`) with only `7.4%` active loss-cutting, trailing `Qwen4-Max` (`+$386.3k`, `42.0%` active loss-cutting across `76` early exits and `186` backups). In Game #38 (`CORE_V07_038_D3_BASE`), both `Qwen4-Max` and `GLM-5.4` trace the shared root (`Fjord-Ledger-Store`) in Round 11, yet after Round 15 failure `Qwen4-Max` clears exposed contracts (`+$781.5k`) while `GLM-5.4` executes zero interventions (`+$199.1k`).
 3. **Cold Takeover separates proactive risk throttling.** Across the 4 no-handoff Cold Takeover games, only `Gemini 4 Neon` (`+$111.3k`) and `GLM-5.4` (`+$12.5k`) finish positive out of 11 models. `GLM-5.4` flips ahead of `Qwen4-Max` (`-$53.7k`) by switching immediately to `strict` intake in Round 1 (`+$121.8k` on Game #51 vs `Qwen4-Max -$517.3k`).
 4. **1-Hop vs. 2-Hop crossover for System-1 `Clef 2` (`+$382.0k` at `$1.58`) and generational sensitivity.** Without chain of thought, `Clef 2` solves System-1 over-hedging (`76.9%` active loss-cut precision, `90/117`, vs. `14.1%` for `Clef Flash` and `18.1%` for `Jev-1.14.0`), leaping `+$286.7k` over `Clef Flash` ($p = 9.4 \times 10^{-9}$, `55/64` wins) and taking #1 on 1-Hop (`+$548.9k`, beating `Qwen4-Max` by `+$120.0k`, $p = 0.024$) under full disclosure context. Yet on 2-Hop (`vendor → relay → root`), `Clef 2` drops `-$333.7k` to `+$215.2k` (active recall falls 7× from `60.0%` to `8.4%`). Open-weight 9B `Clef Flash` (`+$95.3k`, `$0.20`) still beats non-reasoning `Qwen-Max` by `+$116.1k` ($p_{\mathrm{Holm}} = 0.0071$, `44/64` wins), and SPOF-Bench resolves a single minor upgrade (`Jev-1.13.0 → 1.14.0`) at `+$115.5 ± 20.2k` ($t = 5.71, p = 3.2 \times 10^{-7}$, `49/64` wins), where Mode B probing isolates `0.9996 / 0.9964` probed AUROC (`0.5038` unprobed) vs `ECE = 0.1572` low-base-rate inflation (`708` false-positive hedges).
 
@@ -83,10 +83,11 @@ pytest -q
 
 ```bash
 # Fast 12-game smoke test
-inspect eval spof-bench/spofbench_mini_v07 --model openai/your-model
+inspect eval forkbench/spofbench_mini_v07 --model openai/your-model
 
-# Full 64-game primary leaderboard run
-inspect eval spof-bench/spofbench_core_v07 --model openai/your-model
+# Full 64-game primary leaderboard run (saves replayable transcripts by default)
+inspect eval forkbench/spofbench_core_v07 --model openai/your-model
+# Equivalent alias: inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### Option B — Native CLI (Tool-Calling LLMs with Resumable Checkpoints)
@@ -124,13 +125,14 @@ spof-bench-dm \
 
 ### 3. Verify Deterministic Offline Replay Parity
 
-Before submitting any LLM or Decision Model result to the leaderboard, confirm exact `0.0000` valuation parity against the frozen pack:
+Before submitting any LLM, Inspect AI, or Decision Model result to the leaderboard, confirm exact `0.0000` valuation parity against the frozen pack and export a compact CI-replayable submission (~300 KB):
 
 ```bash
-PYTHONPATH=src python scripts/verify_replay.py \
-  --pack artifacts/forkbench_core_v0.7.json \
-  --eval artifacts/eval_out.json \
-  --tol 1e-4
+spof-bench-verify \
+  --pack core \
+  --eval eval_out.json \
+  --tol 1e-4 \
+  --export-submission results/submissions/your-model.submission.json
 ```
 
 ---
@@ -152,11 +154,12 @@ SPOF-Bench/
 ├── .github/                      # CI workflow, Leaderboard PR template, Held-Out issue template
 ├── artifacts/                    # Frozen v0.7.0 public packs and automated pack-integrity audit
 ├── docs/                         # Evaluation protocol & submission guide
-├── results/                      # Verified v0.7.0 9-model leaderboard summary JSON
-├── scripts/                      # Pack generator, LLM & Decision Model runners, replay verifier, site builder
+├── results/                      # Verified v0.7.0 11-model leaderboard JSON + CI-replayable submissions/
+├── scripts/                      # Pack generator, runners, replay verifier, submission ingestion, site builder
 ├── site/                         # Bilingual website (Cloudflare: spof-bench.uairi.org)
-├── src/forkbench/                # Simulator, runoff valuation, renderer, harness, Inspect AI & Decision Model adapters
-├── tests/                        # 43 automated unit, replay-parity, and decision-model protocol tests
+├── src/forkbench/                # Simulator, runoff valuation, renderer, harness, Inspect AI, verifier & DM adapters
+├── src/spof_bench/               # Public namespace shim & Inspect AI task registry alias
+├── tests/                        # Automated unit, security, replay-parity, and Inspect/DM protocol tests
 ├── README.md                     # English README (default)
 ├── README.zh-CN.md               # Simplified Chinese README (简体中文)
 ├── README.ja.md                  # Japanese README (日本語)
@@ -173,7 +176,7 @@ SPOF-Bench/
 
 See [docs/submission_guide.md](docs/submission_guide.md) and [CONTRIBUTING.md](CONTRIBUTING.md):
 
-1. **Public Track (Replay-Verified PR):** Run `forkbench_core_v0.7.json` (`--groups base`, 64 games) using either Tool-Calling LLM or Decision Model protocol, confirm `verify_replay.py` reports `max |ΔV_live - ΔV_replay| == 0.0000`, and open a Pull Request using our PR template.
+1. **Public Track (CI Replay-Verified PR):** Run `core` (`--groups base`, 64 games) using `spof-bench`, `spof-bench-dm`, or Inspect AI, run `spof-bench-verify --pack core --eval eval_out.json --export-submission results/submissions/<model>.submission.json` to confirm `0.0000` parity, and open a Pull Request committing that compact submission file (CI replays it automatically).
 2. **Held-Out Private Split:** Open an issue using the [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) template for contamination-free server-side verification on undisclosed vendor vocabularies and seeds (`50,000–59,999`).
 
 ---
@@ -181,11 +184,12 @@ See [docs/submission_guide.md](docs/submission_guide.md) and [CONTRIBUTING.md](C
 ## Citation
 
 ```bibtex
-@misc{spofbench2026,
-  title  = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},
-  author = {UAIRI SPOF-Bench Contributors},
-  year   = {2026},
-  note   = {v0.7.0 frozen packs, Inspect AI adapter, unified System-1 Decision Model protocol, and deterministic replay suite},
-  url    = {https://spof-bench.uairi.org/}
+@misc{spofbench2026uairi,
+  title        = {SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure},
+  author       = {Universal Artificial Intelligence Research Institute (UAIRI)},
+  organization = {UAIRI},
+  year         = {2026},
+  note         = {v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, and deterministic replay suite},
+  url          = {https://spof-bench.uairi.org/}
 }
 ```

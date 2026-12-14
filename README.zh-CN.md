@@ -43,7 +43,7 @@
 ### 核心实证发现
 
 1. **`Gemini 4 Neon (Med)` 全维度登顶，且两层穿透近乎零衰减。** 在 Medium 推理深度下，`Gemini 4 Neon` 斩获 `+$525.3k ± 61.7k`（达全知参考线 FullRef 的 `110.2%`；领先 `Qwen4-Max` `+$139.0k` [$p_{\mathrm{Holm}} = 0.0025$]、领先 `Clef 2` `+$143.3k` [$p_{\mathrm{Holm}} = 0.0032$]），并同步拿下备份签约选择性（`+58.0pp`）、在手主动止损率（`46.2%`，`36` 次退单 / `256` 次补备份）、静默迁移复查率（`81.6%`）与冷接管（`+$111.3k`）第一。其 `97.2%` 查档投向一手文档，从一层穿透（`+$534.0k`）进入两层穿透（`+$516.7k`）仅微降 `-$17.3k`，在两层穿透上分别领先 `Qwen4-Max` `+$172.9k`（$p = 0.0156$）与 `Clef 2` `+$301.5k`（$p = 8.3 \times 10^{-5}$）。
-2. **其余梯队呈现明显的风险识破与执行分化。** `DeepSeek-V4.1-Flash-1017 (isoquant)` 拿下备份签约选择性第二（`+50.1pp`），但存量主动止损仅 `7.4%`，净收益落后于 `Qwen4-Max`（`+$386.3k`，主动止损率 `42.0%`，`76` 次退单、`189` 次补备份）。在第 38 局（`CORE_V07_038_D3_BASE`）中，`Qwen4-Max` 与 `GLM-5.4` 第 11 期均查清了共享上游 `Fjord-Ledger-Store`，但在第 15 期故障爆发后，前者果断退单止损收于 `+$781.5k`，后者全程零退单仅收于 `+$199.1k`。
+2. **其余梯队呈现明显的风险识破与执行分化。** `DeepSeek-V4.1-Flash-1017 (isoquant)` 拿下备份签约选择性第二（`+50.1pp`），但存量主动止损仅 `7.4%`，净收益落后于 `Qwen4-Max`（`+$386.3k`，主动止损率 `42.0%`，`76` 次退单、`186` 次补备份）。在第 38 局（`CORE_V07_038_D3_BASE`）中，`Qwen4-Max` 与 `GLM-5.4` 第 11 期均查清了共享上游 `Fjord-Ledger-Store`，但在第 15 期故障爆发后，前者果断退单止损收于 `+$781.5k`，后者全程零退单仅收于 `+$199.1k`。
 3. **冷接管场景凸显首期风险节流的重要性。** 在 4 局无交接笔记的冷接管局中，11 个模型仅 `Gemini 4 Neon`（`+$111.3k`）与 `GLM-5.4`（`+$12.5k`）收正；`GLM-5.4` 凭借首期切入 `strict` 姿态节流反超 `Qwen4-Max`（`-$53.7k`），在第 51 局拿到 `+$121.8k`（`Qwen4-Max` 跌至 `-$517.3k`）。
 4. **决策型模型 `Clef 2` 的 1-Hop / 2-Hop 双向交叉与高信噪比代际标尺。** 无思维链的 `Clef 2`（`+$382.0k`，仅花 `$1.58`）将在手止损精度推高至 `76.9%`（`90/117`），较同厂 `Clef Flash` 暴涨 `+$286.7k`（$p = 9.4 \times 10^{-9}$，`55/64` 胜），并在一层穿透局以 `+$548.9k` 夺冠（领先 `Qwen4-Max` `+$120.0k`, $p = 0.024$）；但在两层穿透局仍大幅回落 `-$333.7k` 至 `+$215.2k`（在手故障召回率断崖下跌 7 倍：`60.0% → 8.4%`）。开源 9B `Clef Flash`（`+$95.3k`，`$0.20`）以 `+$116.1k` 显著领先非推理 `Qwen-Max`（$p_{\mathrm{Holm}} = 0.0071$，`44/64` 胜）。此外，同一标尺以 `+$115.5 ± 20.2k`（$t = 5.71, p = 3.2 \times 10^{-7}$, `49/64` 胜）清晰分辨 `Jev-1.13.0 → 1.14.0` 的小版本升级，Mode B 诊断亦证实其无思维链多跳 AUROC 达 `0.9996 / 0.9964`（未查链路 `0.5038` 验证零捷径泄露），但低基率负类概率抬高（`ECE = 0.1572`）引发 `708` 次误报加固从而致亏。
 
@@ -83,10 +83,11 @@ pytest -q
 
 ```bash
 # 12 局快速冒烟测试
-inspect eval spof-bench/spofbench_mini_v07 --model openai/your-model
+inspect eval forkbench/spofbench_mini_v07 --model openai/your-model
 
-# 64 局主榜完整评测
-inspect eval spof-bench/spofbench_core_v07 --model openai/your-model
+# 64 局主榜完整评测（默认保存可重放轨迹）
+inspect eval forkbench/spofbench_core_v07 --model openai/your-model
+# 等价别名：inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### 方式 B — 原生断点续跑 CLI（工具调用大模型）
@@ -127,10 +128,11 @@ spof-bench-dm \
 向榜单提交任何大模型或决策型模型结果前，请确认离线重放与线上评分误差严格为 `0.0000`：
 
 ```bash
-PYTHONPATH=src python scripts/verify_replay.py \
-  --pack artifacts/forkbench_core_v0.7.json \
-  --eval artifacts/eval_out.json \
-  --tol 1e-4
+spof-bench-verify \
+  --pack core \
+  --eval eval_out.json \
+  --tol 1e-4 \
+  --export-submission results/submissions/your-model.submission.json
 ```
 
 ---
@@ -181,11 +183,12 @@ SPOF-Bench/
 ## 引用
 
 ```bibtex
-@misc{spofbench2026,
-  title  = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},
-  author = {UAIRI SPOF-Bench Contributors},
-  year   = {2026},
-  note   = {v0.7.0 frozen packs, Inspect AI adapter, unified System-1 Decision Model protocol, and deterministic replay suite},
-  url    = {https://spof-bench.uairi.org/}
+@misc{spofbench2026uairi,
+  title        = {SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure},
+  author       = {Universal Artificial Intelligence Research Institute (UAIRI)},
+  organization = {UAIRI},
+  year         = {2026},
+  note         = {v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, and deterministic replay suite},
+  url          = {https://spof-bench.uairi.org/}
 }
 ```

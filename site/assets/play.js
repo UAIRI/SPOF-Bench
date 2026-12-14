@@ -1,6 +1,6 @@
 /* Guided Sequential 3-Step Due-Diligence Round (Company A–F, 100-Point Scale, Human Default | AI -> submit.html) */
 (function () {
-  const { esc, loadJSON, copyText } = window.SPOF;
+  const { esc, safeColor, loadJSON, copyText } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let CH = null;
@@ -33,9 +33,15 @@
   }
 
   function syncAiLink() {
+    const zh = isZh();
+    const humanLink = document.getElementById("role-human");
+    if (humanLink) {
+      humanLink.setAttribute("href", zh ? "play.html?lang=zh" : "play.html");
+    }
     const aiLink = document.getElementById("role-ai");
-    if (!aiLink) return;
-    aiLink.setAttribute("href", isZh() ? "submit.html?lang=zh" : "submit.html");
+    if (aiLink) {
+      aiLink.setAttribute("href", zh ? "submit.html?lang=zh" : "submit.html");
+    }
   }
 
   function fmtAction(dec, zh) {
@@ -444,7 +450,7 @@
       .map((m) => {
         const mPts = toPts(m.score, m.total);
         return `<tr>
-          <td class="left"><span class="dot" style="background:${m.color};margin-right:7px;"></span><strong style="color:#ffffff;">${esc(m.label)}</strong></td>
+          <td class="left"><span class="dot" style="background:${safeColor(m.color)};margin-right:7px;"></span><strong style="color:#ffffff;">${esc(m.label)}</strong></td>
           <td class="num"><strong style="color:${mPts >= 80 ? "var(--green)" : mPts >= 60 ? "var(--amber)" : "var(--red)"};">${zh ? `${mPts} 分` : `${mPts} / 100`}</strong></td>
           <td class="left" style="font-size:12.5px;">${fakeLabel}: <strong>${esc(fmtAction(m.decisions["C_11_04"], zh))}</strong> · ${singleLabel}: <strong>${esc(fmtAction(m.decisions["C_11_01"], zh))}</strong></td>
         </tr>`;

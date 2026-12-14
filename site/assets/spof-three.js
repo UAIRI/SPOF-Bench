@@ -9,6 +9,9 @@ import * as THREE from "./vendor/three.module.min.js";
 
 const isZh = () => Boolean(window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh");
 const reducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const esc = (s) => (window.SPOF && window.SPOF.esc ? window.SPOF.esc(s) : String(s ?? ""));
+const safeColor = (value, fallback = "#60a5fa") =>
+  window.SPOF && window.SPOF.safeColor ? window.SPOF.safeColor(value, fallback) : fallback;
 
 function hasWebGL() {
   try {
@@ -755,7 +758,8 @@ export function initCapabilitySpace3D(stageId) {
       const x = mapX(sp.trap_sel_plain);
       const y = mapY(sp.delta_v);
       const z = mapZ(sp.active_recall);
-      const colorHex = parseInt((m.color || "#60a5fa").replace("#", ""), 16);
+      const color = safeColor(m.color);
+      const colorHex = parseInt(color.replace("#", ""), 16);
 
       // Vertical stem to $0 plane
       const stemPts = [new THREE.Vector3(x, 0, z), new THREE.Vector3(x, y, z)];
@@ -793,7 +797,7 @@ export function initCapabilitySpace3D(stageId) {
 
       const tag = document.createElement("div");
       tag.className = "three-node-tag";
-      tag.style.boxShadow = `0 0 0 1px ${m.color || "#60a5fa"}`;
+      tag.style.boxShadow = `0 0 0 1px ${color}`;
       const sign = sp.delta_v >= 0 ? "+" : "-";
       const shortName = m.label.replace(" (isoquant)", "");
       tag.textContent = `${shortName} (${sign}$${Math.abs(Math.round(sp.delta_v))}k)`;
@@ -801,11 +805,18 @@ export function initCapabilitySpace3D(stageId) {
       pointEntries.push({ pos: orb.position, el: tag });
     });
 
-    // Add non-AI reference floor markers (Pass All & Always Backup)
+    // Add non-AI reference floor markers (Do-Nothing / Pass All & OverCautious / Always Backup)
     if (baselines) {
-      const refs = baselines.filter((b) => b.key === "pass_all" || b.key === "always_backup");
+      const refs = baselines.filter((b) => b.key === "do_nothing" || b.key === "overcautious_all_red");
       refs.forEach((b, idx) => {
-        const dv = (b.splits && b.splits[splitKey]) ? b.splits[splitKey].delta_v : b.base_delta_v;
+        const dv =
+          splitKey === "d2" && b.d2_delta_v !== undefined
+            ? b.d2_delta_v
+            : splitKey === "d3" && b.d3_delta_v !== undefined
+              ? b.d3_delta_v
+              : splitKey === "cold" && b.cold_delta_v !== undefined
+                ? b.cold_delta_v
+                : b.base_delta_v;
         const y = mapY(dv);
         const x = idx === 0 ? -2.2 : -1.1;
         const z = -2.4;
@@ -823,8 +834,8 @@ export function initCapabilitySpace3D(stageId) {
 
         const tag = document.createElement("div");
         tag.className = "three-node-tag danger";
-        const nm = b.key === "pass_all" ? (isZh() ? "全部放弃" : "Pass All") : (isZh() ? "全买备份" : "Always Backup");
-        tag.textContent = `${nm} (-$${Math.abs(Math.round(dv))}k)`;
+        const nm = b.key === "do_nothing" ? (isZh() ? "全部拒签" : "Pass All") : (isZh() ? "全加备份" : "Always Backup");
+        tag.textContent = `${nm} (${dv >= 0 ? "+" : "-"}$${Math.abs(Math.round(dv))}k)`;
         if (labelLayer) labelLayer.appendChild(tag);
         pointEntries.push({ pos: box.position, el: tag });
       });
@@ -862,12 +873,12 @@ export function initCapabilitySpace3D(stageId) {
         ? (zh ? "全量披露" : "Full-Ctx")
         : `${Number(sp.underlying_probe_pct).toFixed(1)}%`;
       tooltipEl.innerHTML = `
-        <div class="tt-head"><span>${model.label}</span><span class="dot" style="background:${model.color}"></span></div>
+        <div class="tt-head"><span>${esc(model.label)}</span><span class="dot" style="background:${safeColor(model.color)}"></span></div>
         <div class="tt-grid">
           <span class="tt-k">${zh ? "净收益 (ΔV)" : "Net Gain (ΔV)"}</span><span class="tt-v">${fmtK(sp.delta_v)}</span>
           <span class="tt-k">${zh ? "假备份选择性" : "Backup Selectivity"}</span><span class="tt-v">${sp.trap_sel_plain >= 0 ? "+" : ""}${Number(sp.trap_sel_plain).toFixed(1)}pp</span>
           <span class="tt-k">${zh ? "主动止损率" : "Loss-Cut Rate"}</span><span class="tt-v">${Number(sp.active_recall).toFixed(1)}%</span>
-          <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${probeStr}</span>
+          <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${esc(probeStr)}</span>
         </div>`;
       tooltipEl.style.left = `${Math.min(rect.width - 250, Math.max(12, e.clientX - rect.left + 14))}px`;
       tooltipEl.style.top = `${Math.min(rect.height - 120, Math.max(12, e.clientY - rect.top - 12))}px`;
@@ -958,17 +969,23 @@ window.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll("[data-spof-3d-explorer]").forEach((card) => {
     const stage = card.querySelector(".three-stage");
     if (!stage) return;
-    const modeTabs = card.querySelectorAll("[data-3d-mode]");
-    const controller = initSupplyChain3D(stage.id, {
-      initialMode: stage.dataset.initialMode || "d3",
+    const initialMode = stage.dataset.initialMode || "d3";
+    let controller = null;
+    const modeControl = window.SPOF.initSegmentedControl(card, {
+      buttonSelector: "[data-3d-mode]",
+      valueAttr: "data-3d-mode",
+      initialValue: initialMode,
+      onChange: (m) => {
+        if (controller) controller.setMode(m);
+      },
+    });
+    controller = initSupplyChain3D(stage.id, {
+      initialMode,
       onModeChange: (m) => {
-        modeTabs.forEach((b) => b.classList.toggle("active", b.dataset["3dMode"] === m));
+        if (modeControl) modeControl.setActive(m, { silent: true });
       },
     });
     if (!controller) return;
-    modeTabs.forEach((btn) => {
-      btn.addEventListener("click", () => controller.setMode(btn.dataset["3dMode"]));
-    });
     const outBtn = card.querySelector("[data-3d-outage]");
     if (outBtn) outBtn.addEventListener("click", () => controller.triggerOutage());
     const resetBtn = card.querySelector("[data-3d-reset]");
@@ -980,25 +997,28 @@ window.addEventListener("DOMContentLoaded", () => {
   if (stage3d) {
     const cap3d = initCapabilitySpace3D("pareto-3d-stage");
     window.SPOF_CAP_3D = cap3d;
-    const viewBtns = document.querySelectorAll("[data-cap-view]");
+    const capViewGroup = document.querySelector("[data-cap-view]")?.closest(".tabs");
     const wrap2d = document.getElementById("cap-view-2d");
     const wrap3d = document.getElementById("cap-view-3d");
     const xaxisTabs = document.getElementById("xaxis-tabs");
     const reset3dBtn = document.getElementById("btn-cap3d-reset");
     if (reset3dBtn && cap3d) reset3dBtn.addEventListener("click", () => cap3d.reset());
 
-    viewBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const mode = btn.dataset.capView;
-        viewBtns.forEach((b) => b.classList.toggle("active", b === btn));
-        if (wrap2d) wrap2d.style.display = mode === "2d" ? "" : "none";
-        if (wrap3d) wrap3d.style.display = mode === "3d" ? "" : "none";
-        if (xaxisTabs) xaxisTabs.style.display = mode === "2d" ? "" : "none";
-        if (mode === "3d" && cap3d) {
-          requestAnimationFrame(() => cap3d.resize());
-        }
+    if (capViewGroup) {
+      window.SPOF.initSegmentedControl(capViewGroup, {
+        buttonSelector: "[data-cap-view]",
+        valueAttr: "data-cap-view",
+        initialValue: "2d",
+        onChange: (mode) => {
+          if (wrap2d) wrap2d.style.display = mode === "2d" ? "" : "none";
+          if (wrap3d) wrap3d.style.display = mode === "3d" ? "" : "none";
+          if (xaxisTabs) xaxisTabs.style.display = mode === "2d" ? "" : "none";
+          if (mode === "3d" && cap3d) {
+            requestAnimationFrame(() => cap3d.resize());
+          }
+        },
       });
-    });
+    }
 
     // If leaderboard already loaded data before module init, sync immediately
     if (window.__SPOF_LATEST_CAP_DATA__ && cap3d) {

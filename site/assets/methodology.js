@@ -1,9 +1,10 @@
-/* Validation Checks, Paired Statistical Tests & Auto-Open Technical Drawer */
+/* Validation Checks (with transparent qc_l2 reporting), All-55 Paired Statistical Tests & Technical Drawer */
 (function () {
-  const { esc, fmtSigned, fmtP, loadJSON } = window.SPOF;
+  const { esc, fmtSigned, fmtP, loadJSON, initSegmentedControl } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let DATA = null;
+  let pairFilter = "llm"; // llm (15) | dm (10) | cross (30) | all (55)
 
   function render() {
     if (!DATA) return;
@@ -16,6 +17,7 @@
       const p0 = DATA.validation_checks.core_p0_mod10;
       const pd2 = DATA.validation_checks.paraphrase_d2;
       const pd3 = DATA.validation_checks.paraphrase_d3;
+      const l2 = DATA.validation_checks.qc_l2;
 
       const rows = [
         [
@@ -36,6 +38,35 @@
           "|AUC − 0.5| ≤ 0.08",
           true,
         ],
+      ];
+
+      if (l2 && l2.D2_metrics && l2.D3_metrics) {
+        const d2m = l2.D2_metrics;
+        const d3m = l2.D3_metrics;
+        rows.push([
+          zh ? "数值特征泄漏检测 · 1-Hop（45 世界审计）" : "L2 Numeric Feature Leakage · 1-Hop (45-world audit)",
+          `LR ${d2m.numeric_dual_auc_lr.toFixed(3)} · GBM ${d2m.numeric_dual_auc_gbm.toFixed(3)} · Single LR ${d2m.numeric_single_auc_lr.toFixed(3)} (n=${d2m.n_dual_candidates})`,
+          "|AUC − 0.5| ≤ 0.07",
+          Boolean(l2.D2_passed),
+        ]);
+        rows.push([
+          zh ? "数值特征泄漏检测 · 2-Hop（45 世界初始审计）" : "L2 Numeric Feature Leakage · 2-Hop (45-world audit)",
+          `LR ${d3m.numeric_dual_auc_lr.toFixed(3)} · GBM ${d3m.numeric_dual_auc_gbm.toFixed(3)} · Single LR ${d3m.numeric_single_auc_lr.toFixed(3)} (n=${d3m.n_dual_candidates})`,
+          "|AUC − 0.5| ≤ 0.07",
+          Boolean(l2.D3_passed),
+        ]);
+        if (l2.D3_followup_200w) {
+          const f2 = l2.D3_followup_200w;
+          rows.push([
+            zh ? "数值特征泄漏复检 · 2-Hop（200 世界大样本）" : "L2 Numeric Leakage Follow-Up · 2-Hop (200-world check)",
+            `LR ${f2.numeric_dual_auc_lr.toFixed(3)} · GBM ${f2.numeric_dual_auc_gbm.toFixed(3)} · Single LR ${f2.numeric_single_auc_lr.toFixed(3)} (n=${f2.n_dual_candidates})`,
+            "|AUC − 0.5| ≤ 0.07",
+            Boolean(f2.passed_all_gates),
+          ]);
+        }
+      }
+
+      rows.push(
         [
           zh ? "100% 虚构供应商名（无真实厂商）" : "Fictional Entity Vocabulary (No Real Brands)",
           zh
@@ -49,8 +80,8 @@
           "max |ΔV_live − ΔV_replay| = 0.0000",
           "== 0.0000",
           true,
-        ],
-      ];
+        ]
+      );
 
       gBody.innerHTML = rows
         .map(
@@ -58,7 +89,7 @@
             <td class="left"><strong>${esc(name)}</strong></td>
             <td class="left mono" style="font-size:12.5px;">${esc(obs)}</td>
             <td class="left mono" style="font-size:12px;color:var(--muted);">${esc(thr)}</td>
-            <td><span class="pill ${pass ? "pill-green" : "pill-red"}" style="font-size:11px;padding:2px 8px;">${pass ? (zh ? "通过" : "PASS") : "FAIL"}</span></td>
+            <td><span class="pill ${pass ? "pill-green" : "pill-red"}" style="font-size:11px;padding:2px 8px;">${pass ? (zh ? "通过" : "PASS") : (zh ? "未过" : "FAIL")}</span></td>
           </tr>`
         )
         .join("");
@@ -66,14 +97,26 @@
 
     const pBody = document.getElementById("pairwise-tbody");
     if (pBody) {
-      pBody.innerHTML = DATA.pairwise_choice_a
+      const allRows = DATA.pairwise_choice_a || [];
+      const visRows = pairFilter === "all" ? allRows : allRows.filter((r) => (r.pair_kind || "llm") === pairFilter);
+      const useFamily = pairFilter !== "all";
+      pBody.innerHTML = visRows
         .map((r) => {
-          const pDv = r.dv_p_holm_6pairs !== undefined ? r.dv_p_holm_6pairs : r.dv_p_holm_all;
-          const pTs = r.trapsel_p_holm_6pairs !== undefined ? r.trapsel_p_holm_6pairs : r.trapsel_p_holm_m2;
+          const pDv = useFamily && r.dv_p_holm_family !== undefined
+            ? r.dv_p_holm_family
+            : (r.dv_p_holm_all_pairs !== undefined ? r.dv_p_holm_all_pairs : r.dv_p_holm_all);
+          const pTs = useFamily && r.trapsel_p_holm_family !== undefined
+            ? r.trapsel_p_holm_family
+            : (r.trapsel_p_holm_all_pairs !== undefined ? r.trapsel_p_holm_all_pairs : r.trapsel_p_holm_m2);
           const sigDv = pDv < 0.05;
           const sigTs = pTs < 0.05;
+          const kindBadge = r.pair_kind === "cross"
+            ? `<span class="edition-pill" style="margin-left:6px;">${zh ? "跨协议" : "Cross"}</span>`
+            : r.pair_kind === "dm"
+              ? `<span class="edition-pill" style="margin-left:6px;">${zh ? "决策型" : "DM"}</span>`
+              : "";
           return `<tr>
-            <td class="left"><strong>${esc(r.model_a)}</strong> <span style="color:var(--muted);">vs</span> ${esc(r.model_b)}</td>
+            <td class="left"><strong>${esc(r.model_a)}</strong> <span style="color:var(--muted);">vs</span> ${esc(r.model_b)}${kindBadge}</td>
             <td class="num ${r.dv_diff >= 0 ? "val-pos" : "val-neg"}">${fmtSigned(r.dv_diff, 1)}<span class="se-muted">±${r.dv_se.toFixed(1)}</span></td>
             <td class="num">${r.dv_t.toFixed(2)}</td>
             <td class="num">${fmtP(r.dv_p)}</td>
@@ -98,6 +141,14 @@
 
   async function init() {
     DATA = await loadJSON("data/benchmark_data.json");
+    initSegmentedControl("#pair-filter-tabs", {
+      valueAttr: "data-pair-filter",
+      initialValue: pairFilter,
+      onChange: (val) => {
+        pairFilter = val || "llm";
+        render();
+      },
+    });
     window.addEventListener("spof:langchange", render);
     window.addEventListener("hashchange", openDrawerIfTargeted);
     render();

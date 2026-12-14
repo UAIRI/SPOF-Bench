@@ -43,7 +43,7 @@ SPOF-Bench は、**OpenRouter Decisions API**（`/api/alpha/decisions`）およ�
 ### 主な実証結果
 
 1. **`Gemini 4 Neon (Med)` が全主要指標で首位に立ち、2-Hop でもほぼ減衰せず：** Medium 推論設定で `+$525.3k ± 61.7k`（FullRef の `110.2%`；`Qwen4-Max` に `+$139.0k` [$p_{\mathrm{Holm}} = 0.0025$]、`Clef 2` に `+$143.3k` [$p_{\mathrm{Holm}} = 0.0032$] の有意差）を達成し、バックアップ選択性（`+58.0pp`）、能動損切り再現率（`46.2%`、早期解約 36 回・補強 256 回）、サイレント移行再調査率（`81.6%`）、Cold Takeover（`+$111.3k`）のすべてで首位を獲得。一次資料調査率 `97.2%` により 1-Hop（`+$534.0k`）から 2-Hop（`+$516.7k`）の低下をわずか `-$17.3k` に抑え、2-Hop で `Qwen4-Max` を `+$172.9k`（$p = 0.0156$）、`Clef 2` を `+$301.5k`（$p = 8.3 \times 10^{-5}$）上回ります。
-2. **他モデル群におけるリスク認識と実行制御の乖離：** `DeepSeek-V4.1-Flash-1017 (isoquant)` はバックアップ選択性 2 位（`+50.1pp`）ながら能動的損切りは `7.4%` に留まり、`42.0%` の能動的損切り（早期解約 76 回、補強 189 回）を行う `Qwen4-Max`（`+$386.3k`）に純利益で後れを取ります。第 38 局（`CORE_V07_038_D3_BASE`）では両モデルとも第 11 期に共通上流 `Fjord-Ledger-Store` を特定したものの、第 15 期の障害後に `Qwen4-Max` が即座に解約して `+$781.5k` で終えた一方、`GLM-5.4` は介入ゼロで `+$199.1k` に留まりました。
+2. **他モデル群におけるリスク認識と実行制御の乖離：** `DeepSeek-V4.1-Flash-1017 (isoquant)` はバックアップ選択性 2 位（`+50.1pp`）ながら能動的損切りは `7.4%` に留まり、`42.0%` の能動的損切り（早期解約 76 回、補強 186 回）を行う `Qwen4-Max`（`+$386.3k`）に純利益で後れを取ります。第 38 局（`CORE_V07_038_D3_BASE`）では両モデルとも第 11 期に共通上流 `Fjord-Ledger-Store` を特定したものの、第 15 期の障害後に `Qwen4-Max` が即座に解約して `+$781.5k` で終えた一方、`GLM-5.4` は介入ゼロで `+$199.1k` に留まりました。
 3. **Cold Takeover における先制スロットリングの効果：** 引き継ぎメモなしの 4 局でプラス収支となったのは 11 モデル中 `Gemini 4 Neon`（`+$111.3k`）と `GLM-5.4`（`+$12.5k`）のみ。初手から `strict` 姿勢へ絞った `GLM-5.4` は `Qwen4-Max`（`-$53.7k`）を逆転しました（第 51 局で `+$121.8k` 対 `-$517.3k`）。
 4. **System-1 `Clef 2` の 1-Hop 対 2-Hop クロスオーバーとマイナーバージョン解像度：** CoT なしの `Clef 2`（`+$382.0k`、`$1.58`）は能動損切り精度 `76.9%`（`90/117`）で `Clef Flash` を `+$286.7k`（$p = 9.4 \times 10^{-9}$、`55/64` 勝）上回り、1-Hop では `+$548.9k` で首位に立つ一方、2-Hop では `-$333.7k` 急落して `+$215.2k` に留まります（再現率 `60.0% → 8.4%`）。9B `Clef Flash`（`+$95.3k`、`$0.20`）も非推論 `Qwen-Max` に `+$116.1k`（$p_{\mathrm{Holm}} = 0.0071$）で勝利し、また `Jev-1.13.0 → 1.14.0` の世代差を `+$115.5 ± 20.2k`（$t = 5.71, p = 3.2 \times 10^{-7}$、`49/64` 勝）で明瞭に分離します（Mode B 診断で調査済み AUROC `0.9996 / 0.9964`、未調査 `0.5038`、低頻度障害 `ECE = 0.1572` による誤報ヘッジ `708` 件を特定）。
 
@@ -83,10 +83,11 @@ pytest -q
 
 ```bash
 # 12 問スモークテスト
-inspect eval spof-bench/spofbench_mini_v07 --model openai/your-model
+inspect eval forkbench/spofbench_mini_v07 --model openai/your-model
 
-# 64 問公式リーダーボード評価
-inspect eval spof-bench/spofbench_core_v07 --model openai/your-model
+# 64 問公式リーダーボード評価（デフォルトで再現用トランスクリプト保存）
+inspect eval forkbench/spofbench_core_v07 --model openai/your-model
+# 別名: inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### Option B — ネイティブ CLI（チェックポイント再開対応）
@@ -127,10 +128,11 @@ spof-bench-dm \
 リーダーボード提出前に、凍結パックとの評価誤差が厳密に `0.0000` であることを確認してください：
 
 ```bash
-PYTHONPATH=src python scripts/verify_replay.py \
-  --pack artifacts/forkbench_core_v0.7.json \
-  --eval artifacts/eval_out.json \
-  --tol 1e-4
+spof-bench-verify \
+  --pack core \
+  --eval eval_out.json \
+  --tol 1e-4 \
+  --export-submission results/submissions/your-model.submission.json
 ```
 
 ---
@@ -181,11 +183,12 @@ SPOF-Bench/
 ## 引用
 
 ```bibtex
-@misc{spofbench2026,
-  title  = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},
-  author = {UAIRI SPOF-Bench Contributors},
-  year   = {2026},
-  note   = {v0.7.0 frozen packs, Inspect AI adapter, unified System-1 Decision Model protocol, and deterministic replay suite},
-  url    = {https://spof-bench.uairi.org/}
+@misc{spofbench2026uairi,
+  title        = {SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure},
+  author       = {Universal Artificial Intelligence Research Institute (UAIRI)},
+  organization = {UAIRI},
+  year         = {2026},
+  note         = {v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, and deterministic replay suite},
+  url          = {https://spof-bench.uairi.org/}
 }
 ```

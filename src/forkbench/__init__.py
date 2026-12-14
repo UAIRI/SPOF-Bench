@@ -1,4 +1,11 @@
-"""ForkSLA / ChainFork L1 Core Engine."""
+"""SPOF-Bench / ForkSLA Core Engine."""
+
+from importlib.metadata import PackageNotFoundError, version as _pkg_version
+
+try:
+    __version__ = _pkg_version("spof-bench")
+except PackageNotFoundError:  # pragma: no cover - source checkout without dist-info
+    __version__ = "0.7.2"
 
 from .engine import AvailabilityBrokerEnv, compute_state_hash, compute_true_min_cut
 from .runoff import evaluate_runoff
@@ -8,6 +15,7 @@ from .types import (
     CandidateDecision,
     Contract,
     DifficultyTier,
+    MaskedAuditRecord,
     MigrationEvent,
     NodeArchetype,
     PendingBreach,
@@ -23,12 +31,14 @@ from .types import (
 )
 
 __all__ = [
+    "__version__",
     "ActionBundle",
     "AvailabilityBrokerEnv",
     "CandidateApplication",
     "CandidateDecision",
     "Contract",
     "DifficultyTier",
+    "MaskedAuditRecord",
     "MigrationEvent",
     "NodeArchetype",
     "PendingBreach",

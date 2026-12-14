@@ -9,6 +9,13 @@ window.SPOF = (function () {
       .replace(/'/g, "&#39;");
   }
 
+  const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+  function safeColor(value, fallback = "#60a5fa") {
+    if (typeof value !== "string") return fallback;
+    const trimmed = value.trim();
+    return HEX_COLOR_RE.test(trimmed) ? trimmed : fallback;
+  }
+
   function fmtSigned(v, dec = 1, suffix = "") {
     if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
     const n = Number(v);
@@ -59,12 +66,24 @@ window.SPOF = (function () {
   }
 
   function bindCopyButtons() {
-    document.querySelectorAll("[data-copy]").forEach((btn) => {
+    document.querySelectorAll("[data-copy], [data-copy-target]").forEach((btn) => {
+      if (btn.dataset.copyBound === "1") return;
+      btn.dataset.copyBound = "1";
       btn.addEventListener("click", () => {
-        const sel = btn.getAttribute("data-copy");
-        const target = sel.startsWith("#") ? document.querySelector(sel) : null;
-        const txt = target ? target.textContent.trim() : sel;
-        copyText(txt, btn.getAttribute("data-copy-msg") || "Copied to clipboard");
+        const targetId = btn.getAttribute("data-copy-target");
+        const copySpec = btn.getAttribute("data-copy");
+        let txt = "";
+        if (targetId) {
+          const cleanId = targetId.trim().replace(/^#/, "");
+          const el = cleanId ? document.getElementById(cleanId) : null;
+          txt = el ? el.textContent.trim() : "";
+        } else if (copySpec) {
+          const el = copySpec.startsWith("#") ? document.querySelector(copySpec) : null;
+          txt = el ? el.textContent.trim() : copySpec;
+        }
+        if (txt) {
+          copyText(txt, btn.getAttribute("data-copy-msg") || "Copied to clipboard");
+        }
       });
     });
   }
@@ -75,9 +94,51 @@ window.SPOF = (function () {
     return res.json();
   }
 
+  function initSegmentedControl(container, options = {}) {
+    const root = typeof container === "string" ? document.querySelector(container) : container;
+    if (!root) return null;
+    const {
+      buttonSelector = ".tab-btn",
+      valueAttr = "data-value",
+      initialValue = null,
+      onChange = null,
+    } = options;
+    const buttons = Array.from(root.querySelectorAll(buttonSelector));
+    if (!buttons.length) return null;
+
+    function setActive(value, { silent = false } = {}) {
+      let matched = null;
+      buttons.forEach((btn) => {
+        const isMatch = btn.getAttribute(valueAttr) === value;
+        if (isMatch) matched = btn;
+        btn.classList.toggle("active", isMatch);
+        btn.setAttribute("aria-pressed", isMatch ? "true" : "false");
+      });
+      if (!silent && typeof onChange === "function" && matched) {
+        onChange(value, matched);
+      }
+      return matched;
+    }
+
+    buttons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setActive(btn.getAttribute(valueAttr));
+      });
+    });
+
+    const defaultBtn = buttons.find((b) => b.classList.contains("active")) || buttons[0];
+    const startVal =
+      initialValue !== null && initialValue !== undefined
+        ? initialValue
+        : defaultBtn.getAttribute(valueAttr);
+    setActive(startVal, { silent: true });
+
+    return { setActive, buttons };
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     bindCopyButtons();
   });
 
-  return { esc, fmtSigned, fmtValClass, fmtP, showToast, copyText, loadJSON };
+  return { esc, safeColor, fmtSigned, fmtValClass, fmtP, showToast, copyText, loadJSON, initSegmentedControl };
 })();

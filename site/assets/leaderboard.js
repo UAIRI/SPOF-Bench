@@ -1,18 +1,26 @@
 /* Capability-First Leaderboard (Per-Split Filtering + Dynamic Scatter Domains + Formal Reference Policies) */
 (function () {
-  const { esc, fmtSigned, fmtValClass, loadJSON } = window.SPOF;
+  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, initSegmentedControl } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let DATA = null;
   let state = {
     xAxis: "trapsel",    // capability-first default: Backup Selectivity
     split: "all",        // all | d2 | d3 | cold
+    protocol: "all",     // all | llm | dm
     showAdvanced: true,  // expanded capability metrics by default
     sortKey: "delta_v",
     sortDir: "desc",
     expandedKey: null,   // collapsed by default for fast table scanning
     highlightedKey: null,
   };
+
+  function getFilteredModels() {
+    if (!DATA) return [];
+    if (state.protocol === "llm") return DATA.v07_models.filter((m) => !m.is_decision_model);
+    if (state.protocol === "dm") return DATA.v07_models.filter((m) => Boolean(m.is_decision_model));
+    return DATA.v07_models;
+  }
 
   function getSplit(m) {
     if (m.splits && m.splits[state.split]) return m.splits[state.split];
@@ -92,8 +100,57 @@
     },
   };
 
-  function tip(text) {
-    return `<span class="tip-badge" tabindex="0" data-tip="${esc(text)}">i</span>`;
+  let activeTipWrap = null;
+  let tipCloseTimer = null;
+
+  function clearTipCloseTimer() {
+    if (tipCloseTimer !== null) {
+      clearTimeout(tipCloseTimer);
+      tipCloseTimer = null;
+    }
+  }
+
+  function closeTooltip(wrap) {
+    if (!wrap) return;
+    clearTipCloseTimer();
+    const btn = wrap.querySelector(".tip-badge");
+    const pop = wrap.querySelector(".tip-popover");
+    if (pop) pop.hidden = true;
+    if (btn) btn.setAttribute("aria-expanded", "false");
+    delete wrap.dataset.pinned;
+    if (activeTipWrap === wrap) activeTipWrap = null;
+  }
+
+  function closeAllTooltips() {
+    clearTipCloseTimer();
+    document.querySelectorAll("#lb-thead .tip-wrap").forEach((wrap) => {
+      const btn = wrap.querySelector(".tip-badge");
+      const pop = wrap.querySelector(".tip-popover");
+      if (pop) pop.hidden = true;
+      if (btn) btn.setAttribute("aria-expanded", "false");
+      delete wrap.dataset.pinned;
+    });
+    activeTipWrap = null;
+  }
+
+  function openTooltip(wrap, { pinned = false } = {}) {
+    if (!wrap) return;
+    clearTipCloseTimer();
+    if (activeTipWrap && activeTipWrap !== wrap) {
+      closeTooltip(activeTipWrap);
+    }
+    const btn = wrap.querySelector(".tip-badge");
+    const pop = wrap.querySelector(".tip-popover");
+    if (pop) pop.hidden = false;
+    if (btn) btn.setAttribute("aria-expanded", "true");
+    if (pinned) wrap.dataset.pinned = "true";
+    activeTipWrap = wrap;
+  }
+
+  function tip(key, label, text, zh) {
+    const tipId = `lb-tip-${esc(key)}`;
+    const ariaLabel = zh ? `${label}指标说明` : `${label} metric info`;
+    return `<span class="tip-wrap"><button type="button" class="tip-badge" aria-label="${esc(ariaLabel)}" aria-describedby="${tipId}" aria-expanded="false"><span class="tip-badge-icon" aria-hidden="true">i</span></button><span class="tip-popover" id="${tipId}" role="tooltip" hidden>${esc(text)}</span></span>`;
   }
 
   function fmtMoneyK(v) {
@@ -112,13 +169,14 @@
 
   function syncCap3D() {
     if (!DATA) return;
+    const filtered = getFilteredModels();
     window.__SPOF_LATEST_CAP_DATA__ = {
-      models: DATA.v07_models,
+      models: filtered,
       baselines: DATA.offline_baselines,
       split: state.split,
     };
     if (window.SPOF_CAP_3D && typeof window.SPOF_CAP_3D.setData === "function") {
-      window.SPOF_CAP_3D.setData(DATA.v07_models, DATA.offline_baselines, state.split);
+      window.SPOF_CAP_3D.setData(filtered, DATA.offline_baselines, state.split);
     }
   }
 
@@ -127,7 +185,6 @@
     const stage = document.getElementById("hero-shutter-stage");
     if (!card || !stage) return;
     let mode = "xray";
-    const tabs = card.querySelectorAll("[data-shutter]");
     const status = document.getElementById("xray-status-label");
     const foot = document.getElementById("xray-foot-text");
     const pill = document.getElementById("xray-foot-pill");
@@ -136,7 +193,6 @@
     function renderShutter() {
       const t = window.SPOF_I18N ? window.SPOF_I18N.t : (k, f) => f;
       stage.classList.toggle("mode-paper", mode === "paper");
-      tabs.forEach((b) => b.classList.toggle("active", b.getAttribute("data-shutter") === mode));
       if (mode === "paper") {
         if (status) status.textContent = t("home.xray.statusPaper", "Contract view · Unprobed offers");
         if (foot) foot.innerHTML = t("home.xray.footPaper", "Both offers look identical until the agent spends checks on vendor filings.");
@@ -154,16 +210,23 @@
       }
     }
 
-    tabs.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        mode = btn.getAttribute("data-shutter");
+    const shutterControl = initSegmentedControl(card, {
+      buttonSelector: "[data-shutter]",
+      valueAttr: "data-shutter",
+      initialValue: mode,
+      onChange: (nextMode) => {
+        mode = nextMode;
         renderShutter();
-      });
+      },
     });
     if (revealBtn) {
       revealBtn.addEventListener("click", () => {
-        mode = "xray";
-        renderShutter();
+        if (shutterControl) {
+          shutterControl.setActive("xray");
+        } else {
+          mode = "xray";
+          renderShutter();
+        }
       });
     }
     window.addEventListener("spof:langchange", renderShutter);
@@ -208,7 +271,7 @@
 
     const zh = isZh();
     const cfg = X_AXES[state.xAxis];
-    const models = DATA.v07_models;
+    const models = getFilteredModels();
     const blMap = Object.fromEntries(DATA.offline_baselines.map((b) => [b.key, b]));
 
     const W = 980;
@@ -291,15 +354,16 @@
       const r = isDm ? 9 : 8 + Math.max(0, ((s.underlying_probe_pct || 20) - 20) * 0.05);
       const isHi = state.highlightedKey === m.key || state.expandedKey === m.key;
 
-      svg += `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${m.color}" stroke-width="1.6" opacity="0.48" />`;
-      svg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yTop.toFixed(1)}" stroke="${m.color}" stroke-width="1.4" opacity="0.6" />`;
-      svg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yBot.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${m.color}" stroke-width="1.4" opacity="0.6" />`;
-      if (isHi) svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r + 6).toFixed(1)}" fill="${m.color}" opacity="0.18" />`;
+      const color = safeColor(m.color);
+      svg += `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.6" opacity="0.48" />`;
+      svg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yTop.toFixed(1)}" stroke="${color}" stroke-width="1.4" opacity="0.6" />`;
+      svg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yBot.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.4" opacity="0.6" />`;
+      if (isHi) svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r + 6).toFixed(1)}" fill="${color}" opacity="0.18" />`;
 
       if (isDm) {
-        svg += `<polygon class="pareto-node" data-key="${esc(m.key)}" points="${cx.toFixed(1)},${(cy - r).toFixed(1)} ${(cx + r).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + r).toFixed(1)} ${(cx - r).toFixed(1)},${cy.toFixed(1)}" fill="${m.color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
+        svg += `<polygon class="pareto-node" data-key="${esc(m.key)}" points="${cx.toFixed(1)},${(cy - r).toFixed(1)} ${(cx + r).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + r).toFixed(1)} ${(cx - r).toFixed(1)},${cy.toFixed(1)}" fill="${color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
       } else {
-        svg += `<circle class="pareto-node" data-key="${esc(m.key)}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${m.color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
+        svg += `<circle class="pareto-node" data-key="${esc(m.key)}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
       }
 
       let lx = cx + r + 9;
@@ -401,7 +465,7 @@
           : `${s.underlying_probe_pct}%`;
         tt.innerHTML = `
           <div class="tt-head">
-            <span><span class="dot" style="background:${m.color};margin-right:6px;"></span>${esc(m.label)}</span>
+            <span><span class="dot" style="background:${safeColor(m.color)};margin-right:6px;"></span>${esc(m.label)}</span>
             <span class="pill" style="font-size:10px;padding:1px 6px;">${esc(tag)}</span>
           </div>
           <div class="tt-grid">
@@ -516,11 +580,19 @@
     return m[key] ?? 0;
   }
 
-  function renderTable() {
+  function renderTable(opts = {}) {
     const thead = document.getElementById("lb-thead");
     const tbody = document.getElementById("lb-tbody");
     if (!thead || !tbody || !DATA) return;
     const zh = isZh();
+
+    const activeEl = document.activeElement;
+    const prevSortKey =
+      opts.restoreSortFocus ||
+      (activeEl && activeEl.closest && activeEl.closest("#lb-thead button.sort-btn")
+        ? activeEl.closest("#lb-thead button.sort-btn").getAttribute("data-sort")
+        : null);
+    closeAllTooltips();
 
     const splitNetLabel =
       state.split === "d2"
@@ -609,21 +681,31 @@
 
     thead.innerHTML = `<tr>${cols
       .map((c) => {
-        const arrow = state.sortKey === c.k ? (state.sortDir === "desc" ? " ↓" : " ↑") : "";
-        const tipHtml = c.tipText ? tip(c.tipText) : "";
+        const isSorted = c.sortable && state.sortKey === c.k;
+        const ariaSortAttr = c.sortable
+          ? ` aria-sort="${isSorted ? (state.sortDir === "asc" ? "ascending" : "descending") : "none"}"`
+          : "";
+        const arrowHtml = isSorted
+          ? `<span class="sort-arrow" aria-hidden="true">${state.sortDir === "desc" ? "↓" : "↑"}</span>`
+          : "";
+        const labelHtml = c.sortable
+          ? `<button type="button" class="sort-btn" data-sort="${esc(c.k)}"><span>${esc(c.label)}</span>${arrowHtml}</button>`
+          : `<span class="th-static-label">${esc(c.label)}</span>`;
+        const tipHtml = c.tipText ? tip(c.k, c.label, c.tipText, zh) : "";
         const roleHtml = c.role ? `<span class="metric-role ${c.roleCls || ""}">${esc(c.role)}</span>` : "";
-        return `<th class="${c.align === "left" ? "left" : ""}" ${c.sortable ? `data-sort="${c.k}"` : ""}>${c.label}${tipHtml}${arrow}${roleHtml}</th>`;
+        return `<th scope="col" class="${c.align === "left" ? "left" : ""}"${ariaSortAttr}><div class="th-content"><div class="th-header-row">${labelHtml}${tipHtml}</div>${roleHtml}</div></th>`;
       })
       .join("")}</tr>`;
 
-    const modelsSorted = [...DATA.v07_models].sort((a, b) => {
+    const filteredModels = getFilteredModels();
+    const modelsSorted = [...filteredModels].sort((a, b) => {
       const av = sortValue(a, state.sortKey);
       const bv = sortValue(b, state.sortKey);
       if (typeof av === "string") return state.sortDir === "asc" ? av.localeCompare(bv) : bv.localeCompare(av);
       return state.sortDir === "asc" ? av - bv : bv - av;
     });
 
-    const rankOrder = [...DATA.v07_models].sort((a, b) => getSplit(b).delta_v - getSplit(a).delta_v).map((m) => m.key);
+    const rankOrder = [...filteredModels].sort((a, b) => getSplit(b).delta_v - getSplit(a).delta_v).map((m) => m.key);
 
     let html = "";
     for (const m of modelsSorted) {
@@ -652,11 +734,12 @@
            <td class="num">${m.pct_bal_ref.toFixed(1)}%</td>`
         : "";
 
+      const color = safeColor(m.color);
       html += `<tr class="lb-row ${isOpen ? "selected-row" : ""}" data-model-row="${esc(m.key)}">
         <td class="left"><span class="rank-badge rank-${rk}">${rk}</span></td>
         <td class="left">
           <div class="model-cell">
-            <span class="model-dot ${isDm ? "model-dot-diamond" : ""}" style="background:${m.color}"></span>
+            <span class="model-dot ${isDm ? "model-dot-diamond" : ""}" style="background:${color}"></span>
             <div>
               <span class="model-name">${esc(m.label)}${editionBadgeHtml}</span>
               <span class="model-meta">${esc(tag)}</span>
@@ -672,7 +755,7 @@
         <td class="num">${s.trap_sel_plain !== null ? `${s.trap_sel_plain >= 0 ? "+" : ""}${s.trap_sel_plain.toFixed(1)}pp` : "—"}</td>
         <td class="num">
           <span class="mini-bar-wrap">
-            <span class="mini-bar"><span style="width:${Math.min(100, s.active_recall * 2)}%;background:${m.color};"></span></span>
+            <span class="mini-bar"><span style="width:${Math.min(100, s.active_recall * 2)}%;background:${color};"></span></span>
             ${s.active_recall.toFixed(1)}%
           </span>
         </td>
@@ -729,7 +812,7 @@
           <div class="dna-box">
             <div>
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
-                <span class="pill" style="border-color:${m.color};color:${m.color};">${esc(tag)}</span>
+                <span class="pill" style="border-color:${color};color:${color};">${esc(tag)}</span>
                 <span class="mono" style="font-size:11.5px;color:var(--muted);">${isDm ? (zh ? "全量披露 · 0 次查档" : "Full-Ctx · 0 checks") : `${m.probes_used.toLocaleString()} ${zh ? "次总查档" : "total checks"}`} · ${zh ? "被拒调用" : "invalid"} ${m.rejected_calls}</span>
               </div>
               <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-2);">${esc(sumTxt)}</p>
@@ -770,19 +853,64 @@
     tbody.innerHTML = html;
     renderRefStrip();
 
-    thead.querySelectorAll("th[data-sort]").forEach((th) => {
-      th.addEventListener("click", (e) => {
-        if (e.target.closest(".tip-badge")) return;
-        const k = th.getAttribute("data-sort");
+    thead.querySelectorAll("button.sort-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const k = btn.getAttribute("data-sort");
         if (state.sortKey === k) {
           state.sortDir = state.sortDir === "desc" ? "asc" : "desc";
         } else {
           state.sortKey = k;
           state.sortDir = "desc";
         }
-        renderTable();
+        renderTable({ restoreSortFocus: k });
       });
     });
+
+    thead.querySelectorAll(".tip-wrap").forEach((wrap) => {
+      const btn = wrap.querySelector(".tip-badge");
+      if (!btn) return;
+
+      wrap.addEventListener("mouseenter", () => {
+        openTooltip(wrap);
+      });
+
+      wrap.addEventListener("mouseleave", () => {
+        if (wrap.dataset.pinned === "true") return;
+        clearTipCloseTimer();
+        tipCloseTimer = setTimeout(() => {
+          if (wrap.dataset.pinned !== "true" && !wrap.matches(":hover") && document.activeElement !== btn) {
+            closeTooltip(wrap);
+          }
+        }, 120);
+      });
+
+      btn.addEventListener("focus", () => {
+        openTooltip(wrap);
+      });
+
+      btn.addEventListener("blur", () => {
+        if (wrap.dataset.pinned === "true") return;
+        if (!wrap.matches(":hover")) {
+          closeTooltip(wrap);
+        }
+      });
+
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (wrap.dataset.pinned === "true") {
+          closeTooltip(wrap);
+        } else {
+          openTooltip(wrap, { pinned: true });
+        }
+      });
+    });
+
+    if (prevSortKey) {
+      const nextSortBtn = thead.querySelector(`button.sort-btn[data-sort="${prevSortKey}"]`);
+      if (nextSortBtn) {
+        nextSortBtn.focus({ preventScroll: true });
+      }
+    }
     tbody.querySelectorAll("tr[data-model-row]").forEach((tr) => {
       tr.addEventListener("click", () => {
         const k = tr.getAttribute("data-model-row");
@@ -799,24 +927,39 @@
     DATA = await loadJSON("data/benchmark_data.json");
     hydrateHeroKpis();
 
-    document.querySelectorAll("#xaxis-tabs .tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.xAxis = btn.getAttribute("data-xaxis");
-        document.querySelectorAll("#xaxis-tabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    initSegmentedControl("#xaxis-tabs", {
+      valueAttr: "data-xaxis",
+      initialValue: state.xAxis,
+      onChange: (val) => {
+        state.xAxis = val;
         renderPareto();
-      });
+      },
     });
 
-    document.querySelectorAll("#split-tabs .tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.split = btn.getAttribute("data-split");
+    initSegmentedControl("#split-tabs", {
+      valueAttr: "data-split",
+      initialValue: state.split,
+      onChange: (val) => {
+        state.split = val;
         state.sortKey = "delta_v";
         state.sortDir = "desc";
-        document.querySelectorAll("#split-tabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
         renderTable();
         renderPareto();
         syncCap3D();
-      });
+      },
+    });
+
+    initSegmentedControl("#protocol-tabs", {
+      valueAttr: "data-protocol",
+      initialValue: state.protocol,
+      onChange: (val) => {
+        state.protocol = val;
+        state.expandedKey = null;
+        state.highlightedKey = null;
+        renderTable();
+        renderPareto();
+        syncCap3D();
+      },
     });
 
     const advCheck = document.getElementById("show-advanced");
@@ -836,6 +979,18 @@
       renderPareto();
       renderTable();
       syncCap3D();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && activeTipWrap) {
+        closeAllTooltips();
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+      if (activeTipWrap && !e.target.closest(".tip-wrap")) {
+        closeAllTooltips();
+      }
     });
 
     renderPareto();

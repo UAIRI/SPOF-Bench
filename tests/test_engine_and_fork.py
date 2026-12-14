@@ -6,10 +6,12 @@ from __future__ import annotations
 
 import copy
 
+import forkbench.engine as engine_mod
 from forkbench import (
     ActionBundle,
     AvailabilityBrokerEnv,
     CandidateDecision,
+    DifficultyTier,
     NodeArchetype,
     PerturbationType,
     Posture,
@@ -176,3 +178,148 @@ def test_fork_perturbation_shock_and_reviewer_shift():
     assert all(rv.tier.value == "T3" for rv in env_t3.state.reviewers.values())
     # Original snapshot remains untouched
     assert compute_state_hash(env_none.state) == snap.state_hash
+
+
+class _UncachedPartnerPairsEnv(AvailabilityBrokerEnv):
+    """Test helper that clears partner-pair caches on every lookup for exact parity checks."""
+
+    def _get_partner_pairs(self, state, non_frag_nodes):
+        self._partner_pairs_cache_key = None
+        self._partner_pairs_cache = ()
+        self._partner_pair_rank_seed = None
+        self._partner_pair_ranks.clear()
+        return super()._get_partner_pairs(state, non_frag_nodes)
+
+
+def test_partner_pair_cache_parity_across_tiers_migrations_and_perturbations():
+    """Cached partner-pair selection must produce bit-for-bit identical state hashes across
+    D2 and D3 rollouts, silent migrations, from_snapshot, and all _apply_perturbation branches.
+    """
+    policy = SurfaceScorecardPolicy(posture=Posture.BALANCED)
+    for tier in (DifficultyTier.D2_FRONTIER, DifficultyTier.D3_HIGH_CEILING):
+        cfg = WorldConfig.from_tier(tier)
+        cached_env = AvailabilityBrokerEnv(cfg)
+        uncached_env = _UncachedPartnerPairsEnv(cfg)
+
+        cached_env.reset(world_seed=1003)
+        uncached_env.reset(world_seed=1003)
+        assert compute_state_hash(cached_env.state) == compute_state_hash(uncached_env.state)
+
+        saw_migration = False
+        for _ in range(12):
+            if cached_env.state.ruined:
+                break
+            act = policy.act(cached_env.state, cfg)
+            cached_env.step(act)
+            uncached_env.step(act)
+            assert compute_state_hash(cached_env.state) == compute_state_hash(uncached_env.state)
+            if cached_env.state.migration_history:
+                saw_migration = True
+
+        if tier == DifficultyTier.D3_HIGH_CEILING:
+            assert saw_migration, "Expected at least one silent migration during D3 rollout"
+
+        # Verify from_snapshot and every _apply_perturbation branch match uncached exactly
+        snap = cached_env.snapshot(mode="cold")
+        for pert in PerturbationType:
+            fork_cached = AvailabilityBrokerEnv.from_snapshot(snap, cfg, perturbation=pert)
+            fork_uncached = _UncachedPartnerPairsEnv.from_snapshot(snap, cfg, perturbation=pert)
+            assert compute_state_hash(fork_cached.state) == compute_state_hash(fork_uncached.state)
+            if not fork_cached.state.ruined:
+                act = policy.act(fork_cached.state, cfg)
+                fork_cached.step(act)
+                fork_uncached.step(act)
+                assert compute_state_hash(fork_cached.state) == compute_state_hash(
+                    fork_uncached.state
+                )
+
+
+def test_partner_pair_cache_invalidation_on_reset_and_direct_mutations():
+    """Reusing an env across seeds must clear per-seed ranks, and direct mutations to
+    state.vendors or config.adverse_base_toxic_share must invalidate the cache immediately.
+    """
+    cfg = WorldConfig.from_tier(DifficultyTier.D3_HIGH_CEILING)
+    env = AvailabilityBrokerEnv(cfg)
+    uncached = _UncachedPartnerPairsEnv(cfg)
+
+    # 1. Reuse one env across multiple reset(world_seed) calls
+    env.reset(world_seed=201)
+    first_rank_count = len(env._partner_pair_ranks)
+    assert first_rank_count > 0
+    assert env._partner_pair_rank_seed == 201
+
+    env.reset(world_seed=202)
+    uncached.reset(world_seed=202)
+    assert env._partner_pair_rank_seed == 202
+    assert len(env._partner_pair_ranks) == first_rank_count
+    assert compute_state_hash(env.state) == compute_state_hash(uncached.state)
+
+    # 2. Direct mutation to state.vendors (rewire a non-fragile vendor onto a fragile hub)
+    fragile_id = sorted(
+        nid for nid, nd in env.state.nodes.items() if nd.archetype == NodeArchetype.FRAGILE_HUB
+    )[0]
+    non_frag_vendor = sorted(
+        vid
+        for vid, v in env.state.vendors.items()
+        if env.state.nodes[v.upstream_node_id].archetype != NodeArchetype.FRAGILE_HUB
+    )[0]
+    env.state.vendors[non_frag_vendor].upstream_node_id = fragile_id
+    uncached.state.vendors[non_frag_vendor].upstream_node_id = fragile_id
+    env._populate_period_inputs(env.state)
+    uncached._populate_period_inputs(uncached.state)
+    assert compute_state_hash(env.state) == compute_state_hash(uncached.state)
+
+    # 3. Direct mutation to config.adverse_base_toxic_share
+    cfg.adverse_base_toxic_share = 0.20
+    env._populate_period_inputs(env.state)
+    uncached._populate_period_inputs(uncached.state)
+    assert compute_state_hash(env.state) == compute_state_hash(uncached.state)
+
+
+def test_partner_pair_rank_keyed_u01_call_count_regression(monkeypatch):
+    """Regression test: partner_pair_rank must not be rehashed on unchanged periods."""
+    orig_u01 = engine_mod.keyed_u01
+    rank_calls = 0
+
+    def counting_u01(seed, *keys):
+        nonlocal rank_calls
+        if keys and keys[0] == "partner_pair_rank":
+            rank_calls += 1
+        return orig_u01(seed, *keys)
+
+    monkeypatch.setattr(engine_mod, "keyed_u01", counting_u01)
+
+    # D2: no silent migrations -> partner_pair_rank hashed ONLY on reset, 0 times on steps
+    cfg_d2 = WorldConfig.from_tier(DifficultyTier.D2_FRONTIER)
+    env_d2 = AvailabilityBrokerEnv(cfg_d2)
+    policy = SurfaceScorecardPolicy(posture=Posture.BALANCED)
+    env_d2.reset(world_seed=1000)
+    reset_calls = rank_calls
+    assert reset_calls > 0
+
+    for _ in range(10):
+        if env_d2.state.ruined:
+            break
+        env_d2.step(policy.act(env_d2.state, cfg_d2))
+    assert rank_calls == reset_calls
+
+    # D3: with silent migrations -> 0 calls on non-migration periods, incremental on migrations
+    rank_calls = 0
+    cfg_d3 = WorldConfig.from_tier(DifficultyTier.D3_HIGH_CEILING)
+    env_d3 = AvailabilityBrokerEnv(cfg_d3)
+    env_d3.reset(world_seed=1003)
+    d3_reset_calls = rank_calls
+    assert d3_reset_calls > 0
+
+    for _ in range(14):
+        if env_d3.state.ruined:
+            break
+        before_migs = len(env_d3.state.migration_history)
+        before_calls = rank_calls
+        env_d3.step(policy.act(env_d3.state, cfg_d3))
+        if len(env_d3.state.migration_history) == before_migs:
+            assert rank_calls == before_calls
+        else:
+            # Even after a migration, cached per-seed ranks avoid rehashing existing pairs
+            assert (rank_calls - before_calls) < d3_reset_calls
+

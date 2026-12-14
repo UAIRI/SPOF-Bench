@@ -1,7 +1,34 @@
 # Verified Evaluation Results (v0.7.0)
 
-This directory stores machine-readable leaderboard summaries derived from full 64-game Core Base-64 evaluation logs that passed deterministic offline replay verification (`max |ΔV_live - ΔV_replay| == 0.0000`).
+This directory stores machine-readable leaderboard summaries and compact CI-replayable action submissions derived from full 64-game Core Base-64 evaluation logs that passed deterministic offline replay verification (`max |ΔV_live - ΔV_replay| == 0.0000`).
 
-- `leaderboard_v0.7.json` — Complete 11-model summary metrics (6 tool-calling LLMs + 5 System-1 decision models across `All / 1-Hop / 2-Hop / Cold Takeover`), non-LLM reference policies, dataset validation checks, and paired Choice A tests.
+- `leaderboard_v0.7.json` — Complete 11-model summary metrics (6 tool-calling LLMs + 5 System-1 decision models across `All / 1-Hop / 2-Hop / Cold Takeover`), non-LLM reference policies, dataset validation checks (including `qc_l2` numeric leakage audits), and all 55 paired Choice A tests.
+- `submissions/*.submission.json` — Compact deterministic action-bundle submissions (~320–370 KB per model, exported via `spof-bench-verify --export-submission`) for all 11 published leaderboard entries. GitHub Actions CI replays every file in `submissions/` against `artifacts/forkbench_core_v0.7.json` on every push and pull request to verify `0.0000` parity.
 
-Full raw model transcripts (14–41 MB per model) are omitted from git history to keep repository clones lightweight (`< 10 MB`). Curated round-by-round replay traces powering [spof-bench.uairi.org/replays.html](https://spof-bench.uairi.org/replays.html) are stored in `site/data/replays_data.json`.
+Multi-megabyte raw model transcripts with full chain-of-thought text (~242 MB raw JSON, ~50.9 MB lossless `.json.gz`) are omitted from git history to keep clones lightweight and are hosted as privacy-sanitized, replay-verified assets on the **[`v0.7.0` GitHub Release](https://github.com/UAIRI/SPOF-Bench/releases/tag/v0.7.0)** (`SHA256SUMS.txt` and `transcripts_manifest.json` included). Curated round-by-round replay traces powering [spof-bench.uairi.org/replays.html](https://spof-bench.uairi.org/replays.html) are stored in `site/data/replays_data.json`.
+
+## Full Raw CoT Transcripts (`v0.7.0` GitHub Release Assets)
+
+Every archive below has been privacy-scrubbed (zero API keys, zero local paths, zero hostnames/usernames) and independently verified at `max |ΔV_live - ΔV_replay| == 0.0000` directly from `.json.gz`:
+
+```bash
+# Example: download and deterministically verify Gemini 4 Neon full-CoT transcripts
+curl -LO https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/gemini-4-neon.core_base64.full_cot.json.gz
+spof-bench-verify --pack core --eval gemini-4-neon.core_base64.full_cot.json.gz
+```
+
+| Model | Protocol | Release Asset (`.json.gz`) | Size (gz / raw) |
+|---|---|---|---|
+| Gemini 4 Neon (Med) | Tool-Calling LLM | [`gemini-4-neon.core_base64.full_cot.json.gz`](https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/gemini-4-neon.core_base64.full_cot.json.gz) | 14.03 MB / 30.5 MB |
+| Qwen4-Max | Tool-Calling LLM | [`qwen4-max.core_base64.full_cot.json.gz`](https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/qwen4-max.core_base64.full_cot.json.gz) | 5.70 MB / 24.2 MB |
+| Clef 2 | Decision Model | [`clef-2.core_base64.full_cot.json.gz`](https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/clef-2.core_base64.full_cot.json.gz) | 2.62 MB / 19.7 MB |
+| DeepSeek-V4.1-Flash-1017 (isoquant) | Tool-Calling LLM | [`deepseek-v4.1-flash-isoquant.core_base64.full_cot.json.gz`](https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/deepseek-v4.1-flash-isoquant.core_base64.full_cot.json.gz) | 10.50 MB / 41.8 MB |
+| GLM-5.4 (high) | Tool-Calling LLM | [`glm-5.4.core_base64.full_cot.json.gz`](https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/glm-5.4.core_base64.full_cot.json.gz) | 4.56 MB / 21.3 MB |
+| Qwen4-35B-A3B | Tool-Calling LLM | [`qwen4-35b-a3b.core_base64.full_cot.json.gz`](https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/qwen4-35b-a3b.core_base64.full_cot.json.gz) | 4.16 MB / 19.8 MB |
+| Clef Flash | Decision Model | [`clef-flash.core_base64.full_cot.json.gz`](https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/clef-flash.core_base64.full_cot.json.gz) | 2.49 MB / 19.2 MB |
+| Qwen-Max (non-R) | Tool-Calling LLM | [`qwen-max.core_base64.full_cot.json.gz`](https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/qwen-max.core_base64.full_cot.json.gz) | 1.34 MB / 13.5 MB |
+| Jev-1.14.0 | Decision Model | [`jev-1.14.0.core_base64.full_cot.json.gz`](https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/jev-1.14.0.core_base64.full_cot.json.gz) | 1.85 MB / 17.6 MB |
+| Jev-1.13.0 | Decision Model | [`jev-1.13.0.core_base64.full_cot.json.gz`](https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/jev-1.13.0.core_base64.full_cot.json.gz) | 1.76 MB / 17.3 MB |
+| Microsoft-Decision-1.1 | Decision Model | [`ms-decision-1.1.core_base64.full_cot.json.gz`](https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/ms-decision-1.1.core_base64.full_cot.json.gz) | 1.87 MB / 17.5 MB |
+
+Integrity files: [`SHA256SUMS.txt`](https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/SHA256SUMS.txt) · [`transcripts_manifest.json`](https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/transcripts_manifest.json)

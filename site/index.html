@@ -145,8 +145,9 @@
   <link rel="stylesheet" href="assets/styles.css" />
 </head>
 <body data-page-title="page.title.home">
+  <a class="skip-link" href="#main-content" data-i18n="nav.skip">Skip to main content</a>
   <!-- Sticky Navigation (Kumo sticky-borders + UAIRI parent lockup) -->
-  <nav class="site-nav">
+  <nav class="site-nav" aria-label="Primary navigation" data-i18n-aria-label="nav.ariaPrimary">
     <div class="container nav-inner">
       <div class="brand-cluster">
         <a class="uairi-parent-link" href="https://uairi.org/" target="_blank" rel="noopener noreferrer" title="Universal Artificial Intelligence Research Institute">
@@ -161,7 +162,7 @@
         </a>
       </div>
       <div class="nav-links">
-        <a href="index.html" class="active" data-i18n="nav.leaderboard">Leaderboard</a>
+        <a href="index.html" class="active" aria-current="page" data-i18n="nav.leaderboard">Leaderboard</a>
         <a href="replays.html" data-i18n="nav.replays">Case studies</a>
         <a href="play.html" data-i18n="nav.play">Try a round</a>
         <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
@@ -172,9 +173,9 @@
           <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
           <span>GitHub</span>
         </a>
-        <div class="lang-switch" role="group" aria-label="Language switcher">
-          <button class="lang-btn active" data-lang="en">EN</button>
-          <button class="lang-btn" data-lang="zh">中文</button>
+        <div class="lang-switch" role="group" aria-label="Language switcher" data-i18n-aria-label="nav.ariaLangSwitch">
+          <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false">中文</button>
         </div>
       </div>
     </div>
@@ -233,9 +234,9 @@
         <div class="kumo-layer-card" id="hero-xray-card">
           <div class="kumo-layer-head">
             <span class="mono" style="font-size:12px;color:var(--text-color-kumo-default);" id="xray-status-label" data-i18n="home.xray.statusXray">X-ray view · True dependency graph</span>
-            <div class="tabs" role="tablist" aria-label="Toggle contract view vs after probing">
-              <button class="tab-btn" type="button" data-shutter="paper" data-i18n="home.xray.tabPaper">On paper</button>
-              <button class="tab-btn active" type="button" data-shutter="xray" data-i18n="home.xray.tabXray">After probing</button>
+            <div class="tabs" role="group" aria-label="Toggle contract view vs after probing">
+              <button class="tab-btn" type="button" data-shutter="paper" aria-pressed="false" data-i18n="home.xray.tabPaper">On paper</button>
+              <button class="tab-btn active" type="button" data-shutter="xray" aria-pressed="true" data-i18n="home.xray.tabXray">After probing</button>
             </div>
           </div>
 
@@ -377,7 +378,7 @@
     </div>
   </header>
 
-  <main>
+  <main id="main-content" tabindex="-1">
     <!-- 02 · Leaderboard & 2D/3D Capability Profile -->
     <section class="section" id="leaderboard">
       <div class="container">
@@ -390,11 +391,16 @@
             </p>
           </div>
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-            <div class="tab-group" id="split-tabs">
-              <button class="tab-btn active" data-split="all" data-i18n="home.split.all">All (64)</button>
-              <button class="tab-btn" data-split="d2" data-i18n="home.split.d2">1-Hop (32)</button>
-              <button class="tab-btn" data-split="d3" data-i18n="home.split.d3">2-Hop (32)</button>
-              <button class="tab-btn" data-split="cold" data-i18n="home.split.cold">Cold Takeover (4)</button>
+            <div class="tab-group" id="protocol-tabs" role="group" aria-label="Evaluation protocol">
+              <button class="tab-btn active" type="button" data-protocol="all" aria-pressed="true" data-i18n="home.proto.all">All Protocols (11)</button>
+              <button class="tab-btn" type="button" data-protocol="llm" aria-pressed="false" data-i18n="home.proto.llm">Tool-Calling LLMs · Budgeted (6)</button>
+              <button class="tab-btn" type="button" data-protocol="dm" aria-pressed="false" data-i18n="home.proto.dm">Decision Models · Full-Ctx (5)</button>
+            </div>
+            <div class="tab-group" id="split-tabs" role="group" aria-label="Evaluation split">
+              <button class="tab-btn active" type="button" data-split="all" aria-pressed="true" data-i18n="home.split.all">All (64)</button>
+              <button class="tab-btn" type="button" data-split="d2" aria-pressed="false" data-i18n="home.split.d2">1-Hop (32)</button>
+              <button class="tab-btn" type="button" data-split="d3" aria-pressed="false" data-i18n="home.split.d3">2-Hop (32)</button>
+              <button class="tab-btn" type="button" data-split="cold" aria-pressed="false" data-i18n="home.split.cold">Cold Takeover (4)</button>
             </div>
             <label class="toggle-check">
               <input type="checkbox" id="show-advanced" checked />
@@ -403,20 +409,24 @@
           </div>
         </div>
 
+        <div class="card" style="padding:10px 14px;margin-bottom:14px;font-size:12.5px;color:var(--ink-2);border-left:3px solid var(--accent);" data-i18n-html="home.proto.notice">
+          <strong>Protocol note:</strong> Tool-calling LLMs operate under a fixed 4–5 checks/round inspection budget. Entries labeled <span class="edition-pill">Decision Model</span> use the full-context closed-set protocol (all disclosures inline, 0 checks, no chain of thought). Use the protocol filter above for matched comparisons.
+        </div>
+
         <div class="table-wrap" style="margin-bottom:24px;">
           <div class="table-scroll">
             <table class="lb-table">
               <thead id="lb-thead">
                 <tr>
-                  <th class="left">#</th>
-                  <th class="left">Model</th>
-                  <th>Net Gain ($k)</th>
-                  <th>Backup Selectivity</th>
-                  <th>Loss-Cut Rate</th>
-                  <th>1-Hop</th>
-                  <th>2-Hop</th>
-                  <th>Cold (n=4)</th>
-                  <th>Primary-Doc %</th>
+                  <th class="left" scope="col">#</th>
+                  <th class="left" scope="col">Model</th>
+                  <th scope="col">Net Gain ($k)</th>
+                  <th scope="col">Backup Selectivity</th>
+                  <th scope="col">Loss-Cut Rate</th>
+                  <th scope="col">1-Hop</th>
+                  <th scope="col">2-Hop</th>
+                  <th scope="col">Cold (n=4)</th>
+                  <th scope="col">Primary-Doc %</th>
                 </tr>
               </thead>
               <tbody id="lb-tbody">
@@ -445,15 +455,15 @@
               <span class="pill pill-accent" data-i18n="home.pareto.kicker">Capability profile</span>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <div class="tabs" id="xaxis-tabs">
-                <button class="tab-btn active" data-xaxis="trapsel" data-i18n="home.xaxis.trapsel">Backup selectivity</button>
-                <button class="tab-btn" data-xaxis="actrec" data-i18n="home.xaxis.actrec">Loss-cut rate</button>
-                <button class="tab-btn" data-xaxis="probe" data-i18n="home.xaxis.probe">Primary-doc %</button>
-                <button class="tab-btn" data-xaxis="d3" data-i18n="home.xaxis.d3">2-Hop net gain</button>
+              <div class="tabs" id="xaxis-tabs" role="group" aria-label="X-axis capability metric">
+                <button class="tab-btn active" type="button" data-xaxis="trapsel" aria-pressed="true" data-i18n="home.xaxis.trapsel">Backup selectivity</button>
+                <button class="tab-btn" type="button" data-xaxis="actrec" aria-pressed="false" data-i18n="home.xaxis.actrec">Loss-cut rate</button>
+                <button class="tab-btn" type="button" data-xaxis="probe" aria-pressed="false" data-i18n="home.xaxis.probe">Primary-doc %</button>
+                <button class="tab-btn" type="button" data-xaxis="d3" aria-pressed="false" data-i18n="home.xaxis.d3">2-Hop net gain</button>
               </div>
-              <div class="tabs" role="tablist" aria-label="Switch 2D plot or 3D capability space">
-                <button class="tab-btn active" type="button" data-cap-view="2d" data-i18n="home.cap.2d">2D plot</button>
-                <button class="tab-btn" type="button" data-cap-view="3d" data-i18n="home.cap.3d">3D space</button>
+              <div class="tabs" role="group" aria-label="Switch 2D plot or 3D capability space">
+                <button class="tab-btn active" type="button" data-cap-view="2d" aria-pressed="true" data-i18n="home.cap.2d">2D plot</button>
+                <button class="tab-btn" type="button" data-cap-view="3d" aria-pressed="false" data-i18n="home.cap.3d">3D space</button>
               </div>
             </div>
           </div>
@@ -607,7 +617,7 @@
             </div>
             <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.rt3.title">Early intake throttling flips the ranking</h3>
             <p style="margin:0;color:var(--ink-2);flex:1;" data-i18n="home.rt3.body">
-              With 4 failing upstreams and no handoff notes, GLM-5.4 immediately switches to strict intake (+$257k) while Qwen4-Max absorbs unmapped offers (-$208k).
+              With 4 failing upstreams and no handoff notes, GLM-5.4 immediately switches to strict intake (+$122k) while Qwen4-Max absorbs unmapped offers (-$517k).
             </p>
             <div style="font-size:13px;color:var(--text-color-kumo-link);font-weight:500;" data-i18n="home.rt3.link">Open Round 11 →</div>
           </a>
@@ -769,11 +779,11 @@
           </div>
           <div class="kumo-layer-primary flush">
             <pre id="home-bibtex" class="code-block" style="box-shadow:none;border-radius:0;">@misc{spofbench2026uairi,
-  title        = {SPOF-Bench: Evaluating Agentic Due Diligence Under Hidden Single Points of Failure},
+  title        = {SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure},
   author       = {Universal Artificial Intelligence Research Institute (UAIRI)},
   organization = {UAIRI},
   year         = {2026},
-  note         = {v0.7.0 frozen packs, Inspect AI adapter, and deterministic replay suite},
+  note         = {v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, and deterministic replay suite},
   url          = {https://spof-bench.uairi.org/}
 }</pre>
           </div>
