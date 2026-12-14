@@ -960,6 +960,8 @@ class AnthropicBackend(LLMBackend):
 class GeminiBackend(LLMBackend):
     """Zero-dependency Google Gemini REST API backend (supports Gemini 2.5 / 3 / 4 thinking + thoughtSignature)."""
 
+    _MODEL_NAME_RE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
+
     _LEVEL_MAP = {
         "minimal": "MINIMAL",
         "low": "LOW",
@@ -967,6 +969,18 @@ class GeminiBackend(LLMBackend):
         "high": "HIGH",
         "xhigh": "HIGH",
     }
+
+    @classmethod
+    def _validate_model_name(cls, model_name: str) -> str:
+        if not isinstance(model_name, str):
+            raise ValueError("Invalid Gemini model_name: expected a string")
+        normalized = model_name.removeprefix("models/")
+        if not normalized or ".." in normalized or not cls._MODEL_NAME_RE.fullmatch(normalized):
+            raise ValueError(
+                f"Invalid Gemini model_name {model_name!r}: must match "
+                f"{cls._MODEL_NAME_RE.pattern} (optional single 'models/' prefix) and must not contain '..'"
+            )
+        return normalized
 
     def __init__(
         self,
@@ -981,7 +995,7 @@ class GeminiBackend(LLMBackend):
         service_tier: str | None = None,
         timeout_s: int = 240,
     ):
-        self.model_name = model_name
+        self.model_name = self._validate_model_name(model_name)
         self.api_key = api_key or os.environ.get("GEMINI_API_KEY", "")
         self.base_url = base_url.rstrip("/")
         norm_level = (
@@ -1120,7 +1134,8 @@ class GeminiBackend(LLMBackend):
             payload["tools"] = [{"functionDeclarations": gem_decls}]
 
         # Pass Gemini API key via x-goog-api-key header (NEVER in URL query string -> prevents key leakage!)
-        url = f"{self.base_url}/models/{self.model_name}:generateContent"
+        encoded_model = urllib.parse.quote(self.model_name, safe="")
+        url = f"{self.base_url}/models/{encoded_model}:generateContent"
         body = _post_json_with_retry(
             url,
             payload,
