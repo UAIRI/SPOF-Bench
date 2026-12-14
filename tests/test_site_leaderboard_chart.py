@@ -317,7 +317,7 @@ function findOverlaps(labels) {
   const env = await runSuite(rawData);
   const { estimateLabelWidth } = env.ctx.window.SPOF_LEADERBOARD_UTILS;
 
-  // 1. Default All Protocols + trapsel: 11 legend items, 0 overlaps
+  // 1. Default All Protocols + trapsel: 12 legend items, 0 overlaps
   const defaultLegendCount = (env.legendHost.innerHTML.match(/class="legend-item"/g) || []).length;
   const defaultDiamondCount = (env.legendHost.innerHTML.match(/model-dot-diamond/g) || []).length;
 
@@ -427,8 +427,8 @@ function findOverlaps(labels) {
         str(BENCHMARK_DATA_JSON),
     )
 
-    # Default legend synced with all 11 models (5 diamond Decision Models)
-    assert res["defaultLegendCount"] == 11
+    # Default legend synced with all 12 models (5 diamond Decision Models)
+    assert res["defaultLegendCount"] == 12
     assert res["defaultDiamondCount"] == 5
 
     # Zero Infinity/NaN and zero label overlaps across all 48 filter combinations
@@ -453,11 +453,11 @@ function findOverlaps(labels) {
     assert res["afterTrapselLegendItems"] == 5
     assert res["afterTrapselDiamonds"] == 5
 
-    # Clicking "Show All Protocols" activates all and syncs 6 LLM circle legend items on probe
+    # Clicking "Show All Protocols" activates all and syncs 7 LLM circle legend items on probe
     assert res["afterAllAxis"] == "probe"
     assert res["afterAllProto"] == "all"
     assert res["afterAllHasEmpty"] is False
-    assert res["afterAllLegendItems"] == 6
+    assert res["afterAllLegendItems"] == 7
     assert res["afterAllDiamonds"] == 0
 
     # Generic empty state on All Protocols when all models lack probe metrics
