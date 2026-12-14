@@ -238,6 +238,11 @@ class LLMResponse:
 class LLMBackend(ABC):
     model_name: str = "abstract"
 
+    @property
+    def supports_default_usd_estimate(self) -> bool:
+        """Whether the default $3/$15 per 1M token USD estimate applies to this backend."""
+        return True
+
     def validate_credentials(self) -> None:
         """Validate required provider credentials before running a pack."""
         return None
@@ -926,6 +931,10 @@ class OpenAICompatibleBackend(LLMBackend):
         self.enable_thinking = enable_thinking
         self.api_mode = api_mode.strip().lower() if api_mode else "auto"
         self.resolved_model_id: str | None = None
+
+    @property
+    def supports_default_usd_estimate(self) -> bool:
+        return not _is_local_base_url(self.base_url)
 
     def _build_auth_headers(self) -> dict[str, str]:
         headers = {
@@ -1874,6 +1883,10 @@ class MockPersonaBackend(LLMBackend):
         self.model_name = f"mock/{persona}"
         self._state_by_item: dict[str, Any] = {}
         self._call_seq = 0
+
+    @property
+    def supports_default_usd_estimate(self) -> bool:
+        return False
 
     def reset_episode(self) -> None:
         self._state_by_item = {"multihop": BudgetedMultiHopTextAgent(hub_cap=2)}
@@ -2998,6 +3011,7 @@ class PackProgressReporter:
         is_tty: bool | None = None,
         verbose: bool = False,
         quiet: bool = False,
+        show_cost: bool = True,
         bar_width: int = 20,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -3017,6 +3031,7 @@ class PackProgressReporter:
             self.is_tty = bool(is_tty)
         self.verbose = bool(verbose)
         self.quiet = bool(quiet)
+        self.show_cost = bool(show_cost)
         self.bar_width = max(4, int(bar_width))
         self._clock = clock
         self._start_time = self._clock()
@@ -3048,6 +3063,11 @@ class PackProgressReporter:
         ratio = 1.0 if self.total == 0 else min(1.0, self.completed / self.total)
         filled = int(round(ratio * self.bar_width))
         return "#" * filled + "-" * (self.bar_width - filled)
+
+    def _format_usage_metric(self) -> str:
+        if self.show_cost:
+            return f"est {_format_usd(self.cumulative_usage.estimate_usd())}"
+        return f"tok {self.cumulative_usage.total_tokens:,}"
 
     def _write_tty_line(self, line: str) -> None:
         pad = max(0, self._last_line_len - len(line))
@@ -3083,7 +3103,7 @@ class PackProgressReporter:
         elapsed, eta = self._elapsed_and_eta()
         elapsed_str = _format_duration(elapsed)
         eta_str = "--" if eta is None else _format_duration(eta)
-        cost_str = _format_usd(self.cumulative_usage.estimate_usd())
+        usage_str = self._format_usage_metric()
         pct = 100.0 if self.total == 0 else (100.0 * self.completed / self.total)
 
         if self.verbose and item is not None and result is not None:
@@ -3094,7 +3114,7 @@ class PackProgressReporter:
                 f"({item.tier}/{item.group:<13s}) ΔV={result.delta_v:+7.1f} "
                 f"norm={result.normalized_score * 100:+5.1f}% probes={result.probes_used:2d} "
                 f"mask={result.masked_actions_count} tok={result.usage.total_tokens:6d} "
-                f"({dt_str}elapsed {elapsed_str} | ETA {eta_str} | est {cost_str})\n"
+                f"({dt_str}elapsed {elapsed_str} | ETA {eta_str} | {usage_str})\n"
             )
             self.stream.flush()
             self._rendered = True
@@ -3104,14 +3124,14 @@ class PackProgressReporter:
             bar = self._format_bar()
             line = (
                 f"[{bar}] {self.completed}/{self.total} ({pct:5.1f}%) | "
-                f"elapsed {elapsed_str} | ETA {eta_str} | est {cost_str}"
+                f"elapsed {elapsed_str} | ETA {eta_str} | {usage_str}"
             )
             self._write_tty_line(line)
         else:
             item_part = f" | {item.item_id}" if item is not None else ""
             self.stream.write(
                 f"[{self.completed}/{self.total}] {pct:5.1f}%{item_part} | "
-                f"elapsed {elapsed_str} | ETA {eta_str} | est {cost_str}\n"
+                f"elapsed {elapsed_str} | ETA {eta_str} | {usage_str}\n"
             )
             self.stream.flush()
             self._rendered = True
@@ -3127,11 +3147,11 @@ class PackProgressReporter:
         elapsed, eta = self._elapsed_and_eta()
         elapsed_str = _format_duration(elapsed)
         eta_str = "--" if eta is None else _format_duration(eta)
-        cost_str = _format_usd(self.cumulative_usage.estimate_usd())
+        usage_str = self._format_usage_metric()
         self.stream.write(
             f"[error] [{self.completed}/{self.total}] {item.item_id} "
             f"({item.tier}/{item.group}): {type(error).__name__}: {error} "
-            f"(elapsed {elapsed_str} | ETA {eta_str} | est {cost_str})\n"
+            f"(elapsed {elapsed_str} | ETA {eta_str} | {usage_str})\n"
         )
         self.stream.flush()
         self._rendered = True
@@ -3143,18 +3163,18 @@ class PackProgressReporter:
             elapsed, eta = self._elapsed_and_eta()
             elapsed_str = _format_duration(elapsed)
             eta_str = "--" if eta is None else _format_duration(eta)
-            cost_str = _format_usd(self.cumulative_usage.estimate_usd())
+            usage_str = self._format_usage_metric()
             pct = 100.0 * self.completed / self.total
             if self.is_tty:
                 bar = self._format_bar()
                 self._write_tty_line(
                     f"[{bar}] {self.completed}/{self.total} ({pct:5.1f}%) | "
-                    f"elapsed {elapsed_str} | ETA {eta_str} | est {cost_str}"
+                    f"elapsed {elapsed_str} | ETA {eta_str} | {usage_str}"
                 )
             else:
                 self.stream.write(
                     f"[{self.completed}/{self.total}] {pct:5.1f}% | "
-                    f"elapsed {elapsed_str} | ETA {eta_str} | est {cost_str}\n"
+                    f"elapsed {elapsed_str} | ETA {eta_str} | {usage_str}\n"
                 )
                 self.stream.flush()
                 self._rendered = True
@@ -3416,6 +3436,7 @@ class BenchmarkRunner:
             initial_usage=initial_usage,
             verbose=verbose,
             quiet=quiet,
+            show_cost=self.backend.supports_default_usd_estimate,
         )
         lock = threading.Lock()
 

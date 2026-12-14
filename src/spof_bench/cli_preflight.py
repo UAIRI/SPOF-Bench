@@ -57,6 +57,11 @@ def add_checkpoint_and_verbosity_args(parser: argparse.ArgumentParser) -> None:
         help="Path to a resumable JSONL checkpoint file (auto-created under logs/ by default).",
     )
     ckpt_group.add_argument(
+        "--resume",
+        action="store_true",
+        help="Resume from the newest matching checkpoint under logs/ and reuse its sibling output JSON.",
+    )
+    ckpt_group.add_argument(
         "--no-checkpoint",
         action="store_true",
         help="Disable incremental JSONL checkpoint writing.",
@@ -286,6 +291,47 @@ def default_run_paths(
     return run_dir / f"{stem}.json", run_dir / f"{stem}.ckpt.jsonl"
 
 
+def _sibling_output_for_checkpoint(checkpoint_path: Path) -> Path:
+    """Derive the sibling `.json` output path for a checkpoint file without creating a new directory."""
+    name = checkpoint_path.name
+    if name.endswith(".ckpt.jsonl"):
+        stem = name[: -len(".ckpt.jsonl")]
+    elif name.endswith(".jsonl"):
+        stem = name[: -len(".jsonl")]
+    else:
+        stem = checkpoint_path.stem
+    return checkpoint_path.parent / f"{stem}.json"
+
+
+def find_latest_checkpoint(
+    provider: str,
+    model: str,
+    *,
+    prefix: str = "eval",
+    base_dir: str | Path = "logs",
+) -> Path | None:
+    """Return the newest matching checkpoint file under `base_dir`, or `None` if none exists."""
+    base = Path(base_dir)
+    if not base.exists():
+        return None
+    safe_provider = sanitize_filename_component(provider, fallback="provider")
+    safe_model = sanitize_filename_component(model, fallback="model")
+    pattern = f"{prefix}_{safe_provider}_{safe_model}_*.ckpt.jsonl"
+    candidates: list[tuple[int, str, str, Path]] = []
+    for path in base.rglob(pattern):
+        try:
+            if not path.is_file():
+                continue
+            mtime_ns = path.stat().st_mtime_ns
+        except OSError:
+            continue
+        candidates.append((mtime_ns, path.name, str(path), path))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+    return candidates[0][3]
+
+
 def resolve_run_paths(
     provider: str,
     model: str,
@@ -293,30 +339,69 @@ def resolve_run_paths(
     out: str | Path | None = None,
     checkpoint: str | Path | None = None,
     no_checkpoint: bool = False,
+    resume: bool = False,
     prefix: str = "eval",
     base_dir: str | Path = "logs",
     timestamp: datetime | None = None,
 ) -> tuple[Path, Path | None]:
     """Resolve output JSON and optional checkpoint JSONL paths with safe `logs/` defaults."""
-    default_out: Path | None = None
-    default_ckpt: Path | None = None
-    if out is None or (checkpoint is None and not no_checkpoint):
-        default_out, default_ckpt = default_run_paths(
+    if resume and (checkpoint is not None or no_checkpoint):
+        raise ValueError(
+            "Cannot combine resume=True with explicit checkpoint or no_checkpoint=True."
+        )
+
+    if resume:
+        latest_ckpt = find_latest_checkpoint(
+            provider,
+            model,
+            prefix=prefix,
+            base_dir=base_dir,
+        )
+        if latest_ckpt is None:
+            safe_provider = sanitize_filename_component(provider, fallback="provider")
+            safe_model = sanitize_filename_component(model, fallback="model")
+            pattern = f"{prefix}_{safe_provider}_{safe_model}_*.ckpt.jsonl"
+            raise SystemExit(
+                f"ERROR: --resume requested, but no matching checkpoint ({pattern}) "
+                f"was found under '{Path(base_dir)}'."
+            )
+        resolved_out = (
+            Path(out)
+            if out is not None
+            else _sibling_output_for_checkpoint(latest_ckpt)
+        )
+        return resolved_out, latest_ckpt
+
+    if checkpoint is not None:
+        resolved_ckpt = Path(checkpoint)
+        resolved_out = (
+            Path(out)
+            if out is not None
+            else _sibling_output_for_checkpoint(resolved_ckpt)
+        )
+        return resolved_out, resolved_ckpt
+
+    if no_checkpoint:
+        if out is not None:
+            return Path(out), None
+        default_out, _ = default_run_paths(
             provider,
             model,
             prefix=prefix,
             base_dir=base_dir,
             timestamp=timestamp,
         )
+        return default_out, None
+
+    default_out, default_ckpt = default_run_paths(
+        provider,
+        model,
+        prefix=prefix,
+        base_dir=base_dir,
+        timestamp=timestamp,
+    )
     resolved_out = Path(out) if out is not None else default_out
-    assert resolved_out is not None
-    if no_checkpoint:
-        resolved_ckpt: Path | None = None
-    elif checkpoint is not None:
-        resolved_ckpt = Path(checkpoint)
-    else:
-        resolved_ckpt = default_ckpt
-    return resolved_out, resolved_ckpt
+    return resolved_out, default_ckpt
 
 
 def build_llm_backend(

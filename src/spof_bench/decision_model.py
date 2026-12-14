@@ -791,6 +791,10 @@ class DecisionModelBackend(LLMBackend):
         self.max_active_contracts = max_active_contracts
         self.model_name = f"{client.model_name} [{mode}]"
 
+    @property
+    def supports_default_usd_estimate(self) -> bool:
+        return False
+
     def get_backend_metadata(self) -> dict[str, Any]:
         return {
             **self.client.metadata(),
@@ -1636,6 +1640,11 @@ def build_cli_parser() -> argparse.ArgumentParser:
     add_checkpoint_and_verbosity_args(ap)
     add_transcript_args(ap)
     ap.add_argument(
+        "--continue-on-error",
+        action="store_true",
+        help="Continue evaluating remaining items if an item fails, recording failures in the report.",
+    )
+    ap.add_argument(
         "--out",
         default=None,
         help="Output path to write the evaluation report JSON (auto-created under logs/ by default).",
@@ -1695,6 +1704,7 @@ def cli_main(argv: list[str] | None = None) -> None:
         out=args.out,
         checkpoint=args.checkpoint,
         no_checkpoint=args.no_checkpoint,
+        resume=args.resume,
         prefix="eval_dm",
     )
     print(f"[info] Output JSON path: {out_p}", file=sys.stderr, flush=True)
@@ -1724,6 +1734,7 @@ def cli_main(argv: list[str] | None = None) -> None:
         max_workers=args.workers,
         checkpoint_path=ckpt_p,
         verbose=args.verbose,
+        continue_on_error=args.continue_on_error,
         quiet=args.quiet,
     )
     out_p.parent.mkdir(parents=True, exist_ok=True)

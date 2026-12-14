@@ -419,6 +419,7 @@ def main(argv: list[str] | None = None) -> None:
         out=args.out,
         checkpoint=args.checkpoint,
         no_checkpoint=args.no_checkpoint,
+        resume=args.resume,
     )
     print(f"[info] Output JSON path: {out_p}", file=sys.stderr, flush=True)
     if ckpt_p is not None:
