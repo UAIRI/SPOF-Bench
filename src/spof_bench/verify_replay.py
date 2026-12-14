@@ -185,6 +185,34 @@ def _strict_json_loads(raw_text: str, *, context: str = "JSON") -> Any:
         raise ValueError(f"Invalid {context}: {exc}") from exc
 
 
+def _assert_finite_json_tree(obj: Any, *, context: str) -> None:
+    """Recursively reject non-finite floats (NaN / Inf / -Inf) in extracted payloads."""
+    if isinstance(obj, float):
+        if not math.isfinite(obj):
+            raise _NonFiniteConstantError(f"Non-finite JSON float in {context}: {obj!r}")
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            _assert_finite_json_tree(v, context=f"{context}.{k}")
+    elif isinstance(obj, list):
+        for idx, v in enumerate(obj):
+            _assert_finite_json_tree(v, context=f"{context}[{idx}]")
+
+
+def _parse_inspect_json_object(raw_text: str, *, context: str) -> dict[str, Any]:
+    """Parse an Inspect AI JSON object that may contain NaN in outer summary scores.
+
+    Callers MUST subsequently validate extracted `eval` metadata and `forkbench_result`
+    subtrees with `_assert_finite_json_tree`.
+    """
+    try:
+        obj = json.loads(raw_text)
+    except (json.JSONDecodeError, TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid {context}: {exc}") from exc
+    if not isinstance(obj, dict):
+        raise ValueError(f"Expected JSON object in {context}, got {type(obj).__name__}")
+    return obj
+
+
 def _parse_strict_int(
     val: Any,
     *,
@@ -487,32 +515,75 @@ def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, 
             raise zipfile.BadZipFile(f"Corrupt or invalid .eval zip archive: {eval_path}")
         items: list[dict[str, Any]] = []
         run_meta: dict[str, Any] = {"source_format": "inspect_ai_eval_zip"}
-        with zipfile.ZipFile(eval_path, "r") as zf:
-            names = sorted(zf.namelist())
-            if "header.json" in names:
-                hdr = _strict_json_loads(zf.read("header.json").decode("utf-8"), context=f"{eval_path}:header.json")
-                if not isinstance(hdr, dict):
-                    raise ValueError(f"Expected JSON object in {eval_path}:header.json")
-                _extract_inspect_task_meta(hdr.get("eval"), run_meta)
-            for name in names:
-                if name.startswith("samples/") and name.endswith(".json"):
-                    sample = _strict_json_loads(zf.read(name).decode("utf-8"), context=f"{eval_path}:{name}")
-                    if not isinstance(sample, dict):
-                        raise ValueError(f"Expected JSON object in {eval_path}:{name}")
-                    md = sample.get("metadata") or {}
-                    if not isinstance(md, dict):
-                        continue
-                    fb = md.get("forkbench_result")
-                    if isinstance(fb, dict):
-                        sample_hash = md.get("pack_hash")
-                        if sample_hash is not None:
-                            if not isinstance(sample_hash, str):
-                                raise ValueError(f"Invalid pack_hash in {eval_path}:{name}")
-                            if "pack_hash" not in run_meta:
-                                run_meta["pack_hash"] = sample_hash
-                            elif run_meta["pack_hash"] != sample_hash:
-                                raise ValueError(f"Conflicting pack_hash across samples in {eval_path}")
-                        items.append(fb)
+        try:
+            with zipfile.ZipFile(eval_path, "r") as zf:
+                names = sorted(zf.namelist())
+                if "header.json" in names:
+                    hdr_text = zf.read("header.json").decode("utf-8")
+                    try:
+                        hdr = _strict_json_loads(hdr_text, context=f"{eval_path}:header.json")
+                    except _NonFiniteConstantError:
+                        hdr = _parse_inspect_json_object(hdr_text, context=f"{eval_path}:header.json")
+                    if not isinstance(hdr, dict):
+                        raise ValueError(f"Expected JSON object in {eval_path}:header.json")
+                    _assert_finite_json_tree(hdr.get("eval"), context=f"{eval_path}:header.json:eval")
+                    _extract_inspect_task_meta(hdr.get("eval"), run_meta)
+                for name in names:
+                    if name.startswith("samples/") and name.endswith(".json"):
+                        sample_text = zf.read(name).decode("utf-8")
+                        try:
+                            sample = _strict_json_loads(sample_text, context=f"{eval_path}:{name}")
+                        except _NonFiniteConstantError:
+                            sample = _parse_inspect_json_object(sample_text, context=f"{eval_path}:{name}")
+                        if not isinstance(sample, dict):
+                            raise ValueError(f"Expected JSON object in {eval_path}:{name}")
+                        md = sample.get("metadata") or {}
+                        if not isinstance(md, dict):
+                            continue
+                        fb = md.get("forkbench_result")
+                        if isinstance(fb, dict):
+                            _assert_finite_json_tree(fb, context=f"{eval_path}:{name}:forkbench_result")
+                            sample_hash = md.get("pack_hash")
+                            if sample_hash is not None:
+                                if not isinstance(sample_hash, str):
+                                    raise ValueError(f"Invalid pack_hash in {eval_path}:{name}")
+                                if "pack_hash" not in run_meta:
+                                    run_meta["pack_hash"] = sample_hash
+                                elif run_meta["pack_hash"] != sample_hash:
+                                    raise ValueError(f"Conflicting pack_hash across samples in {eval_path}")
+                            items.append(fb)
+        except NotImplementedError:
+            # Newer inspect-ai writes ZSTD-compressed .eval archives (method 93), which stdlib
+            # zipfile does not support on Python < 3.14; fall back to inspect_ai if installed.
+            try:
+                from inspect_ai.log import read_eval_log  # type: ignore[import-not-found]
+            except ImportError as exc:
+                raise ValueError(
+                    f"Cannot read compressed .eval archive {eval_path} without `inspect-ai` installed "
+                    f"(install with: pip install 'spof-bench[inspect]' or export with --log-format json)."
+                ) from exc
+            eval_log = read_eval_log(str(eval_path))
+            eval_spec = getattr(eval_log, "eval", None)
+            if eval_spec is not None:
+                eval_dict = eval_spec.model_dump() if hasattr(eval_spec, "model_dump") else {}
+                _assert_finite_json_tree(eval_dict, context=f"{eval_path}:eval")
+                _extract_inspect_task_meta(eval_dict, run_meta)
+            for s_idx, sample_obj in enumerate(getattr(eval_log, "samples", None) or []):
+                md = getattr(sample_obj, "metadata", None) or {}
+                if not isinstance(md, dict):
+                    continue
+                fb = md.get("forkbench_result")
+                if isinstance(fb, dict):
+                    _assert_finite_json_tree(fb, context=f"{eval_path}:samples[{s_idx}]:forkbench_result")
+                    sample_hash = md.get("pack_hash")
+                    if sample_hash is not None:
+                        if not isinstance(sample_hash, str):
+                            raise ValueError(f"Invalid pack_hash at samples[{s_idx}] in {eval_path}")
+                        if "pack_hash" not in run_meta:
+                            run_meta["pack_hash"] = sample_hash
+                        elif run_meta["pack_hash"] != sample_hash:
+                            raise ValueError(f"Conflicting pack_hash across samples in {eval_path}")
+                    items.append(fb)
         return items, run_meta, None
 
     if eval_path.suffix.lower() == ".gz":
@@ -520,7 +591,16 @@ def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, 
             raw_text = fh.read()
     else:
         raw_text = eval_path.read_text(encoding="utf-8")
-    raw = _strict_json_loads(raw_text, context=str(eval_path))
+    used_inspect_nan_fallback = False
+    try:
+        raw = _strict_json_loads(raw_text, context=str(eval_path))
+    except _NonFiniteConstantError:
+        candidate = _parse_inspect_json_object(raw_text, context=str(eval_path))
+        if isinstance(candidate.get("samples"), list) and "items" not in candidate:
+            raw = candidate
+            used_inspect_nan_fallback = True
+        else:
+            raise
     if not isinstance(raw, dict):
         raise ValueError(f"Expected top-level JSON object in {eval_path}, got {type(raw).__name__}")
 
@@ -528,6 +608,8 @@ def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, 
     if isinstance(raw.get("samples"), list) and "items" not in raw:
         items = []
         run_meta = {"source_format": "inspect_ai_json"}
+        if used_inspect_nan_fallback:
+            _assert_finite_json_tree(raw.get("eval"), context=f"{eval_path}:eval")
         _extract_inspect_task_meta(raw.get("eval"), run_meta)
         for s_idx, sample in enumerate(raw["samples"]):
             if not isinstance(sample, dict):
@@ -537,6 +619,8 @@ def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, 
                 continue
             fb = md.get("forkbench_result")
             if isinstance(fb, dict):
+                if used_inspect_nan_fallback:
+                    _assert_finite_json_tree(fb, context=f"{eval_path}:samples[{s_idx}]:forkbench_result")
                 sample_hash = md.get("pack_hash")
                 if sample_hash is not None:
                     if not isinstance(sample_hash, str):

@@ -1038,6 +1038,69 @@ def test_real_compact_submissions_verify_cleanly_and_reject_strict_transcripts(
         assert "no raw transcripts" in captured.err
 
 
+def test_inspect_json_tolerates_outer_score_nan_but_rejects_forkbench_result_nan(
+    tmp_path: Path,
+    mini_d2_base_report: dict[str, Any],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Inspect AI JSON logs with NaN in outer summary scores verify cleanly, while any NaN/Inf
+    inside `samples[].metadata.forkbench_result` is still strictly rejected."""
+    item_rec = copy.deepcopy(mini_d2_base_report["items"][0])
+    pack_hash = mini_d2_base_report["run_metadata"]["pack_hash"]
+
+    ok_payload = {
+        "eval": {
+            "model": "mockllm/model",
+            "task": "spof_bench/spofbench_mini_v07",
+            "task_args": {
+                "runoff_samples": mini_d2_base_report["run_metadata"]["runoff_samples"],
+            },
+        },
+        "results": {
+            "scores": [
+                {
+                    "name": "forkbench_choice_a_scorer",
+                    "metrics": {"active_exposure_recall": {"value": float("nan")}},
+                }
+            ]
+        },
+        "samples": [
+            {
+                "id": item_rec["item_id"],
+                "scores": {
+                    "forkbench_choice_a_scorer": {
+                        "value": {"delta_v": item_rec["delta_v"], "active_exposure_recall": float("nan")}
+                    }
+                },
+                "metadata": {
+                    "pack_hash": pack_hash,
+                    "forkbench_result": item_rec,
+                },
+            }
+        ],
+    }
+    ok_path = tmp_path / "inspect_outer_nan.json"
+    ok_path.write_text(json.dumps(ok_payload, allow_nan=True), encoding="utf-8")
+
+    rc_ok = verify_eval("mini", ok_path, tol=1e-4)
+    out_ok = capsys.readouterr().out
+    assert rc_ok == 0
+    assert "[PASS]" in out_ok
+    assert "max |ΔV_live - ΔV_replay| = 0.0000" in out_ok
+
+    # Non-finite value inside forkbench_result must still be rejected
+    bad_payload = copy.deepcopy(ok_payload)
+    bad_payload["samples"][0]["metadata"]["forkbench_result"]["delta_v"] = float("nan")
+    bad_path = tmp_path / "inspect_inner_nan.json"
+    bad_path.write_text(json.dumps(bad_payload, allow_nan=True), encoding="utf-8")
+
+    rc_bad = verify_eval("mini", bad_path, tol=1e-4)
+    cap_bad = capsys.readouterr()
+    assert rc_bad == 1
+    assert "[PASS]" not in cap_bad.out
+    assert "ERROR:" in cap_bad.err
+
+
 def test_export_submission_sanitizes_raw_credentialed_base_url(
     mini_pack: BenchmarkPack,
     tmp_path: Path,
