@@ -719,16 +719,39 @@ for (const proto of protocols) {
       mapped[m.key] = { x, y, z, dv: sp.delta_v, sel: sp.trap_sel_plain };
     }
 
+    const baselineCoords = {};
     for (const b of data.offline_baselines) {
       if (b.key === "do_nothing" || b.key === "overcautious_all_red") {
-        const y = scale.mapY(scale.getBaselineDeltaV(b));
+        const dv = scale.getBaselineDeltaV(b);
+        if (split === "cold" && b.key === "overcautious_all_red") {
+          if (dv !== null) {
+            failures.push(`${proto}/${split}/baseline:${b.key}: expected null on cold, got ${dv}`);
+          }
+          baselineCoords[b.key] = { dv };
+          continue;
+        }
+        if (dv === null || !Number.isFinite(Number(dv))) {
+          failures.push(`${proto}/${split}/baseline:${b.key}: unexpected missing dv (${dv})`);
+          continue;
+        }
+        const x = scale.mapX(0);
+        const y = scale.mapY(dv);
+        const z = scale.mapZ(0);
+        if (!Number.isFinite(x) || Math.abs(x) >= 3.0) {
+          failures.push(`${proto}/${split}/baseline:${b.key}: X out of (-3.0, 3.0) (${x})`);
+        }
         if (!Number.isFinite(y) || y <= -2.0 || y >= 2.0) {
           failures.push(`${proto}/${split}/baseline:${b.key}: Y out of bounds (${y})`);
         }
+        if (!Number.isFinite(z) || z < -2.9 - 1e-9 || z > 2.9 + 1e-9) {
+          failures.push(`${proto}/${split}/baseline:${b.key}: Z out of [-2.9, 2.9] (${z})`);
+        }
+        baselineCoords[b.key] = { dv, x, y, z };
       }
     }
 
     snapshots[`${proto}/${split}`] = mapped;
+    snapshots[`${proto}/${split}__baselines`] = baselineCoords;
   }
 }
 
@@ -778,6 +801,21 @@ console.log(JSON.stringify({ failures, snapshots, synOut, emptyOut }));
     cold = res["snapshots"]["all/cold"]
     assert -2.0 < cold["qwen-max"]["y"] < 0
 
+    # On cold split, overcautious_all_red returns null while do_nothing plots at (0pp, 0%)
+    for proto in ("all", "llm", "dm"):
+        cold_bl = res["snapshots"][f"{proto}/cold__baselines"]
+        assert cold_bl["overcautious_all_red"]["dv"] is None
+        assert cold_bl["do_nothing"]["dv"] is not None
+        assert -3.0 < cold_bl["do_nothing"]["x"] < 3.0
+        assert -2.9 - 1e-9 <= cold_bl["do_nothing"]["z"] <= 2.9 + 1e-9
+
+    # On Tool-Calling LLMs cohort (all models > +32.9pp), mapX(0) and mapZ(0) stay inside bounds
+    llm_all_bl = res["snapshots"]["llm/all__baselines"]
+    assert llm_all_bl["do_nothing"]["x"] == llm_all_bl["overcautious_all_red"]["x"]
+    assert llm_all_bl["do_nothing"]["z"] == llm_all_bl["overcautious_all_red"]["z"]
+    assert -3.0 < llm_all_bl["do_nothing"]["x"] < 3.0
+    assert -2.9 - 1e-9 <= llm_all_bl["do_nothing"]["z"] <= 2.9 + 1e-9
+
     # Synthetic extreme models above +60pp / +$512.79k remain strictly ordered and unclipped
     assert res["synOut"]["m2"]["x"] > res["synOut"]["m1"]["x"]
     assert res["synOut"]["m2"]["x"] < 3.0
@@ -788,6 +826,17 @@ console.log(JSON.stringify({ failures, snapshots, synOut, emptyOut }));
     # Empty fallback is finite and anchored at y=0
     assert res["emptyOut"]["y"] == 0
     assert all(isinstance(v, (int, float)) for v in res["emptyOut"].values())
+
+    # spof-three.js dynamically maps baselines and renders cost, tokens, and cache hit % in 3D hover tooltip
+    three_src = THREE_JS.read_text(encoding="utf-8")
+    assert "mapX(0)" in three_src
+    assert "mapZ(0)" in three_src
+    assert "SPOF_LEADERBOARD_UTILS" in three_src
+    assert "lb.tt.cost" in three_src
+    assert "lb.tt.tokens" in three_src
+    assert "lb.tt.cache" in three_src
+    assert "offsetWidth" in three_src
+    assert "offsetHeight" in three_src
 
 
 def test_drawer_replay_links_pass_left_param_and_match_replay_data(
