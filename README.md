@@ -22,7 +22,7 @@ Two third-party vendors presented as mutual backups may depend on the same upstr
 
 ## Core v0.7.0 Base-64 Leaderboard (13 Verified Models)
 
-Primary split: **64 paired frozen games** (`32` 1-Hop D2 + `32` 2-Hop D3, including `4` no-handoff Cold Takeover games; `8` operating rounds each; `30` degree-symmetric synthetic vendors over `10` hidden Markov cores; fixed-liquidation `1,500`-path paired Monte Carlo runoff valuation). Every evaluated entry passes deterministic offline replay verification (`max |ΔV_live − ΔV_replay| == 0.0000`). Across all `22` realistic ±20%–30% scoring-parameter perturbations, the 13-model live ranking holds `min Spearman ρ = 0.9945` (`min τ = 0.9744`; all 8 tool-calling LLMs stay in strict `ρ = 1.0000` exact order, `#1 Gemini 4 Neon (Med)` and `#2 Claude Opus 5.5 (Med)` remain invariant, and `17/23` regimes including extreme cash-only keep exact 13-model order, `min ρ = 0.9780`).
+Primary split: **64 paired frozen games** (`32` 1-Hop D2 + `32` 2-Hop D3, including `4` no-handoff Cold Takeover games; `8` operating rounds each; `30` degree-symmetric synthetic vendors over `10` hidden Markov cores; fixed-seed, policy-free `1,500`-path Monte Carlo runoff valuation). Every evaluated entry passes deterministic offline replay verification (`max |ΔV_live − ΔV_replay| == 0.0000`). Across all `22` realistic ±20%–30% scoring-parameter perturbations, the 13-model live ranking holds `min Spearman ρ = 0.9945` (`min τ = 0.9744`; all 8 tool-calling LLMs stay in strict `ρ = 1.0000` exact order, `#1 Gemini 4 Neon (Med)` and `#2 Claude Opus 5.5 (Med)` remain invariant, and `17/23` regimes including extreme cash-only keep exact 13-model order, `min ρ = 0.9780`).
 
 [![SPOF-Bench v0.7.0 Core Base-64 Leaderboard](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
@@ -39,6 +39,8 @@ SPOF-Bench ships a vendor-neutral adapter ([src/spof_bench/decision_model.py](sr
 
 - **Official Scoreboard Protocol (`Mode A · Full-Context Direct Action Head`, default):** Each round, the model sees the full period state plus all vendor disclosures and relay specs and directly answers closed-set choices (`next_posture`, per-candidate `reject / accept / accept_with_redundancy`, per-active-contract `keep / mitigate / early_exit`) with zero external solvers or heuristics.
 - **Diagnostic Calibration Probe (`Mode B · Belief Optimizer`, `--mode belief_optimizer`):** Queries binary risk probabilities (`p_fake`, `p_deg`) interactively or in full-context to separate zero-CoT multi-hop graph perception (AUROC) from rare-event economic calibration (ECE).
+
+> **Protocol Comparability Note:** The overview leaderboard displays all 13 verified models together (8 probe-budgeted LLM agents with 4–5 checks/round alongside 5 full-context Mode A System-1 decision models) for direct side-by-side comparison. Because the two tracks differ in disclosure access, use the website's protocol filter (`Tool-Calling LLMs` / `Decision Models`) or the matched within-protocol Holm-Bonferroni tables on the Methodology page for strict same-protocol comparisons.
 
 ### Key Empirical Findings
 
@@ -148,13 +150,20 @@ spof-bench-verify \
 
 ---
 
-## Frozen v0.7.0 Benchmark Packs
+## Frozen v0.7.x Benchmark Packs
 
 | Split | File Path | Games | SHA-256 |
 | :--- | :--- | :--- | :--- |
 | **Core v0.7.0** | `artifacts/forkbench_core_v0.7.json` | 200 total (**64 Base primary**) | `bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07` |
+| **Core Stress v0.7.2** | `artifacts/forkbench_core_stress_v0.7.2.json` | 168 counterfactual stress & KPI items | `9d67d3c646548a5862c68d4958ae2d6962eee2fdaf90fb1efc6e78968abc7187` |
 | **Mini v0.7.0** | `artifacts/forkbench_mini_v0.7.json` | 42 total (**12 Base smoke**) | `b9cf9a011101c9d0a79c98b1d5e4423daadf5f4e89a42f465b12789d2109312f` |
 | **Clean 4×T0 Control** | `artifacts/forkbench_core_clean4t0_32_v0.7.json` | 32 | `20c0e1844ea3557e9a0e95abba055951204af60351c39cd4cd04d6fb18777c18` |
+
+### v0.7 Scope, Known Limitations & v0.8 Roadmap
+
+- **Primary split & stress companion:** The 13-model leaderboard covers the frozen 64-game `Core Base-64` split under IT availability framing (`Skin A`). For optional counterfactual stress, saboteur, and KPI evaluation without the arm confounds present in the legacy `Core-200` non-base arms, use the hardened `Core Stress v0.7.2` companion pack (`--pack core_stress`).
+- **Fixed-seed Monte Carlo runoff (single RNG stream in v0.7.x):** In `v0.7.x`, `evaluate_runoff()` draws exogenous upstream transitions and portfolio-dependent contract churn from one shared per-item RNG stream. When two models end with different portfolio sizes, later runoff periods draw from offset RNG positions (increasing paired Monte Carlo variance while remaining unbiased). To preserve exact `0.0000` replay parity across all 13 frozen `v0.7.x` submissions, the single-stream implementation is intentionally kept frozen; decoupled exogenous/portfolio RNG streams (strict multi-period Common Random Numbers) are scheduled for `v0.8`.
+- **Planned for v0.8:** Multi-domain physical supply-chain packs (`Skin B`), correlated upstream and backup-path failure topologies beyond the uniform 10-upstream v0.7 graph, decoupled multi-period CRN runoff valuation, and rebuilt D3 pack generation—introduced under a new versioned pack series so all `v0.7.x` results remain permanently reproducible.
 
 ---
 
