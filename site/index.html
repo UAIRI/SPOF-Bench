@@ -476,6 +476,13 @@
                 <button class="tab-btn active" type="button" data-cap-view="2d" aria-pressed="true" data-i18n="home.cap.2d">2D plot</button>
                 <button class="tab-btn" type="button" data-cap-view="3d" aria-pressed="false" data-i18n="home.cap.3d">3D space</button>
               </div>
+              <div class="cap3d-head-controls" id="cap3d-head-controls" hidden>
+                <div class="tabs" id="cap3d-label-tabs" role="group" aria-label="3D label density">
+                  <button class="tab-btn active" type="button" data-cap3d-labels="top3" aria-pressed="true" data-i18n="home.cap3d.labelsTop3">Top 3</button>
+                  <button class="tab-btn" type="button" data-cap3d-labels="focus" aria-pressed="false" data-i18n="home.cap3d.labelsFocus">Focus</button>
+                </div>
+                <button class="btn btn-sm" type="button" id="btn-cap3d-reset" data-i18n="home.3d.reset">Reset view</button>
+              </div>
               <span class="three-inline-note" id="cap-3d-unavailable-note" role="status" data-i18n="home.cap3d.unavailableInline" hidden>3D unavailable · WebGL required</span>
             </div>
           </div>
@@ -483,7 +490,10 @@
           <div class="kumo-layer-primary flush">
             <!-- 2D SVG Scatter Plot -->
             <div id="cap-view-2d" class="chart-stage">
-              <div id="pareto-chart-container"></div>
+              <div class="pareto-scroll-wrap">
+                <div id="pareto-chart-container"></div>
+              </div>
+              <div class="pareto-scroll-cue" data-i18n="home.pareto.scrollCue">Swipe horizontally to inspect all models · Tap a marker for metrics</div>
               <div id="pareto-tooltip" class="chart-tooltip"></div>
             </div>
 
@@ -492,12 +502,13 @@
               <div class="three-stage compact" id="pareto-3d-stage">
                 <div class="three-label-layer"></div>
                 <div class="three-tooltip"></div>
-                <div class="three-hud-hint" data-i18n="home.cap3d.hint">Drag to orbit · Hover any model sphere to inspect 3D capability coordinates</div>
-                <button class="btn btn-sm" type="button" id="btn-cap3d-reset" style="position:absolute;top:12px;right:14px;z-index:6;" data-i18n="home.3d.reset">Reset view</button>
                 <div class="three-fallback three-fallback-panel" id="pareto-3d-fallback" role="status" hidden>
                   <p class="three-fallback-msg" data-i18n="home.cap3d.fallbackMsg">3D capability space requires WebGL, which is unavailable in this browser.</p>
                   <button class="btn btn-sm" type="button" data-cap-back-2d data-i18n="home.cap3d.back2d">Back to 2D plot</button>
                 </div>
+              </div>
+              <div class="three-stage-caption">
+                <div class="three-hud-hint" id="pareto-3d-hint" data-i18n="home.cap3d.hint">Drag to orbit · Hover or click any model sphere for split metrics</div>
               </div>
             </div>
           </div>

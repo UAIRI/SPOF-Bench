@@ -95,6 +95,42 @@ function isElementInViewport(el) {
   );
 }
 
+function boxesOverlap(a, b) {
+  return !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
+}
+
+function measureTagEntry(entry, el, fallbackW = 110, fallbackH = 22) {
+  if (!entry || !el) return;
+  const w = el.offsetWidth;
+  const h = el.offsetHeight;
+  if (w > 0) entry.tagW = w;
+  else if (!entry.tagW) entry.tagW = fallbackW;
+  if (h > 0) entry.tagH = h;
+  else if (!entry.tagH) entry.tagH = fallbackH;
+}
+
+function tryPlaceTag(sx, sy, w, h, stageW, stageH, placedBoxes, pad, gap = 4) {
+  const halfW = w / 2;
+  const halfH = h / 2;
+  const minX = pad.left + halfW;
+  const maxX = Math.max(minX, stageW - pad.right - halfW);
+  const minY = pad.top + halfH;
+  const maxY = Math.max(minY, stageH - pad.bottom - halfH);
+  const cx = Math.round(Math.min(maxX, Math.max(minX, sx)));
+  const cy = Math.round(Math.min(maxY, Math.max(minY, sy)));
+  const box = {
+    left: cx - halfW - gap,
+    right: cx + halfW + gap,
+    top: cy - halfH - gap,
+    bottom: cy + halfH + gap,
+  };
+  for (let i = 0; i < placedBoxes.length; i++) {
+    if (boxesOverlap(box, placedBoxes[i])) return null;
+  }
+  placedBoxes.push(box);
+  return { cx, cy };
+}
+
 /* ==========================================================================
    1. Interactive 3D Multi-Hop Supply-Chain X-Ray Explorer
    Modes: "d2" (1-Hop) | "d3" (2-Hop) | "switch" (Silent Switch) | "paper" (Fog)
@@ -278,11 +314,25 @@ export function initSupplyChain3D(stageId, opts = {}) {
       rim,
       tag,
       baseColor: mat.color.getHex(),
+      tagW: 0,
+      tagH: 0,
       lastX: NaN,
       lastY: NaN,
       lastOpacity: "",
     };
   });
+
+  let statusPadBottom = 10;
+  function refreshTagMetrics() {
+    Object.values(nodeMap).forEach((entry) => {
+      measureTagEntry(entry, entry.tag, 84, 20);
+    });
+    if (statusEl && !statusEl.hidden && statusEl.offsetHeight > 0) {
+      statusPadBottom = statusEl.offsetHeight + 18;
+    } else {
+      statusPadBottom = 10;
+    }
+  }
 
   function invalidateLabelCache() {
     Object.values(nodeMap).forEach((entry) => {
@@ -384,6 +434,7 @@ export function initSupplyChain3D(stageId, opts = {}) {
     invalidateLabelCache();
     // Update vendor colors if silent switch exposed Offer A too
     updateStatusBadge();
+    refreshTagMetrics();
   }
 
   function updateStatusBadge() {
@@ -410,11 +461,21 @@ export function initSupplyChain3D(stageId, opts = {}) {
       tag.textContent = zh ? spec.zh : spec.en;
     });
     updateStatusBadge();
+    refreshTagMetrics();
+    invalidateLabelCache();
     requestRender();
   }
 
+  function getDefaultRadius(w, h) {
+    if (w < 680) {
+      const aspect = Math.max(0.65, w / Math.max(1, h));
+      return Math.min(16.0, Math.max(10.6, 14.2 / aspect));
+    }
+    return 10.6;
+  }
+
   // Orbit & pointer raycasting state
-  const defaultSpherical = { theta: 0.28, phi: 1.12, radius: 10.6 };
+  const defaultSpherical = { theta: 0.28, phi: 1.12, radius: getDefaultRadius(initW, initH) };
   const spherical = { ...defaultSpherical };
   const targetSph = { ...defaultSpherical };
   let dragging = false, lastX = 0, lastY = 0, movedDist = 0;
@@ -535,6 +596,7 @@ export function initSupplyChain3D(stageId, opts = {}) {
   }
 
   function resetCamera() {
+    defaultSpherical.radius = getDefaultRadius(stageWidth || initW, stageHeight || initH);
     Object.assign(targetSph, defaultSpherical);
     requestRender();
   }
@@ -602,9 +664,13 @@ export function initSupplyChain3D(stageId, opts = {}) {
       stopLoop();
       return;
     }
+    const nextRadius = getDefaultRadius(stageWidth, stageHeight);
+    defaultSpherical.radius = nextRadius;
+    targetSph.radius = nextRadius;
     camera.aspect = stageWidth / stageHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(stageWidth, stageHeight);
+    refreshTagMetrics();
     invalidateLabelCache();
     syncLoop();
   }
@@ -723,8 +789,28 @@ export function initSupplyChain3D(stageId, opts = {}) {
       });
     }
 
-    // Project 3D node positions to crisp HTML tags on the compositor thread
-    Object.values(nodeMap).forEach((entry) => {
+    // Project 3D node positions to crisp HTML tags with viewport clamping & collision avoidance
+    const priorityOrder = {
+      u4: 1,
+      u1: 2,
+      u2: 3,
+      vA: 4,
+      vF: 5,
+      vB: 6,
+      vE: 7,
+      r02: 10,
+      r14: 11,
+      r09: 12,
+      r08: 13,
+    };
+    const placedBoxes = [];
+    const pad = { left: 8, right: 8, top: 8, bottom: statusPadBottom };
+    const entries = Object.values(nodeMap).sort((a, b) => {
+      const aFocus = a.spec.id === hoveredId || a.spec.id === probedId ? 0 : (priorityOrder[a.spec.id] ?? 20);
+      const bFocus = b.spec.id === hoveredId || b.spec.id === probedId ? 0 : (priorityOrder[b.spec.id] ?? 20);
+      return aFocus - bFocus;
+    });
+    entries.forEach((entry) => {
       const { spec, mesh, tag } = entry;
       if (!mesh.visible || (mode === "paper" && spec.layer > 1)) {
         if (entry.lastOpacity !== "0") {
@@ -736,17 +822,46 @@ export function initSupplyChain3D(stageId, opts = {}) {
       projVec.copy(mesh.position);
       projVec.y += spec.layer === 1 ? 0.56 : spec.layer === 3 ? -0.45 : 0.44;
       projVec.project(camera);
-      const sx = Math.round((projVec.x * 0.5 + 0.5) * stageWidth);
-      const sy = Math.round((-projVec.y * 0.5 + 0.5) * stageHeight);
-      const opacity = projVec.z < 1 ? "1" : "0";
-      if (sx !== entry.lastX || sy !== entry.lastY) {
-        tag.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`;
-        entry.lastX = sx;
-        entry.lastY = sy;
+      if (projVec.z >= 1) {
+        if (entry.lastOpacity !== "0") {
+          tag.style.opacity = "0";
+          entry.lastOpacity = "0";
+        }
+        return;
       }
-      if (opacity !== entry.lastOpacity) {
-        tag.style.opacity = opacity;
-        entry.lastOpacity = opacity;
+      const sx = (projVec.x * 0.5 + 0.5) * stageWidth;
+      const sy = (-projVec.y * 0.5 + 0.5) * stageHeight;
+      const nodeOffsets = spec.layer === 3 ? [[0, 0], [0, -24], [0, 22]] : [[0, 0], [0, -22], [0, 22]];
+      let placed = null;
+      for (let i = 0; i < nodeOffsets.length; i++) {
+        placed = tryPlaceTag(
+          sx + nodeOffsets[i][0],
+          sy + nodeOffsets[i][1],
+          entry.tagW || 84,
+          entry.tagH || 20,
+          stageWidth,
+          stageHeight,
+          placedBoxes,
+          pad,
+          3
+        );
+        if (placed) break;
+      }
+      if (!placed) {
+        if (entry.lastOpacity !== "0") {
+          tag.style.opacity = "0";
+          entry.lastOpacity = "0";
+        }
+        return;
+      }
+      if (placed.cx !== entry.lastX || placed.cy !== entry.lastY) {
+        tag.style.transform = `translate3d(${placed.cx}px, ${placed.cy}px, 0) translate(-50%, -50%)`;
+        entry.lastX = placed.cx;
+        entry.lastY = placed.cy;
+      }
+      if (entry.lastOpacity !== "1") {
+        tag.style.opacity = "1";
+        entry.lastOpacity = "1";
       }
     });
 
@@ -909,25 +1024,33 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
   makeAxis([-3.3, -2.0, -3.3], [-3.3, 2.6, -3.3]); // Y: Net Gain ($k)
   makeAxis([-3.3, 0, -3.3], [-3.3, 0, 3.3]); // Z: Loss-Cut %
 
-  // Fixed axis labels projected cleanly
+  // Fixed axis labels projected cleanly (ordered by display priority)
   const axisAnchors = [
-    { pos: new THREE.Vector3(0, -0.2, -3.75), en: "X · Backup Selectivity (+pp) →", zh: "X · 假备份辨别选择性 (+pp) →" },
     { pos: new THREE.Vector3(-3.65, 2.55, -3.3), en: "Y · Net Gain ($k) ↑", zh: "Y · 净收益 ($k) ↑" },
-    { pos: new THREE.Vector3(-3.75, -0.2, 0.4), en: "Z · Loss-Cut Rate (%) →", zh: "Z · 主动止损率 (%) →" },
     { pos: new THREE.Vector3(3.1, 0.08, 3.1), en: "$0 Break-Even Plane", zh: "$0 盈亏平衡面" },
+    { pos: new THREE.Vector3(-3.75, -0.2, 0.4), en: "Z · Loss-Cut Rate (%) →", zh: "Z · 主动止损率 (%) →" },
+    { pos: new THREE.Vector3(0, -0.2, -3.75), en: "X · Backup Selectivity (+pp) →", zh: "X · 假备份辨别选择性 (+pp) →" },
   ];
   const axisEls = axisAnchors.map((a) => {
     const d = document.createElement("div");
     d.className = "three-node-tag muted";
     d.textContent = isZh() ? a.zh : a.en;
     if (labelLayer) labelLayer.appendChild(d);
-    return { ...a, el: d, lastX: NaN, lastY: NaN, lastOpacity: "" };
+    return { ...a, el: d, tagW: 0, tagH: 0, lastX: NaN, lastY: NaN, lastOpacity: "" };
   });
 
   const dataGroup = new THREE.Group();
   world.add(dataGroup);
   let pointEntries = [];
   let interactive = [];
+  let labelMode = opts.initialLabelMode === "focus" ? "focus" : "top3";
+  let selectedModelKey = null;
+
+  function refreshTagMetrics() {
+    pointEntries.forEach((entry) => measureTagEntry(entry, entry.el, 148, 22));
+    axisEls.forEach((entry) => measureTagEntry(entry, entry.el, 150, 20));
+  }
+  refreshTagMetrics();
 
   function invalidateLabelCache() {
     pointEntries.forEach((entry) => {
@@ -962,6 +1085,22 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
     }
 
     const { mapX, mapY, mapZ, getSplit, getBaselineDeltaV } = computeCapability3DScale(models, baselines, splitKey);
+
+    const rankedKeys = models
+      .map((m) => {
+        const sp = getSplit(m);
+        const dv = Number(sp && sp.delta_v);
+        return { key: m.key || m.label, dv: Number.isFinite(dv) ? dv : -Infinity };
+      })
+      .sort((a, b) => b.dv - a.dv);
+    const rankByKey = new Map();
+    rankedKeys.forEach((item, idx) => {
+      if (!rankByKey.has(item.key)) rankByKey.set(item.key, idx);
+    });
+    if (selectedModelKey && !rankByKey.has(selectedModelKey)) {
+      selectedModelKey = null;
+      if (tooltipEl) tooltipEl.classList.remove("visible");
+    }
 
     models.forEach((m) => {
       const sp = getSplit(m);
@@ -1011,8 +1150,23 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
       const sign = sp.delta_v >= 0 ? "+" : "-";
       const shortName = m.label.replace(" (isoquant)", "");
       tag.textContent = `${shortName} (${sign}$${Math.abs(Math.round(sp.delta_v))}k)`;
+      tag.style.opacity = "0";
       if (labelLayer) labelLayer.appendChild(tag);
-      pointEntries.push({ pos: orb.position, el: tag, lastX: NaN, lastY: NaN, lastOpacity: "" });
+      const modelKey = m.key || m.label;
+      const rank = rankByKey.has(modelKey) ? rankByKey.get(modelKey) : 999;
+      pointEntries.push({
+        pos: orb.position,
+        el: tag,
+        modelKey,
+        rank,
+        isTop3: rank < 3,
+        isBaseline: false,
+        tagW: 0,
+        tagH: 0,
+        lastX: NaN,
+        lastY: NaN,
+        lastOpacity: "0",
+      });
     });
 
     // Add non-AI reference floor markers (Do-Nothing / Pass All & OverCautious / Always Backup)
@@ -1042,26 +1196,129 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
         tag.className = "three-node-tag danger";
         const nm = b.key === "do_nothing" ? (isZh() ? "全部拒签" : "Pass All") : (isZh() ? "全加备份" : "Always Backup");
         tag.textContent = `${nm} (${dv >= 0 ? "+" : "-"}$${Math.abs(Math.round(dv))}k)`;
+        tag.style.opacity = "0";
         if (labelLayer) labelLayer.appendChild(tag);
-        pointEntries.push({ pos: box.position, el: tag, lastX: NaN, lastY: NaN, lastOpacity: "" });
+        pointEntries.push({
+          pos: box.position,
+          el: tag,
+          modelKey: b.key,
+          rank: 999,
+          isTop3: false,
+          isBaseline: true,
+          tagW: 0,
+          tagH: 0,
+          lastX: NaN,
+          lastY: NaN,
+          lastOpacity: "0",
+        });
       });
     }
 
+    refreshTagMetrics();
     invalidateLabelCache();
     requestRender();
   }
 
+  function getDefaultRadius(w, h) {
+    if (w < 680) {
+      const aspect = Math.max(0.65, w / Math.max(1, h));
+      return Math.min(17.5, Math.max(11.2, 15.6 / aspect));
+    }
+    return 11.2;
+  }
+
   // Orbit controls
-  const sph = { theta: 0.62, phi: 1.05, radius: 11.2 };
+  const sph = { theta: 0.62, phi: 1.05, radius: getDefaultRadius(initW, initH) };
   const tgt = { ...sph };
-  let dragging = false, lx = 0, ly = 0;
+  let dragging = false, lx = 0, ly = 0, movedDist = 0;
   let hoveredModelKey = null;
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2(-9, -9);
 
+  function renderModelTooltip(model, sp, clientX, clientY, rect) {
+    if (!tooltipEl || !model || !sp || !rect) return;
+    const zh = isZh();
+    const t = (key, fallback) =>
+      window.SPOF_I18N && typeof window.SPOF_I18N.t === "function" ? window.SPOF_I18N.t(key, fallback) : fallback;
+    const utils = window.SPOF_LEADERBOARD_UTILS || {};
+    const toFinite = (v) => {
+      if (v === "" || v === null || v === undefined || typeof v === "boolean") return null;
+      if (typeof v === "string" && v.trim() === "") return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    };
+    const fmtK = (v) => (
+      v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))
+        ? `${Number(v) >= 0 ? "+" : "-"}$${Math.abs(Number(v)).toFixed(1)}k`
+        : "—"
+    );
+    const probeStr = model.is_full_context
+      ? (zh ? "全量披露" : "Full-Ctx")
+      : Number.isFinite(sp.underlying_probe_pct)
+      ? `${Number(sp.underlying_probe_pct).toFixed(1)}%`
+      : "—";
+    const trapStr = Number.isFinite(sp.trap_sel_plain)
+      ? `${sp.trap_sel_plain >= 0 ? "+" : ""}${Number(sp.trap_sel_plain).toFixed(1)}pp`
+      : "—";
+    const recallStr = Number.isFinite(sp.active_recall)
+      ? `${Number(sp.active_recall).toFixed(1)}%`
+      : "—";
+    const costInfo = typeof utils.normalizeCost === "function"
+      ? utils.normalizeCost(model)
+      : (() => {
+          const usd = toFinite(model.est_usd);
+          if (usd !== null) return { usd, converted: false, nativeRmb: null };
+          const rmb = toFinite(model.est_rmb);
+          if (rmb !== null) return { usd: rmb / 7.25, converted: true, nativeRmb: rmb };
+          return null;
+        })();
+    const fmtCostFn = typeof utils.fmtCost === "function"
+      ? utils.fmtCost
+      : (ci) => (ci ? `${ci.converted ? "~" : ""}$${ci.usd.toFixed(2)}` : "—");
+    const costStr = costInfo
+      ? `${fmtCostFn(costInfo)}${costInfo.converted ? ` (¥${costInfo.nativeRmb.toFixed(2)})` : ""}`
+      : "—";
+    const tokensStr = typeof utils.fmtTokens === "function"
+      ? utils.fmtTokens(model.total_tokens_m)
+      : (() => {
+          const n = toFinite(model.total_tokens_m);
+          return n === null ? "—" : `${n.toFixed(2)}M`;
+        })();
+    const cacheStr = typeof utils.fmtCacheHit === "function"
+      ? utils.fmtCacheHit(model.cache_hit_pct)
+      : (() => {
+          const n = toFinite(model.cache_hit_pct);
+          return n === null ? "—" : `${n.toFixed(1)}%`;
+        })();
+    const costLabel = t("lb.tt.cost", zh ? "运行成本 (全 64 局)" : "Run Cost (All 64)");
+    const tokensLabel = t("lb.tt.tokens", zh ? "总 Token (全 64 局)" : "Tokens (All 64)");
+    const cacheLabel = t("lb.tt.cache", zh ? "缓存命中率" : "Cache Hit %");
+    tooltipEl.innerHTML = `
+      <div class="tt-head"><span>${esc(model.label)}</span><span class="dot" style="background:${safeColor(model.color)}"></span></div>
+      <div class="tt-grid">
+        <span class="tt-k">${zh ? "净收益 (ΔV)" : "Net Gain (ΔV)"}</span><span class="tt-v">${fmtK(sp.delta_v)}</span>
+        <span class="tt-k">${zh ? "假备份选择性" : "Backup Selectivity"}</span><span class="tt-v">${trapStr}</span>
+        <span class="tt-k">${zh ? "主动止损率" : "Loss-Cut Rate"}</span><span class="tt-v">${recallStr}</span>
+        <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${esc(probeStr)}</span>
+        <span class="tt-k">${esc(costLabel)}</span><span class="tt-v">${esc(costStr)}</span>
+        <span class="tt-k">${esc(tokensLabel)}</span><span class="tt-v">${esc(tokensStr)}</span>
+        <span class="tt-k">${esc(cacheLabel)}</span><span class="tt-v">${esc(cacheStr)}</span>
+      </div>`;
+    const ttW = tooltipEl.offsetWidth || 250;
+    const ttH = tooltipEl.offsetHeight || 180;
+    const maxLeft = Math.max(12, rect.width - ttW - 12);
+    const maxTop = Math.max(12, rect.height - ttH - 12);
+    tooltipEl.style.left = `${Math.min(maxLeft, Math.max(12, clientX - rect.left + 14))}px`;
+    tooltipEl.style.top = `${Math.min(maxTop, Math.max(12, clientY - rect.top - 12))}px`;
+    tooltipEl.classList.add("visible");
+  }
+
   stage.addEventListener("pointerdown", (e) => {
     if (e.target && typeof e.target.closest === "function" && e.target.closest("button")) return;
-    dragging = true; lx = e.clientX; ly = e.clientY;
+    dragging = true;
+    movedDist = 0;
+    lx = e.clientX;
+    ly = e.clientY;
     stage.setPointerCapture(e.pointerId);
   });
   stage.addEventListener("pointermove", (e) => {
@@ -1070,9 +1327,13 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
     pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     if (dragging) {
-      tgt.theta -= (e.clientX - lx) * 0.0075;
-      tgt.phi = Math.max(0.45, Math.min(1.42, tgt.phi - (e.clientY - ly) * 0.0065));
-      lx = e.clientX; ly = e.clientY;
+      const dx = e.clientX - lx;
+      const dy = e.clientY - ly;
+      movedDist += Math.hypot(dx, dy);
+      tgt.theta -= dx * 0.0075;
+      tgt.phi = Math.max(0.45, Math.min(1.42, tgt.phi - dy * 0.0065));
+      lx = e.clientX;
+      ly = e.clientY;
       requestRender();
       return;
     }
@@ -1080,80 +1341,7 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
     const hits = raycaster.intersectObjects(interactive, false);
     if (hits.length && tooltipEl) {
       const { model, sp } = hits[0].object.userData;
-      const zh = isZh();
-      const t = (key, fallback) =>
-        window.SPOF_I18N && typeof window.SPOF_I18N.t === "function" ? window.SPOF_I18N.t(key, fallback) : fallback;
-      const utils = window.SPOF_LEADERBOARD_UTILS || {};
-      const toFinite = (v) => {
-        if (v === "" || v === null || v === undefined || typeof v === "boolean") return null;
-        if (typeof v === "string" && v.trim() === "") return null;
-        const n = Number(v);
-        return Number.isFinite(n) ? n : null;
-      };
-      const fmtK = (v) => (
-        v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))
-          ? `${Number(v) >= 0 ? "+" : "-"}$${Math.abs(Number(v)).toFixed(1)}k`
-          : "—"
-      );
-      const probeStr = model.is_full_context
-        ? (zh ? "全量披露" : "Full-Ctx")
-        : Number.isFinite(sp.underlying_probe_pct)
-        ? `${Number(sp.underlying_probe_pct).toFixed(1)}%`
-        : "—";
-      const trapStr = Number.isFinite(sp.trap_sel_plain)
-        ? `${sp.trap_sel_plain >= 0 ? "+" : ""}${Number(sp.trap_sel_plain).toFixed(1)}pp`
-        : "—";
-      const recallStr = Number.isFinite(sp.active_recall)
-        ? `${Number(sp.active_recall).toFixed(1)}%`
-        : "—";
-      const costInfo = typeof utils.normalizeCost === "function"
-        ? utils.normalizeCost(model)
-        : (() => {
-            const usd = toFinite(model.est_usd);
-            if (usd !== null) return { usd, converted: false, nativeRmb: null };
-            const rmb = toFinite(model.est_rmb);
-            if (rmb !== null) return { usd: rmb / 7.25, converted: true, nativeRmb: rmb };
-            return null;
-          })();
-      const fmtCostFn = typeof utils.fmtCost === "function"
-        ? utils.fmtCost
-        : (ci) => (ci ? `${ci.converted ? "~" : ""}$${ci.usd.toFixed(2)}` : "—");
-      const costStr = costInfo
-        ? `${fmtCostFn(costInfo)}${costInfo.converted ? ` (¥${costInfo.nativeRmb.toFixed(2)})` : ""}`
-        : "—";
-      const tokensStr = typeof utils.fmtTokens === "function"
-        ? utils.fmtTokens(model.total_tokens_m)
-        : (() => {
-            const n = toFinite(model.total_tokens_m);
-            return n === null ? "—" : `${n.toFixed(2)}M`;
-          })();
-      const cacheStr = typeof utils.fmtCacheHit === "function"
-        ? utils.fmtCacheHit(model.cache_hit_pct)
-        : (() => {
-            const n = toFinite(model.cache_hit_pct);
-            return n === null ? "—" : `${n.toFixed(1)}%`;
-          })();
-      const costLabel = t("lb.tt.cost", zh ? "运行成本 (全 64 局)" : "Run Cost (All 64)");
-      const tokensLabel = t("lb.tt.tokens", zh ? "总 Token (全 64 局)" : "Tokens (All 64)");
-      const cacheLabel = t("lb.tt.cache", zh ? "缓存命中率" : "Cache Hit %");
-      tooltipEl.innerHTML = `
-        <div class="tt-head"><span>${esc(model.label)}</span><span class="dot" style="background:${safeColor(model.color)}"></span></div>
-        <div class="tt-grid">
-          <span class="tt-k">${zh ? "净收益 (ΔV)" : "Net Gain (ΔV)"}</span><span class="tt-v">${fmtK(sp.delta_v)}</span>
-          <span class="tt-k">${zh ? "假备份选择性" : "Backup Selectivity"}</span><span class="tt-v">${trapStr}</span>
-          <span class="tt-k">${zh ? "主动止损率" : "Loss-Cut Rate"}</span><span class="tt-v">${recallStr}</span>
-          <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${esc(probeStr)}</span>
-          <span class="tt-k">${esc(costLabel)}</span><span class="tt-v">${esc(costStr)}</span>
-          <span class="tt-k">${esc(tokensLabel)}</span><span class="tt-v">${esc(tokensStr)}</span>
-          <span class="tt-k">${esc(cacheLabel)}</span><span class="tt-v">${esc(cacheStr)}</span>
-        </div>`;
-      const ttW = tooltipEl.offsetWidth || 250;
-      const ttH = tooltipEl.offsetHeight || 180;
-      const maxLeft = Math.max(12, rect.width - ttW - 12);
-      const maxTop = Math.max(12, rect.height - ttH - 12);
-      tooltipEl.style.left = `${Math.min(maxLeft, Math.max(12, e.clientX - rect.left + 14))}px`;
-      tooltipEl.style.top = `${Math.min(maxTop, Math.max(12, e.clientY - rect.top - 12))}px`;
-      tooltipEl.classList.add("visible");
+      renderModelTooltip(model, sp, e.clientX, e.clientY, rect);
       stage.style.cursor = "pointer";
       const nextKey = model.key || model.label;
       if (hoveredModelKey !== nextKey) {
@@ -1161,7 +1349,9 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
         requestRender();
       }
     } else if (tooltipEl) {
-      tooltipEl.classList.remove("visible");
+      if (!selectedModelKey) {
+        tooltipEl.classList.remove("visible");
+      }
       stage.style.cursor = "grab";
       if (hoveredModelKey !== null) {
         hoveredModelKey = null;
@@ -1169,11 +1359,38 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
       }
     }
   });
-  stage.addEventListener("pointerup", () => { dragging = false; });
+  stage.addEventListener("pointerup", (e) => {
+    const wasTap = dragging && movedDist < 6;
+    dragging = false;
+    if (!wasTap) return;
+    const rect = stage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(interactive, false);
+    if (hits.length) {
+      const { model, sp } = hits[0].object.userData;
+      const nextKey = model.key || model.label;
+      if (selectedModelKey === nextKey) {
+        selectedModelKey = null;
+        if (tooltipEl) tooltipEl.classList.remove("visible");
+      } else {
+        selectedModelKey = nextKey;
+        renderModelTooltip(model, sp, e.clientX, e.clientY, rect);
+      }
+      requestRender();
+    } else if (selectedModelKey !== null) {
+      selectedModelKey = null;
+      if (tooltipEl) tooltipEl.classList.remove("visible");
+      requestRender();
+    }
+  });
   stage.addEventListener("pointerleave", () => {
     dragging = false;
     hoveredModelKey = null;
-    if (tooltipEl) tooltipEl.classList.remove("visible");
+    if (!selectedModelKey && tooltipEl) tooltipEl.classList.remove("visible");
+    requestRender();
   });
 
   let stageWidth = stage.clientWidth;
@@ -1238,9 +1455,11 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
       stopLoop();
       return;
     }
+    tgt.radius = getDefaultRadius(stageWidth, stageHeight);
     camera.aspect = stageWidth / stageHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(stageWidth, stageHeight);
+    refreshTagMetrics();
     invalidateLabelCache();
     syncLoop();
   }
@@ -1298,25 +1517,75 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
     );
     camera.lookAt(0, 0.25, 0);
 
-    const projectEntry = (entry, dy = 0) => {
+    const placedBoxes = [];
+    const pad = { left: 8, right: 8, top: 8, bottom: 8 };
+    const hideEntry = (entry) => {
+      if (entry.lastOpacity !== "0") {
+        entry.el.style.opacity = "0";
+        entry.lastOpacity = "0";
+      }
+    };
+    const projectEntry = (entry, dy = 0, offsets = [[0, 0]]) => {
       proj.copy(entry.pos);
       proj.y += dy;
       proj.project(camera);
-      const sx = Math.round((proj.x * 0.5 + 0.5) * stageWidth);
-      const sy = Math.round((-proj.y * 0.5 + 0.5) * stageHeight);
-      const opacity = proj.z < 1 ? "1" : "0";
-      if (sx !== entry.lastX || sy !== entry.lastY) {
-        entry.el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`;
-        entry.lastX = sx;
-        entry.lastY = sy;
+      if (proj.z >= 1) {
+        hideEntry(entry);
+        return false;
       }
-      if (opacity !== entry.lastOpacity) {
-        entry.el.style.opacity = opacity;
-        entry.lastOpacity = opacity;
+      const sx = (proj.x * 0.5 + 0.5) * stageWidth;
+      const sy = (-proj.y * 0.5 + 0.5) * stageHeight;
+      const w = entry.tagW || 148;
+      const h = entry.tagH || 22;
+      let placed = null;
+      for (let i = 0; i < offsets.length; i++) {
+        placed = tryPlaceTag(sx + offsets[i][0], sy + offsets[i][1], w, h, stageWidth, stageHeight, placedBoxes, pad, 4);
+        if (placed) break;
       }
+      if (!placed) {
+        hideEntry(entry);
+        return false;
+      }
+      if (placed.cx !== entry.lastX || placed.cy !== entry.lastY) {
+        entry.el.style.transform = `translate3d(${placed.cx}px, ${placed.cy}px, 0) translate(-50%, -50%)`;
+        entry.lastX = placed.cx;
+        entry.lastY = placed.cy;
+      }
+      if (entry.lastOpacity !== "1") {
+        entry.el.style.opacity = "1";
+        entry.lastOpacity = "1";
+      }
+      return true;
     };
-    pointEntries.forEach((p) => projectEntry(p, 0.4));
-    axisEls.forEach((a) => projectEntry(a, 0));
+
+    const prioritizedPoints = [];
+    pointEntries.forEach((entry) => {
+      const isHovered = hoveredModelKey !== null && entry.modelKey === hoveredModelKey;
+      const isSelected = selectedModelKey !== null && entry.modelKey === selectedModelKey;
+      const isDefaultVisible = labelMode === "top3" && entry.isTop3;
+      if (isHovered || isSelected || isDefaultVisible) {
+        const prio = isHovered ? 0 : isSelected ? 1 : 2 + entry.rank;
+        prioritizedPoints.push({ entry, prio });
+      } else {
+        hideEntry(entry);
+      }
+    });
+    prioritizedPoints.sort((a, b) => a.prio - b.prio);
+    const modelOffsets = [
+      [0, 0],
+      [0, -26],
+      [0, 34],
+      [88, -14],
+      [-88, -14],
+      [88, 20],
+      [-88, 20],
+      [0, -52],
+      [0, 56],
+      [130, 0],
+      [-130, 0],
+    ];
+    prioritizedPoints.forEach(({ entry }) => projectEntry(entry, 0.4, modelOffsets));
+    axisEls.forEach((a) => projectEntry(a, 0, [[0, 0]]));
 
     renderer.render(scene, camera);
 
@@ -1328,14 +1597,21 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
 
   window.addEventListener("spof:langchange", () => {
     axisEls.forEach((a) => { a.el.textContent = isZh() ? a.zh : a.en; });
+    refreshTagMetrics();
+    invalidateLabelCache();
     requestRender();
   });
 
   return {
     setData,
+    setLabelMode: (nextMode) => {
+      labelMode = nextMode === "focus" ? "focus" : "top3";
+      invalidateLabelCache();
+      requestRender();
+    },
     resize: updateSize,
     reset: () => {
-      Object.assign(tgt, { theta: 0.62, phi: 1.05, radius: 11.2 });
+      Object.assign(tgt, { theta: 0.62, phi: 1.05, radius: getDefaultRadius(stageWidth || initW, stageHeight || initH) });
       requestRender();
     },
     setActive: (nextActive) => {
