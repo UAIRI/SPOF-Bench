@@ -17,7 +17,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .benchmark_pack import BenchmarkPack, resolve_pack_path
+from .benchmark_pack import BenchmarkPack, filter_pack_items, resolve_pack_path
 from .runner import (
     AnthropicBackend,
     GeminiBackend,
@@ -228,47 +228,22 @@ def load_and_filter_pack(
     """
     pack_path = resolve_pack_path(pack_spec)
     pack = BenchmarkPack.load(pack_path, verify=verify)
-    available_groups = sorted({it.group for it in pack.items})
-
-    if groups is not None:
-        raw_groups = groups.strip()
-        if not raw_groups:
-            raise SystemExit(
-                f"ERROR: --groups must not be empty (available groups for '{pack.pack_name}': {available_groups}; "
-                "or pass --groups all)."
-            )
-        if raw_groups.lower() != "all":
-            requested = [g.strip() for g in raw_groups.split(",") if g.strip()]
-            if not requested:
-                raise SystemExit(
-                    f"ERROR: --groups must specify at least one group name "
-                    f"(available groups for '{pack.pack_name}': {available_groups}; or pass --groups all)."
-                )
-            unknown = sorted(set(requested) - set(available_groups))
-            if unknown:
-                raise SystemExit(
-                    f"ERROR: unknown group(s) {unknown} for pack '{pack.pack_name}' "
-                    f"(available: {available_groups})."
-                )
-            keep_g = set(requested)
-            pack.items = [it for it in pack.items if it.group in keep_g]
-
-    if item_ids is not None:
-        keep_ids = {x.strip() for x in item_ids.split(",") if x.strip()}
-        if not keep_ids:
-            raise SystemExit("ERROR: --item-ids must specify at least one item_id.")
-        pack.items = [it for it in pack.items if it.item_id in keep_ids]
-
-    if max_items is not None:
-        if max_items <= 0:
-            raise SystemExit(f"ERROR: --max-items must be >= 1, got {max_items}.")
-        pack.items = pack.items[:max_items]
-
-    if not pack.items:
-        raise SystemExit(
-            f"ERROR: no items matched filters (groups={groups!r}, item_ids={item_ids!r}) "
-            f"in pack '{pack.pack_name}' (available groups: {available_groups})."
+    try:
+        pack.items = filter_pack_items(
+            pack,
+            groups=groups,
+            item_ids=item_ids,
+            max_items=max_items,
         )
+    except ValueError as exc:
+        msg = str(exc)
+        if msg.startswith("groups "):
+            msg = "--groups " + msg[len("groups ") :]
+        elif msg.startswith("item_ids "):
+            msg = "--item-ids " + msg[len("item_ids ") :]
+        elif msg.startswith("max_items "):
+            msg = "--max-items " + msg[len("max_items ") :]
+        raise SystemExit(f"ERROR: {msg}") from None
 
     return pack
 
