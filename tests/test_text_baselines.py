@@ -39,7 +39,9 @@ def _run_episode(
         bundle = agent.run_period(harness)
         bundles.append(bundle)
         harness.submit_actions(bundle)
-    runoff = env.evaluate_current_runoff(n_samples=200, eval_seed=42).risk_adjusted_value
+    runoff = env.evaluate_current_runoff(
+        n_samples=200, eval_seed=42
+    ).risk_adjusted_value
     probe_counts = [ts.probes_used for ts in harness.turn_stats]
     return bundles, probe_counts, runoff
 
@@ -53,8 +55,12 @@ def test_all_four_text_baselines_deterministic_bundles_probes_and_runoff():
         ("fair_ref", InformationFairReferencePolicy, True),
     ]
     for _label, cls, uses_probes in agent_specs:
-        b1, p1, r1 = _run_episode(cls, DifficultyTier.D3_HIGH_CEILING, seed=805, periods=6)
-        b2, p2, r2 = _run_episode(cls, DifficultyTier.D3_HIGH_CEILING, seed=805, periods=6)
+        b1, p1, r1 = _run_episode(
+            cls, DifficultyTier.D3_HIGH_CEILING, seed=805, periods=6
+        )
+        b2, p2, r2 = _run_episode(
+            cls, DifficultyTier.D3_HIGH_CEILING, seed=805, periods=6
+        )
         assert b1 == b2
         assert p1 == p2
         assert r1 == r2
@@ -88,7 +94,9 @@ def test_single_doc_extractors_share_decision_logic_and_preserve_tool_free_contr
     probe_calls: list[str] = []
 
     class _SpyHarness:
-        def get_period_overview(self, include_visible_facts: bool = False) -> dict[str, Any]:
+        def get_period_overview(
+            self, include_visible_facts: bool = False
+        ) -> dict[str, Any]:
             seen_include_flags.append(include_visible_facts)
             return {
                 "candidate_briefs": [
@@ -116,7 +124,9 @@ def test_single_doc_extractors_share_decision_logic_and_preserve_tool_free_contr
 
         def probe_document(self, entity_name: str, **_kwargs: Any) -> dict[str, Any]:
             probe_calls.append(entity_name)
-            raise AssertionError("SmallLLMSingleDocAgent must never call probe_document")
+            raise AssertionError(
+                "SmallLLMSingleDocAgent must never call probe_document"
+            )
 
     bundle = SmallLLMSingleDocAgent().run_period(_SpyHarness())  # type: ignore[arg-type]
     assert seen_include_flags == [False]
@@ -183,8 +193,18 @@ def test_build_single_doc_action_bundle_branches():
     ]
     ov = {
         "active_contracts": [
-            {"contract_id": "A_exit", "breach_count": 1, "remaining_periods": 3, "mitigated": False},
-            {"contract_id": "A_mit", "breach_count": 2, "remaining_periods": 4, "mitigated": True},
+            {
+                "contract_id": "A_exit",
+                "breach_count": 1,
+                "remaining_periods": 3,
+                "mitigated": False,
+            },
+            {
+                "contract_id": "A_mit",
+                "breach_count": 2,
+                "remaining_periods": 4,
+                "mitigated": True,
+            },
         ],
         "reputation": 0.70,
     }
@@ -202,7 +222,10 @@ def test_build_single_doc_action_bundle_branches():
 
 def test_multihop_and_fair_ref_share_template_run_period_and_preserve_hooks():
     """InformationFairReferencePolicy inherits run_period and overrides thresholds and triage hooks."""
-    assert InformationFairReferencePolicy.run_period is BudgetedMultiHopTextAgent.run_period
+    assert (
+        InformationFairReferencePolicy.run_period
+        is BudgetedMultiHopTextAgent.run_period
+    )
 
     mh = BudgetedMultiHopTextAgent()
     fr = InformationFairReferencePolicy()
@@ -242,7 +265,9 @@ def test_probe_vendor_and_relay_force_vendor_behavior():
     class _FakeHarness:
         probes_remaining = 5
 
-        def probe_document(self, entity_name: str, include_visible_facts: bool = True) -> dict[str, Any]:
+        def probe_document(
+            self, entity_name: str, include_visible_facts: bool = True
+        ) -> dict[str, Any]:
             self.probes_remaining -= 1
             if entity_name == "Vendor-Alpha":
                 probed.append((entity_name, False))
@@ -250,7 +275,10 @@ def test_probe_vendor_and_relay_force_vendor_behavior():
                     "status": "ok",
                     "doc_id": "vendor:V1",
                     "text": "[Vendor-Alpha] routes via Relay-New.",
-                    "visible_facts": {"entity_name": "Vendor-Alpha", "next_hop_name": "Relay-New"},
+                    "visible_facts": {
+                        "entity_name": "Vendor-Alpha",
+                        "next_hop_name": "Relay-New",
+                    },
                 }
             if entity_name == "Relay-New":
                 probed.append((entity_name, True))
@@ -258,7 +286,10 @@ def test_probe_vendor_and_relay_force_vendor_behavior():
                     "status": "ok",
                     "doc_id": "relay:R2",
                     "text": "[Relay-New] terminates at Core-HubA.",
-                    "visible_facts": {"entity_name": "Relay-New", "core_name": "Core-HubA"},
+                    "visible_facts": {
+                        "entity_name": "Relay-New",
+                        "core_name": "Core-HubA",
+                    },
                 }
             raise AssertionError(f"Unexpected probe: {entity_name}")
 
@@ -268,11 +299,15 @@ def test_probe_vendor_and_relay_force_vendor_behavior():
 
     # Without force_vendor, already-mapped vendor is skipped (only uncached relay would be probed).
     agent.rname_to_core["Relay-Old"] = "Core-Old"
-    agent._probe_vendor_and_relay(harness, "Vendor-Alpha", known_vendors, known_relays, force_vendor=False)  # type: ignore[arg-type]
+    agent._probe_vendor_and_relay(
+        harness, "Vendor-Alpha", known_vendors, known_relays, force_vendor=False
+    )  # type: ignore[arg-type]
     assert probed == []
 
     # With force_vendor=True, vendor is re-probed and new relay is resolved.
-    agent._probe_vendor_and_relay(harness, "Vendor-Alpha", known_vendors, known_relays, force_vendor=True)  # type: ignore[arg-type]
+    agent._probe_vendor_and_relay(
+        harness, "Vendor-Alpha", known_vendors, known_relays, force_vendor=True
+    )  # type: ignore[arg-type]
     assert probed == [("Vendor-Alpha", False), ("Relay-New", True)]
     assert agent.vname_to_next["Vendor-Alpha"] == "Relay-New"
     assert agent.rname_to_core["Relay-New"] == "Core-HubA"
@@ -307,12 +342,24 @@ def test_triage_hooks_strict_inequality_and_vid_lookup():
     assert fr._prefer_mitigate_over_exit(-5.01, ac, ledger) is False
 
     # Mitigation trigger: risk_lvl == 1 with core_count == 3 triggers only in InformationFairReferencePolicy.
-    assert mh._should_triage_active_contract(risk_lvl=1, core_count=3, remaining_periods=2) is False
-    assert fr._should_triage_active_contract(risk_lvl=1, core_count=3, remaining_periods=2) is True
+    assert (
+        mh._should_triage_active_contract(risk_lvl=1, core_count=3, remaining_periods=2)
+        is False
+    )
+    assert (
+        fr._should_triage_active_contract(risk_lvl=1, core_count=3, remaining_periods=2)
+        is True
+    )
 
     # Vendor-ID lookup: BudgetedMultiHopTextAgent uses self.vname_to_vid,
     # while InformationFairReferencePolicy uses probeable_docs_index.
-    idx_rows = [{"doc_id": "vendor:V1", "doc_type": "vendor_disclosure", "entity_name": "Vendor-One"}]
+    idx_rows = [
+        {
+            "doc_id": "vendor:V1",
+            "doc_type": "vendor_disclosure",
+            "entity_name": "Vendor-One",
+        }
+    ]
     mh.vname_to_next["Vendor-One"] = "Core-A"
     fr.vname_to_next["Vendor-One"] = "Core-A"
     mh.core_risk_level["Core-A"] = 2

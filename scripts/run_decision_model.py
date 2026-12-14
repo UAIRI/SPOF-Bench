@@ -12,10 +12,17 @@ import sys
 from pathlib import Path
 
 _SRC = str(Path(__file__).resolve().parents[1] / "src")
-if _SRC not in sys.path:
-    sys.path.insert(0, _SRC)
 
-from spof_bench.decision_model import cli_main as main
+
+def _load_main():
+    if _SRC not in sys.path:
+        sys.path.insert(0, _SRC)
+    from spof_bench.decision_model import cli_main as _main
+
+    return _main
+
+
+main = _load_main()
 
 __all__ = ["main"]
 

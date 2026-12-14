@@ -4,7 +4,12 @@
 Delegates directly to the packaged `spof_bench.verify_replay` CLI (`spof-bench-verify`).
 """
 
-from spof_bench.verify_replay import extract_actions, load_eval_payload, main, verify_eval
+from spof_bench.verify_replay import (
+    extract_actions,
+    load_eval_payload,
+    main,
+    verify_eval,
+)
 
 __all__ = ["extract_actions", "load_eval_payload", "verify_eval", "main"]
 

@@ -53,6 +53,7 @@ dev = [
     "pytest>=8.0",
     "mypy>=1.11",
     "pre-commit>=3.7",
+    "ruff>=0.11,<0.18",
 ]
 
 [project.scripts]
@@ -114,3 +115,10 @@ module = [
     "sklearn.*",
 ]
 ignore_missing_imports = true
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W", "I", "B", "UP"]

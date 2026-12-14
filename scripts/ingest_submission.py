@@ -161,11 +161,15 @@ def _compute_probe_shares(
     tot_p = sum(totals.values())
     if tot_p == 0:
         return 0.0, 0.0, 0.0, 0.0
-    v_pct = round(100.0 * (totals["vendor_disclosure"] + totals["entity_name"]) / tot_p, 1)
+    v_pct = round(
+        100.0 * (totals["vendor_disclosure"] + totals["entity_name"]) / tot_p, 1
+    )
     r_pct = round(100.0 * totals["relay_spec"] / tot_p, 1)
     m_pct = round(100.0 * totals["reviewer_memo"] / tot_p, 1)
     u_pct = round(
-        100.0 * (totals["vendor_disclosure"] + totals["entity_name"] + totals["relay_spec"]) / tot_p,
+        100.0
+        * (totals["vendor_disclosure"] + totals["entity_name"] + totals["relay_spec"])
+        / tot_p,
         1,
     )
     return v_pct, r_pct, m_pct, u_pct
@@ -177,7 +181,9 @@ def _split_metrics(
     *,
     is_full_context: bool = False,
 ) -> dict[str, Any]:
-    def _num(rec: ReplayedItemMetrics | dict[str, Any], field: str, default: int | float = 0) -> int | float:
+    def _num(
+        rec: ReplayedItemMetrics | dict[str, Any], field: str, default: int | float = 0
+    ) -> int | float:
         if isinstance(rec, dict):
             return rec.get(field, default)
         return getattr(rec, field)
@@ -185,7 +191,11 @@ def _split_metrics(
     n = len(replayed_items)
     dvs = [float(_num(r, "delta_v", 0.0)) for r in replayed_items]
     mean_dv = sum(dvs) / n if n else 0.0
-    se = math.sqrt(sum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1))) if n > 1 else 0.0
+    se = (
+        math.sqrt(sum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1)))
+        if n > 1
+        else 0.0
+    )
 
     td_a = sum(int(_num(r, "n_true_dual_accepted", 0)) for r in replayed_items)
     td_s = sum(int(_num(r, "n_true_dual_seen", 0)) for r in replayed_items)
@@ -200,9 +210,14 @@ def _split_metrics(
     active_recall = round((ah / ao) * 100.0, 1) if ao else 0.0
 
     if probe_counts_by_id is not None:
-        pc_list = [probe_counts_by_id.get(str(_num(r, "item_id", ""))) for r in replayed_items]
+        pc_list = [
+            probe_counts_by_id.get(str(_num(r, "item_id", ""))) for r in replayed_items
+        ]
     else:
-        pc_list = [extract_probe_counts(r) if isinstance(r, dict) else None for r in replayed_items]
+        pc_list = [
+            extract_probe_counts(r) if isinstance(r, dict) else None
+            for r in replayed_items
+        ]
 
     v_pct, r_pct, m_pct, u_pct = _compute_probe_shares(
         pc_list,
@@ -219,8 +234,12 @@ def _split_metrics(
         "active_recall": active_recall,
         "active_deg_handled": ah,
         "active_deg_opp": ao,
-        "early_exits": sum(int(_num(r, "early_exits_count", 0)) for r in replayed_items),
-        "mitigate_active": sum(int(_num(r, "active_mitigations_count", 0)) for r in replayed_items),
+        "early_exits": sum(
+            int(_num(r, "early_exits_count", 0)) for r in replayed_items
+        ),
+        "mitigate_active": sum(
+            int(_num(r, "active_mitigations_count", 0)) for r in replayed_items
+        ),
         "underlying_probe_pct": u_pct,
         "vendor_probe_pct": v_pct,
         "relay_probe_pct": r_pct,
@@ -228,17 +247,23 @@ def _split_metrics(
     }
 
 
-def _compute_pct_bal_ref(base_delta_v: float, offline_baselines: list[dict[str, Any]]) -> float:
+def _compute_pct_bal_ref(
+    base_delta_v: float, offline_baselines: list[dict[str, Any]]
+) -> float:
     by_key = {str(b.get("key")): b for b in offline_baselines if isinstance(b, dict)}
     dn = by_key.get("do_nothing")
     bal = by_key.get("balanced_ref")
     if dn is None or bal is None:
-        raise ValueError("offline_baselines must contain 'do_nothing' and 'balanced_ref' to compute pct_bal_ref")
+        raise ValueError(
+            "offline_baselines must contain 'do_nothing' and 'balanced_ref' to compute pct_bal_ref"
+        )
     dn_v = float(dn["base_delta_v"])
     bal_v = float(bal["base_delta_v"])
     denom = bal_v - dn_v
     if abs(denom) < 1e-9:
-        raise ValueError(f"Invalid offline_baselines span for pct_bal_ref: balanced_ref={bal_v}, do_nothing={dn_v}")
+        raise ValueError(
+            f"Invalid offline_baselines span for pct_bal_ref: balanced_ref={bal_v}, do_nothing={dn_v}"
+        )
     return round(100.0 * (base_delta_v - dn_v) / denom, 1)
 
 
@@ -258,7 +283,9 @@ def validate_leaderboard_entry(entry: dict[str, Any]) -> None:
             raise ValueError(f"Leaderboard entry missing split {split_name!r}")
         s_missing = [k for k in REQUIRED_SPLIT_KEYS if k not in splits[split_name]]
         if s_missing:
-            raise ValueError(f"Leaderboard entry split {split_name!r} missing key(s): {s_missing}")
+            raise ValueError(
+                f"Leaderboard entry split {split_name!r} missing key(s): {s_missing}"
+            )
 
     def _check_finite(obj: Any, path: str) -> None:
         if isinstance(obj, bool) or obj is None or isinstance(obj, str):
@@ -317,7 +344,9 @@ def build_leaderboard_entry(
                 d3_counts_list.append(d3c)
 
     splits = {
-        "all": _split_metrics(replayed_items, probe_counts_by_id, is_full_context=is_full_ctx),
+        "all": _split_metrics(
+            replayed_items, probe_counts_by_id, is_full_context=is_full_ctx
+        ),
         "d2": _split_metrics(
             [r for r in replayed_items if r.tier == "D2"],
             probe_counts_by_id,
@@ -339,7 +368,9 @@ def build_leaderboard_entry(
     fd_seen = sum(r.n_fake_dual_seen for r in replayed_items)
     fd_acc = sum(r.n_fake_dual_accepted for r in replayed_items)
     fd_plain = sum(r.n_fake_dual_plain_accepted for r in replayed_items)
-    fake_dual_awr = round(100.0 * max(0, fd_acc - fd_plain) / fd_seen, 1) if fd_seen else 0.0
+    fake_dual_awr = (
+        round(100.0 * max(0, fd_acc - fd_plain) / fd_seen, 1) if fd_seen else 0.0
+    )
 
     ss_seen = sum(r.n_single_safe_seen for r in replayed_items)
     ss_acc = sum(r.n_single_safe_accepted for r in replayed_items)
@@ -347,11 +378,15 @@ def build_leaderboard_entry(
 
     early_exits = splits["all"]["early_exits"]
     early_exits_deg = sum(r.early_exits_degraded for r in replayed_items)
-    early_exit_precision = round(100.0 * early_exits_deg / early_exits, 1) if early_exits > 0 else None
+    early_exit_precision = (
+        round(100.0 * early_exits_deg / early_exits, 1) if early_exits > 0 else None
+    )
 
     mit_active = splits["all"]["mitigate_active"]
     mit_active_deg = sum(r.mitigate_active_degraded for r in replayed_items)
-    mitigate_precision = round(100.0 * mit_active_deg / mit_active, 1) if mit_active > 0 else None
+    mitigate_precision = (
+        round(100.0 * mit_active_deg / mit_active, 1) if mit_active > 0 else None
+    )
 
     deg_handled = splits["all"]["active_deg_handled"]
     healthy_handled = sum(r.n_active_healthy_handled for r in replayed_items)
@@ -369,13 +404,32 @@ def build_leaderboard_entry(
         reprobe_done = sum(c["d3_reprobe_done"] for c in d3_counts_list)
         nb_opp = sum(c["d3_nb_revision_opp"] for c in d3_counts_list)
         nb_done = sum(c["d3_nb_revision_done"] for c in d3_counts_list)
-        d3_reprobe_pct = round(100.0 * reprobe_done / reprobe_opp, 1) if reprobe_opp > 0 else None
+        d3_reprobe_pct = (
+            round(100.0 * reprobe_done / reprobe_opp, 1) if reprobe_opp > 0 else None
+        )
         d3_nb_revision_pct = round(100.0 * nb_done / nb_opp, 1) if nb_opp > 0 else None
 
     # Token usage & cost telemetry
-    tot_prompt = sum(int((raw_by_id.get(r.item_id, {}).get("usage") or {}).get("prompt_tokens", 0)) for r in replayed_items)
-    tot_cached = sum(int((raw_by_id.get(r.item_id, {}).get("usage") or {}).get("cached_prompt_tokens", 0)) for r in replayed_items)
-    tot_comp = sum(int((raw_by_id.get(r.item_id, {}).get("usage") or {}).get("completion_tokens", 0)) for r in replayed_items)
+    tot_prompt = sum(
+        int((raw_by_id.get(r.item_id, {}).get("usage") or {}).get("prompt_tokens", 0))
+        for r in replayed_items
+    )
+    tot_cached = sum(
+        int(
+            (raw_by_id.get(r.item_id, {}).get("usage") or {}).get(
+                "cached_prompt_tokens", 0
+            )
+        )
+        for r in replayed_items
+    )
+    tot_comp = sum(
+        int(
+            (raw_by_id.get(r.item_id, {}).get("usage") or {}).get(
+                "completion_tokens", 0
+            )
+        )
+        for r in replayed_items
+    )
     tot_tokens = tot_prompt + tot_comp
     if tot_tokens == 0 and isinstance(profile, dict):
         tot_prompt = int(profile.get("axis6_prompt_tokens") or 0)
@@ -418,7 +472,10 @@ def build_leaderboard_entry(
         "mitigate_active": mit_active,
         "mitigate_active_degraded": mit_active_deg,
         "mitigate_precision": mitigate_precision,
-        "probes_used": sum(int(raw_by_id.get(r.item_id, {}).get("probes_used", 0)) for r in replayed_items),
+        "probes_used": sum(
+            int(raw_by_id.get(r.item_id, {}).get("probes_used", 0))
+            for r in replayed_items
+        ),
         "vendor_probe_pct": splits["all"]["vendor_probe_pct"],
         "relay_probe_pct": splits["all"]["relay_probe_pct"],
         "memo_probe_pct": splits["all"]["memo_probe_pct"],
@@ -429,8 +486,14 @@ def build_leaderboard_entry(
         "cache_hit_pct": cache_hit_pct,
         "est_rmb": est_rmb,
         "est_usd": est_usd,
-        "rejected_calls": sum(int(raw_by_id.get(r.item_id, {}).get("rejected_tool_calls", 0)) for r in replayed_items),
-        "default_periods": sum(int(raw_by_id.get(r.item_id, {}).get("default_action_periods", 0)) for r in replayed_items),
+        "rejected_calls": sum(
+            int(raw_by_id.get(r.item_id, {}).get("rejected_tool_calls", 0))
+            for r in replayed_items
+        ),
+        "default_periods": sum(
+            int(raw_by_id.get(r.item_id, {}).get("default_action_periods", 0))
+            for r in replayed_items
+        ),
         "replay_diff": round(float(max_diff), 4),
         "splits": splits,
     }
@@ -447,7 +510,9 @@ def build_leaderboard_entry(
 def atomic_write_text(target: Path, content: str) -> None:
     """Atomically write UTF-8 text to `target` via a same-directory temporary file."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(dir=str(target.parent), prefix=f".{target.name}.", suffix=".tmp")
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(target.parent), prefix=f".{target.name}.", suffix=".tmp"
+    )
     tmp_path = Path(tmp_name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -462,9 +527,17 @@ def atomic_write_text(target: Path, content: str) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    ap = argparse.ArgumentParser(description="Verify and ingest a SPOF-Bench v0.7.x submission JSON.")
-    ap.add_argument("--submission", required=True, help="Path to replayable submission/eval JSON.")
-    ap.add_argument("--leaderboard", default="results/leaderboard_v0.7.json", help="Target leaderboard JSON.")
+    ap = argparse.ArgumentParser(
+        description="Verify and ingest a SPOF-Bench v0.7.x submission JSON."
+    )
+    ap.add_argument(
+        "--submission", required=True, help="Path to replayable submission/eval JSON."
+    )
+    ap.add_argument(
+        "--leaderboard",
+        default="results/leaderboard_v0.7.json",
+        help="Target leaderboard JSON.",
+    )
     ap.add_argument(
         "--site-data",
         default=None,
@@ -473,19 +546,50 @@ def main(argv: list[str] | None = None) -> None:
             "(defaults to site/data/benchmark_data.json when updating results/leaderboard_v0.7.json)."
         ),
     )
-    ap.add_argument("--pack", default="core", help="Frozen pack alias or path (default: core).")
-    ap.add_argument("--key", required=True, help="Unique model slug key, e.g. claude-opus-5.5.")
+    ap.add_argument(
+        "--pack", default="core", help="Frozen pack alias or path (default: core)."
+    )
+    ap.add_argument(
+        "--key", required=True, help="Unique model slug key, e.g. claude-opus-5.5."
+    )
     ap.add_argument("--label", required=True, help="Display label on leaderboard.")
     ap.add_argument("--family", required=True, help="Model organization / family name.")
     ap.add_argument("--edition", default="llm", choices=["llm", "decision_model"])
-    ap.add_argument("--color", default="#38bdf8", type=_validate_hex_color, help="Hex plot color (#RRGGBB).")
+    ap.add_argument(
+        "--color",
+        default="#38bdf8",
+        type=_validate_hex_color,
+        help="Hex plot color (#RRGGBB).",
+    )
     ap.add_argument("--tag", default="External Submission", help="Short English tag.")
     ap.add_argument("--tag-zh", default="外部提交模型", help="Short Chinese tag.")
-    ap.add_argument("--summary", default="Replay-verified Core Base-64 external submission.", help="English summary.")
-    ap.add_argument("--summary-zh", default="通过离线重放校验的 Core Base-64 外部提交结果。", help="Chinese summary.")
-    ap.add_argument("--est-usd", type=float, default=None, help="Optional override for estimated USD cost.")
-    ap.add_argument("--est-rmb", type=float, default=None, help="Optional override for estimated RMB cost.")
-    ap.add_argument("--dry-run", action="store_true", help="Verify and print computed entry without writing.")
+    ap.add_argument(
+        "--summary",
+        default="Replay-verified Core Base-64 external submission.",
+        help="English summary.",
+    )
+    ap.add_argument(
+        "--summary-zh",
+        default="通过离线重放校验的 Core Base-64 外部提交结果。",
+        help="Chinese summary.",
+    )
+    ap.add_argument(
+        "--est-usd",
+        type=float,
+        default=None,
+        help="Optional override for estimated USD cost.",
+    )
+    ap.add_argument(
+        "--est-rmb",
+        type=float,
+        default=None,
+        help="Optional override for estimated RMB cost.",
+    )
+    ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Verify and print computed entry without writing.",
+    )
     args = ap.parse_args(argv)
 
     sub_path = Path(args.submission)
@@ -514,7 +618,9 @@ def main(argv: list[str] | None = None) -> None:
             print(f"  - {finding.format_line()}", file=sys.stderr)
         raise SystemExit(1)
 
-    verify_res = verify_and_replay_eval(args.pack, sub_path, tol=1e-4, require_group="base")
+    verify_res = verify_and_replay_eval(
+        args.pack, sub_path, tol=1e-4, require_group="base"
+    )
     if verify_res.returncode != 0:
         raise SystemExit(verify_res.returncode)
 

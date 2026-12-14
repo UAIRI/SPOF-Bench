@@ -29,8 +29,16 @@ To request evaluation on our contamination-free held-out split (disjoint fiction
 pip install -e ".[inspect,dev]"
 pre-commit install
 pre-commit run --all-files
+ruff check src scripts tests
+ruff format --check src scripts tests
 mypy src
 pytest -q
 ```
 
-All PRs modifying simulator, harness, scoring, or adapter code must pass `mypy src` with zero errors, keep the full `pytest` suite passing, and preserve `0.0000` replay parity on frozen v0.7.x packs.
+To auto-format Python source, script, and test files locally before committing:
+
+```bash
+ruff format src scripts tests
+```
+
+All PRs modifying simulator, harness, scoring, or adapter code must pass `ruff check src scripts tests`, `ruff format --check src scripts tests`, and `mypy src` with zero errors, keep the full `pytest` suite passing, and preserve `0.0000` replay parity on frozen v0.7.x packs.

@@ -94,8 +94,12 @@ def test_spof_bench_exports_full_public_sdk_surface() -> None:
         "score_result_payload",
     }
 
-    missing_attrs = [name for name in sorted(required_symbols) if not hasattr(spof_bench, name)]
-    assert not missing_attrs, f"Missing public attributes on spof_bench: {missing_attrs}"
+    missing_attrs = [
+        name for name in sorted(required_symbols) if not hasattr(spof_bench, name)
+    ]
+    assert not missing_attrs, (
+        f"Missing public attributes on spof_bench: {missing_attrs}"
+    )
 
     exported = set(spof_bench.__all__)
     missing_all = sorted(required_symbols - exported)
@@ -107,12 +111,16 @@ def test_spof_bench_exports_full_public_sdk_surface() -> None:
         import forkbench
 
     missing_core = sorted(set(forkbench.__all__) - exported)
-    assert not missing_core, f"forkbench.__all__ symbols missing from spof_bench.__all__: {missing_core}"
+    assert not missing_core, (
+        f"forkbench.__all__ symbols missing from spof_bench.__all__: {missing_core}"
+    )
 
 
 def test_unified_version_matches_pyproject_and_run_metadata() -> None:
     """pyproject.toml version, spof_bench.__version__, forkbench.__version__, and run_metadata must all match."""
-    pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    pyproject = tomllib.loads(
+        (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    )
     expected_version = pyproject["project"]["version"]
 
     with warnings.catch_warnings():
@@ -124,7 +132,9 @@ def test_unified_version_matches_pyproject_and_run_metadata() -> None:
 
     pack = BenchmarkPack.load(resolve_pack_path("mini"), verify=True)
     pack.items = [it for it in pack.items if it.group == "base"][:1]
-    report = BenchmarkRunner(MockPersonaBackend("frontier_multihop"), runoff_samples=50).run_pack(pack)
+    report = BenchmarkRunner(
+        MockPersonaBackend("frontier_multihop"), runoff_samples=50
+    ).run_pack(pack)
     assert report["run_metadata"]["forkbench_version"] == expected_version
 
 
@@ -171,7 +181,9 @@ def test_all_cli_flags_define_non_empty_help_text(name: str, parser_builder) -> 
     assert not missing_help, f"{name} has CLI flags without help text: {missing_help}"
 
 
-def test_forkbench_eval_emits_deprecation_warning(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+def test_forkbench_eval_emits_deprecation_warning(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     """Invoking the legacy `forkbench-eval` script name must emit a DeprecationWarning pointing to `spof-bench`."""
     monkeypatch.setattr(sys, "argv", ["/usr/local/bin/forkbench-eval", "--version"])
     with warnings.catch_warnings(record=True) as caught:
@@ -180,7 +192,9 @@ def test_forkbench_eval_emits_deprecation_warning(monkeypatch: pytest.MonkeyPatc
             spof_bench_main()
     assert exc_info.value.code == 0
     capsys.readouterr()
-    dep_msgs = [str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)]
+    dep_msgs = [
+        str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)
+    ]
     assert any("spof-bench" in msg and "forkbench-eval" in msg for msg in dep_msgs), (
         f"Expected DeprecationWarning for forkbench-eval, got: {dep_msgs}"
     )
@@ -208,9 +222,15 @@ def test_docs_and_submit_html_align_on_commands_api_keys_and_submission_rules() 
 
     for path in doc_paths:
         text = path.read_text(encoding="utf-8")
-        assert "spof_bench/spofbench_core_v07" in text, f"{path.name} must promote spof_bench/spofbench_core_v07"
-        assert "spof-bench-verify" in text, f"{path.name} must instruct spof-bench-verify"
-        assert "--export-submission" in text, f"{path.name} must require --export-submission"
+        assert "spof_bench/spofbench_core_v07" in text, (
+            f"{path.name} must promote spof_bench/spofbench_core_v07"
+        )
+        assert "spof-bench-verify" in text, (
+            f"{path.name} must instruct spof-bench-verify"
+        )
+        assert "--export-submission" in text, (
+            f"{path.name} must require --export-submission"
+        )
         for env_var in required_env_vars:
             assert env_var in text, f"{path.name} must document {env_var}"
 
@@ -234,7 +254,9 @@ def test_docs_and_submit_html_align_on_commands_api_keys_and_submission_rules() 
     assert "python -m forkbench.cli" not in steps_text
 
     # Verify PR template no longer references scripts/verify_replay.py
-    pr_template = (REPO_ROOT / ".github" / "PULL_REQUEST_TEMPLATE.md").read_text(encoding="utf-8")
+    pr_template = (REPO_ROOT / ".github" / "PULL_REQUEST_TEMPLATE.md").read_text(
+        encoding="utf-8"
+    )
     assert "scripts/verify_replay.py" not in pr_template
     assert "raw transcripts" in pr_template.lower()
 
@@ -280,12 +302,26 @@ def test_legacy_forkbench_shim_emits_deprecation_and_preserves_identity(
             fb_verify = importlib.import_module("forkbench.verify_replay")
             fb_inspect = importlib.import_module("forkbench.inspect_adapter")
 
-        dep_msgs = [str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)]
-        assert any("forkbench" in m and "spof_bench" in m for m in dep_msgs), f"Expected package warning: {dep_msgs}"
-        assert any("forkbench.engine" in m and "spof_bench.engine" in m for m in dep_msgs)
-        assert any("forkbench.runner" in m and "spof_bench.runner" in m for m in dep_msgs)
-        assert any("forkbench.verify_replay" in m and "spof_bench.verify_replay" in m for m in dep_msgs)
-        assert any("forkbench.inspect_adapter" in m and "spof_bench.inspect_adapter" in m for m in dep_msgs)
+        dep_msgs = [
+            str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)
+        ]
+        assert any("forkbench" in m and "spof_bench" in m for m in dep_msgs), (
+            f"Expected package warning: {dep_msgs}"
+        )
+        assert any(
+            "forkbench.engine" in m and "spof_bench.engine" in m for m in dep_msgs
+        )
+        assert any(
+            "forkbench.runner" in m and "spof_bench.runner" in m for m in dep_msgs
+        )
+        assert any(
+            "forkbench.verify_replay" in m and "spof_bench.verify_replay" in m
+            for m in dep_msgs
+        )
+        assert any(
+            "forkbench.inspect_adapter" in m and "spof_bench.inspect_adapter" in m
+            for m in dep_msgs
+        )
 
         # Exact module & class identity across canonical and legacy namespaces
         assert fb_engine is spof_engine
@@ -322,7 +358,11 @@ def test_legacy_forkbench_python_m_cli_entrypoints_work(module_name: str) -> Non
     """`python -m forkbench.<cli_mod> --help` must exit 0 cleanly for backward compatibility."""
     env = dict(os.environ)
     src_dir = str(REPO_ROOT / "src")
-    env["PYTHONPATH"] = f"{src_dir}{os.pathsep}{env['PYTHONPATH']}" if env.get("PYTHONPATH") else src_dir
+    env["PYTHONPATH"] = (
+        f"{src_dir}{os.pathsep}{env['PYTHONPATH']}"
+        if env.get("PYTHONPATH")
+        else src_dir
+    )
     proc = subprocess.run(
         [sys.executable, "-m", module_name, "--help"],
         capture_output=True,
@@ -330,5 +370,7 @@ def test_legacy_forkbench_python_m_cli_entrypoints_work(module_name: str) -> Non
         env=env,
         check=False,
     )
-    assert proc.returncode == 0, f"{module_name} --help failed:\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+    assert proc.returncode == 0, (
+        f"{module_name} --help failed:\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+    )
     assert "usage:" in proc.stdout.lower()

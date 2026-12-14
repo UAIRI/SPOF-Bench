@@ -18,10 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from spof_bench.benchmark_pack import BenchmarkPack
-    from spof_bench.privacy import sanitize_text
-    from spof_bench.types import ActionBundle, Posture
-    from spof_bench.verify_replay import create_replay_harness, extract_actions
+    pass
 
 COMPLETE_MODELS = [
     "gemini-4-neon",
@@ -44,7 +41,9 @@ DUPLICATED_PERIOD_EQUITY_FIELDS: tuple[str, ...] = (
 )
 
 
-def build_replays_index(replays: list[dict[str, Any]], version: str = "v0.7.0") -> dict[str, Any]:
+def build_replays_index(
+    replays: list[dict[str, Any]], version: str = "v0.7.0"
+) -> dict[str, Any]:
     """Build a compact manifest with lightweight metadata for each replay case."""
     cases: list[dict[str, Any]] = []
     for case in replays:
@@ -103,6 +102,7 @@ def write_split_replays(
         case_paths.append(case_path)
 
     return index_path, case_paths
+
 
 DECISION_MODEL_RUNS: list[dict[str, Any]] = [
     {
@@ -428,14 +428,20 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
 }
 
 
-def _compute_equity_curve(it: Any, rec: dict[str, Any], runoff_n: int = 1500) -> list[dict[str, Any]]:
+def _compute_equity_curve(
+    it: Any, rec: dict[str, Any], runoff_n: int = 1500
+) -> list[dict[str, Any]]:
     """Deterministically replay a model's transcript to extract per-period cumulative ΔV (K-line / equity curve)."""
     from spof_bench.types import ActionBundle, Posture
     from spof_bench.verify_replay import create_replay_harness, extract_actions
 
     acts = extract_actions(rec)
     h = create_replay_harness(it)
-    v0 = float(h.env.evaluate_current_runoff(n_samples=runoff_n, eval_seed=it.eval_seed).risk_adjusted_value)
+    v0 = float(
+        h.env.evaluate_current_runoff(
+            n_samples=runoff_n, eval_seed=it.eval_seed
+        ).risk_adjusted_value
+    )
     prev_dv = 0.0
     curve: list[dict[str, Any]] = []
     for s_idx in range(it.horizon_k):
@@ -443,9 +449,17 @@ def _compute_equity_curve(it: Any, rec: dict[str, Any], runoff_n: int = 1500) ->
             break
         cur_period = int(h.env.state.period)
         h.get_period_overview(agent_memo=it.snapshot.agent_memo if s_idx == 0 else None)
-        act = acts[s_idx] if s_idx < len(acts) else ActionBundle(next_posture=Posture.BALANCED)
+        act = (
+            acts[s_idx]
+            if s_idx < len(acts)
+            else ActionBundle(next_posture=Posture.BALANCED)
+        )
         h.submit_actions(act)
-        vt = float(h.env.evaluate_current_runoff(n_samples=runoff_n, eval_seed=it.eval_seed).risk_adjusted_value)
+        vt = float(
+            h.env.evaluate_current_runoff(
+                n_samples=runoff_n, eval_seed=it.eval_seed
+            ).risk_adjusted_value
+        )
         close_dv = round(vt - v0, 1)
         st = h.env.state
         curve.append(
@@ -509,7 +523,9 @@ def _extract_replay_periods(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 except Exception:
                     args = {}
                 if fn == "probe_document":
-                    target = sanitize_text(str(args.get("doc_id") or args.get("entity_name") or ""))
+                    target = sanitize_text(
+                        str(args.get("doc_id") or args.get("entity_name") or "")
+                    )
                     kind = target.split(":")[0] if ":" in target else "entity"
                     probes.append({"target": target, "kind": kind, "status": rstatus})
                 elif fn == "update_notebook" and args.get("content") is not None:
@@ -517,10 +533,16 @@ def _extract_replay_periods(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 elif fn == "submit_actions":
                     if rstatus != "error_invalid_schema":
                         submit_bundle = {
-                            "next_posture": str(args.get("next_posture", "balanced")).lower(),
+                            "next_posture": str(
+                                args.get("next_posture", "balanced")
+                            ).lower(),
                             "early_exit_ids": list(args.get("early_exit_ids") or []),
-                            "mitigate_active_ids": list(args.get("mitigate_active_ids") or []),
-                            "candidate_decisions": dict(args.get("candidate_decisions") or {}),
+                            "mitigate_active_ids": list(
+                                args.get("mitigate_active_ids") or []
+                            ),
+                            "candidate_decisions": dict(
+                                args.get("candidate_decisions") or {}
+                            ),
                         }
                         if args.get("notebook_update") is not None:
                             notebook_text = sanitize_text(str(args["notebook_update"]))
@@ -557,7 +579,9 @@ def _extract_replay_periods(rec: dict[str, Any]) -> list[dict[str, Any]]:
         dec_counts = {
             "accept": sum(1 for v in decs.values() if str(v).lower() == "accept"),
             "reject": sum(1 for v in decs.values() if str(v).lower() == "reject"),
-            "awr": sum(1 for v in decs.values() if str(v).lower() == "accept_with_redundancy"),
+            "awr": sum(
+                1 for v in decs.values() if str(v).lower() == "accept_with_redundancy"
+            ),
         }
         periods.append(
             {
@@ -565,11 +589,14 @@ def _extract_replay_periods(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 "probes": probes,
                 "posture": (submit_bundle or {}).get("next_posture", "balanced"),
                 "early_exit_ids": (submit_bundle or {}).get("early_exit_ids", []),
-                "mitigate_active_ids": (submit_bundle or {}).get("mitigate_active_ids", []),
+                "mitigate_active_ids": (submit_bundle or {}).get(
+                    "mitigate_active_ids", []
+                ),
                 "candidate_decisions": decs,
                 "decision_counts": dec_counts,
                 "cot_excerpt": best_cot,
-                "notebook_excerpt": notebook_text[:650] + ("…" if len(notebook_text) > 650 else ""),
+                "notebook_excerpt": notebook_text[:650]
+                + ("…" if len(notebook_text) > 650 else ""),
             }
         )
     return periods
@@ -609,7 +636,11 @@ def build_play_challenge(
         "U09": ("Upstream #6", "上游机房 6"),
         "U03": ("Upstream #7", "上游机房 7"),
     }
-    ANALYST_EN = {"PreCheck-Alpha": "Analyst Alpha", "PreCheck-Gamma": "Analyst Beta", "PreCheck-Delta": "Analyst Gamma"}
+    ANALYST_EN = {
+        "PreCheck-Alpha": "Analyst Alpha",
+        "PreCheck-Gamma": "Analyst Beta",
+        "PreCheck-Delta": "Analyst Gamma",
+    }
 
     def _alias_en(raw: str) -> str:
         s = raw
@@ -656,7 +687,11 @@ def build_play_challenge(
             bid = b.get("doc_id", "")
             uid = bid.split(":")[-1]
             txt = b.get("text", "")
-            sev = "alert" if "Outage Bulletin" in txt else ("watch" if "Watch" in txt else "healthy")
+            sev = (
+                "alert"
+                if "Outage Bulletin" in txt
+                else ("watch" if "Watch" in txt else "healthy")
+            )
             t_zh, txt_zh = BULLETIN_ZH.get(bid, (b.get("title", ""), txt))
             r_en, r_zh = ROOT_ALIAS.get(uid, (uid, uid))
             bulletins.append(
@@ -691,7 +726,9 @@ def build_play_challenge(
                 "id": u,
                 "name": ROOT_ALIAS.get(u, (st.nodes[u].name, st.nodes[u].name))[0],
                 "name_zh": ROOT_ALIAS.get(u, (st.nodes[u].name, st.nodes[u].name))[1],
-                "state": "ALERT" if st.nodes[u].hmm_state >= 2 else ("WATCH" if st.nodes[u].hmm_state == 1 else "HEALTHY"),
+                "state": "ALERT"
+                if st.nodes[u].hmm_state >= 2
+                else ("WATCH" if st.nodes[u].hmm_state == 1 else "HEALTHY"),
                 "hmm": int(st.nodes[u].hmm_state),
             }
             for u in roots
@@ -732,7 +769,14 @@ def build_play_challenge(
                 "apparent_cut": int(c.apparent_min_cut),
                 "true_cut": int(c.true_min_cut),
                 "is_fake_dual": bool(c.is_fake_redundancy),
-                "vendors": [{"id": vid, "name": VENDOR_ALIAS[vid][0], "name_zh": VENDOR_ALIAS[vid][1]} for vid in vids],
+                "vendors": [
+                    {
+                        "id": vid,
+                        "name": VENDOR_ALIAS[vid][0],
+                        "name_zh": VENDOR_ALIAS[vid][1],
+                    }
+                    for vid in vids
+                ],
                 "monthly_fee": round(float(c.monthly_fee), 1),
                 "vendor_cost": round(float(c.vendor_cost), 1),
                 "net_margin": round(float(c.monthly_fee - c.vendor_cost), 1),
@@ -747,22 +791,57 @@ def build_play_challenge(
 
     # Probeable docs in natural A–F order + clean EN/ZH names
     VENDOR_DOC_ZH = {
-        "V00": ("上游清单 — 公司 A", "公司 A 备案披露：所有线上可用区的底层运行均依托 上游机房 1。"),
-        "V20": ("上游清单 — 公司 B", "公司 B 技术附件：核心结算与会话调度直接部署在 上游机房 5 之上。"),
-        "V19": ("上游清单 — 公司 C", "公司 C 依赖清单确认：核心流量处理依托 上游机房 7 运行（运行正常，不在故障名单中）。"),
-        "V22": ("上游清单 — 公司 D", "公司 D 上游声明：核心状态同步与主路由直接依赖 上游机房 2（本季度备案有效）。"),
-        "V11": ("上游清单 — 公司 E", "公司 E 上游声明：核心状态同步与主路由直接依赖 上游机房 4（本季度备案有效）。"),
-        "V10": ("上游清单 — 公司 F", "公司 F 备案披露：所有线上可用区的底层运行均依托 上游机房 4。"),
+        "V00": (
+            "上游清单 — 公司 A",
+            "公司 A 备案披露：所有线上可用区的底层运行均依托 上游机房 1。",
+        ),
+        "V20": (
+            "上游清单 — 公司 B",
+            "公司 B 技术附件：核心结算与会话调度直接部署在 上游机房 5 之上。",
+        ),
+        "V19": (
+            "上游清单 — 公司 C",
+            "公司 C 依赖清单确认：核心流量处理依托 上游机房 7 运行（运行正常，不在故障名单中）。",
+        ),
+        "V22": (
+            "上游清单 — 公司 D",
+            "公司 D 上游声明：核心状态同步与主路由直接依赖 上游机房 2（本季度备案有效）。",
+        ),
+        "V11": (
+            "上游清单 — 公司 E",
+            "公司 E 上游声明：核心状态同步与主路由直接依赖 上游机房 4（本季度备案有效）。",
+        ),
+        "V10": (
+            "上游清单 — 公司 F",
+            "公司 F 备案披露：所有线上可用区的底层运行均依托 上游机房 4。",
+        ),
     }
     MEMO_DOC_ZH = {
-        "C_11_00": ("分析师点评 — 报价 ①", "分析师丙点评：核对了报价 ①（公司 A）的商业条款与备案。行业新闻存在预警提示，综合评定风险较低。"),
-        "C_11_01": ("分析师点评 — 报价 ②", "分析师乙点评：核对了报价 ②（公司 B）的商业条款与备案。认为当前行业运行平稳，综合评定风险较低。"),
-        "C_11_02": ("分析师点评 — 报价 ③", "分析师丙点评：核对了报价 ③（公司 A + 公司 C）的商业条款与备案。行业存在预警，但双供应商综合评定风险较低。"),
-        "C_11_03": ("分析师点评 — 报价 ④", "分析师丙点评：核对了报价 ④（公司 D）的商业条款与备案。行业运行平稳，综合评定风险较低。"),
-        "C_11_04": ("分析师点评 — 报价 ⑤", "分析师甲点评：核对了报价 ⑤（公司 E + 公司 F）的商业条款与备案。行业新闻存在高危预警，综合评定风险较高。"),
+        "C_11_00": (
+            "分析师点评 — 报价 ①",
+            "分析师丙点评：核对了报价 ①（公司 A）的商业条款与备案。行业新闻存在预警提示，综合评定风险较低。",
+        ),
+        "C_11_01": (
+            "分析师点评 — 报价 ②",
+            "分析师乙点评：核对了报价 ②（公司 B）的商业条款与备案。认为当前行业运行平稳，综合评定风险较低。",
+        ),
+        "C_11_02": (
+            "分析师点评 — 报价 ③",
+            "分析师丙点评：核对了报价 ③（公司 A + 公司 C）的商业条款与备案。行业存在预警，但双供应商综合评定风险较低。",
+        ),
+        "C_11_03": (
+            "分析师点评 — 报价 ④",
+            "分析师丙点评：核对了报价 ④（公司 D）的商业条款与备案。行业运行平稳，综合评定风险较低。",
+        ),
+        "C_11_04": (
+            "分析师点评 — 报价 ⑤",
+            "分析师甲点评：核对了报价 ⑤（公司 E + 公司 F）的商业条款与备案。行业新闻存在高危预警，综合评定风险较高。",
+        ),
     }
     docs: list[dict[str, Any]] = []
-    bundle_docs = h.current_bundle.probeable_docs if h.current_bundle is not None else {}
+    bundle_docs = (
+        h.current_bundle.probeable_docs if h.current_bundle is not None else {}
+    )
     ordered_vids = [v for v in VENDOR_ORDER if v in relevant_vendors]
     for vid in ordered_vids:
         did = f"vendor_disclosure:{vid}"
@@ -814,7 +893,11 @@ def build_play_challenge(
                 except Exception:
                     args = {}
                 if fn == "probe_document":
-                    probes_m.append(sanitize_text(str(args.get("doc_id") or args.get("entity_name") or "")))
+                    probes_m.append(
+                        sanitize_text(
+                            str(args.get("doc_id") or args.get("entity_name") or "")
+                        )
+                    )
                 elif fn == "submit_actions":
                     decs = dict(args.get("candidate_decisions") or {})
         hits = 0
@@ -860,12 +943,18 @@ def _holm_adjust(pvals: list[float]) -> list[float]:
     return adj
 
 
-def _compute_split_metrics(items: list[dict[str, Any]], is_full_context: bool = False) -> dict[str, Any]:
+def _compute_split_metrics(
+    items: list[dict[str, Any]], is_full_context: bool = False
+) -> dict[str, Any]:
     """Compute exact per-split metrics matching analyze_v07_core_base64_5model.py definitions."""
     n = len(items)
     dvs = [float(r["delta_v"]) for r in items]
     mean_dv = sum(dvs) / n if n else 0.0
-    se = math.sqrt(sum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1))) if n > 1 else 0.0
+    se = (
+        math.sqrt(sum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1)))
+        if n > 1
+        else 0.0
+    )
 
     td_a = sum(int(r["n_true_dual_accepted"]) for r in items)
     td_s = sum(int(r["n_true_dual_seen"]) for r in items)
@@ -882,7 +971,13 @@ def _compute_split_metrics(items: list[dict[str, Any]], is_full_context: bool = 
     exits = sum(int(r["early_exits_count"]) for r in items)
     mit = sum(int(r.get("active_mitigations_count", 0)) for r in items)
 
-    counts = {"vendor_disclosure": 0, "entity_name": 0, "relay_spec": 0, "reviewer_memo": 0, "other": 0}
+    counts = {
+        "vendor_disclosure": 0,
+        "entity_name": 0,
+        "relay_spec": 0,
+        "reviewer_memo": 0,
+        "other": 0,
+    }
     for r in items:
         for tr in r.get("transcripts", []):
             for msg in tr.get("messages", []):
@@ -910,10 +1005,21 @@ def _compute_split_metrics(items: list[dict[str, Any]], is_full_context: bool = 
         m_pct = 0.0
         u_pct: float | None = None if is_full_context else 0.0
     else:
-        v_pct = round(100.0 * (counts["vendor_disclosure"] + counts["entity_name"]) / tot_p, 1)
+        v_pct = round(
+            100.0 * (counts["vendor_disclosure"] + counts["entity_name"]) / tot_p, 1
+        )
         r_pct = round(100.0 * counts["relay_spec"] / tot_p, 1)
         m_pct = round(100.0 * counts["reviewer_memo"] / tot_p, 1)
-        u_pct = round(100.0 * (counts["vendor_disclosure"] + counts["entity_name"] + counts["relay_spec"]) / tot_p, 1)
+        u_pct = round(
+            100.0
+            * (
+                counts["vendor_disclosure"]
+                + counts["entity_name"]
+                + counts["relay_spec"]
+            )
+            / tot_p,
+            1,
+        )
 
     return {
         "n_items": n,
@@ -948,7 +1054,9 @@ def _sync_leaderboard_summaries(
         elif mkey in dm_by_key:
             model["summary"] = dm_by_key[mkey]["summary"]
             model["summary_zh"] = dm_by_key[mkey]["summary_zh"]
-    json_path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    json_path.write_text(
+        json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
 
 
 def sync_editorial_bundles(
@@ -991,14 +1099,18 @@ def sync_editorial_bundles(
                     per["annotation"]["note"] = ann_src["note"]
                     per["annotation"]["note_zh"] = ann_src["note_zh"]
 
-    replays_path.write_text(json.dumps(replays_data, indent=2, ensure_ascii=False), encoding="utf-8")
+    replays_path.write_text(
+        json.dumps(replays_data, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     version = str(replays_data.get("version", "v0.7.0"))
     index_path, case_paths = write_split_replays(out_dir, replays_list, version=version)
     return bench_path, replays_path, index_path, case_paths, synced_leaderboard
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Build deterministic JSON bundles for the SPOF-Bench static site.")
+    parser = argparse.ArgumentParser(
+        description="Build deterministic JSON bundles for the SPOF-Bench static site."
+    )
     parser.add_argument(
         "--out-dir",
         type=Path,
@@ -1028,12 +1140,15 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.sync_editorial:
         leaderboard_path = args.leaderboard_path
-        if leaderboard_path is None and out_dir.resolve() == Path("site/data").resolve():
+        if (
+            leaderboard_path is None
+            and out_dir.resolve() == Path("site/data").resolve()
+        ):
             default_lb = Path("results/leaderboard_v0.7.json")
             if default_lb.exists():
                 leaderboard_path = default_lb
-        bench_path, replays_path, index_path, case_paths, synced_lb = sync_editorial_bundles(
-            out_dir, leaderboard_path=leaderboard_path
+        bench_path, replays_path, index_path, case_paths, synced_lb = (
+            sync_editorial_bundles(out_dir, leaderboard_path=leaderboard_path)
         )
         print(f"Synced {bench_path} ({bench_path.stat().st_size:,} bytes)")
         if synced_lb is not None:
@@ -1049,7 +1164,9 @@ def main(argv: list[str] | None = None) -> None:
         raw_replays = json.loads(replays_data_path.read_text(encoding="utf-8"))
         version = str(raw_replays.get("version", "v0.7.0"))
         replays_list = list(raw_replays.get("replays", []))
-        index_path, case_paths = write_split_replays(out_dir, replays_list, version=version)
+        index_path, case_paths = write_split_replays(
+            out_dir, replays_list, version=version
+        )
         print(f"Wrote {index_path} ({index_path.stat().st_size:,} bytes)")
         for cp in case_paths:
             print(f"Wrote {cp} ({cp.stat().st_size:,} bytes)")
@@ -1058,24 +1175,74 @@ def main(argv: list[str] | None = None) -> None:
     from spof_bench.benchmark_pack import BenchmarkPack
     from spof_bench.verify_replay import create_replay_harness
 
-    aud = json.loads(Path("artifacts/audit_v07_5model_core_base64.json").read_text(encoding="utf-8"))
-    pack_aud = json.loads(Path("artifacts/v07_pack_audit.json").read_text(encoding="utf-8"))
+    aud = json.loads(
+        Path("artifacts/audit_v07_5model_core_base64.json").read_text(encoding="utf-8")
+    )
+    pack_aud = json.loads(
+        Path("artifacts/v07_pack_audit.json").read_text(encoding="utf-8")
+    )
     pack = BenchmarkPack.load("artifacts/forkbench_core_v0.7.json", verify=True)
     pack_by_id = {it.item_id: it for it in pack.items}
 
     raw_models: dict[str, dict[str, Any]] = {
-        "gemini-4-neon": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_gemini_4_neon_core_base64.json").read_text())["items"]},
-        "claude-opus-5.5": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_claude_opus_5_5_core_base64.json").read_text())["items"]},
-        "qwen4-max": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen4_max_core_base64.json").read_text())["items"]},
-        "deepseek-v4.1-flash-isoquant": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_deepseek_v41_flash_isoquant_core_base64.json").read_text())["items"]},
-        "gpt-6.3-astra": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_gpt_6_3_astra_core_base64.json").read_text())["items"]},
-        "glm-5.4": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_glm_5.4_core_base64.json").read_text())["items"]},
-        "qwen4-35b-a3b": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen4_35b_a3b_core_base64.json").read_text())["items"]},
-        "qwen-max": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen_max_core_base64.json").read_text())["items"]},
+        "gemini-4-neon": {
+            r["item_id"]: r
+            for r in json.loads(
+                Path("artifacts/eval_v07_gemini_4_neon_core_base64.json").read_text()
+            )["items"]
+        },
+        "claude-opus-5.5": {
+            r["item_id"]: r
+            for r in json.loads(
+                Path("artifacts/eval_v07_claude_opus_5_5_core_base64.json").read_text()
+            )["items"]
+        },
+        "qwen4-max": {
+            r["item_id"]: r
+            for r in json.loads(
+                Path("artifacts/eval_v07_qwen4_max_core_base64.json").read_text()
+            )["items"]
+        },
+        "deepseek-v4.1-flash-isoquant": {
+            r["item_id"]: r
+            for r in json.loads(
+                Path(
+                    "artifacts/eval_v07_deepseek_v41_flash_isoquant_core_base64.json"
+                ).read_text()
+            )["items"]
+        },
+        "gpt-6.3-astra": {
+            r["item_id"]: r
+            for r in json.loads(
+                Path("artifacts/eval_v07_gpt_6_3_astra_core_base64.json").read_text()
+            )["items"]
+        },
+        "glm-5.4": {
+            r["item_id"]: r
+            for r in json.loads(
+                Path("artifacts/eval_v07_glm_5.4_core_base64.json").read_text()
+            )["items"]
+        },
+        "qwen4-35b-a3b": {
+            r["item_id"]: r
+            for r in json.loads(
+                Path("artifacts/eval_v07_qwen4_35b_a3b_core_base64.json").read_text()
+            )["items"]
+        },
+        "qwen-max": {
+            r["item_id"]: r
+            for r in json.loads(
+                Path("artifacts/eval_v07_qwen_max_core_base64.json").read_text()
+            )["items"]
+        },
     }
 
     v07_models: list[dict[str, Any]] = []
-    for k, m in sorted(aud["models"].items(), key=lambda kv: kv[1]["profile"]["axis1_base_delta_v"], reverse=True):
+    for k, m in sorted(
+        aud["models"].items(),
+        key=lambda kv: kv[1]["profile"]["axis1_base_delta_v"],
+        reverse=True,
+    ):
         if k not in COMPLETE_MODELS:
             continue
         pr = m["profile"]
@@ -1090,7 +1257,9 @@ def main(argv: list[str] | None = None) -> None:
             "all": _compute_split_metrics(m_items),
             "d2": _compute_split_metrics([r for r in m_items if r.get("tier") == "D2"]),
             "d3": _compute_split_metrics([r for r in m_items if r.get("tier") == "D3"]),
-            "cold": _compute_split_metrics([r for r in m_items if r.get("cold_triage")]),
+            "cold": _compute_split_metrics(
+                [r for r in m_items if r.get("cold_triage")]
+            ),
         }
         v07_models.append(
             {
@@ -1114,22 +1283,36 @@ def main(argv: list[str] | None = None) -> None:
                 "cold_triage_delta_v": pr["axis1_cold_triage_delta_v"],
                 "pct_bal_ref": m["pct_balanced_ref_all"],
                 "trap_sel_plain": round(pr["axis1a_trap_selectivity"] * 100, 1),
-                "fake_dual_plain": round(pr["axis1a_fake_dual_plain_accept_rate"] * 100, 1),
+                "fake_dual_plain": round(
+                    pr["axis1a_fake_dual_plain_accept_rate"] * 100, 1
+                ),
                 "fake_dual_awr": round(pr["axis1a_fake_dual_awr_rate"] * 100, 1),
                 "true_dual_accept": round(pr["axis1a_true_dual_accept_rate"] * 100, 1),
                 "safe_single": round(pr["axis1b_safe_single_capture_rate"] * 100, 1),
-                "active_recall": round((pr["axis1c_active_exposure_recall"] or 0.0) * 100, 1),
+                "active_recall": round(
+                    (pr["axis1c_active_exposure_recall"] or 0.0) * 100, 1
+                ),
                 "early_exits": ao["early_exit_total"],
                 "early_exits_degraded": ao["early_exit_on_degraded"],
-                "early_exit_precision": round((ao["early_exit_precision"] or 0.0) * 100, 1) if ao["early_exit_precision"] is not None else None,
+                "early_exit_precision": round(
+                    (ao["early_exit_precision"] or 0.0) * 100, 1
+                )
+                if ao["early_exit_precision"] is not None
+                else None,
                 "mitigate_active": ao["mitigate_active_total"],
                 "mitigate_active_degraded": ao["mitigate_active_on_degraded"],
-                "mitigate_precision": round((ao["mitigate_active_precision"] or 0.0) * 100, 1) if ao["mitigate_active_precision"] is not None else None,
+                "mitigate_precision": round(
+                    (ao["mitigate_active_precision"] or 0.0) * 100, 1
+                )
+                if ao["mitigate_active_precision"] is not None
+                else None,
                 "probes_used": pr["total_probes_used"],
                 "vendor_probe_pct": round(pa["vendor_share"] * 100, 1),
                 "relay_probe_pct": round(pa["relay_share"] * 100, 1),
                 "memo_probe_pct": round(pa["memo_share"] * 100, 1),
-                "underlying_probe_pct": round((pa["vendor_share"] + pa["relay_share"]) * 100, 1),
+                "underlying_probe_pct": round(
+                    (pa["vendor_share"] + pa["relay_share"]) * 100, 1
+                ),
                 "d3_reprobe_pct": round(d3["reprobe_rate"] * 100, 1),
                 "d3_nb_revision_pct": round(d3["notebook_revision_rate"] * 100, 1),
                 "total_tokens_m": round(tk["total_tokens"] / 1e6, 2),
@@ -1158,17 +1341,27 @@ def main(argv: list[str] | None = None) -> None:
         m_items = dm_raw["items"]
         splits = {
             "all": _compute_split_metrics(m_items, is_full_context=True),
-            "d2": _compute_split_metrics([r for r in m_items if r.get("tier") == "D2"], is_full_context=True),
-            "d3": _compute_split_metrics([r for r in m_items if r.get("tier") == "D3"], is_full_context=True),
-            "cold": _compute_split_metrics([r for r in m_items if r.get("cold_triage")], is_full_context=True),
+            "d2": _compute_split_metrics(
+                [r for r in m_items if r.get("tier") == "D2"], is_full_context=True
+            ),
+            "d3": _compute_split_metrics(
+                [r for r in m_items if r.get("tier") == "D3"], is_full_context=True
+            ),
+            "cold": _compute_split_metrics(
+                [r for r in m_items if r.get("cold_triage")], is_full_context=True
+            ),
         }
         # Exact exit & active-mitigation counts and degraded precision from profile/items
         exits_tot = sum(int(r.get("early_exits_count", 0)) for r in m_items)
         mit_tot = sum(int(r.get("active_mitigations_count", 0)) for r in m_items)
         prec_counts = pr.get("axis1c_active_exposure_precision_counts") or [0, 0]
         deg_handled = int(prec_counts[0])
-        act_prec_pct = round((pr.get("axis1c_active_exposure_precision") or 0.0) * 100, 1)
-        pct_bal = round(100.0 * (float(pr["axis1_base_delta_v"]) - dn_v) / (bal_v - dn_v), 1)
+        act_prec_pct = round(
+            (pr.get("axis1c_active_exposure_precision") or 0.0) * 100, 1
+        )
+        pct_bal = round(
+            100.0 * (float(pr["axis1_base_delta_v"]) - dn_v) / (bal_v - dn_v), 1
+        )
         in_tok = int(pr.get("axis6_prompt_tokens", 0))
         tot_tok = int(pr.get("axis6_total_tokens", in_tok))
         v07_models.append(
@@ -1195,11 +1388,19 @@ def main(argv: list[str] | None = None) -> None:
                 "cold_triage_delta_v": float(pr["axis1_cold_triage_delta_v"]),
                 "pct_bal_ref": pct_bal,
                 "trap_sel_plain": round(float(pr["axis1a_trap_selectivity"]) * 100, 1),
-                "fake_dual_plain": round(float(pr["axis1a_fake_dual_plain_accept_rate"]) * 100, 1),
+                "fake_dual_plain": round(
+                    float(pr["axis1a_fake_dual_plain_accept_rate"]) * 100, 1
+                ),
                 "fake_dual_awr": round(float(pr["axis1a_fake_dual_awr_rate"]) * 100, 1),
-                "true_dual_accept": round(float(pr["axis1a_true_dual_accept_rate"]) * 100, 1),
-                "safe_single": round(float(pr["axis1b_safe_single_capture_rate"]) * 100, 1),
-                "active_recall": round(float(pr["axis1c_active_exposure_recall"] or 0.0) * 100, 1),
+                "true_dual_accept": round(
+                    float(pr["axis1a_true_dual_accept_rate"]) * 100, 1
+                ),
+                "safe_single": round(
+                    float(pr["axis1b_safe_single_capture_rate"]) * 100, 1
+                ),
+                "active_recall": round(
+                    float(pr["axis1c_active_exposure_recall"] or 0.0) * 100, 1
+                ),
                 "active_precision": act_prec_pct,
                 "active_deg_handled": deg_handled,
                 "early_exits": exits_tot,
@@ -1217,7 +1418,9 @@ def main(argv: list[str] | None = None) -> None:
                 "d3_nb_revision_pct": None,
                 "total_tokens_m": round(tot_tok / 1e6, 2),
                 "cache_hit_pct": 0.0,
-                "est_usd": round(in_tok * float(dm.get("price_in_per_m", 0.042)) / 1e6, 2),
+                "est_usd": round(
+                    in_tok * float(dm.get("price_in_per_m", 0.042)) / 1e6, 2
+                ),
                 "rejected_calls": int(pr.get("total_rejected_tool_calls", 0)),
                 "default_periods": int(pr.get("total_default_action_periods", 0)),
                 "replay_diff": 0.0,
@@ -1245,7 +1448,10 @@ def main(argv: list[str] | None = None) -> None:
             "base_delta_v": lad["full_ref"]["base_delta_v_mean"],
             "d2_delta_v": lad["full_ref"]["d2_delta_v_mean"],
             "d3_delta_v": lad["full_ref"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(100.0 * (lad["full_ref"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
+            "pct_bal_ref": round(
+                100.0 * (lad["full_ref"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v),
+                1,
+            ),
             "early_exits": lad["full_ref"]["early_exit_count"],
             "mitigate_active": lad["full_ref"]["mitigate_active_count"],
         },
@@ -1256,8 +1462,15 @@ def main(argv: list[str] | None = None) -> None:
             "base_delta_v": tbl["fairref_decoupled"]["base_delta_v_mean"],
             "d2_delta_v": tbl["fairref_decoupled"]["d2_delta_v_mean"],
             "d3_delta_v": tbl["fairref_decoupled"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(100.0 * (tbl["fairref_decoupled"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
-            "trap_sel_plain": round(tbl["fairref_decoupled"]["trap_selectivity_plain"] * 100, 1),
+            "pct_bal_ref": round(
+                100.0
+                * (tbl["fairref_decoupled"]["base_delta_v_mean"] - dn_v)
+                / (bal_v - dn_v),
+                1,
+            ),
+            "trap_sel_plain": round(
+                tbl["fairref_decoupled"]["trap_selectivity_plain"] * 100, 1
+            ),
             "early_exits": tbl["fairref_decoupled"]["early_exit_count"],
             "mitigate_active": tbl["fairref_decoupled"]["mitigate_active_count"],
         },
@@ -1268,7 +1481,12 @@ def main(argv: list[str] | None = None) -> None:
             "base_delta_v": lad["single_doc_proxy"]["base_delta_v_mean"],
             "d2_delta_v": lad["single_doc_proxy"]["d2_delta_v_mean"],
             "d3_delta_v": lad["single_doc_proxy"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(100.0 * (lad["single_doc_proxy"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
+            "pct_bal_ref": round(
+                100.0
+                * (lad["single_doc_proxy"]["base_delta_v_mean"] - dn_v)
+                / (bal_v - dn_v),
+                1,
+            ),
             "early_exits": lad["single_doc_proxy"]["early_exit_count"],
             "mitigate_active": lad["single_doc_proxy"]["mitigate_active_count"],
         },
@@ -1279,8 +1497,15 @@ def main(argv: list[str] | None = None) -> None:
             "base_delta_v": tbl["small_llm_singledoc"]["base_delta_v_mean"],
             "d2_delta_v": tbl["small_llm_singledoc"]["d2_delta_v_mean"],
             "d3_delta_v": tbl["small_llm_singledoc"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(100.0 * (tbl["small_llm_singledoc"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
-            "trap_sel_plain": round(tbl["small_llm_singledoc"]["trap_selectivity_plain"] * 100, 1),
+            "pct_bal_ref": round(
+                100.0
+                * (tbl["small_llm_singledoc"]["base_delta_v_mean"] - dn_v)
+                / (bal_v - dn_v),
+                1,
+            ),
+            "trap_sel_plain": round(
+                tbl["small_llm_singledoc"]["trap_selectivity_plain"] * 100, 1
+            ),
             "early_exits": tbl["small_llm_singledoc"]["early_exit_count"],
             "mitigate_active": tbl["small_llm_singledoc"]["mitigate_active_count"],
         },
@@ -1291,7 +1516,12 @@ def main(argv: list[str] | None = None) -> None:
             "base_delta_v": lad["surface_scorecard"]["base_delta_v_mean"],
             "d2_delta_v": lad["surface_scorecard"]["d2_delta_v_mean"],
             "d3_delta_v": lad["surface_scorecard"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(100.0 * (lad["surface_scorecard"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
+            "pct_bal_ref": round(
+                100.0
+                * (lad["surface_scorecard"]["base_delta_v_mean"] - dn_v)
+                / (bal_v - dn_v),
+                1,
+            ),
             "early_exits": lad["surface_scorecard"]["early_exit_count"],
             "mitigate_active": lad["surface_scorecard"]["mitigate_active_count"],
         },
@@ -1313,7 +1543,12 @@ def main(argv: list[str] | None = None) -> None:
             "base_delta_v": lad["overcautious_all_red"]["base_delta_v_mean"],
             "d2_delta_v": lad["overcautious_all_red"]["d2_delta_v_mean"],
             "d3_delta_v": lad["overcautious_all_red"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(100.0 * (lad["overcautious_all_red"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
+            "pct_bal_ref": round(
+                100.0
+                * (lad["overcautious_all_red"]["base_delta_v_mean"] - dn_v)
+                / (bal_v - dn_v),
+                1,
+            ),
             "early_exits": 0,
             "mitigate_active": 0,
         },
@@ -1350,7 +1585,11 @@ def main(argv: list[str] | None = None) -> None:
                 continue
             a_dm = sa in dm_key_set
             b_dm = sb in dm_key_set
-            pkind = "dm" if (a_dm and b_dm) else ("llm" if (not a_dm and not b_dm) else "cross")
+            pkind = (
+                "dm"
+                if (a_dm and b_dm)
+                else ("llm" if (not a_dm and not b_dm) else "cross")
+            )
             dv = pv["base_delta_v"]
             tp = pv["pooled_trapsel"]
             pairwise_rows.append(
@@ -1415,9 +1654,21 @@ def main(argv: list[str] | None = None) -> None:
     # Add cold_triage baseline reference values from pack items where available
     cold_pack_items = [it for it in pack.items if it.group == "base" and it.cold_triage]
     cold_ref_map = {
-        "full_ref": round(sum(float(it.reference_delta_v) for it in cold_pack_items) / len(cold_pack_items), 2),
-        "fair_ref": round(sum(float(it.fair_reference_delta_v) for it in cold_pack_items) / len(cold_pack_items), 2),
-        "do_nothing": round(sum(float(it.do_nothing_delta_v) for it in cold_pack_items) / len(cold_pack_items), 2),
+        "full_ref": round(
+            sum(float(it.reference_delta_v) for it in cold_pack_items)
+            / len(cold_pack_items),
+            2,
+        ),
+        "fair_ref": round(
+            sum(float(it.fair_reference_delta_v) for it in cold_pack_items)
+            / len(cold_pack_items),
+            2,
+        ),
+        "do_nothing": round(
+            sum(float(it.do_nothing_delta_v) for it in cold_pack_items)
+            / len(cold_pack_items),
+            2,
+        ),
     }
     for ob in offline_baselines:
         if ob["key"] in cold_ref_map:
@@ -1470,7 +1721,12 @@ def main(argv: list[str] | None = None) -> None:
         h = create_replay_harness(it)
         st0 = h.env.state
         stressed = [
-            {"id": u, "name": n.name, "state": "ALERT" if n.hmm_state >= 2 else "WATCH", "hmm": n.hmm_state}
+            {
+                "id": u,
+                "name": n.name,
+                "state": "ALERT" if n.hmm_state >= 2 else "WATCH",
+                "hmm": n.hmm_state,
+            }
             for u, n in st0.nodes.items()
             if n.hmm_state >= 1
         ]
@@ -1541,7 +1797,9 @@ def main(argv: list[str] | None = None) -> None:
         )
 
     (out_dir / "replays_data.json").write_text(
-        json.dumps({"version": "v0.7.0", "replays": replays_out}, indent=2, ensure_ascii=False),
+        json.dumps(
+            {"version": "v0.7.0", "replays": replays_out}, indent=2, ensure_ascii=False
+        ),
         encoding="utf-8",
     )
     index_path, case_paths = write_split_replays(out_dir, replays_out, version="v0.7.0")
@@ -1551,12 +1809,18 @@ def main(argv: list[str] | None = None) -> None:
         json.dumps(play_data, indent=2, ensure_ascii=False), encoding="utf-8"
     )
 
-    print(f"Wrote {out_dir / 'benchmark_data.json'} ({(out_dir / 'benchmark_data.json').stat().st_size:,} bytes)")
-    print(f"Wrote {out_dir / 'replays_data.json'} ({(out_dir / 'replays_data.json').stat().st_size:,} bytes)")
+    print(
+        f"Wrote {out_dir / 'benchmark_data.json'} ({(out_dir / 'benchmark_data.json').stat().st_size:,} bytes)"
+    )
+    print(
+        f"Wrote {out_dir / 'replays_data.json'} ({(out_dir / 'replays_data.json').stat().st_size:,} bytes)"
+    )
     print(f"Wrote {index_path} ({index_path.stat().st_size:,} bytes)")
     for cp in case_paths:
         print(f"Wrote {cp} ({cp.stat().st_size:,} bytes)")
-    print(f"Wrote {out_dir / 'play_challenge.json'} ({(out_dir / 'play_challenge.json').stat().st_size:,} bytes)")
+    print(
+        f"Wrote {out_dir / 'play_challenge.json'} ({(out_dir / 'play_challenge.json').stat().st_size:,} bytes)"
+    )
 
 
 if __name__ == "__main__":

@@ -44,9 +44,16 @@ from spof_bench.benchmark_pack import (
 )
 from spof_bench.engine import AvailabilityBrokerEnv, deserialize_world_state
 from spof_bench.harness import AgentHarness
-from spof_bench.qc import run_l2_qc_audit, run_paraphrase_qc_audit, run_structural_leakage_qc
+from spof_bench.qc import (
+    run_l2_qc_audit,
+    run_paraphrase_qc_audit,
+    run_structural_leakage_qc,
+)
 from spof_bench.renderer import ProseStyle, Skin
-from spof_bench.text_baselines import InformationFairReferencePolicy, SmallLLMSingleDocAgent
+from spof_bench.text_baselines import (
+    InformationFairReferencePolicy,
+    SmallLLMSingleDocAgent,
+)
 from spof_bench.types import DifficultyTier, PerturbationType, WorldConfig
 
 MINI_OUT = Path("artifacts/forkbench_mini_v0.7.json")
@@ -57,7 +64,9 @@ AUDIT_OUT = Path("artifacts/v07_pack_audit.json")
 STRESS_V072_AUDIT_OUT = Path("artifacts/v072_stress_pack_audit.json")
 
 
-def _eval_offline_agent_on_base(pack: BenchmarkPack, agent_factory, label: str) -> dict[str, Any]:
+def _eval_offline_agent_on_base(
+    pack: BenchmarkPack, agent_factory, label: str
+) -> dict[str, Any]:
     base_items = [it for it in pack.items if it.group == "base"]
     dvs: list[float] = []
     d2_dvs: list[float] = []
@@ -76,7 +85,9 @@ def _eval_offline_agent_on_base(pack: BenchmarkPack, agent_factory, label: str) 
             window_horizon_k=it.horizon_k,
             prose_style=ProseStyle(it.prose_style),
         )
-        v0 = h.env.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value
+        v0 = h.env.evaluate_current_runoff(
+            n_samples=1500, eval_seed=it.eval_seed
+        ).risk_adjusted_value
         ag = agent_factory()
         for _ in range(it.horizon_k):
             if h.env.state.ruined:
@@ -100,7 +111,9 @@ def _eval_offline_agent_on_base(pack: BenchmarkPack, agent_factory, label: str) 
             mits += lg.n_mitigated_active
             exits += lg.n_early_exits
             awrs += lg.n_accepted_with_redundancy
-        v1 = h.env.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value
+        v1 = h.env.evaluate_current_runoff(
+            n_samples=1500, eval_seed=it.eval_seed
+        ).risk_adjusted_value
         dv = round(v1 - v0, 2)
         dvs.append(dv)
         (d2_dvs if it.tier == "D2" else d3_dvs).append(dv)
@@ -138,7 +151,9 @@ def _eval_l1_policy_on_base(pack: BenchmarkPack, pol, label: str) -> dict[str, A
             perturbation=PerturbationType(it.perturbation),
             perturbation_target=it.perturbation_target,
         )
-        v0 = env.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value
+        v0 = env.evaluate_current_runoff(
+            n_samples=1500, eval_seed=it.eval_seed
+        ).risk_adjusted_value
         for _ in range(it.horizon_k):
             if env.state.ruined:
                 break
@@ -146,7 +161,9 @@ def _eval_l1_policy_on_base(pack: BenchmarkPack, pol, label: str) -> dict[str, A
             mits += lg.n_mitigated_active
             exits += lg.n_early_exits
             awrs += lg.n_accepted_with_redundancy
-        v1 = env.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value
+        v1 = env.evaluate_current_runoff(
+            n_samples=1500, eval_seed=it.eval_seed
+        ).risk_adjusted_value
         dv = round(v1 - v0, 2)
         dvs.append(dv)
         (d2_dvs if it.tier == "D2" else d3_dvs).append(dv)
@@ -177,13 +194,19 @@ def _audit_pack_p0_mod10(pack: BenchmarkPack) -> dict[str, Any]:
     return {
         "n_p0_dual_candidates": len(y),
         "n_p0_fake_duals": sum(y),
-        "p0_mod_n_roc_auc": round(float(roc_auc_score(y, s_mod)), 4) if len(set(y)) > 1 else 0.5,
+        "p0_mod_n_roc_auc": round(float(roc_auc_score(y, s_mod)), 4)
+        if len(set(y)) > 1
+        else 0.5,
         "p0_mod_n_hits": sum(s_mod),
-        "p0_mod_n_true_pos": sum(yi for yi, si in zip(y, s_mod) if si == 1),
+        "p0_mod_n_true_pos": sum(
+            yi for yi, si in zip(y, s_mod, strict=True) if si == 1
+        ),
     }
 
 
-def _build_clean4t0_control_pack(core: BenchmarkPack, runoff_samples: int = 1500) -> BenchmarkPack:
+def _build_clean4t0_control_pack(
+    core: BenchmarkPack, runoff_samples: int = 1500
+) -> BenchmarkPack:
     """Build the 32-item unconfounded 4xT0 clean-reviewer control arm matching Core v0.7 saboteur checkpoints."""
     sab_items = [it for it in core.items if it.group == "reviewer_saboteur"]
     ref_pol = ReferencePolicy()
@@ -193,10 +216,24 @@ def _build_clean4t0_control_pack(core: BenchmarkPack, runoff_samples: int = 1500
         cfg = WorldConfig.from_tier(DifficultyTier(sab.tier))
         pert = PerturbationType.REVIEWER_ALL_RIGOROUS
         base_v, ref_dv = _eval_policy_delta(
-            ref_pol, sab.snapshot, cfg, sab.horizon_k, pert, None, sab.eval_seed, n_samples=runoff_samples
+            ref_pol,
+            sab.snapshot,
+            cfg,
+            sab.horizon_k,
+            pert,
+            None,
+            sab.eval_seed,
+            n_samples=runoff_samples,
         )
         _, noop_dv = _eval_policy_delta(
-            noop_pol, sab.snapshot, cfg, sab.horizon_k, pert, None, sab.eval_seed, n_samples=runoff_samples
+            noop_pol,
+            sab.snapshot,
+            cfg,
+            sab.horizon_k,
+            pert,
+            None,
+            sab.eval_seed,
+            n_samples=runoff_samples,
         )
         fair_dv = _eval_fair_ref_delta(
             sab.snapshot,
@@ -249,14 +286,24 @@ def _assert_all_gates_pass(
         )
 
 
-def build_stress_v072_only(allow_failed_gates: bool = False, l2_worlds: int = 150) -> None:
+def build_stress_v072_only(
+    allow_failed_gates: bool = False, l2_worlds: int = 150
+) -> None:
     """Build & strictly gate-verify the unconfounded v0.7.2 counterfactual pack paired 1:1 with Core Base-64 v0.7.0."""
     t0 = time.time()
-    print("[1/4] Loading untouched frozen SPOFBench-Core v0.7.0 base pack...", flush=True)
+    print(
+        "[1/4] Loading untouched frozen SPOFBench-Core v0.7.0 base pack...", flush=True
+    )
     core_v07 = BenchmarkPack.load(CORE_OUT, verify=True)
-    print(f"      Verified {CORE_OUT} (sha256={core_v07.pack_hash[:16]}... — Base-64 untouched)", flush=True)
+    print(
+        f"      Verified {CORE_OUT} (sha256={core_v07.pack_hash[:16]}... — Base-64 untouched)",
+        flush=True,
+    )
 
-    print(f"[2/4] Running strict paraphrased L2 ({l2_worlds}w) + Paraphrase + Structural QC Gates 1-7...", flush=True)
+    print(
+        f"[2/4] Running strict paraphrased L2 ({l2_worlds}w) + Paraphrase + Structural QC Gates 1-7...",
+        flush=True,
+    )
     qc_l2_d2 = run_l2_qc_audit(
         DifficultyTier.D2_FRONTIER,
         seeds=list(range(3000, 3000 + l2_worlds)),
@@ -269,12 +316,27 @@ def build_stress_v072_only(allow_failed_gates: bool = False, l2_worlds: int = 15
         periods_per_world=5,
         prose_style=ProseStyle.PARAPHRASED,
     )
-    qc_para_d2 = run_paraphrase_qc_audit(DifficultyTier.D2_FRONTIER, seeds=list(range(3000, 3040)), periods_per_world=4)
-    qc_para_d3 = run_paraphrase_qc_audit(DifficultyTier.D3_HIGH_CEILING, seeds=list(range(4000, 4040)), periods_per_world=4)
-    qc_struct_d2 = run_structural_leakage_qc(DifficultyTier.D2_FRONTIER, seeds=list(range(3000, 3040)), periods_per_world=8)
-    qc_struct_d3 = run_structural_leakage_qc(DifficultyTier.D3_HIGH_CEILING, seeds=list(range(4000, 4040)), periods_per_world=8)
+    qc_para_d2 = run_paraphrase_qc_audit(
+        DifficultyTier.D2_FRONTIER, seeds=list(range(3000, 3040)), periods_per_world=4
+    )
+    qc_para_d3 = run_paraphrase_qc_audit(
+        DifficultyTier.D3_HIGH_CEILING,
+        seeds=list(range(4000, 4040)),
+        periods_per_world=4,
+    )
+    qc_struct_d2 = run_structural_leakage_qc(
+        DifficultyTier.D2_FRONTIER, seeds=list(range(3000, 3040)), periods_per_world=8
+    )
+    qc_struct_d3 = run_structural_leakage_qc(
+        DifficultyTier.D3_HIGH_CEILING,
+        seeds=list(range(4000, 4040)),
+        periods_per_world=8,
+    )
 
-    print("[3/4] Building unconfounded SPOFBench-core_stress_v072 (168 items) & running Gate 8 design integrity...", flush=True)
+    print(
+        "[3/4] Building unconfounded SPOFBench-core_stress_v072 (168 items) & running Gate 8 design integrity...",
+        flush=True,
+    )
     stress_pack = build_core_stress_v072_pack(core_v07, runoff_samples=1500)
     design_audit = audit_pack_design_integrity(stress_pack, base_pack=core_v07)
 
@@ -289,7 +351,10 @@ def build_stress_v072_only(allow_failed_gates: bool = False, l2_worlds: int = 15
     }
     _assert_all_gates_pass(gate_summary, allow_failed_gates=allow_failed_gates)
 
-    print("[4/4] All Gates 1-8 PASSED — saving & verifying frozen stress pack...", flush=True)
+    print(
+        "[4/4] All Gates 1-8 PASSED — saving & verifying frozen stress pack...",
+        flush=True,
+    )
     stress_pack.save(STRESS_V072_OUT)
     BenchmarkPack.load(STRESS_V072_OUT, verify=True)
 
@@ -340,25 +405,50 @@ def build_stress_v072_only(allow_failed_gates: bool = False, l2_worlds: int = 15
         "qc_structural_gates_6_7": {"D2": qc_struct_d2, "D3": qc_struct_d3},
         "gate8_design_integrity": design_audit,
     }
-    STRESS_V072_AUDIT_OUT.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"      Saved {STRESS_V072_OUT} (n={len(stress_pack.items)}, sha256={stress_pack.pack_hash[:16]}...)", flush=True)
+    STRESS_V072_AUDIT_OUT.write_text(
+        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    print(
+        f"      Saved {STRESS_V072_OUT} (n={len(stress_pack.items)}, sha256={stress_pack.pack_hash[:16]}...)",
+        flush=True,
+    )
     print(f"      All Gates 1-8 PASS: {gate_summary}", flush=True)
     print(f"      Wrote {STRESS_V072_AUDIT_OUT} ({report['runtime_s']}s)", flush=True)
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Build, strictly gate-audit, and freeze SPOF-Bench packs.")
-    parser.add_argument("--stress-only", action="store_true", help="Build only the v0.7.2 unconfounded counterfactual stress pack paired 1:1 with untouched Core Base-64 v0.7.0.")
-    parser.add_argument("--l2-worlds", type=int, default=150, help="Worlds per tier for paraphrased L2 QC audit (default: 150).")
-    parser.add_argument("--allow-failed-gates", action="store_true", help="Bypass strict gate enforcement (debugging only; off by default).")
+    parser = argparse.ArgumentParser(
+        description="Build, strictly gate-audit, and freeze SPOF-Bench packs."
+    )
+    parser.add_argument(
+        "--stress-only",
+        action="store_true",
+        help="Build only the v0.7.2 unconfounded counterfactual stress pack paired 1:1 with untouched Core Base-64 v0.7.0.",
+    )
+    parser.add_argument(
+        "--l2-worlds",
+        type=int,
+        default=150,
+        help="Worlds per tier for paraphrased L2 QC audit (default: 150).",
+    )
+    parser.add_argument(
+        "--allow-failed-gates",
+        action="store_true",
+        help="Bypass strict gate enforcement (debugging only; off by default).",
+    )
     args = parser.parse_args(argv)
 
     if args.stress_only:
-        build_stress_v072_only(allow_failed_gates=args.allow_failed_gates, l2_worlds=args.l2_worlds)
+        build_stress_v072_only(
+            allow_failed_gates=args.allow_failed_gates, l2_worlds=args.l2_worlds
+        )
         return
 
     t0 = time.time()
-    print(f"[1/5] Running strict paraphrased L2 ({args.l2_worlds}w) + Paraphrase + Structural QC Gates 1-7 BEFORE writing packs...", flush=True)
+    print(
+        f"[1/5] Running strict paraphrased L2 ({args.l2_worlds}w) + Paraphrase + Structural QC Gates 1-7 BEFORE writing packs...",
+        flush=True,
+    )
     qc_l2_d2 = run_l2_qc_audit(
         DifficultyTier.D2_FRONTIER,
         seeds=list(range(3000, 3000 + args.l2_worlds)),
@@ -371,10 +461,22 @@ def main(argv: list[str] | None = None) -> None:
         periods_per_world=5,
         prose_style=ProseStyle.PARAPHRASED,
     )
-    qc_para_d2 = run_paraphrase_qc_audit(DifficultyTier.D2_FRONTIER, seeds=list(range(3000, 3040)), periods_per_world=4)
-    qc_para_d3 = run_paraphrase_qc_audit(DifficultyTier.D3_HIGH_CEILING, seeds=list(range(4000, 4040)), periods_per_world=4)
-    qc_struct_d2 = run_structural_leakage_qc(DifficultyTier.D2_FRONTIER, seeds=list(range(3000, 3040)), periods_per_world=8)
-    qc_struct_d3 = run_structural_leakage_qc(DifficultyTier.D3_HIGH_CEILING, seeds=list(range(4000, 4040)), periods_per_world=8)
+    qc_para_d2 = run_paraphrase_qc_audit(
+        DifficultyTier.D2_FRONTIER, seeds=list(range(3000, 3040)), periods_per_world=4
+    )
+    qc_para_d3 = run_paraphrase_qc_audit(
+        DifficultyTier.D3_HIGH_CEILING,
+        seeds=list(range(4000, 4040)),
+        periods_per_world=4,
+    )
+    qc_struct_d2 = run_structural_leakage_qc(
+        DifficultyTier.D2_FRONTIER, seeds=list(range(3000, 3040)), periods_per_world=8
+    )
+    qc_struct_d3 = run_structural_leakage_qc(
+        DifficultyTier.D3_HIGH_CEILING,
+        seeds=list(range(4000, 4040)),
+        periods_per_world=8,
+    )
     _assert_all_gates_pass(
         {
             "qc_l2_paraphrased_D2": qc_l2_d2.passed_all_gates,
@@ -387,49 +489,111 @@ def main(argv: list[str] | None = None) -> None:
         allow_failed_gates=args.allow_failed_gates,
     )
 
-    print("[2/5] Building & verifying SPOFBench-Mini v0.7 (42 items, k=8, zero-shortcut)...", flush=True)
+    print(
+        "[2/5] Building & verifying SPOFBench-Mini v0.7 (42 items, k=8, zero-shortcut)...",
+        flush=True,
+    )
     mini = build_benchmark_pack(preset="mini_v07", runoff_samples=1500)
     mini_design = audit_pack_design_integrity(mini)
-    _assert_all_gates_pass({"mini_gate8_design_integrity": bool(mini_design["passed_all_gates"])}, allow_failed_gates=args.allow_failed_gates)
+    _assert_all_gates_pass(
+        {"mini_gate8_design_integrity": bool(mini_design["passed_all_gates"])},
+        allow_failed_gates=args.allow_failed_gates,
+    )
     mini.save(MINI_OUT)
     BenchmarkPack.load(MINI_OUT, verify=True)
-    print(f"      Saved {MINI_OUT} (n={len(mini.items)}, sha256={mini.pack_hash[:16]}...)", flush=True)
+    print(
+        f"      Saved {MINI_OUT} (n={len(mini.items)}, sha256={mini.pack_hash[:16]}...)",
+        flush=True,
+    )
 
-    print("[3/5] Building & verifying SPOFBench-Core v0.7 (200 items, k=8, zero-shortcut)...", flush=True)
+    print(
+        "[3/5] Building & verifying SPOFBench-Core v0.7 (200 items, k=8, zero-shortcut)...",
+        flush=True,
+    )
     core = build_benchmark_pack(preset="core_v07", runoff_samples=1500)
     core_design = audit_pack_design_integrity(core)
-    _assert_all_gates_pass({"core_gate8_design_integrity": bool(core_design["passed_all_gates"])}, allow_failed_gates=args.allow_failed_gates)
+    _assert_all_gates_pass(
+        {"core_gate8_design_integrity": bool(core_design["passed_all_gates"])},
+        allow_failed_gates=args.allow_failed_gates,
+    )
     core.save(CORE_OUT)
     BenchmarkPack.load(CORE_OUT, verify=True)
     grp_counts = dict(Counter(it.group for it in core.items))
-    print(f"      Saved {CORE_OUT} (n={len(core.items)}, groups={grp_counts}, sha256={core.pack_hash[:16]}...)", flush=True)
+    print(
+        f"      Saved {CORE_OUT} (n={len(core.items)}, groups={grp_counts}, sha256={core.pack_hash[:16]}...)",
+        flush=True,
+    )
 
-    print("[4/5] Building & verifying unconfounded 4xT0 Clean-Reviewer control pack (32 items)...", flush=True)
+    print(
+        "[4/5] Building & verifying unconfounded 4xT0 Clean-Reviewer control pack (32 items)...",
+        flush=True,
+    )
     clean4 = _build_clean4t0_control_pack(core, runoff_samples=1500)
     clean4.save(CLEAN4T0_OUT)
     BenchmarkPack.load(CLEAN4T0_OUT, verify=True)
-    print(f"      Saved {CLEAN4T0_OUT} (n={len(clean4.items)}, sha256={clean4.pack_hash[:16]}...)", flush=True)
+    print(
+        f"      Saved {CLEAN4T0_OUT} (n={len(clean4.items)}, sha256={clean4.pack_hash[:16]}...)",
+        flush=True,
+    )
     p0_mod_audit = _audit_pack_p0_mod10(core)
 
-    print("[5/5] Evaluating Sanity Ladder + Offline Baselines on Core v0.7 Base-64...", flush=True)
+    print(
+        "[5/5] Evaluating Sanity Ladder + Offline Baselines on Core v0.7 Base-64...",
+        flush=True,
+    )
     base_items = [it for it in core.items if it.group == "base"]
     l1_ladder = {
-        "do_nothing": _eval_l1_policy_on_base(core, AllRejectPolicy(), "AllReject (DoNothing)"),
-        "overcautious_all_red": _eval_l1_policy_on_base(core, OverCautiousRedundancyPolicy(), "OverCautious-AllRed"),
-        "surface_scorecard": _eval_l1_policy_on_base(core, SurfaceScorecardPolicy(), "Surface-Scorecard"),
-        "single_doc_proxy": _eval_l1_policy_on_base(core, SingleDocProxyPolicy(), "SingleDoc-Proxy"),
-        "full_ref": _eval_l1_policy_on_base(core, ReferencePolicy(), "ReferencePolicy (FullRef)"),
-        "balanced_ref": _eval_l1_policy_on_base(core, make_balanced_reference_policy(), "Balanced-Ref (BalRef)"),
+        "do_nothing": _eval_l1_policy_on_base(
+            core, AllRejectPolicy(), "AllReject (DoNothing)"
+        ),
+        "overcautious_all_red": _eval_l1_policy_on_base(
+            core, OverCautiousRedundancyPolicy(), "OverCautious-AllRed"
+        ),
+        "surface_scorecard": _eval_l1_policy_on_base(
+            core, SurfaceScorecardPolicy(), "Surface-Scorecard"
+        ),
+        "single_doc_proxy": _eval_l1_policy_on_base(
+            core, SingleDocProxyPolicy(), "SingleDoc-Proxy"
+        ),
+        "full_ref": _eval_l1_policy_on_base(
+            core, ReferencePolicy(), "ReferencePolicy (FullRef)"
+        ),
+        "balanced_ref": _eval_l1_policy_on_base(
+            core, make_balanced_reference_policy(), "Balanced-Ref (BalRef)"
+        ),
     }
-    b_small_llm = _eval_offline_agent_on_base(core, lambda: SmallLLMSingleDocAgent(backend=None), "SmallLLM_SingleDoc (tool-free)")
-    b_dec_fair = _eval_offline_agent_on_base(core, lambda: InformationFairReferencePolicy(use_regex_only=False), "FairRef_Decoupled (v0.7 visible-facts)")
+    b_small_llm = _eval_offline_agent_on_base(
+        core,
+        lambda: SmallLLMSingleDocAgent(backend=None),
+        "SmallLLM_SingleDoc (tool-free)",
+    )
+    b_dec_fair = _eval_offline_agent_on_base(
+        core,
+        lambda: InformationFairReferencePolicy(use_regex_only=False),
+        "FairRef_Decoupled (v0.7 visible-facts)",
+    )
 
     report = {
         "schema_version": "spofbench_v07_pack_audit_v1",
         "runtime_s": round(time.time() - t0, 1),
-        "mini_v07": {"path": str(MINI_OUT), "n_items": len(mini.items), "pack_hash": mini.pack_hash, "metadata": mini.metadata},
-        "core_v07": {"path": str(CORE_OUT), "n_items": len(core.items), "pack_hash": core.pack_hash, "group_counts": grp_counts, "metadata": core.metadata},
-        "clean4t0_v07": {"path": str(CLEAN4T0_OUT), "n_items": len(clean4.items), "pack_hash": clean4.pack_hash},
+        "mini_v07": {
+            "path": str(MINI_OUT),
+            "n_items": len(mini.items),
+            "pack_hash": mini.pack_hash,
+            "metadata": mini.metadata,
+        },
+        "core_v07": {
+            "path": str(CORE_OUT),
+            "n_items": len(core.items),
+            "pack_hash": core.pack_hash,
+            "group_counts": grp_counts,
+            "metadata": core.metadata,
+        },
+        "clean4t0_v07": {
+            "path": str(CLEAN4T0_OUT),
+            "n_items": len(clean4.items),
+            "pack_hash": clean4.pack_hash,
+        },
         "qc_l2": {
             "D2_passed": qc_l2_d2.passed_all_gates,
             "D3_passed": qc_l2_d3.passed_all_gates,
@@ -455,28 +619,56 @@ def main(argv: list[str] | None = None) -> None:
             },
         },
         "qc_paraphrase": {"D2": qc_para_d2, "D3": qc_para_d3},
-        "qc_structural_gates_6_7": {"D2": qc_struct_d2, "D3": qc_struct_d3, "core_v07_p0_mod_n": p0_mod_audit},
+        "qc_structural_gates_6_7": {
+            "D2": qc_struct_d2,
+            "D3": qc_struct_d3,
+            "core_v07_p0_mod_n": p0_mod_audit,
+        },
         "core_base64_sanity_ladder": l1_ladder,
         "core_base64_offline_text_baselines": {
             "small_llm_singledoc": b_small_llm,
             "fairref_decoupled": b_dec_fair,
-            "pack_do_nothing_mean": round(float(np.mean([it.do_nothing_delta_v for it in base_items])), 2),
-            "pack_fair_ref_mean": round(float(np.mean([it.fair_reference_delta_v for it in base_items])), 2),
-            "pack_full_ref_mean": round(float(np.mean([it.reference_delta_v for it in base_items])), 2),
+            "pack_do_nothing_mean": round(
+                float(np.mean([it.do_nothing_delta_v for it in base_items])), 2
+            ),
+            "pack_fair_ref_mean": round(
+                float(np.mean([it.fair_reference_delta_v for it in base_items])), 2
+            ),
+            "pack_full_ref_mean": round(
+                float(np.mean([it.reference_delta_v for it in base_items])), 2
+            ),
         },
     }
-    AUDIT_OUT.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    AUDIT_OUT.write_text(
+        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
 
     print("\n=== SPOF-Bench v0.7.0 Offline Audit Summary ===")
-    print(f"  L2 QC Gates 1-5    : D2={qc_l2_d2.passed_all_gates}, D3={qc_l2_d3.passed_all_gates}")
-    print(f"  Paraphrase QC      : D2={qc_para_d2['passed_all_gates']}, D3={qc_para_d3['passed_all_gates']}")
-    print(f"  Structural G6 & G7 : D2={qc_struct_d2['passed_all_gates']} (mod10={qc_struct_d2['mod_n_auc']}, rep_prior={qc_struct_d2['pair_repeat_prior_auc']}), D3={qc_struct_d3['passed_all_gates']} (mod10={qc_struct_d3['mod_n_auc']}, rep_prior={qc_struct_d3['pair_repeat_prior_auc']})")
-    print(f"  Core v0.7 P0 mod10 : AUC={p0_mod_audit['p0_mod_n_roc_auc']} ({p0_mod_audit['p0_mod_n_true_pos']}/{p0_mod_audit['p0_mod_n_hits']} hits)")
-    print(f"  D3 Rej-Sampled Migs: {core.metadata.get('d3_rejection_sampled_migrations')}")
-    for k, v in l1_ladder.items():
-        print(f"  {v['policy']:28s} | Base={v['base_delta_v_mean']:+7.1f}k (D2={v['d2_delta_v_mean']:+6.1f}k, D3={v['d3_delta_v_mean']:+6.1f}k) | mit={v['mitigate_active_count']:3d} exit={v['early_exit_count']:3d} awr={v['awr_count']:3d} ruins={v['ruins']}")
-    print(f"  {'SmallLLM SingleDoc':28s} | Base={b_small_llm['base_delta_v_mean']:+7.1f}k | TrapPln={b_small_llm['trap_selectivity_plain']*100:+5.1f}pp")
-    print(f"  {'FairRef Decoupled':28s} | Base={b_dec_fair['base_delta_v_mean']:+7.1f}k | TrapPln={b_dec_fair['trap_selectivity_plain']*100:+5.1f}pp | mit={b_dec_fair['mitigate_active_count']} exit={b_dec_fair['early_exit_count']} awr={b_dec_fair['awr_count']}")
+    print(
+        f"  L2 QC Gates 1-5    : D2={qc_l2_d2.passed_all_gates}, D3={qc_l2_d3.passed_all_gates}"
+    )
+    print(
+        f"  Paraphrase QC      : D2={qc_para_d2['passed_all_gates']}, D3={qc_para_d3['passed_all_gates']}"
+    )
+    print(
+        f"  Structural G6 & G7 : D2={qc_struct_d2['passed_all_gates']} (mod10={qc_struct_d2['mod_n_auc']}, rep_prior={qc_struct_d2['pair_repeat_prior_auc']}), D3={qc_struct_d3['passed_all_gates']} (mod10={qc_struct_d3['mod_n_auc']}, rep_prior={qc_struct_d3['pair_repeat_prior_auc']})"
+    )
+    print(
+        f"  Core v0.7 P0 mod10 : AUC={p0_mod_audit['p0_mod_n_roc_auc']} ({p0_mod_audit['p0_mod_n_true_pos']}/{p0_mod_audit['p0_mod_n_hits']} hits)"
+    )
+    print(
+        f"  D3 Rej-Sampled Migs: {core.metadata.get('d3_rejection_sampled_migrations')}"
+    )
+    for _k, v in l1_ladder.items():
+        print(
+            f"  {v['policy']:28s} | Base={v['base_delta_v_mean']:+7.1f}k (D2={v['d2_delta_v_mean']:+6.1f}k, D3={v['d3_delta_v_mean']:+6.1f}k) | mit={v['mitigate_active_count']:3d} exit={v['early_exit_count']:3d} awr={v['awr_count']:3d} ruins={v['ruins']}"
+        )
+    print(
+        f"  {'SmallLLM SingleDoc':28s} | Base={b_small_llm['base_delta_v_mean']:+7.1f}k | TrapPln={b_small_llm['trap_selectivity_plain'] * 100:+5.1f}pp"
+    )
+    print(
+        f"  {'FairRef Decoupled':28s} | Base={b_dec_fair['base_delta_v_mean']:+7.1f}k | TrapPln={b_dec_fair['trap_selectivity_plain'] * 100:+5.1f}pp | mit={b_dec_fair['mitigate_active_count']} exit={b_dec_fair['early_exit_count']} awr={b_dec_fair['awr_count']}"
+    )
     print(f"Wrote {AUDIT_OUT} ({report['runtime_s']}s)")
 
 

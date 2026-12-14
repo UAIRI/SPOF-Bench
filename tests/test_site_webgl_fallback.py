@@ -56,7 +56,11 @@ def _run_js_module(script_source: str, tmp_path: Path) -> dict:
     kind, binary = runtime
     driver_path = tmp_path / "driver.mjs"
     driver_path.write_text(script_source, encoding="utf-8")
-    cmd = [binary, str(driver_path)] if kind == "node" else [binary, "-m", str(driver_path)]
+    cmd = (
+        [binary, str(driver_path)]
+        if kind == "node"
+        else [binary, "-m", str(driver_path)]
+    )
     proc = subprocess.run(cmd, check=True, capture_output=True, text=True)
     lines = [line for line in proc.stdout.splitlines() if line.strip()]
     assert lines, f"JS driver produced no output (stderr={proc.stderr!r})"
@@ -71,11 +75,15 @@ def test_webgl_renderer_calls_are_guarded_and_css_disables_tabs() -> None:
 
     # Exactly one `new THREE.WebGLRenderer(` call, inside createWebGLRenderer
     direct_calls = re.findall(r"new\s+THREE\.WebGLRenderer\s*\(", three_src)
-    assert len(direct_calls) == 1, f"Expected 1 guarded WebGLRenderer call, found {len(direct_calls)}"
+    assert len(direct_calls) == 1, (
+        f"Expected 1 guarded WebGLRenderer call, found {len(direct_calls)}"
+    )
     assert "function createWebGLRenderer(" in three_src
     helper_calls = re.findall(r"createWebGLRenderer\s*\(", three_src)
     # 1 definition + 2 call sites (initSupplyChain3D, initCapabilitySpace3D)
-    assert len(helper_calls) >= 3, f"Expected createWebGLRenderer to be used in all 3D initializers, found {len(helper_calls)}"
+    assert len(helper_calls) >= 3, (
+        f"Expected createWebGLRenderer to be used in all 3D initializers, found {len(helper_calls)}"
+    )
     assert "webglcontextlost" in three_src
 
     # CSS disabled tab styling & fallback visibility rules
@@ -138,7 +146,9 @@ emit(JSON.stringify(result));
     for key in required_keys:
         assert res[key]["en"], f"Missing EN i18n key: {key}"
         assert res[key]["zh"], f"Missing ZH i18n key: {key}"
-        assert res[key]["en"] != res[key]["zh"], f"EN and ZH should be localized for {key}"
+        assert res[key]["en"] != res[key]["zh"], (
+            f"EN and ZH should be localized for {key}"
+        )
 
 
 def test_create_webgl_renderer_catches_errors_and_returns_null(tmp_path: Path) -> None:
@@ -521,7 +531,9 @@ emit(JSON.stringify({{
     res = _run_js_module(driver, tmp_path)
 
     # Scenario 1 assertions
-    assert res["importCalled"] == 0, "Should not import Three.js when WebGL is unavailable"
+    assert res["importCalled"] == 0, (
+        "Should not import Three.js when WebGL is unavailable"
+    )
     s1 = res["s1"]
     assert s1["btn3dDisabled"] is True
     assert s1["btn3dAriaDisabled"] == "true"
@@ -539,7 +551,9 @@ emit(JSON.stringify({{
     assert s1["methHintHidden"] is True
     assert s1["methStatusHidden"] is True
     assert "WebGL" in s1["methFallbackEn"]
-    assert "WebGL" in s1["methFallbackZh"] and s1["methFallbackZh"] != s1["methFallbackEn"]
+    assert (
+        "WebGL" in s1["methFallbackZh"] and s1["methFallbackZh"] != s1["methFallbackEn"]
+    )
     assert "WebGL" in s1["methTitleEn"]
     assert "WebGL" in s1["methTitleZh"] and s1["methTitleZh"] != s1["methTitleEn"]
 
@@ -566,7 +580,9 @@ emit(JSON.stringify({{
     assert s2["afterBack2d"]["btn3dPressed"] == "false"
 
 
-def test_index_load_creates_zero_webgl_contexts_and_memoizes_probe(tmp_path: Path) -> None:
+def test_index_load_creates_zero_webgl_contexts_and_memoizes_probe(
+    tmp_path: Path,
+) -> None:
     """Loading index.html must not create any WebGL contexts, and hasWebGL() must be memoized."""
     loader_copy, _ = _stage_esm_assets(tmp_path)
     loader_uri = loader_copy.resolve().as_uri()
@@ -701,7 +717,9 @@ emit(JSON.stringify({{
 }}));
 """
     res = _run_js_module(driver, tmp_path)
-    assert res["contextsAfterIndexLoad"] == 0, "index.html load must not create WebGL contexts"
+    assert res["contextsAfterIndexLoad"] == 0, (
+        "index.html load must not create WebGL contexts"
+    )
     assert res["firstProbe"] is True
     assert res["secondProbe"] is True
     assert res["totalContextsAfterTwoProbes"] == 1, "hasWebGL() must be memoized"

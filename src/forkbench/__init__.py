@@ -6,8 +6,8 @@ through v0.7.x.
 
 from __future__ import annotations
 
-from typing import Any
 import warnings
+from typing import Any
 
 import spof_bench as _spof_bench
 from spof_bench import (

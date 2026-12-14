@@ -2,7 +2,8 @@
 
 This file documents the exact local commands that mirror the repository's CI and tag-triggered release validation pipeline (`.github/workflows/ci.yml` and `.github/workflows/release.yml`).
 
-CI runs five split jobs in parallel:
+CI runs six split jobs in parallel:
+- `lint-and-format`: strict `ruff check src scripts tests` and `ruff format --check src scripts tests` on Python 3.12.
 - `typecheck`: strict `mypy src` on Python 3.11.
 - `test-and-verify-packs`: `pytest -q` across Python 3.11, 3.12, and 3.13 (with Node.js 22 for site tests).
 - `js-syntax-check`: `node --check` on `site/assets/*.js`.
@@ -19,12 +20,25 @@ pip install -e ".[inspect,dev]" build twine
 pre-commit install
 ```
 
-## 2. Pre-Commit, Static Type Checking (`mypy`), & Version Consistency
+## 2. Pre-Commit, Linting/Formatting (`ruff`), Static Type Checking (`mypy`), & Version Consistency
 
-Run configured pre-commit hooks (large-file guard, private-key check, JSON/YAML validation, whitespace/EOF checks):
+Run configured pre-commit hooks (large-file guard, private-key check, JSON/YAML validation, whitespace/EOF checks, and Ruff lint/format hooks):
 
 ```bash
 pre-commit run --all-files
+```
+
+Run strict Ruff linting and formatting verification across `src/`, `scripts/`, and `tests/` (configured in `[tool.ruff]` in `pyproject.toml`):
+
+```bash
+ruff check src scripts tests
+ruff format --check src scripts tests
+```
+
+To auto-format Python files locally before committing:
+
+```bash
+ruff format src scripts tests
 ```
 
 Run strict static type checking across canonical `src/spof_bench/` and deprecated `src/forkbench/` shims (configured in `[tool.mypy]` in `pyproject.toml`; do not mask errors with blanket `# type: ignore` comments):
@@ -192,7 +206,7 @@ done
 
 - Preserve deterministic `0.0000` replay parity on all frozen v0.7.x benchmark packs (`artifacts/forkbench_*.json`).
 - Never commit API keys, `.env` files, raw `.ckpt.jsonl` files, or full verbose transcripts.
-- Keep canonical `src/spof_bench/` and deprecated `src/forkbench/` shims clean under `mypy src`.
+- Keep canonical `src/spof_bench/`, deprecated `src/forkbench/` shims, `scripts/`, and `tests/` clean under `ruff check src scripts tests`, `ruff format --check src scripts tests`, and `mypy src`.
 
 Release steps:
 1. Update version metadata in `pyproject.toml` and `CITATION.cff` (`spof_bench.__version__` resolves dynamically from package metadata / `pyproject.toml`, and `forkbench.__version__` re-exports it).

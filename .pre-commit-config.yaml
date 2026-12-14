@@ -13,3 +13,10 @@ repos:
         exclude: '^(artifacts/forkbench_.*\.json$|site/assets/vendor/|artifacts/.*\.json$|results/.*\.json$|site/data/.*\.json$)'
       - id: trailing-whitespace
         exclude: '^(artifacts/forkbench_.*\.json$|site/assets/vendor/)'
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff-check
+        files: ^(src|scripts|tests)/
+      - id: ruff-format
+        files: ^(src|scripts|tests)/
