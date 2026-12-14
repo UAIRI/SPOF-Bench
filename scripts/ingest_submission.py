@@ -69,8 +69,26 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--tag-zh", default="外部提交模型", help="Short Chinese tag.")
     ap.add_argument("--summary", default="Replay-verified Core Base-64 external submission.", help="English summary.")
     ap.add_argument("--summary-zh", default="通过离线重放校验的 Core Base-64 外部提交结果。", help="Chinese summary.")
+    ap.add_argument("--held-out-verified", action="store_true", help="Mark entry as verified on the maintainer-hosted held-out private split.")
+    ap.add_argument("--held-out-split-version", default=None, help="Private split version label (e.g. 'Private Split v0.7'). Requires --held-out-verified.")
+    ap.add_argument("--held-out-verified-date", default=None, help="ISO date YYYY-MM-DD of held-out verification (defaults to today UTC when --held-out-verified is set).")
+    ap.add_argument("--held-out-delta-v", type=float, default=None, help="Optional Base ΔV ($k) measured on the held-out private split. Requires --held-out-verified.")
     ap.add_argument("--dry-run", action="store_true", help="Verify and print computed entry without writing.")
     args = ap.parse_args(argv)
+
+    if not args.held_out_verified and (
+        args.held_out_split_version is not None
+        or args.held_out_verified_date is not None
+        or args.held_out_delta_v is not None
+    ):
+        ap.error(
+            "--held-out-split-version, --held-out-verified-date, and --held-out-delta-v require --held-out-verified"
+        )
+    if args.held_out_verified_date is not None:
+        try:
+            datetime.strptime(args.held_out_verified_date, "%Y-%m-%d")
+        except ValueError as exc:
+            ap.error(f"--held-out-verified-date must be YYYY-MM-DD (got {args.held_out_verified_date!r}): {exc}")
 
     sub_path = Path(args.submission)
     rc = verify_eval(args.pack, sub_path, tol=1e-4)
@@ -129,6 +147,12 @@ def main(argv: list[str] | None = None) -> None:
     if is_dm:
         entry["edition_badge"] = "Decision Model"
         entry["edition_badge_zh"] = "决策型模型"
+    if args.held_out_verified:
+        entry["held_out_verified"] = True
+        entry["held_out_split_version"] = args.held_out_split_version or "Private Split v0.7"
+        entry["held_out_verified_date"] = args.held_out_verified_date or datetime.now(UTC).strftime("%Y-%m-%d")
+        if args.held_out_delta_v is not None:
+            entry["held_out_delta_v"] = round(float(args.held_out_delta_v), 2)
 
     if args.dry_run:
         print(json.dumps(entry, indent=2, ensure_ascii=False))

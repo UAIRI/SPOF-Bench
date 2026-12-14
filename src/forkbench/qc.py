@@ -30,7 +30,7 @@ from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import GroupKFold
 
 from .baselines import ReferencePolicy
-from .engine import AvailabilityBrokerEnv
+from .engine import AvailabilityBrokerEnv, EntityLexicon
 from .harness import AgentHarness
 from .renderer import PeriodRenderBundle, ProseStyle, Skin, _skin_entity_name, render_period
 from .text_baselines import (
@@ -236,6 +236,7 @@ def run_l2_qc_audit(
     seeds: list[int] | None = None,
     periods_per_world: int = 6,
     prose_style: ProseStyle = ProseStyle.PARAPHRASED,
+    lexicon: EntityLexicon | None = None,
 ) -> QCReport:
     """Run all 5 strict, two-sided, non-circular anti-shortcut QC gates."""
     cfg = WorldConfig.from_tier(tier)
@@ -270,7 +271,7 @@ def run_l2_qc_audit(
     skin_b_it_hits = 0
 
     for seed in seeds:
-        env = AvailabilityBrokerEnv(cfg)
+        env = AvailabilityBrokerEnv(cfg, lexicon=lexicon)
         env.reset(seed)
         b0 = render_period(env.state, skin=skin, prose_style=prose_style)
         for vid, v in sorted(env.state.vendors.items()):
@@ -519,6 +520,7 @@ def run_paraphrase_qc_audit(
     tier: DifficultyTier = DifficultyTier.D3_HIGH_CEILING,
     seeds: list[int] | None = None,
     periods_per_world: int = 5,
+    lexicon: EntityLexicon | None = None,
 ) -> dict[str, Any]:
     """P1.2 Automated Semantic/Numeric/Entity Parity & Anti-Cliché QC on Paraphrased Prose."""
     cfg = WorldConfig.from_tier(tier)
@@ -542,7 +544,7 @@ def run_paraphrase_qc_audit(
     vendor_groups: list[int] = []
 
     for seed in seeds:
-        env = AvailabilityBrokerEnv(cfg)
+        env = AvailabilityBrokerEnv(cfg, lexicon=lexicon)
         env.reset(seed)
         b0 = render_period(env.state, skin=Skin.SKIN_A_AVAILABILITY, prose_style=ProseStyle.PARAPHRASED)
         for vid, v in sorted(env.state.vendors.items()):
@@ -635,6 +637,7 @@ def run_structural_leakage_qc(
     tier: DifficultyTier = DifficultyTier.D2_FRONTIER,
     seeds: list[int] | None = None,
     periods_per_world: int = 8,
+    lexicon: EntityLexicon | None = None,
 ) -> dict[str, Any]:
     """v0.7 Permanent Anti-Shortcut QC Gates 6 & 7:
       - Gate 6: Zero vendor-ID structural correlation (`mod10_AUC`, `id_diff10_AUC`,
@@ -660,7 +663,7 @@ def run_structural_leakage_qc(
     entity_name_collisions = 0
 
     for seed in seeds:
-        env = AvailabilityBrokerEnv(cfg)
+        env = AvailabilityBrokerEnv(cfg, lexicon=lexicon)
         env.reset(seed)
         assert env.state is not None
 

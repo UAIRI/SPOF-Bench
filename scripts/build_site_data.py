@@ -33,6 +33,44 @@ DUPLICATED_PERIOD_EQUITY_FIELDS: tuple[str, ...] = (
     "reputation",
 )
 
+HELD_OUT_METADATA_FIELDS: tuple[str, ...] = (
+    "held_out_verified",
+    "held_out_split_version",
+    "held_out_verified_date",
+    "held_out_delta_v",
+)
+
+
+def load_held_out_metadata(leaderboard_path: Path) -> dict[str, dict[str, Any]]:
+    """Load optional held-out verification metadata keyed by model slug from leaderboard JSON."""
+    if not leaderboard_path.exists():
+        return {}
+    raw = json.loads(leaderboard_path.read_text(encoding="utf-8"))
+    out: dict[str, dict[str, Any]] = {}
+    for entry in raw.get("v07_models", []):
+        key = entry.get("key")
+        if not key or not entry.get("held_out_verified"):
+            continue
+        meta = {fld: entry[fld] for fld in HELD_OUT_METADATA_FIELDS if fld in entry and entry[fld] is not None}
+        if meta.get("held_out_verified"):
+            out[str(key)] = meta
+    return out
+
+
+def merge_held_out_metadata(
+    models: list[dict[str, Any]],
+    held_out_by_key: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Attach preserved held-out verification metadata onto matching leaderboard model entries."""
+    for model in models:
+        meta = held_out_by_key.get(str(model.get("key", "")))
+        if not meta:
+            continue
+        for fld in HELD_OUT_METADATA_FIELDS:
+            if fld in meta and meta[fld] is not None:
+                model[fld] = meta[fld]
+    return models
+
 
 def build_replays_index(replays: list[dict[str, Any]], version: str = "v0.7.0") -> dict[str, Any]:
     """Build a compact manifest with lightweight metadata for each replay case."""
@@ -916,6 +954,12 @@ def main(argv: list[str] | None = None) -> None:
         help="Output directory for generated site JSON data (default: site/data).",
     )
     parser.add_argument(
+        "--leaderboard",
+        type=Path,
+        default=Path("results/leaderboard_v0.7.json"),
+        help="Source leaderboard JSON used to preserve held-out verification metadata (default: results/leaderboard_v0.7.json).",
+    )
+    parser.add_argument(
         "--split-replays-only",
         action="store_true",
         help="Regenerate replays_index.json and replays/<item_id>.json from existing replays_data.json.",
@@ -1104,6 +1148,7 @@ def main(argv: list[str] | None = None) -> None:
             }
         )
 
+    merge_held_out_metadata(v07_models, load_held_out_metadata(args.leaderboard))
     v07_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
     offline_baselines = [
         {

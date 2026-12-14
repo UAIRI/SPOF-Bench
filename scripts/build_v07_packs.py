@@ -33,6 +33,7 @@ from forkbench.baselines import (
     make_balanced_reference_policy,
 )
 from forkbench.benchmark_pack import (
+    PRIVATE_PRESETS,
     BenchmarkPack,
     ForkItem,
     _eval_fair_ref_delta,
@@ -42,7 +43,7 @@ from forkbench.benchmark_pack import (
     build_core_stress_v072_pack,
     compute_full_pack_hash,
 )
-from forkbench.engine import AvailabilityBrokerEnv, deserialize_world_state
+from forkbench.engine import AvailabilityBrokerEnv, deserialize_world_state, load_entity_lexicon
 from forkbench.harness import AgentHarness
 from forkbench.qc import run_l2_qc_audit, run_paraphrase_qc_audit, run_structural_leakage_qc
 from forkbench.renderer import ProseStyle, Skin
@@ -346,12 +347,154 @@ def build_stress_v072_only(allow_failed_gates: bool = False, l2_worlds: int = 15
     print(f"      Wrote {STRESS_V072_AUDIT_OUT} ({report['runtime_s']}s)", flush=True)
 
 
+def _guard_private_output_path(out_path: Path) -> Path:
+    """Refuse writing private packs into tracked repo artifact/package directories."""
+    resolved = out_path.resolve()
+    repo_root = Path(__file__).resolve().parents[1].resolve()
+    for forbidden in (repo_root / "artifacts", repo_root / "src"):
+        if forbidden in resolved.parents or resolved == forbidden:
+            raise SystemExit(
+                f"ERROR: Refusing to write private split inside '{forbidden}'. "
+                "Store private splits and lexicons outside the public repository."
+            )
+    return out_path
+
+
+def build_private_v07_only(
+    *,
+    preset: str,
+    lexicon_file: Path,
+    out_path: Path,
+    audit_out: Path | None = None,
+    l2_worlds: int = 150,
+    runoff_samples: int = 1500,
+    allow_failed_gates: bool = False,
+) -> None:
+    """Build, gate-audit (L2 + Paraphrase + Structural + Gate 8), and save a private v0.7 pack."""
+    t0 = time.time()
+    _guard_private_output_path(out_path)
+    if audit_out is not None:
+        _guard_private_output_path(audit_out)
+
+    print(f"[1/4] Loading & validating external disjoint lexicon from {lexicon_file}...", flush=True)
+    lexicon = load_entity_lexicon(lexicon_file, require_disjoint_from_public=True)
+    print(
+        f"      Lexicon valid & disjoint from public (sha256={lexicon.sha256()[:16]}..., "
+        f"vendors={len(lexicon.vendor_names)}, relays={len(lexicon.relay_names)}, "
+        f"upstreams={len(lexicon.upstream_names)}, reviewers={len(lexicon.reviewer_names)})",
+        flush=True,
+    )
+
+    d2_qc_start = 50000 if preset == "private_core_v07" else 52000
+    d3_qc_start = 55000 if preset == "private_core_v07" else 57000
+    print(f"[2/4] Running strict paraphrased L2 ({l2_worlds}w) + Paraphrase + Structural QC Gates 1-7 on private seeds...", flush=True)
+    qc_l2_d2 = run_l2_qc_audit(
+        DifficultyTier.D2_FRONTIER,
+        seeds=list(range(d2_qc_start, d2_qc_start + l2_worlds)),
+        periods_per_world=5,
+        prose_style=ProseStyle.PARAPHRASED,
+        lexicon=lexicon,
+    )
+    qc_l2_d3 = run_l2_qc_audit(
+        DifficultyTier.D3_HIGH_CEILING,
+        seeds=list(range(d3_qc_start, d3_qc_start + l2_worlds)),
+        periods_per_world=5,
+        prose_style=ProseStyle.PARAPHRASED,
+        lexicon=lexicon,
+    )
+    qc_para_d2 = run_paraphrase_qc_audit(
+        DifficultyTier.D2_FRONTIER,
+        seeds=list(range(d2_qc_start, d2_qc_start + 40)),
+        periods_per_world=4,
+        lexicon=lexicon,
+    )
+    qc_para_d3 = run_paraphrase_qc_audit(
+        DifficultyTier.D3_HIGH_CEILING,
+        seeds=list(range(d3_qc_start, d3_qc_start + 40)),
+        periods_per_world=4,
+        lexicon=lexicon,
+    )
+    qc_struct_d2 = run_structural_leakage_qc(
+        DifficultyTier.D2_FRONTIER,
+        seeds=list(range(d2_qc_start, d2_qc_start + 40)),
+        periods_per_world=8,
+        lexicon=lexicon,
+    )
+    qc_struct_d3 = run_structural_leakage_qc(
+        DifficultyTier.D3_HIGH_CEILING,
+        seeds=list(range(d3_qc_start, d3_qc_start + 40)),
+        periods_per_world=8,
+        lexicon=lexicon,
+    )
+
+    print(f"[3/4] Building & design-auditing {preset} (seeds 50000..59999)...", flush=True)
+    pack = build_benchmark_pack(
+        preset=preset,
+        runoff_samples=runoff_samples,
+        lexicon=lexicon,
+    )
+    design_audit = audit_pack_design_integrity(pack)
+    gate_summary = {
+        "qc_l2_paraphrased_D2": qc_l2_d2.passed_all_gates,
+        "qc_l2_paraphrased_D3": qc_l2_d3.passed_all_gates,
+        "qc_paraphrase_D2": bool(qc_para_d2["passed_all_gates"]),
+        "qc_paraphrase_D3": bool(qc_para_d3["passed_all_gates"]),
+        "qc_structural_D2": bool(qc_struct_d2["passed_all_gates"]),
+        "qc_structural_D3": bool(qc_struct_d3["passed_all_gates"]),
+        "gate8_design_integrity": bool(design_audit["passed_all_gates"]),
+    }
+    _assert_all_gates_pass(gate_summary, allow_failed_gates=allow_failed_gates)
+
+    print(f"[4/4] All Gates 1-8 PASSED — saving & verifying private pack at {out_path}...", flush=True)
+    pack.save(out_path)
+    BenchmarkPack.load(out_path, verify=True)
+    print(f"      Saved {out_path} (n={len(pack.items)}, sha256={pack.pack_hash[:16]}...)", flush=True)
+
+    if audit_out is not None:
+        report = {
+            "schema_version": "spofbench_v07_private_pack_audit_v1",
+            "runtime_s": round(time.time() - t0, 1),
+            "preset": preset,
+            "pack_name": pack.pack_name,
+            "version": pack.version,
+            "n_items": len(pack.items),
+            "pack_hash": pack.pack_hash,
+            "lexicon_sha256": lexicon.sha256(),
+            "gate_summary": gate_summary,
+            "qc_l2_D2_gates": qc_l2_d2.gate_details,
+            "qc_l2_D3_gates": qc_l2_d3.gate_details,
+            "qc_paraphrase": {"D2": qc_para_d2, "D3": qc_para_d3},
+            "qc_structural_gates_6_7": {"D2": qc_struct_d2, "D3": qc_struct_d3},
+            "gate8_design_integrity": design_audit,
+        }
+        audit_out.parent.mkdir(parents=True, exist_ok=True)
+        audit_out.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(f"      Wrote private audit report to {audit_out} ({report['runtime_s']}s)", flush=True)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Build, strictly gate-audit, and freeze SPOF-Bench packs.")
     parser.add_argument("--stress-only", action="store_true", help="Build only the v0.7.2 unconfounded counterfactual stress pack paired 1:1 with untouched Core Base-64 v0.7.0.")
+    parser.add_argument("--private-preset", choices=list(PRIVATE_PRESETS), default=None, help="Build a held-out private v0.7 pack on seeds 50000..59999.")
+    parser.add_argument("--lexicon-file", type=Path, default=None, help="Path to external disjoint JSON lexicon file (required with --private-preset).")
+    parser.add_argument("--private-out", type=Path, default=None, help="Output path outside the public repo for the generated private pack JSON.")
+    parser.add_argument("--private-audit-out", type=Path, default=None, help="Optional output path outside the public repo for the private pack QC audit JSON.")
     parser.add_argument("--l2-worlds", type=int, default=150, help="Worlds per tier for paraphrased L2 QC audit (default: 150).")
     parser.add_argument("--allow-failed-gates", action="store_true", help="Bypass strict gate enforcement (debugging only; off by default).")
     args = parser.parse_args(argv)
+
+    if args.private_preset:
+        if args.lexicon_file is None or args.private_out is None:
+            parser.error("--private-preset requires both --lexicon-file and --private-out")
+        build_private_v07_only(
+            preset=args.private_preset,
+            lexicon_file=args.lexicon_file,
+            out_path=args.private_out,
+            audit_out=args.private_audit_out,
+            l2_worlds=args.l2_worlds,
+            allow_failed_gates=args.allow_failed_gates,
+        )
+        return
 
     if args.stress_only:
         build_stress_v072_only(allow_failed_gates=args.allow_failed_gates, l2_worlds=args.l2_worlds)

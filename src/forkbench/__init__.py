@@ -7,7 +7,14 @@ try:
 except PackageNotFoundError:  # pragma: no cover - source checkout without dist-info
     __version__ = "0.7.2"
 
-from .engine import AvailabilityBrokerEnv, compute_state_hash, compute_true_min_cut
+from .engine import (
+    DEFAULT_PUBLIC_LEXICON,
+    AvailabilityBrokerEnv,
+    EntityLexicon,
+    compute_state_hash,
+    compute_true_min_cut,
+    load_entity_lexicon,
+)
 from .runoff import evaluate_runoff
 from .types import (
     ActionBundle,
@@ -32,12 +39,14 @@ from .types import (
 
 __all__ = [
     "__version__",
+    "DEFAULT_PUBLIC_LEXICON",
     "ActionBundle",
     "AvailabilityBrokerEnv",
     "CandidateApplication",
     "CandidateDecision",
     "Contract",
     "DifficultyTier",
+    "EntityLexicon",
     "MaskedAuditRecord",
     "MigrationEvent",
     "NodeArchetype",
@@ -54,4 +63,5 @@ __all__ = [
     "compute_state_hash",
     "compute_true_min_cut",
     "evaluate_runoff",
+    "load_entity_lexicon",
 ]

@@ -12,6 +12,7 @@
     split: "all",        // all | d2 | d3 | cold
     protocol: "all",     // all | llm | dm
     showAdvanced: true,  // expanded capability metrics by default
+    heldOutOnly: false,  // filter to Held-Out Verified entries only
     sortKey: "delta_v",
     sortDir: "desc",
     expandedKey: null,   // collapsed by default for fast table scanning
@@ -20,9 +21,11 @@
 
   function getFilteredModels() {
     if (!DATA) return [];
-    if (state.protocol === "llm") return DATA.v07_models.filter((m) => !m.is_decision_model);
-    if (state.protocol === "dm") return DATA.v07_models.filter((m) => Boolean(m.is_decision_model));
-    return DATA.v07_models;
+    let list = DATA.v07_models;
+    if (state.protocol === "llm") list = list.filter((m) => !m.is_decision_model);
+    else if (state.protocol === "dm") list = list.filter((m) => Boolean(m.is_decision_model));
+    if (state.heldOutOnly) list = list.filter((m) => Boolean(m.held_out_verified));
+    return list;
   }
 
   function getSplit(m) {
@@ -605,24 +608,43 @@
 
     if (isEmpty) {
       const isDmProbe = state.protocol === "dm" && state.xAxis === "probe";
-      const emptyTitle = isDmProbe
+      const isHeldOutEmpty = state.heldOutOnly && models.length === 0;
+      const emptyTitle = isHeldOutEmpty
+        ? t("home.heldOut.emptyTitle", zh ? "暂无通过保留集私测验证的模型" : "No Held-Out Verified models match this filter")
+        : isDmProbe
         ? t("home.pareto.emptyDmProbeTitle", zh ? "一手文档占比不适用于决策型模型" : "Primary-doc % does not apply to Decision Models")
         : t("home.pareto.emptyGenericTitle", zh ? "当前视图无可绘制模型" : "No models plotted for this view");
-      const emptyBody = isDmProbe
+      const emptyBody = isHeldOutEmpty
+        ? t("home.heldOut.emptyBody", zh ? "目前尚无符合当前筛选条件的保留集已验证条目。取消勾选“仅显示保留集已验证”可查看全部 11 款公开榜模型。" : "No entries currently have maintainer-hosted held-out verification under the active filter. Clear the Held-Out Verified filter to view all evaluated models.")
+        : isDmProbe
         ? t("home.pareto.emptyDmProbeBody", zh ? "全量披露决策型模型在每期直接接收全部披露信息，不执行限额查档。" : "Full-context Decision Models receive all disclosures inline and perform 0 budgeted checks.")
         : t("home.pareto.emptyGenericBody", zh ? "当前协议、子集与横轴指标组合下暂无可绘制的模型数据。" : "No models match the active protocol, split, and X-axis metric.");
-      const btnTrapsel = state.xAxis !== "trapsel"
+      const btnClearHeldOut = isHeldOutEmpty
+        ? `<button type="button" class="btn btn-sm pareto-empty-btn-primary" data-empty-action="clear-held-out">${esc(t("home.heldOut.clearFilter", zh ? "显示全部模型" : "Show all models"))}</button>`
+        : "";
+      const btnTrapsel = !isHeldOutEmpty && state.xAxis !== "trapsel"
         ? `<button type="button" class="btn btn-sm pareto-empty-btn-primary" data-empty-action="trapsel">${esc(t("home.pareto.emptyActionTrapsel", zh ? "切换至备份签约选择性" : "Switch to Backup selectivity"))}</button>`
         : "";
-      const btnAll = state.protocol !== "all"
+      const btnAll = !isHeldOutEmpty && state.protocol !== "all"
         ? `<button type="button" class="btn btn-sm" data-empty-action="all">${esc(t("home.pareto.emptyActionAll", zh ? "显示全部协议" : "Show All Protocols"))}</button>`
         : "";
-      const actionsHtml = (btnTrapsel || btnAll)
-        ? `<div class="pareto-empty-actions">${btnTrapsel}${btnAll}</div>`
+      const actionsHtml = (btnClearHeldOut || btnTrapsel || btnAll)
+        ? `<div class="pareto-empty-actions">${btnClearHeldOut}${btnTrapsel}${btnAll}</div>`
         : "";
 
       host.innerHTML = `${svg}<div class="pareto-empty-overlay" role="status" aria-live="polite"><div class="pareto-empty-card"><h3 class="pareto-empty-title">${esc(emptyTitle)}</h3><p class="pareto-empty-desc">${esc(emptyBody)}</p>${actionsHtml}</div></div>`;
 
+      const clearHeldOutBtn = host.querySelector('[data-empty-action="clear-held-out"]');
+      if (clearHeldOutBtn) {
+        clearHeldOutBtn.addEventListener("click", () => {
+          state.heldOutOnly = false;
+          const hoCheck = document.getElementById("filter-held-out");
+          if (hoCheck) hoCheck.checked = false;
+          renderTable();
+          renderPareto();
+          syncCap3D();
+        });
+      }
       const switchTrapselBtn = host.querySelector('[data-empty-action="trapsel"]');
       if (switchTrapselBtn) {
         switchTrapselBtn.addEventListener("click", () => {
@@ -909,6 +931,15 @@
     const rankOrder = [...filteredModels].sort((a, b) => getSplit(b).delta_v - getSplit(a).delta_v).map((m) => m.key);
 
     let html = "";
+    if (modelsSorted.length === 0) {
+      const emptyMsg = state.heldOutOnly
+        ? t("home.heldOut.emptyBody", zh ? "目前尚无符合当前筛选条件的保留集已验证条目。取消勾选“仅显示保留集已验证”可查看全部 11 款公开榜模型。" : "No entries currently have maintainer-hosted held-out verification under the active filter. Clear the Held-Out Verified filter to view all evaluated models.")
+        : t("home.pareto.emptyGenericBody", zh ? "当前筛选条件下暂无模型。" : "No models match the active filter.");
+      const clearBtnHtml = state.heldOutOnly
+        ? `<button type="button" class="btn btn-sm btn-primary" data-clear-held-out="1">${esc(t("home.heldOut.clearFilter", zh ? "显示全部模型" : "Show all models"))}</button>`
+        : "";
+      html = `<tr><td colspan="${cols.length}" class="lb-empty-cell"><p>${esc(emptyMsg)}</p>${clearBtnHtml}</td></tr>`;
+    }
     for (const m of modelsSorted) {
       const s = getSplit(m);
       const rk = rankOrder.indexOf(m.key) + 1;
@@ -919,8 +950,12 @@
       const seTxt = `<span class="se-muted">±${s.se.toFixed(0)}k</span>`;
 
       const isDm = Boolean(m.is_decision_model);
+      const isHeldOut = Boolean(m.held_out_verified);
       const editionBadgeHtml = isDm
         ? `<span class="edition-pill">${esc(zh ? (m.edition_badge_zh || "决策型模型") : (m.edition_badge || "Decision Model"))}</span>`
+        : "";
+      const verifiedBadgeHtml = isHeldOut
+        ? `<span class="verified-pill">${esc(t("home.heldOutBadge", zh ? "保留集已验证" : "Held-Out Verified"))}</span>`
         : "";
       const probeCellHtml = (m.is_full_context || s.underlying_probe_pct === null)
         ? `<td class="num" style="color:var(--muted);">${zh ? "全量披露" : "Full-Ctx"}</td>`
@@ -942,7 +977,7 @@
           <div class="model-cell">
             <span class="model-dot ${isDm ? "model-dot-diamond" : ""}" style="background:${color}"></span>
             <div>
-              <span class="model-name">${esc(m.label)}${editionBadgeHtml}</span>
+              <span class="model-name">${esc(m.label)}${editionBadgeHtml}${verifiedBadgeHtml}</span>
               <span class="model-meta">${esc(tag)}</span>
             </div>
           </div>
@@ -1009,7 +1044,35 @@
           ? `<a class="btn btn-sm btn-primary" href="submit.html#decision-model">${zh ? "运行决策型模型协议 →" : "Run Decision Model Protocol →"}</a>`
           : `<a class="btn btn-sm btn-primary" href="replays.html">${zh ? `查看 ${esc(m.label)} 案例回放 →` : `Inspect ${esc(m.label)} Case Studies →`}</a>`;
 
+        const heldOutStripHtml = isHeldOut
+          ? (() => {
+              const splitVer = m.held_out_split_version || "Private Split v0.7";
+              const verDate = m.held_out_verified_date || "—";
+              const hoDeltaPart = m.held_out_delta_v !== undefined && m.held_out_delta_v !== null
+                ? (zh ? ` · 私测 ΔV ${fmtMoneyK(m.held_out_delta_v)}` : ` · Held-Out ΔV ${fmtMoneyK(m.held_out_delta_v)}`)
+                : "";
+              const leftMeta = zh
+                ? `${splitVer} · 验证日期 ${verDate} · 独立虚构词表 · 维护者核验${hoDeltaPart}`
+                : `${splitVer} · Verified ${verDate} · Disjoint vendor lexicon · Maintainer-verified${hoDeltaPart}`;
+              const replayTxt = `${Number(m.replay_diff ?? 0).toFixed(4)}`;
+              const rightMeta = (m.is_full_context || s.underlying_probe_pct === null)
+                ? (zh ? `全量披露 · ${replayTxt} 重放偏差` : `Full-Ctx · ${replayTxt} replay diff`)
+                : (zh ? `${s.underlying_probe_pct.toFixed(1)}% 一手文档 · ${replayTxt} 重放偏差` : `${s.underlying_probe_pct.toFixed(1)}% primary filings · ${replayTxt} replay diff`);
+              return `<div class="held-out-strip" data-purpose="held-out-verification-detail">
+                <div>
+                  <div class="held-out-label">${esc(zh ? "保留集私测验证" : "Held-Out Verification")}</div>
+                  <div class="held-out-meta">${esc(leftMeta)}</div>
+                </div>
+                <div class="held-out-strip-right">
+                  <div class="held-out-label-muted">${esc(zh ? "一手文档核查占比" : "Primary-Doc Allocation")}</div>
+                  <div class="held-out-meta">${esc(rightMeta)}</div>
+                </div>
+              </div>`;
+            })()
+          : "";
+
         html += `<tr class="dna-row"><td colspan="${cols.length}">
+          ${heldOutStripHtml}
           <div class="dna-box">
             <div>
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
@@ -1122,6 +1185,16 @@
         syncCap3D();
       });
     });
+    tbody.querySelectorAll("[data-clear-held-out]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.heldOutOnly = false;
+        const hoCheck = document.getElementById("filter-held-out");
+        if (hoCheck) hoCheck.checked = false;
+        renderTable();
+        renderPareto();
+        syncCap3D();
+      });
+    });
   }
 
   let controlsBound = false;
@@ -1175,6 +1248,19 @@
           state.sortDir = "desc";
         }
         renderTable();
+      });
+    }
+
+    const heldOutCheck = document.getElementById("filter-held-out");
+    if (heldOutCheck) {
+      heldOutCheck.checked = state.heldOutOnly;
+      heldOutCheck.addEventListener("change", () => {
+        state.heldOutOnly = heldOutCheck.checked;
+        state.expandedKey = null;
+        state.highlightedKey = null;
+        renderTable();
+        renderPareto();
+        syncCap3D();
       });
     }
 

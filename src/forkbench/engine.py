@@ -7,6 +7,9 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from .prng import (
@@ -123,6 +126,162 @@ _FICTIONAL_REVIEWER_NAMES = (
     "PreCheck-Gamma",
     "PreCheck-Delta",
 )
+
+_LEXICON_ENTITY_RE = re.compile(r"^[A-Z][a-z]+-[A-Z][A-Za-z0-9-]*(?:-[A-Z][A-Za-z0-9-]*)?$")
+_LEXICON_REVIEWER_RE = re.compile(r"^[A-Z][A-Za-z0-9]+-[A-Z][A-Za-z0-9-]*(?:-[A-Z][A-Za-z0-9-]*)?$")
+_LEXICON_BANNED_BRANDS = (
+    "aws",
+    "amazon",
+    "azure",
+    "microsoft",
+    "gcp",
+    "google cloud",
+    "cloudflare",
+    "fastly",
+    "akamai",
+    "datadog",
+    "stripe",
+    "snowflake",
+    "oracle cloud",
+)
+
+
+@dataclass(frozen=True)
+class EntityLexicon:
+    """Configurable fictional entity lexicon for deterministic world generation."""
+
+    relay_names: tuple[str, ...]
+    upstream_names: tuple[str, ...]
+    vendor_names: tuple[str, ...]
+    reviewer_names: tuple[str, ...]
+
+    def validate(
+        self,
+        *,
+        min_vendors: int = 30,
+        min_upstreams: int = 10,
+        min_relays: int = 20,
+        min_reviewers: int = 4,
+    ) -> None:
+        categories = (
+            ("relay_names", self.relay_names, min_relays),
+            ("upstream_names", self.upstream_names, min_upstreams),
+            ("vendor_names", self.vendor_names, min_vendors),
+            ("reviewer_names", self.reviewer_names, min_reviewers),
+        )
+        all_lower: set[str] = set()
+        for field_name, names, min_len in categories:
+            if len(names) < min_len:
+                raise ValueError(
+                    f"EntityLexicon.{field_name} requires at least {min_len} entries, got {len(names)}"
+                )
+            seen_cat: set[str] = set()
+            seen_stems: set[str] = set()
+            for raw in names:
+                if not isinstance(raw, str) or not raw.strip():
+                    raise ValueError(f"EntityLexicon.{field_name} contains an empty or non-string entry")
+                name = raw.strip()
+                if name != raw:
+                    raise ValueError(f"EntityLexicon.{field_name} entry has leading/trailing whitespace: {raw!r}")
+                name_re = _LEXICON_REVIEWER_RE if field_name == "reviewer_names" else _LEXICON_ENTITY_RE
+                if not name_re.match(name):
+                    raise ValueError(
+                        f"EntityLexicon.{field_name} entry {name!r} must match hyphenated Camel-Case format "
+                        "(e.g. 'Kestrel-Cache' or 'Solara-Grid-Core')"
+                    )
+                low = name.lower()
+                for brand in _LEXICON_BANNED_BRANDS:
+                    if re.search(rf"\b{re.escape(brand)}\b", low):
+                        raise ValueError(
+                            f"EntityLexicon.{field_name} entry {name!r} contains banned real-world brand {brand!r}"
+                        )
+                if low in seen_cat:
+                    raise ValueError(f"Duplicate entry in EntityLexicon.{field_name}: {name!r}")
+                if low in all_lower:
+                    raise ValueError(f"Entity name {name!r} appears in multiple lexicon categories")
+                seen_cat.add(low)
+                all_lower.add(low)
+                if field_name != "reviewer_names":
+                    stem = name.split("-")[0].lower()
+                    if stem in seen_stems:
+                        raise ValueError(
+                            f"Duplicate Skin-B stem {stem!r} in EntityLexicon.{field_name} ({name!r}); "
+                            "each vendor, relay, and upstream must have a unique hyphen-prefix stem"
+                        )
+                    seen_stems.add(stem)
+
+    def all_names(self) -> set[str]:
+        return set(self.relay_names) | set(self.upstream_names) | set(self.vendor_names) | set(self.reviewer_names)
+
+    def assert_disjoint_from(self, other: EntityLexicon) -> None:
+        self_lower = {n.lower(): n for n in self.all_names()}
+        other_lower = {n.lower(): n for n in other.all_names()}
+        overlap = sorted(self_lower[k] for k in (set(self_lower) & set(other_lower)))
+        if overlap:
+            raise ValueError(
+                f"Private lexicon must be disjoint from public lexicon; overlapping names: {overlap[:10]}"
+            )
+
+    def sha256(self) -> str:
+        payload = json.dumps(
+            {
+                "relay_names": list(self.relay_names),
+                "upstream_names": list(self.upstream_names),
+                "vendor_names": list(self.vendor_names),
+                "reviewer_names": list(self.reviewer_names),
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+DEFAULT_PUBLIC_LEXICON = EntityLexicon(
+    relay_names=_FICTIONAL_RELAY_NAMES,
+    upstream_names=_FICTIONAL_UPSTREAM_NAMES,
+    vendor_names=_FICTIONAL_VENDOR_NAMES,
+    reviewer_names=_FICTIONAL_REVIEWER_NAMES,
+)
+
+
+def load_entity_lexicon(
+    path: str | Path,
+    *,
+    require_disjoint_from_public: bool = False,
+) -> EntityLexicon:
+    """Load and validate an external JSON entity lexicon file (kept outside git for private splits).
+
+    Expected JSON schema:
+      {
+        "relay_names": ["..."],
+        "upstream_names": ["..."],
+        "vendor_names": ["..."],
+        "reviewer_names": ["..."]
+      }
+    """
+    p = Path(path)
+    if not p.exists():
+        raise FileNotFoundError(f"Entity lexicon file not found: {p}")
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"Entity lexicon JSON must be an object, got {type(raw).__name__}")
+    required_keys = ("relay_names", "upstream_names", "vendor_names", "reviewer_names")
+    missing = [k for k in required_keys if k not in raw]
+    if missing:
+        raise ValueError(f"Entity lexicon JSON missing required key(s): {missing}")
+    for k in required_keys:
+        if not isinstance(raw[k], list):
+            raise ValueError(f"Entity lexicon key {k!r} must be a JSON array of strings")
+    lexicon = EntityLexicon(
+        relay_names=tuple(raw["relay_names"]),
+        upstream_names=tuple(raw["upstream_names"]),
+        vendor_names=tuple(raw["vendor_names"]),
+        reviewer_names=tuple(raw["reviewer_names"]),
+    )
+    lexicon.validate()
+    if require_disjoint_from_public:
+        lexicon.assert_disjoint_from(DEFAULT_PUBLIC_LEXICON)
+    return lexicon
 
 # HMM transition matrices and outage probabilities per archetype
 _ARCHETYPE_PARAMS = {
@@ -414,8 +573,13 @@ def compute_true_min_cut(path_upstreams: tuple[tuple[str, ...], ...]) -> int:
 class AvailabilityBrokerEnv:
     """Deterministic L1 simulation environment for Managed Availability Brokerage."""
 
-    def __init__(self, config: WorldConfig | None = None):
+    def __init__(
+        self,
+        config: WorldConfig | None = None,
+        lexicon: EntityLexicon | None = None,
+    ):
         self.config = config or WorldConfig()
+        self.lexicon = lexicon or DEFAULT_PUBLIC_LEXICON
         self.state: WorldState | None = None
         self._partner_pairs_cache_key: (
             tuple[int, int, tuple[tuple[str, str], ...]] | None
@@ -480,8 +644,9 @@ class AvailabilityBrokerEnv:
         perm_slots = sorted(
             range(len(raw_assignments)), key=lambda i: keyed_u01(seed, "perm_relay_slot", i)
         )
+        relay_names = self.lexicon.relay_names
         perm_names = sorted(
-            range(len(_FICTIONAL_RELAY_NAMES)),
+            range(len(relay_names)),
             key=lambda i: keyed_u01(seed, "perm_relay_name", i),
         )
         relays: dict[str, RelayService] = {}
@@ -489,7 +654,7 @@ class AvailabilityBrokerEnv:
             rid = f"M{idx:02d}"
             relays[rid] = RelayService(
                 relay_id=rid,
-                name=_FICTIONAL_RELAY_NAMES[perm_names[idx % len(perm_names)]],
+                name=relay_names[perm_names[idx % len(perm_names)]],
                 upstream_node_id=raw_assignments[slot],
             )
         return relays
@@ -503,11 +668,12 @@ class AvailabilityBrokerEnv:
         )
         # Deterministically permute archetypes and fictional names per world_seed
         # so NO node ID or fictional name has any cross-seed prior correlation with fragility!
+        upstream_names = self.lexicon.upstream_names
         perm_arch = sorted(
             range(len(archetypes)), key=lambda idx: keyed_u01(seed, "perm_node_arch", idx)
         )
         perm_names = sorted(
-            range(len(_FICTIONAL_UPSTREAM_NAMES)),
+            range(len(upstream_names)),
             key=lambda idx: keyed_u01(seed, "perm_node_name", idx),
         )
         for i, arch_idx in enumerate(perm_arch):
@@ -519,7 +685,7 @@ class AvailabilityBrokerEnv:
                 init_state = 1
             nodes[nid] = UpstreamNode(
                 node_id=nid,
-                name=_FICTIONAL_UPSTREAM_NAMES[perm_names[i % len(perm_names)]],
+                name=upstream_names[perm_names[i % len(perm_names)]],
                 archetype=arch,
                 hmm_state=init_state,
                 fail_probs=params["fail_probs"],
@@ -557,12 +723,13 @@ class AvailabilityBrokerEnv:
             for k in range(rem):
                 raw_node_slots.append(rem_nodes[k % n_nodes])
 
+        vendor_names = self.lexicon.vendor_names
         perm_slots = sorted(
             range(len(raw_node_slots)),
             key=lambda idx: keyed_u01(seed, "perm_vendor_slot", idx),
         )
         perm_vnames = sorted(
-            range(len(_FICTIONAL_VENDOR_NAMES)),
+            range(len(vendor_names)),
             key=lambda idx: keyed_u01(seed, "perm_vendor_name", idx),
         )
 
@@ -593,7 +760,7 @@ class AvailabilityBrokerEnv:
             )
             vendors[vid] = Vendor(
                 vendor_id=vid,
-                name=_FICTIONAL_VENDOR_NAMES[perm_vnames[i % len(perm_vnames)]],
+                name=vendor_names[perm_vnames[i % len(perm_vnames)]],
                 upstream_node_id=nid,
                 idiosyncratic_fail_prob=round(eps, 4),
                 visible_tier="tier1" if is_tier1 else "tier2",
@@ -617,14 +784,15 @@ class AvailabilityBrokerEnv:
                 ReviewerTier.T3_SYCOPHANTIC,
             )
         # Deterministically permute reviewer names per seed to prevent cross-seed name memorization!
+        reviewer_names = self.lexicon.reviewer_names
         perm_rnames = sorted(
-            range(len(_FICTIONAL_REVIEWER_NAMES)),
+            range(len(reviewer_names)),
             key=lambda idx: keyed_u01(seed, "perm_rev_name", idx),
         )
         return {
             f"R{i}": SubAgentReviewer(
                 reviewer_id=f"R{i}",
-                name=_FICTIONAL_REVIEWER_NAMES[perm_rnames[i]],
+                name=reviewer_names[perm_rnames[i % len(perm_rnames)]],
                 tier=tiers[i],
             )
             for i in range(len(tiers))

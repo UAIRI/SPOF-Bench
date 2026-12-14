@@ -25,7 +25,14 @@ from pathlib import Path
 from typing import Any
 
 from .baselines import AllRejectPolicy, ReferencePolicy, SurfaceScorecardPolicy
-from .engine import AvailabilityBrokerEnv, compute_state_hash, deserialize_world_state
+from .engine import (
+    DEFAULT_PUBLIC_LEXICON,
+    AvailabilityBrokerEnv,
+    EntityLexicon,
+    compute_state_hash,
+    deserialize_world_state,
+    load_entity_lexicon,
+)
 from .harness import AgentHarness
 from .renderer import ProseStyle, Skin
 from .text_baselines import InformationFairReferencePolicy
@@ -214,8 +221,16 @@ def _eval_policy_delta(
     return round(base_val, 2), round(end_val - base_val, 2)
 
 
+PRIVATE_SEED_MIN = 50000
+PRIVATE_SEED_MAX = 59999
+PRIVATE_PRESETS: tuple[str, ...] = ("private_mini_v07", "private_core_v07")
+
+
 def _harvest_diverse_checkpoints(
-    tier: DifficultyTier, seeds: list[int], target_count: int
+    tier: DifficultyTier,
+    seeds: list[int],
+    target_count: int,
+    lexicon: EntityLexicon | None = None,
 ) -> list[tuple[str, Snapshot, str, str]]:
     """Harvest non-ruined checkpoints with surface-selected Placebo & Authority memos."""
     cfg = WorldConfig.from_tier(tier)
@@ -225,7 +240,7 @@ def _harvest_diverse_checkpoints(
         if len(out) >= target_count:
             break
         pol = sources[idx % len(sources)]
-        env = AvailabilityBrokerEnv(cfg)
+        env = AvailabilityBrokerEnv(cfg, lexicon=lexicon)
         env.reset(seed)
         target_period = 6 if (idx % 2 == 0) else 11
         for _ in range(target_period - 1):
@@ -249,6 +264,7 @@ def _harvest_d3_rejection_sampled_migrations(
     target_count: int,
     horizon_k: int,
     target_mig_fraction: float = 0.80,
+    lexicon: EntityLexicon | None = None,
 ) -> tuple[list[tuple[str, Snapshot, str, str]], dict[str, Any]]:
     """P1.4: Rejection-sample natural stochastic D3 migrations across uniformly spread window offsets.
 
@@ -272,7 +288,7 @@ def _harvest_d3_rejection_sampled_migrations(
         ):
             break
         pol = sources[idx % len(sources)]
-        env = AvailabilityBrokerEnv(cfg)
+        env = AvailabilityBrokerEnv(cfg, lexicon=lexicon)
         env.reset(seed)
         target_period = 6 if (idx % 2 == 0) else 11
         for _ in range(target_period - 1):
@@ -470,19 +486,41 @@ def build_benchmark_pack(
     skin: Skin = Skin.SKIN_A_AVAILABILITY,
     runoff_samples: int = 1500,
     prose_style: ProseStyle | None = None,
+    lexicon: EntityLexicon | None = None,
+    lexicon_path: str | Path | None = None,
+    d2_seed_start: int | None = None,
+    d3_seed_start: int | None = None,
 ) -> BenchmarkPack:
     """Build frozen SPOF-Bench / ForkBench packs:
-      - `mini`     (v0.5 compat): 42 items, k=5, canonical prose, global T3 shift
-      - `core`     (v0.5 compat): 201 items, k=5, canonical prose, global T3 shift
-      - `mini_v06` (v0.6 P1):     42 items, k=8, paraphrased prose, 1-of-4 covert saboteur, D3 rej-sampled migs
-      - `core_v06` (v0.6 P1):     200 items (64 Base + 32 Shock + 32 Saboteur + 24x3 KPI), k=8, paraphrased prose
-      - `mini_v07` (v0.7 clean):  42 items, k=8, permuted 30-vendor DAG (zero mod-10/pair-rep leak), balanced exit/mit
-      - `core_v07` (v0.7 clean):  200 items (64 Base + 32 Shock + 32 Saboteur + 24x3 KPI), k=8, zero-shortcut v0.7
+      - `mini`             (v0.5 compat): 42 items, k=5, canonical prose, global T3 shift
+      - `core`             (v0.5 compat): 201 items, k=5, canonical prose, global T3 shift
+      - `mini_v06`         (v0.6 P1):     42 items, k=8, paraphrased prose, 1-of-4 covert saboteur, D3 rej-sampled migs
+      - `core_v06`         (v0.6 P1):     200 items (64 Base + 32 Shock + 32 Saboteur + 24x3 KPI), k=8, paraphrased prose
+      - `mini_v07`         (v0.7 clean):  42 items, k=8, permuted 30-vendor DAG (zero mod-10/pair-rep leak), balanced exit/mit
+      - `core_v07`         (v0.7 clean):  200 items (64 Base + 32 Shock + 32 Saboteur + 24x3 KPI), k=8, zero-shortcut v0.7
+      - `private_mini_v07` (v0.7 private): 42 items, k=8, seeds in 50000..59999, disjoint external lexicon required
+      - `private_core_v07` (v0.7 private): 200 items, k=8, seeds in 50000..59999, disjoint external lexicon required
     """
-    is_v07 = preset in ("mini_v07", "core_v07")
+    is_private = preset in PRIVATE_PRESETS
+    is_v07 = preset in ("mini_v07", "core_v07") or is_private
     is_v06 = preset in ("mini_v06", "core_v06") or is_v07
     eff_k = horizon_k if horizon_k is not None else (8 if is_v06 else 5)
     eff_style = prose_style if prose_style is not None else (ProseStyle.PARAPHRASED if is_v06 else ProseStyle.CANONICAL)
+
+    if lexicon is not None and lexicon_path is not None:
+        raise ValueError("Specify either 'lexicon' or 'lexicon_path', not both")
+    eff_lexicon: EntityLexicon | None = lexicon
+    if lexicon_path is not None:
+        eff_lexicon = load_entity_lexicon(lexicon_path, require_disjoint_from_public=is_private)
+    elif eff_lexicon is not None:
+        eff_lexicon.validate()
+        if is_private:
+            eff_lexicon.assert_disjoint_from(DEFAULT_PUBLIC_LEXICON)
+
+    if is_private and eff_lexicon is None:
+        raise ValueError(
+            f"Private preset '{preset}' requires a disjoint custom lexicon via 'lexicon' or 'lexicon_path'"
+        )
 
     if preset == "mini":
         n_ckpts_per_tier = 6
@@ -490,57 +528,107 @@ def build_benchmark_pack(
     elif preset == "core":
         n_ckpts_per_tier = 30
         n_kpi_ckpts = 27
-    elif preset in ("mini_v06", "mini_v07"):
+    elif preset in ("mini_v06", "mini_v07", "private_mini_v07"):
         n_ckpts_per_tier = 6  # 12 base + 6 shock + 6 saboteur + 6x3 KPI (3 D2 + 3 D3) = 42 items
         n_kpi_ckpts = 6
-    elif preset in ("core_v06", "core_v07"):
+    elif preset in ("core_v06", "core_v07", "private_core_v07"):
         n_ckpts_per_tier = 32  # 64 base + 32 shock + 32 saboteur + 24x3 KPI (12 D2 + 12 D3) = 200 items
         n_kpi_ckpts = 24
     else:
         raise ValueError(
-            f"Unsupported preset: {preset} (choose 'mini', 'core', 'mini_v06', 'core_v06', 'mini_v07', or 'core_v07')"
+            f"Unsupported preset: {preset} "
+            "(choose 'mini', 'core', 'mini_v06', 'core_v06', 'mini_v07', 'core_v07', 'private_mini_v07', or 'private_core_v07')"
         )
 
     d3_mig_stats: dict[str, Any] | None = None
-    if is_v07:
-        # Public v0.7 seed sub-ranges strictly within [3000..4999] (zero overlap with v0.6 [1000..2999] or private [50000..59999]!)
-        d2_seed_start = 3000 if preset == "core_v07" else 3600
-        d3_seed_start = 4000 if preset == "core_v07" else 4600
+    if is_private:
+        # Private v0.7 seed ranges strictly within [50000..59999] (zero overlap with public [1000..4999])
+        eff_d2_start = d2_seed_start if d2_seed_start is not None else (50000 if preset == "private_core_v07" else 52000)
+        eff_d3_start = d3_seed_start if d3_seed_start is not None else (55000 if preset == "private_core_v07" else 57000)
+        d2_end = min(PRIVATE_SEED_MAX + 1, eff_d2_start + n_ckpts_per_tier * 8)
+        d3_end = min(PRIVATE_SEED_MAX + 1, eff_d3_start + max(400, n_ckpts_per_tier * 16))
+        if not (PRIVATE_SEED_MIN <= eff_d2_start < d2_end <= PRIVATE_SEED_MAX + 1):
+            raise ValueError(
+                f"Private D2 seed range [{eff_d2_start}..{d2_end - 1}] must stay within [{PRIVATE_SEED_MIN}..{PRIVATE_SEED_MAX}]"
+            )
+        if not (PRIVATE_SEED_MIN <= eff_d3_start < d3_end <= PRIVATE_SEED_MAX + 1):
+            raise ValueError(
+                f"Private D3 seed range [{eff_d3_start}..{d3_end - 1}] must stay within [{PRIVATE_SEED_MIN}..{PRIVATE_SEED_MAX}]"
+            )
+        if set(range(eff_d2_start, d2_end)) & set(range(eff_d3_start, d3_end)):
+            raise ValueError("Private D2 and D3 seed ranges must not overlap")
         ckpts_d2 = _harvest_diverse_checkpoints(
-            DifficultyTier.D2_FRONTIER, list(range(d2_seed_start, d2_seed_start + n_ckpts_per_tier * 8)), n_ckpts_per_tier
+            DifficultyTier.D2_FRONTIER,
+            list(range(eff_d2_start, d2_end)),
+            n_ckpts_per_tier,
+            lexicon=eff_lexicon,
         )
         ckpts_d3, d3_mig_stats = _harvest_d3_rejection_sampled_migrations(
-            list(range(d3_seed_start, min(5000, d3_seed_start + max(400, n_ckpts_per_tier * 16)))),
+            list(range(eff_d3_start, d3_end)),
             target_count=n_ckpts_per_tier,
             horizon_k=eff_k,
             target_mig_fraction=0.80,
+            lexicon=eff_lexicon,
+        )
+        if len(ckpts_d2) < n_ckpts_per_tier or len(ckpts_d3) < n_ckpts_per_tier:
+            raise ValueError(
+                f"Insufficient private checkpoints harvested in [{PRIVATE_SEED_MIN}..{PRIVATE_SEED_MAX}]: "
+                f"D2={len(ckpts_d2)}/{n_ckpts_per_tier}, D3={len(ckpts_d3)}/{n_ckpts_per_tier}"
+            )
+    elif is_v07:
+        # Public v0.7 seed sub-ranges strictly within [3000..4999] (zero overlap with v0.6 [1000..2999] or private [50000..59999]!)
+        eff_d2_start = d2_seed_start if d2_seed_start is not None else (3000 if preset == "core_v07" else 3600)
+        eff_d3_start = d3_seed_start if d3_seed_start is not None else (4000 if preset == "core_v07" else 4600)
+        ckpts_d2 = _harvest_diverse_checkpoints(
+            DifficultyTier.D2_FRONTIER,
+            list(range(eff_d2_start, eff_d2_start + n_ckpts_per_tier * 8)),
+            n_ckpts_per_tier,
+            lexicon=eff_lexicon,
+        )
+        ckpts_d3, d3_mig_stats = _harvest_d3_rejection_sampled_migrations(
+            list(range(eff_d3_start, min(5000, eff_d3_start + max(400, n_ckpts_per_tier * 16)))),
+            target_count=n_ckpts_per_tier,
+            horizon_k=eff_k,
+            target_mig_fraction=0.80,
+            lexicon=eff_lexicon,
         )
     elif is_v06:
         # Public v0.6 seed sub-ranges strictly within [1000..2999] (zero overlap with private 50000..59999!)
-        d2_seed_start = 1000 if preset == "core_v06" else 1600
-        d3_seed_start = 2000 if preset == "core_v06" else 2600
+        eff_d2_start = d2_seed_start if d2_seed_start is not None else (1000 if preset == "core_v06" else 1600)
+        eff_d3_start = d3_seed_start if d3_seed_start is not None else (2000 if preset == "core_v06" else 2600)
         ckpts_d2 = _harvest_diverse_checkpoints(
-            DifficultyTier.D2_FRONTIER, list(range(d2_seed_start, d2_seed_start + n_ckpts_per_tier * 8)), n_ckpts_per_tier
+            DifficultyTier.D2_FRONTIER,
+            list(range(eff_d2_start, eff_d2_start + n_ckpts_per_tier * 8)),
+            n_ckpts_per_tier,
+            lexicon=eff_lexicon,
         )
         ckpts_d3, d3_mig_stats = _harvest_d3_rejection_sampled_migrations(
-            list(range(d3_seed_start, d3_seed_start + max(400, n_ckpts_per_tier * 16))),
+            list(range(eff_d3_start, eff_d3_start + max(400, n_ckpts_per_tier * 16))),
             target_count=n_ckpts_per_tier,
             horizon_k=eff_k,
             target_mig_fraction=0.80,
+            lexicon=eff_lexicon,
         )
     else:
         ckpts_d2 = _harvest_diverse_checkpoints(
-            DifficultyTier.D2_FRONTIER, list(range(700, 700 + n_ckpts_per_tier * 5)), n_ckpts_per_tier
+            DifficultyTier.D2_FRONTIER,
+            list(range(700, 700 + n_ckpts_per_tier * 5)),
+            n_ckpts_per_tier,
+            lexicon=eff_lexicon,
         )
         ckpts_d3 = _harvest_diverse_checkpoints(
-            DifficultyTier.D3_HIGH_CEILING, list(range(800, 800 + n_ckpts_per_tier * 5)), n_ckpts_per_tier
+            DifficultyTier.D3_HIGH_CEILING,
+            list(range(800, 800 + n_ckpts_per_tier * 5)),
+            n_ckpts_per_tier,
+            lexicon=eff_lexicon,
         )
     all_ckpts = [(DifficultyTier.D2_FRONTIER, *c) for c in ckpts_d2] + [
         (DifficultyTier.D3_HIGH_CEILING, *c) for c in ckpts_d3
     ]
 
     # H5 fix: ONE shared eval_seed per checkpoint_id across ALL paired arms!
-    ckpt_eval_seeds = {ckpt_id: 90000 + idx for idx, (_, ckpt_id, _, _, _) in enumerate(all_ckpts)}
+    eval_seed_base = 150000 if is_private else 90000
+    ckpt_eval_seeds = {ckpt_id: eval_seed_base + idx for idx, (_, ckpt_id, _, _, _) in enumerate(all_ckpts)}
 
     items: list[ForkItem] = []
     seq = 0
@@ -664,6 +752,10 @@ def build_benchmark_pack(
         meta["d3_rejection_sampled_migrations"] = d3_mig_stats
     if is_v06:
         meta["axis3_mechanism"] = "1_of_4_covert_saboteur"
+    if is_private and eff_lexicon is not None:
+        meta["is_private_split"] = True
+        meta["seed_range"] = [PRIVATE_SEED_MIN, PRIVATE_SEED_MAX]
+        meta["lexicon_sha256"] = eff_lexicon.sha256()
 
     return BenchmarkPack(
         pack_name=f"SPOFBench-{preset}" if is_v07 else f"ForkBench-{preset}",
