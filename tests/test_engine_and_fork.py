@@ -967,5 +967,3 @@ def test_strenum_frozen_pack_and_state_hash_parity():
         for item in pack.items:
             state = deserialize_world_state(item.snapshot.world_state_json)
             assert compute_state_hash(state) == item.snapshot.state_hash
-
-

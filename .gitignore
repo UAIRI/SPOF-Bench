@@ -19,6 +19,10 @@ dist/
 *secret*
 
 # Local evaluation outputs, checkpoints & scratch logs
+ckpt_*
+*.ckpt.jsonl
+eval_*.json
+smoke_*.json
 artifacts/ckpt_*
 artifacts/*.ckpt.jsonl
 artifacts/eval_*.json

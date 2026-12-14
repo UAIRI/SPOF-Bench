@@ -1078,4 +1078,3 @@ def test_export_submission_sanitizes_raw_credentialed_base_url(
     assert exported["run_metadata"]["backend"]["base_url"] == "https://proxy.internal:8443/v1"
     # Exported submission must still replay cleanly at 0.0000 diff
     assert verify_eval("mini", out_path, strict_transcripts=False) == 0
-

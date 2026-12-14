@@ -1,0 +1,21 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]
+        exclude: '^(artifacts/forkbench_.*\.json$|site/assets/vendor/)'
+      - id: detect-private-key
+        exclude: '^tests/test_privacy\.py$'
+      - id: check-json
+      - id: check-yaml
+      - id: end-of-file-fixer
+        exclude: '^(artifacts/forkbench_.*\.json$|site/assets/vendor/|artifacts/.*\.json$|results/.*\.json$|site/data/.*\.json$)'
+      - id: trailing-whitespace
+        exclude: '^(artifacts/forkbench_.*\.json$|site/assets/vendor/)'
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff
+        args: ["--select=E4,E7,E9,F", "--ignore=E402,F401,F821"]

@@ -51,6 +51,7 @@ inspect = [
 ]
 dev = [
     "pytest>=8.0",
+    "pre-commit>=3.7",
 ]
 
 [project.scripts]

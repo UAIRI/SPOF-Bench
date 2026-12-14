@@ -711,4 +711,3 @@ def test_http_decision_client_filters_sensitive_response_headers_while_keeping_r
         "X-Request-Id": "req-keep-123",
         "Retry-After": "0",
     }
-

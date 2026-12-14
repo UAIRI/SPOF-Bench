@@ -27,6 +27,8 @@ To request evaluation on our contamination-free held-out split (disjoint fiction
 
 ```bash
 pip install -e ".[inspect,dev]"
+pre-commit install
+pre-commit run --all-files
 pytest -q
 ```
 

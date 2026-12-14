@@ -500,6 +500,3 @@ def test_inspect_async_runner_55_field_parity_on_retries_reprompts_errors_and_ab
     sys_content = sync_fc_res.transcripts[0]["messages"][0]["content"]
     assert "Full-Context Reference Mode:" in sys_content
     assert "no probe credits are required to inspect vendor or relay lineage." in sys_content
-
-
-

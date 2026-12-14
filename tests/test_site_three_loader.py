@@ -913,4 +913,3 @@ const out = {{
     assert res["getContextCalls"] == 1
     assert res["loseContextCalls"] == 1
     assert res["domContentLoadedListeners"] == 0
-

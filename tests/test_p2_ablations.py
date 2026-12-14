@@ -178,4 +178,3 @@ def test_p2_self_fork_pair_closes_all_five_prefix_turn_divergences():
     assert "error_unknown_tool" in final_p1_msgs[6]["content"]
     # Divergence 1: schema-correction retry triggered on invalid enum
     assert "error_invalid_schema" in final_p1_msgs[8]["content"]
-

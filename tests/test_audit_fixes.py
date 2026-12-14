@@ -1696,6 +1696,3 @@ def test_runner_sse_stream_options_fallback_works_on_redacted_error_body(
     assert len(seen_payloads) == 2
     assert "stream_options" in seen_payloads[0]
     assert "stream_options" not in seen_payloads[1]
-
-
-
