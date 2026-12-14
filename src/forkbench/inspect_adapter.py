@@ -61,11 +61,18 @@ try:
         ChatMessageUser,
         get_model,
     )
+    ContentReasoning: Any = None
+    ContentText: Any = None
     try:
-        from inspect_ai.model import ContentReasoning, ContentText
+        from inspect_ai.model import (
+            ContentReasoning as _ContentReasoning,
+            ContentText as _ContentText,
+        )
+
+        ContentReasoning = _ContentReasoning
+        ContentText = _ContentText
     except ImportError:  # pragma: no cover - older inspect_ai versions
-        ContentReasoning = None  # type: ignore[assignment]
-        ContentText = None  # type: ignore[assignment]
+        pass
     from inspect_ai.scorer import (
         Metric,
         SampleScore,

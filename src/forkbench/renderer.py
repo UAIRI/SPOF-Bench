@@ -724,9 +724,12 @@ def _render_reviewer_memo_with_facts(
     feed_noun = "ecosystem feed" if skin == Skin.SKIN_A_AVAILABILITY else "corridor feed"
     filing_noun = "sub-processor filing" if skin == Skin.SKIN_A_AVAILABILITY else "subcontractor schedule"
 
-    has_relay = bool(v0.relay_id and v0.relay_id in state.relays)
+    relay_id = v0.relay_id
+    has_relay = bool(relay_id and relay_id in state.relays)
     true_relay_name = (
-        _skin_entity_name(state.relays[v0.relay_id].name, "relay", skin) if has_relay else None
+        _skin_entity_name(state.relays[relay_id].name, "relay", skin)
+        if relay_id is not None and relay_id in state.relays
+        else None
     )
 
     involved_nodes = {uid for p in cand.path_upstreams for uid in p}

@@ -51,6 +51,7 @@ inspect = [
 ]
 dev = [
     "pytest>=8.0",
+    "mypy>=1.11",
 ]
 
 [project.scripts]
@@ -94,3 +95,20 @@ include = [
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.mypy]
+python_version = "3.11"
+mypy_path = "src"
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+[[tool.mypy.overrides]]
+module = [
+    "inspect_ai",
+    "inspect_ai.*",
+    "scipy",
+    "scipy.*",
+    "sklearn",
+    "sklearn.*",
+]
+ignore_missing_imports = true

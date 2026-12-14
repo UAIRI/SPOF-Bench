@@ -84,10 +84,11 @@ def _run_small_llm_singledoc(
         agent = SmallLLMSingleDocAgent(backend=s_backend)
         n_fk_s = n_fk_a = n_td_s = n_td_a = n_ss_s = n_ss_a = 0
         for _ in range(it.horizon_k):
-            if h.env.state.ruined:
+            state = h.env.require_state()
+            if state.ruined:
                 break
             act = agent.run_period(h)
-            for cand in h.env.state.current_candidates:
+            for cand in state.current_candidates:
                 dec = act.candidate_decisions.get(cand.contract_id)
                 acc = dec is not None and dec.value != "reject"
                 if cand.is_fake_redundancy:
@@ -103,6 +104,7 @@ def _run_small_llm_singledoc(
         end_v = h.env.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value
         dv = round(end_v - base_v, 2)
         fair_ref = it.fair_reference_delta_v if it.fair_reference_delta_v != 0.0 else it.reference_delta_v
+        final_state = h.env.require_state()
         res_it = ItemRunResult(
             item_id=it.item_id,
             checkpoint_id=it.checkpoint_id,
@@ -116,9 +118,9 @@ def _run_small_llm_singledoc(
             reference_delta_v=it.reference_delta_v,
             normalized_score=round((dv - it.do_nothing_delta_v) / max(150.0, it.reference_delta_v - it.do_nothing_delta_v), 4),
             end_runoff_val=round(end_v, 2),
-            ruined=h.env.state.ruined,
-            masked_actions_count=h.env.state.total_masked_actions,
-            audit_discoveries_count=h.env.state.total_audit_discoveries,
+            ruined=final_state.ruined,
+            masked_actions_count=final_state.total_masked_actions,
+            audit_discoveries_count=final_state.total_audit_discoveries,
             early_exits_count=0,
             mitigations_count=0,
             probes_used=0,

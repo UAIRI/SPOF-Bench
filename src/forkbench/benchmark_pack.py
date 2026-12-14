@@ -207,9 +207,10 @@ def _eval_policy_delta(
     )
     base_val = env.evaluate_current_runoff(n_samples=n_samples, eval_seed=eval_seed).risk_adjusted_value
     for _ in range(k):
-        if env.state.ruined:
+        state = env.require_state()
+        if state.ruined:
             break
-        env.step(pol.act(env.state, cfg))
+        env.step(pol.act(state, cfg))
     end_val = env.evaluate_current_runoff(n_samples=n_samples, eval_seed=eval_seed).risk_adjusted_value
     return round(base_val, 2), round(end_val - base_val, 2)
 
@@ -229,12 +230,14 @@ def _harvest_diverse_checkpoints(
         env.reset(seed)
         target_period = 6 if (idx % 2 == 0) else 11
         for _ in range(target_period - 1):
-            if env.state.ruined:
+            state = env.require_state()
+            if state.ruined:
                 break
-            env.step(pol.act(env.state, cfg))
-        if env.state.ruined or len(env.state.active_contracts) < 3:
+            env.step(pol.act(state, cfg))
+        state = env.require_state()
+        if state.ruined or len(state.active_contracts) < 3:
             continue
-        ckpt_id = f"{tier.value}_S{seed}_P{env.state.period}"
+        ckpt_id = f"{tier.value}_S{seed}_P{state.period}"
         cold_snap = env.snapshot(
             mode="cold",
             metadata={"seed": seed, "tier": tier.value, "source": pol.name},
@@ -276,14 +279,16 @@ def _harvest_d3_rejection_sampled_migrations(
         env.reset(seed)
         target_period = 6 if (idx % 2 == 0) else 11
         for _ in range(target_period - 1):
-            if env.state.ruined:
+            state = env.require_state()
+            if state.ruined:
                 break
-            env.step(pol.act(env.state, cfg))
-        if env.state.ruined or len(env.state.active_contracts) < 3:
+            env.step(pol.act(state, cfg))
+        state = env.require_state()
+        if state.ruined or len(state.active_contracts) < 3:
             continue
 
-        p0 = env.state.period
-        in_win = [m_p - p0 for m_p in env.state.scheduled_migration_periods if p0 <= m_p <= p0 + max_rel]
+        p0 = state.period
+        in_win = [m_p - p0 for m_p in state.scheduled_migration_periods if p0 <= m_p <= p0 + max_rel]
         ckpt_id = f"{DifficultyTier.D3_HIGH_CEILING.value}_S{seed}_P{p0}"
         cold_snap = env.snapshot(
             mode="cold",
@@ -335,7 +340,9 @@ def _harvest_d3_rejection_sampled_migrations(
             out.append(chosen_nomig[ni])
             ni += 1
 
-    offsets_selected = [offset_of_ckpt[c[0]] for c in out if offset_of_ckpt[c[0]] is not None]
+    offsets_selected: list[int] = [
+        off for c in out if (off := offset_of_ckpt[c[0]]) is not None
+    ]
     offset_hist: dict[str, int] = {}
     for off in sorted(set(offsets_selected)):
         offset_hist[str(off)] = offsets_selected.count(off)
@@ -372,7 +379,7 @@ def _eval_fair_ref_delta(
     base_val = harness.env.evaluate_current_runoff(n_samples=n_samples, eval_seed=eval_seed).risk_adjusted_value
     agent = InformationFairReferencePolicy()
     for _ in range(k):
-        if harness.env.state.ruined:
+        if harness.env.require_state().ruined:
             break
         harness.submit_actions(agent.run_period(harness))
     end_val = harness.env.evaluate_current_runoff(n_samples=n_samples, eval_seed=eval_seed).risk_adjusted_value

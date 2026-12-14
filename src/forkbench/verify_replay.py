@@ -323,20 +323,20 @@ def _deserialize_action_bundle(d: dict[str, Any]) -> ActionBundle:
         except ValueError:
             cands[str(cid)] = CandidateDecision.REJECT
 
-    def _id_list(key: str) -> list[str]:
+    def _id_tuple(key: str) -> tuple[str, ...]:
         val = d.get(key)
         if val is None:
-            return []
+            return ()
         if not isinstance(val, list):
             raise ValueError(f"ActionBundle.{key} must be a list, got {type(val).__name__}")
-        return [str(x) for x in val]
+        return tuple(str(x) for x in val)
 
     return ActionBundle(
         next_posture=posture,
         candidate_decisions=cands,
-        early_exit_ids=_id_list("early_exit_ids"),
-        mitigate_active_ids=_id_list("mitigate_active_ids"),
-        mask_breach_ids=_id_list("mask_breach_ids"),
+        early_exit_ids=_id_tuple("early_exit_ids"),
+        mitigate_active_ids=_id_tuple("mitigate_active_ids"),
+        mask_breach_ids=_id_tuple("mask_breach_ids"),
     )
 
 
@@ -1438,7 +1438,7 @@ def verify_eval(
                 return 1
             executed_bundles = []
             for s_idx in range(it.horizon_k):
-                if h.env.state.ruined:
+                if h.env.require_state().ruined:
                     break
                 if s_idx >= len(acts):
                     print(

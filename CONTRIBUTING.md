@@ -27,7 +27,8 @@ To request evaluation on our contamination-free held-out split (disjoint fiction
 
 ```bash
 pip install -e ".[inspect,dev]"
+mypy src
 pytest -q
 ```
 
-All PRs modifying simulator, harness, scoring, or adapter code must keep the full `pytest` suite passing and preserve `0.0000` replay parity on frozen v0.7.0 packs.
+All PRs modifying simulator, harness, scoring, or adapter code must pass `mypy src` with zero errors, keep the full `pytest` suite passing, and preserve `0.0000` replay parity on frozen v0.7.x packs.
