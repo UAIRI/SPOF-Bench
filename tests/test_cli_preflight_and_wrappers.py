@@ -224,7 +224,7 @@ def test_spof_bench_dm_no_save_transcripts_and_compat_flag(tmp_path: Path) -> No
 # ---------------------------------------------------------------------------
 
 
-def test_paid_provider_omitting_out_writes_deterministic_default_path(
+def test_paid_provider_omitting_out_writes_timestamped_logs_default_path(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -249,9 +249,13 @@ def test_paid_provider_omitting_out_writes_deterministic_default_path(
             "1",
         ]
     )
-    expected = tmp_path / default_eval_output_path("openai", "org/gpt-4.1")
-    assert expected.exists()
-    assert json.loads(expected.read_text(encoding="utf-8"))["profile"]["ok"] is True
+    saved = list((tmp_path / "logs").glob("*/eval_openai_org_gpt-4.1_*.json"))
+    assert len(saved) == 1
+    assert json.loads(saved[0].read_text(encoding="utf-8"))["profile"]["ok"] is True
+    # Legacy helper remains available and sanitized
+    assert default_eval_output_path("openai", "org/gpt-4.1") == Path(
+        "artifacts/eval_openai_org_gpt-4.1.json"
+    )
 
 
 def test_baseline_mode_small_llm_singledoc_migrated_to_cli(tmp_path: Path) -> None:

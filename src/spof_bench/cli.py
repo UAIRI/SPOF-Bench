@@ -20,11 +20,12 @@ from typing import Any
 from . import __version__
 from .benchmark_pack import BenchmarkPack
 from .cli_preflight import (
+    add_checkpoint_and_verbosity_args,
     add_transcript_args,
     build_llm_backend,
-    default_eval_output_path,
     load_and_filter_pack,
     resolve_llm_api_key,
+    resolve_run_paths,
 )
 from .harness import AgentHarness
 from .renderer import ProseStyle, Skin
@@ -48,6 +49,7 @@ def _run_small_llm_singledoc(
     workers: int,
     checkpoint: str | None,
     verbose: bool,
+    quiet: bool = False,
 ) -> dict[str, Any]:
     """Run the P1.5 tool-free Small-LLM single-document extractor + deterministic optimizer baseline."""
     s_backend = None if provider == "mock" else backend
@@ -58,9 +60,10 @@ def _run_small_llm_singledoc(
             if line.strip():
                 rec = json.loads(line)
                 done_by_id[rec["item_id"]] = BenchmarkRunner._result_from_dict(rec)
-        if verbose and done_by_id:
+        if not quiet and done_by_id:
             print(
                 f"[resume small_llm_singledoc] loaded {len(done_by_id)} items from {ckpt_p}",
+                file=sys.stderr,
                 flush=True,
             )
 
@@ -163,11 +166,12 @@ def _run_small_llm_singledoc(
                 ckpt_p.parent.mkdir(parents=True, exist_ok=True)
                 with ckpt_p.open("a", encoding="utf-8") as f:
                     f.write(json.dumps(asdict(res_it), ensure_ascii=False) + "\n")
-            if verbose:
+            if verbose and not quiet:
                 print(
                     f"[{len(done_by_id):02d}/{len(pack.items):02d}] {it.item_id:<28s} "
                     f"ΔV={dv:+7.1f} fb={agent.parse_fallbacks} tok={res_it.usage.total_tokens:6d} "
                     f"({time.time() - t0:.1f}s | elapsed {time.time() - t_start:.0f}s)",
+                    file=sys.stderr,
                     flush=True,
                 )
         return res_it
@@ -340,16 +344,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=12,
         help="Maximum intra-period tool-call turns allowed per round (default: 12).",
     )
-    ap.add_argument(
-        "--checkpoint",
-        default=None,
-        help="Path to a resumable JSONL checkpoint file for saving completed items incrementally.",
-    )
-    ap.add_argument(
-        "--verbose",
-        action="store_true",
-        help="Print per-item progress, scores, probe counts, and elapsed time during evaluation.",
-    )
+    add_checkpoint_and_verbosity_args(ap)
     add_transcript_args(ap)
     ap.add_argument(
         "--continue-on-error",
@@ -359,7 +354,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--out",
         default=None,
-        help="Output JSON path (defaults to artifacts/eval_<provider>_<model>.json for paid providers).",
+        help="Output JSON path (auto-created under logs/ by default).",
     )
     return ap
 
@@ -418,13 +413,20 @@ def main(argv: list[str] | None = None) -> None:
         verify=True,
     )
 
-    out_p: Path | None = None
-    if args.out:
-        out_p = Path(args.out)
-    elif args.provider != "mock":
-        out_p = default_eval_output_path(args.provider, args.model)
+    out_p, ckpt_p = resolve_run_paths(
+        args.provider,
+        args.model,
+        out=args.out,
+        checkpoint=args.checkpoint,
+        no_checkpoint=args.no_checkpoint,
+    )
+    print(f"[info] Output JSON path: {out_p}", file=sys.stderr, flush=True)
+    if ckpt_p is not None:
+        print(f"[info] Checkpoint JSONL path: {ckpt_p}", file=sys.stderr, flush=True)
+    else:
         print(
-            f"[info] --out not specified; evaluation log will be saved to {out_p}",
+            "[info] Checkpointing disabled (--no-checkpoint)",
+            file=sys.stderr,
             flush=True,
         )
 
@@ -435,8 +437,9 @@ def main(argv: list[str] | None = None) -> None:
             model=args.model,
             backend=backend,
             workers=args.workers,
-            checkpoint=args.checkpoint,
+            checkpoint=str(ckpt_p) if ckpt_p is not None else None,
             verbose=args.verbose,
+            quiet=args.quiet,
         )
     else:
         runner = BenchmarkRunner(
@@ -449,18 +452,16 @@ def main(argv: list[str] | None = None) -> None:
         report = runner.run_pack(
             pack,
             max_workers=args.workers,
-            checkpoint_path=args.checkpoint,
+            checkpoint_path=ckpt_p,
             verbose=args.verbose,
             continue_on_error=args.continue_on_error,
+            quiet=args.quiet,
         )
 
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(report["profile"], indent=2, ensure_ascii=False))
-    if out_p is not None:
-        out_p.parent.mkdir(parents=True, exist_ok=True)
-        out_p.write_text(
-            json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
-        )
-        print(f"\nSaved full evaluation log to {out_p}")
+    print(f"Saved full evaluation log to {out_p}", file=sys.stderr, flush=True)
 
 
 if __name__ == "__main__":

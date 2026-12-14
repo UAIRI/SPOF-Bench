@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .benchmark_pack import BenchmarkPack, resolve_pack_path
@@ -44,6 +45,31 @@ def add_transcript_args(parser: argparse.ArgumentParser) -> None:
         dest="save_transcripts",
         action="store_false",
         help="Disable saving per-period transcripts (smaller logs, but cannot pass spof-bench-verify).",
+    )
+
+
+def add_checkpoint_and_verbosity_args(parser: argparse.ArgumentParser) -> None:
+    """Register checkpoint, opt-out, verbosity, and quiet flags shared by CLI runners."""
+    ckpt_group = parser.add_mutually_exclusive_group()
+    ckpt_group.add_argument(
+        "--checkpoint",
+        default=None,
+        help="Path to a resumable JSONL checkpoint file (auto-created under logs/ by default).",
+    )
+    ckpt_group.add_argument(
+        "--no-checkpoint",
+        action="store_true",
+        help="Disable incremental JSONL checkpoint writing.",
+    )
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Print detailed per-item progress, scores, probe counts, ETA, and cost to stderr.",
+    )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Suppress all progress output lines during evaluation.",
     )
 
 
@@ -247,13 +273,75 @@ def load_and_filter_pack(
     return pack
 
 
+def sanitize_filename_component(value: str, fallback: str = "unknown") -> str:
+    """Sanitize a provider or model string into a safe single path component."""
+    cleaned = _UNSAFE_FILENAME_RE.sub("_", value.strip()).strip("._-")
+    return cleaned or fallback
+
+
 def default_eval_output_path(provider: str, model: str) -> Path:
     """Return a deterministic default output path under `artifacts/` for paid LLM runs."""
-    safe_provider = (
-        _UNSAFE_FILENAME_RE.sub("_", provider.strip()).strip("_") or "provider"
-    )
-    safe_model = _UNSAFE_FILENAME_RE.sub("_", model.strip()).strip("_") or "model"
+    safe_provider = sanitize_filename_component(provider, fallback="provider")
+    safe_model = sanitize_filename_component(model, fallback="model")
     return Path("artifacts") / f"eval_{safe_provider}_{safe_model}.json"
+
+
+def default_run_paths(
+    provider: str,
+    model: str,
+    *,
+    prefix: str = "eval",
+    base_dir: str | Path = "logs",
+    timestamp: datetime | None = None,
+) -> tuple[Path, Path]:
+    """Create a timestamped run directory under `logs/` and return `(out_path, ckpt_path)`."""
+    now = timestamp or datetime.now(UTC)
+    ts = now.strftime("%Y%m%d_%H%M%S")
+    safe_provider = sanitize_filename_component(provider, fallback="provider")
+    safe_model = sanitize_filename_component(model, fallback="model")
+    base = Path(base_dir)
+    run_dir = base / f"{ts}_{safe_provider}_{safe_model}"
+    if run_dir.exists():
+        suffix = 1
+        while (base / f"{ts}_{safe_provider}_{safe_model}_{suffix}").exists():
+            suffix += 1
+        run_dir = base / f"{ts}_{safe_provider}_{safe_model}_{suffix}"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    stem = f"{prefix}_{safe_provider}_{safe_model}_{ts}"
+    return run_dir / f"{stem}.json", run_dir / f"{stem}.ckpt.jsonl"
+
+
+def resolve_run_paths(
+    provider: str,
+    model: str,
+    *,
+    out: str | Path | None = None,
+    checkpoint: str | Path | None = None,
+    no_checkpoint: bool = False,
+    prefix: str = "eval",
+    base_dir: str | Path = "logs",
+    timestamp: datetime | None = None,
+) -> tuple[Path, Path | None]:
+    """Resolve output JSON and optional checkpoint JSONL paths with safe `logs/` defaults."""
+    default_out: Path | None = None
+    default_ckpt: Path | None = None
+    if out is None or (checkpoint is None and not no_checkpoint):
+        default_out, default_ckpt = default_run_paths(
+            provider,
+            model,
+            prefix=prefix,
+            base_dir=base_dir,
+            timestamp=timestamp,
+        )
+    resolved_out = Path(out) if out is not None else default_out
+    assert resolved_out is not None
+    if no_checkpoint:
+        resolved_ckpt: Path | None = None
+    elif checkpoint is not None:
+        resolved_ckpt = Path(checkpoint)
+    else:
+        resolved_ckpt = default_ckpt
+    return resolved_out, resolved_ckpt
 
 
 def build_llm_backend(

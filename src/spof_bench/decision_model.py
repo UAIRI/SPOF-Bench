@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -1539,7 +1540,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
     import argparse
 
     from . import __version__
-    from .cli_preflight import add_transcript_args
+    from .cli_preflight import add_checkpoint_and_verbosity_args, add_transcript_args
 
     ap = argparse.ArgumentParser(
         prog="spof-bench-dm",
@@ -1632,30 +1633,23 @@ def build_cli_parser() -> argparse.ArgumentParser:
         default=12,
         help="Maximum intra-period tool-call turns allowed per round (default: 12).",
     )
-    ap.add_argument(
-        "--checkpoint",
-        default=None,
-        help="Path to a resumable JSONL checkpoint file for saving completed items incrementally.",
-    )
+    add_checkpoint_and_verbosity_args(ap)
     add_transcript_args(ap)
     ap.add_argument(
-        "--verbose",
-        action="store_true",
-        help="Print per-item progress, scores, probe counts, and elapsed time during evaluation.",
-    )
-    ap.add_argument(
         "--out",
-        required=True,
-        help="Output path to write the evaluation report JSON.",
+        default=None,
+        help="Output path to write the evaluation report JSON (auto-created under logs/ by default).",
     )
     return ap
 
 
 def cli_main(argv: list[str] | None = None) -> None:
     """Installed CLI entry point (`spof-bench-dm`) for System-1 Decision Model evaluation."""
-    from pathlib import Path
-
-    from .cli_preflight import load_and_filter_pack, resolve_dm_api_key
+    from .cli_preflight import (
+        load_and_filter_pack,
+        resolve_dm_api_key,
+        resolve_run_paths,
+    )
     from .runner import BenchmarkRunner
 
     ap = build_cli_parser()
@@ -1695,6 +1689,24 @@ def cli_main(argv: list[str] | None = None) -> None:
         verify=True,
     )
 
+    out_p, ckpt_p = resolve_run_paths(
+        args.provider,
+        args.model,
+        out=args.out,
+        checkpoint=args.checkpoint,
+        no_checkpoint=args.no_checkpoint,
+        prefix="eval_dm",
+    )
+    print(f"[info] Output JSON path: {out_p}", file=sys.stderr, flush=True)
+    if ckpt_p is not None:
+        print(f"[info] Checkpoint JSONL path: {ckpt_p}", file=sys.stderr, flush=True)
+    else:
+        print(
+            "[info] Checkpointing disabled (--no-checkpoint)",
+            file=sys.stderr,
+            flush=True,
+        )
+
     backend = DecisionModelBackend(
         client=client,
         mode=args.mode,
@@ -1710,14 +1722,14 @@ def cli_main(argv: list[str] | None = None) -> None:
     report = runner.run_pack(
         pack,
         max_workers=args.workers,
-        checkpoint_path=args.checkpoint,
+        checkpoint_path=ckpt_p,
         verbose=args.verbose,
+        quiet=args.quiet,
     )
-    out_p = Path(args.out)
     out_p.parent.mkdir(parents=True, exist_ok=True)
     out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(json.dumps(report["profile"], indent=2))
-    print(f"\nSaved full evaluation log to {out_p}")
+    print(json.dumps(report["profile"], indent=2, ensure_ascii=False))
+    print(f"Saved full evaluation log to {out_p}", file=sys.stderr, flush=True)
 
 
 if __name__ == "__main__":
