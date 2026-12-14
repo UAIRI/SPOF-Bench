@@ -331,6 +331,7 @@ def test_real_leaderboard_dom_cost_sorting_unpriced_and_empty_state(tmp_path: Pa
     common_src = COMMON_JS.read_text(encoding="utf-8")
     i18n_src = I18N_JS.read_text(encoding="utf-8")
     lb_src = LEADERBOARD_JS.read_text(encoding="utf-8")
+    bundle_json = json.dumps(common_src + "\n" + i18n_src + "\n" + lb_src)
     data_json = BENCHMARK_DATA.read_text(encoding="utf-8")
 
     script = f"""
@@ -515,7 +516,7 @@ function runHarness(dataOverride) {{
   globalThis.fetch = async () => ({{ ok: true, status: 200, json: async () => dataOverride }});
 
   const runCode = new Function(
-    {json.dumps(common_src + "\n" + i18n_src + "\n" + lb_src)}
+    {bundle_json}
   );
   runCode();
 
