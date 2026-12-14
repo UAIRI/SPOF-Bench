@@ -272,8 +272,8 @@ def _retry_delay_s(attempt: int, base: float, cap: float, retry_after: str | Non
                 dt = email.utils.parsedate_to_datetime(ra_str)
                 if dt is not None:
                     if dt.tzinfo is None:
-                        dt = dt.replace(tzinfo=timezone.utc)
-                    delta = (dt.astimezone(timezone.utc) - datetime.now(timezone.utc)).total_seconds()
+                        dt = dt.replace(tzinfo=UTC)
+                    delta = (dt.astimezone(UTC) - datetime.now(UTC)).total_seconds()
                     if delta > 0.0:
                         return min(delta, _MAX_RETRY_AFTER_S)
             except (TypeError, ValueError, OverflowError):

@@ -1153,7 +1153,7 @@ def test_http_retry_529_408_and_retry_after_numeric_and_http_date(monkeypatch: p
     """Verify HTTP 529 and 408 retry in JSON and SSE helpers, plus numeric (>60s) and HTTP-date Retry-After."""
     import email.utils
     import urllib.error
-    from datetime import datetime, timedelta, timezone
+    from datetime import UTC, datetime, timedelta
     from email.message import Message
     import forkbench.runner as runner_mod
 
@@ -1165,15 +1165,15 @@ def test_http_retry_529_408_and_retry_after_numeric_and_http_date(monkeypatch: p
     assert runner_mod._retry_delay_s(0, 1.5, 25.0, retry_after="900") == 300.0
 
     # 2. _retry_delay_s: HTTP-date future delta clamped to 300s
-    future_90 = email.utils.format_datetime(datetime.now(timezone.utc) + timedelta(seconds=90), usegmt=True)
+    future_90 = email.utils.format_datetime(datetime.now(UTC) + timedelta(seconds=90), usegmt=True)
     d90 = runner_mod._retry_delay_s(0, 1.5, 25.0, retry_after=future_90)
     assert 80.0 <= d90 <= 95.0
 
-    future_600 = email.utils.format_datetime(datetime.now(timezone.utc) + timedelta(seconds=600), usegmt=True)
+    future_600 = email.utils.format_datetime(datetime.now(UTC) + timedelta(seconds=600), usegmt=True)
     assert runner_mod._retry_delay_s(0, 1.5, 25.0, retry_after=future_600) == 300.0
 
     # 3. _retry_delay_s: past HTTP-date, negative, non-finite, and malformed fall back to positive backoff
-    past_dt = email.utils.format_datetime(datetime.now(timezone.utc) - timedelta(seconds=120), usegmt=True)
+    past_dt = email.utils.format_datetime(datetime.now(UTC) - timedelta(seconds=120), usegmt=True)
     for bad_ra in (past_dt, "-15", "0", "nan", "inf", "not-a-valid-header"):
         delay = runner_mod._retry_delay_s(0, 2.0, 30.0, retry_after=bad_ra)
         assert 1.5 <= delay <= 2.5
