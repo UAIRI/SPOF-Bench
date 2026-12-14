@@ -1069,21 +1069,28 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
     if (hits.length && tooltipEl) {
       const { model, sp } = hits[0].object.userData;
       const zh = isZh();
-      const fmtK = (v) => `${v >= 0 ? "+" : "-"}$${Math.abs(Number(v)).toFixed(1)}k`;
+      const fmtK = (v) => (
+        v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))
+          ? `${Number(v) >= 0 ? "+" : "-"}$${Math.abs(Number(v)).toFixed(1)}k`
+          : "—"
+      );
       const probeStr = (model.is_full_context || model.is_decision_model)
         ? (zh ? "全量披露" : "Full-Ctx")
-        : sp.underlying_probe_pct != null
+        : Number.isFinite(sp.underlying_probe_pct)
         ? `${Number(sp.underlying_probe_pct).toFixed(1)}%`
         : "—";
-      const trapSelStr = sp.trap_sel_plain != null
+      const trapStr = Number.isFinite(sp.trap_sel_plain)
         ? `${sp.trap_sel_plain >= 0 ? "+" : ""}${Number(sp.trap_sel_plain).toFixed(1)}pp`
+        : "—";
+      const recallStr = Number.isFinite(sp.active_recall)
+        ? `${Number(sp.active_recall).toFixed(1)}%`
         : "—";
       tooltipEl.innerHTML = `
         <div class="tt-head"><span>${esc(model.label)}</span><span class="dot" style="background:${safeColor(model.color)}"></span></div>
         <div class="tt-grid">
           <span class="tt-k">${zh ? "净收益 (ΔV)" : "Net Gain (ΔV)"}</span><span class="tt-v">${fmtK(sp.delta_v)}</span>
-          <span class="tt-k">${zh ? "假备份选择性" : "Backup Selectivity"}</span><span class="tt-v">${trapSelStr}</span>
-          <span class="tt-k">${zh ? "主动止损率" : "Loss-Cut Rate"}</span><span class="tt-v">${sp.active_recall != null ? `${Number(sp.active_recall).toFixed(1)}%` : "—"}</span>
+          <span class="tt-k">${zh ? "假备份选择性" : "Backup Selectivity"}</span><span class="tt-v">${trapStr}</span>
+          <span class="tt-k">${zh ? "主动止损率" : "Loss-Cut Rate"}</span><span class="tt-v">${recallStr}</span>
           <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${esc(probeStr)}</span>
         </div>`;
       tooltipEl.style.left = `${Math.min(rect.width - 250, Math.max(12, e.clientX - rect.left + 14))}px`;

@@ -16,14 +16,14 @@ from typing import Any
 
 import pytest
 
-import forkbench.cli as cli_mod
-import forkbench.decision_model as dm_mod
-import forkbench.runner as runner_mod
-from forkbench.decision_model import (
+import spof_bench.cli as cli_mod
+import spof_bench.decision_model as dm_mod
+import spof_bench.runner as runner_mod
+from spof_bench.decision_model import (
     OpenRouterDecisionsClient,
     TypeSafeJevClient,
 )
-from forkbench.http_security import (
+from spof_bench.http_security import (
     extract_header_secrets,
     filter_response_headers,
     is_local_host,
@@ -34,7 +34,7 @@ from forkbench.http_security import (
     sanitize_endpoint_url,
     validate_url,
 )
-from forkbench.runner import (
+from spof_bench.runner import (
     AnthropicBackend,
     BenchmarkRunner,
     GeminiBackend,
@@ -385,6 +385,11 @@ def test_remote_http_rejected_by_default_and_allowed_with_opt_in(
         seen.append(req.full_url)
         url = req.full_url
         if url.endswith("/responses"):
+            payload = json.loads(req.data.decode("utf-8"))
+            if payload.get("stream"):
+                return _DummyResp(
+                    b'data: {"type":"response.completed","response":{"output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}],"usage":{"input_tokens":1,"output_tokens":1}}}\n\n'
+                )
             return _DummyResp(
                 b'{"output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}],"usage":{"input_tokens":1,"output_tokens":1}}'
             )
@@ -398,6 +403,15 @@ def test_remote_http_rejected_by_default_and_allowed_with_opt_in(
                 b'{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}'
             )
         if url.endswith("/messages"):
+            payload = json.loads(req.data.decode("utf-8"))
+            if payload.get("stream"):
+                return _DummyResp(
+                    b'data: {"type":"message_start","message":{"model":"claude-sonnet-4-5","usage":{"input_tokens":1}}}\n\n'
+                    b'data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n'
+                    b'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"ok"}}\n\n'
+                    b'data: {"type":"message_delta","usage":{"output_tokens":1}}\n\n'
+                    b'data: {"type":"message_stop"}\n\n'
+                )
             return _DummyResp(
                 b'{"content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":1,"output_tokens":1}}'
             )
@@ -786,7 +800,7 @@ def test_decision_model_cli_and_scripts_allow_insecure_http_flag(
         str(out_file),
     ]
 
-    # 1. forkbench.decision_model.cli_main
+    # 1. spof_bench.decision_model.cli_main
     with pytest.raises(ValueError, match="allow_insecure_http"):
         dm_mod.cli_main(dm_argv)
 

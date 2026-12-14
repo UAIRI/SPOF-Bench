@@ -5,17 +5,17 @@ and addressable entity-name probing with intra-period-only cache.
 
 from __future__ import annotations
 
-from forkbench import (
+from spof_bench import (
     ActionBundle,
     AvailabilityBrokerEnv,
     DifficultyTier,
     WorldConfig,
 )
-from forkbench.baselines import ReferencePolicy
-from forkbench.harness import AgentHarness
-from forkbench.qc import run_l2_qc_audit
-from forkbench.renderer import Skin, render_period
-from forkbench.text_baselines import BudgetedMultiHopTextAgent, RealTextSingleDocExtractor
+from spof_bench.baselines import ReferencePolicy
+from spof_bench.harness import AgentHarness
+from spof_bench.qc import run_l2_qc_audit
+from spof_bench.renderer import Skin, render_period
+from spof_bench.text_baselines import BudgetedMultiHopTextAgent, RealTextSingleDocExtractor
 
 
 def test_d3_symmetric_relays_and_randomized_migrations():

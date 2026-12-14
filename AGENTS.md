@@ -24,10 +24,10 @@ import zipfile
 wheels = glob.glob("dist/*.whl")
 assert len(wheels) == 1, f"Expected 1 wheel, found {wheels}"
 expected_packs = {
-    "forkbench/packs/forkbench_core_v0.7.json",
-    "forkbench/packs/forkbench_core_stress_v0.7.2.json",
-    "forkbench/packs/forkbench_mini_v0.7.json",
-    "forkbench/packs/forkbench_core_clean4t0_32_v0.7.json",
+    "spof_bench/packs/forkbench_core_v0.7.json",
+    "spof_bench/packs/forkbench_core_stress_v0.7.2.json",
+    "spof_bench/packs/forkbench_mini_v0.7.json",
+    "spof_bench/packs/forkbench_core_clean4t0_32_v0.7.json",
 }
 with zipfile.ZipFile(wheels[0]) as zf:
     wheel_names = set(zf.namelist())
@@ -67,7 +67,7 @@ PY
 
 ### 3. Smoke-test the built wheel in an isolated venv
 
-Always run the wheel smoke test from a temporary directory **outside** the repository checkout. Running inside the checkout can mask missing bundled packs because `forkbench.benchmark_pack.resolve_pack_path` falls back to `<repo>/artifacts/`.
+Always run the wheel smoke test from a temporary directory **outside** the repository checkout. Running inside the checkout can mask missing bundled packs because `spof_bench.benchmark_pack.resolve_pack_path` falls back to `<repo>/artifacts/`.
 
 ```bash
 set -euo pipefail
@@ -83,7 +83,7 @@ import importlib.metadata
 from pathlib import Path
 import forkbench
 import spof_bench
-from forkbench.benchmark_pack import resolve_pack_path
+from spof_bench.benchmark_pack import resolve_pack_path
 
 for mod in (forkbench, spof_bench):
     mod_path = Path(mod.__file__).resolve()
@@ -95,8 +95,8 @@ for alias in ("core", "core_stress", "mini", "clean4t0"):
     assert (
         "site-packages" in resolved.parts
         and resolved.parent.name == "packs"
-        and resolved.parent.parent.name == "forkbench"
-    ), f"Pack '{alias}' did not resolve inside site-packages/forkbench/packs/: {resolved}"
+        and resolved.parent.parent.name == "spof_bench"
+    ), f"Pack '{alias}' did not resolve inside site-packages/spof_bench/packs/: {resolved}"
     print(f"[OK] {alias} -> {resolved}")
 
 eps = {ep.name: ep.value for ep in importlib.metadata.entry_points(group="inspect_ai")}
@@ -104,7 +104,7 @@ assert eps.get("spof_bench") == "spof_bench._registry", f"Missing/invalid spof_b
 assert eps.get("forkbench") == "forkbench.inspect_adapter", f"Missing/invalid forkbench entry point: {eps}"
 print(f"[OK] inspect_ai entry points: {eps}")
 PY
-for cmd in spof-bench spof-bench-dm spof-bench-verify forkbench-eval; do
+for cmd in spof-bench spof-bench-dm spof-bench-verify spof-bench-privacy-check forkbench-eval; do
   "$SMOKE_DIR/venv/bin/$cmd" --help >/dev/null
   echo "[OK] $cmd --help"
 done
