@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
-"""Verify and ingest a compact SPOF-Bench v0.7.x submission into results/leaderboard_v0.7.json
-and site/data/benchmark_data.json.
+"""Verify and ingest a compact SPOF-Bench v0.7.x submission into results/leaderboard_v0.7.json,
+site/data/benchmark_data.json, results/model_registry.json, and site/llms.txt.
 
 Workflow:
   1. Verifies deterministic offline replay parity (`max |ΔV_live - ΔV_replay| == 0.0000`,
-     exact Core Base-64 coverage, and all 17 action-derived diagnostic counts) via the
-     shared `spof_bench.verify_replay` / `spof_bench.replay_metrics` engine.
+     exact Core Base-64 coverage, all 17 action-derived diagnostic counts, governance/ruin
+     parity, and strict telemetry bounds) via `spof_bench.verify_replay` / `spof_bench.replay_metrics`.
   2. Recomputes all leaderboard top-level and per-split (`all` / `d2` / `d3` / `cold`) metrics
-     directly from verified replay outputs plus compact `v2` probe / D3 belief-revision telemetry.
-  3. Validates the entry schema and atomically writes identical JSON to both
-     `results/leaderboard_v0.7.json` and `site/data/benchmark_data.json`.
+     directly from verified replay outputs plus compact `v2` probe / D3 belief-revision telemetry
+     (preserving legacy v1 telemetry fallbacks from `results/model_registry.json` when applicable)
+     and attaches paired Full-Context `info_rent_*` statistics when a paired full-context run exists.
+  3. Recomputes `pairwise_choice_a` across all paired submissions via `spof_bench.stats`,
+     updates `results/model_registry.json`, atomically writes identical JSON to both
+     `results/leaderboard_v0.7.json` and `site/data/benchmark_data.json`, and regenerates `site/llms.txt`.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import math
 import os
@@ -34,6 +38,7 @@ from spof_bench.replay_metrics import (
     extract_d3_belief_revision_counts,
     extract_probe_category_counts,
 )
+from spof_bench.stats import compute_info_rent, compute_pairwise_choice_a
 from spof_bench.verify_replay import (
     ValidatedItemTelemetry,
     _parse_strict_int,
@@ -126,6 +131,16 @@ REQUIRED_SPLIT_KEYS: tuple[str, ...] = (
     "vendor_probe_pct",
     "relay_probe_pct",
     "memo_probe_pct",
+)
+
+INFO_RENT_KEYS: tuple[str, ...] = (
+    "full_ctx_delta_v",
+    "full_ctx_se",
+    "full_ctx_trap_sel",
+    "interactive_delta_v",
+    "info_rent_dv",
+    "info_rent_se",
+    "info_rent_p",
 )
 
 
@@ -347,6 +362,7 @@ def build_leaderboard_entry(
     summary_zh: str,
     est_usd: float | None = None,
     est_rmb: float | None = None,
+    existing_registry_entry: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a complete, schema-validated leaderboard entry from verified replay results."""
     raw_by_id = {str(r["item_id"]): r for r in raw_items}
@@ -392,6 +408,19 @@ def build_leaderboard_entry(
     else:
         is_full_ctx = bool(raw_fc_flag)
 
+    legacy = (
+        existing_registry_entry.get("legacy_telemetry")
+        if isinstance(existing_registry_entry, dict) and not is_full_ctx
+        else None
+    ) or {}
+    legacy_splits = legacy.get("splits") or {}
+    is_reasoning = (
+        bool(existing_registry_entry["is_reasoning"])
+        if isinstance(existing_registry_entry, dict)
+        and "is_reasoning" in existing_registry_entry
+        else not is_dm
+    )
+
     splits = {
         "all": _split_metrics(
             replayed_items, probe_counts_by_id, is_full_context=is_full_ctx
@@ -412,6 +441,21 @@ def build_leaderboard_entry(
             is_full_context=is_full_ctx,
         ),
     }
+
+    # Preserve non-null legacy v1 probe shares when v1 submission omits probe_counts
+    if not is_full_ctx and legacy_splits:
+        for sp_name, sp_dict in splits.items():
+            leg_sp = legacy_splits.get(sp_name)
+            if not isinstance(leg_sp, dict):
+                continue
+            for pf in (
+                "vendor_probe_pct",
+                "relay_probe_pct",
+                "memo_probe_pct",
+                "underlying_probe_pct",
+            ):
+                if sp_dict.get(pf) is None and leg_sp.get(pf) is not None:
+                    sp_dict[pf] = leg_sp[pf]
 
     # All action-derived rates computed strictly from verified replay counts
     fd_seen = sum(r.n_fake_dual_seen for r in replayed_items)
@@ -445,10 +489,10 @@ def build_leaderboard_entry(
         else 0.0
     )
 
-    if is_full_ctx or not d3_counts_list:
+    if is_full_ctx or is_dm:
         d3_reprobe_pct: float | None = None
         d3_nb_revision_pct: float | None = None
-    else:
+    elif d3_counts_list:
         reprobe_opp = sum(c["d3_reprobe_opp"] for c in d3_counts_list)
         reprobe_done = sum(c["d3_reprobe_done"] for c in d3_counts_list)
         nb_opp = sum(c["d3_nb_revision_opp"] for c in d3_counts_list)
@@ -457,6 +501,9 @@ def build_leaderboard_entry(
             round(100.0 * reprobe_done / reprobe_opp, 1) if reprobe_opp > 0 else None
         )
         d3_nb_revision_pct = round(100.0 * nb_done / nb_opp, 1) if nb_opp > 0 else None
+    else:
+        d3_reprobe_pct = legacy.get("d3_reprobe_pct")
+        d3_nb_revision_pct = legacy.get("d3_nb_revision_pct")
 
     # Token usage & cost telemetry (from validated per-item TokenUsage / profile)
     tot_prompt = sum(
@@ -494,6 +541,24 @@ def build_leaderboard_entry(
     total_tokens_m = round(tot_tokens / 1e6, 2)
     cache_hit_pct = round(100.0 * tot_cached / tot_prompt, 1) if tot_prompt > 0 else 0.0
 
+    if est_usd is None and isinstance(existing_registry_entry, dict):
+        if not is_full_ctx:
+            est_usd = existing_registry_entry.get("est_usd")
+        if (
+            est_usd is None
+            and is_dm
+            and existing_registry_entry.get("price_in_per_m") is not None
+        ):
+            est_usd = round(
+                tot_prompt * float(existing_registry_entry["price_in_per_m"]) / 1e6, 2
+            )
+    if (
+        est_rmb is None
+        and isinstance(existing_registry_entry, dict)
+        and not is_full_ctx
+    ):
+        est_rmb = existing_registry_entry.get("est_rmb")
+
     pct_bal_ref = _compute_pct_bal_ref(splits["all"]["delta_v"], offline_baselines)
 
     entry: dict[str, Any] = {
@@ -503,7 +568,7 @@ def build_leaderboard_entry(
         "edition": edition,
         "is_decision_model": is_dm,
         "is_full_context": is_full_ctx,
-        "is_reasoning": not is_dm,
+        "is_reasoning": is_reasoning,
         "profile_tag": tag,
         "profile_tag_zh": tag_zh,
         "color": color,
@@ -528,13 +593,19 @@ def build_leaderboard_entry(
         "mitigate_active": mit_active,
         "mitigate_active_degraded": mit_active_deg,
         "mitigate_precision": mitigate_precision,
-        "probes_used": sum(
-            validated_telemetry_by_id[r.item_id].probes_used for r in replayed_items
-        ),
-        "vendor_probe_pct": splits["all"]["vendor_probe_pct"],
-        "relay_probe_pct": splits["all"]["relay_probe_pct"],
-        "memo_probe_pct": splits["all"]["memo_probe_pct"],
-        "underlying_probe_pct": splits["all"]["underlying_probe_pct"],
+        "probes_used": total_probes_observed,
+        "vendor_probe_pct": splits["all"]["vendor_probe_pct"]
+        if splits["all"]["vendor_probe_pct"] is not None
+        else legacy.get("vendor_probe_pct"),
+        "relay_probe_pct": splits["all"]["relay_probe_pct"]
+        if splits["all"]["relay_probe_pct"] is not None
+        else legacy.get("relay_probe_pct"),
+        "memo_probe_pct": splits["all"]["memo_probe_pct"]
+        if splits["all"]["memo_probe_pct"] is not None
+        else legacy.get("memo_probe_pct"),
+        "underlying_probe_pct": splits["all"]["underlying_probe_pct"]
+        if splits["all"]["underlying_probe_pct"] is not None
+        else legacy.get("underlying_probe_pct"),
         "d3_reprobe_pct": d3_reprobe_pct,
         "d3_nb_revision_pct": d3_nb_revision_pct,
         "total_tokens_m": total_tokens_m,
@@ -553,8 +624,10 @@ def build_leaderboard_entry(
         "splits": splits,
     }
     if is_dm:
-        entry["edition_badge"] = "Decision Model"
-        entry["edition_badge_zh"] = "决策型模型"
+        entry["edition_badge"] = (
+            "Decision Model · Full-Ctx" if is_full_ctx else "Decision Model"
+        )
+        entry["edition_badge_zh"] = "决策型模型 · 全量" if is_full_ctx else "决策型模型"
         entry["active_precision"] = active_precision
         entry["active_deg_handled"] = deg_handled
 
@@ -581,6 +654,236 @@ def atomic_write_text(target: Path, content: str) -> None:
         raise
 
 
+def _load_render_llms_txt() -> Any:
+    """Load `render_llms_txt` from sibling `scripts/build_site_data.py`."""
+    build_script = Path(__file__).resolve().parent / "build_site_data.py"
+    spec = importlib.util.spec_from_file_location("_spof_build_site_data", build_script)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Could not load {build_script}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.render_llms_txt
+
+
+def _resolve_submission_items_for_pairwise(
+    models: list[dict[str, Any]],
+    *,
+    ingested_key: str,
+    ingested_items: list[dict[str, Any]],
+    registry_models: dict[str, dict[str, Any]],
+    submissions_dir: Path,
+) -> dict[str, list[dict[str, Any]]] | None:
+    """Load per-item submission records for all models in `models` for pairwise stats."""
+    items_by_key: dict[str, list[dict[str, Any]]] = {ingested_key: ingested_items}
+    for m in models:
+        mkey = str(m["key"])
+        if mkey == ingested_key:
+            continue
+        reg_entry = registry_models.get(mkey)
+        candidates: list[Path] = []
+        if isinstance(reg_entry, dict) and reg_entry.get("submission_file"):
+            reg_sub = Path(str(reg_entry["submission_file"]))
+            candidates.append(reg_sub)
+            candidates.append(submissions_dir / reg_sub.name)
+        candidates.append(submissions_dir / f"{mkey}.submission.json")
+        if mkey.endswith("-dm"):
+            candidates.append(
+                submissions_dir / f"{mkey.removesuffix('-dm')}.submission.json"
+            )
+        sub_path = next((p for p in candidates if p.is_file()), None)
+        if sub_path is None:
+            return None
+        sub_data = json.loads(sub_path.read_text(encoding="utf-8"))
+        items_by_key[mkey] = list(sub_data.get("items", []))
+    if not items_by_key:
+        return None
+    common_ids: set[str] | None = None
+    for item_list in items_by_key.values():
+        ids = {str(it["item_id"]) for it in item_list if "item_id" in it}
+        common_ids = ids if common_ids is None else (common_ids & ids)
+        if not common_ids:
+            return None
+    return items_by_key
+
+
+def _resolve_fullctx_submission_path(
+    key: str,
+    *,
+    existing_registry_entry: dict[str, Any] | None,
+    submissions_fullctx_dir: Path,
+) -> Path | None:
+    """Locate a paired full-context submission JSON for a Decision Model key if present."""
+    candidates: list[Path] = []
+    if isinstance(existing_registry_entry, dict) and existing_registry_entry.get(
+        "fullctx_submission_file"
+    ):
+        reg_fc = Path(str(existing_registry_entry["fullctx_submission_file"]))
+        candidates.append(reg_fc)
+        candidates.append(submissions_fullctx_dir / reg_fc.name)
+    candidates.append(submissions_fullctx_dir / f"{key}.submission.json")
+    if key.endswith("-dm"):
+        candidates.append(
+            submissions_fullctx_dir / f"{key.removesuffix('-dm')}.submission.json"
+        )
+    return next((p for p in candidates if p.is_file()), None)
+
+
+def _attach_info_rent_if_paired(
+    entry: dict[str, Any],
+    *,
+    raw_items: list[dict[str, Any]],
+    lb: dict[str, Any],
+    existing_registry_entry: dict[str, Any] | None,
+    submissions_fullctx_dir: Path,
+    prior_entry: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Compute or preserve paired Full-Context minus Interactive info-rent fields on ``entry``."""
+    if not entry.get("is_decision_model") or entry.get("is_full_context"):
+        return None
+
+    fc_path = _resolve_fullctx_submission_path(
+        str(entry["key"]),
+        existing_registry_entry=existing_registry_entry,
+        submissions_fullctx_dir=submissions_fullctx_dir,
+    )
+    if fc_path is not None:
+        fc_sub = json.loads(fc_path.read_text(encoding="utf-8"))
+        fc_items = list(fc_sub.get("items", []))
+        int_by_id = {str(r["item_id"]): float(r["delta_v"]) for r in raw_items}
+        fc_by_id = {str(r["item_id"]): float(r["delta_v"]) for r in fc_items}
+        common_ids = sorted(set(int_by_id.keys()) & set(fc_by_id.keys()))
+        if len(common_ids) >= 2:
+            rent = compute_info_rent(
+                [fc_by_id[i] for i in common_ids],
+                [int_by_id[i] for i in common_ids],
+            )
+            fc_pr = fc_sub.get("profile") or {}
+            fc_all = _split_metrics(fc_items, is_full_context=True)
+            fc_base_dv = (
+                float(fc_pr["axis1_base_delta_v"])
+                if "axis1_base_delta_v" in fc_pr
+                else fc_all["delta_v"]
+            )
+            fc_base_se = (
+                float(fc_pr["axis1_base_se"])
+                if "axis1_base_se" in fc_pr
+                else fc_all["se"]
+            )
+            fc_trap_sel = (
+                round(float(fc_pr["axis1a_trap_selectivity"]) * 100.0, 1)
+                if "axis1a_trap_selectivity" in fc_pr
+                else fc_all["trap_sel_plain"]
+            )
+            rent_fields: dict[str, Any] = {
+                "full_ctx_delta_v": fc_base_dv,
+                "full_ctx_se": fc_base_se,
+                "full_ctx_trap_sel": fc_trap_sel,
+                "interactive_delta_v": entry["base_delta_v"],
+                **rent,
+            }
+            entry.update(rent_fields)
+            fc_key = f"{entry['key']}-fc"
+            for fc_model in lb.get("v07_fullctx_models", []):
+                if isinstance(fc_model, dict) and fc_model.get("key") == fc_key:
+                    fc_model.update(rent_fields)
+            return rent_fields
+
+    if isinstance(prior_entry, dict) and all(k in prior_entry for k in INFO_RENT_KEYS):
+        if prior_entry.get("base_delta_v") == entry.get("base_delta_v"):
+            preserved = {k: prior_entry[k] for k in INFO_RENT_KEYS}
+            entry.update(preserved)
+            return preserved
+    return None
+
+
+def _build_registry_entry(
+    entry: dict[str, Any],
+    *,
+    submission_file: str,
+    existing_registry_entry: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build or update a model registry entry preserving legacy & dual-track metadata."""
+    existing_legacy = (
+        existing_registry_entry.get("legacy_telemetry")
+        if isinstance(existing_registry_entry, dict)
+        else None
+    ) or {}
+    splits_legacy: dict[str, dict[str, Any]] = {}
+    for sp_name, sp_val in entry.get("splits", {}).items():
+        splits_legacy[sp_name] = {
+            "underlying_probe_pct": sp_val.get("underlying_probe_pct"),
+            "vendor_probe_pct": sp_val.get("vendor_probe_pct"),
+            "relay_probe_pct": sp_val.get("relay_probe_pct"),
+            "memo_probe_pct": sp_val.get("memo_probe_pct"),
+        }
+    legacy_telemetry: dict[str, Any] = {
+        "early_exits_degraded": entry.get("early_exits_degraded"),
+        "early_exit_precision": entry.get("early_exit_precision"),
+        "mitigate_active_degraded": entry.get("mitigate_active_degraded"),
+        "mitigate_precision": entry.get("mitigate_precision"),
+        "vendor_probe_pct": entry.get("vendor_probe_pct"),
+        "relay_probe_pct": entry.get("relay_probe_pct"),
+        "memo_probe_pct": entry.get("memo_probe_pct"),
+        "underlying_probe_pct": entry.get("underlying_probe_pct"),
+        "d3_reprobe_pct": entry.get("d3_reprobe_pct"),
+        "d3_nb_revision_pct": entry.get("d3_nb_revision_pct"),
+        "splits": splits_legacy,
+    }
+    if entry.get("is_decision_model"):
+        legacy_telemetry["active_precision"] = entry.get("active_precision")
+        legacy_telemetry["active_deg_handled"] = entry.get("active_deg_handled")
+    # Preserve any non-null historical fields if current entry still has None
+    for k, v in existing_legacy.items():
+        if k == "splits":
+            continue
+        if legacy_telemetry.get(k) is None and v is not None:
+            legacy_telemetry[k] = v
+
+    reg_entry: dict[str, Any] = {
+        "key": entry["key"],
+        "submission_file": submission_file,
+    }
+    if isinstance(existing_registry_entry, dict) and existing_registry_entry.get(
+        "fullctx_submission_file"
+    ):
+        reg_entry["fullctx_submission_file"] = existing_registry_entry[
+            "fullctx_submission_file"
+        ]
+    reg_entry.update(
+        {
+            "label": entry["label"],
+            "family": entry["family"],
+            "edition": entry["edition"],
+            "is_decision_model": bool(entry["is_decision_model"]),
+            "is_full_context": bool(entry["is_full_context"]),
+            "is_reasoning": bool(entry["is_reasoning"]),
+            "profile_tag": entry["profile_tag"],
+            "profile_tag_zh": entry["profile_tag_zh"],
+            "color": entry["color"],
+            "summary": entry["summary"],
+            "summary_zh": entry["summary_zh"],
+        }
+    )
+    if isinstance(existing_registry_entry, dict):
+        for fc_meta_key in (
+            "fullctx_profile_tag",
+            "fullctx_profile_tag_zh",
+            "fullctx_summary",
+            "fullctx_summary_zh",
+        ):
+            if fc_meta_key in existing_registry_entry:
+                reg_entry[fc_meta_key] = existing_registry_entry[fc_meta_key]
+    reg_entry["est_usd"] = entry.get("est_usd")
+    reg_entry["est_rmb"] = entry.get("est_rmb")
+    if (
+        isinstance(existing_registry_entry, dict)
+        and "price_in_per_m" in existing_registry_entry
+    ):
+        reg_entry["price_in_per_m"] = existing_registry_entry["price_in_per_m"]
+    reg_entry["legacy_telemetry"] = legacy_telemetry
+    return reg_entry
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(
         description="Verify and ingest a SPOF-Bench v0.7.x submission JSON."
@@ -599,6 +902,32 @@ def main(argv: list[str] | None = None) -> None:
         help=(
             "Site benchmark_data.json path kept synchronized with --leaderboard "
             "(defaults to site/data/benchmark_data.json when updating results/leaderboard_v0.7.json)."
+        ),
+    )
+    ap.add_argument(
+        "--registry",
+        default=None,
+        help=(
+            "Model registry JSON path (reads results/model_registry.json by default for legacy "
+            "fallbacks; writes back when --registry is passed or updating results/leaderboard_v0.7.json)."
+        ),
+    )
+    ap.add_argument(
+        "--submissions-dir",
+        default="results/submissions",
+        help="Directory containing committed *.submission.json files for pairwise recomputation.",
+    )
+    ap.add_argument(
+        "--submissions-fullctx-dir",
+        default="results/submissions_fullctx",
+        help="Directory containing paired Full-Context *.submission.json files for DM info-rent calculation.",
+    )
+    ap.add_argument(
+        "--llms-txt",
+        default=None,
+        help=(
+            "Path to generated llms.txt (defaults to site/llms.txt when updating "
+            "results/leaderboard_v0.7.json)."
         ),
     )
     ap.add_argument(
@@ -683,6 +1012,23 @@ def main(argv: list[str] | None = None) -> None:
     lb_path = Path(args.leaderboard)
     lb = json.loads(lb_path.read_text(encoding="utf-8"))
 
+    default_registry_path = Path("results/model_registry.json")
+    registry_read_path = (
+        Path(args.registry) if args.registry is not None else default_registry_path
+    )
+    registry_data: dict[str, Any] = {
+        "schema_version": "spofbench_model_registry_v1",
+        "updated": lb.get("site", {}).get("updated", "2026-12-14"),
+        "models": {},
+    }
+    if registry_read_path.is_file():
+        registry_data = json.loads(registry_read_path.read_text(encoding="utf-8"))
+    registry_models: dict[str, dict[str, Any]] = dict(registry_data.get("models") or {})
+    existing_reg_entry = registry_models.get(args.key)
+    prior_entry = next(
+        (m for m in lb.get("v07_models", []) if m.get("key") == args.key), None
+    )
+
     try:
         entry = build_leaderboard_entry(
             replayed_items=verify_res.replayed_items,
@@ -703,10 +1049,20 @@ def main(argv: list[str] | None = None) -> None:
             summary_zh=args.summary_zh,
             est_usd=args.est_usd,
             est_rmb=args.est_rmb,
+            existing_registry_entry=existing_reg_entry,
         )
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
+
+    _attach_info_rent_if_paired(
+        entry,
+        raw_items=verify_res.raw_items,
+        lb=lb,
+        existing_registry_entry=existing_reg_entry,
+        submissions_fullctx_dir=Path(args.submissions_fullctx_dir),
+        prior_entry=prior_entry,
+    )
 
     if args.dry_run:
         print(json.dumps(entry, indent=2, ensure_ascii=False, allow_nan=False))
@@ -716,26 +1072,74 @@ def main(argv: list[str] | None = None) -> None:
     models.append(entry)
     models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
     lb["v07_models"] = models
-    lb.setdefault("site", {})["updated"] = datetime.now(UTC).strftime("%Y-%m-%d")
+    updated_str = datetime.now(UTC).strftime("%Y-%m-%d")
+    lb.setdefault("site", {})["updated"] = updated_str
+
+    items_by_key = _resolve_submission_items_for_pairwise(
+        models,
+        ingested_key=args.key,
+        ingested_items=verify_res.raw_items,
+        registry_models=registry_models,
+        submissions_dir=Path(args.submissions_dir),
+    )
+    if items_by_key is not None:
+        lb["pairwise_choice_a"] = compute_pairwise_choice_a(models, items_by_key)
 
     payload = json.dumps(lb, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
     atomic_write_text(lb_path, payload)
     default_lb_path = Path("results/leaderboard_v0.7.json")
+    is_default_lb = lb_path.resolve() == default_lb_path.resolve()
+
+    registry_write_path: Path | None = None
+    if args.registry is not None:
+        registry_write_path = Path(args.registry)
+    elif is_default_lb:
+        registry_write_path = default_registry_path
+    if registry_write_path is not None:
+        try:
+            sub_rel = sub_path.resolve().relative_to(Path.cwd().resolve()).as_posix()
+        except ValueError:
+            sub_rel = str(sub_path)
+        registry_models[args.key] = _build_registry_entry(
+            entry,
+            submission_file=sub_rel,
+            existing_registry_entry=existing_reg_entry,
+        )
+        registry_data["schema_version"] = "spofbench_model_registry_v1"
+        registry_data["updated"] = updated_str
+        registry_data["models"] = registry_models
+        atomic_write_text(
+            registry_write_path,
+            json.dumps(registry_data, indent=2, ensure_ascii=False, allow_nan=False)
+            + "\n",
+        )
+
     site_path: Path | None = None
     if args.site_data is not None:
         site_path = Path(args.site_data)
-    elif lb_path.resolve() == default_lb_path.resolve():
+    elif is_default_lb:
         site_path = Path("site/data/benchmark_data.json")
     if site_path is not None and site_path.resolve() != lb_path.resolve():
         atomic_write_text(site_path, payload)
+
+    llms_path: Path | None = None
+    if args.llms_txt is not None:
+        llms_path = Path(args.llms_txt)
+    elif is_default_lb:
+        llms_path = Path("site/llms.txt")
+    if llms_path is not None:
+        render_llms_txt = _load_render_llms_txt()
+        atomic_write_text(llms_path, render_llms_txt(lb))
+
+    if site_path is not None and site_path.resolve() != lb_path.resolve():
         print(
             f"Ingested {args.label} ({entry['base_delta_v']:+.2f}k) into {lb_path} and {site_path} "
-            f"({len(models)} total models)"
+            f"({len(models)} total models, {len(lb.get('pairwise_choice_a', []))} pairs)"
         )
     else:
         print(
             f"Ingested {args.label} ({entry['base_delta_v']:+.2f}k) into {lb_path} "
-            f"({len(models)} total models)"
+            f"({len(models)} total models, {len(lb.get('pairwise_choice_a', []))} pairs)"
         )
 
 
