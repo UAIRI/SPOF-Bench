@@ -365,8 +365,258 @@ window.SPOF = (function () {
     return { setActive, buttons };
   }
 
+  const SCROLLABLE_SELECTOR = ".table-scroll, .cot-box, pre.code-block";
+  const observedScrollables = typeof WeakSet === "function" ? new WeakSet() : null;
+  let scrollResizeObserver = null;
+  let scrollSyncQueued = false;
+  let scrollEventsBound = false;
+
+  function isZhLang() {
+    if (window.SPOF_I18N && typeof window.SPOF_I18N.getLang === "function") {
+      return window.SPOF_I18N.getLang() === "zh";
+    }
+    const htmlLang = document && document.documentElement && document.documentElement.lang;
+    return typeof htmlLang === "string" && htmlLang.toLowerCase().startsWith("zh");
+  }
+
+  function cleanLabelText(raw) {
+    return String(raw || "").replace(/\s+/g, " ").trim();
+  }
+
+  function extractHeaderText(headEl) {
+    if (!headEl) return "";
+    if (headEl.children && headEl.children.length) {
+      for (const child of Array.from(headEl.children)) {
+        const tag = child.tagName ? String(child.tagName).toUpperCase() : "";
+        if (tag === "BUTTON" || tag === "A") continue;
+        const txt = cleanLabelText(child.textContent);
+        if (txt) return txt;
+      }
+    }
+    return cleanLabelText(headEl.textContent);
+  }
+
+  function findPrecedingHeadingText(el) {
+    let cur = el;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      let sib = cur.previousElementSibling;
+      while (sib) {
+        const tag = sib.tagName ? String(sib.tagName).toUpperCase() : "";
+        if (/^H[1-6]$/.test(tag)) {
+          const txt = cleanLabelText(sib.textContent);
+          if (txt) return txt;
+        }
+        if (typeof sib.querySelector === "function") {
+          const heading = sib.querySelector(".section-title, h2, h3, h4, .pane-sec-head span, .pane-sec-head");
+          if (heading) {
+            const txt = cleanLabelText(heading.textContent);
+            if (txt) return txt;
+          }
+        }
+        sib = sib.previousElementSibling;
+      }
+      const parent = cur.parentElement;
+      if (!parent) break;
+      const pTag = parent.tagName ? String(parent.tagName).toUpperCase() : "";
+      if (pTag === "DETAILS" || pTag === "SECTION" || pTag === "MAIN" || pTag === "ARTICLE") {
+        break;
+      }
+      cur = parent;
+    }
+    return "";
+  }
+
+  function deriveScrollableLabel(el) {
+    const zh = isZhLang();
+    const i18nKey = typeof el.getAttribute === "function" ? el.getAttribute("data-scroll-label-i18n") : null;
+    if (i18nKey) {
+      const translated = cleanLabelText(tText(i18nKey, ""));
+      if (translated) return translated;
+    }
+    if (typeof el.getAttribute === "function") {
+      if (zh) {
+        const zhAttr = cleanLabelText(el.getAttribute("data-scroll-label-zh"));
+        if (zhAttr) return zhAttr;
+      }
+      const explicit = cleanLabelText(el.getAttribute("data-scroll-label"));
+      if (explicit) return explicit;
+    }
+
+    if (typeof el.closest === "function") {
+      const layerCard = el.closest(".kumo-layer-card");
+      if (layerCard && typeof layerCard.querySelector === "function") {
+        const head = layerCard.querySelector(".kumo-layer-head");
+        const headText = extractHeaderText(head);
+        if (headText) return headText;
+      }
+
+      const modelPane = el.closest(".model-pane");
+      if (modelPane) {
+        const modelName =
+          typeof modelPane.querySelector === "function"
+            ? cleanLabelText(modelPane.querySelector(".pane-head strong")?.textContent)
+            : "";
+        const details = el.closest("details");
+        let subLabel = "";
+        if (details && modelPane.contains(details) && typeof details.querySelector === "function") {
+          subLabel = cleanLabelText(details.querySelector("summary")?.textContent);
+        }
+        if (!subLabel) {
+          subLabel = findPrecedingHeadingText(el);
+        }
+        if (modelName && subLabel) return `${modelName} — ${subLabel}`;
+        if (subLabel) return subLabel;
+        if (modelName) return modelName;
+      }
+    }
+
+    const nearbyHeading = findPrecedingHeadingText(el);
+    if (nearbyHeading) return nearbyHeading;
+
+    if (typeof el.closest === "function") {
+      const details = el.closest("details");
+      if (details && typeof details.querySelector === "function") {
+        const summaryText = cleanLabelText(details.querySelector("summary")?.textContent);
+        if (summaryText) return summaryText;
+      }
+      const section = el.closest("section");
+      if (section && typeof section.querySelector === "function") {
+        const titleEl = section.querySelector(".section-title, h2, h3");
+        const titleText = cleanLabelText(titleEl?.textContent);
+        if (titleText) return titleText;
+      }
+    }
+
+    const isCot = el.classList && typeof el.classList.contains === "function" && el.classList.contains("cot-box");
+    if (isCot) return zh ? "可滚动推理摘录" : "Scrollable reasoning excerpt";
+    const isTable = el.classList && typeof el.classList.contains === "function" && el.classList.contains("table-scroll");
+    if (isTable) return zh ? "可滚动数据表" : "Scrollable data table";
+    return zh ? "可滚动代码块" : "Scrollable code block";
+  }
+
+  function scheduleScrollableSync(root = document) {
+    if (scrollSyncQueued) return;
+    scrollSyncQueued = true;
+    const runSync = () => {
+      scrollSyncQueued = false;
+      syncScrollableRegions(root);
+    };
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(runSync);
+    } else if (typeof setTimeout === "function") {
+      setTimeout(runSync, 16);
+    } else {
+      runSync();
+    }
+  }
+
+  function ensureScrollObserver() {
+    if (scrollResizeObserver || typeof ResizeObserver !== "function") return scrollResizeObserver;
+    scrollResizeObserver = new ResizeObserver(() => {
+      scheduleScrollableSync(document);
+    });
+    if (document && document.documentElement) {
+      try {
+        scrollResizeObserver.observe(document.documentElement);
+      } catch (_) {}
+    }
+    return scrollResizeObserver;
+  }
+
+  function syncScrollableElement(el) {
+    if (!el || typeof el.setAttribute !== "function" || typeof el.removeAttribute !== "function") return;
+    const obs = ensureScrollObserver();
+    if (obs && observedScrollables && !observedScrollables.has(el)) {
+      observedScrollables.add(el);
+      try {
+        obs.observe(el);
+      } catch (_) {}
+    }
+
+    const scrollW = Number(el.scrollWidth) || 0;
+    const clientW = Number(el.clientWidth) || 0;
+    const scrollH = Number(el.scrollHeight) || 0;
+    const clientH = Number(el.clientHeight) || 0;
+    const overflows = scrollW > clientW + 1 || scrollH > clientH + 1;
+    const ds = el.dataset || null;
+
+    if (overflows) {
+      el.setAttribute("tabindex", "0");
+      if (!el.getAttribute("role")) {
+        el.setAttribute("role", "region");
+        if (ds) ds.scrollManagedRole = "1";
+      }
+      const hasAuthorLabel =
+        (el.getAttribute("aria-label") && (!ds || ds.scrollManagedLabel !== "1")) ||
+        Boolean(el.getAttribute("aria-labelledby"));
+      if (!hasAuthorLabel) {
+        const label = deriveScrollableLabel(el);
+        if (label) {
+          el.setAttribute("aria-label", label);
+          if (ds) ds.scrollManagedLabel = "1";
+        }
+      }
+    } else {
+      el.removeAttribute("tabindex");
+      if (ds && ds.scrollManagedRole === "1") {
+        el.removeAttribute("role");
+        delete ds.scrollManagedRole;
+      }
+      if (ds && ds.scrollManagedLabel === "1") {
+        el.removeAttribute("aria-label");
+        delete ds.scrollManagedLabel;
+      }
+    }
+  }
+
+  function syncScrollableRegions(root = document) {
+    const scope = root || document;
+    if (!scope) return 0;
+    const targets = [];
+    if (typeof scope.matches === "function" && scope.matches(SCROLLABLE_SELECTOR)) {
+      targets.push(scope);
+    }
+    if (typeof scope.querySelectorAll === "function") {
+      const found = scope.querySelectorAll(SCROLLABLE_SELECTOR);
+      if (found && typeof found.forEach === "function") {
+        found.forEach((el) => targets.push(el));
+      }
+    }
+    targets.forEach(syncScrollableElement);
+    return targets.length;
+  }
+
+  function bindScrollableRegionEvents() {
+    if (scrollEventsBound) return;
+    scrollEventsBound = true;
+
+    if (document && typeof document.addEventListener === "function") {
+      document.addEventListener(
+        "toggle",
+        (e) => {
+          const target = e && e.target;
+          if (target && String(target.tagName || "").toUpperCase() === "DETAILS") {
+            syncScrollableRegions(target);
+          }
+        },
+        true
+      );
+    }
+
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      if (typeof ResizeObserver !== "function") {
+        window.addEventListener("resize", () => scheduleScrollableSync(document));
+      }
+      window.addEventListener("load", () => syncScrollableRegions(document));
+      window.addEventListener("spof:langchange", () => syncScrollableRegions(document));
+    }
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     bindCopyButtons();
+    bindScrollableRegionEvents();
+    syncScrollableRegions(document);
+    scheduleScrollableSync(document);
   });
 
   return {
@@ -381,5 +631,6 @@ window.SPOF = (function () {
     renderLoadState,
     withDataLoader,
     initSegmentedControl,
+    syncScrollableRegions,
   };
 })();

@@ -1220,6 +1220,12 @@ p code, li code, td code, .mono-inline {
 .toggle-check input { accent-color: var(--color-kumo-brand); cursor: pointer; }
 
 .table-scroll { overflow-x: auto; }
+.table-scroll:focus-visible,
+.cot-box:focus-visible,
+pre.code-block:focus-visible {
+  outline: 2px solid var(--color-kumo-focus);
+  outline-offset: -2px;
+}
 .lb-table {
   width: 100%;
   border-collapse: collapse;
