@@ -1,26 +1,31 @@
 # SPOF-Bench Agent & Release Verification Guide
 
-This file documents the exact local commands that mirror the repository's CI and tag-triggered release validation pipeline (`.github/workflows/ci.yml` and `.github/workflows/release.yml`). Run the relevant checks before opening or updating a pull request or cutting a release.
+This file documents the exact local commands that mirror the repository's CI and tag-triggered release validation pipeline (`.github/workflows/ci.yml` and `.github/workflows/release.yml`).
+
+CI runs five split jobs in parallel:
+- `typecheck`: strict `mypy src` on Python 3.11.
+- `test-and-verify-packs`: `pytest -q` across Python 3.11, 3.12, and 3.13 (with Node.js 22 for site tests).
+- `js-syntax-check`: `node --check` on `site/assets/*.js`.
+- `verify-packs-and-replays`: privacy scan, frozen v0.7.x pack SHA-256 verification, submission replay verification, and leaderboard/site JSON parity check.
+- `inspect-and-packaging`: Inspect AI adapter & live editable/wheel checks, `python -m build`, `twine check --strict`, wheel + sdist archive verification, and isolated wheel smoke tests.
 
 ## 1. Environment Setup
-
-For standard development and unit tests:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-pip install -e ".[dev]"
+pip install -e ".[inspect,dev]" build twine
+pre-commit install
 ```
 
-For Inspect AI adapter tests, packaging, and release validation:
+## 2. Pre-Commit, Static Type Checking (`mypy`), & Version Consistency
+
+Run configured pre-commit hooks (large-file guard, private-key check, JSON/YAML validation, whitespace/EOF checks):
 
 ```bash
-python -m pip install --upgrade pip
-pip install -e ".[inspect,dev]" build twine
+pre-commit run --all-files
 ```
-
-## 2. Static Type Checking (`mypy`) & Version Consistency
 
 Run strict static type checking across canonical `src/spof_bench/` and deprecated `src/forkbench/` shims (configured in `[tool.mypy]` in `pyproject.toml`; do not mask errors with blanket `# type: ignore` comments):
 
@@ -40,34 +45,17 @@ Before pushing a release tag (for example `v0.7.2`), validate the target SemVer 
 python scripts/check_release_version.py --tag v0.7.2
 ```
 
-## 3. Python Test Suite (`test-and-verify-packs`)
-
-Runs across Python 3.11, 3.12, and 3.13 in CI:
+## 3. Run the Test Suite, JS Syntax Check, Privacy Gate, & Leaderboard Sync
 
 ```bash
 pytest -q
-```
-
-## 4. Site JavaScript Syntax Check (`js-syntax-check`)
-
-Requires Node.js 22+:
-
-```bash
-for f in site/assets/*.js; do
-  node --check "$f"
-done
-```
-
-## 5. Privacy Gate, Frozen Pack Hashes, Submission Replays, and Leaderboard Sync (`verify-packs-and-replays`)
-
-### Privacy scan on published datasets and submissions
-
-```bash
+for f in site/assets/*.js; do node --check "$f"; done
 shopt -s nullglob globstar
 spof-bench-privacy-check site/data/**/*.json results/submissions/*.submission.json results/leaderboard_v0.7.json
+diff -u results/leaderboard_v0.7.json site/data/benchmark_data.json
 ```
 
-### Verify frozen v0.7.x pack SHA-256 hashes
+## 4. Verify Frozen Pack SHA-256 Hashes
 
 ```bash
 PYTHONPATH=src python - <<'PY'
@@ -86,7 +74,7 @@ for path, sha in expected.items():
 PY
 ```
 
-### Replay-verify submitted leaderboard runs (0.0000 parity gate)
+## 5. Replay-Verify Submitted Leaderboard Runs (0.0000 Parity Gate)
 
 ```bash
 shopt -s nullglob
@@ -97,21 +85,7 @@ for f in "${subs[@]}"; do
 done
 ```
 
-### Verify leaderboard and site `benchmark_data.json` stay synchronized
-
-```bash
-diff -u results/leaderboard_v0.7.json site/data/benchmark_data.json
-```
-
-## 6. Inspect AI Adapter Tests, Wheel/Sdist Build, Metadata Validation, and Bundled Frozen Packs (`inspect-and-packaging`)
-
-### Inspect AI adapter tests
-
-```bash
-pytest -q tests/test_inspect_adapter.py
-```
-
-### Build wheel & sdist, validate metadata, and verify bundled frozen packs
+## 6. Build Wheel & Sdist, Validate Metadata, Verify Archives, & Smoke-Test Wheel
 
 ```bash
 rm -rf dist
@@ -119,6 +93,7 @@ python -m build
 twine check --strict dist/*
 python - <<'PY'
 import glob
+import tarfile
 import zipfile
 
 wheels = glob.glob("dist/*.whl")
@@ -132,11 +107,78 @@ expected_packs = {
     "spof_bench/packs/forkbench_core_clean4t0_32_v0.7.json",
 }
 with zipfile.ZipFile(wheels[0]) as zf:
-    names = set(zf.namelist())
-missing = expected_packs - names
+    wheel_names = set(zf.namelist())
+missing = expected_packs - wheel_names
 assert not missing, f"Missing bundled packs in wheel: {missing}"
-print(f"[OK] Wheel {wheels[0]} bundles all {len(expected_packs)} frozen packs")
+
+with tarfile.open(sdists[0], "r:gz") as tf:
+    sdist_files = {
+        m.name.split("/", 1)[1]
+        for m in tf.getmembers()
+        if m.isfile() and "/" in m.name
+    }
+expected_sdist_files = {
+    "pyproject.toml",
+    "LICENSE",
+    "CITATION.cff",
+    "README.md",
+    "README.zh-CN.md",
+    "README.ja.md",
+    "README.fr.md",
+    "artifacts/forkbench_core_v0.7.json",
+    "artifacts/forkbench_core_stress_v0.7.2.json",
+    "artifacts/forkbench_mini_v0.7.json",
+    "artifacts/forkbench_core_clean4t0_32_v0.7.json",
+}
+missing_sdist = expected_sdist_files - sdist_files
+assert not missing_sdist, f"Missing required files in sdist: {missing_sdist}"
+for prefix in ("src/forkbench/", "src/spof_bench/", "tests/"):
+    assert any(name.startswith(prefix) for name in sdist_files), f"Missing directory contents in sdist: {prefix}"
+print(f"[OK] Wheel {wheels[0]} bundles all {len(expected_packs)} frozen packs and sdist {sdists[0]} is verified")
 PY
+```
+
+Smoke-test the built wheel from a temporary directory outside the checkout (verifying bundled packs resolve from `site-packages/spof_bench/packs/`, Inspect AI entry points are registered, and all CLI `--help` commands work):
+
+```bash
+set -euo pipefail
+WHEEL_PATH=$(python -c 'import glob, os; w = glob.glob("dist/*.whl"); assert len(w) == 1, w; print(os.path.abspath(w[0]))')
+SMOKE_DIR=$(mktemp -d)
+trap 'rm -rf "$SMOKE_DIR"' EXIT
+python -m venv "$SMOKE_DIR/venv"
+"$SMOKE_DIR/venv/bin/pip" install --upgrade pip
+"$SMOKE_DIR/venv/bin/pip" install "$WHEEL_PATH"
+cd "$SMOKE_DIR"
+"$SMOKE_DIR/venv/bin/python" - <<'PY'
+import importlib.metadata
+from pathlib import Path
+import forkbench
+import spof_bench
+from spof_bench.benchmark_pack import resolve_pack_path
+
+for mod in (forkbench, spof_bench):
+    mod_path = Path(mod.__file__).resolve()
+    assert "site-packages" in mod_path.parts, f"{mod.__name__} not loaded from site-packages: {mod_path}"
+
+for alias in ("core", "core_stress", "mini", "clean4t0"):
+    resolved = resolve_pack_path(alias).resolve()
+    assert resolved.is_file(), f"Resolved pack does not exist: {resolved}"
+    assert (
+        "site-packages" in resolved.parts
+        and resolved.parent.name == "packs"
+        and resolved.parent.parent.name == "spof_bench"
+    ), f"Pack '{alias}' did not resolve inside site-packages/spof_bench/packs/: {resolved}"
+    print(f"[OK] {alias} -> {resolved}")
+
+eps = {ep.name: ep.value for ep in importlib.metadata.entry_points(group="inspect_ai")}
+assert eps.get("spof_bench") == "spof_bench._registry", f"Missing/invalid spof_bench entry point: {eps}"
+assert eps.get("forkbench") == "forkbench.inspect_adapter", f"Missing/invalid forkbench entry point: {eps}"
+print(f"[OK] inspect_ai entry points: {eps}")
+PY
+for cmd in spof-bench spof-bench-dm spof-bench-verify spof-bench-privacy-check forkbench-eval; do
+  "$SMOKE_DIR/venv/bin/$cmd" --help >/dev/null
+  echo "[OK] $cmd --help"
+done
 ```
 
 ## 7. Generate and Verify `SHA256SUMS.txt`
