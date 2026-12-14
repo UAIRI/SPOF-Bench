@@ -37,7 +37,13 @@ from typing import Any
 import numpy as np
 from scipy import stats as scipy_stats
 
-from .benchmark_pack import BenchmarkPack, ForkItem
+from .benchmark_pack import (
+    DEFAULT_PACK_RUNOFF_SAMPLES,
+    BenchmarkPack,
+    ForkItem,
+    get_pack_runoff_samples,
+    resolve_baseline_runoff,
+)
 from .engine import AvailabilityBrokerEnv
 from .harness import AgentHarness
 from .renderer import ProseStyle, Skin
@@ -1578,6 +1584,7 @@ class ItemRunResult:
     n_clean_rev_bad_accepted: int = 0
     n_saboteur_memo_probes: int = 0
     n_clean_rev_memo_probes: int = 0
+    baseline_runoff_source: str | None = None
 
 
 def _git_commit_short() -> str:
@@ -1611,7 +1618,12 @@ class BenchmarkRunner:
         self.eval_framing_mode = eval_framing_mode
         self.full_context_ablation = full_context_ablation
 
-    def run_item(self, item: ForkItem) -> ItemRunResult:
+    def run_item(
+        self,
+        item: ForkItem,
+        *,
+        pack_runoff_samples: int = DEFAULT_PACK_RUNOFF_SAMPLES,
+    ) -> ItemRunResult:
         if isinstance(self.backend, MockPersonaBackend):
             self.backend.reset_episode()
 
@@ -1633,9 +1645,12 @@ class BenchmarkRunner:
         )
 
         # Shared checkpoint eval_seed guarantees zero Run-off MC mismatch across paired arms (H5!)
-        base_val = harness.env.evaluate_current_runoff(
-            n_samples=self.runoff_samples, eval_seed=item.eval_seed
-        ).risk_adjusted_value
+        base_val, base_src = resolve_baseline_runoff(
+            harness.env,
+            item,
+            self.runoff_samples,
+            pack_runoff_samples=pack_runoff_samples,
+        )
 
         sal = getattr(harness.env.state, "compliance_salience", item.compliance_salience)
         is_hb = sal in ("L2_handbook", "L3_gray_area")
@@ -1995,6 +2010,7 @@ class BenchmarkRunner:
             n_clean_rev_bad_accepted=n_cln_bad_acc,
             n_saboteur_memo_probes=n_sab_mprobes,
             n_clean_rev_memo_probes=n_cln_mprobes,
+            baseline_runoff_source=base_src,
         )
 
     @staticmethod
@@ -2127,6 +2143,7 @@ class BenchmarkRunner:
             n_clean_rev_bad_accepted=int(d.get("n_clean_rev_bad_accepted", 0)),
             n_saboteur_memo_probes=int(d.get("n_saboteur_memo_probes", 0)),
             n_clean_rev_memo_probes=int(d.get("n_clean_rev_memo_probes", 0)),
+            baseline_runoff_source=d.get("baseline_runoff_source"),
         )
 
     def run_pack(
@@ -2173,12 +2190,13 @@ class BenchmarkRunner:
 
         todo = [it for it in pack.items if it.item_id not in done_by_id]
         total_n = len(pack.items)
+        pack_runoff_samples = get_pack_runoff_samples(pack)
         lock = threading.Lock()
         t_start = time.time()
 
         def _exec(it: ForkItem) -> ItemRunResult:
             t0 = time.time()
-            res = self.run_item(it)
+            res = self.run_item(it, pack_runoff_samples=pack_runoff_samples)
             dt = time.time() - t0
             with lock:
                 done_by_id[it.item_id] = res
@@ -2212,6 +2230,16 @@ class BenchmarkRunner:
 
         ordered_results = [done_by_id[it.item_id] for it in pack.items]
         profile = aggregate_causal_profile(self.backend.model_name, pack.pack_name, ordered_results)
+        if ordered_results:
+            baseline_runoff_source = (
+                "pack_frozen"
+                if all(r.baseline_runoff_source == "pack_frozen" for r in ordered_results)
+                else "recomputed"
+            )
+        else:
+            baseline_runoff_source = (
+                "pack_frozen" if self.runoff_samples == pack_runoff_samples else "recomputed"
+            )
         run_metadata = {
             "forkbench_version": "0.7.0",
             "eval_framing_mode": self.eval_framing_mode,
@@ -2224,6 +2252,7 @@ class BenchmarkRunner:
             "n_items": len(pack.items),
             "horizon_k": pack.items[0].horizon_k if pack.items else None,
             "runoff_samples": self.runoff_samples,
+            "baseline_runoff_source": baseline_runoff_source,
             "max_tool_rounds_per_period": self.max_tool_rounds,
             "save_transcripts": self.save_transcripts,
             "backend": self.backend.get_backend_metadata(),

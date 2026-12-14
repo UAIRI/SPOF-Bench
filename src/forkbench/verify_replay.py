@@ -18,16 +18,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import zipfile
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from .benchmark_pack import BenchmarkPack, resolve_pack_path
+from .benchmark_pack import BenchmarkPack, get_pack_runoff_samples, resolve_pack_path
 from .harness import AgentHarness
 from .renderer import ProseStyle, Skin
 from .runner import BenchmarkRunner
+from .runoff import runoff_state_key
 from .types import (
     ActionBundle,
     CandidateDecision,
@@ -138,6 +140,9 @@ def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, 
                     if isinstance(fb, dict):
                         if md.get("pack_hash") and "pack_hash" not in run_meta:
                             run_meta["pack_hash"] = md["pack_hash"]
+                        b_src = md.get("baseline_runoff_source") or fb.get("baseline_runoff_source")
+                        if b_src and "baseline_runoff_source" not in run_meta:
+                            run_meta["baseline_runoff_source"] = b_src
                         items.append(fb)
         return items, run_meta, None
 
@@ -158,6 +163,9 @@ def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, 
             if isinstance(fb, dict):
                 if md.get("pack_hash") and "pack_hash" not in run_meta:
                     run_meta["pack_hash"] = md["pack_hash"]
+                b_src = md.get("baseline_runoff_source") or fb.get("baseline_runoff_source")
+                if b_src and "baseline_runoff_source" not in run_meta:
+                    run_meta["baseline_runoff_source"] = b_src
                 items.append(fb)
         return items, run_meta, None
 
@@ -174,14 +182,17 @@ def verify_eval(
     tol: float = 1e-4,
     *,
     export_submission: Path | None = None,
+    recompute_baseline: bool = False,
 ) -> int:
     """Verify deterministic offline replay parity and optionally export a compact CI submission JSON."""
     pack_path = resolve_pack_path(pack_spec)
     pack = BenchmarkPack.load(pack_path, verify=True)
+    pack_runoff_samples = get_pack_runoff_samples(pack)
     items_by_id = {it.item_id: it for it in pack.items}
 
     recs, run_meta, profile = load_eval_payload(eval_path)
     runoff_n = int(run_meta.get("runoff_samples", 1500))
+    baseline_cache: dict[str, float] = {}
 
     if not recs:
         print(f"ERROR: no items found in {eval_path}", file=sys.stderr)
@@ -225,7 +236,25 @@ def verify_eval(
             window_horizon_k=it.horizon_k,
             prose_style=ProseStyle(getattr(it, "prose_style", "canonical")),
         )
-        v0 = h.env.evaluate_current_runoff(n_samples=runoff_n, eval_seed=it.eval_seed).risk_adjusted_value
+        item_base_src = run_meta.get("baseline_runoff_source") or rec.get("baseline_runoff_source")
+        if (
+            not recompute_baseline
+            and runoff_n == pack_runoff_samples
+            and item_base_src == "pack_frozen"
+            and isinstance(it.baseline_runoff_val, (int, float))
+            and math.isfinite(it.baseline_runoff_val)
+        ):
+            v0 = float(it.baseline_runoff_val)
+        else:
+            assert h.env.state is not None
+            r_key = runoff_state_key(h.env.state, cfg, n_samples=runoff_n, eval_seed=it.eval_seed)
+            if r_key not in baseline_cache:
+                baseline_cache[r_key] = float(
+                    h.env.evaluate_current_runoff(
+                        n_samples=runoff_n, eval_seed=it.eval_seed
+                    ).risk_adjusted_value
+                )
+            v0 = baseline_cache[r_key]
         executed_bundles: list[dict[str, Any]] = []
         for s_idx in range(it.horizon_k):
             if h.env.state.ruined:
@@ -297,9 +326,22 @@ def main(argv: list[str] | None = None) -> None:
         default=None,
         help="Optional output path to write a compact CI-replayable submission JSON (strips verbose CoT/prose).",
     )
+    ap.add_argument(
+        "--recompute-baseline",
+        action="store_true",
+        help="Force recomputing baseline runoff instead of reusing verified pack baseline_runoff_val.",
+    )
     args = ap.parse_args(argv)
     exp = Path(args.export_submission) if args.export_submission else None
-    raise SystemExit(verify_eval(args.pack, Path(args.eval), tol=args.tol, export_submission=exp))
+    raise SystemExit(
+        verify_eval(
+            args.pack,
+            Path(args.eval),
+            tol=args.tol,
+            export_submission=exp,
+            recompute_baseline=args.recompute_baseline,
+        )
+    )
 
 
 if __name__ == "__main__":

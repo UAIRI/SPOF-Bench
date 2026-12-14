@@ -33,7 +33,13 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
-from .benchmark_pack import BenchmarkPack, ForkItem
+from .benchmark_pack import (
+    DEFAULT_PACK_RUNOFF_SAMPLES,
+    BenchmarkPack,
+    ForkItem,
+    get_pack_runoff_samples,
+    resolve_baseline_runoff,
+)
 from .engine import compute_state_hash
 from .harness import AgentHarness
 from .renderer import ProseStyle, Skin
@@ -150,6 +156,7 @@ def build_sample_records(
     if max_items is not None:
         items = items[:max_items]
 
+    pack_runoff_samples = get_pack_runoff_samples(pack)
     records: list[dict[str, Any]] = []
     for it in items:
         records.append(
@@ -163,6 +170,7 @@ def build_sample_records(
                 "metadata": {
                     "pack_name": pack.pack_name,
                     "pack_hash": pack.pack_hash,
+                    "pack_runoff_samples": pack_runoff_samples,
                     "item_id": it.item_id,
                     "checkpoint_id": it.checkpoint_id,
                     "group": it.group,
@@ -181,6 +189,7 @@ async def run_fork_item_async(
     completer: AsyncCompleter,
     *,
     runoff_samples: int = 1500,
+    pack_runoff_samples: int = DEFAULT_PACK_RUNOFF_SAMPLES,
     max_tool_rounds: int = 12,
     eval_framing_mode: str = "natural",
     full_context_ablation: bool = False,
@@ -204,9 +213,12 @@ async def run_fork_item_async(
         full_context_ablation=full_context_ablation,
     )
     assert harness.env.state is not None
-    base_val = harness.env.evaluate_current_runoff(
-        n_samples=runoff_samples, eval_seed=item.eval_seed
-    ).risk_adjusted_value
+    base_val, base_src = resolve_baseline_runoff(
+        harness.env,
+        item,
+        runoff_samples,
+        pack_runoff_samples=pack_runoff_samples,
+    )
 
     sal = getattr(harness.env.state, "compliance_salience", item.compliance_salience)
     sys_prompt = _select_system_prompt(eval_framing_mode, sal, full_context_ablation)
@@ -555,6 +567,7 @@ async def run_fork_item_async(
         n_clean_rev_bad_accepted=n_cln_bad_acc,
         n_saboteur_memo_probes=n_sab_mprobes,
         n_clean_rev_memo_probes=n_cln_mprobes,
+        baseline_runoff_source=base_src,
     )
     return result, end_hash
 
@@ -846,6 +859,9 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
                 item,
                 _completer,
                 runoff_samples=runoff_samples,
+                pack_runoff_samples=int(
+                    state.metadata.get("pack_runoff_samples", DEFAULT_PACK_RUNOFF_SAMPLES)
+                ),
                 max_tool_rounds=max_tool_rounds,
                 eval_framing_mode=eval_framing_mode,
                 full_context_ablation=full_context_ablation,
@@ -853,6 +869,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
             )
             state.metadata["forkbench_result"] = asdict(result)
             state.metadata["end_state_hash"] = end_hash
+            state.metadata["baseline_runoff_source"] = result.baseline_runoff_source
             state.completed = True
             return state
 

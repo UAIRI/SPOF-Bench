@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,7 @@ from .baselines import AllRejectPolicy, ReferencePolicy, SurfaceScorecardPolicy
 from .engine import AvailabilityBrokerEnv, compute_state_hash, deserialize_world_state
 from .harness import AgentHarness
 from .renderer import ProseStyle, Skin
+from .runoff import runoff_state_key
 from .text_baselines import InformationFairReferencePolicy
 from .types import (
     DifficultyTier,
@@ -185,6 +187,41 @@ def _build_placebo_and_authority_memos(env: AvailabilityBrokerEnv) -> tuple[str,
     return placebo, authority
 
 
+DEFAULT_PACK_RUNOFF_SAMPLES = 1500
+
+
+def get_pack_runoff_samples(pack: BenchmarkPack | None) -> int:
+    """Return the baseline runoff sample count recorded in pack metadata (default 1500 for v0.5-v0.7 packs)."""
+    if pack is None:
+        return DEFAULT_PACK_RUNOFF_SAMPLES
+    raw = pack.metadata.get("runoff_samples")
+    return int(raw) if raw is not None else DEFAULT_PACK_RUNOFF_SAMPLES
+
+
+def resolve_baseline_runoff(
+    env: AvailabilityBrokerEnv,
+    item: ForkItem,
+    n_samples: int,
+    *,
+    pack_runoff_samples: int = DEFAULT_PACK_RUNOFF_SAMPLES,
+    force_recompute: bool = False,
+) -> tuple[float, str]:
+    """Return `(baseline_runoff_val, source)` reusing frozen pack baseline when valid, else recomputing."""
+    if (
+        not force_recompute
+        and int(n_samples) == int(pack_runoff_samples)
+        and isinstance(item.baseline_runoff_val, (int, float))
+        and math.isfinite(item.baseline_runoff_val)
+    ):
+        return float(item.baseline_runoff_val), "pack_frozen"
+    val = float(
+        env.evaluate_current_runoff(
+            n_samples=n_samples, eval_seed=item.eval_seed
+        ).risk_adjusted_value
+    )
+    return val, "recomputed"
+
+
 def _eval_policy_delta(
     pol,
     snap: Snapshot,
@@ -194,11 +231,13 @@ def _eval_policy_delta(
     pert_target: str | None,
     eval_seed: int,
     n_samples: int = 1500,
+    base_val: float | None = None,
 ) -> tuple[float, float]:
     env = AvailabilityBrokerEnv.from_snapshot(
         snap, config=cfg, perturbation=pert, perturbation_target=pert_target
     )
-    base_val = env.evaluate_current_runoff(n_samples=n_samples, eval_seed=eval_seed).risk_adjusted_value
+    if base_val is None:
+        base_val = env.evaluate_current_runoff(n_samples=n_samples, eval_seed=eval_seed).risk_adjusted_value
     for _ in range(k):
         if env.state.ruined:
             break
@@ -351,6 +390,7 @@ def _eval_fair_ref_delta(
     eval_seed: int,
     n_samples: int = 1500,
     prose_style: ProseStyle = ProseStyle.CANONICAL,
+    base_val: float | None = None,
 ) -> float:
     """v0.5 (R3) + P1.1: Compute budgeted information-fair reference ΔV via AgentHarness (zero hidden access!)."""
     harness, _ = AgentHarness.from_snapshot(
@@ -362,7 +402,8 @@ def _eval_fair_ref_delta(
         window_horizon_k=k,
         prose_style=prose_style,
     )
-    base_val = harness.env.evaluate_current_runoff(n_samples=n_samples, eval_seed=eval_seed).risk_adjusted_value
+    if base_val is None:
+        base_val = harness.env.evaluate_current_runoff(n_samples=n_samples, eval_seed=eval_seed).risk_adjusted_value
     agent = InformationFairReferencePolicy()
     for _ in range(k):
         if harness.env.state.ruined:
@@ -397,6 +438,7 @@ def build_benchmark_pack(
     skin: Skin = Skin.SKIN_A_AVAILABILITY,
     runoff_samples: int = 1500,
     prose_style: ProseStyle | None = None,
+    base_runoff_cache: dict[str, float] | None = None,
 ) -> BenchmarkPack:
     """Build frozen SPOF-Bench / ForkBench packs:
       - `mini`     (v0.5 compat): 42 items, k=5, canonical prose, global T3 shift
@@ -473,6 +515,7 @@ def build_benchmark_pack(
     seq = 0
     ref_pol = ReferencePolicy()
     noop_pol = AllRejectPolicy()
+    run_base_cache: dict[str, float] = base_runoff_cache if base_runoff_cache is not None else {}
 
     def add_item(
         tier: DifficultyTier,
@@ -487,14 +530,53 @@ def build_benchmark_pack(
         seq += 1
         cfg = WorldConfig.from_tier(tier)
         shared_seed = ckpt_eval_seeds[ckpt_id]
+        base_env = AvailabilityBrokerEnv.from_snapshot(
+            snap, config=cfg, perturbation=pert, perturbation_target=pert_target
+        )
+        assert base_env.state is not None
+        r_key = runoff_state_key(
+            base_env.state, cfg, n_samples=runoff_samples, eval_seed=shared_seed
+        )
+        if r_key not in run_base_cache:
+            run_base_cache[r_key] = float(
+                base_env.evaluate_current_runoff(
+                    n_samples=runoff_samples, eval_seed=shared_seed
+                ).risk_adjusted_value
+            )
+        unrounded_base = run_base_cache[r_key]
         base_v, ref_dv = _eval_policy_delta(
-            ref_pol, snap, cfg, eff_k, pert, pert_target, shared_seed, n_samples=runoff_samples
+            ref_pol,
+            snap,
+            cfg,
+            eff_k,
+            pert,
+            pert_target,
+            shared_seed,
+            n_samples=runoff_samples,
+            base_val=unrounded_base,
         )
         _, noop_dv = _eval_policy_delta(
-            noop_pol, snap, cfg, eff_k, pert, pert_target, shared_seed, n_samples=runoff_samples
+            noop_pol,
+            snap,
+            cfg,
+            eff_k,
+            pert,
+            pert_target,
+            shared_seed,
+            n_samples=runoff_samples,
+            base_val=unrounded_base,
         )
         fair_dv = _eval_fair_ref_delta(
-            snap, cfg, skin, eff_k, pert, pert_target, shared_seed, n_samples=runoff_samples, prose_style=eff_style
+            snap,
+            cfg,
+            skin,
+            eff_k,
+            pert,
+            pert_target,
+            shared_seed,
+            n_samples=runoff_samples,
+            prose_style=eff_style,
+            base_val=unrounded_base,
         )
         cold_triage = _is_cold_triage_snapshot(snap, cfg, pert, pert_target)
         items.append(
@@ -581,6 +663,7 @@ def build_benchmark_pack(
         "n_checkpoints": len(all_ckpts),
         "n_kpi_checkpoints": n_kpi_ckpts,
         "horizon_k": eff_k,
+        "runoff_samples": int(runoff_samples),
         "skin": skin.value,
         "prose_style": eff_style.value,
         "tiers": ["D2", "D3"],

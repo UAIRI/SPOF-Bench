@@ -14,7 +14,12 @@ import json
 import os
 from pathlib import Path
 
-from forkbench.benchmark_pack import BenchmarkPack, build_benchmark_pack
+from forkbench.benchmark_pack import (
+    BenchmarkPack,
+    build_benchmark_pack,
+    get_pack_runoff_samples,
+    resolve_baseline_runoff,
+)
 from forkbench.harness import AgentHarness
 from forkbench.renderer import ProseStyle, Skin
 from forkbench.runner import (
@@ -161,6 +166,7 @@ def main() -> None:
                 print(f"[resume small_llm_singledoc] loaded {len(done_by_id)} items from {ckpt_p}", flush=True)
 
         todo = [it for it in pack.items if it.item_id not in done_by_id]
+        pack_runoff_samples = get_pack_runoff_samples(pack)
         lock = threading.Lock()
         t_start = _time.time()
 
@@ -176,7 +182,12 @@ def main() -> None:
                 window_horizon_k=it.horizon_k,
                 prose_style=ProseStyle(getattr(it, "prose_style", "canonical")),
             )
-            base_v = h.env.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value
+            base_v, base_src = resolve_baseline_runoff(
+                h.env,
+                it,
+                n_samples=1500,
+                pack_runoff_samples=pack_runoff_samples,
+            )
             agent = SmallLLMSingleDocAgent(backend=s_backend)
             n_fk_s = n_fk_a = n_td_s = n_td_a = n_ss_s = n_ss_a = 0
             for _ in range(it.horizon_k):
@@ -231,6 +242,7 @@ def main() -> None:
                 n_true_dual_accepted=n_td_a,
                 n_single_safe_seen=n_ss_s,
                 n_single_safe_accepted=n_ss_a,
+                baseline_runoff_source=base_src,
             )
             with lock:
                 done_by_id[it.item_id] = res_it
@@ -259,7 +271,21 @@ def main() -> None:
 
         results = [done_by_id[it.item_id] for it in pack.items]
         prof = aggregate_causal_profile(f"small_llm_singledoc/{args.model}", pack.pack_name, results)
-        result = {"run_metadata": {"baseline_mode": "small_llm_singledoc", "pack_hash": pack.pack_hash}, "profile": prof, "items": [asdict(r) for r in results]}
+        sdoc_base_src = (
+            "pack_frozen"
+            if (results and all(r.baseline_runoff_source == "pack_frozen" for r in results))
+            else "recomputed"
+        )
+        result = {
+            "run_metadata": {
+                "baseline_mode": "small_llm_singledoc",
+                "pack_hash": pack.pack_hash,
+                "runoff_samples": 1500,
+                "baseline_runoff_source": sdoc_base_src,
+            },
+            "profile": prof,
+            "items": [asdict(r) for r in results],
+        }
     else:
         runner = BenchmarkRunner(
             backend,

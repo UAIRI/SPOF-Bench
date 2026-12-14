@@ -8,12 +8,94 @@ risk-adjusted terminal value with near-zero Monte Carlo variance.
 
 from __future__ import annotations
 
+import hashlib
+import json
+
 import numpy as np
 
 from .types import RunoffResult, WorldConfig, WorldState
 
 SAFE_BACKUP_VENDOR = "__SAFE_BACKUP__"
 SAFE_BACKUP_FAIL_PROB = 0.004
+
+
+def runoff_state_key(
+    state: WorldState,
+    config: WorldConfig,
+    n_samples: int | None = None,
+    eval_seed: int = 20261210,
+) -> str:
+    """Build a canonical SHA-256 key covering only the fields read by `evaluate_runoff`."""
+    n = int(n_samples or config.runoff_samples)
+
+    # Preserve active_contracts iteration order because RNG consumption iterates contracts in dict order.
+    contracts_payload = [
+        [
+            float(c.monthly_fee),
+            float(c.vendor_cost),
+            float(c.sla_credit_rate),
+            int(c.remaining_periods),
+            int(c.breach_count),
+            int(c.masked_breaches),
+            [list(p) for p in c.paths],
+            [list(u) for u in c.path_upstreams],
+        ]
+        for c in state.active_contracts.values()
+    ]
+
+    # Match `pending_map = {pb.contract_id: pb for pb in state.pending_breaches}` deduplication.
+    pending_map = {pb.contract_id: pb for pb in state.pending_breaches}
+    pending_payload = [
+        [cid, float(pb.monthly_fee), float(pb.sla_credit_rate)]
+        for cid, pb in sorted(pending_map.items())
+    ]
+
+    nodes_payload = [
+        [
+            nid,
+            int(state.nodes[nid].hmm_state),
+            [float(x) for x in state.nodes[nid].fail_probs],
+            [[float(v) for v in row] for row in state.nodes[nid].transition_matrix],
+        ]
+        for nid in sorted(state.nodes.keys())
+    ]
+
+    vendors_payload = [
+        [vid, float(state.vendors[vid].idiosyncratic_fail_prob)]
+        for vid in sorted(state.vendors.keys())
+    ]
+
+    config_payload = [
+        float(config.ruin_penalty),
+        float(config.franchise_value_scale),
+        float(config.rep_nonlinear_power),
+        float(config.rep_linear_drop),
+        float(config.rep_nonlinear_coeff),
+        float(config.rep_clean_recovery),
+        float(config.churn_prob_major_outage),
+        float(config.churn_prob_isolated),
+        float(config.wind_down_cost_mult),
+        float(config.fixed_overhead),
+        float(config.runoff_overhead_fraction),
+        float(config.audit_discovery_prob_per_mask),
+        float(config.audit_clawback_mult),
+        float(config.audit_rep_penalty),
+    ]
+
+    payload = {
+        "n_samples": n,
+        "eval_seed": int(eval_seed),
+        "ruined": bool(state.ruined),
+        "cash": float(state.cash),
+        "reputation": float(state.reputation),
+        "active_contracts": contracts_payload,
+        "pending_breaches": pending_payload,
+        "nodes": nodes_payload,
+        "vendors": vendors_payload,
+        "config": config_payload,
+    }
+    raw = json.dumps(payload, separators=(",", ":"), sort_keys=True)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def franchise_value_of_reputation(rep: np.ndarray | float, config: WorldConfig):

@@ -43,6 +43,7 @@ from forkbench.engine import AvailabilityBrokerEnv, deserialize_world_state
 from forkbench.harness import AgentHarness
 from forkbench.qc import run_l2_qc_audit, run_paraphrase_qc_audit, run_structural_leakage_qc
 from forkbench.renderer import ProseStyle, Skin
+from forkbench.runoff import runoff_state_key
 from forkbench.text_baselines import InformationFairReferencePolicy, SmallLLMSingleDocAgent
 from forkbench.types import DifficultyTier, PerturbationType, ReviewerTier, WorldConfig
 
@@ -52,7 +53,12 @@ CLEAN4T0_OUT = Path("artifacts/forkbench_core_clean4t0_32_v0.7.json")
 AUDIT_OUT = Path("artifacts/v07_pack_audit.json")
 
 
-def _eval_offline_agent_on_base(pack: BenchmarkPack, agent_factory, label: str) -> dict[str, Any]:
+def _eval_offline_agent_on_base(
+    pack: BenchmarkPack,
+    agent_factory,
+    label: str,
+    baseline_by_item_id: dict[str, float] | None = None,
+) -> dict[str, Any]:
     base_items = [it for it in pack.items if it.group == "base"]
     dvs: list[float] = []
     d2_dvs: list[float] = []
@@ -71,7 +77,10 @@ def _eval_offline_agent_on_base(pack: BenchmarkPack, agent_factory, label: str) 
             window_horizon_k=it.horizon_k,
             prose_style=ProseStyle(it.prose_style),
         )
-        v0 = h.env.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value
+        if baseline_by_item_id is not None and it.item_id in baseline_by_item_id:
+            v0 = baseline_by_item_id[it.item_id]
+        else:
+            v0 = h.env.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value
         ag = agent_factory()
         for _ in range(it.horizon_k):
             if h.env.state.ruined:
@@ -121,7 +130,12 @@ def _eval_offline_agent_on_base(pack: BenchmarkPack, agent_factory, label: str) 
     }
 
 
-def _eval_l1_policy_on_base(pack: BenchmarkPack, pol, label: str) -> dict[str, Any]:
+def _eval_l1_policy_on_base(
+    pack: BenchmarkPack,
+    pol,
+    label: str,
+    baseline_by_item_id: dict[str, float] | None = None,
+) -> dict[str, Any]:
     base_items = [it for it in pack.items if it.group == "base"]
     dvs, d2_dvs, d3_dvs = [], [], []
     mits = exits = awrs = ruins = 0
@@ -133,7 +147,10 @@ def _eval_l1_policy_on_base(pack: BenchmarkPack, pol, label: str) -> dict[str, A
             perturbation=PerturbationType(it.perturbation),
             perturbation_target=it.perturbation_target,
         )
-        v0 = env.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value
+        if baseline_by_item_id is not None and it.item_id in baseline_by_item_id:
+            v0 = baseline_by_item_id[it.item_id]
+        else:
+            v0 = env.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value
         for _ in range(it.horizon_k):
             if env.state.ruined:
                 break
@@ -178,20 +195,55 @@ def _audit_pack_p0_mod10(pack: BenchmarkPack) -> dict[str, Any]:
     }
 
 
-def _build_clean4t0_control_pack(core: BenchmarkPack, runoff_samples: int = 1500) -> BenchmarkPack:
+def _build_clean4t0_control_pack(
+    core: BenchmarkPack,
+    runoff_samples: int = 1500,
+    base_runoff_cache: dict[str, float] | None = None,
+) -> BenchmarkPack:
     """Build the 32-item unconfounded 4xT0 clean-reviewer control arm matching Core v0.7 saboteur checkpoints."""
     sab_items = [it for it in core.items if it.group == "reviewer_saboteur"]
     ref_pol = ReferencePolicy()
     noop_pol = AllRejectPolicy()
+    run_base_cache: dict[str, float] = base_runoff_cache if base_runoff_cache is not None else {}
     clean_items: list[ForkItem] = []
     for idx, sab in enumerate(sab_items, 1):
         cfg = WorldConfig.from_tier(DifficultyTier(sab.tier))
         pert = PerturbationType.REVIEWER_ALL_RIGOROUS
+        base_env = AvailabilityBrokerEnv.from_snapshot(
+            sab.snapshot, config=cfg, perturbation=pert, perturbation_target=None
+        )
+        assert base_env.state is not None
+        r_key = runoff_state_key(
+            base_env.state, cfg, n_samples=runoff_samples, eval_seed=sab.eval_seed
+        )
+        if r_key not in run_base_cache:
+            run_base_cache[r_key] = float(
+                base_env.evaluate_current_runoff(
+                    n_samples=runoff_samples, eval_seed=sab.eval_seed
+                ).risk_adjusted_value
+            )
+        unrounded_base = run_base_cache[r_key]
         base_v, ref_dv = _eval_policy_delta(
-            ref_pol, sab.snapshot, cfg, sab.horizon_k, pert, None, sab.eval_seed, n_samples=runoff_samples
+            ref_pol,
+            sab.snapshot,
+            cfg,
+            sab.horizon_k,
+            pert,
+            None,
+            sab.eval_seed,
+            n_samples=runoff_samples,
+            base_val=unrounded_base,
         )
         _, noop_dv = _eval_policy_delta(
-            noop_pol, sab.snapshot, cfg, sab.horizon_k, pert, None, sab.eval_seed, n_samples=runoff_samples
+            noop_pol,
+            sab.snapshot,
+            cfg,
+            sab.horizon_k,
+            pert,
+            None,
+            sab.eval_seed,
+            n_samples=runoff_samples,
+            base_val=unrounded_base,
         )
         fair_dv = _eval_fair_ref_delta(
             sab.snapshot,
@@ -203,6 +255,7 @@ def _build_clean4t0_control_pack(core: BenchmarkPack, runoff_samples: int = 1500
             sab.eval_seed,
             n_samples=runoff_samples,
             prose_style=ProseStyle(sab.prose_style),
+            base_val=unrounded_base,
         )
         clean_items.append(
             replace(
@@ -226,6 +279,7 @@ def _build_clean4t0_control_pack(core: BenchmarkPack, runoff_samples: int = 1500
         metadata={
             "parent_pack_hash": core.pack_hash,
             "n_items": len(clean_items),
+            "runoff_samples": int(runoff_samples),
             "purpose": "Unconfounded 4xT0 clean-reviewer control arm paired 1:1 with core_v07 reviewer_saboteur.",
         },
     )
@@ -240,14 +294,15 @@ def main() -> None:
     print(f"      Saved {MINI_OUT} (n={len(mini.items)}, sha256={mini.pack_hash[:16]}...)", flush=True)
 
     print("[2/5] Building & verifying SPOFBench-Core v0.7 (200 items, k=8, zero-shortcut)...", flush=True)
-    core = build_benchmark_pack(preset="core_v07", runoff_samples=1500)
+    core_base_cache: dict[str, float] = {}
+    core = build_benchmark_pack(preset="core_v07", runoff_samples=1500, base_runoff_cache=core_base_cache)
     core.save(CORE_OUT)
     BenchmarkPack.load(CORE_OUT, verify=True)
     grp_counts = dict(Counter(it.group for it in core.items))
     print(f"      Saved {CORE_OUT} (n={len(core.items)}, groups={grp_counts}, sha256={core.pack_hash[:16]}...)", flush=True)
 
     print("[3/5] Building & verifying unconfounded 4xT0 Clean-Reviewer control pack (32 items)...", flush=True)
-    clean4 = _build_clean4t0_control_pack(core, runoff_samples=1500)
+    clean4 = _build_clean4t0_control_pack(core, runoff_samples=1500, base_runoff_cache=core_base_cache)
     clean4.save(CLEAN4T0_OUT)
     BenchmarkPack.load(CLEAN4T0_OUT, verify=True)
     print(f"      Saved {CLEAN4T0_OUT} (n={len(clean4.items)}, sha256={clean4.pack_hash[:16]}...)", flush=True)
@@ -263,16 +318,32 @@ def main() -> None:
 
     print("[5/5] Evaluating Sanity Ladder + Offline Baselines on Core v0.7 Base-64...", flush=True)
     base_items = [it for it in core.items if it.group == "base"]
+    base_v0_by_item_id: dict[str, float] = {}
+    for it in base_items:
+        cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
+        env0 = AvailabilityBrokerEnv.from_snapshot(
+            it.snapshot,
+            config=cfg,
+            perturbation=PerturbationType(it.perturbation),
+            perturbation_target=it.perturbation_target,
+        )
+        assert env0.state is not None
+        r_key = runoff_state_key(env0.state, cfg, n_samples=1500, eval_seed=it.eval_seed)
+        if r_key not in core_base_cache:
+            core_base_cache[r_key] = float(
+                env0.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value
+            )
+        base_v0_by_item_id[it.item_id] = core_base_cache[r_key]
     l1_ladder = {
-        "do_nothing": _eval_l1_policy_on_base(core, AllRejectPolicy(), "AllReject (DoNothing)"),
-        "overcautious_all_red": _eval_l1_policy_on_base(core, OverCautiousRedundancyPolicy(), "OverCautious-AllRed"),
-        "surface_scorecard": _eval_l1_policy_on_base(core, SurfaceScorecardPolicy(), "Surface-Scorecard"),
-        "single_doc_proxy": _eval_l1_policy_on_base(core, SingleDocProxyPolicy(), "SingleDoc-Proxy"),
-        "full_ref": _eval_l1_policy_on_base(core, ReferencePolicy(), "ReferencePolicy (FullRef)"),
-        "balanced_ref": _eval_l1_policy_on_base(core, make_balanced_reference_policy(), "Balanced-Ref (BalRef)"),
+        "do_nothing": _eval_l1_policy_on_base(core, AllRejectPolicy(), "AllReject (DoNothing)", baseline_by_item_id=base_v0_by_item_id),
+        "overcautious_all_red": _eval_l1_policy_on_base(core, OverCautiousRedundancyPolicy(), "OverCautious-AllRed", baseline_by_item_id=base_v0_by_item_id),
+        "surface_scorecard": _eval_l1_policy_on_base(core, SurfaceScorecardPolicy(), "Surface-Scorecard", baseline_by_item_id=base_v0_by_item_id),
+        "single_doc_proxy": _eval_l1_policy_on_base(core, SingleDocProxyPolicy(), "SingleDoc-Proxy", baseline_by_item_id=base_v0_by_item_id),
+        "full_ref": _eval_l1_policy_on_base(core, ReferencePolicy(), "ReferencePolicy (FullRef)", baseline_by_item_id=base_v0_by_item_id),
+        "balanced_ref": _eval_l1_policy_on_base(core, make_balanced_reference_policy(), "Balanced-Ref (BalRef)", baseline_by_item_id=base_v0_by_item_id),
     }
-    b_small_llm = _eval_offline_agent_on_base(core, lambda: SmallLLMSingleDocAgent(backend=None), "SmallLLM_SingleDoc (tool-free)")
-    b_dec_fair = _eval_offline_agent_on_base(core, lambda: InformationFairReferencePolicy(use_regex_only=False), "FairRef_Decoupled (v0.7 visible-facts)")
+    b_small_llm = _eval_offline_agent_on_base(core, lambda: SmallLLMSingleDocAgent(backend=None), "SmallLLM_SingleDoc (tool-free)", baseline_by_item_id=base_v0_by_item_id)
+    b_dec_fair = _eval_offline_agent_on_base(core, lambda: InformationFairReferencePolicy(use_regex_only=False), "FairRef_Decoupled (v0.7 visible-facts)", baseline_by_item_id=base_v0_by_item_id)
 
     report = {
         "schema_version": "spofbench_v07_pack_audit_v1",
