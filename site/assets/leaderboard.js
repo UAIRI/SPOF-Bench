@@ -1,6 +1,6 @@
 /* Capability-First Leaderboard (Per-Split Filtering + Dynamic Scatter Domains + Formal Reference Policies) */
 (function () {
-  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON } = window.SPOF;
+  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, initSegmentedControl } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let DATA = null;
@@ -136,7 +136,6 @@
     const stage = document.getElementById("hero-shutter-stage");
     if (!card || !stage) return;
     let mode = "xray";
-    const tabs = card.querySelectorAll("[data-shutter]");
     const status = document.getElementById("xray-status-label");
     const foot = document.getElementById("xray-foot-text");
     const pill = document.getElementById("xray-foot-pill");
@@ -145,7 +144,6 @@
     function renderShutter() {
       const t = window.SPOF_I18N ? window.SPOF_I18N.t : (k, f) => f;
       stage.classList.toggle("mode-paper", mode === "paper");
-      tabs.forEach((b) => b.classList.toggle("active", b.getAttribute("data-shutter") === mode));
       if (mode === "paper") {
         if (status) status.textContent = t("home.xray.statusPaper", "Contract view · Unprobed offers");
         if (foot) foot.innerHTML = t("home.xray.footPaper", "Both offers look identical until the agent spends checks on vendor filings.");
@@ -163,16 +161,23 @@
       }
     }
 
-    tabs.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        mode = btn.getAttribute("data-shutter");
+    const shutterControl = initSegmentedControl(card, {
+      buttonSelector: "[data-shutter]",
+      valueAttr: "data-shutter",
+      initialValue: mode,
+      onChange: (nextMode) => {
+        mode = nextMode;
         renderShutter();
-      });
+      },
     });
     if (revealBtn) {
       revealBtn.addEventListener("click", () => {
-        mode = "xray";
-        renderShutter();
+        if (shutterControl) {
+          shutterControl.setActive("xray");
+        } else {
+          mode = "xray";
+          renderShutter();
+        }
       });
     }
     window.addEventListener("spof:langchange", renderShutter);
@@ -811,36 +816,39 @@
     DATA = await loadJSON("data/benchmark_data.json");
     hydrateHeroKpis();
 
-    document.querySelectorAll("#xaxis-tabs .tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.xAxis = btn.getAttribute("data-xaxis");
-        document.querySelectorAll("#xaxis-tabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    initSegmentedControl("#xaxis-tabs", {
+      valueAttr: "data-xaxis",
+      initialValue: state.xAxis,
+      onChange: (val) => {
+        state.xAxis = val;
         renderPareto();
-      });
+      },
     });
 
-    document.querySelectorAll("#split-tabs .tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.split = btn.getAttribute("data-split");
+    initSegmentedControl("#split-tabs", {
+      valueAttr: "data-split",
+      initialValue: state.split,
+      onChange: (val) => {
+        state.split = val;
         state.sortKey = "delta_v";
         state.sortDir = "desc";
-        document.querySelectorAll("#split-tabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
         renderTable();
         renderPareto();
         syncCap3D();
-      });
+      },
     });
 
-    document.querySelectorAll("#protocol-tabs .tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.protocol = btn.getAttribute("data-protocol");
+    initSegmentedControl("#protocol-tabs", {
+      valueAttr: "data-protocol",
+      initialValue: state.protocol,
+      onChange: (val) => {
+        state.protocol = val;
         state.expandedKey = null;
         state.highlightedKey = null;
-        document.querySelectorAll("#protocol-tabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
         renderTable();
         renderPareto();
         syncCap3D();
-      });
+      },
     });
 
     const advCheck = document.getElementById("show-advanced");

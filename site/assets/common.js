@@ -95,9 +95,51 @@ window.SPOF = (function () {
     return res.json();
   }
 
+  function initSegmentedControl(container, options = {}) {
+    const root = typeof container === "string" ? document.querySelector(container) : container;
+    if (!root) return null;
+    const {
+      buttonSelector = ".tab-btn",
+      valueAttr = "data-value",
+      initialValue = null,
+      onChange = null,
+    } = options;
+    const buttons = Array.from(root.querySelectorAll(buttonSelector));
+    if (!buttons.length) return null;
+
+    function setActive(value, { silent = false } = {}) {
+      let matched = null;
+      buttons.forEach((btn) => {
+        const isMatch = btn.getAttribute(valueAttr) === value;
+        if (isMatch) matched = btn;
+        btn.classList.toggle("active", isMatch);
+        btn.setAttribute("aria-pressed", isMatch ? "true" : "false");
+      });
+      if (!silent && typeof onChange === "function" && matched) {
+        onChange(value, matched);
+      }
+      return matched;
+    }
+
+    buttons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setActive(btn.getAttribute(valueAttr));
+      });
+    });
+
+    const defaultBtn = buttons.find((b) => b.classList.contains("active")) || buttons[0];
+    const startVal =
+      initialValue !== null && initialValue !== undefined
+        ? initialValue
+        : defaultBtn.getAttribute(valueAttr);
+    setActive(startVal, { silent: true });
+
+    return { setActive, buttons };
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     bindCopyButtons();
   });
 
-  return { esc, safeColor, fmtSigned, fmtValClass, fmtP, showToast, copyText, loadJSON };
+  return { esc, safeColor, fmtSigned, fmtValClass, fmtP, showToast, copyText, loadJSON, initSegmentedControl };
 })();

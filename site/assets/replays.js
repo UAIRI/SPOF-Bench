@@ -1,6 +1,6 @@
 /* Multi-AI K-Line / Line Equity Chart + Deep-Linked Side-by-Side Case Study Viewer */
 (function () {
-  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, copyText } = window.SPOF;
+  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, copyText, initSegmentedControl } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let REPLAYS = [];
@@ -592,12 +592,13 @@
       renderDualPanes();
     });
 
-    document.querySelectorAll("#kline-mode-tabs .tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.chartMode = btn.getAttribute("data-mode") || "kline";
-        document.querySelectorAll("#kline-mode-tabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    initSegmentedControl("#kline-mode-tabs", {
+      valueAttr: "data-mode",
+      initialValue: state.chartMode,
+      onChange: (val) => {
+        state.chartMode = val || "kline";
         renderKlineChart();
-      });
+      },
     });
 
     document.getElementById("btn-share-moment")?.addEventListener("click", () => {

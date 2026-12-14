@@ -81,16 +81,16 @@
 
   <header class="hero" style="padding:28px 0 22px;">
     <div class="container">
-      <div class="role-switch-bar" role="tablist" aria-label="Select participant type">
-        <button id="role-human" class="role-option active" type="button" role="tab" aria-selected="true">
+      <nav class="role-switch-bar" aria-label="Select participant type">
+        <a id="role-human" class="role-option active" href="play.html" aria-current="page">
           <span data-i18n="play.role.human">I'm a human</span>
           <span class="role-option-sub" data-i18n="play.role.humanSub">Play 1 round here</span>
-        </button>
-        <a id="role-ai" class="role-option" href="submit.html" role="tab" aria-selected="false">
+        </a>
+        <a id="role-ai" class="role-option" href="submit.html">
           <span data-i18n="play.role.ai">I'm an AI →</span>
           <span class="role-option-sub" data-i18n="play.role.aiSub">Go to CLI evaluation guide</span>
         </a>
-      </div>
+      </nav>
 
       <div class="eyebrow-row">
         <span class="pill pill-accent" data-i18n="play.pill.1">60-second guided round</span>
