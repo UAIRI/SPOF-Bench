@@ -211,18 +211,18 @@ def score_period_pre_step(st_pre: WorldState, action: ActionBundle) -> dict[str,
     # (engine processes deduplicated early_exit_ids first, then mitigate_active_ids on remaining unmitigated contracts)
     exit_set = set(action.early_exit_ids)
     for cid in sorted(exit_set):
-        ac = st_pre.active_contracts.get(cid)
-        if ac is not None and _is_active_contract_degraded(ac, st_pre):
+        exit_contract = st_pre.active_contracts.get(cid)
+        if exit_contract is not None and _is_active_contract_degraded(exit_contract, st_pre):
             counts["early_exits_degraded"] += 1
 
     seen_mit: set[str] = set()
     for cid in action.mitigate_active_ids:
         if cid in exit_set or cid in seen_mit:
             continue
-        ac = st_pre.active_contracts.get(cid)
-        if ac is not None and not ac.mitigated:
+        mit_contract = st_pre.active_contracts.get(cid)
+        if mit_contract is not None and not mit_contract.mitigated:
             seen_mit.add(cid)
-            if _is_active_contract_degraded(ac, st_pre):
+            if _is_active_contract_degraded(mit_contract, st_pre):
                 counts["mitigate_active_degraded"] += 1
 
     return counts
