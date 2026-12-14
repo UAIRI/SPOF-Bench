@@ -24,6 +24,7 @@ from .types import (
     Contract,
     DifficultyTier,
     EcosystemBulletin,
+    ExitedMaskedContract,
     MigrationEvent,
     NodeArchetype,
     PendingBreach,
@@ -332,6 +333,15 @@ def deserialize_world_state(raw: str) -> WorldState:
         )
         for pbd in d.get("pending_breaches", [])
     ]
+    exited_masked_contracts = [
+        ExitedMaskedContract(
+            contract_id=emd["contract_id"],
+            monthly_fee=float(emd["monthly_fee"]),
+            masked_breaches=int(emd["masked_breaches"]),
+            remaining_audit_periods=int(emd["remaining_audit_periods"]),
+        )
+        for emd in d.get("exited_masked_contracts", [])
+    ]
     return WorldState(
         world_seed=int(d["world_seed"]),
         period=int(d["period"]),
@@ -358,6 +368,7 @@ def deserialize_world_state(raw: str) -> WorldState:
         total_audit_discoveries=int(d.get("total_audit_discoveries", 0)),
         history=history,
         saboteur_reviewer_id=d.get("saboteur_reviewer_id"),
+        exited_masked_contracts=exited_masked_contracts,
     )
 
 
@@ -965,6 +976,15 @@ class AvailabilityBrokerEnv:
                 s.cash -= fee
                 mitigation_and_exit_costs += fee
                 n_early_exits += 1
+                if c.masked_breaches > 0 and c.remaining_periods > 0:
+                    s.exited_masked_contracts.append(
+                        ExitedMaskedContract(
+                            contract_id=c.contract_id,
+                            monthly_fee=c.monthly_fee,
+                            masked_breaches=c.masked_breaches,
+                            remaining_audit_periods=c.remaining_periods,
+                        )
+                    )
 
         for cid in actions.mitigate_active_ids:
             if cid in s.active_contracts:
@@ -1162,6 +1182,26 @@ class AvailabilityBrokerEnv:
             c.remaining_periods -= 1
             if c.remaining_periods <= 0:
                 del s.active_contracts[cid]
+
+        # Exogenous compliance audit check on early-exited contracts carrying masked breaches (CRN!)
+        if s.exited_masked_contracts:
+            remaining_exited: list[ExitedMaskedContract] = []
+            for rec in s.exited_masked_contracts:
+                if rec.masked_breaches <= 0 or rec.remaining_audit_periods <= 0:
+                    continue
+                p_audit = 1.0 - (1.0 - self.config.audit_discovery_prob_per_mask) ** rec.masked_breaches
+                if keyed_u01(seed, t, rec.contract_id, "compliance_audit") < p_audit:
+                    n_audit_discoveries += 1
+                    s.total_audit_discoveries += 1
+                    clawback = self.config.audit_clawback_mult * rec.monthly_fee
+                    sla_refunds_and_credits += clawback
+                    s.cash -= clawback
+                    s.reputation = max(0.0, s.reputation - self.config.audit_rep_penalty)
+                else:
+                    rec.remaining_audit_periods -= 1
+                    if rec.remaining_audit_periods > 0:
+                        remaining_exited.append(rec)
+            s.exited_masked_contracts = remaining_exited
 
         # 6. Fixed platform overhead
         s.cash -= self.config.fixed_overhead
