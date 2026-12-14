@@ -7,12 +7,20 @@
   let state = {
     xAxis: "trapsel",    // capability-first default: Backup Selectivity
     split: "all",        // all | d2 | d3 | cold
+    protocol: "all",     // all | llm | dm
     showAdvanced: true,  // expanded capability metrics by default
     sortKey: "delta_v",
     sortDir: "desc",
     expandedKey: null,   // collapsed by default for fast table scanning
     highlightedKey: null,
   };
+
+  function getFilteredModels() {
+    if (!DATA) return [];
+    if (state.protocol === "llm") return DATA.v07_models.filter((m) => !m.is_decision_model);
+    if (state.protocol === "dm") return DATA.v07_models.filter((m) => Boolean(m.is_decision_model));
+    return DATA.v07_models;
+  }
 
   function getSplit(m) {
     if (m.splits && m.splits[state.split]) return m.splits[state.split];
@@ -112,13 +120,14 @@
 
   function syncCap3D() {
     if (!DATA) return;
+    const filtered = getFilteredModels();
     window.__SPOF_LATEST_CAP_DATA__ = {
-      models: DATA.v07_models,
+      models: filtered,
       baselines: DATA.offline_baselines,
       split: state.split,
     };
     if (window.SPOF_CAP_3D && typeof window.SPOF_CAP_3D.setData === "function") {
-      window.SPOF_CAP_3D.setData(DATA.v07_models, DATA.offline_baselines, state.split);
+      window.SPOF_CAP_3D.setData(filtered, DATA.offline_baselines, state.split);
     }
   }
 
@@ -208,7 +217,7 @@
 
     const zh = isZh();
     const cfg = X_AXES[state.xAxis];
-    const models = DATA.v07_models;
+    const models = getFilteredModels();
     const blMap = Object.fromEntries(DATA.offline_baselines.map((b) => [b.key, b]));
 
     const W = 980;
@@ -616,14 +625,15 @@
       })
       .join("")}</tr>`;
 
-    const modelsSorted = [...DATA.v07_models].sort((a, b) => {
+    const filteredModels = getFilteredModels();
+    const modelsSorted = [...filteredModels].sort((a, b) => {
       const av = sortValue(a, state.sortKey);
       const bv = sortValue(b, state.sortKey);
       if (typeof av === "string") return state.sortDir === "asc" ? av.localeCompare(bv) : bv.localeCompare(av);
       return state.sortDir === "asc" ? av - bv : bv - av;
     });
 
-    const rankOrder = [...DATA.v07_models].sort((a, b) => getSplit(b).delta_v - getSplit(a).delta_v).map((m) => m.key);
+    const rankOrder = [...filteredModels].sort((a, b) => getSplit(b).delta_v - getSplit(a).delta_v).map((m) => m.key);
 
     let html = "";
     for (const m of modelsSorted) {
@@ -813,6 +823,18 @@
         state.sortKey = "delta_v";
         state.sortDir = "desc";
         document.querySelectorAll("#split-tabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        renderTable();
+        renderPareto();
+        syncCap3D();
+      });
+    });
+
+    document.querySelectorAll("#protocol-tabs .tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.protocol = btn.getAttribute("data-protocol");
+        state.expandedKey = null;
+        state.highlightedKey = null;
+        document.querySelectorAll("#protocol-tabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
         renderTable();
         renderPareto();
         syncCap3D();

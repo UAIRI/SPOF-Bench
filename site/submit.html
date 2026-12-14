@@ -155,12 +155,13 @@ pip install -e ".[inspect,dev]"</pre>
                 Run natively via Inspect AI with built-in tool loops and full trajectory logs (start with mini_v0.7 for a fast 12-game sanity check, then switch to core_v0.7 for the 64-game leaderboard):
               </p>
               <pre id="cmd-inspect" class="code-block"># 1) Quick 12-game smoke test
-inspect eval spof-bench/spofbench_mini_v07 \
+inspect eval forkbench/spofbench_mini_v07 \
   --model openai/your-model
 
-# 2) Full 64-game primary leaderboard run
-inspect eval spof-bench/spofbench_core_v07 \
-  --model openai/your-model</pre>
+# 2) Full 64-game primary leaderboard run (saves transcripts)
+inspect eval forkbench/spofbench_core_v07 \
+  --model openai/your-model
+# Equivalent alias: inspect eval spof_bench/spofbench_core_v07 ...</pre>
             </div>
           </div>
 
@@ -229,14 +230,16 @@ spof-bench-dm --provider jev --model jev-latest \
 
         <div class="kumo-layer-card">
           <div class="kumo-layer-head">
-            <span class="mono">scripts/verify_replay.py</span>
+            <span class="mono">spof-bench-verify</span>
             <button class="btn btn-sm" data-copy-target="cmd-verify" data-i18n="copy.btn">Copy</button>
           </div>
           <div class="kumo-layer-primary flush">
-            <pre id="cmd-verify" class="code-block" style="box-shadow:none;border-radius:0;">PYTHONPATH=src .venv/bin/python scripts/verify_replay.py \
-  --pack artifacts/forkbench_core_v0.7.json \
-  --eval artifacts/eval_out.json \
-  --tol 1e-4</pre>
+            <pre id="cmd-verify" class="code-block" style="box-shadow:none;border-radius:0;"># Verify native JSON or Inspect AI (.eval/.json) log &amp; export compact CI submission (~300 KB)
+spof-bench-verify \
+  --pack core \
+  --eval eval_out.json \
+  --tol 1e-4 \
+  --export-submission results/submissions/your-model.submission.json</pre>
           </div>
         </div>
       </div>
@@ -257,7 +260,7 @@ spof-bench-dm --provider jev --model jev-latest \
             <div style="display:grid;gap:6px;">
               <h3 style="font-size:16px;" data-i18n="sub.tr1.t">Public track (64 games · CI replay verified)</h3>
               <p style="margin:0;color:var(--ink-2);" data-i18n="sub.tr1.d">
-                Submit a pull request to UAIRI/SPOF-Bench with your evaluation JSON and transcripts. Automated CI replays every action bundle against the frozen pack to confirm 0.0000 replay diff.
+                Open a pull request to UAIRI/SPOF-Bench committing your compact submission file (results/submissions/&lt;model&gt;.submission.json exported by spof-bench-verify). Automated CI replays every action bundle against the frozen core pack to confirm 0.0000 parity without committing multi-megabyte raw transcripts.
               </p>
             </div>
             <div>
@@ -378,11 +381,11 @@ spof-bench-dm --provider jev --model jev-latest \
                 <button class="btn btn-sm" data-copy-target="bibtex-block" data-i18n="copy.btn">Copy</button>
               </div>
               <pre id="bibtex-block" class="code-block">@misc{spofbench2026uairi,
-  title        = {SPOF-Bench: Evaluating Agentic Due Diligence Under Hidden Single Points of Failure},
+  title        = {SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure},
   author       = {Universal Artificial Intelligence Research Institute (UAIRI)},
   organization = {UAIRI},
   year         = {2026},
-  note         = {v0.7.0 frozen packs, Inspect AI adapter, and deterministic replay suite},
+  note         = {v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, and deterministic replay suite},
   url          = {https://spof-bench.uairi.org/}
 }</pre>
             </div>

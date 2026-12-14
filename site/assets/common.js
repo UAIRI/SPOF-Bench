@@ -59,12 +59,25 @@ window.SPOF = (function () {
   }
 
   function bindCopyButtons() {
-    document.querySelectorAll("[data-copy]").forEach((btn) => {
+    document.querySelectorAll("[data-copy], [data-copy-target]").forEach((btn) => {
+      if (btn.dataset.copyBound === "1") return;
+      btn.dataset.copyBound = "1";
       btn.addEventListener("click", () => {
-        const sel = btn.getAttribute("data-copy");
-        const target = sel.startsWith("#") ? document.querySelector(sel) : null;
-        const txt = target ? target.textContent.trim() : sel;
-        copyText(txt, btn.getAttribute("data-copy-msg") || "Copied to clipboard");
+        const targetId = btn.getAttribute("data-copy-target");
+        const copySpec = btn.getAttribute("data-copy");
+        let txt = "";
+        if (targetId) {
+          const el = targetId.startsWith("#")
+            ? document.querySelector(targetId)
+            : document.getElementById(targetId);
+          txt = el ? el.textContent.trim() : "";
+        } else if (copySpec) {
+          const el = copySpec.startsWith("#") ? document.querySelector(copySpec) : null;
+          txt = el ? el.textContent.trim() : copySpec;
+        }
+        if (txt) {
+          copyText(txt, btn.getAttribute("data-copy-msg") || "Copied to clipboard");
+        }
       });
     });
   }

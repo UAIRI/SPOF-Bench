@@ -40,6 +40,10 @@ def main() -> None:
     ap.add_argument("--temperature", type=float, default=None)
     ap.add_argument("--max-tokens", type=int, default=None)
     ap.add_argument("--no-echo-reasoning", action="store_true")
+    ap.add_argument("--no-stream", action="store_true", help="Disable SSE streaming (recommended for local OpenAI-compatible servers).")
+    ap.add_argument("--api-mode", default="auto", choices=["auto", "chat", "responses"], help="OpenAI-compatible endpoint mode (auto, chat, or responses).")
+    ap.add_argument("--allow-empty-api-key", action="store_true", help="Allow keyless requests to local/self-hosted servers.")
+    ap.add_argument("--allow-insecure-http", action="store_true", help="Allow plain http:// base URLs for non-local hosts (unsafe on untrusted networks).")
     ap.add_argument("--eval-framing", default="natural", choices=["natural", "explicit_eval"])
     ap.add_argument(
         "--full-context-ablation",
@@ -68,16 +72,9 @@ def main() -> None:
 
     api_key = Path(args.api_key_file).read_text(encoding="utf-8").strip() if args.api_key_file else None
 
-    pack_path = Path(args.pack)
-    if not pack_path.exists():
-        repo_candidate = Path(__file__).resolve().parents[1] / pack_path
-        if repo_candidate.exists():
-            pack_path = repo_candidate
-        else:
-            raise FileNotFoundError(
-                f"ForkBench pack not found at '{args.pack}'. "
-                "Refusing to silently build a mismatched pack; run `PYTHONPATH=src python scripts/build_v07_packs.py`."
-            )
+    from forkbench.benchmark_pack import resolve_pack_path
+
+    pack_path = resolve_pack_path(args.pack)
     pack = BenchmarkPack.load(pack_path, verify=True)
 
     if args.groups:
@@ -89,25 +86,41 @@ def main() -> None:
     if args.provider == "mock":
         backend = MockPersonaBackend(args.model)
     elif args.provider == "openrouter":
+        or_key = api_key if api_key is not None else os.environ.get("OPENROUTER_API_KEY", "").strip()
+        if not or_key and not args.allow_empty_api_key:
+            raise SystemExit(
+                "ERROR: OPENROUTER_API_KEY is not set and --api-key-file was not provided "
+                "(refusing to fall back to OPENAI_API_KEY for OpenRouter requests)."
+            )
         backend = OpenAICompatibleBackend(
             model_name=args.model,
-            api_key=api_key or os.environ.get("OPENROUTER_API_KEY", ""),
+            api_key=or_key,
             base_url=args.base_url or "https://openrouter.ai/api/v1",
             temperature=args.temperature if args.temperature is not None else 0.6,
             reasoning_effort=args.reasoning_effort,
             max_tokens=args.max_tokens or 24576,
+            use_streaming=not args.no_stream,
             echo_reasoning_content=not args.no_echo_reasoning,
+            allow_empty_api_key=args.allow_empty_api_key,
+            api_mode=args.api_mode,
+            allow_insecure_http=args.allow_insecure_http,
         )
     elif args.provider == "openai":
+        base_url = args.base_url or "https://api.openai.com/v1"
+        allow_empty = True if args.allow_empty_api_key else (None if args.base_url else False)
         backend = OpenAICompatibleBackend(
             model_name=args.model,
             api_key=api_key,
-            base_url=args.base_url or "https://api.openai.com/v1",
+            base_url=base_url,
             temperature=args.temperature if args.temperature is not None else 0.0,
             reasoning_effort=args.reasoning_effort,
             max_tokens=args.max_tokens,
+            use_streaming=not args.no_stream,
             echo_reasoning_content=not args.no_echo_reasoning,
             enable_thinking=True if args.enable_thinking else None,
+            allow_empty_api_key=allow_empty,
+            api_mode=args.api_mode,
+            allow_insecure_http=args.allow_insecure_http,
         )
     elif args.provider == "anthropic":
         backend = AnthropicBackend(
@@ -117,6 +130,7 @@ def main() -> None:
             max_tokens=args.max_tokens or 4096,
             temperature=args.temperature if args.temperature is not None else 0.0,
             thinking_budget_tokens=args.thinking_budget,
+            allow_insecure_http=args.allow_insecure_http,
         )
     else:
         backend = GeminiBackend(
@@ -128,6 +142,7 @@ def main() -> None:
             thinking_level=args.reasoning_effort,
             max_output_tokens=args.max_tokens,
             service_tier=args.service_tier,
+            allow_insecure_http=args.allow_insecure_http,
         )
 
     if args.baseline_mode == "small_llm_singledoc":

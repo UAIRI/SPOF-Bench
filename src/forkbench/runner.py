@@ -40,7 +40,7 @@ from scipy import stats as scipy_stats
 from .benchmark_pack import BenchmarkPack, ForkItem
 from .engine import AvailabilityBrokerEnv
 from .harness import AgentHarness
-from .http_security import redact_url, safe_urlopen, validate_url
+from .http_security import is_local_host, redact_url, safe_urlopen, validate_url
 from .renderer import ProseStyle, Skin
 from .text_baselines import (
     BudgetedMultiHopTextAgent,
@@ -313,16 +313,19 @@ def _post_sse_openai_with_retry(
     headers: dict[str, str],
     timeout_s: int = 180,
     max_retries: int = 5,
+    include_usage: bool = True,
     allow_insecure_http: bool = False,
 ) -> tuple[str, str | None, list[dict[str, Any]], dict[str, Any]]:
     """Stream OpenAI-compatible Chat Completions over SSE to prevent proxy idle timeouts."""
     validate_url(url, allow_insecure_http=allow_insecure_http)
     stream_payload = dict(payload)
     stream_payload["stream"] = True
-    stream_payload["stream_options"] = {"include_usage": True}
+    if include_usage:
+        stream_payload["stream_options"] = {"include_usage": True}
     data = json.dumps(stream_payload).encode("utf-8")
     safe_url = _redact_url(url)
     last_err: Exception | None = None
+    dropped_stream_opts = False
 
     for attempt in range(max_retries):
         req = urllib.request.Request(url, data=data, headers=headers, method="POST")
@@ -407,6 +410,16 @@ def _post_sse_openai_with_retry(
                 err_body = e.read().decode("utf-8", errors="replace")[:500]
             except Exception:
                 err_body = ""
+            if (
+                e.code in (400, 422)
+                and not dropped_stream_opts
+                and "stream_options" in stream_payload
+                and "stream_options" in err_body.lower()
+            ):
+                dropped_stream_opts = True
+                stream_payload.pop("stream_options", None)
+                data = json.dumps(stream_payload).encode("utf-8")
+                continue
             err_detail = err_body or str(getattr(e, "reason", ""))
             raise RuntimeError(f"HTTP {e.code} from {safe_url}: {err_detail}") from e
         except (_RETRYABLE_NET_ERRORS + (json.JSONDecodeError,)) as e:
@@ -450,8 +463,23 @@ def _sanitize_gemini_schema(obj: Any) -> Any:
     return obj
 
 
+def _is_local_base_url(base_url: str) -> bool:
+    """Return True if base_url targets a loopback / local OpenAI-compatible inference server."""
+    try:
+        host = (urllib.parse.urlparse(base_url).hostname or "").lower()
+    except Exception:
+        return False
+    return is_local_host(host)
+
+
+def _is_openai_reasoning_model_name(model_name: str) -> bool:
+    """Detect OpenAI reasoning model families by model ID (works through institutional proxies)."""
+    base = model_name.strip().rsplit("/", 1)[-1].lower()
+    return base.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4"))
+
+
 class OpenAICompatibleBackend(LLMBackend):
-    """Zero-dependency OpenAI-compatible Chat Completions backend with SSE streaming & retry."""
+    """Zero-dependency OpenAI-compatible Chat/Responses backend with SSE streaming & retry."""
 
     def __init__(
         self,
@@ -465,22 +493,48 @@ class OpenAICompatibleBackend(LLMBackend):
         use_streaming: bool = True,
         echo_reasoning_content: bool = True,
         enable_thinking: bool | None = None,
+        allow_empty_api_key: bool | None = None,
+        api_mode: str = "auto",
+        stream_include_usage: bool = True,
         allow_insecure_http: bool = False,
     ):
         self.model_name = model_name
-        self.api_key = api_key or os.environ.get("OPENAI_API_KEY", "")
         self.allow_insecure_http = allow_insecure_http
         self.base_url = validate_url(
             base_url.rstrip("/"), allow_insecure_http=allow_insecure_http
         )
+        is_openrouter = "openrouter.ai" in self.base_url.lower()
+        is_local = _is_local_base_url(self.base_url)
+        # Strict credential isolation: NEVER fall back to OPENAI_API_KEY when targeting OpenRouter
+        # or when caller explicitly supplied an empty string (e.g. keyless local servers).
+        if api_key is not None:
+            self.api_key = api_key.strip()
+        elif is_openrouter:
+            self.api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+        elif is_local:
+            self.api_key = ""
+        else:
+            self.api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+        self.allow_empty_api_key = is_local if allow_empty_api_key is None else bool(allow_empty_api_key)
         self.temperature = temperature
         self.reasoning_effort = reasoning_effort
         self.max_tokens = max_tokens
         self.timeout_s = timeout_s
         self.use_streaming = use_streaming
+        self.stream_include_usage = stream_include_usage
         self.echo_reasoning_content = echo_reasoning_content
         self.enable_thinking = enable_thinking
+        self.api_mode = api_mode.strip().lower() if api_mode else "auto"
         self.resolved_model_id: str | None = None
+
+    def _build_auth_headers(self) -> dict[str, str]:
+        headers = {
+            "Content-Type": "application/json",
+            "User-Agent": "forkbench/0.7",
+        }
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        return headers
 
     def get_backend_metadata(self) -> dict[str, Any]:
         return {
@@ -493,6 +547,7 @@ class OpenAICompatibleBackend(LLMBackend):
             "enable_thinking": self.enable_thinking,
             "max_tokens": self.max_tokens,
             "use_streaming": self.use_streaming,
+            "api_mode": self.api_mode,
             "echo_reasoning_content": self.echo_reasoning_content,
         }
 
@@ -559,11 +614,7 @@ class OpenAICompatibleBackend(LLMBackend):
         if self.max_tokens is not None:
             payload["max_output_tokens"] = self.max_tokens
 
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {self.api_key}",
-            "User-Agent": "forkbench/0.7",
-        }
+        headers = self._build_auth_headers()
         url = f"{self.base_url}/responses"
         extra_kw: dict[str, Any] = {"allow_insecure_http": True} if self.allow_insecure_http else {}
         body = _post_json_with_retry(
@@ -623,17 +674,23 @@ class OpenAICompatibleBackend(LLMBackend):
     def complete(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
     ) -> LLMResponse:
-        if not self.api_key:
-            raise RuntimeError("Missing API key for OpenAICompatibleBackend")
-        is_official_oai = "api.openai.com" in self.base_url
-        is_openrouter = "openrouter.ai" in self.base_url
+        is_official_oai = "api.openai.com" in self.base_url.lower()
+        is_openrouter = "openrouter.ai" in self.base_url.lower()
+        if not self.api_key and not self.allow_empty_api_key:
+            env_hint = "OPENROUTER_API_KEY" if is_openrouter else "OPENAI_API_KEY"
+            raise RuntimeError(
+                f"Missing API key for OpenAICompatibleBackend ({redact_url(self.base_url)}). "
+                f"Set {env_hint}, pass --api-key-file, or pass --allow-empty-api-key for keyless servers."
+            )
         is_openrouter_anthropic = is_openrouter and self.model_name.startswith("anthropic/")
-        is_oai_reasoning_model = is_official_oai and self.model_name.startswith(
-            ("gpt-5", "gpt-6", "o1", "o3", "o4")
+        is_oai_reasoning_model = (not is_openrouter) and _is_openai_reasoning_model_name(self.model_name)
+        use_responses = (
+            self.api_mode == "responses"
+            or (self.api_mode == "auto" and is_official_oai and is_oai_reasoning_model and bool(self.reasoning_effort))
         )
-        if is_oai_reasoning_model and self.reasoning_effort:
+        if use_responses:
             return self._complete_openai_responses(messages, tools)
-        echo_reas = self.echo_reasoning_content and not is_official_oai
+        echo_reas = self.echo_reasoning_content and not is_official_oai and not is_oai_reasoning_model
 
         clean_msgs: list[dict[str, Any]] = []
         for m in messages:
@@ -708,18 +765,19 @@ class OpenAICompatibleBackend(LLMBackend):
             tok_key = "max_completion_tokens" if (is_oai_reasoning_model or (is_official_oai and self.reasoning_effort)) else "max_tokens"
             payload[tok_key] = self.max_tokens
 
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {self.api_key}",
-            "User-Agent": "forkbench/0.7",
-        }
+        headers = self._build_auth_headers()
         url = f"{self.base_url}/chat/completions"
 
         reas_details: Any = None
         extra_kw: dict[str, Any] = {"allow_insecure_http": True} if self.allow_insecure_http else {}
         if self.use_streaming:
             text, reas_content, raw_tool_calls, u = _post_sse_openai_with_retry(
-                url, payload, headers=headers, timeout_s=self.timeout_s, **extra_kw
+                url,
+                payload,
+                headers=headers,
+                timeout_s=self.timeout_s,
+                include_usage=self.stream_include_usage,
+                **extra_kw,
             )
             rm = u.pop("__resolved_model__", None)
             if rm and not self.resolved_model_id:

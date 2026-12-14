@@ -534,9 +534,8 @@ p code, li code, td code, .mono-inline {
 
 /* Kumo Banner */
 .kumo-banner {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  display: block;
+  line-height: 1.6;
   padding: 12px 16px;
   border-radius: var(--radius-md);
   background: var(--color-kumo-info-tint);

@@ -4,20 +4,20 @@ We welcome leaderboard submissions, bug reports, adapter improvements, and docum
 
 ## Submitting a Model to the Leaderboard
 
-1. Run the frozen `artifacts/forkbench_core_v0.7.json` pack (`--groups base`, 64 games) with `--save-transcripts` enabled.
-2. Verify deterministic offline replay parity locally:
+1. Run the frozen `core` pack (`--groups base`, 64 games) with `--save-transcripts` enabled (via `spof-bench`, `spof-bench-dm`, or `inspect eval forkbench/spofbench_core_v07`).
+2. Verify deterministic offline replay parity locally and export a compact CI-replayable submission file (~200–400 KB):
    ```bash
-   PYTHONPATH=src python scripts/verify_replay.py \
-     --pack artifacts/forkbench_core_v0.7.json \
+   spof-bench-verify \
+     --pack core \
      --eval path/to/your_eval.json \
-     --tol 1e-4
+     --tol 1e-4 \
+     --export-submission results/submissions/your-model-slug.submission.json
    ```
    Submissions must report `max |ΔV_live - ΔV_replay| == 0.0000`.
-3. Open a Pull Request following `.github/PULL_REQUEST_TEMPLATE.md` with:
-   - Exact model identifier, provider, and decoding parameters (`temperature`, `reasoning_effort` / thinking config, `max_tokens`, `max_tool_rounds`).
-   - Output of `verify_replay.py`.
-   - Link to your reproducible transcript archive (or small summary JSON) so maintainers can verify scores offline.
-   - Do **not** commit multi-megabyte raw `.ckpt.jsonl` or full transcript JSON blobs directly into the repository root unless requested; host full transcripts as a release attachment or external archive link.
+3. Open a Pull Request committing `results/submissions/your-model-slug.submission.json` and following `.github/PULL_REQUEST_TEMPLATE.md`:
+   - Include exact model identifier, provider, and decoding parameters (`temperature`, `reasoning_effort` / thinking config, `max_tokens`, `max_tool_rounds`).
+   - GitHub Actions CI will automatically replay your `results/submissions/*.submission.json` file against the frozen `core` pack to verify `0.0000` parity.
+   - Do **not** commit multi-megabyte raw `.ckpt.jsonl` or verbose full-transcript JSON blobs into git; host full raw transcripts as a release attachment or external archive link if desired.
 
 ## Held-Out Private-Split Verification
 

@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from forkbench.decision_model import OpenRouterDecisionsClient, TypeSafeJevClient
-from forkbench.http_security import redact_url, safe_urlopen, validate_url
+from forkbench.http_security import is_local_host, redact_url, safe_urlopen, validate_url
 from forkbench.runner import (
     AnthropicBackend,
     GeminiBackend,
@@ -128,17 +128,37 @@ def test_non_http_and_malformed_schemes_rejected_with_value_error(bad_url: str) 
         OpenRouterDecisionsClient("test-model", api_key="k", base_url=bad_url)
 
 
-def test_http_scheme_allowed_only_for_loopback_or_explicit_opt_in() -> None:
-    # Loopback hosts allowed over http:// by default
-    assert validate_url("http://127.0.0.1:8000/v1") == "http://127.0.0.1:8000/v1"
-    assert validate_url("http://localhost:8000/v1") == "http://localhost:8000/v1"
-    assert validate_url("http://[::1]:8000/v1") == "http://[::1]:8000/v1"
+def test_http_scheme_allowed_only_for_local_hosts_or_explicit_opt_in() -> None:
+    # Loopback, Docker-host, and mDNS *.local hosts allowed over http:// by default
+    for local_http in (
+        "http://127.0.0.1:8000/v1",
+        "http://localhost:8000/v1",
+        "http://[::1]:8000/v1",
+        "http://0.0.0.0:8000/v1",
+        "http://host.docker.internal:11434/v1",
+        "http://HOST.DOCKER.INTERNAL:11434/v1",
+        "http://ollama.local:11434/v1",
+        "http://vllm.lan.local:8000/v1",
+    ):
+        assert validate_url(local_http) == local_http
+        be = OpenAICompatibleBackend("local-model", base_url=local_http)
+        assert be.allow_empty_api_key is True
+        assert be.api_key == ""
 
-    # Remote hosts rejected over http:// by default (including deceptive prefixes)
+    assert is_local_host("0.0.0.0")
+    assert is_local_host("host.docker.internal")
+    assert is_local_host("mybox.local")
+    assert not is_local_host(".local")
+    assert not is_local_host("example.com")
+
+    # Remote hosts rejected over http:// by default (including deceptive prefixes/suffixes)
     for remote_http in (
         "http://example.com/v1",
         "http://127.0.0.1.evil.com/v1",
         "http://localhost.evil.com/v1",
+        "http://0.0.0.0.evil.com/v1",
+        "http://host.docker.internal.evil.com/v1",
+        "http://ollama.local.evil.com/v1",
     ):
         with pytest.raises(ValueError):
             validate_url(remote_http)
@@ -367,3 +387,142 @@ def test_transient_503_still_retried_over_loopback(monkeypatch: pytest.MonkeyPat
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_cli_allow_insecure_http_flag_wiring(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    from forkbench import cli as cli_mod
+
+    key_file = tmp_path / "key.txt"
+    key_file.write_text("DUMMY_KEY", encoding="utf-8")
+    remote_http = "http://remote-proxy.example.com:8000/v1"
+
+    captured_backends: list[Any] = []
+
+    class _DummyRunner:
+        def __init__(self, backend: Any, **kwargs: Any) -> None:
+            captured_backends.append(backend)
+
+        def run_pack(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+            return {"profile": {"ok": True}, "items": []}
+
+    monkeypatch.setattr(cli_mod, "BenchmarkRunner", _DummyRunner)
+
+    # 1. forkbench.cli rejects remote http:// without --allow-insecure-http
+    with pytest.raises(ValueError, match="allow-insecure-http"):
+        cli_mod.main(
+            [
+                "--provider", "openai",
+                "--model", "test-model",
+                "--pack", "mini",
+                "--max-items", "1",
+                "--base-url", remote_http,
+                "--api-key-file", str(key_file),
+            ]
+        )
+
+    # 2. forkbench.cli accepts remote http:// with --allow-insecure-http across all HTTP providers
+    for provider in ("openai", "openrouter", "anthropic", "gemini"):
+        captured_backends.clear()
+        cli_mod.main(
+            [
+                "--provider", provider,
+                "--model", "test-model",
+                "--pack", "mini",
+                "--max-items", "1",
+                "--base-url", remote_http,
+                "--api-key-file", str(key_file),
+                "--allow-insecure-http",
+            ]
+        )
+        assert len(captured_backends) == 1
+        assert captured_backends[0].allow_insecure_http is True
+        assert captured_backends[0].base_url == remote_http
+
+    # 3. scripts/eval_model.py wires --allow-insecure-http
+    root = Path(__file__).resolve().parents[1]
+    eval_spec = importlib.util.spec_from_file_location("eval_model_script", root / "scripts" / "eval_model.py")
+    assert eval_spec and eval_spec.loader
+    eval_mod = importlib.util.module_from_spec(eval_spec)
+    eval_spec.loader.exec_module(eval_mod)
+    monkeypatch.setattr(eval_mod, "BenchmarkRunner", _DummyRunner)
+
+    out_eval = tmp_path / "eval_out.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "eval_model.py",
+            "--provider", "openai",
+            "--model", "test-model",
+            "--pack", "mini",
+            "--max-items", "1",
+            "--base-url", remote_http,
+            "--api-key-file", str(key_file),
+            "--out", str(out_eval),
+        ],
+    )
+    with pytest.raises(ValueError, match="allow-insecure-http"):
+        eval_mod.main()
+
+    captured_backends.clear()
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "eval_model.py",
+            "--provider", "openai",
+            "--model", "test-model",
+            "--pack", "mini",
+            "--max-items", "1",
+            "--base-url", remote_http,
+            "--api-key-file", str(key_file),
+            "--allow-insecure-http",
+            "--out", str(out_eval),
+        ],
+    )
+    eval_mod.main()
+    assert len(captured_backends) == 1
+    assert captured_backends[0].allow_insecure_http is True
+
+    # 4. scripts/run_decision_model.py wires --allow-insecure-http for jev and openrouter
+    dm_spec = importlib.util.spec_from_file_location("run_decision_model_script", root / "scripts" / "run_decision_model.py")
+    assert dm_spec and dm_spec.loader
+    dm_mod = importlib.util.module_from_spec(dm_spec)
+    dm_spec.loader.exec_module(dm_mod)
+    monkeypatch.setattr(dm_mod, "BenchmarkRunner", _DummyRunner)
+
+    out_dm = tmp_path / "dm_out.json"
+    with pytest.raises(ValueError, match="allow-insecure-http"):
+        dm_mod.main(
+            [
+                "--provider", "jev",
+                "--model", "jev-test",
+                "--pack", str(root / "artifacts" / "forkbench_mini_v0.7.json"),
+                "--max-items", "1",
+                "--base-url", remote_http,
+                "--api-key-file", str(key_file),
+                "--out", str(out_dm),
+            ]
+        )
+
+    for provider in ("jev", "openrouter"):
+        captured_backends.clear()
+        dm_mod.main(
+            [
+                "--provider", provider,
+                "--model", "dm-test",
+                "--pack", str(root / "artifacts" / "forkbench_mini_v0.7.json"),
+                "--max-items", "1",
+                "--base-url", remote_http,
+                "--api-key-file", str(key_file),
+                "--allow-insecure-http",
+                "--out", str(out_dm),
+            ]
+        )
+        assert len(captured_backends) == 1
+        assert captured_backends[0].client.allow_insecure_http is True
+        assert captured_backends[0].client.base_url == remote_http

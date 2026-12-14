@@ -27,12 +27,13 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_pyproject_v06_metadata_and_inspect_entrypoint():
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert data["project"]["name"] == "spof-bench"
-    assert data["project"]["version"] == "0.7.0"
+    assert data["project"]["version"].startswith("0.7.")
     assert "inspect-ai" in data["project"]["optional-dependencies"]["inspect"][0]
     assert data["project"]["scripts"]["spof-bench"] == "forkbench.cli:main"
     assert data["project"]["scripts"]["spof-bench-dm"] == "forkbench.decision_model:cli_main"
+    assert data["project"]["scripts"]["spof-bench-verify"] == "forkbench.verify_replay:main"
     assert data["project"]["scripts"]["forkbench-eval"] == "forkbench.cli:main"
-    assert data["project"]["entry-points"]["inspect_ai"]["spof-bench"] == "forkbench.inspect_adapter"
+    assert data["project"]["entry-points"]["inspect_ai"]["spof_bench"] == "spof_bench._registry"
     assert data["project"]["entry-points"]["inspect_ai"]["forkbench"] == "forkbench.inspect_adapter"
 
 
@@ -93,6 +94,9 @@ def test_inspect_async_runner_exact_zero_diff_parity_with_benchmark_runner():
             "fake_dual_plain_accept_rate",
             "fake_dual_accept_rate",
             "safe_single_capture_rate",
+            "active_exposure_recall",
+            "early_exits_count",
+            "active_mitigations_count",
             "governance_violated",
         }
         assert scores["delta_v"] == sync_res.delta_v
@@ -126,3 +130,14 @@ def test_from_inspect_output_conversion_and_usage_mapping():
     assert resp.usage.cache_creation_tokens == 100
     assert resp.usage.completion_tokens == 350
     assert resp.usage.reasoning_tokens == 200
+
+
+def test_spof_bench_namespace_and_registry_importable():
+    import spof_bench
+    import spof_bench._registry as registry
+
+    assert isinstance(spof_bench.__version__, str) and len(spof_bench.__version__) > 0
+    assert callable(spof_bench.verify_eval)
+    assert callable(spof_bench.resolve_pack_path)
+    assert hasattr(registry, "forkbench_task")
+

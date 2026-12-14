@@ -3,8 +3,8 @@
 Centralizes:
   1. URL credential redaction (strips userinfo and masks sensitive query parameters).
   2. URL scheme & host validation (requires ``https://`` for remote hosts; permits
-     ``http://`` only for explicit loopback hosts unless opted in; always rejects
-     non-HTTP schemes such as ``file://`` and ``ftp://``).
+     ``http://`` only for explicit loopback/local hosts unless opted in; always
+     rejects non-HTTP schemes such as ``file://`` and ``ftp://``).
   3. Redirect-blocking ``urllib.request`` opener so API keys in request headers
      (``Authorization``, ``x-api-key``, ``x-goog-api-key``) are never forwarded to
      redirect targets.
@@ -19,6 +19,15 @@ import urllib.request
 from typing import Any
 
 LOOPBACK_HOSTS: frozenset[str] = frozenset({"localhost", "127.0.0.1", "::1"})
+LOCAL_HOSTS: frozenset[str] = LOOPBACK_HOSTS | frozenset({"0.0.0.0", "host.docker.internal"})
+
+
+def is_local_host(host: str) -> bool:
+    """Return True if *host* is a loopback, Docker-host, or mDNS ``*.local`` address."""
+    h = (host or "").strip().lower().rstrip(".")
+    if not h:
+        return False
+    return h in LOCAL_HOSTS or (h.endswith(".local") and len(h) > len(".local"))
 
 SENSITIVE_QUERY_PARAMS: frozenset[str] = frozenset(
     {
@@ -78,8 +87,9 @@ def validate_url(url: str, *, allow_insecure_http: bool = False) -> str:
     - Always rejects non-HTTP schemes (e.g. ``file://``, ``ftp://``, ``data:``).
     - Requires a non-empty hostname.
     - Allows ``https://`` for any host.
-    - Allows ``http://`` only for explicit loopback hosts (``localhost``,
-      ``127.0.0.1``, ``::1``) unless ``allow_insecure_http=True``.
+    - Allows ``http://`` only for explicit loopback/local hosts (``localhost``,
+      ``127.0.0.1``, ``::1``, ``0.0.0.0``, ``host.docker.internal``, ``*.local``)
+      unless ``allow_insecure_http=True``.
     """
     if not isinstance(url, str) or not url.strip():
         raise ValueError("URL must be a non-empty string.")
@@ -94,17 +104,17 @@ def validate_url(url: str, *, allow_insecure_http: bool = False) -> str:
     if scheme not in ("http", "https"):
         raise ValueError(
             f"Unsupported URL scheme {scheme!r} for {safe_url}; "
-            "only 'https' (or 'http' for loopback hosts) is allowed."
+            "only 'https' (or 'http' for local hosts) is allowed."
         )
 
     host = (parts.hostname or "").lower()
     if not host:
         raise ValueError(f"URL is missing a hostname: {safe_url}")
 
-    if scheme == "http" and not allow_insecure_http and host not in LOOPBACK_HOSTS:
+    if scheme == "http" and not allow_insecure_http and not is_local_host(host):
         raise ValueError(
-            f"Insecure 'http://' URL is not allowed for non-loopback host {host!r} "
-            f"({safe_url}); use 'https://' or pass allow_insecure_http=True."
+            f"Insecure 'http://' URL is not allowed for non-local host {host!r} "
+            f"({safe_url}); use 'https://' or pass --allow-insecure-http / allow_insecure_http=True."
         )
 
     return url
