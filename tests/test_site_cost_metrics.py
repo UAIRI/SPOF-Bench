@@ -132,10 +132,10 @@ if (typeof globalThis.CustomEvent === "undefined") {
 
 
 def test_benchmark_data_preserves_cost_and_token_fields() -> None:
-    """All 12 v07_models retain expected cost, token, and cache fields without schema changes."""
+    """All 13 v07_models retain expected cost, token, and cache fields without schema changes."""
     data = json.loads(BENCHMARK_DATA.read_text(encoding="utf-8"))
     models = data["v07_models"]
-    assert len(models) == 12
+    assert len(models) == 13
 
     usd_priced = [m for m in models if m.get("est_usd") is not None]
     rmb_priced = [
@@ -145,7 +145,7 @@ def test_benchmark_data_preserves_cost_and_token_fields() -> None:
         m for m in models if m.get("est_usd") is None and m.get("est_rmb") is None
     ]
 
-    assert len(usd_priced) == 7
+    assert len(usd_priced) == 8
     assert len(rmb_priced) == 4
     assert [m["key"] for m in unpriced] == ["deepseek-v4.1-flash-isoquant"]
     for m in models:
@@ -235,6 +235,7 @@ const out = {{
   fx: U.RMB_PER_USD,
   gemini: U.normalizeCost(byKey["gemini-4-neon"]),
   opus55: U.normalizeCost(byKey["claude-opus-5.5"]),
+  gpt63: U.normalizeCost(byKey["gpt-6.3-astra"]),
   qwen4: U.normalizeCost(byKey["qwen4-max"]),
   qwen4Fmt: U.fmtCost(U.normalizeCost(byKey["qwen4-max"])),
   qwen4Title: U.fmtCostTitle(U.normalizeCost(byKey["qwen4-max"])),
@@ -290,6 +291,7 @@ __emit(JSON.stringify(out));
     assert res["fx"] == 7.25
     assert res["gemini"] == {"usd": 51.1, "converted": False, "nativeRmb": None}
     assert res["opus55"] == {"usd": 63.03, "converted": False, "nativeRmb": None}
+    assert res["gpt63"] == {"usd": 50.59, "converted": False, "nativeRmb": None}
     assert res["qwen4"]["converted"] is True
     assert res["qwen4"]["nativeRmb"] == 208.57
     assert f"{res['qwen4']['usd']:.2f}" == "28.77"
@@ -704,14 +706,14 @@ function plotNodeKeys(svgHtml) {{
     assert res["dsDrawerHasDash"] is True
 
     # Pareto cost & tokens plots
-    assert res["costNodeCount"] == 11
+    assert res["costNodeCount"] == 12
     assert res["costIncludesDeepseek"] is False
-    assert res["costLegendCount"] == 11
+    assert res["costLegendCount"] == 12
     assert res["costHasInvalidNumber"] is False
 
-    assert res["tokensNodeCount"] == 12
+    assert res["tokensNodeCount"] == 13
     assert res["tokensIncludesDeepseek"] is True
-    assert res["tokensLegendCount"] == 12
+    assert res["tokensLegendCount"] == 13
     assert res["tokensHasInvalidNumber"] is False
 
     # PR #43 empty-state overlay preserved for dm+probe and all-unpriced cost

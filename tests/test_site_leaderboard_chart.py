@@ -439,8 +439,8 @@ function findOverlaps(labels) {
         str(BENCHMARK_DATA_JSON),
     )
 
-    # Default legend synced with all 12 models (5 diamond Decision Models)
-    assert res["defaultLegendCount"] == 12
+    # Default legend synced with all 13 models (5 diamond Decision Models)
+    assert res["defaultLegendCount"] == 13
     assert res["defaultDiamondCount"] == 5
 
     # Zero Infinity/NaN and zero label overlaps across all 48 filter combinations
@@ -470,11 +470,11 @@ function findOverlaps(labels) {
     assert res["afterTrapselLegendItems"] == 5
     assert res["afterTrapselDiamonds"] == 5
 
-    # Clicking "Show All Protocols" activates all and syncs 7 LLM circle legend items on probe
+    # Clicking "Show All Protocols" activates all and syncs 8 LLM circle legend items on probe
     assert res["afterAllAxis"] == "probe"
     assert res["afterAllProto"] == "all"
     assert res["afterAllHasEmpty"] is False
-    assert res["afterAllLegendItems"] == 7
+    assert res["afterAllLegendItems"] == 8
     assert res["afterAllDiamonds"] == 0
 
     # Generic empty state on All Protocols when all models lack probe metrics
