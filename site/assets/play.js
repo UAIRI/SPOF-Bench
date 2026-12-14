@@ -1,6 +1,6 @@
 /* Guided Sequential 3-Step Due-Diligence Round (Company A–F, 100-Point Scale, Human Default | AI -> submit.html) */
 (function () {
-  const { esc, safeColor, loadJSON, copyText } = window.SPOF;
+  const { esc, safeColor, loadJSON, withDataLoader, copyText } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   const STORAGE_KEY = "spof_play_state_v1";
@@ -731,25 +731,42 @@
     restoreStageFocus(stage, focusSelector);
   }
 
-  async function init() {
-    CH = await loadJSON("data/play_challenge.json");
-    restoreState();
-    window.addEventListener("spof:langchange", render);
-    render();
+  let langBound = false;
+
+  function init() {
+    const loader = withDataLoader({
+      fetcher: () => loadJSON("data/play_challenge.json"),
+      targets: [
+        {
+          target: "#play-stage",
+          variant: "card",
+          loadingKey: "load.loadingPlay",
+          loadingFallback: "Loading interactive round...",
+          titleKey: "load.errorPlay",
+          titleFallback: "Could not load interactive round",
+          descKey: "load.errorPlayDesc",
+          descFallback: "The interactive round dataset failed to load due to a network or server error. Check your connection and try again.",
+          showBackLink: true,
+          backHref: "index.html",
+        },
+      ],
+      hideWhileUnavailable: ["#play-stepper", "#play-result"],
+      onSuccess: (challenge) => {
+        CH = challenge;
+        restoreState();
+        if (!langBound) {
+          langBound = true;
+          window.addEventListener("spof:langchange", render);
+        }
+        render();
+      },
+    });
+    return loader.run();
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     if (document.getElementById("play-stage")) {
-      window.SPOF.runWithLoadState({
-        container: "#play-stage",
-        load: init,
-        loadingText: "Loading interactive round…",
-        loadingTextZh: "正在加载交互回合数据…",
-        errorTitle: "Failed to load interactive round",
-        errorTitleZh: "交互回合加载失败",
-        errorBody: "Could not fetch play_challenge.json. Please try again.",
-        errorBodyZh: "无法获取交互回合数据，请重试。",
-      });
+      init();
     }
   });
 })();

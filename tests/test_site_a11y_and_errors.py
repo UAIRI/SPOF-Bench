@@ -24,15 +24,17 @@ PAGE_SCRIPTS = [
 
 
 def test_all_five_page_scripts_use_shared_load_state_helper() -> None:
-    """All five page scripts must use window.SPOF.runWithLoadState instead of bare init().catch."""
+    """All five page scripts must use window.SPOF.withDataLoader instead of bare init().catch."""
     common_js = (ASSETS_DIR / "common.js").read_text(encoding="utf-8")
+    assert "function withDataLoader(" in common_js
     assert "function runWithLoadState(" in common_js
-    assert "runWithLoadState" in common_js.splitlines()[-2]
+    assert "withDataLoader," in common_js
+    assert "runWithLoadState," in common_js
 
     for script_name in PAGE_SCRIPTS:
         src = (ASSETS_DIR / script_name).read_text(encoding="utf-8")
         assert "init().catch(" not in src, f"{script_name} still has bare init().catch()"
-        assert "runWithLoadState(" in src, f"{script_name} must wire init through runWithLoadState()"
+        assert "withDataLoader(" in src, f"{script_name} must wire init through withDataLoader()"
 
 
 def test_styles_css_defines_focus_visible_and_load_banner_rules() -> None:
@@ -592,8 +594,8 @@ function runPlayHarness({ initialStorage = {}, throwStorage = false } = {}) {
     },
   };
 
-  const stepperEl = { innerHTML: "", querySelectorAll: () => [], scrollIntoView() {} };
-  const resultEl = { innerHTML: "" };
+  const stepperEl = { innerHTML: "", classList: { toggle() {} }, querySelectorAll: () => [], scrollIntoView() {} };
+  const resultEl = { innerHTML: "", classList: { toggle() {} } };
   const domReadyCbs = [];
 
   const docMock = {
