@@ -279,17 +279,37 @@ def scan_json_file(path: str | Path) -> list[PrivacyFinding]:
     return scan_mapping(payload, file_path=str(file_path))
 
 
-def main(argv: list[str] | None = None) -> None:
-    """CLI entry point for ``spof-bench-privacy-check``."""
+def build_parser() -> argparse.ArgumentParser:
+    """Build the argument parser for the ``spof-bench-privacy-check`` CLI."""
     ap = argparse.ArgumentParser(
         prog="spof-bench-privacy-check",
         description="Scan JSON datasets and submission files for leaked credentials, PII, or local paths.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  # Scan an exported submission JSON before opening a leaderboard PR\n"
+            "  spof-bench-privacy-check results/submissions/my-model.submission.json\n"
+            "\n"
+            "  # Scan multiple JSON or gzipped JSON files at once\n"
+            "  spof-bench-privacy-check results/leaderboard_v0.7.json results/submissions/*.submission.json\n"
+            "\n"
+            "Companion commands:\n"
+            "  spof-bench         Run tool-calling LLM agent evaluations\n"
+            "  spof-bench-dm      Run System-1 Decision Model evaluations\n"
+            "  spof-bench-verify  Verify deterministic replay parity and export compact submissions\n"
+        ),
     )
     ap.add_argument(
         "files",
         nargs="+",
         help="One or more JSON (or .json.gz) files to scan.",
     )
+    return ap
+
+
+def main(argv: list[str] | None = None) -> None:
+    """CLI entry point for ``spof-bench-privacy-check``."""
+    ap = build_parser()
     args = ap.parse_args(argv)
 
     all_findings: list[PrivacyFinding] = []

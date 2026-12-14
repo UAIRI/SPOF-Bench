@@ -16,8 +16,12 @@ import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .benchmark_pack import BenchmarkPack, filter_pack_items, resolve_pack_path
+
+if TYPE_CHECKING:
+    from .decision_model import DecisionClient
 from .runner import (
     AnthropicBackend,
     GeminiBackend,
@@ -30,7 +34,7 @@ from .runner import (
 _UNSAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
-def add_transcript_args(parser: argparse.ArgumentParser) -> None:
+def add_transcript_args(parser: argparse._ActionsContainer) -> None:
     """Register default-on `--save-transcripts` with `--no-save-transcripts` opt-out."""
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
@@ -48,7 +52,7 @@ def add_transcript_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def add_checkpoint_and_verbosity_args(parser: argparse.ArgumentParser) -> None:
+def add_checkpoint_and_verbosity_args(parser: argparse._ActionsContainer) -> None:
     """Register checkpoint, opt-out, verbosity, and quiet flags shared by CLI runners."""
     ckpt_group = parser.add_mutually_exclusive_group()
     ckpt_group.add_argument(
@@ -484,5 +488,59 @@ def build_llm_backend(
         thinking_level=reasoning_effort,
         max_output_tokens=max_tokens,
         service_tier=service_tier,
+        allow_insecure_http=allow_insecure_http,
+    )
+
+
+def build_dm_client(
+    provider: str,
+    model: str | None = None,
+    *,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    allow_insecure_http: bool = False,
+) -> DecisionClient:
+    """Shared Decision Model client factory with upfront unsupported-flag validation."""
+    from .decision_model import (
+        MockDecisionClient,
+        OpenRouterDecisionsClient,
+        TypeSafeJevClient,
+    )
+
+    prov = provider.strip().lower()
+    if prov not in ("openrouter", "jev", "mock"):
+        raise ValueError(f"Unsupported decision model provider: {provider!r}")
+
+    unsupported: list[str] = []
+    if prov == "mock":
+        if base_url is not None:
+            unsupported.append("--base-url")
+        if allow_insecure_http:
+            unsupported.append("--allow-insecure-http")
+
+    if unsupported:
+        raise ValueError(
+            f"Unsupported flag(s) for provider '{prov}': {', '.join(unsupported)}."
+        )
+
+    resolved_model = model.strip() if isinstance(model, str) else ""
+    if prov == "mock":
+        return MockDecisionClient(model_name=resolved_model or "mock_dm")
+
+    if not resolved_model:
+        raise ValueError(f"--model is required for provider '{prov}'.")
+
+    if prov == "jev":
+        return TypeSafeJevClient(
+            model_name=resolved_model,
+            api_key=api_key,
+            base_url=base_url or "https://api.typesafe.ai/v1/systemone",
+            allow_insecure_http=allow_insecure_http,
+        )
+
+    return OpenRouterDecisionsClient(
+        model_name=resolved_model,
+        api_key=api_key,
+        base_url=base_url or "https://openrouter.ai/api/alpha/decisions",
         allow_insecure_http=allow_insecure_http,
     )

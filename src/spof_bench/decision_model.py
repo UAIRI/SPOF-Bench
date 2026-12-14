@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import sys
 import time
 import urllib.error
@@ -800,6 +801,12 @@ class DecisionModelBackend(LLMBackend):
             "notebook_max_chars": self.notebook_max_chars,
         }
 
+    @property
+    def progress_cost_mode(self) -> str:
+        if isinstance(self.client, MockDecisionClient):
+            return "mock"
+        return "dm"
+
     @staticmethod
     def _extract_period_context(
         messages: list[dict[str, Any]],
@@ -1545,6 +1552,22 @@ def build_cli_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="spof-bench-dm",
         description=f"Evaluate a System-1 Decision Model on SPOF-Bench v{__version__} (Mode A Full-Context default).",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  # Offline zero-cost smoke test on the bundled mini pack (--model defaults to mock_dm)\n"
+            "  spof-bench-dm --provider mock --pack mini --max-items 2\n"
+            "\n"
+            "  # Matched-budget Interactive Mode A evaluation on OpenRouter Decisions API\n"
+            '  export OPENROUTER_API_KEY="sk-or-..."\n'
+            "  spof-bench-dm --provider openrouter --model perplexity/pplx-decider-v1.2 \\\n"
+            "    --interactive --pack core --groups base\n"
+            "\n"
+            "Companion commands:\n"
+            "  spof-bench                Evaluate tool-calling LLM agents (OpenRouter / OpenAI / Anthropic / Gemini / mock)\n"
+            "  spof-bench-verify         Verify deterministic 0.0000 replay parity and export compact submissions\n"
+            "  spof-bench-privacy-check  Scan JSON reports and submissions for leaked credentials or local paths\n"
+        ),
     )
     ap.add_argument(
         "--version",
@@ -1552,100 +1575,111 @@ def build_cli_parser() -> argparse.ArgumentParser:
         version=f"%(prog)s {__version__}",
         help="Show the installed spof-bench package version and exit.",
     )
-    ap.add_argument(
+
+    core_group = ap.add_argument_group("Core Run")
+    core_group.add_argument(
         "--provider",
         choices=["openrouter", "jev", "mock"],
-        default="openrouter",
-        help="Decision model API provider (openrouter, jev, or offline mock; default: openrouter).",
+        required=True,
+        help="Decision model API provider (openrouter, jev, or offline mock).",
     )
-    ap.add_argument(
+    core_group.add_argument(
         "--model",
-        default="cloudflare/clef-flash",
-        help="Decision model identifier for the chosen provider (default: cloudflare/clef-flash).",
-    )
-    ap.add_argument(
-        "--api-key-file",
         default=None,
-        help="Optional path to a file containing the provider API key (overrides env var).",
+        help="Decision model identifier (required for openrouter/jev; defaults to mock_dm when --provider mock).",
     )
-    ap.add_argument(
-        "--base-url",
-        default=None,
-        help="Optional custom API base URL overriding the provider default endpoint.",
-    )
-    ap.add_argument(
-        "--allow-insecure-http",
-        action="store_true",
-        help="Allow plaintext http:// base URLs for non-local hosts (unsafe; credentials sent unencrypted).",
-    )
-    ap.add_argument(
-        "--mode",
-        choices=["action_head", "belief_optimizer"],
-        default="action_head",
-        help="Evaluation protocol: 'action_head' (Mode A official default) or 'belief_optimizer' (Mode B calibration probe).",
-    )
-    ap.add_argument(
-        "--interactive",
-        action="store_true",
-        help="Use budgeted probing instead of default Full-Context.",
-    )
-    ap.add_argument(
-        "--full-context-ablation",
-        action="store_true",
-        help="Force full-context disclosure mode even when --interactive is set.",
-    )
-    ap.add_argument(
-        "--memory",
-        choices=["raw_probe_log", "zero_memory"],
-        default="raw_probe_log",
-        help="Cross-round memory mode for interactive probing (raw_probe_log or zero_memory; default: raw_probe_log).",
-    )
-    ap.add_argument(
-        "--pack",
-        default="core",
-        help="Pack alias (core, core_stress, mini, clean4t0) or frozen pack JSON file path (default: core).",
-    )
-    ap.add_argument(
-        "--groups",
-        default="base",
-        help="Comma-separated pack group filter (use 'all' for entire pack; default: base).",
-    )
-    ap.add_argument(
-        "--item-ids",
-        default=None,
-        help="Optional comma-separated list of specific item IDs to evaluate.",
-    )
-    ap.add_argument(
-        "--max-items",
-        type=int,
-        default=None,
-        help="Optional cap on the number of pack items to evaluate (useful for smoke tests).",
-    )
-    ap.add_argument(
+    core_group.add_argument(
         "--workers",
         type=int,
-        default=6,
-        help="Maximum concurrent evaluation worker threads (default: 6).",
+        default=4,
+        help="Maximum concurrent evaluation worker threads (default: 4).",
     )
-    ap.add_argument(
+    core_group.add_argument(
         "--max-tool-rounds",
         type=int,
         default=12,
         help="Maximum intra-period tool-call turns allowed per round (default: 12).",
     )
-    add_checkpoint_and_verbosity_args(ap)
-    add_transcript_args(ap)
-    ap.add_argument(
+
+    pack_group = ap.add_argument_group("Pack and Filtering")
+    pack_group.add_argument(
+        "--pack",
+        default="core",
+        help="Pack alias (core, core_stress, mini, clean4t0) or frozen pack JSON file path (default: core).",
+    )
+    pack_group.add_argument(
+        "--groups",
+        default="base",
+        help="Comma-separated pack group filter (use 'all' for entire pack; default: base).",
+    )
+    pack_group.add_argument(
+        "--item-ids",
+        default=None,
+        help="Optional comma-separated list of specific item IDs to evaluate.",
+    )
+    pack_group.add_argument(
+        "--max-items",
+        type=int,
+        default=None,
+        help="Optional cap on the number of pack items to evaluate (useful for smoke tests).",
+    )
+
+    transport_group = ap.add_argument_group("Provider Transport and Auth")
+    transport_group.add_argument(
+        "--api-key-file",
+        default=None,
+        help="Optional path to a file containing the provider API key (overrides env var) [providers: openrouter, jev].",
+    )
+    transport_group.add_argument(
+        "--base-url",
+        default=None,
+        help="Optional custom API base URL overriding the provider default endpoint [providers: openrouter, jev].",
+    )
+    transport_group.add_argument(
+        "--allow-insecure-http",
+        action="store_true",
+        help="Allow plaintext http:// base URLs for non-local hosts (unsafe; credentials sent unencrypted) [providers: openrouter, jev].",
+    )
+
+    model_group = ap.add_argument_group("Model and Ablations")
+    model_group.add_argument(
+        "--mode",
+        choices=["action_head", "belief_optimizer"],
+        default="action_head",
+        help="Evaluation protocol: 'action_head' (Mode A official default) or 'belief_optimizer' (Mode B calibration probe).",
+    )
+    model_group.add_argument(
+        "--interactive",
+        action="store_true",
+        help="Use budgeted probing instead of default Full-Context.",
+    )
+    model_group.add_argument(
+        "--full-context-ablation",
+        action="store_true",
+        help="Force full-context disclosure mode even when --interactive is set.",
+    )
+    model_group.add_argument(
+        "--memory",
+        choices=["raw_probe_log", "zero_memory"],
+        default="raw_probe_log",
+        help="Cross-round memory mode for interactive probing (raw_probe_log or zero_memory; default: raw_probe_log).",
+    )
+
+    output_group = ap.add_argument_group("Output and Checkpointing")
+    output_group.add_argument(
         "--out",
         default=None,
         help="Output path to write the evaluation report JSON (auto-created under logs/ by default).",
     )
+    add_checkpoint_and_verbosity_args(output_group)
+    add_transcript_args(output_group)
     return ap
 
 
 def cli_main(argv: list[str] | None = None) -> None:
     """Installed CLI entry point (`spof-bench-dm`) for System-1 Decision Model evaluation."""
     from .cli_preflight import (
+        build_dm_client,
         load_and_filter_pack,
         resolve_dm_api_key,
         resolve_run_paths,
@@ -1658,23 +1692,14 @@ def cli_main(argv: list[str] | None = None) -> None:
     # 1. Upfront credential & key-file validation (before pack loading or worker threads)
     api_key = resolve_dm_api_key(args.provider, api_key_file=args.api_key_file)
 
-    # 2. Instantiate client upfront (validates base_url security)
-    if args.provider == "jev":
-        client: DecisionClient = TypeSafeJevClient(
-            model_name=args.model,
-            api_key=api_key,
-            base_url=args.base_url or "https://api.typesafe.ai/v1/systemone",
-            allow_insecure_http=args.allow_insecure_http,
-        )
-    elif args.provider == "openrouter":
-        client = OpenRouterDecisionsClient(
-            model_name=args.model,
-            api_key=api_key,
-            base_url=args.base_url or "https://openrouter.ai/api/alpha/decisions",
-            allow_insecure_http=args.allow_insecure_http,
-        )
-    else:
-        client = MockDecisionClient(model_name=args.model)
+    # 2. Instantiate client upfront via shared factory (validates provider flags, model, and base_url security)
+    client = build_dm_client(
+        args.provider,
+        args.model,
+        api_key=api_key,
+        base_url=args.base_url,
+        allow_insecure_http=args.allow_insecure_http,
+    )
 
     full_ctx = False if args.interactive else True
     if args.full_context_ablation:
@@ -1691,7 +1716,7 @@ def cli_main(argv: list[str] | None = None) -> None:
 
     out_p, ckpt_p = resolve_run_paths(
         args.provider,
-        args.model,
+        client.model_name,
         out=args.out,
         checkpoint=args.checkpoint,
         no_checkpoint=args.no_checkpoint,
@@ -1730,6 +1755,11 @@ def cli_main(argv: list[str] | None = None) -> None:
     out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(report["profile"], indent=2, ensure_ascii=False))
     print(f"Saved full evaluation log to {out_p}", file=sys.stderr, flush=True)
+    print(
+        f"Next step: spof-bench-verify --pack {shlex.quote(str(args.pack))} --eval {shlex.quote(str(out_p))}",
+        file=sys.stderr,
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

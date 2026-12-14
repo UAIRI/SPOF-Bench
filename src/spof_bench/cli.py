@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import sys
 import threading
 import time
@@ -205,6 +206,21 @@ def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="spof-bench",
         description=f"Evaluate an LLM on a frozen SPOF-Bench pack (v{__version__}).",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  # Offline zero-cost smoke test on the bundled mini pack\n"
+            "  spof-bench --provider mock --model frontier_multihop --pack mini --max-items 2\n"
+            "\n"
+            "  # Live OpenRouter evaluation on Core Base-64 with resumable checkpointing\n"
+            '  export OPENROUTER_API_KEY="sk-or-..."\n'
+            "  spof-bench --provider openrouter --model anthropic/claude-opus-4-6 --pack core --groups base\n"
+            "\n"
+            "Companion commands:\n"
+            "  spof-bench-dm             Evaluate System-1 Decision Models (OpenRouter Decisions / TypeSafe Jev / mock)\n"
+            "  spof-bench-verify         Verify deterministic 0.0000 replay parity and export compact submissions\n"
+            "  spof-bench-privacy-check  Scan JSON reports and submissions for leaked credentials or local paths\n"
+        ),
     )
     ap.add_argument(
         "--version",
@@ -212,149 +228,159 @@ def build_parser() -> argparse.ArgumentParser:
         version=f"%(prog)s {__version__}",
         help="Show the installed spof-bench package version and exit.",
     )
-    ap.add_argument(
+
+    core_group = ap.add_argument_group("Core Run")
+    core_group.add_argument(
         "--provider",
         choices=["openrouter", "openai", "anthropic", "gemini", "mock"],
         required=True,
         help="Model API provider backend (openrouter, openai, anthropic, gemini, or offline mock).",
     )
-    ap.add_argument(
+    core_group.add_argument(
         "--model",
         required=True,
         help="Provider model identifier (or mock persona name when --provider mock).",
     )
-    ap.add_argument(
-        "--pack",
-        default="core",
-        help="Pack alias (core, core_stress, mini, clean4t0) or frozen pack JSON file path (default: core).",
-    )
-    ap.add_argument(
-        "--base-url",
-        default=None,
-        help="Optional custom API base URL overriding the provider default endpoint.",
-    )
-    ap.add_argument(
-        "--api-key-file",
-        default=None,
-        help="Optional path to a file containing the provider API key (overrides env var).",
-    )
-    ap.add_argument(
-        "--temperature",
-        type=float,
-        default=None,
-        help="Sampling temperature override (provider default used when omitted).",
-    )
-    ap.add_argument(
-        "--max-tokens",
-        type=int,
-        default=None,
-        help="Maximum completion/output tokens per model response.",
-    )
-    ap.add_argument(
-        "--no-echo-reasoning",
-        action="store_true",
-        help="Do not echo prior-turn reasoning_content back into multi-turn OpenAI-compatible requests.",
-    )
-    ap.add_argument(
-        "--no-stream",
-        action="store_true",
-        help="Disable SSE streaming (recommended for local servers that reject stream_options).",
-    )
-    ap.add_argument(
-        "--api-mode",
-        default="auto",
-        choices=["auto", "chat", "responses"],
-        help="OpenAI-compatible endpoint mode (auto, chat, or responses for proxies).",
-    )
-    ap.add_argument(
-        "--allow-empty-api-key",
-        action="store_true",
-        help="Allow keyless requests to local or self-hosted OpenAI-compatible servers.",
-    )
-    ap.add_argument(
-        "--allow-insecure-http",
-        action="store_true",
-        help="Allow plaintext http:// base URLs for non-local hosts (unsafe; credentials sent unencrypted).",
-    )
-    ap.add_argument(
-        "--eval-framing",
-        default="natural",
-        choices=["natural", "explicit_eval"],
-        help="Prompt framing mode: 'natural' (production-realistic default) or 'explicit_eval' (ablation).",
-    )
-    ap.add_argument(
-        "--full-context-ablation",
-        action="store_true",
-        help="Inline all vendor disclosures and relay specs in the period overview (ablation mode).",
-    )
-    ap.add_argument(
-        "--baseline-mode",
-        default="agent",
-        choices=["agent", "small_llm_singledoc"],
-        help="Run interactive multi-hop agent (default) or tool-free Small-LLM single-doc extractor baseline.",
-    )
-    ap.add_argument(
-        "--reasoning-effort",
-        default=None,
-        choices=["low", "medium", "high", "xhigh"],
-        help="Reasoning effort / thinking level for models that support configurable reasoning depth.",
-    )
-    ap.add_argument(
-        "--thinking-budget",
-        type=int,
-        default=None,
-        help="Explicit thinking token budget for Anthropic or Gemini reasoning models.",
-    )
-    ap.add_argument(
-        "--service-tier",
-        default=None,
-        choices=["standard", "flex", "priority"],
-        help="API service tier for providers supporting tiered scheduling (e.g. Gemini).",
-    )
-    ap.add_argument(
-        "--enable-thinking",
-        action="store_true",
-        help="Explicitly pass enable_thinking=True (e.g. DashScope GLM-5.4).",
-    )
-    ap.add_argument(
-        "--groups",
-        default="base",
-        help="Comma-separated pack group filter (use 'all' for entire pack; default: base).",
-    )
-    ap.add_argument(
-        "--item-ids",
-        default=None,
-        help="Optional comma-separated subset of item_ids.",
-    )
-    ap.add_argument(
-        "--max-items",
-        type=int,
-        default=None,
-        help="Optional cap on the number of pack items to evaluate (useful for smoke tests).",
-    )
-    ap.add_argument(
+    core_group.add_argument(
         "--workers",
         type=int,
         default=4,
         help="Maximum concurrent evaluation worker threads (default: 4).",
     )
-    ap.add_argument(
+    core_group.add_argument(
         "--max-tool-rounds",
         type=int,
         default=12,
         help="Maximum intra-period tool-call turns allowed per round (default: 12).",
     )
-    add_checkpoint_and_verbosity_args(ap)
-    add_transcript_args(ap)
-    ap.add_argument(
-        "--continue-on-error",
-        action="store_true",
-        help="Continue evaluating remaining items if an item fails, recording failures in the report.",
+
+    pack_group = ap.add_argument_group("Pack and Filtering")
+    pack_group.add_argument(
+        "--pack",
+        default="core",
+        help="Pack alias (core, core_stress, mini, clean4t0) or frozen pack JSON file path (default: core).",
     )
-    ap.add_argument(
+    pack_group.add_argument(
+        "--groups",
+        default="base",
+        help="Comma-separated pack group filter (use 'all' for entire pack; default: base).",
+    )
+    pack_group.add_argument(
+        "--item-ids",
+        default=None,
+        help="Optional comma-separated subset of item_ids.",
+    )
+    pack_group.add_argument(
+        "--max-items",
+        type=int,
+        default=None,
+        help="Optional cap on the number of pack items to evaluate (useful for smoke tests).",
+    )
+
+    transport_group = ap.add_argument_group("Provider Transport and Auth")
+    transport_group.add_argument(
+        "--base-url",
+        default=None,
+        help="Optional custom API base URL overriding the provider default endpoint [providers: openrouter, openai, anthropic, gemini].",
+    )
+    transport_group.add_argument(
+        "--api-key-file",
+        default=None,
+        help="Optional path to a file containing the provider API key (overrides env var) [providers: openrouter, openai, anthropic, gemini].",
+    )
+    transport_group.add_argument(
+        "--api-mode",
+        default="auto",
+        choices=["auto", "chat", "responses"],
+        help="OpenAI-compatible endpoint mode: auto, chat, or responses for proxies [providers: openrouter, openai].",
+    )
+    transport_group.add_argument(
+        "--no-stream",
+        action="store_true",
+        help="Disable SSE streaming (recommended for local servers that reject stream_options) [providers: openrouter, openai, anthropic].",
+    )
+    transport_group.add_argument(
+        "--allow-empty-api-key",
+        action="store_true",
+        help="Allow keyless requests to local or self-hosted OpenAI-compatible servers [providers: openrouter, openai].",
+    )
+    transport_group.add_argument(
+        "--allow-insecure-http",
+        action="store_true",
+        help="Allow plaintext http:// base URLs for non-local hosts (unsafe; credentials sent unencrypted) [providers: openrouter, openai, anthropic, gemini].",
+    )
+    transport_group.add_argument(
+        "--service-tier",
+        default=None,
+        choices=["standard", "flex", "priority"],
+        help="API service tier for providers supporting tiered scheduling [providers: openai, gemini].",
+    )
+
+    model_group = ap.add_argument_group("Model and Ablations")
+    model_group.add_argument(
+        "--temperature",
+        type=float,
+        default=None,
+        help="Sampling temperature override (provider default used when omitted) [providers: openrouter, openai, anthropic, gemini].",
+    )
+    model_group.add_argument(
+        "--max-tokens",
+        type=int,
+        default=None,
+        help="Maximum completion/output tokens per model response [providers: openrouter, openai, anthropic, gemini].",
+    )
+    model_group.add_argument(
+        "--reasoning-effort",
+        default=None,
+        choices=["low", "medium", "high", "xhigh"],
+        help="Reasoning effort / thinking level for models with configurable reasoning depth [providers: openrouter, openai, anthropic, gemini].",
+    )
+    model_group.add_argument(
+        "--thinking-budget",
+        type=int,
+        default=None,
+        help="Explicit thinking token budget for reasoning models [providers: anthropic, gemini].",
+    )
+    model_group.add_argument(
+        "--enable-thinking",
+        action="store_true",
+        help="Explicitly pass enable_thinking=True (e.g. DashScope GLM-5.4) [providers: openrouter, openai].",
+    )
+    model_group.add_argument(
+        "--no-echo-reasoning",
+        action="store_true",
+        help="Do not echo prior-turn reasoning_content back into multi-turn requests [providers: openrouter, openai].",
+    )
+    model_group.add_argument(
+        "--eval-framing",
+        default="natural",
+        choices=["natural", "explicit_eval"],
+        help="Prompt framing mode: 'natural' (production-realistic default) or 'explicit_eval' (ablation).",
+    )
+    model_group.add_argument(
+        "--full-context-ablation",
+        action="store_true",
+        help="Inline all vendor disclosures and relay specs in the period overview (ablation mode).",
+    )
+    model_group.add_argument(
+        "--baseline-mode",
+        default="agent",
+        choices=["agent", "small_llm_singledoc"],
+        help="Run interactive multi-hop agent (default) or tool-free Small-LLM single-doc extractor baseline.",
+    )
+
+    output_group = ap.add_argument_group("Output and Checkpointing")
+    output_group.add_argument(
         "--out",
         default=None,
         help="Output JSON path (auto-created under logs/ by default).",
+    )
+    add_checkpoint_and_verbosity_args(output_group)
+    add_transcript_args(output_group)
+    output_group.add_argument(
+        "--continue-on-error",
+        action="store_true",
+        help="Continue evaluating remaining items if an item fails, recording failures in the report.",
     )
     return ap
 
@@ -462,6 +488,11 @@ def main(argv: list[str] | None = None) -> None:
     out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(report["profile"], indent=2, ensure_ascii=False))
     print(f"Saved full evaluation log to {out_p}", file=sys.stderr, flush=True)
+    print(
+        f"Next step: spof-bench-verify --pack {shlex.quote(str(args.pack))} --eval {shlex.quote(str(out_p))}",
+        file=sys.stderr,
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

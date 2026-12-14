@@ -207,7 +207,7 @@ def test_progress_reporter_tty_and_non_tty_formatting_eta_cost() -> None:
         cached_prompt_tokens=40_000,
         completion_tokens=20_000,
     ).estimate_usd()
-    assert f"${expected_usd:.4f}" in tty_output
+    assert f"est ${expected_usd:.4f} (3/15 ref)" in tty_output
     assert tty_output.endswith("\n")
 
     # Non-TTY stream must emit plain newline-delimited lines with no \r or ANSI escapes
@@ -231,7 +231,63 @@ def test_progress_reporter_tty_and_non_tty_formatting_eta_cost() -> None:
     assert "ETA 5s" in lines[0]
     assert "[2/2]" in lines[1]
     assert "ETA 0s" in lines[1]
-    assert f"${expected_usd:.4f}" in lines[1]
+    assert f"est ${expected_usd:.4f} (3/15 ref)" in lines[1]
+
+
+def test_progress_reporter_cost_modes_mock_and_live_dm(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    res = _make_dummy_result(
+        "ITEM_1",
+        prompt_tokens=100_000,
+        cached_prompt_tokens=20_000,
+        completion_tokens=10_000,
+    )
+
+    # Mock mode displays $0.00 (mock) and omits LLM dollar estimates
+    mock_stream = _FakeTTYStream(tty=False)
+    mock_rep = PackProgressReporter(total=1, stream=mock_stream, cost_mode="mock")
+    mock_rep.update(result=res)
+    mock_rep.finish()
+    mock_out = mock_stream.getvalue()
+    assert "$0.00 (mock)" in mock_out
+    assert "est $" not in mock_out
+    assert "3/15 ref" not in mock_out
+
+    # Decision Model mode displays token totals with (DM) and omits $3/$15 LLM estimate
+    dm_stream = _FakeTTYStream(tty=False)
+    dm_rep = PackProgressReporter(total=1, stream=dm_stream, cost_mode="dm")
+    dm_rep.update(result=res)
+    dm_rep.finish()
+    dm_out = dm_stream.getvalue()
+    assert "110,000 tok (DM)" in dm_out
+    assert "est $" not in dm_out
+    assert "3/15 ref" not in dm_out
+
+    # Live (non-mock) DecisionModelBackend passes cost_mode='dm' in BenchmarkRunner.run_pack
+    class _LiveStubDMClient(dm_mod.DecisionClient):
+        provider_name = "stub_live_dm"
+
+        def __init__(self) -> None:
+            self.model_name = "stub-live-dm-v1"
+            self._mock = dm_mod.MockDecisionClient(model_name="stub-live-dm-v1")
+
+        def ask(self, state, questions):  # type: ignore[no-untyped-def]
+            return self._mock.ask(state, questions)
+
+    live_dm_backend = dm_mod.DecisionModelBackend(client=_LiveStubDMClient())
+    assert live_dm_backend.progress_cost_mode == "dm"
+    mock_dm_backend = dm_mod.DecisionModelBackend(client=dm_mod.MockDecisionClient())
+    assert mock_dm_backend.progress_cost_mode == "mock"
+    assert MockPersonaBackend("frontier_multihop").progress_cost_mode == "mock"
+
+    pack = BenchmarkPack.load(resolve_pack_path("mini"), verify=True)
+    pack.items = [it for it in pack.items if it.group == "base"][:1]
+    BenchmarkRunner(live_dm_backend, runoff_samples=50).run_pack(pack)
+    captured = capsys.readouterr()
+    assert "tok (DM)" in captured.err
+    assert "est $" not in captured.err
+    assert "3/15 ref" not in captured.err
 
 
 def test_progress_reporter_quiet_suppresses_all_output() -> None:
@@ -273,7 +329,7 @@ def test_spof_bench_default_flags_save_logs_and_pass_verify(
     assert isinstance(profile, dict)
     assert profile["n_items"] == 2
 
-    # Stderr must show resolved paths, progress, elapsed, ETA, cost, and final output path
+    # Stderr must show resolved paths, progress, elapsed, ETA, mock cost, final path, and verify hint
     assert "[info] Output JSON path:" in captured.err
     assert "[info] Checkpoint JSONL path:" in captured.err
     assert "Saved full evaluation log to" in captured.err
@@ -281,7 +337,9 @@ def test_spof_bench_default_flags_save_logs_and_pass_verify(
     assert "[2/2]" in captured.err
     assert "elapsed" in captured.err
     assert "ETA" in captured.err
-    assert "est $" in captured.err
+    assert "$0.00 (mock)" in captured.err
+    assert "est $" not in captured.err
+    assert "spof-bench-verify --pack mini --eval " in captured.err
 
     # Both timestamped JSON and JSONL checkpoint must exist under logs/
     json_files = list((tmp_path / "logs").glob("*/eval_mock_frontier_multihop_*.json"))
@@ -321,14 +379,16 @@ def test_spof_bench_dm_omitting_out_saves_logs_and_passes_verify(
     assert isinstance(profile, dict)
     assert profile["n_items"] == 2
 
-    # Stderr must include resolved paths and progress ticker
+    # Stderr must include resolved paths, mock cost ticker, and verify next-step hint
     assert "[info] Output JSON path:" in captured.err
     assert "[info] Checkpoint JSONL path:" in captured.err
     assert "[2/2]" in captured.err
-    assert "est $" in captured.err
+    assert "$0.00 (mock)" in captured.err
+    assert "est $" not in captured.err
+    assert "spof-bench-verify --pack mini --eval " in captured.err
 
-    json_files = list((tmp_path / "logs").glob("*/eval_dm_mock_*.json"))
-    ckpt_files = list((tmp_path / "logs").glob("*/eval_dm_mock_*.ckpt.jsonl"))
+    json_files = list((tmp_path / "logs").glob("*/eval_dm_mock_mock_dm_*.json"))
+    ckpt_files = list((tmp_path / "logs").glob("*/eval_dm_mock_mock_dm_*.ckpt.jsonl"))
     assert len(json_files) == 1
     assert len(ckpt_files) == 1
     assert verify_eval("mini", json_files[0]) == 0
@@ -368,6 +428,7 @@ def test_opt_out_flags_no_checkpoint_no_transcripts_and_quiet(
     assert "[1/1]" not in captured.err
     assert "ETA" not in captured.err
     assert "est $" not in captured.err
+    assert "$0.00 (mock)" not in captured.err
 
     # --no-checkpoint skips writing any checkpoint file or logs/ dir
     assert not (tmp_path / "logs").exists()
@@ -410,7 +471,8 @@ def test_backwards_compatible_flags_and_checkpoint_resume(
     assert json.loads(cap1.out)["n_items"] == 1
     assert "ΔV=" in cap1.err
     assert "ETA" in cap1.err
-    assert "est $" in cap1.err
+    assert "$0.00 (mock)" in cap1.err
+    assert "est $" not in cap1.err
     assert ckpt_file.exists()
 
     # Resume with 2 items using the same checkpoint

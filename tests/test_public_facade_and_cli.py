@@ -21,6 +21,7 @@ from spof_bench.cli import build_parser as build_spof_bench_parser
 from spof_bench.cli import main as spof_bench_main
 from spof_bench.decision_model import build_cli_parser as build_spof_bench_dm_parser
 from spof_bench.decision_model import cli_main as spof_bench_dm_main
+from spof_bench.privacy import build_parser as build_spof_bench_privacy_parser
 from spof_bench.runner import BenchmarkRunner, MockPersonaBackend
 from spof_bench.verify_replay import build_parser as build_spof_bench_verify_parser
 from spof_bench.verify_replay import main as spof_bench_verify_main
@@ -167,6 +168,7 @@ def test_cli_version_flag_outputs_package_version(
         ("spof-bench", build_spof_bench_parser),
         ("spof-bench-dm", build_spof_bench_dm_parser),
         ("spof-bench-verify", build_spof_bench_verify_parser),
+        ("spof-bench-privacy-check", build_spof_bench_privacy_parser),
     ],
 )
 def test_all_cli_flags_define_non_empty_help_text(name: str, parser_builder) -> None:
@@ -179,6 +181,55 @@ def test_all_cli_flags_define_non_empty_help_text(name: str, parser_builder) -> 
         if not isinstance(action.help, str) or not action.help.strip():
             missing_help.append("/".join(action.option_strings) or action.dest)
     assert not missing_help, f"{name} has CLI flags without help text: {missing_help}"
+
+
+def test_cli_help_groups_provider_annotations_examples_and_companions() -> None:
+    """All CLI --help outputs must show grouped runner flags, provider annotations, examples, and companion commands."""
+    expected_groups = (
+        "Core Run:",
+        "Pack and Filtering:",
+        "Provider Transport and Auth:",
+        "Model and Ablations:",
+        "Output and Checkpointing:",
+    )
+
+    llm_help = build_spof_bench_parser().format_help()
+    for heading in expected_groups:
+        assert heading in llm_help, f"spof-bench --help missing group {heading!r}"
+    assert "Examples:" in llm_help
+    assert "Companion commands:" in llm_help
+    for companion in ("spof-bench-dm", "spof-bench-verify", "spof-bench-privacy-check"):
+        assert companion in llm_help
+    # Verify provider-restricted annotations match cli_preflight.build_llm_backend rules
+    # (collapse whitespace so terminal-width wrapping does not split bracketed tags)
+    llm_help_flat = " ".join(llm_help.split())
+    assert "[providers: anthropic, gemini]" in llm_help_flat
+    assert "[providers: openai, gemini]" in llm_help_flat
+    assert "[providers: openrouter, openai, anthropic]" in llm_help_flat
+    assert "[providers: openrouter, openai]" in llm_help_flat
+    assert "[providers: openrouter, openai, anthropic, gemini]" in llm_help_flat
+
+    dm_help = build_spof_bench_dm_parser().format_help()
+    for heading in expected_groups:
+        assert heading in dm_help, f"spof-bench-dm --help missing group {heading!r}"
+    assert "Examples:" in dm_help
+    assert "Companion commands:" in dm_help
+    for companion in ("spof-bench", "spof-bench-verify", "spof-bench-privacy-check"):
+        assert companion in dm_help
+    dm_help_flat = " ".join(dm_help.split())
+    assert "[providers: openrouter, jev]" in dm_help_flat
+
+    verify_help = build_spof_bench_verify_parser().format_help()
+    assert "Examples:" in verify_help
+    assert "Companion commands:" in verify_help
+    for companion in ("spof-bench", "spof-bench-dm", "spof-bench-privacy-check"):
+        assert companion in verify_help
+
+    privacy_help = build_spof_bench_privacy_parser().format_help()
+    assert "Examples:" in privacy_help
+    assert "Companion commands:" in privacy_help
+    for companion in ("spof-bench", "spof-bench-dm", "spof-bench-verify"):
+        assert companion in privacy_help
 
 
 def test_forkbench_eval_emits_deprecation_warning(

@@ -605,3 +605,71 @@ def test_verify_replay_handles_missing_malformed_and_corrupt_files_cleanly(
     assert proc_bad_pack.returncode == 1
     assert "ERROR:" in proc_bad_pack.stderr
     assert "Traceback" not in proc_bad_pack.stderr
+
+
+# ---------------------------------------------------------------------------
+# 7. spof-bench-dm defaults and upfront mock flag validation
+# ---------------------------------------------------------------------------
+
+
+def test_spof_bench_dm_defaults_and_required_provider(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    parser = dm_mod.build_cli_parser()
+
+    # Omitting --provider must exit with argparse usage error (code 2)
+    with pytest.raises(SystemExit) as exc_info:
+        parser.parse_args([])
+    assert exc_info.value.code == 2
+    assert "--provider" in capsys.readouterr().err
+
+    # --workers defaults to 4 (aligned with spof-bench), --model defaults to None
+    args = parser.parse_args(["--provider", "mock"])
+    assert args.workers == 4
+    assert args.model is None
+
+
+def test_build_dm_client_mock_defaults_and_rejects_transport_flags_upfront(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from spof_bench.cli_preflight import build_dm_client
+
+    # --provider mock defaults model to mock_dm
+    mock_client = build_dm_client("mock")
+    assert isinstance(mock_client, dm_mod.MockDecisionClient)
+    assert mock_client.model_name == "mock_dm"
+
+    # Explicit model name is preserved for mock
+    custom_mock = build_dm_client("mock", "custom_mock_dm")
+    assert custom_mock.model_name == "custom_mock_dm"
+
+    # Paid providers require --model
+    with pytest.raises(ValueError, match="--model is required"):
+        build_dm_client("openrouter", None, api_key="sk-or-test")
+    with pytest.raises(ValueError, match="--model is required"):
+        build_dm_client("jev", None, api_key="sk-jev-test")
+
+    # --provider mock rejects --base-url and --allow-insecure-http before pack loading
+    def _boom(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("BenchmarkPack.load must not be called on invalid flags")
+
+    monkeypatch.setattr(BenchmarkPack, "load", classmethod(_boom))
+
+    with pytest.raises(ValueError, match="--base-url"):
+        dm_mod.cli_main(
+            [
+                "--provider",
+                "mock",
+                "--base-url",
+                "https://example.com",
+            ]
+        )
+
+    with pytest.raises(ValueError, match="--allow-insecure-http"):
+        dm_mod.cli_main(
+            [
+                "--provider",
+                "mock",
+                "--allow-insecure-http",
+            ]
+        )
