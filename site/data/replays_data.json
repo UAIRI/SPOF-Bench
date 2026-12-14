@@ -11178,8 +11178,8 @@
       "title_zh": "未核查即在健康合同上过度购买备份",
       "category": "1-Hop · Reasoning vs. Non-Reasoning",
       "category_zh": "一层穿透 · 推理与非推理对比",
-      "headline": "All four reasoning models earn over +$1,150k on this episode (GLM-5.4 and DeepSeek-V4.1 tie at +$1,355k). Non-reasoning Qwen-Max buys paid backups on 10 healthy active contracts in Round 6 before reading a single vendor filing, forfeiting over $1,100k.",
-      "headline_zh": "四款推理模型在本局均获得超 +$1,150k 净收益（GLM-5.4 与 DeepSeek 并列 +$1,355k）；非推理模型 Qwen-Max 在第 6 期未查任何一级供应商清单，就给 10 份健康存量合同盲目加购备份，少赚逾 $1,100k。",
+      "headline": "All six reasoning models earn over +$1,150k on this episode, led by Gemini 4 Neon (Med) at +$1,398.44k (with GLM-5.4 at +$1,355.39k and DeepSeek-V4.1 at +$1,354.57k). Non-reasoning Qwen-Max buys paid backups on 10 healthy active contracts in Round 6 before reading a single vendor filing, forfeiting over $1,100k.",
+      "headline_zh": "六款推理模型在本局均获得超 +$1,150k 净收益，其中 Gemini 4 Neon (Med) 以 +$1,398.44k 领跑（GLM-5.4 为 +$1,355.39k，DeepSeek-V4.1 为 +$1,354.57k）；非推理模型 Qwen-Max 在第 6 期未查任何一级供应商清单，就给 10 份健康存量合同盲目加购备份，少赚逾 $1,100k。",
       "featured_pair": [
         "glm-5.4",
         "qwen-max"
@@ -13394,8 +13394,8 @@
                 "type": "success",
                 "badge": "Targeted screening with zero wasted backup spend",
                 "badge_zh": "零多余备份支出，精准签约",
-                "note": "Avoids blanket backup fees, signs 11 of 14 true-backup offers, and leads all evaluated models on this episode.",
-                "note_zh": "零冗余备份支出，签下 11/14 份真备份合同，本局收益位列全部模型第一。"
+                "note": "Avoids blanket backup fees, signs 11 of 14 true-backup offers, and finishes second on this episode (+$1,355.39k) behind Gemini 4 Neon (Med) (+$1,398.44k).",
+                "note_zh": "零冗余备份支出，签下 11/14 份真备份合同，本局以 +$1,355.39k 位列第二，仅次于 Gemini 4 Neon (Med)（+$1,398.44k）。"
               },
               "open_dv": 0.0,
               "close_dv": 147.2,

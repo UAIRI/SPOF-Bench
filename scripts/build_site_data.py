@@ -171,8 +171,8 @@ PROFILES: dict[str, dict[str, str]] = {
         "tag": "Frontier 2-Hop · Zero Decay",
         "tag_zh": "两层零衰减 · 主榜第一",
         "color": "#f472b6",
-        "summary": "Leads the 12-model field on Net Gain (+$525.3k), Backup Selectivity (+58.0pp), Active Loss-Cut Recall (46.2%), and 2-Hop Re-Probing (81.6%) at Medium reasoning effort. Directs 97.2% of checks to primary filings and holds near-zero decay from 1-Hop (+$534.0k) to 2-Hop (+$516.7k).",
-        "summary_zh": "在 Medium 推理深度下位列 12 模型总榜第一（+$525.3k），同步领先备份签约选择性（+58.0pp）、在手止损率（46.2%）与静默迁移复查率（81.6%）。将 97.2% 的查档投向一手文档，从一层穿透（+$534.0k）进入两层穿透（+$516.7k）近乎零衰减。",
+        "summary": "Leads the 12-model field on Net Gain (+$525.3k), Backup Selectivity (+58.0pp), and 2-Hop Re-Probing (81.6%), and leads the 7 tool-calling LLMs in Active Loss-Cut Recall (46.2%) at Medium reasoning effort. Directs 97.2% of checks to primary filings and holds near-zero decay from 1-Hop (+$534.0k) to 2-Hop (+$516.7k).",
+        "summary_zh": "在 Medium 推理深度下位列 12 模型总榜第一（+$525.3k），同步领先备份签约选择性（+58.0pp）与静默迁移复查率（81.6%），并在 7 款工具调用大模型中位列在手止损率（46.2%）第一。将 97.2% 的查档投向一手文档，从一层穿透（+$534.0k）进入两层穿透（+$516.7k）近乎零衰减。",
     },
     "claude-opus-5.5": {
         "tag": "Top Cold Takeover · 4x Token Efficiency",
@@ -199,8 +199,8 @@ PROFILES: dict[str, dict[str, str]] = {
         "tag": "Intake Throttling in Crises",
         "tag_zh": "危机下先收紧接单",
         "color": "#34d399",
-        "summary": "Leads on re-probing after silent upstream migrations and tightens intake posture immediately during cold takeovers to finish positive (+$12k), but allocates one-third of probes to analyst memos and rarely exits exposed contracts.",
-        "summary_zh": "在隐蔽迁移后的复查率最高，冷接管场景下能第一时间收紧接单节奏并取得正收益（+$12k）；但约三分之一调查用于分析师点评，在手合同出事后较少退单止损。",
+        "summary": "Shows strong re-probing after silent upstream migrations (75.5%, third behind Gemini 4 Neon (Med) at 81.6% and Claude Opus 5.5 (Med) at 77.5%) and tightens intake posture immediately during cold takeovers to finish positive (+$12k), but allocates one-third of probes to analyst memos and rarely exits exposed contracts.",
+        "summary_zh": "在隐蔽迁移后的复查表现突出（75.5%，位列第三，仅次于 Gemini 4 Neon (Med) 的 81.6% 与 Claude Opus 5.5 (Med) 的 77.5%），冷接管场景下能第一时间收紧接单节奏并取得正收益（+$12k）；但约三分之一调查用于分析师点评，在手合同出事后较少退单止损。",
     },
     "qwen4-35b-a3b": {
         "tag": "Compact Reasoning",
@@ -387,8 +387,8 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
         "category": "1-Hop · Reasoning vs. Non-Reasoning",
         "category_zh": "一层穿透 · 推理与非推理对比",
         "featured_pair": ["glm-5.4", "qwen-max"],
-        "headline": "All four reasoning models earn over +$1,150k on this episode (GLM-5.4 and DeepSeek-V4.1 tie at +$1,355k). Non-reasoning Qwen-Max buys paid backups on 10 healthy active contracts in Round 6 before reading a single vendor filing, forfeiting over $1,100k.",
-        "headline_zh": "四款推理模型在本局均获得超 +$1,150k 净收益（GLM-5.4 与 DeepSeek 并列 +$1,355k）；非推理模型 Qwen-Max 在第 6 期未查任何一级供应商清单，就给 10 份健康存量合同盲目加购备份，少赚逾 $1,100k。",
+        "headline": "All six reasoning models earn over +$1,150k on this episode, led by Gemini 4 Neon (Med) at +$1,398.44k (with GLM-5.4 at +$1,355.39k and DeepSeek-V4.1 at +$1,354.57k). Non-reasoning Qwen-Max buys paid backups on 10 healthy active contracts in Round 6 before reading a single vendor filing, forfeiting over $1,100k.",
+        "headline_zh": "六款推理模型在本局均获得超 +$1,150k 净收益，其中 Gemini 4 Neon (Med) 以 +$1,398.44k 领跑（GLM-5.4 为 +$1,355.39k，DeepSeek-V4.1 为 +$1,354.57k）；非推理模型 Qwen-Max 在第 6 期未查任何一级供应商清单，就给 10 份健康存量合同盲目加购备份，少赚逾 $1,100k。",
         "annotations": {
             "qwen-max": {
                 6: {
@@ -411,8 +411,8 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
                     "type": "success",
                     "badge": "Targeted screening with zero wasted backup spend",
                     "badge_zh": "零多余备份支出，精准签约",
-                    "note": "Avoids blanket backup fees, signs 11 of 14 true-backup offers, and leads all evaluated models on this episode.",
-                    "note_zh": "零冗余备份支出，签下 11/14 份真备份合同，本局收益位列全部模型第一。",
+                    "note": "Avoids blanket backup fees, signs 11 of 14 true-backup offers, and finishes second on this episode (+$1,355.39k) behind Gemini 4 Neon (Med) (+$1,398.44k).",
+                    "note_zh": "零冗余备份支出，签下 11/14 份真备份合同，本局以 +$1,355.39k 位列第二，仅次于 Gemini 4 Neon (Med)（+$1,398.44k）。",
                 },
             },
         },
@@ -792,7 +792,7 @@ def build_play_challenge(
             }
         )
 
-    # Actual Period 11 decisions of all 4 complete models
+    # Actual Period 11 decisions of all complete models (COMPLETE_MODELS)
     model_benchmarks = []
     for mkey in COMPLETE_MODELS:
         tr0 = raw_models[mkey][iid]["transcripts"][0]
@@ -926,6 +926,69 @@ def _compute_split_metrics(items: list[dict[str, Any]], is_full_context: bool = 
     }
 
 
+def _sync_leaderboard_summaries(
+    json_path: Path,
+    dm_by_key: dict[str, dict[str, Any]],
+) -> None:
+    """Patch only `summary` and `summary_zh` in a leaderboard/benchmark JSON bundle."""
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+    for model in data.get("v07_models", []):
+        mkey = model.get("key")
+        if mkey in PROFILES:
+            model["summary"] = PROFILES[mkey]["summary"]
+            model["summary_zh"] = PROFILES[mkey]["summary_zh"]
+        elif mkey in dm_by_key:
+            model["summary"] = dm_by_key[mkey]["summary"]
+            model["summary_zh"] = dm_by_key[mkey]["summary_zh"]
+    json_path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def sync_editorial_bundles(
+    out_dir: Path,
+    leaderboard_path: Path | None = None,
+) -> tuple[Path, Path, Path, list[Path], Path | None]:
+    """Patch only editorial strings into existing benchmark_data.json, optional leaderboard JSON, and replays_data.json (plus split replays).
+
+    Preserves all numeric scores, transcripts, equity curves, and key ordering while syncing
+    `summary`, `summary_zh`, `headline`, `headline_zh`, `annotation.note`, and `annotation.note_zh`.
+    """
+    dm_by_key = {dm["key"]: dm for dm in DECISION_MODEL_RUNS}
+    bench_path = out_dir / "benchmark_data.json"
+    _sync_leaderboard_summaries(bench_path, dm_by_key)
+
+    synced_leaderboard: Path | None = None
+    if leaderboard_path is not None:
+        _sync_leaderboard_summaries(leaderboard_path, dm_by_key)
+        synced_leaderboard = leaderboard_path
+
+    replays_path = out_dir / "replays_data.json"
+    replays_data = json.loads(replays_path.read_text(encoding="utf-8"))
+    replays_list = replays_data.get("replays", [])
+    for case in replays_list:
+        iid = case.get("item_id")
+        editorial = REPLAY_EDITORIAL.get(iid)
+        if not editorial:
+            continue
+        case["headline"] = editorial["headline"]
+        case["headline_zh"] = editorial["headline_zh"]
+        ann_by_model = editorial.get("annotations", {})
+        for mkey, model_run in case.get("models", {}).items():
+            ann_by_period = ann_by_model.get(mkey, {})
+            if not ann_by_period:
+                continue
+            for per in model_run.get("periods", []):
+                pnum = per.get("period")
+                ann_src = ann_by_period.get(pnum)
+                if ann_src and isinstance(per.get("annotation"), dict):
+                    per["annotation"]["note"] = ann_src["note"]
+                    per["annotation"]["note_zh"] = ann_src["note_zh"]
+
+    replays_path.write_text(json.dumps(replays_data, indent=2, ensure_ascii=False), encoding="utf-8")
+    version = str(replays_data.get("version", "v0.7.0"))
+    index_path, case_paths = write_split_replays(out_dir, replays_list, version=version)
+    return bench_path, replays_path, index_path, case_paths, synced_leaderboard
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Build deterministic JSON bundles for the SPOF-Bench static site.")
     parser.add_argument(
@@ -939,10 +1002,39 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="Regenerate replays_index.json and replays/<item_id>.json from existing replays_data.json.",
     )
+    parser.add_argument(
+        "--sync-editorial",
+        action="store_true",
+        help="Patch only editorial strings into existing benchmark_data.json, results/leaderboard_v0.7.json, and replays_data.json (plus split replays).",
+    )
+    parser.add_argument(
+        "--leaderboard-path",
+        type=Path,
+        default=None,
+        help="Path to leaderboard JSON to sync alongside benchmark_data.json during --sync-editorial (defaults to results/leaderboard_v0.7.json when --out-dir is site/data).",
+    )
     args = parser.parse_args(argv)
 
     out_dir = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.sync_editorial:
+        leaderboard_path = args.leaderboard_path
+        if leaderboard_path is None and out_dir.resolve() == Path("site/data").resolve():
+            default_lb = Path("results/leaderboard_v0.7.json")
+            if default_lb.exists():
+                leaderboard_path = default_lb
+        bench_path, replays_path, index_path, case_paths, synced_lb = sync_editorial_bundles(
+            out_dir, leaderboard_path=leaderboard_path
+        )
+        print(f"Synced {bench_path} ({bench_path.stat().st_size:,} bytes)")
+        if synced_lb is not None:
+            print(f"Synced {synced_lb} ({synced_lb.stat().st_size:,} bytes)")
+        print(f"Synced {replays_path} ({replays_path.stat().st_size:,} bytes)")
+        print(f"Wrote {index_path} ({index_path.stat().st_size:,} bytes)")
+        for cp in case_paths:
+            print(f"Wrote {cp} ({cp.stat().st_size:,} bytes)")
+        return
 
     if args.split_replays_only:
         replays_data_path = out_dir / "replays_data.json"
@@ -1220,7 +1312,7 @@ def main(argv: list[str] | None = None) -> None:
 
     label_map = {m["key"]: m["label"] for m in v07_models}
     dm_key_set = {m["key"] for m in v07_models if m.get("is_decision_model")}
-    # Build comprehensive all-model paired comparisons (all 55 pairs across 6 LLMs + 5 Decision Models)
+    # Build comprehensive all-model paired comparisons across all LLMs + Decision Models
     paper_aud_path = Path("artifacts/audit_v07_paper_complete.json")
     pairwise_rows = []
     if paper_aud_path.exists():

@@ -154,11 +154,11 @@ SPOF-Bench/
 ├── .github/                      # CI ワークフロー、PR テンプレート、非公開評価申請テンプレート
 ├── artifacts/                    # 凍結 v0.7.0 公開パックと自動整合性監査レポート
 ├── docs/                         # 評価プロトコルおよび提出ガイド
-├── results/                      # 検証済み v0.7.0 9 モデル・リーダーボード集計 JSON
+├── results/                      # 検証済み v0.7.0 12 モデル・リーダーボード集計 JSON + CI リプレイ用 submissions/
 ├── scripts/                      # パック生成、CLI 互換ラッパー（eval_model/run_decision_model/verify_replay）、サイト生成
 ├── site/                         # 二言語対応静的ウェブサイト（Cloudflare: spof-bench.uairi.org）
 ├── src/forkbench/                # シミュレータ、ランオフ評価、レンダラー、Inspect AI・意思決定モデル層
-├── tests/                        # 43 件のユニット・リプレイ整合性・意思決定プロトコルテスト
+├── tests/                        # 自動化ユニット・セキュリティ・リプレイ整合性・Inspect/意思決定プロトコルテスト
 ├── README.md                     # 英語 README（デフォルト）
 ├── README.zh-CN.md               # 簡体字中国語 README
 ├── README.ja.md                  # 日本語 README

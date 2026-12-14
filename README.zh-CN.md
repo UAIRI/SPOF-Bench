@@ -65,7 +65,7 @@ spof-bench --pack mini --provider mock --model frontier_multihop --max-items 2
 spof-bench-dm --pack mini --provider mock --max-items 2 --out /tmp/dm_smoke.json
 ```
 
-如需从源码开发与运行全部 43 项单元测试：
+如需从源码开发与运行自动化测试：
 
 ```bash
 git clone https://github.com/UAIRI/SPOF-Bench.git
@@ -154,11 +154,11 @@ SPOF-Bench/
 ├── .github/                      # CI 工作流、榜单 PR 模板、私有集申请模板
 ├── artifacts/                    # 冻结 v0.7.0 公开考题包与完整性审计报告
 ├── docs/                         # 评测协议与提交指南
-├── results/                      # 已验证的 v0.7.0 9 模型主榜汇总 JSON
+├── results/                      # 已验证的 v0.7.0 12 模型主榜汇总 JSON 与可重放提交 submissions/
 ├── scripts/                      # 考题生成、CLI 轻量兼容封装（eval_model/run_decision_model/verify_replay）、官网数据构建
 ├── site/                         # 中英双语静态官网（Cloudflare: spof-bench.uairi.org）
 ├── src/forkbench/                # 模拟器核心、Run-off 估值、文本渲染、Inspect AI 与决策型模型适配层
-├── tests/                        # 43 项自动化单元测试、重放一致性与决策型模型协议测试
+├── tests/                        # 自动化单元测试、安全校验、重放一致性与 Inspect/决策型模型协议测试
 ├── README.md                     # 英文 README（默认）
 ├── README.zh-CN.md               # 简体中文 README
 ├── README.ja.md                  # 日文 README (日本語)

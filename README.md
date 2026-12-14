@@ -154,7 +154,7 @@ SPOF-Bench/
 ├── .github/                      # CI workflow, Leaderboard PR template, Held-Out issue template
 ├── artifacts/                    # Frozen v0.7.0 public packs and automated pack-integrity audit
 ├── docs/                         # Evaluation protocol & submission guide
-├── results/                      # Verified v0.7.0 11-model leaderboard JSON + CI-replayable submissions/
+├── results/                      # Verified v0.7.0 12-model leaderboard JSON + CI-replayable submissions/
 ├── scripts/                      # Pack generator, thin CLI compatibility wrappers (eval_model/run_decision_model/verify_replay), submission ingestion, site builder
 ├── site/                         # Bilingual website (Cloudflare: spof-bench.uairi.org)
 ├── src/forkbench/                # Simulator, runoff valuation, renderer, harness, Inspect AI, verifier & DM adapters
