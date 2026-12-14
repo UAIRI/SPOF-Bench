@@ -74,9 +74,8 @@ window.SPOF = (function () {
         const copySpec = btn.getAttribute("data-copy");
         let txt = "";
         if (targetId) {
-          const el = targetId.startsWith("#")
-            ? document.querySelector(targetId)
-            : document.getElementById(targetId);
+          const cleanId = targetId.trim().replace(/^#/, "");
+          const el = cleanId ? document.getElementById(cleanId) : null;
           txt = el ? el.textContent.trim() : "";
         } else if (copySpec) {
           const el = copySpec.startsWith("#") ? document.querySelector(copySpec) : null;

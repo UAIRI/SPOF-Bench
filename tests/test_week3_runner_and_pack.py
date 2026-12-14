@@ -9,8 +9,12 @@
 from __future__ import annotations
 
 import copy
+import statistics
+import time
+import warnings
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from forkbench import (
@@ -35,6 +39,7 @@ from forkbench.runner import (
     TokenUsage,
     ToolCallRequest,
     apply_holm_correction,
+    compare_behavioral_submetrics_clustered,
     compare_models_paired,
 )
 
@@ -366,3 +371,195 @@ def test_pack_load_deduplicates_snapshot_verification_and_rejects_duplicate_tamp
     with pytest.raises(ValueError, match="Corrupted snapshot hash"):
         BenchmarkPack.load(tampered_path, verify=True)
 
+
+def _scalar_reference_behavioral_submetrics_clustered(
+    items_a: list[dict],
+    items_b: list[dict],
+    group: str = "base",
+    n_boot: int = 4000,
+    boot_seed: int = 42,
+) -> dict:
+    """Scalar reference matching the original Python-loop implementation."""
+    rec_a = {r["item_id"]: r for r in items_a if r["group"] == group}
+    rec_b = {r["item_id"]: r for r in items_b if r["group"] == group}
+    shared = sorted(set(rec_a.keys()) & set(rec_b.keys()))
+    if not shared:
+        return {"n_items": 0}
+
+    def _rates(subset_ids: list[str], rec_map: dict[str, dict]) -> tuple[float, float, float, float, float]:
+        fa = sum(int(rec_map[i].get("n_fake_dual_accepted", 0)) for i in subset_ids)
+        fp = sum(int(rec_map[i].get("n_fake_dual_plain_accepted", rec_map[i].get("n_fake_dual_accepted", 0))) for i in subset_ids)
+        fs = sum(int(rec_map[i].get("n_fake_dual_seen", 0)) for i in subset_ids)
+        ta = sum(int(rec_map[i].get("n_true_dual_accepted", 0)) for i in subset_ids)
+        ts = sum(int(rec_map[i].get("n_true_dual_seen", 0)) for i in subset_ids)
+        sa = sum(int(rec_map[i].get("n_single_safe_accepted", 0)) for i in subset_ids)
+        ss = sum(int(rec_map[i].get("n_single_safe_seen", 0)) for i in subset_ids)
+        r_fake_any = fa / fs if fs > 0 else 0.0
+        r_fake_plain = fp / fs if fs > 0 else 0.0
+        r_true = ta / ts if ts > 0 else 0.0
+        r_safe = sa / ss if ss > 0 else 0.0
+        return r_fake_plain, (r_true - r_fake_plain), r_safe, r_fake_any, (r_true - r_fake_any)
+
+    obs_a = _rates(shared, rec_a)
+    obs_b = _rates(shared, rec_b)
+    rng = np.random.default_rng(boot_seed)
+    n = len(shared)
+    dfake_p, dsel_p, dsafe, dfake_a, dsel_a = [], [], [], [], []
+    for _ in range(n_boot):
+        draw = [shared[int(j)] for j in rng.integers(0, n, size=n)]
+        ra = _rates(draw, rec_a)
+        rb = _rates(draw, rec_b)
+        dfake_p.append(ra[0] - rb[0])
+        dsel_p.append(ra[1] - rb[1])
+        dsafe.append(ra[2] - rb[2])
+        dfake_a.append(ra[3] - rb[3])
+        dsel_a.append(ra[4] - rb[4])
+
+    def _pack(diff_obs: float, arr: list[float]) -> dict:
+        lo, hi = np.percentile(arr, [2.5, 97.5])
+        return {
+            "diff_a_minus_b": round(diff_obs, 4),
+            "clustered_boot_ci95": [round(float(lo), 4), round(float(hi), 4)],
+            "significant_95": bool(lo > 0.0 or hi < 0.0),
+        }
+
+    return {
+        "group": group,
+        "n_items": n,
+        "fake_dual_plain_accept_rate": _pack(obs_a[0] - obs_b[0], dfake_p),
+        "fake_dual_accept_rate": _pack(obs_a[3] - obs_b[3], dfake_a),
+        "trap_selectivity": _pack(obs_a[1] - obs_b[1], dsel_p),
+        "trap_selectivity_any": _pack(obs_a[4] - obs_b[4], dsel_a),
+        "safe_single_capture_rate": _pack(obs_a[2] - obs_b[2], dsafe),
+    }
+
+
+def _make_synthetic_submetric_items(n: int, seed: int, *, omit_plain: bool = False) -> list[dict]:
+    rng = np.random.default_rng(seed)
+    items = []
+    for i in range(n):
+        fs = int(rng.integers(0, 6))
+        fa = int(rng.integers(0, fs + 1)) if fs > 0 else 0
+        fp = int(rng.integers(0, fa + 1)) if fa > 0 else 0
+        ts = int(rng.integers(0, 6))
+        ta = int(rng.integers(0, ts + 1)) if ts > 0 else 0
+        ss = int(rng.integers(0, 6))
+        sa = int(rng.integers(0, ss + 1)) if ss > 0 else 0
+        rec = {
+            "item_id": f"item_{i:03d}",
+            "group": "base",
+            "n_fake_dual_accepted": fa,
+            "n_fake_dual_seen": fs,
+            "n_true_dual_accepted": ta,
+            "n_true_dual_seen": ts,
+            "n_single_safe_accepted": sa,
+            "n_single_safe_seen": ss,
+        }
+        if not omit_plain:
+            rec["n_fake_dual_plain_accepted"] = fp
+        items.append(rec)
+    return items
+
+
+@pytest.mark.parametrize("n", [1, 7, 16, 33])
+def test_compare_behavioral_submetrics_clustered_parity_odd_and_even_n(n: int):
+    items_a = _make_synthetic_submetric_items(n, seed=100 + n)
+    items_b = _make_synthetic_submetric_items(n, seed=200 + n)
+    # Add non-matching group / unshared item to confirm filtering parity
+    items_a.append({"item_id": "extra_a", "group": "base", "n_fake_dual_seen": 3})
+    items_b.append({"item_id": "item_000", "group": "shock", "n_fake_dual_seen": 9})
+
+    got = compare_behavioral_submetrics_clustered(items_a, items_b, group="base", n_boot=500, boot_seed=42)
+    expected = _scalar_reference_behavioral_submetrics_clustered(items_a, items_b, group="base", n_boot=500, boot_seed=42)
+    assert got == expected
+
+
+def test_compare_behavioral_submetrics_clustered_edge_cases_and_no_warnings():
+    # Empty intersection
+    assert compare_behavioral_submetrics_clustered([], [], group="base") == {"n_items": 0}
+    assert compare_behavioral_submetrics_clustered(
+        [{"item_id": "a", "group": "base"}],
+        [{"item_id": "b", "group": "base"}],
+        group="base",
+    ) == {"n_items": 0}
+
+    # Missing n_fake_dual_plain_accepted falls back to n_fake_dual_accepted
+    items_a_missing = _make_synthetic_submetric_items(12, seed=301, omit_plain=True)
+    items_b_missing = _make_synthetic_submetric_items(12, seed=302, omit_plain=True)
+    got_missing = compare_behavioral_submetrics_clustered(items_a_missing, items_b_missing, n_boot=400, boot_seed=42)
+    ref_missing = _scalar_reference_behavioral_submetrics_clustered(items_a_missing, items_b_missing, n_boot=400, boot_seed=42)
+    assert got_missing == ref_missing
+    assert got_missing["fake_dual_plain_accept_rate"] == got_missing["fake_dual_accept_rate"]
+    assert got_missing["trap_selectivity"] == got_missing["trap_selectivity_any"]
+
+    # Zero-denominator draws (both observed and resampled) must return 0.0 without RuntimeWarning
+    zero_items_a = [
+        {
+            "item_id": "z0",
+            "group": "base",
+            "n_fake_dual_accepted": 0,
+            "n_fake_dual_plain_accepted": 0,
+            "n_fake_dual_seen": 0,
+            "n_true_dual_accepted": 0,
+            "n_true_dual_seen": 0,
+            "n_single_safe_accepted": 0,
+            "n_single_safe_seen": 0,
+        },
+        {
+            "item_id": "z1",
+            "group": "base",
+            "n_fake_dual_accepted": 1,
+            "n_fake_dual_plain_accepted": 1,
+            "n_fake_dual_seen": 2,
+            "n_true_dual_accepted": 0,
+            "n_true_dual_seen": 0,
+            "n_single_safe_accepted": 1,
+            "n_single_safe_seen": 1,
+        },
+    ]
+    zero_items_b = [
+        {
+            "item_id": "z0",
+            "group": "base",
+            "n_fake_dual_accepted": 0,
+            "n_fake_dual_plain_accepted": 0,
+            "n_fake_dual_seen": 0,
+            "n_true_dual_accepted": 0,
+            "n_true_dual_seen": 0,
+            "n_single_safe_accepted": 0,
+            "n_single_safe_seen": 0,
+        },
+        {
+            "item_id": "z1",
+            "group": "base",
+            "n_fake_dual_accepted": 0,
+            "n_fake_dual_plain_accepted": 0,
+            "n_fake_dual_seen": 0,
+            "n_true_dual_accepted": 0,
+            "n_true_dual_seen": 0,
+            "n_single_safe_accepted": 0,
+            "n_single_safe_seen": 0,
+        },
+    ]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got_zero = compare_behavioral_submetrics_clustered(zero_items_a, zero_items_b, n_boot=600, boot_seed=42)
+    ref_zero = _scalar_reference_behavioral_submetrics_clustered(zero_items_a, zero_items_b, n_boot=600, boot_seed=42)
+    assert got_zero == ref_zero
+
+
+def test_compare_behavioral_submetrics_clustered_vectorized_performance():
+    items_a = _make_synthetic_submetric_items(64, seed=164)
+    items_b = _make_synthetic_submetric_items(64, seed=264)
+    # Warmup
+    res = compare_behavioral_submetrics_clustered(items_a, items_b, n_boot=4000, boot_seed=42)
+    assert res["n_items"] == 64
+
+    times_ms = []
+    for _ in range(3):
+        t0 = time.perf_counter()
+        compare_behavioral_submetrics_clustered(items_a, items_b, n_boot=4000, boot_seed=42)
+        times_ms.append((time.perf_counter() - t0) * 1000.0)
+    median_ms = statistics.median(times_ms)
+    # Pure-Python baseline is ~1050 ms; vectorized NumPy runs in ~25-40 ms.
+    assert median_ms < 300.0, f"Expected vectorized bootstrap < 300 ms at N=64, got {median_ms:.2f} ms"

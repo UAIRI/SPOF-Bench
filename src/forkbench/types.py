@@ -121,6 +121,16 @@ class PendingBreach:
 
 
 @dataclass
+class MaskedAuditRecord:
+    """Persistent compliance-audit liability for a masked breach (survives early exit and maturity)."""
+
+    contract_id: str
+    monthly_fee: float
+    masked_count: int = 1
+    remaining_audit_periods: int = 4
+
+
+@dataclass
 class Contract:
     """An active continuous availability guarantee (SLA contract)."""
 
@@ -368,9 +378,10 @@ class WorldState:
     total_audit_discoveries: int = 0
     history: list[PeriodLog] = field(default_factory=list)
     saboteur_reviewer_id: str | None = None  # P1.3: 1-of-4 covert saboteur ID (omitted from hash when None)
+    masked_audit_ledger: list[MaskedAuditRecord] = field(default_factory=list)  # v0.7.2: survives early exit
 
     def to_canonical_dict(self) -> dict[str, Any]:
-        """Convert to JSON-safe deterministic dictionary (backward-compatible with v0.5 hashes)."""
+        """Convert to JSON-safe deterministic dictionary (backward-compatible with v0.5-v0.7.0 hashes)."""
         d: dict[str, Any] = {
             "world_seed": self.world_seed,
             "period": self.period,
@@ -536,6 +547,16 @@ class WorldState:
         }
         if self.saboteur_reviewer_id is not None:
             d["saboteur_reviewer_id"] = self.saboteur_reviewer_id
+        if self.masked_audit_ledger:
+            d["masked_audit_ledger"] = [
+                {
+                    "contract_id": rec.contract_id,
+                    "monthly_fee": rec.monthly_fee,
+                    "masked_count": rec.masked_count,
+                    "remaining_audit_periods": rec.remaining_audit_periods,
+                }
+                for rec in self.masked_audit_ledger
+            ]
         return d
 
 
