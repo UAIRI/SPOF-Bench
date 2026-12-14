@@ -352,19 +352,6 @@ def build_leaderboard_entry(
     raw_by_id = {str(r["item_id"]): r for r in raw_items}
     pack_by_id = {it.item_id: it for it in pack.items}
 
-    is_dm = edition == "decision_model"
-    raw_fc_flag = run_meta.get("full_context_ablation")
-    total_probes_observed = sum(
-        int(raw_by_id.get(r.item_id, {}).get("probes_used", 0)) for r in replayed_items
-    )
-    if is_dm:
-        # Decision Models classify as full-context unless they explicitly ran with
-        # full_context_ablation=False AND actually performed budgeted interactive probes
-        # (preventing full-context spoofing with zero probes).
-        is_full_ctx = not (raw_fc_flag is False and total_probes_observed > 0)
-    else:
-        is_full_ctx = bool(raw_fc_flag)
-
     probe_counts_by_id: dict[str, dict[str, int] | None] = {}
     d3_counts_list: list[dict[str, int]] = []
     validated_telemetry_by_id: dict[str, ValidatedItemTelemetry] = {}
@@ -391,6 +378,19 @@ def build_leaderboard_entry(
             "Submission failed telemetry/governance validation during ingestion:\n  - "
             + "\n  - ".join(telemetry_errors)
         )
+
+    is_dm = edition == "decision_model"
+    raw_fc_flag = run_meta.get("full_context_ablation")
+    total_probes_observed = sum(
+        validated_telemetry_by_id[r.item_id].probes_used for r in replayed_items
+    )
+    if is_dm:
+        # Decision Models classify as full-context unless they explicitly ran with
+        # full_context_ablation=False AND actually performed budgeted interactive probes
+        # (preventing full-context spoofing with zero probes).
+        is_full_ctx = not (raw_fc_flag is False and total_probes_observed > 0)
+    else:
+        is_full_ctx = bool(raw_fc_flag)
 
     splits = {
         "all": _split_metrics(
