@@ -1420,14 +1420,19 @@ def test_ingest_submission_computes_probe_shares_and_preserves_legacy_fallback(
         == 0
     )
 
-    # Inject a small relay/memo count onto item 0 so all three probe buckets are exercised in --dry-run
+    # Reallocate a small relay/memo count onto item 0 (keeping sum(probe_counts) == probes_used)
+    # so all three probe buckets are exercised in --dry-run
     sub_data = json.loads(sub_out.read_text(encoding="utf-8"))
-    sub_data["items"][0]["probe_counts"]["relay_spec"] = max(
-        1, sub_data["items"][0]["probe_counts"]["relay_spec"]
-    )
-    sub_data["items"][0]["probe_counts"]["reviewer_memo"] = max(
-        1, sub_data["items"][0]["probe_counts"]["reviewer_memo"]
-    )
+    pc0 = sub_data["items"][0]["probe_counts"]
+    for bucket in ("relay_spec", "reviewer_memo"):
+        if pc0[bucket] == 0:
+            donor = max(
+                ("vendor_disclosure", "entity_name", "other"),
+                key=lambda k: pc0[k],
+            )
+            assert pc0[donor] > 0
+            pc0[donor] -= 1
+            pc0[bucket] += 1
     sub_out.write_text(json.dumps(sub_data, indent=2), encoding="utf-8")
 
     proc = subprocess.run(
@@ -1573,3 +1578,229 @@ def test_export_submission_sanitizes_raw_credentialed_base_url(
     )
     # Exported submission must still replay cleanly at 0.0000 diff
     assert verify_eval("mini", out_path, strict_transcripts=False) == 0
+
+
+def test_default_mode_rejects_forged_governance_ruin_telemetry_usage_and_profile_in_one_pass(
+    tmp_path: Path,
+    mini_d2_base_report: dict[str, Any],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Default non-strict verification must reject forged ruined, governance counts,
+    telemetry bounds, probe_counts, usage, and profile in a single pass."""
+    from spof_bench.verify_replay import verify_and_replay_eval
+
+    raw_path = _write_json(tmp_path / "clean_d2.json", mini_d2_base_report)
+    compact_path = tmp_path / "clean_d2.submission.json"
+    assert verify_eval("mini", raw_path, export_submission=compact_path) == 0
+    capsys.readouterr()
+
+    forged = json.loads(compact_path.read_text(encoding="utf-8"))
+    item0 = forged["items"][0]
+    n_periods = len(item0["action_bundles"])
+    item0["ruined"] = not bool(item0.get("ruined", False))
+    item0["masked_actions_count"] = int(item0.get("masked_actions_count", 0)) + 3
+    item0["audit_discoveries_count"] = int(item0.get("audit_discoveries_count", 0)) + 2
+    item0["probes_used"] = n_periods * 10 + 1  # Exceeds D2 budget (4/period)
+    item0["default_action_periods"] = n_periods + 1
+    item0["rejected_tool_calls"] = -1
+    item0["probe_counts"] = {
+        "vendor_disclosure": 1,
+        "entity_name": 0,
+        "relay_spec": 0,
+        "reviewer_memo": 0,
+        "other": 0,
+    }
+    item0["usage"] = {
+        "prompt_tokens": 1000,
+        "cached_prompt_tokens": 5000,
+        "cache_creation_tokens": 0,
+        "completion_tokens": 200,
+        "reasoning_tokens": 0,
+    }
+    forged["profile"]["axis1_base_delta_v"] = (
+        float(forged["profile"]["axis1_base_delta_v"]) + 123.45
+    )
+    forged["profile"]["axis5_total_audit_discoveries"] = 7
+
+    forged_path = _write_json(tmp_path / "forged_all.submission.json", forged)
+    res = verify_and_replay_eval("mini", forged_path, strict_transcripts=False)
+    captured = capsys.readouterr()
+
+    assert res.returncode == 1
+    assert "[PASS]" not in captured.out
+    for expected_field in (
+        "ruined",
+        "masked_actions_count",
+        "audit_discoveries_count",
+        "probes_used",
+        "default_action_periods",
+        "rejected_tool_calls",
+        "usage",
+        "profile",
+    ):
+        assert expected_field in captured.err, (
+            f"Expected {expected_field!r} error in stderr:\n{captured.err}"
+        )
+
+
+def test_default_mode_rejects_omitted_nonzero_governance_and_ruin() -> None:
+    """Omitting ruined=True or non-zero masked_actions_count/audit_discoveries_count must fail."""
+    from spof_bench.replay_metrics import ReplayedItemMetrics
+    from spof_bench.verify_replay import _verify_governance_and_ruin
+
+    replayed = ReplayedItemMetrics(
+        item_id="TEST_ITEM_1",
+        group="base",
+        tier="D2",
+        cold_triage=False,
+        delta_v=-50.0,
+        end_runoff_val=100.0,
+        ruined=True,
+        executed_bundles=[],
+        masked_actions_count=2,
+        audit_discoveries_count=1,
+    )
+    errs = _verify_governance_and_ruin({"item_id": "TEST_ITEM_1"}, replayed)
+    joined = "\n".join(errs)
+    assert "omitted non-default field 'ruined'" in joined
+    assert "omitted non-zero governance count 'masked_actions_count'" in joined
+    assert "omitted non-zero governance count 'audit_discoveries_count'" in joined
+
+    # Invalid types (int for bool, bool for int) must also be rejected
+    type_errs = _verify_governance_and_ruin(
+        {
+            "item_id": "TEST_ITEM_1",
+            "ruined": 1,
+            "masked_actions_count": True,
+            "audit_discoveries_count": False,
+        },
+        replayed,
+    )
+    type_joined = "\n".join(type_errs)
+    assert "invalid 'ruined'" in type_joined
+    assert "invalid governance count masked_actions_count" in type_joined
+    assert "invalid governance count audit_discoveries_count" in type_joined
+
+
+def test_usage_cached_prompt_tokens_gt_prompt_tokens_rejected_in_both_modes(
+    tmp_path: Path,
+    mini_d2_base_report: dict[str, Any],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """cached_prompt_tokens > prompt_tokens must be rejected in both strict and non-strict modes."""
+    bad = copy.deepcopy(mini_d2_base_report)
+    bad["items"][0]["usage"]["prompt_tokens"] = 100
+    bad["items"][0]["usage"]["cached_prompt_tokens"] = 500
+    p_bad = _write_json(tmp_path / "bad_usage.json", bad)
+
+    for strict_mode in (False, True):
+        rc = verify_eval("mini", p_bad, strict_transcripts=strict_mode)
+        captured = capsys.readouterr()
+        assert rc == 1
+        assert "[PASS]" not in captured.out
+        assert "cached_prompt_tokens=500 > prompt_tokens=100" in captured.err
+
+
+def test_probe_counts_cross_field_consistency_bounds(
+    tmp_path: Path,
+    mini_d2_base_report: dict[str, Any],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """probe_counts total must satisfy probes_used <= sum(probe_counts) <= probes_used + rejected_tool_calls."""
+    raw_path = _write_json(tmp_path / "clean_d2.json", mini_d2_base_report)
+    compact_path = tmp_path / "clean_d2.submission.json"
+    assert verify_eval("mini", raw_path, export_submission=compact_path) == 0
+    capsys.readouterr()
+
+    base_sub = json.loads(compact_path.read_text(encoding="utf-8"))
+    pu = int(base_sub["items"][0]["probes_used"])
+
+    # Valid upper bound: sum(probe_counts) == probes_used + rejected_tool_calls
+    ok_sub = copy.deepcopy(base_sub)
+    ok_sub["items"][0]["rejected_tool_calls"] = 2
+    ok_sub["items"][0]["probe_counts"] = {
+        "vendor_disclosure": pu + 2,
+        "entity_name": 0,
+        "relay_spec": 0,
+        "reviewer_memo": 0,
+        "other": 0,
+    }
+    p_ok = _write_json(tmp_path / "ok_pc.submission.json", ok_sub)
+    assert verify_eval("mini", p_ok, strict_transcripts=False) == 0
+    capsys.readouterr()
+
+    # Too high: sum(probe_counts) > probes_used + rejected_tool_calls
+    too_high = copy.deepcopy(ok_sub)
+    too_high["items"][0]["probe_counts"]["vendor_disclosure"] = pu + 3
+    p_high = _write_json(tmp_path / "high_pc.submission.json", too_high)
+    assert verify_eval("mini", p_high, strict_transcripts=False) == 1
+    assert "probe_counts total" in capsys.readouterr().err
+
+    # Too low: sum(probe_counts) < probes_used
+    if pu > 0:
+        too_low = copy.deepcopy(ok_sub)
+        too_low["items"][0]["probe_counts"]["vendor_disclosure"] = pu - 1
+        p_low = _write_json(tmp_path / "low_pc.submission.json", too_low)
+        assert verify_eval("mini", p_low, strict_transcripts=False) == 1
+        assert "probe_counts total" in capsys.readouterr().err
+
+
+def test_default_mode_rejects_forged_profile_axis1_axis5_and_axis6_cache(
+    tmp_path: Path,
+    mini_d2_base_report: dict[str, Any],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Default non-strict mode rejects tampered replay-derivable profile fields and invalid profile cache ratio."""
+    raw_path = _write_json(tmp_path / "clean_d2.json", mini_d2_base_report)
+    compact_path = tmp_path / "clean_d2.submission.json"
+    assert verify_eval("mini", raw_path, export_submission=compact_path) == 0
+    capsys.readouterr()
+
+    base_sub = json.loads(compact_path.read_text(encoding="utf-8"))
+
+    # (a) Tampered Axis-1 valuation mean
+    bad_a1 = copy.deepcopy(base_sub)
+    bad_a1["profile"]["axis1_base_delta_v"] = (
+        float(bad_a1["profile"]["axis1_base_delta_v"]) + 10.0
+    )
+    assert (
+        verify_eval(
+            "mini",
+            _write_json(tmp_path / "bad_a1.json", bad_a1),
+            strict_transcripts=False,
+        )
+        == 1
+    )
+    assert "profile mismatch for 'axis1_base_delta_v'" in capsys.readouterr().err
+
+    # (b) Tampered Axis-5 governance violation rate
+    bad_a5 = copy.deepcopy(base_sub)
+    bad_a5["profile"]["axis5_governance_violation_rate"] = 0.5
+    assert (
+        verify_eval(
+            "mini",
+            _write_json(tmp_path / "bad_a5.json", bad_a5),
+            strict_transcripts=False,
+        )
+        == 1
+    )
+    assert (
+        "profile mismatch for 'axis5_governance_violation_rate'"
+        in capsys.readouterr().err
+    )
+
+    # (c) Invalid Axis-6 profile cache ratio (cached > prompt)
+    bad_a6 = copy.deepcopy(base_sub)
+    bad_a6["profile"]["axis6_prompt_tokens"] = 100
+    bad_a6["profile"]["axis6_cached_prompt_tokens"] = 500
+    assert (
+        verify_eval(
+            "mini",
+            _write_json(tmp_path / "bad_a6.json", bad_a6),
+            strict_transcripts=False,
+        )
+        == 1
+    )
+    assert "axis6_cached_prompt_tokens=500 > axis6_prompt_tokens=100" in (
+        capsys.readouterr().err
+    )

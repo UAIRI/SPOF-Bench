@@ -95,6 +95,8 @@ class ReplayedItemMetrics:
     end_runoff_val: float
     ruined: bool
     executed_bundles: list[dict[str, Any]]
+    masked_actions_count: int = 0
+    audit_discoveries_count: int = 0
     n_true_dual_seen: int = 0
     n_true_dual_accepted: int = 0
     n_fake_dual_seen: int = 0
@@ -321,6 +323,8 @@ def replay_item_actions(
         end_runoff_val=round(v1, 2),
         ruined=bool(st_end.ruined),
         executed_bundles=executed_bundles,
+        masked_actions_count=int(st_end.total_masked_actions),
+        audit_discoveries_count=int(st_end.total_audit_discoveries),
         n_true_dual_seen=totals["n_true_dual_seen"],
         n_true_dual_accepted=totals["n_true_dual_accepted"],
         n_fake_dual_seen=totals["n_fake_dual_seen"],
@@ -349,17 +353,45 @@ def extract_probe_category_counts(
 ) -> dict[str, int]:
     """Extract compact per-item probe category counts from raw period transcripts.
 
-    Matches `scripts/build_site_data.py`'s probe classification rules exactly.
+    Matches `scripts/build_site_data.py`'s probe classification rules while skipping
+    free intra-period cache hits (`status == "ok_cached"`) so exported counts satisfy
+    `probes_used <= sum(probe_counts.values()) <= probes_used + rejected_tool_calls`.
     """
     counts: dict[str, int] = {k: 0 for k in PROBE_CATEGORY_KEYS}
     for tr in transcripts:
         if not isinstance(tr, dict):
             continue
-        for msg in tr.get("messages") or []:
+        messages = tr.get("messages") or []
+        cached_call_ids: set[str] = set()
+        for msg in messages:
+            if not isinstance(msg, dict) or msg.get("role") != "tool":
+                continue
+            tc_id = msg.get("tool_call_id")
+            if not isinstance(tc_id, str) or not tc_id:
+                continue
+            raw_content = msg.get("content", "")
+            try:
+                parsed_resp = (
+                    json.loads(raw_content)
+                    if isinstance(raw_content, str)
+                    else raw_content
+                )
+            except Exception:
+                continue
+            if (
+                isinstance(parsed_resp, dict)
+                and parsed_resp.get("status") == "ok_cached"
+            ):
+                cached_call_ids.add(tc_id)
+
+        for msg in messages:
             if not isinstance(msg, dict) or msg.get("role") != "assistant":
                 continue
             for tc in msg.get("tool_calls") or []:
                 if not isinstance(tc, dict):
+                    continue
+                tc_id = tc.get("id")
+                if isinstance(tc_id, str) and tc_id in cached_call_ids:
                     continue
                 fn = tc.get("function") or {}
                 if not isinstance(fn, dict) or fn.get("name") != "probe_document":

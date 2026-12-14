@@ -581,3 +581,116 @@ vm.runInNewContext(lbSrc, sandbox);
     assert "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;" in out["collapsedTbody"]
     assert 'onmouseover="alert(1)"' not in out["collapsedTbody"]
     assert "#60a5fa" in out["collapsedTbody"]
+
+
+def test_ingest_dry_run_rejects_forged_governance_and_out_of_bounds_telemetry(
+    tmp_path: Path,
+) -> None:
+    """scripts/ingest_submission.py --dry-run must exit non-zero and print no entry when
+    governance counts, ruin state, usage cache ratio, or telemetry bounds are forged."""
+    import sys
+
+    forged = json.loads(GEMINI_SUBMISSION.read_text(encoding="utf-8"))
+    item0 = forged["items"][0]
+    item0["ruined"] = not bool(item0.get("ruined", False))
+    item0["masked_actions_count"] = int(item0.get("masked_actions_count", 0)) + 2
+    item0["usage"] = {
+        "prompt_tokens": 1000,
+        "cached_prompt_tokens": 5000,  # Would forge 500.0% cache hit rate
+        "cache_creation_tokens": 0,
+        "completion_tokens": 100,
+        "reasoning_tokens": 0,
+    }
+    item0["probes_used"] = 9999
+    forged_path = tmp_path / "forged_gemini.submission.json"
+    forged_path.write_text(json.dumps(forged), encoding="utf-8")
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(INGEST_SCRIPT),
+            "--submission",
+            str(forged_path),
+            "--leaderboard",
+            str(LEADERBOARD_JSON),
+            "--key",
+            "forged-model",
+            "--label",
+            "Forged Model",
+            "--family",
+            "Forged",
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode != 0
+    assert "{" not in proc.stdout
+    for field in (
+        "ruined",
+        "masked_actions_count",
+        "probes_used",
+        "cached_prompt_tokens",
+    ):
+        assert field in proc.stderr, f"Expected {field!r} in stderr:\n{proc.stderr}"
+
+
+def test_build_leaderboard_entry_rejects_unchecked_raw_telemetry() -> None:
+    """build_leaderboard_entry itself must reject invalid usage/telemetry/governance even if called directly."""
+    from spof_bench.replay_metrics import ReplayedItemMetrics
+
+    mod = _load_ingest_module()
+    pack = BenchmarkPack.load(resolve_pack_path("mini"), verify=True)
+    lb = json.loads(LEADERBOARD_JSON.read_text(encoding="utf-8"))
+    it = pack.items[0]
+
+    replayed = ReplayedItemMetrics(
+        item_id=it.item_id,
+        group=it.group,
+        tier=it.tier,
+        cold_triage=it.cold_triage,
+        delta_v=100.0,
+        end_runoff_val=500.0,
+        ruined=False,
+        executed_bundles=[{"next_posture": "balanced"}],
+        masked_actions_count=0,
+        audit_discoveries_count=0,
+    )
+    bad_raw = {
+        "item_id": it.item_id,
+        "ruined": False,
+        "masked_actions_count": 0,
+        "audit_discoveries_count": 0,
+        "probes_used": 0,
+        "rejected_tool_calls": 0,
+        "default_action_periods": 0,
+        "usage": {
+            "prompt_tokens": 100,
+            "cached_prompt_tokens": 500,
+            "cache_creation_tokens": 0,
+            "completion_tokens": 10,
+            "reasoning_tokens": 0,
+        },
+    }
+    with pytest.raises(
+        ValueError, match="cached_prompt_tokens=500 > prompt_tokens=100"
+    ):
+        mod.build_leaderboard_entry(
+            replayed_items=[replayed],
+            raw_items=[bad_raw],
+            pack=pack,
+            run_meta={},
+            profile=None,
+            max_diff=0.0,
+            offline_baselines=lb["offline_baselines"],
+            key="direct-forged",
+            label="Direct Forged",
+            family="Test",
+            edition="llm",
+            color="#38bdf8",
+            tag="Test",
+            tag_zh="测试",
+            summary="Test",
+            summary_zh="测试",
+        )

@@ -1524,6 +1524,7 @@ def test_verify_replay_loads_gzipped_json(tmp_path: Path) -> None:
         )
     data = json.loads(sub.read_text(encoding="utf-8"))
     data["items"] = data["items"][:1]
+    data["profile"] = None
     gz_path = tmp_path / "sample.full_cot.json.gz"
     with gzip.open(gz_path, "wt", encoding="utf-8") as fh:
         json.dump(data, fh)

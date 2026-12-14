@@ -554,7 +554,7 @@ def test_verify_eval_export_submission_scrubs_metadata_and_preserves_replay_pari
     raw["run_metadata"]["backend"]["base_url"] = (
         "https://alice:hunter2@api.example.com/v1/chat?api_key=sk-proj-1234567890abcdef#frag"
     )
-    raw["profile"]["model"] = "cloudflare/clef-2 (key=sk-proj-1234567890abcdefghij)"
+    raw["profile"] = {"model": "cloudflare/clef-2 (key=sk-proj-1234567890abcdefghij)"}
     raw["items"][0]["debug_note"] = (
         "Saved at /home/runner/trace.json by ops@example.org"
     )
