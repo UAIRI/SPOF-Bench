@@ -30,7 +30,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from abc import ABC, abstractmethod
-from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -44,8 +43,10 @@ from .benchmark_pack import BenchmarkPack, ForkItem
 from .engine import AvailabilityBrokerEnv, compute_state_hash
 from .harness import AgentHarness
 from .http_security import (
+    extract_header_secrets as _extract_header_secrets,
     is_local_host,
     read_http_error_detail,
+    redact_http_error_text as _redact_text,
     redact_url,
     safe_urlopen,
     sanitize_endpoint_url,
@@ -255,82 +256,6 @@ def _redact_url(url: str) -> str:
     return redact_url(url)
 
 
-_SENSITIVE_HEADER_SUBSTRINGS = ("key", "token", "auth", "secret", "cookie")
-_MIN_SECRET_REDACT_LEN = 4
-
-_TEXT_URL_USERINFO_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://)[^/?#\s'\"<>]+@")
-_TEXT_SENSITIVE_QUERY_RE = re.compile(
-    r"([?&](?:key|api_key|apikey|token|access_token|secret|auth)=)[^&#\s'\"\)\]}<>]+",
-    re.IGNORECASE,
-)
-_TEXT_BEARER_RE = re.compile(r"(\bBearer\s+)[^\s'\",;}\])]+", re.IGNORECASE)
-_TEXT_KEY_VALUE_RE = re.compile(
-    r"\b(api[_-]?key|access[_-]?token|auth[_-]?token|x-api-key|x-goog-api-key)(\s*[:=]\s*['\"]?)([A-Za-z0-9._~+/=-]{8,})",
-    re.IGNORECASE,
-)
-_TEXT_COMMON_KEY_RES = (
-    re.compile(r"\bsk-[A-Za-z0-9_-]{12,}\b"),
-    re.compile(r"\bAIza[0-9A-Za-z_-]{20,}\b"),
-    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
-    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
-)
-
-
-def _extract_header_secrets(headers: dict[str, str] | None) -> list[str]:
-    """Extract credential values from outgoing request headers for error redaction."""
-    if not headers:
-        return []
-    secrets: list[str] = []
-    for key, val in headers.items():
-        if not isinstance(key, str) or not isinstance(val, str):
-            continue
-        kl = key.strip().lower()
-        if not any(s in kl for s in _SENSITIVE_HEADER_SUBSTRINGS):
-            continue
-        raw = val.strip()
-        if not raw:
-            continue
-        if kl in ("authorization", "proxy-authorization") and " " in raw:
-            _, cred = raw.split(None, 1)
-            cred = cred.strip()
-            if len(cred) >= _MIN_SECRET_REDACT_LEN:
-                secrets.append(cred)
-            if len(raw) >= _MIN_SECRET_REDACT_LEN:
-                secrets.append(raw)
-        elif len(raw) >= _MIN_SECRET_REDACT_LEN:
-            secrets.append(raw)
-    return secrets
-
-
-def _redact_text(text: str, *, secrets: Iterable[str] = ()) -> str:
-    """Scrub explicit request secrets, bearer tokens, query secrets, and common API keys from text."""
-    out = text if isinstance(text, str) else str(text)
-    if not out:
-        return out
-
-    clean_secrets = sorted(
-        {
-            s.strip()
-            for s in secrets
-            if isinstance(s, str) and len(s.strip()) >= _MIN_SECRET_REDACT_LEN
-        },
-        key=len,
-        reverse=True,
-    )
-    for secret in clean_secrets:
-        out = out.replace(secret, "REDACTED")
-
-    out = _TEXT_URL_USERINFO_RE.sub(r"\1", out)
-    out = _TEXT_SENSITIVE_QUERY_RE.sub(r"\1REDACTED", out)
-    out = _TEXT_BEARER_RE.sub(r"\1REDACTED", out)
-    out = _TEXT_KEY_VALUE_RE.sub(r"\1\2REDACTED", out)
-    for pattern in _TEXT_COMMON_KEY_RES:
-        out = pattern.sub("REDACTED", out)
-    return out
-
-
 _MAX_RETRY_AFTER_S = 300.0
 _RETRYABLE_HTTP_STATUS_CODES = (408, 429, 500, 502, 503, 504, 529)
 
@@ -403,10 +328,7 @@ def _post_json_with_retry(
                     pass
                 time.sleep(_retry_delay_s(attempt, 1.5, 25.0, retry_after=ra))
                 continue
-            err_detail = _redact_text(
-                read_http_error_detail(e, max_chars=500),
-                secrets=req_secrets,
-            )
+            err_detail = read_http_error_detail(e, max_chars=500, secrets=req_secrets)
             raise RuntimeError(f"HTTP {e.code} from {safe_url}: {err_detail}") from None
         except (_RETRYABLE_NET_ERRORS + (json.JSONDecodeError,)) as e:
             last_err = e
@@ -530,10 +452,7 @@ def _post_sse_openai_with_retry(
                     pass
                 time.sleep(_retry_delay_s(attempt, 2.0, 30.0, retry_after=ra))
                 continue
-            err_body = _redact_text(
-                read_http_error_detail(e, max_chars=500),
-                secrets=req_secrets,
-            )
+            err_body = read_http_error_detail(e, max_chars=500, secrets=req_secrets)
             if (
                 e.code in (400, 422)
                 and not dropped_stream_opts

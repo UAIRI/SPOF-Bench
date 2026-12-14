@@ -36,34 +36,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .http_security import read_http_error_detail, safe_urlopen, validate_url
-from .runner import (
-    LLMBackend,
-    LLMResponse,
-    TokenUsage,
-    ToolCallRequest,
-    _extract_header_secrets,
-    _redact_text,
-    _retry_delay_s,
+from .http_security import (
+    extract_header_secrets as _extract_header_secrets,
+    filter_response_headers as _filter_response_headers,
+    read_http_error_detail,
+    redact_http_error_text as _redact_text,
+    safe_urlopen,
+    validate_url,
 )
-
-_SENSITIVE_RESPONSE_HEADER_SUBSTRINGS = ("key", "token", "auth", "secret", "cookie")
-
-
-def _filter_response_headers(
-    resp_headers: dict[str, str],
-    allowed_prefixes: tuple[str, ...],
-) -> dict[str, str]:
-    """Keep only allowlisted response header prefixes while excluding sensitive header names."""
-    filtered: dict[str, str] = {}
-    for k, v in resp_headers.items():
-        kl = k.lower()
-        if not kl.startswith(allowed_prefixes):
-            continue
-        if any(s in kl for s in _SENSITIVE_RESPONSE_HEADER_SUBSTRINGS):
-            continue
-        filtered[k] = v
-    return filtered
+from .runner import LLMBackend, LLMResponse, TokenUsage, ToolCallRequest, _retry_delay_s
 
 # Strictly observable surface regexes covering canonical + paraphrased prose (Skin A & B).
 _FEE_RE = re.compile(r"(?:\$|USD\s*)(\d+(?:\.\d+)?)k\b", re.IGNORECASE)
@@ -217,10 +198,7 @@ class _HTTPDecisionClient(DecisionClient):
                     return data, dict(resp.headers), resp.status, elapsed_ms
             except urllib.error.HTTPError as e:
                 retry_after = e.headers.get("Retry-After") if e.headers else None
-                err_detail = _redact_text(
-                    read_http_error_detail(e, max_chars=600),
-                    secrets=req_secrets,
-                )
+                err_detail = read_http_error_detail(e, max_chars=600, secrets=req_secrets)
                 if e.code in self._RETRYABLE_HTTP_CODES and attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=25.0, retry_after=retry_after))
                     last_err = RuntimeError(f"{self._retry_http_error_prefix} {e.code}: {err_detail[:400]}")
