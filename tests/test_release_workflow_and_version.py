@@ -289,6 +289,10 @@ def test_release_workflow_security_and_structure() -> None:
     assert "results/leaderboard_v0.7.json" in validate_block
     assert "from spof_bench.benchmark_pack import BenchmarkPack" in validate_block
     assert "from forkbench.benchmark_pack" not in validate_block
+    assert (
+        'spof-bench-verify --pack core --eval "$f" --strict-submission'
+        in validate_block
+    )
     assert "spof_bench/packs/forkbench_core_v0.7.json" in validate_block
     assert "forkbench/packs/forkbench_" not in validate_block
     assert "python -m build" in validate_block

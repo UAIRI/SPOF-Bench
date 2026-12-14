@@ -92,60 +92,66 @@ pytest -q
 
 #### 方式 A — UK AISI Inspect AI（工具调用大模型，推荐）
 
+默认将包含可重放轨迹的 `.eval` 日志写入 `logs/` 目录：
+
 ```bash
 # 12 局快速冒烟测试
 inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
-# 64 局主榜完整评测（默认保存可重放轨迹）
+# 64 局主榜完整评测
 inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 # Wheel 兼容别名：inspect eval forkbench/spofbench_core_v07 --model openai/your-model
+
+# 168 局加固版 Core Stress v0.7.2 压力题包
+inspect eval spof_bench/spofbench_core_stress_v07 --model openai/your-model
 ```
 
 #### 方式 B — 原生断点续跑 CLI（工具调用大模型）
 
-支持 OpenAI 兼容接口（OpenAI、OpenRouter、DeepSeek、阿里云百炼等）、Anthropic 与 Google Gemini：
+支持 OpenAI 兼容接口（OpenAI、OpenRouter、DeepSeek、阿里云百炼等）、Anthropic 与 Google Gemini。默认自动保存完整轨迹，并在 `logs/` 下生成带时间戳的输出文件与断点文件：
 
 ```bash
-export OPENAI_API_KEY="sk-..."   # 或 OPENROUTER_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY
 spof-bench \
   --pack core --groups base \
   --provider openai --model your-model \
-  --max-tool-rounds 12 --workers 8 \
-  --checkpoint ckpt_core_base64.jsonl \
-  --save-transcripts --out eval_out.json
+  --max-tool-rounds 12 --workers 8
 ```
 
 #### 方式 C — 决策型模型统一协议（System-1 Decision Model）
 
-使用主榜**同预算交互查档 Mode A 协议（`--interactive`，`B = 4/5` 次/期，64 局约 `$0.37–$4.44`）**评测任意受支持的决策型模型；省略 `--interactive` 可运行全上下文上界消融（`$0.12–$1.58`）：
+使用主榜**同预算交互查档 Mode A 协议（`--interactive`，`B = 4/5` 次/期，64 局约 `$0.37–$4.44`）**评测任意受支持的决策型模型；省略 `--interactive` 可运行全上下文上界消融（`$0.12–$1.58`）。默认保存轨迹并将断点与输出写入 `logs/`：
 
 ```bash
-# OpenRouter Decisions API — 主榜同预算交互查档 Mode A
-export OPENROUTER_API_KEY="sk-or-..."
+# OpenRouter Decisions API（需配置 OPENROUTER_API_KEY）— 主榜同预算交互查档 Mode A
 spof-bench-dm \
   --provider openrouter --model perplexity/pplx-decider-v1.2 \
   --interactive \
-  --pack core --groups base --workers 8 \
-  --checkpoint ckpt_pplx12_int.jsonl --save-transcripts --out eval_pplx12_interactive.json
+  --pack core --groups base --workers 8
 
-# TypeSafe Jev System One API — 主榜同预算交互查档 Mode A
-export TYPESAFE_API_KEY="..."
+# TypeSafe Jev System One API（需配置 TYPESAFE_API_KEY）— 主榜同预算交互查档 Mode A
 spof-bench-dm \
   --provider jev --model jev-latest \
   --interactive \
-  --pack core --groups base --workers 8 \
-  --checkpoint ckpt_jev_int.jsonl --save-transcripts --out eval_jev_interactive.json
+  --pack core --groups base --workers 8
 ```
 
 ### 3. 确定性离线重放核验
 
-向榜单提交任何大模型或决策型模型结果前，请确认离线重放与线上评分误差严格为 `0.0000`，并导出轻量 CI 提交文件（请勿将多 MB 原始完整轨迹或 `.ckpt.jsonl` 文件提交到 git）：
+向榜单提交任何大模型、Inspect AI 或决策型模型结果前，请使用 `--strict-submission`（与 PR CI 门禁一致）确认离线重放与线上评分误差严格为 `0.0000`，并导出轻量 CI 提交文件（约 300 KB）。若使用 Inspect AI，请传入默认的 `logs/<run>.eval` 路径并搭配 `--export-submission`，由校验器基于重放自动补齐必需的 `profile` 摘要（请勿将多 MB 原始完整轨迹或 `.ckpt.jsonl` 文件提交到 git）：
 
 ```bash
+# 原生 CLI / 决策型模型 JSON 日志（默认写入 logs/）
 spof-bench-verify \
   --pack core \
-  --eval eval_out.json \
-  --tol 1e-4 \
+  --eval logs/<run>/eval_<run>.json \
+  --strict-submission \
+  --export-submission results/submissions/your-model.submission.json
+
+# Inspect AI .eval 日志（默认写入 logs/*.eval；需搭配 --export-submission 补齐 profile）
+spof-bench-verify \
+  --pack core \
+  --eval logs/<run>.eval \
+  --strict-submission \
   --export-submission results/submissions/your-model.submission.json
 ```
 
@@ -190,7 +196,7 @@ SPOF-Bench/
 
 详见 [docs/submission_guide.md](docs/submission_guide.md) 与 [CONTRIBUTING.md](CONTRIBUTING.md)：
 
-1. **公开集通道（重放验证 PR）：** 使用工具调用 LLM 或决策型模型协议跑完 `forkbench_core_v0.7.json`（`--groups base`，64 局），确认 `verify_replay.py` 输出 `max |ΔV_live - ΔV_replay| == 0.0000`，并按 PR 模板提交。
+1. **公开集通道（重放验证 PR）：** 使用 `spof-bench`、`spof-bench-dm` 或 Inspect AI 跑完 `core`（`--groups base`，64 局，日志默认写入 `logs/`），运行 `spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json`（Inspect AI 使用 `--eval logs/<run>.eval`）确认 `max |ΔV_live - ΔV_replay| == 0.0000`，并按 PR 模板提交该紧凑提交文件。
 2. **封闭私有集通道：** 通过 [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) 模板提交 Issue，在未公开供应商词表与独立随机种子（`50,000–59,999`）上完成服务端无污染评测。
 
 ---

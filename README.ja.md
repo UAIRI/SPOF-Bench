@@ -92,60 +92,66 @@ pytest -q
 
 #### Option A — UK AISI Inspect AI（ツール呼び出し LLM、推奨）
 
+デフォルトで再現用トランスクリプトを含む `.eval` ログを `logs/` 配下に保存します：
+
 ```bash
 # 12 問スモークテスト
 inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
-# 64 問公式リーダーボード評価（デフォルトで再現用トランスクリプト保存）
+# 64 問公式リーダーボード評価
 inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 # Wheel 互換エイリアス: inspect eval forkbench/spofbench_core_v07 --model openai/your-model
+
+# 168 問 Core Stress v0.7.2 コンパニオンパック
+inspect eval spof_bench/spofbench_core_stress_v07 --model openai/your-model
 ```
 
 #### Option B — ネイティブ CLI（チェックポイント再開対応）
 
-OpenAI 互換 API（OpenAI、OpenRouter、DeepSeek、DashScope 等）、Anthropic、Google Gemini に対応しています：
+OpenAI 互換 API（OpenAI、OpenRouter、DeepSeek、DashScope 等）、Anthropic、Google Gemini に対応しています。トランスクリプトはデフォルトで保存され、タイムスタンプ付きの出力ファイルとチェックポイントが `logs/` 配下に自動作成されます：
 
 ```bash
-export OPENAI_API_KEY="sk-..."   # または OPENROUTER_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY
 spof-bench \
   --pack core --groups base \
   --provider openai --model your-model \
-  --max-tool-rounds 12 --workers 8 \
-  --checkpoint ckpt_core_base64.jsonl \
-  --save-transcripts --out eval_out.json
+  --max-tool-rounds 12 --workers 8
 ```
 
 #### Option C — 意思決定モデル統一プロトコル（System-1 Decision Model）
 
-主要リーダーボードの**同一予算 Interactive Mode A（`--interactive`、`B = 4/5` 回/期、64 問 `$0.37–$4.44`）**で評価します（`--interactive` を省略するとフルコンテキスト上限アブレーション `$0.12–$1.58` を実行）：
+主要リーダーボードの**同一予算 Interactive Mode A（`--interactive`、`B = 4/5` 回/期、64 問 `$0.37–$4.44`）**で評価します（`--interactive` を省略するとフルコンテキスト上限アブレーション `$0.12–$1.58` を実行）。トランスクリプト、チェックポイント、出力はデフォルトで `logs/` に保存されます：
 
 ```bash
-# OpenRouter Decisions API — 主要 Interactive Mode A
-export OPENROUTER_API_KEY="sk-or-..."
+# OpenRouter Decisions API（OPENROUTER_API_KEY が必要）— 主要 Interactive Mode A
 spof-bench-dm \
   --provider openrouter --model perplexity/pplx-decider-v1.2 \
   --interactive \
-  --pack core --groups base --workers 8 \
-  --checkpoint ckpt_pplx12_int.jsonl --save-transcripts --out eval_pplx12_interactive.json
+  --pack core --groups base --workers 8
 
-# TypeSafe Jev System One API — 主要 Interactive Mode A
-export TYPESAFE_API_KEY="..."
+# TypeSafe Jev System One API（TYPESAFE_API_KEY が必要）— 主要 Interactive Mode A
 spof-bench-dm \
   --provider jev --model jev-latest \
   --interactive \
-  --pack core --groups base --workers 8 \
-  --checkpoint ckpt_jev_int.jsonl --save-transcripts --out eval_jev_interactive.json
+  --pack core --groups base --workers 8
 ```
 
 ### 3. 決定論的オフライン・リプレイ検証
 
-リーダーボード提出前に、凍結パックとの評価誤差が厳密に `0.0000` であることを確認し、軽量な CI 検証用ファイルを出力してください（数 MB の生トランスクリプトや `.ckpt.jsonl` ファイルは git にコミットしないでください）：
+リーダーボード提出前に、PR CI と同じ `--strict-submission` を付けて凍結パックとの評価誤差が厳密に `0.0000` であることを確認し、軽量な CI 検証用ファイル（約 300 KB）を出力してください。Inspect AI ログの場合は、デフォルトの `logs/<run>.eval` に `--export-submission` を併用してリプレイから必須の `profile` を生成します（数 MB の生トランスクリプトや `.ckpt.jsonl` ファイルは git にコミットしないでください）：
 
 ```bash
+# ネイティブ CLI / 意思決定モデルの JSON ログ（デフォルトで logs/ に出力）
 spof-bench-verify \
   --pack core \
-  --eval eval_out.json \
-  --tol 1e-4 \
+  --eval logs/<run>/eval_<run>.json \
+  --strict-submission \
+  --export-submission results/submissions/your-model.submission.json
+
+# Inspect AI の .eval ログ（デフォルトで logs/*.eval に出力；--export-submission で profile を補完）
+spof-bench-verify \
+  --pack core \
+  --eval logs/<run>.eval \
+  --strict-submission \
   --export-submission results/submissions/your-model.submission.json
 ```
 
@@ -190,7 +196,7 @@ SPOF-Bench/
 
 詳細は [docs/submission_guide.md](docs/submission_guide.md) および [CONTRIBUTING.md](CONTRIBUTING.md) をご参照ください。
 
-1. **公開トラック（リプレイ検証済み PR）：** LLM または意思決定モデルプロトコルで `forkbench_core_v0.7.json`（`--groups base`、64 問）を実行し、`verify_replay.py` で `max |ΔV_live - ΔV_replay| == 0.0000` を確認のうえ PR テンプレートから提出します。
+1. **公開トラック（リプレイ検証済み PR）：** `spof-bench`、`spof-bench-dm`、または Inspect AI（ログはデフォルトで `logs/` に出力）で `core`（`--groups base`、64 問）を実行し、`spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json`（Inspect AI は `--eval logs/<run>.eval`）で `max |ΔV_live - ΔV_replay| == 0.0000` を確認のうえ PR テンプレートから提出します。
 2. **非公開ホールドアウト分割：** [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) テンプレートから Issue を作成すると、非公開語彙と独立シード（`50,000–59,999`）によるデータ汚染のないサーバー側検証を受けられます。
 
 ---

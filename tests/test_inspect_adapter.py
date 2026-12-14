@@ -1134,3 +1134,16 @@ def test_inspect_task_parameter_forwarding(monkeypatch: pytest.MonkeyPatch):
     assert captured_solver_kwargs[-1]["runoff_samples"] == 300
     assert captured_solver_kwargs[-1]["save_transcripts"] is False
     assert captured_solver_kwargs[-1]["max_tool_rounds"] == 9
+
+    # 4. spofbench_core_stress_v07 loads core_stress pack by default and forwards runner parameters
+    t4 = registry_mod.spofbench_core_stress_v07(
+        max_items=5,
+        runoff_samples=250,
+        save_transcripts=False,
+        max_tool_rounds=6,
+    )
+    assert len(t4.dataset) == 5
+    assert "core_stress" in (t4.dataset.name or "")
+    assert captured_solver_kwargs[-1]["runoff_samples"] == 250
+    assert captured_solver_kwargs[-1]["save_transcripts"] is False
+    assert captured_solver_kwargs[-1]["max_tool_rounds"] == 6

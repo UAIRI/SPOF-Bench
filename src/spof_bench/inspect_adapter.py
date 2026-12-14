@@ -97,6 +97,7 @@ AsyncCompleter = Callable[
 ]
 
 DEFAULT_CORE_PACK = "artifacts/forkbench_core_v0.7.json"
+DEFAULT_CORE_STRESS_PACK = "artifacts/forkbench_core_stress_v0.7.2.json"
 DEFAULT_MINI_PACK = "artifacts/forkbench_mini_v0.7.json"
 
 _SIM_EXECUTOR_LOCK = threading.Lock()

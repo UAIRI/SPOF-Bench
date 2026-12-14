@@ -1,7 +1,108 @@
 /* Pre-Run API Cost Estimator & Pack Checksum Registry for SPOF-Bench v0.7.0 */
 (function () {
-  const { esc, loadJSON, withDataLoader } = window.SPOF;
+  const { esc, loadJSON, withDataLoader, initSegmentedControl, syncScrollableRegions } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
+
+  const COMMAND_TABS = {
+    setup: {
+      container: "#setup-tabs",
+      targetId: "cmd-setup",
+      defaultValue: "pypi",
+      commands: {
+        pypi: 'pip install "spof-bench[inspect]"',
+        mock: "spof-bench --pack mini --provider mock --model frontier_multihop --max-items 2",
+        source:
+          'git clone https://github.com/UAIRI/SPOF-Bench.git && cd SPOF-Bench && pip install -e ".[inspect,dev]"',
+      },
+    },
+    inspect: {
+      container: "#inspect-tabs",
+      targetId: "cmd-inspect",
+      defaultValue: "primary",
+      commands: {
+        smoke: "inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model",
+        primary: "inspect eval spof_bench/spofbench_core_v07 --model openai/your-model",
+        stress: "inspect eval spof_bench/spofbench_core_stress_v07 --model openai/your-model",
+      },
+    },
+    cli: {
+      container: "#cli-tabs",
+      targetId: "cmd-cli",
+      defaultValue: "primary",
+      commands: {
+        smoke: "spof-bench --pack mini --groups base --provider openai --model your-model",
+        primary: "spof-bench --pack core --groups base --provider openai --model your-model --workers 8",
+      },
+    },
+    dm: {
+      container: "#dm-tabs",
+      targetId: "cmd-dm",
+      noteId: "dm-prereq",
+      defaultValue: "openrouter",
+      commands: {
+        openrouter:
+          "spof-bench-dm --provider openrouter --model perplexity/pplx-decider-v1.2 --interactive --pack core --groups base --workers 8",
+        jev: "spof-bench-dm --provider jev --model jev-latest --interactive --pack core --groups base --workers 8",
+      },
+      noteKeys: {
+        openrouter: "sub.optC.prereq.openrouter",
+        jev: "sub.optC.prereq.jev",
+      },
+    },
+    verify: {
+      container: "#verify-tabs",
+      targetId: "cmd-verify",
+      noteId: "verify-note",
+      defaultValue: "native",
+      commands: {
+        native:
+          "spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json",
+        inspect:
+          "spof-bench-verify --pack core --eval logs/<run>.eval --strict-submission --export-submission results/submissions/<model>.submission.json",
+      },
+      noteKeys: {
+        native: "sub.ver.note.native",
+        inspect: "sub.ver.note.inspect",
+      },
+    },
+  };
+
+  let commandTabsBound = false;
+
+  function applyCommandTab(cfg, value) {
+    const cmd = cfg.commands[value];
+    const codeEl = document.getElementById(cfg.targetId);
+    if (codeEl && typeof cmd === "string") {
+      codeEl.textContent = cmd;
+      if (typeof syncScrollableRegions === "function") {
+        syncScrollableRegions(codeEl);
+      }
+    }
+    if (cfg.noteId && cfg.noteKeys && cfg.noteKeys[value]) {
+      const noteEl = document.getElementById(cfg.noteId);
+      const key = cfg.noteKeys[value];
+      if (noteEl) {
+        noteEl.setAttribute("data-i18n", key);
+        if (window.SPOF_I18N && typeof window.SPOF_I18N.t === "function") {
+          const translated = window.SPOF_I18N.t(key);
+          if (translated && translated !== key) {
+            noteEl.textContent = translated;
+          }
+        }
+      }
+    }
+  }
+
+  function bindCommandTabsOnce() {
+    if (commandTabsBound || typeof initSegmentedControl !== "function") return;
+    commandTabsBound = true;
+    Object.values(COMMAND_TABS).forEach((cfg) => {
+      initSegmentedControl(cfg.container, {
+        initialValue: cfg.defaultValue,
+        onChange: (value) => applyCommandTab(cfg, value),
+      });
+    });
+  }
 
   let PACK_DATA = null;
 
@@ -156,6 +257,7 @@
   }
 
   function init() {
+    bindCommandTabsOnce();
     bindEstimatorOnce();
     syncSelectLabels();
     calc();

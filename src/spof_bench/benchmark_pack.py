@@ -1190,7 +1190,7 @@ def resolve_pack_path(pack_path: str | Path) -> Path:
     raise FileNotFoundError(
         f"SPOF-Bench pack not found for '{pack_path}' "
         f"(checked '{p}', bundled '{bundled}', legacy '{legacy_bundled}', and '{repo_root / 'artifacts' / filename}'). "
-        "Refusing to silently generate a fallback pack; pass --pack core|mini|clean4t0 or a valid JSON path."
+        "Refusing to silently generate a fallback pack; pass --pack core|core_stress|mini|clean4t0 or a valid JSON path."
     )
 
 

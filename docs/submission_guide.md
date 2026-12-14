@@ -6,27 +6,28 @@ SPOF-Bench maintains two verification tracks:
 
 1. **Configure your provider API key and run the frozen primary split (`Core Base-64`):**
 
-   Set the environment variable matching your provider (`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or `TYPESAFE_API_KEY` for TypeSafe Jev decision models):
+   Set the environment variable matching your provider (`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or `TYPESAFE_API_KEY` for TypeSafe Jev decision models). `spof-bench` and `spof-bench-dm` save transcripts by default and write timestamped outputs and checkpoints under `logs/` automatically:
 
    ```bash
-   export OPENAI_API_KEY="sk-..."   # or OPENROUTER_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY
    spof-bench \
      --pack core --groups base \
      --provider openai --model YOUR_MODEL \
-     --max-tool-rounds 12 --workers 8 \
-     --checkpoint ckpt_run.jsonl \
-     --save-transcripts --out eval_run.json
+     --max-tool-rounds 12 --workers 8
    ```
-   *(Or via UK AISI Inspect AI: `inspect eval spof_bench/spofbench_core_v07 --model PROVIDER/MODEL` — or wheel compatibility alias `forkbench/spofbench_core_v07` — which saves transcripts automatically; or via `spof-bench-dm` for System-1 decision models.)*
+   *(Or via UK AISI Inspect AI: `inspect eval spof_bench/spofbench_core_v07 --model PROVIDER/MODEL` — or wheel compatibility alias `forkbench/spofbench_core_v07` — which saves `.eval` logs with transcripts under `logs/` automatically; or via `spof-bench-dm` for System-1 decision models.)*
 
 2. **Verify deterministic offline replay and export a compact CI-replayable submission:**
    ```bash
-   spof-bench-verify --pack core --eval <file> --strict-submission --export-submission results/submissions/<slug>.submission.json
+   # Native CLI / Decision Model JSON log (written under logs/ by default)
+   spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<slug>.submission.json
+
+   # Inspect AI .eval log (written to logs/*.eval by default; --export-submission populates required profile)
+   spof-bench-verify --pack core --eval logs/<run>.eval --strict-submission --export-submission results/submissions/<slug>.submission.json
    ```
    Confirm the output ends with:
    `[PASS] verified 64 items against forkbench_core_v0.7.json: max |ΔV_live - ΔV_replay| = 0.0000`
 
-   *Why export a submission JSON?* Full raw evaluation logs with chain-of-thought text are typically 15–45 MB each. `--export-submission` strips verbose prose/CoT while retaining the exact deterministic per-period `action_bundles`, `probe_counts`, metadata, `profile`, and verified metrics (~200–400 KB), so GitHub Actions CI replays your entire 64-game run automatically in pull requests without bloating git history.
+   *Why export a submission JSON?* Full raw evaluation logs with chain-of-thought text are typically 15–45 MB each. `--export-submission` strips verbose prose/CoT while retaining the exact deterministic per-period `action_bundles`, `probe_counts`, metadata, `profile`, and verified metrics (~200–400 KB) — and for Inspect AI `.eval` logs (which do not store a precomputed `profile`), `--export-submission` is required under `--strict-submission` so `spof-bench-verify` populates `profile` from deterministic replay. GitHub Actions CI then replays your entire 64-game run automatically in pull requests without bloating git history.
 
 3. **Open a Pull Request on GitHub** committing **only** `results/submissions/<slug>.submission.json` using `.github/PULL_REQUEST_TEMPLATE.md` and include:
    - Exact model identifier, provider, date evaluated, and decoding parameters (`temperature`, `reasoning_effort` / thinking config, `max_tokens`, `max_tool_rounds`).
