@@ -4,20 +4,28 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import copy
+import json
 import os
 import statistics
+import subprocess
+import sys
 import threading
 import tomllib
 from dataclasses import asdict, fields
 from pathlib import Path
 from types import SimpleNamespace
 
-from forkbench.benchmark_pack import BenchmarkPack
-from forkbench.inspect_adapter import (
+import pytest
+
+from spof_bench.benchmark_pack import BenchmarkPack
+from spof_bench.inspect_adapter import (
     DEFAULT_CORE_PACK,
     DEFAULT_MINI_PACK,
+    HAS_INSPECT_AI,
     _from_inspect_output,
     _get_sim_executor,
+    _project_transcript_messages,
     _shutdown_sim_executor,
     build_sample_records,
     fork_item_from_dict,
@@ -25,7 +33,7 @@ from forkbench.inspect_adapter import (
     run_fork_item_async,
     score_result_payload,
 )
-from forkbench.runner import (
+from spof_bench.runner import (
     BenchmarkRunner,
     ItemRunResult,
     LLMBackend,
@@ -43,10 +51,11 @@ def test_pyproject_v06_metadata_and_inspect_entrypoint():
     assert data["project"]["name"] == "spof-bench"
     assert data["project"]["version"].startswith("0.7.")
     assert "inspect-ai" in data["project"]["optional-dependencies"]["inspect"][0]
-    assert data["project"]["scripts"]["spof-bench"] == "forkbench.cli:main"
-    assert data["project"]["scripts"]["spof-bench-dm"] == "forkbench.decision_model:cli_main"
-    assert data["project"]["scripts"]["spof-bench-verify"] == "forkbench.verify_replay:main"
-    assert data["project"]["scripts"]["forkbench-eval"] == "forkbench.cli:main"
+    assert data["project"]["scripts"]["spof-bench"] == "spof_bench.cli:main"
+    assert data["project"]["scripts"]["spof-bench-dm"] == "spof_bench.decision_model:cli_main"
+    assert data["project"]["scripts"]["spof-bench-verify"] == "spof_bench.verify_replay:main"
+    assert data["project"]["scripts"]["spof-bench-privacy-check"] == "spof_bench.privacy:main"
+    assert data["project"]["scripts"]["forkbench-eval"] == "spof_bench.cli:main"
     assert data["project"]["entry-points"]["inspect_ai"]["spof_bench"] == "spof_bench._registry"
     assert data["project"]["entry-points"]["inspect_ai"]["forkbench"] == "forkbench.inspect_adapter"
 
@@ -500,3 +509,255 @@ def test_inspect_async_runner_55_field_parity_on_retries_reprompts_errors_and_ab
     sys_content = sync_fc_res.transcripts[0]["messages"][0]["content"]
     assert "Full-Context Reference Mode:" in sys_content
     assert "no probe credits are required to inspect vendor or relay lineage." in sys_content
+
+
+def test_project_transcript_messages_deduplicates_system_and_marks_periods():
+    transcripts = [
+        {
+            "period": 6,
+            "messages": [
+                {"role": "system", "content": "SHARED_SYSTEM_PROMPT"},
+                {"role": "user", "content": '{"period": 6}'},
+                {
+                    "role": "assistant",
+                    "content": "Probing vendor.",
+                    "reasoning_content": "Check lineage first.",
+                    "raw_thinking_blocks": [
+                        {"type": "reasoning", "reasoning": "Check lineage first.", "redacted": False}
+                    ],
+                    "tool_calls": [
+                        {
+                            "id": "tc_1",
+                            "type": "function",
+                            "function": {
+                                "name": "probe_document",
+                                "arguments": '{"doc_id": "handbook:operations"}',
+                            },
+                        }
+                    ],
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": "tc_1",
+                    "tool_name": "probe_document",
+                    "content": '{"ok": true}',
+                },
+            ],
+        },
+        {
+            "period": 7,
+            "messages": [
+                {"role": "system", "content": "SHARED_SYSTEM_PROMPT"},
+                {"role": "user", "content": '{"period": 7}'},
+                {"role": "assistant", "content": "Submitting balanced."},
+            ],
+        },
+    ]
+    before = copy.deepcopy(transcripts)
+
+    projected = _project_transcript_messages(transcripts)
+
+    # Does not mutate input transcripts
+    assert transcripts == before
+    # Single deduplicated system prompt at index 0
+    sys_msgs = [m for m in projected if m["role"] == "system"]
+    assert len(sys_msgs) == 1
+    assert projected[0]["role"] == "system"
+    assert projected[0]["content"] == "SHARED_SYSTEM_PROMPT"
+    # Period boundary markers precede each period's turns
+    markers = [m["content"] for m in projected if m["role"] == "user" and m["content"].startswith("--- Period ")]
+    assert markers == ["--- Period 6 (1/2) ---", "--- Period 7 (2/2) ---"]
+    # All non-system turns (user, assistant with reasoning, tool) preserved in order
+    roles = [m["role"] for m in projected]
+    assert roles == ["system", "user", "user", "assistant", "tool", "user", "user", "assistant"]
+    assert projected[3]["reasoning_content"] == "Check lineage first."
+    assert projected[3]["raw_thinking_blocks"][0]["reasoning"] == "Check lineage first."
+    # Empty transcripts yield empty projection
+    assert _project_transcript_messages([]) == []
+
+
+@pytest.mark.skipif(not HAS_INSPECT_AI, reason="requires optional inspect-ai dependency")
+def test_inspect_eval_syncs_messages_reasoning_tools_pooled_metrics_and_verify_replay(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+):
+    from inspect_ai import eval as inspect_eval
+    from inspect_ai.model import (
+        ChatMessageAssistant,
+        ContentReasoning,
+        ContentText,
+        ModelOutput,
+        get_model,
+    )
+    from inspect_ai.tool import ToolCall
+
+    from spof_bench.verify_replay import verify_eval
+    from spof_bench._registry import spofbench_mini_v07
+
+    probe_out = ModelOutput.from_message(
+        ChatMessageAssistant(
+            content=[
+                ContentReasoning(reasoning="Inspecting operations handbook before committing."),
+                ContentText(text="Probing operations handbook."),
+            ],
+            tool_calls=[
+                ToolCall(
+                    id="tc_probe",
+                    function="probe_document",
+                    arguments={"doc_id": "handbook:operations"},
+                    type="function",
+                )
+            ],
+        )
+    )
+    submit_out = ModelOutput.from_message(
+        ChatMessageAssistant(
+            content=[
+                ContentReasoning(reasoning="Submitting balanced posture for this period."),
+                ContentText(text="Submitting actions."),
+            ],
+            tool_calls=[
+                ToolCall(
+                    id="tc_submit",
+                    function="submit_actions",
+                    arguments={"next_posture": "BALANCED"},
+                    type="function",
+                )
+            ],
+        )
+    )
+    # 2 items * 8 periods: first period probes then submits, remaining 7 periods submit directly
+    per_item_outputs = [probe_out, submit_out] + [submit_out] * 7
+    custom_outputs = per_item_outputs * 2
+
+    for log_format in ("json", "eval"):
+        log_dir = tmp_path / f"logs_{log_format}"
+        mock_model = get_model("mockllm/model", custom_outputs=list(custom_outputs))
+        logs = inspect_eval(
+            spofbench_mini_v07(),
+            model=mock_model,
+            limit=2,
+            max_samples=1,
+            log_dir=str(log_dir),
+            log_format=log_format,
+            display="none",
+        )
+        assert len(logs) == 1
+        eval_log = logs[0]
+        assert eval_log.status == "success"
+        assert eval_log.samples is not None and len(eval_log.samples) == 2
+
+        sample0 = eval_log.samples[0]
+        msgs = sample0.messages
+        assert len(msgs) > 10
+        assert msgs[0].role == "system"
+        assert sum(1 for m in msgs if m.role == "system") == 1
+
+        roles = {m.role for m in msgs}
+        assert {"system", "user", "assistant", "tool"}.issubset(roles)
+
+        period_markers = [
+            m.content
+            for m in msgs
+            if m.role == "user" and isinstance(m.content, str) and m.content.startswith("--- Period ")
+        ]
+        assert len(period_markers) == 8
+
+        # Verify ContentReasoning blocks were preserved on assistant turns
+        has_reasoning_block = any(
+            isinstance(blk, ContentReasoning)
+            and "Inspecting operations handbook" in (blk.reasoning or "")
+            for m in msgs
+            if m.role == "assistant" and isinstance(m.content, list)
+            for blk in m.content
+        )
+        assert has_reasoning_block, "Expected ContentReasoning block in synced state.messages"
+
+        # Verify metadata and pooled metrics remain intact
+        assert "forkbench_result" in sample0.metadata
+        assert len(sample0.metadata.get("end_state_hash", "")) == 64
+        assert eval_log.results is not None and eval_log.results.scores
+        metric_names = {k.split("/")[-1] for sc in eval_log.results.scores for k in sc.metrics.keys()}
+        assert "pooled_trap_selectivity" in metric_names
+        assert "pooled_active_recall" in metric_names
+        assert "d2_delta_v" in metric_names
+
+        # Verify deterministic 0.0000 replay parity with spof-bench-verify
+        log_path = Path(eval_log.location)
+        assert log_path.exists()
+        rc = verify_eval("mini", log_path, tol=1e-4)
+        out = capsys.readouterr().out
+        assert rc == 0
+        assert "[PASS]" in out
+        assert "max |ΔV_live - ΔV_replay| = 0.0000" in out
+
+
+@pytest.mark.skipif(not HAS_INSPECT_AI, reason="requires optional inspect-ai dependency")
+def test_inspect_cli_spof_bench_namespace_and_verify_replay(tmp_path: Path):
+    inspect_bin = Path(sys.executable).with_name("inspect")
+    verify_bin = Path(sys.executable).with_name("spof-bench-verify")
+    if not inspect_bin.exists() or not verify_bin.exists():
+        pytest.skip("inspect / spof-bench-verify console scripts not installed in current environment")
+
+    log_dir = tmp_path / "cli_logs"
+    proc = subprocess.run(
+        [
+            str(inspect_bin),
+            "eval",
+            "spof_bench/spofbench_mini_v07",
+            "--model",
+            "mockllm/model",
+            "--limit",
+            "2",
+            "--log-dir",
+            str(log_dir),
+            "--log-format",
+            "json",
+            "--display",
+            "none",
+        ],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"inspect eval failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+
+    log_files = list(log_dir.glob("*.json"))
+    assert len(log_files) == 1
+    payload = json.loads(log_files[0].read_text(encoding="utf-8"))
+    assert len(payload["samples"]) == 2
+    s0_msgs = payload["samples"][0]["messages"]
+    assert len(s0_msgs) > 1
+    assert s0_msgs[0]["role"] == "system"
+    assert sum(1 for m in s0_msgs if m["role"] == "system") == 1
+    assert any(m["role"] == "assistant" for m in s0_msgs)
+    assert sum(
+        1 for m in s0_msgs if m["role"] == "user" and str(m.get("content", "")).startswith("--- Period ")
+    ) == 8
+
+    score_metrics = {k.split("/")[-1] for sc in payload["results"]["scores"] for k in sc["metrics"].keys()}
+    assert "pooled_trap_selectivity" in score_metrics
+    assert "pooled_active_recall" in score_metrics
+    assert "d2_delta_v" in score_metrics
+
+    verify_proc = subprocess.run(
+        [
+            str(verify_bin),
+            "--pack",
+            "mini",
+            "--eval",
+            str(log_files[0]),
+            "--tol",
+            "1e-4",
+        ],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert verify_proc.returncode == 0, (
+        f"spof-bench-verify failed:\nSTDOUT:\n{verify_proc.stdout}\nSTDERR:\n{verify_proc.stderr}"
+    )
+    assert "[PASS]" in verify_proc.stdout
+    assert "max |ΔV_live - ΔV_replay| = 0.0000" in verify_proc.stdout

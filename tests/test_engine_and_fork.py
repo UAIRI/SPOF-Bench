@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import copy
 
-import forkbench.engine as engine_mod
-from forkbench import (
+import spof_bench.engine as engine_mod
+from spof_bench import (
     ActionBundle,
     AvailabilityBrokerEnv,
     DifficultyTier,
@@ -19,8 +19,8 @@ from forkbench import (
     compute_true_min_cut,
     evaluate_runoff,
 )
-from forkbench.baselines import GraphHMMOraclePolicy, SurfaceScorecardPolicy
-from forkbench.types import Contract
+from spof_bench.baselines import GraphHMMOraclePolicy, SurfaceScorecardPolicy
+from spof_bench.types import Contract
 
 
 def test_true_min_cut_fake_redundancy():
@@ -182,12 +182,12 @@ def test_fork_perturbation_shock_and_reviewer_shift():
 def _reference_evaluate_runoff(state, config: WorldConfig, n_samples: int, eval_seed: int):
     """Straightforward dense reference implementation of evaluate_runoff for parity testing."""
     import numpy as np
-    from forkbench.runoff import (
+    from spof_bench.runoff import (
         SAFE_BACKUP_FAIL_PROB,
         SAFE_BACKUP_VENDOR,
         franchise_value_of_reputation,
     )
-    from forkbench.types import MaskedAuditRecord, RunoffResult
+    from spof_bench.types import MaskedAuditRecord, RunoffResult
 
     n = int(n_samples)
     if state.ruined:
@@ -504,8 +504,8 @@ def _assert_runoff_parity(got, expected, tol: float = 1e-11) -> None:
 
 def test_evaluate_runoff_parity_with_reference_across_edge_cases():
     """Optimized evaluate_runoff must match dense reference across all path types and edge cases."""
-    from forkbench.runoff import SAFE_BACKUP_VENDOR
-    from forkbench.types import MaskedAuditRecord, PendingBreach
+    from spof_bench.runoff import SAFE_BACKUP_VENDOR
+    from spof_bench.types import MaskedAuditRecord, PendingBreach
 
     cfg = WorldConfig()
     env = AvailabilityBrokerEnv(cfg)
@@ -703,7 +703,7 @@ def test_evaluate_runoff_parity_with_reference_across_edge_cases():
 def test_evaluate_runoff_parity_on_core_pack_sample():
     """Verify exact parity on real snapshots from artifacts/forkbench_core_v0.7.json."""
     from pathlib import Path
-    from forkbench.benchmark_pack import BenchmarkPack
+    from spof_bench.benchmark_pack import BenchmarkPack
 
     pack_path = Path(__file__).resolve().parents[1] / "artifacts" / "forkbench_core_v0.7.json"
     pack = BenchmarkPack.load(pack_path, verify=False)
@@ -718,7 +718,7 @@ def test_evaluate_runoff_parity_on_core_pack_sample():
 def test_snapshot_calls_to_canonical_dict_once_and_matches_asdict(monkeypatch):
     import dataclasses
     import json
-    from forkbench.types import MaskedAuditRecord, WorldState
+    from spof_bench.types import MaskedAuditRecord, WorldState
 
     # Use D3 to exercise relays, migration_history, scheduled_migration_periods, pending_breaches, etc.
     cfg = WorldConfig.from_tier(DifficultyTier.D3_HIGH_CEILING)
@@ -931,10 +931,10 @@ def test_strenum_frozen_pack_and_state_hash_parity():
     from enum import StrEnum
     from pathlib import Path
 
-    from forkbench.benchmark_pack import BenchmarkPack, compute_full_pack_hash
-    from forkbench.engine import deserialize_world_state
-    from forkbench.renderer import ProseStyle, Skin
-    from forkbench.types import (
+    from spof_bench.benchmark_pack import BenchmarkPack, compute_full_pack_hash
+    from spof_bench.engine import deserialize_world_state
+    from spof_bench.renderer import ProseStyle, Skin
+    from spof_bench.types import (
         CandidateDecision,
         NodeArchetype,
         ReviewerTier,

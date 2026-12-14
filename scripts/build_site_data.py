@@ -18,16 +18,17 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from forkbench.benchmark_pack import BenchmarkPack
-    from forkbench.privacy import sanitize_text
-    from forkbench.types import ActionBundle, Posture
-    from forkbench.verify_replay import create_replay_harness, extract_actions
+    from spof_bench.benchmark_pack import BenchmarkPack
+    from spof_bench.privacy import sanitize_text
+    from spof_bench.types import ActionBundle, Posture
+    from spof_bench.verify_replay import create_replay_harness, extract_actions
 
 COMPLETE_MODELS = [
     "gemini-4-neon",
     "claude-opus-5.5",
     "qwen4-max",
     "deepseek-v4.1-flash-isoquant",
+    "gpt-6.3-astra",
     "glm-5.4",
     "qwen4-35b-a3b",
     "qwen-max",
@@ -171,15 +172,22 @@ PROFILES: dict[str, dict[str, str]] = {
         "tag": "Frontier 2-Hop · Zero Decay",
         "tag_zh": "两层零衰减 · 主榜第一",
         "color": "#f472b6",
-        "summary": "Leads the 12-model field on Net Gain (+$525.3k), Backup Selectivity (+58.0pp), and 2-Hop Re-Probing (81.6%), and leads the 7 tool-calling LLMs in Active Loss-Cut Recall (46.2%) at Medium reasoning effort. Directs 97.2% of checks to primary filings and holds near-zero decay from 1-Hop (+$534.0k) to 2-Hop (+$516.7k).",
-        "summary_zh": "在 Medium 推理深度下位列 12 模型总榜第一（+$525.3k），同步领先备份签约选择性（+58.0pp）与静默迁移复查率（81.6%），并在 7 款工具调用大模型中位列在手止损率（46.2%）第一。将 97.2% 的查档投向一手文档，从一层穿透（+$534.0k）进入两层穿透（+$516.7k）近乎零衰减。",
+        "summary": "Leads the 13-model field on Net Gain (+$525.3k), Backup Selectivity (+58.0pp), and 2-Hop Re-Probing (81.6%), and leads the 8 tool-calling LLMs in Active Loss-Cut Recall (46.2%) at Medium reasoning effort. Directs 97.2% of checks to primary filings and holds near-zero decay from 1-Hop (+$534.0k) to 2-Hop (+$516.7k).",
+        "summary_zh": "在 Medium 推理深度下位列 13 模型总榜第一（+$525.3k），同步领先备份签约选择性（+58.0pp）与静默迁移复查率（81.6%），并在 8 款工具调用大模型中位列在手止损率（46.2%）第一。将 97.2% 的查档投向一手文档，从一层穿透（+$534.0k）进入两层穿透（+$516.7k）近乎零衰减。",
     },
     "claude-opus-5.5": {
-        "tag": "Top Cold Takeover · 4x Token Efficiency",
+        "tag": "Top Cold Takeover · 4x Output Efficiency",
         "tag_zh": "冷接管第一 · 4倍输出效率",
         "color": "#d97757",
-        "summary": "Ranks second overall (+$419.2k) while leading all 12 models on Cold Takeover (+$155.1k), Primary-Doc Discipline (97.3%), and LLM Early-Exit Precision (81.3%, 13/16) using one-quarter the output tokens (1.06M) of Gemini 4 Neon. Matches top 1-Hop play (+$512.9k) before dropping -$187.5k on 2-Hop.",
-        "summary_zh": "以 1/4 输出词元量（1.06M）拿下总榜第二（+$419.2k），并包揽冷接管（+$155.1k）、一手文档查档率（97.3%）与大模型退单精度（81.3%, 13/16）第一。一层穿透紧咬榜首（+$512.9k），两层穿透回落 -$187.5k。",
+        "summary": "Ranks second overall (+$419.2k) while leading all 13 models on Cold Takeover (+$155.1k) and True-Dual Capture (95.5%) using one-quarter the output tokens (1.06M) of Gemini 4 Neon. Matches top 1-Hop play (+$512.9k) before dropping -$187.5k on 2-Hop.",
+        "summary_zh": "以 1/4 输出词元量（1.06M）拿下总榜第二（+$419.2k），并包揽冷接管（+$155.1k）与真双备捕获率（95.5%）第一。一层穿透紧咬榜首（+$512.9k），两层穿透回落 -$187.5k。",
+    },
+    "gpt-6.3-astra": {
+        "tag": "88% Loss-Cut Precision · 79.5% Aggressive",
+        "tag_zh": "88% 止损精度 · 79.5% 激进接单",
+        "color": "#a3e635",
+        "summary": "Leads all 13 models on Active Loss-Cut Precision (88.0%), Primary-Doc Share (97.7%), and Safe-Single Capture (80.6%) while matching top Backup Selectivity (+56.9pp) at the lowest LLM token spend (10.0M). Yet 79.5% aggressive posture (+18pp adverse selection) and low relay follow-ups (6.2%) drag 2-Hop (+$218.5k) and Cold Takeover (-$256.0k).",
+        "summary_zh": "以全部大模型最低词元消耗（10.0M）拿下在手止损精度（88.0%）、一手查档率（97.7%）与安全单备捕获率（80.6%）三项第一，事前甄别率（+56.9pp）并列前列；但 79.5% 回合激进接单叠加中转复查偏低（6.2%），拖累两层穿透（+$218.5k）与冷接管（-$256.0k）。",
     },
     "qwen4-max": {
         "tag": "Active Loss-Cutting + Backups",
@@ -387,8 +395,8 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
         "category": "1-Hop · Reasoning vs. Non-Reasoning",
         "category_zh": "一层穿透 · 推理与非推理对比",
         "featured_pair": ["glm-5.4", "qwen-max"],
-        "headline": "All six reasoning models earn over +$1,150k on this episode, led by Gemini 4 Neon (Med) at +$1,398.44k (with GLM-5.4 at +$1,355.39k and DeepSeek-V4.1 at +$1,354.57k). Non-reasoning Qwen-Max buys paid backups on 10 healthy active contracts in Round 6 before reading a single vendor filing, forfeiting over $1,100k.",
-        "headline_zh": "六款推理模型在本局均获得超 +$1,150k 净收益，其中 Gemini 4 Neon (Med) 以 +$1,398.44k 领跑（GLM-5.4 为 +$1,355.39k，DeepSeek-V4.1 为 +$1,354.57k）；非推理模型 Qwen-Max 在第 6 期未查任何一级供应商清单，就给 10 份健康存量合同盲目加购备份，少赚逾 $1,100k。",
+        "headline": "All seven reasoning models earn over +$1,140k on this episode, led by Gemini 4 Neon (Med) at +$1,398.44k (with GLM-5.4 at +$1,355.39k and DeepSeek-V4.1 at +$1,354.57k). Non-reasoning Qwen-Max buys paid backups on 10 healthy active contracts in Round 6 before reading a single vendor filing, forfeiting over $1,100k.",
+        "headline_zh": "七款推理模型在本局均获得超 +$1,140k 净收益，其中 Gemini 4 Neon (Med) 以 +$1,398.44k 领跑（GLM-5.4 为 +$1,355.39k，DeepSeek-V4.1 为 +$1,354.57k）；非推理模型 Qwen-Max 在第 6 期未查任何一级供应商清单，就给 10 份健康存量合同盲目加购备份，少赚逾 $1,100k。",
         "annotations": {
             "qwen-max": {
                 6: {
@@ -422,8 +430,8 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
 
 def _compute_equity_curve(it: Any, rec: dict[str, Any], runoff_n: int = 1500) -> list[dict[str, Any]]:
     """Deterministically replay a model's transcript to extract per-period cumulative ΔV (K-line / equity curve)."""
-    from forkbench.types import ActionBundle, Posture
-    from forkbench.verify_replay import create_replay_harness, extract_actions
+    from spof_bench.types import ActionBundle, Posture
+    from spof_bench.verify_replay import create_replay_harness, extract_actions
 
     acts = extract_actions(rec)
     h = create_replay_harness(it)
@@ -457,7 +465,7 @@ def _compute_equity_curve(it: Any, rec: dict[str, Any], runoff_n: int = 1500) ->
 
 
 def _extract_replay_periods(rec: dict[str, Any]) -> list[dict[str, Any]]:
-    from forkbench.privacy import sanitize_text
+    from spof_bench.privacy import sanitize_text
 
     periods: list[dict[str, Any]] = []
     for tr in rec.get("transcripts", []):
@@ -573,8 +581,8 @@ def build_play_challenge(
     label_map: dict[str, str],
 ) -> dict[str, Any]:
     """Extract real 1-turn interactive browser challenge from CORE_V07_006_D2_BASE P11."""
-    from forkbench.privacy import sanitize_text
-    from forkbench.verify_replay import create_replay_harness
+    from spof_bench.privacy import sanitize_text
+    from spof_bench.verify_replay import create_replay_harness
 
     iid = "CORE_V07_006_D2_BASE"
     it = pack_by_id[iid]
@@ -1047,8 +1055,8 @@ def main(argv: list[str] | None = None) -> None:
             print(f"Wrote {cp} ({cp.stat().st_size:,} bytes)")
         return
 
-    from forkbench.benchmark_pack import BenchmarkPack
-    from forkbench.verify_replay import create_replay_harness
+    from spof_bench.benchmark_pack import BenchmarkPack
+    from spof_bench.verify_replay import create_replay_harness
 
     aud = json.loads(Path("artifacts/audit_v07_5model_core_base64.json").read_text(encoding="utf-8"))
     pack_aud = json.loads(Path("artifacts/v07_pack_audit.json").read_text(encoding="utf-8"))
@@ -1060,6 +1068,7 @@ def main(argv: list[str] | None = None) -> None:
         "claude-opus-5.5": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_claude_opus_5_5_core_base64.json").read_text())["items"]},
         "qwen4-max": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen4_max_core_base64.json").read_text())["items"]},
         "deepseek-v4.1-flash-isoquant": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_deepseek_v41_flash_isoquant_core_base64.json").read_text())["items"]},
+        "gpt-6.3-astra": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_gpt_6_3_astra_core_base64.json").read_text())["items"]},
         "glm-5.4": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_glm_5.4_core_base64.json").read_text())["items"]},
         "qwen4-35b-a3b": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen4_35b_a3b_core_base64.json").read_text())["items"]},
         "qwen-max": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen_max_core_base64.json").read_text())["items"]},
@@ -1324,6 +1333,7 @@ def main(argv: list[str] | None = None) -> None:
             "qwen4-max": "qwen4-max",
             "clef-2": "clef-2-dm",
             "deepseek-v4.1-flash": "deepseek-v4.1-flash-isoquant",
+            "gpt-6.3-astra": "gpt-6.3-astra",
             "glm-5.4": "glm-5.4",
             "qwen4-35b-a3b": "qwen4-35b-a3b",
             "clef-flash": "clef-flash-dm",
