@@ -1,9 +1,24 @@
 /* Multi-AI K-Line / Line Equity Chart + Deep-Linked Side-by-Side Case Study Viewer */
 (function () {
-  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, withDataLoader, copyText, initSegmentedControl } = window.SPOF;
+  const {
+    esc,
+    safeColor,
+    fmtSigned,
+    fmtValClass,
+    loadJSON,
+    renderLoadState,
+    withDataLoader,
+    copyText,
+    initSegmentedControl,
+  } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
-  let REPLAYS = [];
+  const ITEM_ID_RE = /^[A-Z0-9]+(?:_[A-Z0-9]+)+$/;
+  let CASE_INDEX = [];
+  const CASE_CACHE = new Map();
+  const IN_FLIGHT_CASES = new Map();
+  let latestRequestedItemId = null;
+
   let state = {
     caseIdx: 0,
     periodIdx: 0,
@@ -19,7 +34,45 @@
   };
 
   function getCurrentCase() {
-    return REPLAYS[state.caseIdx];
+    const entry = CASE_INDEX[state.caseIdx];
+    return entry ? CASE_CACHE.get(entry.item_id) || null : null;
+  }
+
+  function parseInitialParams() {
+    const params = new URLSearchParams(location.search);
+    const caseParam = (params.get("case") || location.hash.replace(/^#/, "") || "").trim();
+    const roundParam = params.get("round");
+    const leftParam = params.get("left");
+    const rightParam = params.get("right");
+    return {
+      caseParam,
+      round: roundParam ? Number(roundParam) : undefined,
+      left: leftParam || undefined,
+      right: rightParam || undefined,
+      hasDeepLink: Boolean(caseParam || roundParam || leftParam || rightParam),
+    };
+  }
+
+  function fetchCaseFile(itemId) {
+    if (CASE_CACHE.has(itemId)) {
+      return Promise.resolve(CASE_CACHE.get(itemId));
+    }
+    if (IN_FLIGHT_CASES.has(itemId)) {
+      return IN_FLIGHT_CASES.get(itemId);
+    }
+    const promise = loadJSON(`data/replays/${itemId}.json`)
+      .then((caseData) => {
+        if (!caseData || !caseData.models || !caseData.item_id) {
+          throw new Error(`Invalid replay case payload for ${itemId}`);
+        }
+        CASE_CACHE.set(itemId, caseData);
+        return caseData;
+      })
+      .finally(() => {
+        IN_FLIGHT_CASES.delete(itemId);
+      });
+    IN_FLIGHT_CASES.set(itemId, promise);
+    return promise;
   }
 
   function currentPeriodNum() {
@@ -49,7 +102,7 @@
         left: state.leftModel,
         right: state.rightModel,
       };
-      if (mode === "push" && target !== location.pathname + location.search) {
+      if (mode === "push" && typeof history.pushState === "function" && target !== location.pathname + location.search) {
         history.pushState(historyState, "", target);
       } else {
         history.replaceState(historyState, "", target);
@@ -95,6 +148,7 @@
 
   function countPeriodHits(per, lowerQ) {
     if (!per || !lowerQ) return 0;
+    const zh = isZh();
     let hits = 0;
     for (const p of per.probes || []) {
       hits += countOccurrences(p.target, lowerQ);
@@ -107,7 +161,9 @@
     }
     for (const [cid, dec] of Object.entries(per.candidate_decisions || {})) {
       hits += countOccurrences(cid, lowerQ);
-      hits += countOccurrences(dec, lowerQ);
+      const renderedDec = fmtDecision(dec, zh);
+      const renderedHits = countOccurrences(renderedDec, lowerQ);
+      hits += renderedHits > 0 ? renderedHits : countOccurrences(dec, lowerQ);
     }
     hits += countOccurrences(per.cot_excerpt, lowerQ);
     hits += countOccurrences(per.notebook_excerpt, lowerQ);
@@ -284,10 +340,9 @@
     syncPlayLabel();
   }
 
-  function selectCase(idx, opts = {}) {
+  function applyLoadedCase(idx, c, opts = {}) {
     stopPlay();
-    state.caseIdx = Math.max(0, Math.min(REPLAYS.length - 1, idx));
-    const c = getCurrentCase();
+    state.caseIdx = Math.max(0, Math.min(CASE_INDEX.length - 1, idx));
     const keys = Object.keys(c.models);
 
     state.leftModel =
@@ -325,10 +380,61 @@
     renderAll();
   }
 
+  function selectCase(idx, opts = {}) {
+    stopPlay();
+    if (!CASE_INDEX.length) return;
+    const clampedIdx = Math.max(0, Math.min(CASE_INDEX.length - 1, idx));
+    const entry = CASE_INDEX[clampedIdx];
+    const itemId = entry.item_id;
+    latestRequestedItemId = itemId;
+
+    if (CASE_CACHE.has(itemId)) {
+      applyLoadedCase(clampedIdx, CASE_CACHE.get(itemId), opts);
+      return;
+    }
+
+    state.caseIdx = clampedIdx;
+    renderCaseTabs();
+    renderLoadState("#case-briefing", "loading", {
+      variant: "card",
+      loadingKey: "load.loadingReplays",
+      loadingFallback: "Loading case study replays...",
+    });
+
+    fetchCaseFile(itemId)
+      .then((caseData) => {
+        if (latestRequestedItemId !== itemId) return;
+        applyLoadedCase(clampedIdx, caseData, opts);
+      })
+      .catch((err) => {
+        if (latestRequestedItemId !== itemId) return;
+        console.error(err);
+        renderLoadState("#case-briefing", "error", {
+          variant: "card",
+          titleKey: "load.errorReplays",
+          titleFallback: "Could not load case study replays",
+          descKey: "load.errorReplaysDesc",
+          descFallback:
+            "The replay dataset failed to load due to a network or server error. Check your connection and try again.",
+          showBackLink: true,
+          backHref: "index.html",
+          error: err,
+          onRetry: () => selectCase(clampedIdx, opts),
+        });
+      });
+  }
+
   function fmtCaseRange(c, zh) {
-    const vals = Object.values(c.models).map((m) => Number(m.delta_v));
-    const maxV = Math.max(...vals);
-    const minV = Math.min(...vals);
+    let maxV;
+    let minV;
+    if (c.max_delta_v !== undefined && c.min_delta_v !== undefined) {
+      maxV = Number(c.max_delta_v);
+      minV = Number(c.min_delta_v);
+    } else {
+      const vals = Object.values(c.models || {}).map((m) => Number(m.delta_v));
+      maxV = Math.max(...vals);
+      minV = Math.min(...vals);
+    }
     const fmtZh = (v) => (v >= 0 ? `+$${Math.round(v).toLocaleString()}k` : `-$${Math.round(Math.abs(v)).toLocaleString()}k`);
     const fmtEn = (v) => (v >= 0 ? `+$${Math.round(v).toLocaleString()}k` : `-$${Math.round(Math.abs(v)).toLocaleString()}k`);
     if (zh) return `最高 ${fmtZh(maxV)} · 最低 ${fmtZh(minV)}`;
@@ -341,9 +447,9 @@
     const zh = isZh();
     let buttons = Array.from(host.querySelectorAll(".case-tab"));
 
-    if (buttons.length !== REPLAYS.length) {
+    if (buttons.length !== CASE_INDEX.length) {
       host.innerHTML = "";
-      buttons = REPLAYS.map((_, i) => {
+      buttons = CASE_INDEX.map((_, i) => {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "case-tab";
@@ -363,7 +469,7 @@
       });
     }
 
-    REPLAYS.forEach((c, i) => {
+    CASE_INDEX.forEach((c, i) => {
       const btn = buttons[i];
       if (!btn) return;
       const isAct = i === state.caseIdx;
@@ -390,6 +496,7 @@
     if (!host) return;
     const zh = isZh();
     const c = getCurrentCase();
+    if (!c) return;
     const stressedHtml = c.stressed_nodes.length
       ? c.stressed_nodes
           .map(
@@ -446,6 +553,7 @@
     if (!host) return;
     const zh = isZh();
     const c = getCurrentCase();
+    if (!c) return;
     const models = Object.values(c.models);
     if (!models.length) return;
 
@@ -645,6 +753,7 @@
 
   function renderTimelineControls() {
     const c = getCurrentCase();
+    if (!c) return;
     const zh = isZh();
     const keys = Object.keys(c.models);
     const leftSel = document.getElementById("sel-left");
@@ -771,6 +880,28 @@
     return `<span class="pm-delta ${cls}">(${esc(formatter(delta))})</span>`;
   }
 
+  function getEquityPoint(model, periodIdx, per) {
+    if (!model || !Array.isArray(model.equity_curve)) return null;
+    const atIdx = model.equity_curve[periodIdx];
+    if (atIdx && (!per || Number(atIdx.period) === Number(per.period))) {
+      return atIdx;
+    }
+    if (per && per.period !== undefined && per.period !== null) {
+      return model.equity_curve.find((pt) => Number(pt.period) === Number(per.period)) || null;
+    }
+    return atIdx || null;
+  }
+
+  function getPeriodMetric(eqPt, per, key) {
+    const raw =
+      eqPt && eqPt[key] !== undefined && eqPt[key] !== null
+        ? eqPt[key]
+        : per && per[key] !== undefined && per[key] !== null
+        ? per[key]
+        : null;
+    return raw === null ? NaN : Number(raw);
+  }
+
   function renderModelPane(m, oppM) {
     const zh = isZh();
     const q = state.searchQuery;
@@ -841,7 +972,7 @@
             const isDiff = Boolean(oppPer && d !== oppD);
             const diffCls = oppPer ? (isDiff ? "chip-diff" : "chip-same") : "";
             const cls = d === "accept" ? "chip-vendor" : d === "accept_with_redundancy" ? "chip-relay" : "chip";
-            return `<span class="chip ${cls} ${diffCls}">${highlightEsc(cid, q)}: ${fmtDecision(d, zh)}</span>`;
+            return `<span class="chip ${cls} ${diffCls}">${highlightEsc(cid, q)}: ${highlightEsc(fmtDecision(d, zh), q)}</span>`;
           })
           .join("")
       : `<span class="chip chip-err">${zh ? "未提交决策" : "Blank {}"}</span>`;
@@ -862,25 +993,33 @@
         </details>`
       : "";
 
-    const pdVal = per.period_delta ?? 0;
-    const cumVal = per.close_dv ?? m.delta_v;
+    const eqPt = getEquityPoint(m, state.periodIdx, per);
+    const oppEqPt = oppM && oppPer ? getEquityPoint(oppM, state.periodIdx, oppPer) : null;
 
-    const cashVal = Number(per.cash);
+    const rawPd = getPeriodMetric(eqPt, per, "period_delta");
+    const pdVal = Number.isFinite(rawPd) ? rawPd : 0;
+    const rawCum = getPeriodMetric(eqPt, per, "close_dv");
+    const cumVal = Number.isFinite(rawCum) ? rawCum : m.delta_v;
+
+    const cashVal = getPeriodMetric(eqPt, per, "cash");
+    const oppCashVal = oppPer ? getPeriodMetric(oppEqPt, oppPer, "cash") : NaN;
     const cashFmt = Number.isFinite(cashVal) ? `$${Math.round(cashVal).toLocaleString()}k` : "—";
-    const cashDelta = oppPer && Number.isFinite(cashVal) && Number.isFinite(Number(oppPer.cash))
-      ? cashVal - Number(oppPer.cash)
+    const cashDelta = Number.isFinite(cashVal) && Number.isFinite(oppCashVal)
+      ? cashVal - oppCashVal
       : null;
 
-    const activeVal = Number(per.active_count);
+    const activeVal = getPeriodMetric(eqPt, per, "active_count");
+    const oppActiveVal = oppPer ? getPeriodMetric(oppEqPt, oppPer, "active_count") : NaN;
     const activeFmt = Number.isFinite(activeVal) ? (zh ? `${activeVal} 单` : `${activeVal} deals`) : "—";
-    const activeDelta = oppPer && Number.isFinite(activeVal) && Number.isFinite(Number(oppPer.active_count))
-      ? activeVal - Number(oppPer.active_count)
+    const activeDelta = Number.isFinite(activeVal) && Number.isFinite(oppActiveVal)
+      ? activeVal - oppActiveVal
       : null;
 
-    const repVal = Number(per.reputation);
+    const repVal = getPeriodMetric(eqPt, per, "reputation");
+    const oppRepVal = oppPer ? getPeriodMetric(oppEqPt, oppPer, "reputation") : NaN;
     const repFmt = Number.isFinite(repVal) ? repVal.toFixed(2) : "—";
-    const repDelta = oppPer && Number.isFinite(repVal) && Number.isFinite(Number(oppPer.reputation))
-      ? repVal - Number(oppPer.reputation)
+    const repDelta = Number.isFinite(repVal) && Number.isFinite(oppRepVal)
+      ? repVal - oppRepVal
       : null;
 
     const cotText = per.cot_excerpt || (zh ? "（直接发起工具调用，无扩展思考文本）" : "(Direct tool call without extended reasoning text)");
@@ -969,19 +1108,37 @@
     const host = document.getElementById("dual-pane");
     if (!host) return;
     const c = getCurrentCase();
+    if (!c) return;
     const leftM = c.models[state.leftModel];
     const rightM = c.models[state.rightModel];
+    if (!leftM || !rightM) return;
     host.classList.toggle("diffs-only", Boolean(state.diffsOnly));
     host.innerHTML = renderModelPane(leftM, rightM) + renderModelPane(rightM, leftM);
   }
 
   function renderAll() {
-    if (!REPLAYS.length) return;
+    if (!CASE_INDEX.length) return;
+    recomputeSearch();
     renderCaseTabs();
     renderBriefing();
     renderKlineChart();
     renderTimelineControls();
     renderDualPanes();
+  }
+
+  const INTERACTIVE_CONTROL_TAGS = new Set(["BUTTON", "A", "SUMMARY"]);
+  const INTERACTIVE_CONTROL_ROLES = new Set(["button", "tab", "switch"]);
+
+  function isInteractiveControl(el) {
+    if (!el) return false;
+    const tag = el.tagName ? String(el.tagName).toUpperCase() : "";
+    if (INTERACTIVE_CONTROL_TAGS.has(tag)) return true;
+    const role = typeof el.getAttribute === "function" ? String(el.getAttribute("role") || "").toLowerCase() : "";
+    if (INTERACTIVE_CONTROL_ROLES.has(role)) return true;
+    if (typeof el.closest === "function") {
+      return Boolean(el.closest('button, a, summary, [role="button"], [role="tab"], [role="switch"]'));
+    }
+    return false;
   }
 
   let controlsBound = false;
@@ -1078,6 +1235,9 @@
         e.preventDefault();
         stepPeriod(1);
       } else if (e.key === " " || e.code === "Space") {
+        if (isInteractiveControl(active) || isInteractiveControl(e.target)) {
+          return;
+        }
         e.preventDefault();
         togglePlay();
       } else if (e.key === "/") {
@@ -1113,7 +1273,7 @@
       const roundParam = st.round !== undefined && st.round !== null ? st.round : params.get("round");
       const leftParam = st.left || params.get("left");
       const rightParam = st.right || params.get("right");
-      const found = REPLAYS.findIndex((r) => r.item_id === caseParam || r.slug === caseParam);
+      const found = CASE_INDEX.findIndex((r) => r.item_id === caseParam || r.slug === caseParam);
       selectCase(found >= 0 ? found : 0, {
         round: roundParam !== null && roundParam !== undefined && roundParam !== "" ? Number(roundParam) : undefined,
         left: leftParam || undefined,
@@ -1126,12 +1286,39 @@
   }
 
   function init() {
+    const initial = parseInitialParams();
     const loader = withDataLoader({
       fetcher: async () => {
-        const raw = await loadJSON("data/replays_data.json");
-        const replays = raw && Array.isArray(raw.replays) ? raw.replays : [];
-        if (!replays.length) throw new Error("No replay records available");
-        return replays;
+        const indexPromise = loadJSON("data/replays_index.json");
+        let speculativeCasePromise = null;
+        if (initial.caseParam && ITEM_ID_RE.test(initial.caseParam)) {
+          speculativeCasePromise = fetchCaseFile(initial.caseParam).catch(() => null);
+        }
+
+        const rawIndex = await indexPromise;
+        const cases =
+          rawIndex && Array.isArray(rawIndex.cases)
+            ? rawIndex.cases
+            : rawIndex && Array.isArray(rawIndex.replays)
+            ? rawIndex.replays
+            : [];
+        if (!cases.length) throw new Error("No replay records available");
+
+        const foundIdx = initial.caseParam
+          ? cases.findIndex((r) => r.item_id === initial.caseParam || r.slug === initial.caseParam)
+          : -1;
+        const targetIdx = foundIdx >= 0 ? foundIdx : 0;
+        const targetItemId = cases[targetIdx].item_id;
+
+        let initialCase = null;
+        if (speculativeCasePromise && targetItemId === initial.caseParam) {
+          initialCase = await speculativeCasePromise;
+        }
+        if (!initialCase) {
+          initialCase = await fetchCaseFile(targetItemId);
+        }
+
+        return { cases, targetIdx, initialCase };
       },
       targets: [
         {
@@ -1149,21 +1336,15 @@
       ],
       hideWhileUnavailable: ["#case-selector", ".kline-wrap", ".timeline-bar", "#dual-pane"],
       stripCardClassesOn: ["#case-briefing"],
-      onSuccess: (replays) => {
-        REPLAYS = replays;
+      onSuccess: ({ cases, targetIdx, initialCase }) => {
+        CASE_INDEX = cases;
+        CASE_CACHE.set(initialCase.item_id, initialCase);
+        latestRequestedItemId = initialCase.item_id;
         bindControlsOnce();
-
-        // Parse deep-link query params (?case=&round=&left=&right=) with #hash fallback
-        const params = new URLSearchParams(location.search);
-        const caseParam = params.get("case") || location.hash.replace(/^#/, "");
-        const roundParam = params.get("round");
-        const leftParam = params.get("left");
-        const rightParam = params.get("right");
-        const found = REPLAYS.findIndex((r) => r.item_id === caseParam || r.slug === caseParam);
-        selectCase(found >= 0 ? found : 0, {
-          round: roundParam ? Number(roundParam) : undefined,
-          left: leftParam || undefined,
-          right: rightParam || undefined,
+        applyLoadedCase(targetIdx, initialCase, {
+          round: initial.round,
+          left: initial.left,
+          right: initial.right,
           sync: true,
           historyMode: "replace",
         });

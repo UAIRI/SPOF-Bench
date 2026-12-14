@@ -16,7 +16,7 @@ REPLAYS_HTML = SITE_DIR / "replays.html"
 REPLAYS_JS = SITE_DIR / "assets" / "replays.js"
 COMMON_JS = SITE_DIR / "assets" / "common.js"
 I18N_JS = SITE_DIR / "assets" / "i18n.js"
-REPLAYS_DATA = SITE_DIR / "data" / "replays_data.json"
+DATA_DIR = SITE_DIR / "data"
 
 
 def test_replays_html_contains_required_controls() -> None:
@@ -60,18 +60,47 @@ def test_replays_i18n_keys_exist_in_en_and_zh() -> None:
         assert f'"{key}":' in zh_block, f"Missing ZH i18n key: {key}"
 
 
+def test_replays_js_static_invariants_for_split_data_and_a11y() -> None:
+    """Verify PR #35/#52 loader symbols, equity_curve portfolio reads, and Space a11y guard."""
+    src = REPLAYS_JS.read_text(encoding="utf-8")
+
+    # Preserve PR #35 and PR #52 loader/cache/safety architecture
+    for symbol in (
+        "withDataLoader",
+        "bindControlsOnce",
+        "CASE_INDEX",
+        "CASE_CACHE",
+        "IN_FLIGHT_CASES",
+        "latestRequestedItemId",
+        "ITEM_ID_RE",
+        "data/replays_index.json",
+    ):
+        assert symbol in src, f"Missing preserved PR #35/#52 symbol {symbol} in replays.js"
+    assert not re.search(r"\bREPLAYS\b", src), "Stale legacy REPLAYS variable reference found in replays.js"
+
+    # Verify portfolio strip reads from equity_curve (with fallback), not bare per.cash/active_count/reputation
+    assert "getEquityPoint" in src and "getPeriodMetric" in src
+    for bad in ("Number(per.cash)", "Number(per.active_count)", "Number(per.reputation)", "Number(oppPer.cash)"):
+        assert bad not in src, f"Direct stripped-field read {bad} found in replays.js"
+
+    # Verify Space shortcut skips interactive controls
+    assert "isInteractiveControl" in src
+    for token in ('"BUTTON"', '"A"', '"SUMMARY"', '"button"', '"tab"', '"switch"'):
+        assert token in src, f"Missing interactive control guard token {token} in replays.js"
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
 def test_replays_js_diff_search_swap_keyboard_history_and_focus() -> None:
-    """Exercise replays.js end-to-end in a lightweight DOM harness against real replays_data.json."""
+    """Exercise replays.js end-to-end in a lightweight DOM harness against split replay JSON files."""
     driver = r"""
 const fs = require("fs");
+const path = require("path");
 const vm = require("vm");
 
-const [commonPath, i18nPath, replaysPath, dataPath] = process.argv.slice(1);
+const [commonPath, i18nPath, replaysPath, dataDir] = process.argv.slice(1);
 const commonSrc = fs.readFileSync(commonPath, "utf8");
 const i18nSrc = fs.readFileSync(i18nPath, "utf8");
 const replaysSrc = fs.readFileSync(replaysPath, "utf8");
-const replaysData = JSON.parse(fs.readFileSync(dataPath, "utf8"));
 
 function createClassList(initial = "") {
   const set = new Set(String(initial).split(/\s+/).filter(Boolean));
@@ -262,8 +291,17 @@ const sandbox = {
   },
   URL,
   URLSearchParams,
+  AbortController,
   CustomEvent: class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
-  fetch: async () => ({ ok: true, json: async () => replaysData }),
+  fetch: async (url) => {
+    const rel = String(url).replace(/^data\//, "");
+    const diskPath = path.join(dataDir, rel);
+    if (!fs.existsSync(diskPath)) {
+      return { ok: false, status: 404, json: async () => ({}) };
+    }
+    const payload = JSON.parse(fs.readFileSync(diskPath, "utf8"));
+    return { ok: true, status: 200, json: async () => payload };
+  },
   navigator: { clipboard: { writeText: async () => {} } },
   setTimeout,
   clearTimeout,
@@ -310,12 +348,17 @@ function fireKey(key, extra = {}) {
 
   const results = {};
 
-  // 1. Initial render: diff badges, chip-diff, profile_tag, portfolio strip
+  // 1. Initial render: diff badges, chip-diff, profile_tag, portfolio strip from equity_curve
   const initialHtml = byId["dual-pane"].innerHTML;
   results.hasDiffBadge = initialHtml.includes("diff-badge");
   results.hasChipDiff = initialHtml.includes("chip-diff");
   results.hasProfileTag = initialHtml.includes("pane-profile-tag");
   results.hasPortfolioStrip = initialHtml.includes("portfolio-strip") && initialHtml.includes("Cash:") && initialHtml.includes("Reputation:");
+  results.portfolioHasNumericCash = initialHtml.includes("$1,579k") && initialHtml.includes("$1,500k");
+  results.portfolioHasNumericActive = initialHtml.includes("19 deals") && initialHtml.includes("24 deals");
+  results.portfolioHasNumericRep = initialHtml.includes("0.78") && initialHtml.includes("0.45");
+  results.portfolioHasDeltaTag = initialHtml.includes("pm-delta");
+  results.portfolioNoNaNOrUndefined = !initialHtml.includes("NaN") && !initialHtml.includes("undefined");
   results.initialLeft = byId["sel-left"].value;
   results.initialRight = byId["sel-right"].value;
 
@@ -333,13 +376,14 @@ function fireKey(key, extra = {}) {
   historyMock.back();
   results.urlAfterBack = locationMock.search;
 
-  // 4. Case tab in-place update preserves button identity
+  // 4. Case tab in-place update preserves button identity (including across async lazy fetch)
   caseRefsBefore[1].focus();
   caseRefsBefore[1].click();
+  await new Promise((r) => setTimeout(r, 20));
   const caseRefsAfter = byId["case-selector"].querySelectorAll(".case-tab");
   results.caseTabFocusPreserved = documentMock.activeElement === caseRefsBefore[1] && caseRefsBefore[1] === caseRefsAfter[1];
 
-  // Return to case 0 for search & diff tests
+  // Return to case 0 for search & diff tests (served from cache)
   caseRefsBefore[0].click();
 
   // 5. Diffs-only toggle via click & keyboard 'd'
@@ -369,6 +413,12 @@ function fireKey(key, extra = {}) {
   byId["btn-search-next"].click();
   results.jumpedOnSearchNext = locationMock.search !== roundBeforeNext;
 
+  // Rendered decision label search ("PASS") matches and highlights decision chips
+  byId["replay-search"].value = "PASS";
+  byId["replay-search"].dispatchEvent({ type: "input", target: byId["replay-search"] });
+  results.passDecisionHitRounds = byId["period-pills"].querySelectorAll(".period-pill").filter((b) => b.classList.contains("has-search-hit")).length;
+  results.passDecisionHighlighted = byId["dual-pane"].innerHTML.includes('<mark class="search-hit">PASS</mark>');
+
   // XSS safety check
   byId["replay-search"].value = "<script>alert(1)</script>";
   byId["replay-search"].dispatchEvent({ type: "input", target: byId["replay-search"] });
@@ -378,18 +428,39 @@ function fireKey(key, extra = {}) {
   byId["replay-search"].value = "";
   byId["replay-search"].dispatchEvent({ type: "input", target: byId["replay-search"] });
 
-  // 8. Keyboard shortcuts & input guard
+  // 8. Keyboard shortcuts, input guard & interactive control Space a11y guard
   documentMock.activeElement = byId["replay-search"];
   const urlWhileTyping = locationMock.search;
   fireKey("ArrowLeft");
   fireKey(" ");
   results.inputGuardWorked = locationMock.search === urlWhileTyping && activeTimer === null;
 
+  // Pressing Space on focused interactive controls must NOT toggle playback or preventDefault
+  const summaryEl = makeEl("summary");
+  const anchorEl = makeEl("a");
+  const roleBtnEl = makeEl("div");
+  roleBtnEl.setAttribute("role", "button");
+  const roleTabEl = makeEl("div");
+  roleTabEl.setAttribute("role", "tab");
+  const roleSwitchEl = makeEl("div");
+  roleSwitchEl.setAttribute("role", "switch");
+
+  let spaceBlockedOnInteractive = true;
+  for (const ctrl of [byId["btn-prev"], byId["btn-play"], summaryEl, anchorEl, roleBtnEl, roleTabEl, roleSwitchEl]) {
+    documentMock.activeElement = ctrl;
+    const prevented = fireKey(" ", { target: ctrl });
+    if (prevented || activeTimer !== null) {
+      spaceBlockedOnInteractive = false;
+      break;
+    }
+  }
+  results.spaceSkippedInteractiveControls = spaceBlockedOnInteractive;
+
   documentMock.activeElement = documentMock.body;
   fireKey("ArrowLeft");
   results.arrowLeftMoved = locationMock.search !== urlWhileTyping;
-  fireKey(" ");
-  results.spaceStartedPlay = activeTimer !== null;
+  const spacePreventedOnBody = fireKey(" ");
+  results.spaceStartedPlay = spacePreventedOnBody && activeTimer !== null;
   fireKey(" ");
   results.spaceStoppedPlay = activeTimer === null;
   fireKey("/");
@@ -406,7 +477,7 @@ function fireKey(key, extra = {}) {
             str(COMMON_JS),
             str(I18N_JS),
             str(REPLAYS_JS),
-            str(REPLAYS_DATA),
+            str(DATA_DIR),
         ],
         check=True,
         capture_output=True,
@@ -418,6 +489,11 @@ function fireKey(key, extra = {}) {
     assert out["hasChipDiff"] is True
     assert out["hasProfileTag"] is True
     assert out["hasPortfolioStrip"] is True
+    assert out["portfolioHasNumericCash"] is True
+    assert out["portfolioHasNumericActive"] is True
+    assert out["portfolioHasNumericRep"] is True
+    assert out["portfolioHasDeltaTag"] is True
+    assert out["portfolioNoNaNOrUndefined"] is True
     assert out["pillFocusPreserved"] is True
     assert out["pushCountAfterPillClick"] >= 1
     assert "round=11" in out["urlAfterPillClick"]
@@ -431,8 +507,11 @@ function fireKey(key, extra = {}) {
     assert "round" in out["halcyonStatus"]
     assert out["hasSearchMark"] is True
     assert out["jumpedOnSearchNext"] is True
+    assert out["passDecisionHitRounds"] >= 5
+    assert out["passDecisionHighlighted"] is True
     assert out["xssSafe"] is True
     assert out["inputGuardWorked"] is True
+    assert out["spaceSkippedInteractiveControls"] is True
     assert out["arrowLeftMoved"] is True
     assert out["spaceStartedPlay"] is True
     assert out["spaceStoppedPlay"] is True

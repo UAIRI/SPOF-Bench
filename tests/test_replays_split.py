@@ -1,0 +1,479 @@
+"""Regression tests for split replay index, deduplicated per-case JSONs, and lazy loader."""
+
+from __future__ import annotations
+
+import copy
+import gzip
+import importlib.util
+import json
+import shutil
+import subprocess
+from html.parser import HTMLParser
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SITE_DIR = REPO_ROOT / "site"
+DATA_DIR = SITE_DIR / "data"
+REPLAYS_DATA_PATH = DATA_DIR / "replays_data.json"
+REPLAYS_INDEX_PATH = DATA_DIR / "replays_index.json"
+REPLAYS_CASE_DIR = DATA_DIR / "replays"
+REPLAYS_HTML = SITE_DIR / "replays.html"
+COMMON_JS = SITE_DIR / "assets" / "common.js"
+REPLAYS_JS = SITE_DIR / "assets" / "replays.js"
+BUILD_SCRIPT_PATH = REPO_ROOT / "scripts" / "build_site_data.py"
+
+DUPLICATED_EQUITY_FIELDS = (
+    "open_dv",
+    "close_dv",
+    "period_delta",
+    "cash",
+    "active_count",
+    "reputation",
+)
+
+
+def _load_build_module():
+    spec = importlib.util.spec_from_file_location("build_site_data", BUILD_SCRIPT_PATH)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class _PreloadParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.preloads: list[dict[str, str | None]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "link":
+            attr_map = dict(attrs)
+            if (attr_map.get("rel") or "").lower() == "preload":
+                self.preloads.append(attr_map)
+
+
+def test_replays_html_preloads_replays_index() -> None:
+    """site/replays.html must preload data/replays_index.json as fetch with crossorigin."""
+    parser = _PreloadParser()
+    parser.feed(REPLAYS_HTML.read_text(encoding="utf-8"))
+    matching = [
+        link
+        for link in parser.preloads
+        if link.get("href") == "data/replays_index.json" and link.get("as") == "fetch"
+    ]
+    assert len(matching) == 1, f"Expected 1 preload link for data/replays_index.json, found {matching}"
+    assert "crossorigin" in matching[0], "Preload link for fetch must include crossorigin attribute"
+
+
+def test_split_replays_stay_in_sync_and_omit_duplicated_equity_fields() -> None:
+    """replays_index.json, per-case JSONs, and replays_data.json must match and omit duplicated fields."""
+    assert REPLAYS_DATA_PATH.exists(), "site/data/replays_data.json must remain present"
+    assert REPLAYS_INDEX_PATH.exists(), "site/data/replays_index.json must exist"
+    assert REPLAYS_CASE_DIR.is_dir(), "site/data/replays/ directory must exist"
+
+    full_data = json.loads(REPLAYS_DATA_PATH.read_text(encoding="utf-8"))
+    index_raw = REPLAYS_INDEX_PATH.read_text(encoding="utf-8")
+    index_data = json.loads(index_raw)
+
+    assert "\n" not in index_raw, "replays_index.json must be minified"
+    assert index_data["version"] == full_data["version"]
+
+    replays = full_data["replays"]
+    index_cases = index_data["cases"]
+    assert len(index_cases) == len(replays) == 4
+
+    expected_case_files = {f"{case['item_id']}.json" for case in replays}
+    actual_case_files = {p.name for p in REPLAYS_CASE_DIR.glob("*.json")}
+    assert actual_case_files == expected_case_files
+
+    for idx_entry, full_case in zip(index_cases, replays, strict=True):
+        item_id = full_case["item_id"]
+        dvs = [float(m["delta_v"]) for m in full_case["models"].values()]
+        assert idx_entry == {
+            "item_id": item_id,
+            "slug": full_case["slug"],
+            "title": full_case["title"],
+            "title_zh": full_case["title_zh"],
+            "tier": full_case["tier"],
+            "cold_triage": bool(full_case["cold_triage"]),
+            "min_delta_v": min(dvs),
+            "max_delta_v": max(dvs),
+        }
+
+        case_path = REPLAYS_CASE_DIR / f"{item_id}.json"
+        case_raw = case_path.read_text(encoding="utf-8")
+        assert "\n" not in case_raw, f"{case_path.name} must be minified"
+        case_data = json.loads(case_raw)
+
+        # Verify every periods[i] omits the six duplicated equity_curve fields
+        # while replays_data.json preserves its original schema.
+        expected_stripped = copy.deepcopy(full_case)
+        for mkey, model_run in case_data["models"].items():
+            full_model = full_case["models"][mkey]
+            assert len(model_run["periods"]) == len(full_model["periods"])
+            assert model_run["equity_curve"] == full_model["equity_curve"]
+            for per, full_per in zip(model_run["periods"], full_model["periods"], strict=True):
+                for dup_key in DUPLICATED_EQUITY_FIELDS:
+                    assert dup_key not in per, f"{item_id} {mkey} period {per['period']} still contains {dup_key}"
+                    assert dup_key in full_per, f"replays_data.json lost {dup_key} on {item_id} {mkey}"
+            for expected_per in expected_stripped["models"][mkey]["periods"]:
+                for dup_key in DUPLICATED_EQUITY_FIELDS:
+                    expected_per.pop(dup_key, None)
+
+        assert case_data == expected_stripped, f"{case_path.name} drifted out of sync with replays_data.json"
+
+
+def test_split_replays_payload_size_reduction() -> None:
+    """Minified index + any single per-case JSON must cut raw size >82% and gzipped size >73%."""
+    full_bytes = REPLAYS_DATA_PATH.read_bytes()
+    full_gz = gzip.compress(full_bytes)
+    index_bytes = REPLAYS_INDEX_PATH.read_bytes()
+    index_gz = gzip.compress(index_bytes)
+
+    assert len(index_bytes) < 2_048, f"replays_index.json should be lightweight (~1.1 KB), got {len(index_bytes)}"
+
+    index_data = json.loads(index_bytes)
+    for entry in index_data["cases"]:
+        case_bytes = (REPLAYS_CASE_DIR / f"{entry['item_id']}.json").read_bytes()
+        case_gz = gzip.compress(case_bytes)
+        combined_raw = len(index_bytes) + len(case_bytes)
+        combined_gz = len(index_gz) + len(case_gz)
+
+        raw_reduction = 1.0 - (combined_raw / len(full_bytes))
+        gz_reduction = 1.0 - (combined_gz / len(full_gz))
+        assert raw_reduction > 0.82, f"{entry['item_id']} raw reduction {raw_reduction:.3f} <= 0.82"
+        assert gz_reduction > 0.73, f"{entry['item_id']} gzip reduction {gz_reduction:.3f} <= 0.73"
+
+
+def test_build_site_data_write_split_replays_is_non_mutating(tmp_path: Path) -> None:
+    """write_split_replays must emit matching artifacts without mutating the input replays list."""
+    mod = _load_build_module()
+    full_data = json.loads(REPLAYS_DATA_PATH.read_text(encoding="utf-8"))
+    replays_copy = copy.deepcopy(full_data["replays"])
+    replays_before = copy.deepcopy(replays_copy)
+
+    index_path, case_paths = mod.write_split_replays(tmp_path, replays_copy, version=full_data["version"])
+
+    assert replays_copy == replays_before, "write_split_replays must not mutate input replays"
+    assert index_path.read_text(encoding="utf-8") == REPLAYS_INDEX_PATH.read_text(encoding="utf-8")
+    assert len(case_paths) == len(replays_copy)
+    for cp in case_paths:
+        assert cp.read_text(encoding="utf-8") == (REPLAYS_CASE_DIR / cp.name).read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
+def test_replays_js_lazy_loading_deeplinks_caching_and_race_safety() -> None:
+    """Verify replays.js fetches index + active case, supports parallel item_id deep links, caches tabs, and ignores stale responses."""
+    driver = r"""
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const commonSource = fs.readFileSync(process.argv[1], "utf8");
+const replaysSource = fs.readFileSync(process.argv[2], "utf8");
+const dataDir = process.argv[3];
+
+function makeEl(id, tag = "DIV") {
+  let html = "";
+  let text = "";
+  const classes = new Set();
+  const attrs = {};
+  const listeners = {};
+  const children = [];
+  return {
+    id,
+    tagName: tag.toUpperCase(),
+    type: "",
+    value: "",
+    title: "",
+    hidden: false,
+    disabled: false,
+    isContentEditable: false,
+    dataset: {},
+    style: {},
+    children,
+    options: [],
+    classList: {
+      add(...cs) { cs.forEach((c) => c && classes.add(c)); },
+      remove(...cs) { cs.forEach((c) => classes.delete(c)); },
+      contains(c) { return classes.has(c); },
+      toggle(c, f) {
+        const on = f === undefined ? !classes.has(c) : Boolean(f);
+        if (on) classes.add(c); else classes.delete(c);
+        return on;
+      },
+      toString() { return Array.from(classes).join(" "); },
+    },
+    get className() { return Array.from(classes).join(" "); },
+    set className(v) {
+      classes.clear();
+      String(v || "").split(/\s+/).filter(Boolean).forEach((c) => classes.add(c));
+    },
+    get innerHTML() { return html; },
+    set innerHTML(v) {
+      html = String(v);
+      children.length = 0;
+      if (this.tagName === "SELECT") {
+        const matches = Array.from(html.matchAll(/<option value="([^"]*)">/g));
+        this.options = matches.map((m) => ({ value: m[1] }));
+      }
+    },
+    get textContent() { return text; },
+    set textContent(v) { text = String(v); },
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+    removeAttribute(k) { delete attrs[k]; },
+    appendChild(child) { children.push(child); return child; },
+    append(...nodes) { nodes.forEach((n) => children.push(n)); },
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+    querySelectorAll(sel) {
+      const cls = sel.startsWith(".") ? sel.slice(1) : null;
+      const out = [];
+      function walk(node) {
+        for (const ch of node.children || []) {
+          if (cls && ch.classList && ch.classList.contains(cls)) out.push(ch);
+          walk(ch);
+        }
+      }
+      walk(this);
+      return out;
+    },
+    addEventListener(evt, fn) {
+      listeners[evt] = listeners[evt] || [];
+      listeners[evt].push(fn);
+    },
+    click() {
+      (listeners.click || []).forEach((fn) => fn({ target: this, preventDefault() {} }));
+    },
+  };
+}
+
+async function runScenario({ search = "", hash = "", delayMap = {} }) {
+  const fetchLog = [];
+  const inFlightAtFetch = [];
+  let activeFetches = 0;
+  const elements = {
+    "case-selector": makeEl("case-selector"),
+    "case-briefing": makeEl("case-briefing"),
+    "replay-kline-chart": makeEl("replay-kline-chart"),
+    "replay-kline-tooltip": makeEl("replay-kline-tooltip"),
+    "sel-left": makeEl("sel-left", "SELECT"),
+    "sel-right": makeEl("sel-right", "SELECT"),
+    "period-pills": makeEl("period-pills"),
+    "dual-pane": makeEl("dual-pane"),
+    "btn-prev": makeEl("btn-prev", "BUTTON"),
+    "btn-next": makeEl("btn-next", "BUTTON"),
+    "btn-play": makeEl("btn-play", "BUTTON"),
+    "btn-share-moment": makeEl("btn-share-moment", "BUTTON"),
+  };
+  const docListeners = {};
+  const locationObj = {
+    search,
+    hash,
+    href: `https://spof-bench.uairi.org/replays.html${search}${hash}`,
+    pathname: "/replays.html",
+  };
+  let lastUrl = locationObj.pathname + locationObj.search;
+
+  const bodyEl = makeEl("body", "BODY");
+  const sandbox = {
+    window: {
+      addEventListener() {},
+      SPOF_I18N: { getLang: () => "en", t: (_k, fb) => fb },
+    },
+    document: {
+      body: bodyEl,
+      activeElement: bodyEl,
+      createElement(tag) { return makeEl("", tag); },
+      getElementById(id) { return elements[id] || null; },
+      querySelector(sel) { return sel.startsWith("#") ? (elements[sel.slice(1)] || null) : null; },
+      querySelectorAll() { return []; },
+      addEventListener(evt, fn) {
+        docListeners[evt] = docListeners[evt] || [];
+        docListeners[evt].push(fn);
+      },
+    },
+    location: locationObj,
+    history: {
+      replaceState(_s, _t, u) { lastUrl = u; },
+      pushState(_s, _t, u) { lastUrl = u; },
+    },
+    URL,
+    URLSearchParams,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    console: { error() {}, log() {} },
+    fetch(url) {
+      fetchLog.push(url);
+      activeFetches += 1;
+      inFlightAtFetch.push({ url, concurrent: activeFetches });
+      const delay = delayMap[url] || 0;
+      const rel = url.replace(/^data\//, "");
+      const diskPath = path.join(dataDir, rel);
+      return new Promise((resolve) => {
+        setTimeout(() => {
+          activeFetches -= 1;
+          if (!fs.existsSync(diskPath)) {
+            resolve({ ok: false, status: 404, async json() { return {}; } });
+            return;
+          }
+          const raw = fs.readFileSync(diskPath, "utf8");
+          resolve({
+            ok: true,
+            status: 200,
+            async json() { return JSON.parse(raw); },
+          });
+        }, delay);
+      });
+    },
+  };
+  sandbox.globalThis = sandbox;
+  sandbox.window.location = locationObj;
+  sandbox.window.history = sandbox.history;
+
+  vm.runInNewContext(commonSource, sandbox);
+  vm.runInNewContext(replaysSource, sandbox);
+
+  for (const fn of docListeners["DOMContentLoaded"] || []) {
+    fn();
+  }
+  await new Promise((r) => setTimeout(r, 40));
+
+  return { elements, fetchLog, inFlightAtFetch, getLastUrl: () => lastUrl };
+}
+
+(async () => {
+  // 1. Default load
+  const s1 = await runScenario({});
+  const defaultFetches = [...s1.fetchLog];
+  const defaultHasCase0 = s1.elements["case-briefing"].innerHTML.includes("CORE_V07_004_D2_BASE");
+  const defaultDualPane = s1.elements["dual-pane"].innerHTML;
+
+  // Switch to tab 1, then back to tab 0
+  s1.elements["case-selector"].querySelectorAll(".case-tab")[1].click();
+  await new Promise((r) => setTimeout(r, 30));
+  const afterTab1Fetches = [...s1.fetchLog];
+  const tab1Rendered = s1.elements["case-briefing"].innerHTML.includes("CORE_V07_038_D3_BASE");
+
+  s1.elements["case-selector"].querySelectorAll(".case-tab")[0].click();
+  await new Promise((r) => setTimeout(r, 20));
+  const afterReturnTab0Fetches = [...s1.fetchLog];
+  const returnedToTab0 = s1.elements["case-briefing"].innerHTML.includes("CORE_V07_004_D2_BASE");
+
+  // 2. Parallel item_id deep link
+  const s2 = await runScenario({
+    search: "?case=CORE_V07_038_D3_BASE&round=15&left=qwen4-max&right=glm-5.4",
+    delayMap: {
+      "data/replays_index.json": 15,
+      "data/replays/CORE_V07_038_D3_BASE.json": 15,
+    },
+  });
+
+  // 3. Slug deep link
+  const s3 = await runScenario({ search: "?case=same-diagnosis-different-decisions" });
+
+  // 4. Invalid / path traversal deep link
+  const s4 = await runScenario({ search: "?case=../../etc/passwd" });
+
+  // 5. Out-of-order rapid tab clicks
+  const s5 = await runScenario({
+    delayMap: {
+      "data/replays/CORE_V07_038_D3_BASE.json": 45,
+      "data/replays/CORE_V07_051_D3_BASE.json": 5,
+    },
+  });
+  const tabs5 = s5.elements["case-selector"].querySelectorAll(".case-tab");
+  tabs5[1].click(); // slow: CORE_V07_038_D3_BASE
+  tabs5[2].click(); // fast: CORE_V07_051_D3_BASE
+  await new Promise((r) => setTimeout(r, 80));
+  const raceWinnerHtml = s5.elements["case-briefing"].innerHTML;
+
+  process.stdout.write(JSON.stringify({
+    defaultFetches,
+    defaultHasCase0,
+    defaultHasImpactMetric: defaultDualPane.includes("3. Impact"),
+    defaultPortfolioHasNumericCash: defaultDualPane.includes("$1,579k") && defaultDualPane.includes("$1,500k"),
+    defaultPortfolioHasNumericActive: defaultDualPane.includes("19 deals") && defaultDualPane.includes("24 deals"),
+    defaultPortfolioHasNumericRep: defaultDualPane.includes("0.78") && defaultDualPane.includes("0.45"),
+    defaultPortfolioHasDeltaTag: defaultDualPane.includes("pm-delta"),
+    defaultNoNaNOrUndefined: !defaultDualPane.includes("NaN") && !defaultDualPane.includes("undefined"),
+    afterTab1Fetches,
+    tab1Rendered,
+    afterReturnTab0Fetches,
+    returnedToTab0,
+    s2Fetches: s2.fetchLog,
+    s2InFlight: s2.inFlightAtFetch,
+    s2Left: s2.elements["sel-left"].value,
+    s2Right: s2.elements["sel-right"].value,
+    s2Url: s2.getLastUrl(),
+    s3Fetches: s3.fetchLog,
+    s3HasCase1: s3.elements["case-briefing"].innerHTML.includes("CORE_V07_038_D3_BASE"),
+    s4Fetches: s4.fetchLog,
+    s4HasCase0: s4.elements["case-briefing"].innerHTML.includes("CORE_V07_004_D2_BASE"),
+    raceWinnerIsTab2: raceWinnerHtml.includes("CORE_V07_051_D3_BASE"),
+    raceWinnerNotTab1: !raceWinnerHtml.includes("CORE_V07_038_D3_BASE"),
+  }));
+})();
+"""
+    proc = subprocess.run(
+        ["node", "-e", driver, str(COMMON_JS), str(REPLAYS_JS), str(DATA_DIR)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    out = json.loads(proc.stdout)
+
+    # 1. Default load & tab cache
+    assert out["defaultFetches"] == [
+        "data/replays_index.json",
+        "data/replays/CORE_V07_004_D2_BASE.json",
+    ]
+    assert out["defaultHasCase0"] is True
+    assert out["defaultHasImpactMetric"] is True
+    assert out["defaultPortfolioHasNumericCash"] is True
+    assert out["defaultPortfolioHasNumericActive"] is True
+    assert out["defaultPortfolioHasNumericRep"] is True
+    assert out["defaultPortfolioHasDeltaTag"] is True
+    assert out["defaultNoNaNOrUndefined"] is True
+    assert out["afterTab1Fetches"] == [
+        "data/replays_index.json",
+        "data/replays/CORE_V07_004_D2_BASE.json",
+        "data/replays/CORE_V07_038_D3_BASE.json",
+    ]
+    assert out["tab1Rendered"] is True
+    assert out["afterReturnTab0Fetches"] == out["afterTab1Fetches"], "Returning to cached tab must make 0 requests"
+    assert out["returnedToTab0"] is True
+
+    # 2. Parallel item_id deep link
+    assert out["s2Fetches"] == [
+        "data/replays_index.json",
+        "data/replays/CORE_V07_038_D3_BASE.json",
+    ]
+    assert max(item["concurrent"] for item in out["s2InFlight"]) == 2, "item_id deep link must fetch index and case in parallel"
+    assert out["s2Left"] == "qwen4-max"
+    assert out["s2Right"] == "glm-5.4"
+    assert "case=CORE_V07_038_D3_BASE" in out["s2Url"]
+    assert "round=15" in out["s2Url"]
+
+    # 3. Slug deep link
+    assert out["s3Fetches"] == [
+        "data/replays_index.json",
+        "data/replays/CORE_V07_038_D3_BASE.json",
+    ]
+    assert out["s3HasCase1"] is True
+
+    # 4. Invalid / path traversal deep link
+    assert out["s4Fetches"] == [
+        "data/replays_index.json",
+        "data/replays/CORE_V07_004_D2_BASE.json",
+    ]
+    assert out["s4HasCase0"] is True
+
+    # 5. Rapid out-of-order tab clicks
+    assert out["raceWinnerIsTab2"] is True
+    assert out["raceWinnerNotTab1"] is True
