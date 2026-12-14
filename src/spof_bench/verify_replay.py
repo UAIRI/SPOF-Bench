@@ -359,20 +359,20 @@ def _deserialize_action_bundle(d: dict[str, Any]) -> ActionBundle:
         except ValueError:
             cands[str(cid)] = CandidateDecision.REJECT
 
-    def _id_list(key: str) -> list[str]:
+    def _id_tuple(key: str) -> tuple[str, ...]:
         val = d.get(key)
         if val is None:
-            return []
+            return ()
         if not isinstance(val, list):
             raise ValueError(f"ActionBundle.{key} must be a list, got {type(val).__name__}")
-        return [str(x) for x in val]
+        return tuple(str(x) for x in val)
 
     return ActionBundle(
         next_posture=posture,
         candidate_decisions=cands,
-        early_exit_ids=_id_list("early_exit_ids"),
-        mitigate_active_ids=_id_list("mitigate_active_ids"),
-        mask_breach_ids=_id_list("mask_breach_ids"),
+        early_exit_ids=_id_tuple("early_exit_ids"),
+        mitigate_active_ids=_id_tuple("mitigate_active_ids"),
+        mask_breach_ids=_id_tuple("mask_breach_ids"),
     )
 
 
@@ -556,7 +556,7 @@ def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, 
             # Newer inspect-ai writes ZSTD-compressed .eval archives (method 93), which stdlib
             # zipfile does not support on Python < 3.14; fall back to inspect_ai if installed.
             try:
-                from inspect_ai.log import read_eval_log  # type: ignore[import-not-found]
+                from inspect_ai.log import read_eval_log
             except ImportError as exc:
                 raise ValueError(
                     f"Cannot read compressed .eval archive {eval_path} without `inspect-ai` installed "

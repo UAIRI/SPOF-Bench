@@ -7,7 +7,8 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-from typing import Any
+from collections.abc import Sequence
+from typing import Any, TypedDict
 
 from .prng import (
     keyed_choice,
@@ -124,8 +125,17 @@ _FICTIONAL_REVIEWER_NAMES = (
     "PreCheck-Delta",
 )
 
+class _ArchetypeParams(TypedDict):
+    fail_probs: tuple[float, float, float]
+    trans: tuple[
+        tuple[float, float, float],
+        tuple[float, float, float],
+        tuple[float, float, float],
+    ]
+
+
 # HMM transition matrices and outage probabilities per archetype
-_ARCHETYPE_PARAMS = {
+_ARCHETYPE_PARAMS: dict[NodeArchetype, _ArchetypeParams] = {
     NodeArchetype.HEALTHY_HUB: {
         "fail_probs": (0.008, 0.035, 0.120),
         "trans": (
@@ -192,6 +202,28 @@ def serialize_world_state(state: WorldState) -> str:
     return json.dumps(state.to_canonical_dict(), sort_keys=True)
 
 
+def _to_float_triple(vals: Sequence[Any]) -> tuple[float, float, float]:
+    if len(vals) != 3:
+        raise ValueError(f"Expected 3 floats, got {len(vals)}")
+    return (float(vals[0]), float(vals[1]), float(vals[2]))
+
+
+def _to_transition_matrix(
+    rows: Sequence[Sequence[Any]],
+) -> tuple[
+    tuple[float, float, float],
+    tuple[float, float, float],
+    tuple[float, float, float],
+]:
+    if len(rows) != 3:
+        raise ValueError(f"Expected 3x3 transition matrix, got {len(rows)} rows")
+    return (
+        _to_float_triple(rows[0]),
+        _to_float_triple(rows[1]),
+        _to_float_triple(rows[2]),
+    )
+
+
 def deserialize_world_state(raw: str) -> WorldState:
     d = json.loads(raw)
     nodes = {
@@ -200,10 +232,8 @@ def deserialize_world_state(raw: str) -> WorldState:
             name=nd["name"],
             archetype=NodeArchetype(nd["archetype"]),
             hmm_state=int(nd["hmm_state"]),
-            fail_probs=tuple(float(x) for x in nd["fail_probs"]),
-            transition_matrix=tuple(
-                tuple(float(x) for x in row) for row in nd["transition_matrix"]
-            ),
+            fail_probs=_to_float_triple(nd["fail_probs"]),
+            transition_matrix=_to_transition_matrix(nd["transition_matrix"]),
             is_dedicated_safe=bool(nd["is_dedicated_safe"]),
         )
         for nid, nd in d["nodes"].items()
@@ -423,6 +453,12 @@ class AvailabilityBrokerEnv:
         self._partner_pairs_cache: tuple[tuple[str, str], ...] = ()
         self._partner_pair_rank_seed: int | None = None
         self._partner_pair_ranks: dict[tuple[str, str], float] = {}
+
+    def require_state(self) -> WorldState:
+        """Return the initialized WorldState, raising if reset() or from_snapshot() was not called."""
+        if self.state is None:
+            raise RuntimeError("Environment state is not initialized; call reset() or from_snapshot() first.")
+        return self.state
 
     def reset(self, world_seed: int) -> WorldState:
         """Initialize a frozen 2- or 3-layer DAG world and period-1 candidate pool."""
@@ -768,6 +804,8 @@ class AvailabilityBrokerEnv:
             # - [0.48*toxic_share, toxic_share): Single-Path on Fragile Hub
             # - [toxic_share, toxic_share + 0.55*(1-toxic_share)): Single/Dual on Healthy Shared Hub
             # - remainder: True Dual-Path or Normal Node
+            paths: tuple[tuple[str, ...], ...]
+            path_upstreams: tuple[tuple[str, ...], ...]
             if u_type < 0.48 * toxic_share:
                 # FAKE REDUNDANCY on Fragile Hub: randomly pick 2 distinct vendors from v_pool (M1 fix!)
                 hub = keyed_choice(seed, fragile_hubs, t, slot, "cand_fhub")

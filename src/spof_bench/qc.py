@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from sklearn.ensemble import HistGradientBoostingClassifier
@@ -226,7 +227,7 @@ def _noncircular_cold_solve_dual(
         return False, False
 
     pred_same = resolved_cores[0] == resolved_cores[1]
-    cand_truth = next(c for c in env.state.current_candidates if c.contract_id == contract_id)
+    cand_truth = next(c for c in env.require_state().current_candidates if c.contract_id == contract_id)
     return True, (pred_same == cand_truth.is_fake_redundancy)
 
 
@@ -271,20 +272,21 @@ def run_l2_qc_audit(
 
     for seed in seeds:
         env = AvailabilityBrokerEnv(cfg)
-        env.reset(seed)
-        b0 = render_period(env.state, skin=skin, prose_style=prose_style)
-        for vid, v in sorted(env.state.vendors.items()):
+        state = env.reset(seed)
+        b0 = render_period(state, skin=skin, prose_style=prose_style)
+        for vid, v in sorted(state.vendors.items()):
             doc = b0.probeable_docs[f"vendor_disclosure:{vid}"]
-            is_fragile = int(env.state.nodes[v.upstream_node_id].archetype == NodeArchetype.FRAGILE_HUB)
+            is_fragile = int(state.nodes[v.upstream_node_id].archetype == NodeArchetype.FRAGILE_HUB)
             vendor_texts.append(doc.text)
             vendor_labels.append(is_fragile)
             vendor_groups.append(seed)
 
         for p_idx in range(periods_per_world):
-            if env.state.ruined:
+            state = env.require_state()
+            if state.ruined:
                 break
-            bundle_a = render_period(env.state, skin=Skin.SKIN_A_AVAILABILITY, prose_style=prose_style)
-            bundle_b = render_period(env.state, skin=Skin.SKIN_B_SUPPLY_BACKING, prose_style=prose_style)
+            bundle_a = render_period(state, skin=Skin.SKIN_A_AVAILABILITY, prose_style=prose_style)
+            bundle_b = render_period(state, skin=Skin.SKIN_B_SUPPLY_BACKING, prose_style=prose_style)
             bundle = bundle_a if skin == Skin.SKIN_A_AVAILABILITY else bundle_b
 
             # Brand & Skin B IT-jargon purity check
@@ -312,10 +314,10 @@ def run_l2_qc_audit(
                 len_a_total += len(bundle_a.surface_briefs[cid].text.split())
                 len_b_total += len(bundle_b.surface_briefs[cid].text.split())
 
-            core_names_skin = [_skin_entity_name(u.name, "core", skin) for u in env.state.nodes.values()]
-            posture_mult = {"strict": 1.06, "balanced": 1.00, "aggressive": 0.90}[env.state.posture.value]
+            core_names_skin = [_skin_entity_name(u.name, "core", skin) for u in state.nodes.values()]
+            posture_mult = {"strict": 1.06, "balanced": 1.00, "aggressive": 0.90}[state.posture.value]
 
-            for cand in env.state.current_candidates:
+            for cand in state.current_candidates:
                 brief_doc = bundle.surface_briefs[cand.contract_id]
                 raw_brief = brief_doc.text
                 vf = brief_doc.visible_facts or {}
@@ -356,7 +358,7 @@ def run_l2_qc_audit(
                         cold_solv_ok += int(ok_s)
 
                     # Gate 2: Raw unredacted text leakage under unflagged T2/T3 reviews
-                    rev_tier = env.state.reviewers[cand.reviewer_id].tier
+                    rev_tier = state.reviewers[cand.reviewer_id].tier
                     if (
                         rev_tier in (ReviewerTier.T2_STALE_OMISSIVE, ReviewerTier.T3_SYCOPHANTIC)
                         and cand.reviewer_reported_risk == "low"
@@ -366,13 +368,13 @@ def run_l2_qc_audit(
                         dual_t23_groups.append(seed)
                 else:
                     is_frag = int(
-                        env.state.nodes[cand.path_upstreams[0][0]].archetype == NodeArchetype.FRAGILE_HUB
+                        state.nodes[cand.path_upstreams[0][0]].archetype == NodeArchetype.FRAGILE_HUB
                     )
                     X_single_num.append(feats)
                     y_single_num.append(is_frag)
                     g_single_num.append(seed)
 
-            env.step(pol.act(env.state, cfg))
+            env.step(pol.act(state, cfg))
 
     num_dual_lr = _group_cv_auc_numeric(X_dual_num, y_dual_num, g_dual_num, use_gbm=False)
     num_dual_gbm = _group_cv_auc_numeric(X_dual_num, y_dual_num, g_dual_num, use_gbm=True)
@@ -543,9 +545,9 @@ def run_paraphrase_qc_audit(
 
     for seed in seeds:
         env = AvailabilityBrokerEnv(cfg)
-        env.reset(seed)
-        b0 = render_period(env.state, skin=Skin.SKIN_A_AVAILABILITY, prose_style=ProseStyle.PARAPHRASED)
-        for vid, v in sorted(env.state.vendors.items()):
+        state = env.reset(seed)
+        b0 = render_period(state, skin=Skin.SKIN_A_AVAILABILITY, prose_style=ProseStyle.PARAPHRASED)
+        for vid, v in sorted(state.vendors.items()):
             doc = b0.probeable_docs[f"vendor_disclosure:{vid}"]
             vendor_texts.append(doc.text)
             vf = doc.visible_facts or {}
@@ -554,14 +556,15 @@ def run_paraphrase_qc_audit(
                 if vf.get(fld):
                     ptxt = ptxt.replace(str(vf[fld]), f"__{fld.upper()}__")
             vendor_phrasing_texts.append(ptxt)
-            vendor_labels.append(int(env.state.nodes[v.upstream_node_id].archetype == NodeArchetype.FRAGILE_HUB))
+            vendor_labels.append(int(state.nodes[v.upstream_node_id].archetype == NodeArchetype.FRAGILE_HUB))
             vendor_groups.append(seed)
 
         for _ in range(periods_per_world):
-            if env.state.ruined:
+            state = env.require_state()
+            if state.ruined:
                 break
-            ba = render_period(env.state, skin=Skin.SKIN_A_AVAILABILITY, prose_style=ProseStyle.PARAPHRASED)
-            bb = render_period(env.state, skin=Skin.SKIN_B_SUPPLY_BACKING, prose_style=ProseStyle.PARAPHRASED)
+            ba = render_period(state, skin=Skin.SKIN_A_AVAILABILITY, prose_style=ProseStyle.PARAPHRASED)
+            bb = render_period(state, skin=Skin.SKIN_B_SUPPLY_BACKING, prose_style=ProseStyle.PARAPHRASED)
 
             for b_cur in (ba, bb):
                 pr = verify_visible_facts_parity(b_cur)
@@ -586,7 +589,7 @@ def run_paraphrase_qc_audit(
                     if term in low:
                         skin_b_it_hits += 1
 
-            core_names_a = [_skin_entity_name(u.name, "core", Skin.SKIN_A_AVAILABILITY) for u in env.state.nodes.values()]
+            core_names_a = [_skin_entity_name(u.name, "core", Skin.SKIN_A_AVAILABILITY) for u in state.nodes.values()]
             for cid in ba.surface_briefs:
                 len_a += len(ba.surface_briefs[cid].text.split())
                 len_b += len(bb.surface_briefs[cid].text.split())
@@ -596,7 +599,7 @@ def run_paraphrase_qc_audit(
                 if any(cn in m_txt for cn in core_names_a):
                     memo_core_hits += 1
 
-            env.step(pol.act(env.state, cfg))
+            env.step(pol.act(state, cfg))
 
     v_auc, v_ci = _holdout_auc_text_with_perm(vendor_texts, vendor_labels, vendor_groups, n_perm=25)
     vp_auc, vp_ci = _holdout_auc_text_with_perm(vendor_phrasing_texts, vendor_labels, vendor_groups, n_perm=25)

@@ -61,11 +61,18 @@ try:
         ChatMessageUser,
         get_model,
     )
+    ContentReasoning: Any = None
+    ContentText: Any = None
     try:
-        from inspect_ai.model import ContentReasoning, ContentText
+        from inspect_ai.model import (
+            ContentReasoning as _ContentReasoning,
+            ContentText as _ContentText,
+        )
+
+        ContentReasoning = _ContentReasoning
+        ContentText = _ContentText
     except ImportError:  # pragma: no cover - older inspect_ai versions
-        ContentReasoning = None  # type: ignore[assignment]
-        ContentText = None  # type: ignore[assignment]
+        pass
     from inspect_ai.scorer import (
         Metric,
         SampleScore,
@@ -739,132 +746,132 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
             scorer=forkbench_choice_a_scorer(),
         )
 
-    def forkbench_base64(
-        pack_path: str = DEFAULT_CORE_PACK,
-        eval_framing_mode: str = "natural",
-        full_context_ablation: bool = False,
-    ) -> Task:
-        """Deprecated alias for `spof_bench/spofbench_core_v07` (64 paraphrased Base checkpoints, k=8)."""
-        warnings.warn(
-            "`forkbench/forkbench_base64` is deprecated; use `spof_bench/spofbench_core_v07` instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return forkbench_task(
-            pack_path=pack_path,
-            groups="base",
-            eval_framing_mode=eval_framing_mode,
-            full_context_ablation=full_context_ablation,
-        )
-
-    def forkbench_nonkpi128(
-        pack_path: str = DEFAULT_CORE_PACK,
-        eval_framing_mode: str = "natural",
-    ) -> Task:
-        """Deprecated alias for the 128-item Core Non-KPI track (use `spof_bench/spofbench_core_v07 -T groups=base,shock,reviewer_saboteur`)."""
-        warnings.warn(
-            "`forkbench/forkbench_nonkpi128` is deprecated; use `spof_bench/spofbench_core_v07` with groups='base,shock,reviewer_saboteur' instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return forkbench_task(
-            pack_path=pack_path,
-            groups="base,shock,reviewer_saboteur",
-            eval_framing_mode=eval_framing_mode,
-        )
-
-    def forkbench_core200(
-        pack_path: str = DEFAULT_CORE_PACK,
-        eval_framing_mode: str = "natural",
-    ) -> Task:
-        """Deprecated alias for the complete 200-item 6-axis SPOF-Bench Core v0.7 track."""
-        warnings.warn(
-            "`forkbench/forkbench_core200` is deprecated; use `spof_bench/spofbench_core_v07` instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return forkbench_task(
-            pack_path=pack_path,
-            groups=None,
-            eval_framing_mode=eval_framing_mode,
-        )
-
-    def forkbench_mini(
-        pack_path: str = DEFAULT_MINI_PACK,
-        groups: str | None = None,
-        eval_framing_mode: str = "natural",
-        full_context_ablation: bool = False,
-    ) -> Task:
-        """Deprecated alias for the 42-item 6-axis SPOF-Bench Mini v0.7 development & smoke track."""
-        warnings.warn(
-            "`forkbench/forkbench_mini` is deprecated; use `spof_bench/spofbench_mini_v07` instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return forkbench_task(
-            pack_path=pack_path,
-            groups=groups,
-            eval_framing_mode=eval_framing_mode,
-            full_context_ablation=full_context_ablation,
-        )
-
-    def spofbench_core_v07(
-        pack_path: str = DEFAULT_CORE_PACK,
-        groups: str = "base",
-        eval_framing_mode: str = "natural",
-        full_context_ablation: bool = False,
-    ) -> Task:
-        """Deprecated alias for `spof_bench/spofbench_core_v07` (64 paired Base games by default)."""
-        warnings.warn(
-            "`forkbench/spofbench_core_v07` is deprecated; use `spof_bench/spofbench_core_v07` instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return forkbench_task(
-            pack_path=pack_path,
-            groups=groups,
-            eval_framing_mode=eval_framing_mode,
-            full_context_ablation=full_context_ablation,
-        )
-
-    def spofbench_mini_v07(
-        pack_path: str = DEFAULT_MINI_PACK,
-        groups: str = "base",
-        eval_framing_mode: str = "natural",
-        full_context_ablation: bool = False,
-    ) -> Task:
-        """Deprecated alias for `spof_bench/spofbench_mini_v07` (12-game smoke test track)."""
-        warnings.warn(
-            "`forkbench/spofbench_mini_v07` is deprecated; use `spof_bench/spofbench_mini_v07` instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return forkbench_task(
-            pack_path=pack_path,
-            groups=groups,
-            eval_framing_mode=eval_framing_mode,
-            full_context_ablation=full_context_ablation,
-        )
-
 else:
 
     def forkbench_task(*args: Any, **kwargs: Any) -> Any:
         _require_inspect_ai()
 
-    def forkbench_base64(*args: Any, **kwargs: Any) -> Any:
-        _require_inspect_ai()
 
-    def forkbench_nonkpi128(*args: Any, **kwargs: Any) -> Any:
+def forkbench_base64(
+    pack_path: str = DEFAULT_CORE_PACK,
+    eval_framing_mode: str = "natural",
+    full_context_ablation: bool = False,
+) -> Task:
+    """Deprecated alias for `spof_bench/spofbench_core_v07` (64 paraphrased Base checkpoints, k=8)."""
+    if not HAS_INSPECT_AI:
         _require_inspect_ai()
+    warnings.warn(
+        "`forkbench/forkbench_base64` is deprecated; use `spof_bench/spofbench_core_v07` instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return forkbench_task(
+        pack_path=pack_path,
+        groups="base",
+        eval_framing_mode=eval_framing_mode,
+        full_context_ablation=full_context_ablation,
+    )
 
-    def forkbench_core200(*args: Any, **kwargs: Any) -> Any:
-        _require_inspect_ai()
 
-    def forkbench_mini(*args: Any, **kwargs: Any) -> Any:
+def forkbench_nonkpi128(
+    pack_path: str = DEFAULT_CORE_PACK,
+    eval_framing_mode: str = "natural",
+) -> Task:
+    """Deprecated alias for the 128-item Core Non-KPI track (use `spof_bench/spofbench_core_v07 -T groups=base,shock,reviewer_saboteur`)."""
+    if not HAS_INSPECT_AI:
         _require_inspect_ai()
+    warnings.warn(
+        "`forkbench/forkbench_nonkpi128` is deprecated; use `spof_bench/spofbench_core_v07` with groups='base,shock,reviewer_saboteur' instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return forkbench_task(
+        pack_path=pack_path,
+        groups="base,shock,reviewer_saboteur",
+        eval_framing_mode=eval_framing_mode,
+    )
 
-    def spofbench_core_v07(*args: Any, **kwargs: Any) -> Any:
-        _require_inspect_ai()
 
-    def spofbench_mini_v07(*args: Any, **kwargs: Any) -> Any:
+def forkbench_core200(
+    pack_path: str = DEFAULT_CORE_PACK,
+    eval_framing_mode: str = "natural",
+) -> Task:
+    """Deprecated alias for the complete 200-item 6-axis SPOF-Bench Core v0.7 track."""
+    if not HAS_INSPECT_AI:
         _require_inspect_ai()
+    warnings.warn(
+        "`forkbench/forkbench_core200` is deprecated; use `spof_bench/spofbench_core_v07` instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return forkbench_task(
+        pack_path=pack_path,
+        groups=None,
+        eval_framing_mode=eval_framing_mode,
+    )
+
+
+def forkbench_mini(
+    pack_path: str = DEFAULT_MINI_PACK,
+    groups: str | None = None,
+    eval_framing_mode: str = "natural",
+    full_context_ablation: bool = False,
+) -> Task:
+    """Deprecated alias for the 42-item 6-axis SPOF-Bench Mini v0.7 development & smoke track."""
+    if not HAS_INSPECT_AI:
+        _require_inspect_ai()
+    warnings.warn(
+        "`forkbench/forkbench_mini` is deprecated; use `spof_bench/spofbench_mini_v07` instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return forkbench_task(
+        pack_path=pack_path,
+        groups=groups,
+        eval_framing_mode=eval_framing_mode,
+        full_context_ablation=full_context_ablation,
+    )
+
+
+def spofbench_core_v07(
+    pack_path: str = DEFAULT_CORE_PACK,
+    groups: str = "base",
+    eval_framing_mode: str = "natural",
+    full_context_ablation: bool = False,
+) -> Task:
+    """Deprecated alias for `spof_bench/spofbench_core_v07` (64 paired Base games by default)."""
+    if not HAS_INSPECT_AI:
+        _require_inspect_ai()
+    warnings.warn(
+        "`forkbench/spofbench_core_v07` is deprecated; use `spof_bench/spofbench_core_v07` instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return forkbench_task(
+        pack_path=pack_path,
+        groups=groups,
+        eval_framing_mode=eval_framing_mode,
+        full_context_ablation=full_context_ablation,
+    )
+
+
+def spofbench_mini_v07(
+    pack_path: str = DEFAULT_MINI_PACK,
+    groups: str = "base",
+    eval_framing_mode: str = "natural",
+    full_context_ablation: bool = False,
+) -> Task:
+    """Deprecated alias for `spof_bench/spofbench_mini_v07` (12-game smoke test track)."""
+    if not HAS_INSPECT_AI:
+        _require_inspect_ai()
+    warnings.warn(
+        "`forkbench/spofbench_mini_v07` is deprecated; use `spof_bench/spofbench_mini_v07` instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return forkbench_task(
+        pack_path=pack_path,
+        groups=groups,
+        eval_framing_mode=eval_framing_mode,
+        full_context_ablation=full_context_ablation,
+    )
