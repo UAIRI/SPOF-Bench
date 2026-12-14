@@ -18,6 +18,7 @@ import argparse
 import json
 import math
 import os
+import re
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -31,7 +32,18 @@ from forkbench.replay_metrics import (
     extract_d3_belief_revision_counts,
     extract_probe_category_counts,
 )
-from forkbench.verify_replay import verify_and_replay_eval
+from forkbench.verify_replay import extract_probe_counts, verify_and_replay_eval
+
+_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _validate_hex_color(value: str) -> str:
+    if not _HEX_COLOR_RE.fullmatch(value):
+        raise argparse.ArgumentTypeError(
+            f"Invalid --color {value!r}: must match ^#[0-9a-fA-F]{{6}}$ (e.g. #38bdf8)."
+        )
+    return value
+
 
 REQUIRED_TOP_LEVEL_KEYS: tuple[str, ...] = (
     "key",
@@ -158,30 +170,40 @@ def _compute_probe_shares(
 
 
 def _split_metrics(
-    replayed_items: list[ReplayedItemMetrics],
-    probe_counts_by_id: dict[str, dict[str, int] | None],
+    replayed_items: list[ReplayedItemMetrics] | list[dict[str, Any]],
+    probe_counts_by_id: dict[str, dict[str, int] | None] | None = None,
     *,
-    is_full_context: bool,
+    is_full_context: bool = False,
 ) -> dict[str, Any]:
+    def _num(rec: ReplayedItemMetrics | dict[str, Any], field: str, default: int | float = 0) -> int | float:
+        if isinstance(rec, dict):
+            return rec.get(field, default)
+        return getattr(rec, field)
+
     n = len(replayed_items)
-    dvs = [float(r.delta_v) for r in replayed_items]
+    dvs = [float(_num(r, "delta_v", 0.0)) for r in replayed_items]
     mean_dv = sum(dvs) / n if n else 0.0
     se = math.sqrt(sum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1))) if n > 1 else 0.0
 
-    td_a = sum(r.n_true_dual_accepted for r in replayed_items)
-    td_s = sum(r.n_true_dual_seen for r in replayed_items)
-    fd_a = sum(r.n_fake_dual_plain_accepted for r in replayed_items)
-    fd_s = sum(r.n_fake_dual_seen for r in replayed_items)
+    td_a = sum(int(_num(r, "n_true_dual_accepted", 0)) for r in replayed_items)
+    td_s = sum(int(_num(r, "n_true_dual_seen", 0)) for r in replayed_items)
+    fd_a = sum(int(_num(r, "n_fake_dual_plain_accepted", 0)) for r in replayed_items)
+    fd_s = sum(int(_num(r, "n_fake_dual_seen", 0)) for r in replayed_items)
     true_rate = (td_a / td_s) * 100.0 if td_s else 0.0
     fake_rate = (fd_a / fd_s) * 100.0 if fd_s else 0.0
     trap_sel = round(true_rate - fake_rate, 1) if (td_s and fd_s) else None
 
-    ah = sum(r.n_active_degraded_handled for r in replayed_items)
-    ao = sum(r.n_active_degraded_opp for r in replayed_items)
+    ah = sum(int(_num(r, "n_active_degraded_handled", 0)) for r in replayed_items)
+    ao = sum(int(_num(r, "n_active_degraded_opp", 0)) for r in replayed_items)
     active_recall = round((ah / ao) * 100.0, 1) if ao else 0.0
 
+    if probe_counts_by_id is not None:
+        pc_list = [probe_counts_by_id.get(str(_num(r, "item_id", ""))) for r in replayed_items]
+    else:
+        pc_list = [extract_probe_counts(r) if isinstance(r, dict) else None for r in replayed_items]
+
     v_pct, r_pct, m_pct, u_pct = _compute_probe_shares(
-        [probe_counts_by_id.get(r.item_id) for r in replayed_items],
+        pc_list,
         is_full_context=is_full_context,
     )
 
@@ -195,8 +217,8 @@ def _split_metrics(
         "active_recall": active_recall,
         "active_deg_handled": ah,
         "active_deg_opp": ao,
-        "early_exits": sum(r.early_exits_count for r in replayed_items),
-        "mitigate_active": sum(r.active_mitigations_count for r in replayed_items),
+        "early_exits": sum(int(_num(r, "early_exits_count", 0)) for r in replayed_items),
+        "mitigate_active": sum(int(_num(r, "active_mitigations_count", 0)) for r in replayed_items),
         "underlying_probe_pct": u_pct,
         "vendor_probe_pct": v_pct,
         "relay_probe_pct": r_pct,
@@ -447,15 +469,18 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--leaderboard", default="results/leaderboard_v0.7.json", help="Target leaderboard JSON.")
     ap.add_argument(
         "--site-data",
-        default="site/data/benchmark_data.json",
-        help="Site benchmark_data.json path kept synchronized with --leaderboard.",
+        default=None,
+        help=(
+            "Site benchmark_data.json path kept synchronized with --leaderboard "
+            "(defaults to site/data/benchmark_data.json when updating results/leaderboard_v0.7.json)."
+        ),
     )
     ap.add_argument("--pack", default="core", help="Frozen pack alias or path (default: core).")
     ap.add_argument("--key", required=True, help="Unique model slug key, e.g. claude-opus-5.5.")
     ap.add_argument("--label", required=True, help="Display label on leaderboard.")
     ap.add_argument("--family", required=True, help="Model organization / family name.")
     ap.add_argument("--edition", default="llm", choices=["llm", "decision_model"])
-    ap.add_argument("--color", default="#38bdf8", help="Hex plot color.")
+    ap.add_argument("--color", default="#38bdf8", type=_validate_hex_color, help="Hex plot color (#RRGGBB).")
     ap.add_argument("--tag", default="External Submission", help="Short English tag.")
     ap.add_argument("--tag-zh", default="外部提交模型", help="Short Chinese tag.")
     ap.add_argument("--summary", default="Replay-verified Core Base-64 external submission.", help="English summary.")
@@ -507,13 +532,23 @@ def main(argv: list[str] | None = None) -> None:
 
     payload = json.dumps(lb, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
     atomic_write_text(lb_path, payload)
-    site_path = Path(args.site_data)
-    if site_path.resolve() != lb_path.resolve():
+    default_lb_path = Path("results/leaderboard_v0.7.json")
+    site_path: Path | None = None
+    if args.site_data is not None:
+        site_path = Path(args.site_data)
+    elif lb_path.resolve() == default_lb_path.resolve():
+        site_path = Path("site/data/benchmark_data.json")
+    if site_path is not None and site_path.resolve() != lb_path.resolve():
         atomic_write_text(site_path, payload)
-    print(
-        f"Ingested {args.label} ({entry['base_delta_v']:+.2f}k) into {lb_path} and {site_path} "
-        f"({len(models)} total models)"
-    )
+        print(
+            f"Ingested {args.label} ({entry['base_delta_v']:+.2f}k) into {lb_path} and {site_path} "
+            f"({len(models)} total models)"
+        )
+    else:
+        print(
+            f"Ingested {args.label} ({entry['base_delta_v']:+.2f}k) into {lb_path} "
+            f"({len(models)} total models)"
+        )
 
 
 if __name__ == "__main__":

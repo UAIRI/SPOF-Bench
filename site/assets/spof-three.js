@@ -30,9 +30,22 @@ if (reducedMotionQuery) {
 }
 
 const reducedMotion = () => prefersReducedMotion;
-const esc = (s) => (window.SPOF && window.SPOF.esc ? window.SPOF.esc(s) : String(s ?? ""));
-const safeColor = (value, fallback = "#60a5fa") =>
-  window.SPOF && window.SPOF.safeColor ? window.SPOF.safeColor(value, fallback) : fallback;
+const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+const esc = (s) =>
+  window.SPOF && window.SPOF.esc
+    ? window.SPOF.esc(s)
+    : String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+const safeColor = (value, fallback = "#60a5fa") => {
+  if (window.SPOF && window.SPOF.safeColor) return window.SPOF.safeColor(value, fallback);
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  return HEX_COLOR_RE.test(trimmed) ? trimmed : fallback;
+};
 
 let cachedWebGL = null;
 export function hasWebGL() {
@@ -982,7 +995,7 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
       const { model, sp } = hits[0].object.userData;
       const zh = isZh();
       const fmtK = (v) => (Number.isFinite(Number(v)) ? `${Number(v) >= 0 ? "+" : "-"}$${Math.abs(Number(v)).toFixed(1)}k` : "—");
-      const probeStr = model.is_full_context
+      const probeStr = (model.is_full_context || model.is_decision_model)
         ? (zh ? "全量披露" : "Full-Ctx")
         : Number.isFinite(sp.underlying_probe_pct)
         ? `${Number(sp.underlying_probe_pct).toFixed(1)}%`

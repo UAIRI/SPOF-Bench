@@ -164,6 +164,27 @@ window.SPOF_I18N = (function () {
       "home.xaxis.actrec": "Loss-cut rate",
       "home.xaxis.probe": "Primary-doc %",
       "home.xaxis.d3": "2-Hop net gain",
+      "home.xaxis.cost": "Run cost ($)",
+      "home.xaxis.tokens": "Tokens (M)",
+      "lb.axis.cost": "Normalized Run Cost (USD, All 64, log scale)",
+      "lb.axis.tokens": "Total Tokens (M, All 64)",
+      "lb.col.cost": "Run Cost ($)",
+      "lb.col.costRole": "All 64",
+      "lb.col.costTip": "Normalized USD run cost across the full 64-game Core Base-64 run (even when a 1-Hop, 2-Hop, or Cold Takeover split is active). Prefix ~ denotes RMB estimates converted at 7.25 RMB/USD; — denotes unpriced models.",
+      "lb.col.tokens": "Tokens (M)",
+      "lb.col.tokensTip": "Total tokens consumed in millions across the full 64-game Core Base-64 run (even when a 1-Hop, 2-Hop, or Cold Takeover split is active).",
+      "lb.col.cache": "Cache Hit %",
+      "lb.col.cacheTip": "Prompt cache hit rate across the full 64-game Core Base-64 run (even when a 1-Hop, 2-Hop, or Cold Takeover split is active).",
+      "lb.cost.convertedTitle": "Converted from ¥{rmb} at 7.25 RMB/USD (All 64 games)",
+      "lb.cost.unpricedTitle": "Pricing not published for this model",
+      "lb.tt.cost": "Run Cost (All 64)",
+      "lb.tt.tokens": "Tokens (All 64)",
+      "lb.tt.cache": "Cache Hit %",
+      "lb.drawer.costTitle": "Cost & Tokens (All 64)",
+      "lb.drawer.estCost": "Est. Cost",
+      "lb.drawer.nativeRmb": "(¥{rmb} native)",
+      "lb.drawer.totalTokens": "Total Tokens",
+      "lb.drawer.cacheHit": "Cache Hit",
       "home.legend.gem4": "Gemini 4 Neon (Med)",
       "home.legend.q4m": "Qwen4-Max",
       "home.legend.clef2": "Clef 2 (Decision Model)",
@@ -284,6 +305,14 @@ window.SPOF_I18N = (function () {
       "rep.compare": "Compare:",
       "rep.compare.left": "Left model",
       "rep.compare.right": "Right model",
+      "rep.swap.aria": "Swap left and right models (s)",
+      "rep.swap.title": "Swap left and right models (s)",
+      "rep.search.placeholder": "Search vendors, contracts, reasoning (/)",
+      "rep.search.aria": "Search across all rounds",
+      "rep.search.prev": "Previous match (p)",
+      "rep.search.next": "Next match (n)",
+      "rep.diffsOnly": "Diffs only",
+      "rep.diffsOnly.title": "Dim matching chips to focus on differences (d)",
       "rep.prev": "← Prev",
       "rep.next": "Next →",
       "rep.play": "▶ Auto-step",
@@ -651,6 +680,27 @@ window.SPOF_I18N = (function () {
       "home.xaxis.actrec": "主动止损率",
       "home.xaxis.probe": "一手文档占比",
       "home.xaxis.d3": "两层穿透净收益",
+      "home.xaxis.cost": "运行成本 ($)",
+      "home.xaxis.tokens": "总 Token (M)",
+      "lb.axis.cost": "折算运行成本（美元，全 64 局，对数坐标）",
+      "lb.axis.tokens": "总消耗 Token（百万，全 64 局）",
+      "lb.col.cost": "运行成本 ($)",
+      "lb.col.costRole": "全 64 局",
+      "lb.col.costTip": "全部 64 局 Core Base-64 的折算美元运行成本（切换一层、两层或冷接管子集时仍按全 64 局统计）。前缀 ~ 表示按 7.25 汇率由人民币折算；— 表示暂无公开定价。",
+      "lb.col.tokens": "总 Token (M)",
+      "lb.col.tokensTip": "全部 64 局 Core Base-64 的总 Token 消耗量（百万），切换一层、两层或冷接管子集时仍按全 64 局统计。",
+      "lb.col.cache": "缓存命中率",
+      "lb.col.cacheTip": "全部 64 局 Core Base-64 的提示词缓存命中率，切换一层、两层或冷接管子集时仍按全 64 局统计。",
+      "lb.cost.convertedTitle": "按 7.25 汇率由 ¥{rmb} 折算（全 64 局）",
+      "lb.cost.unpricedTitle": "该模型暂无公开定价",
+      "lb.tt.cost": "运行成本 (全 64 局)",
+      "lb.tt.tokens": "总 Token (全 64 局)",
+      "lb.tt.cache": "缓存命中率",
+      "lb.drawer.costTitle": "成本与 Token（全 64 局）",
+      "lb.drawer.estCost": "估算成本",
+      "lb.drawer.nativeRmb": "(原价 ¥{rmb})",
+      "lb.drawer.totalTokens": "总 Token",
+      "lb.drawer.cacheHit": "缓存命中率",
       "home.legend.gem4": "Gemini 4 Neon (Med)",
       "home.legend.q4m": "Qwen4-Max",
       "home.legend.clef2": "Clef 2（决策型模型）",
@@ -771,6 +821,14 @@ window.SPOF_I18N = (function () {
       "rep.compare": "并排对比：",
       "rep.compare.left": "左侧模型",
       "rep.compare.right": "右侧模型",
+      "rep.swap.aria": "交换左右模型 (s)",
+      "rep.swap.title": "交换左右模型 (s)",
+      "rep.search.placeholder": "搜索供应商、合同号、推理 (/)",
+      "rep.search.aria": "跨回合搜索",
+      "rep.search.prev": "上一个命中 (p)",
+      "rep.search.next": "下一个命中 (n)",
+      "rep.diffsOnly": "仅看差异",
+      "rep.diffsOnly.title": "淡化相同项以聚焦差异 (d)",
       "rep.prev": "← 上一期",
       "rep.next": "下一期 →",
       "rep.play": "▶ 自动播放",
@@ -1036,6 +1094,16 @@ window.SPOF_I18N = (function () {
       const k = el.getAttribute("data-i18n-aria-label");
       const val = t(k, null);
       if (val !== null && val !== k) el.setAttribute("aria-label", val);
+    });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+      const k = el.getAttribute("data-i18n-placeholder");
+      const val = t(k, null);
+      if (val !== null && val !== k) el.setAttribute("placeholder", val);
+    });
+    document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+      const k = el.getAttribute("data-i18n-title");
+      const val = t(k, null);
+      if (val !== null && val !== k) el.setAttribute("title", val);
     });
 
     document.querySelectorAll(".lang-btn").forEach((btn) => {
