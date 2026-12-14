@@ -32,6 +32,7 @@ window.SPOF_I18N = (function () {
       "footer.rawReplays": "Replays JSON",
       "copy.btn": "Copy",
       "copy.bibtex": "Copy BibTeX",
+      "copy.copied": "Copied to clipboard",
 
       // UAIRI Institutional Block
       "uairi.title": "UAIRI · Universal Artificial Intelligence Research Institute",
@@ -82,6 +83,7 @@ window.SPOF_I18N = (function () {
       "home.xray.footXray": "Toggle <strong>On paper</strong> to view what the agent observes before probing.",
       "home.xray.footPaper": "Both offers look identical until the agent inspects vendor filings.",
       "home.xray.pillPaper": "Unverified · Looks identical",
+      "home.xray.pillXray": "min-cut: 2 vs. 1",
 
       // Three.js 3D Capability Space & Methodology 3D Architecture
       "home.cap.2d": "2D plot",
@@ -404,6 +406,8 @@ window.SPOF_I18N = (function () {
       "sub.s1.k": "Step 1 · Setup",
       "sub.s1.t": "Install spof-bench from PyPI or source",
       "sub.s1.d": "The PyPI package bundles all three frozen v0.7.0 packs, Inspect AI tasks, and CLI runners. The internal Python namespace stays forkbench so pack checksums and saved trajectories stay reproducible.",
+      "sub.repoLink": "GitHub repo ↗",
+      "sub.setupHead": "bash · PyPI quickstart (or source install)",
       "sub.s2.k": "Step 2 · Evaluate",
       "sub.s2.t": "12-game smoke test and 64-game primary run",
       "sub.optA.t": "Option A · UK AISI Inspect AI",
@@ -437,6 +441,10 @@ window.SPOF_I18N = (function () {
       "sub.f.cache": "Cached input (/ 1M tok)",
       "sub.f.out": "Output + reasoning (/ 1M tok)",
       "sub.f.hit": "Expected cache hit (%)",
+      "sub.err.nonNeg": "Price cannot be negative (clamped to 0)",
+      "sub.err.hitLow": "Cache hit rate must be between 0% and 95% (clamped to 0%)",
+      "sub.err.hitHigh": "Cache hit rate must be between 0% and 95% (clamped to 95%)",
+      "sub.err.invalidNum": "Enter a valid number",
       "sub.sha.summary": "Frozen pack SHA-256 checksums and BibTeX",
       "sub.sha.h1": "Split",
       "sub.sha.h2": "File path",
@@ -480,6 +488,7 @@ window.SPOF_I18N = (function () {
       "footer.rawReplays": "回放数据 JSON",
       "copy.btn": "复制",
       "copy.bibtex": "复制 BibTeX",
+      "copy.copied": "已复制到剪贴板",
 
       // UAIRI Institutional Block
       "uairi.title": "UAIRI · Universal Artificial Intelligence Research Institute",
@@ -530,6 +539,7 @@ window.SPOF_I18N = (function () {
       "home.xray.footXray": "切换上方 <strong>「纸面视角」</strong>，查看智能体在查档前看到的原始信息。",
       "home.xray.footPaper": "查阅供应商披露清单前，两份合同在纸面上无法区分。",
       "home.xray.pillPaper": "未验证 · 外观一致",
+      "home.xray.pillXray": "最小割：2 对比 1",
 
       // Three.js 3D Capability Space & Methodology 3D Architecture
       "home.cap.2d": "2D 散点图",
@@ -852,6 +862,8 @@ window.SPOF_I18N = (function () {
       "sub.s1.k": "第 1 步 · 安装",
       "sub.s1.t": "从 PyPI 或源码安装 spof-bench",
       "sub.s1.d": "PyPI 安装包已内置全部 3 个冻结 v0.7.0 题包、Inspect AI 适配与命令行评测器。内部 Python 包沿用 forkbench 命名空间，确保题包校验码与已存轨迹保持一致。",
+      "sub.repoLink": "GitHub 仓库 ↗",
+      "sub.setupHead": "bash · PyPI 快速安装（或源码安装）",
       "sub.s2.k": "第 2 步 · 评测",
       "sub.s2.t": "12 局冒烟测试与 64 局主榜运行",
       "sub.optA.t": "方式 A · UK AISI Inspect AI",
@@ -885,6 +897,10 @@ window.SPOF_I18N = (function () {
       "sub.f.cache": "缓存输入 (/ 1M tok)",
       "sub.f.out": "输出含推理 (/ 1M tok)",
       "sub.f.hit": "预期缓存命中率 (%)",
+      "sub.err.nonNeg": "价格不能为负数（已按 0 估算）",
+      "sub.err.hitLow": "缓存命中率需在 0%–95% 之间（已按 0% 估算）",
+      "sub.err.hitHigh": "缓存命中率需在 0%–95% 之间（已按 95% 估算）",
+      "sub.err.invalidNum": "请输入有效数字",
       "sub.sha.summary": "冻结题包 SHA-256 校验码与 BibTeX",
       "sub.sha.h1": "题包",
       "sub.sha.h2": "文件路径",

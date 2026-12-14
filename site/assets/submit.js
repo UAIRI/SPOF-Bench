@@ -2,6 +2,10 @@
 (function () {
   const { esc, loadJSON } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
+  const t = (key, fallback) =>
+    window.SPOF_I18N && typeof window.SPOF_I18N.t === "function"
+      ? window.SPOF_I18N.t(key, fallback)
+      : fallback;
 
   let PACK_DATA = null;
 
@@ -25,6 +29,100 @@
     usd_standard: { curr: "$", pIn: 3.0, pCache: 0.3, pOut: 15.0, prof: "reasoning_flagship" },
   };
 
+  function setActivePreset(activeKey) {
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
+      const isMatch = Boolean(activeKey) && btn.getAttribute("data-preset") === activeKey;
+      btn.classList.toggle("active", isMatch);
+      btn.setAttribute("aria-pressed", isMatch ? "true" : "false");
+    });
+  }
+
+  function syncPresetState() {
+    const curr = document.getElementById("est-currency")?.value || "¥";
+    const prof = document.getElementById("est-profile")?.value || "reasoning_flagship";
+    const rawIn = String(document.getElementById("est-in")?.value ?? "").trim();
+    const rawCache = String(document.getElementById("est-cache")?.value ?? "").trim();
+    const rawOut = String(document.getElementById("est-out")?.value ?? "").trim();
+    const pIn = rawIn === "" ? NaN : Number(rawIn);
+    const pCache = rawCache === "" ? NaN : Number(rawCache);
+    const pOut = rawOut === "" ? NaN : Number(rawOut);
+
+    let matchedKey = null;
+    if (Number.isFinite(pIn) && Number.isFinite(pCache) && Number.isFinite(pOut)) {
+      for (const [key, p] of Object.entries(PRESETS)) {
+        if (p.curr === curr && p.prof === prof && p.pIn === pIn && p.pCache === pCache && p.pOut === pOut) {
+          matchedKey = key;
+          break;
+        }
+      }
+    }
+    setActivePreset(matchedKey);
+  }
+
+  function setFieldError(inputEl, msg) {
+    if (!inputEl) return;
+    const errEl = document.getElementById(`${inputEl.id}-err`);
+    if (msg) {
+      inputEl.setAttribute("aria-invalid", "true");
+      if (errEl) {
+        errEl.textContent = msg;
+        errEl.hidden = false;
+        inputEl.setAttribute("aria-describedby", errEl.id);
+      }
+    } else {
+      inputEl.removeAttribute("aria-invalid");
+      if (errEl) {
+        errEl.textContent = "";
+        errEl.hidden = true;
+        inputEl.removeAttribute("aria-describedby");
+      }
+    }
+  }
+
+  function parseNonNegativeField(id) {
+    const el = document.getElementById(id);
+    const raw = String(el?.value ?? "").trim();
+    if (raw === "") {
+      setFieldError(el, null);
+      return 0;
+    }
+    const parsed = parseFloat(raw);
+    if (!Number.isFinite(parsed)) {
+      setFieldError(el, t("sub.err.invalidNum", "Enter a valid number"));
+      return 0;
+    }
+    if (parsed < 0) {
+      setFieldError(el, t("sub.err.nonNeg", "Price cannot be negative (clamped to 0)"));
+      return 0;
+    }
+    setFieldError(el, null);
+    return parsed;
+  }
+
+  function parseHitRateField(defaultVal) {
+    const el = document.getElementById("est-hit");
+    const raw = String(el?.value ?? "").trim();
+    if (raw === "") {
+      setFieldError(el, null);
+      return defaultVal;
+    }
+    const parsed = parseFloat(raw);
+    if (!Number.isFinite(parsed)) {
+      setFieldError(el, t("sub.err.invalidNum", "Enter a valid number"));
+      return defaultVal;
+    }
+    if (parsed < 0) {
+      setFieldError(el, t("sub.err.hitLow", "Cache hit rate must be between 0% and 95% (clamped to 0%)"));
+      return 0;
+    }
+    if (parsed > 95) {
+      setFieldError(el, t("sub.err.hitHigh", "Cache hit rate must be between 0% and 95% (clamped to 95%)"));
+      return 95;
+    }
+    setFieldError(el, null);
+    return parsed;
+  }
+
   function syncSelectLabels() {
     const zh = isZh();
     const packSel = document.getElementById("est-pack");
@@ -45,6 +143,14 @@
       };
       Array.from(profSel.options).forEach((o) => { if (map[o.value]) o.textContent = map[o.value]; });
     }
+    const currSel = document.getElementById("est-currency");
+    if (currSel) {
+      const map = {
+        "¥": zh ? "人民币 (¥)" : "RMB (¥)",
+        "$": zh ? "美元 ($)" : "USD ($)",
+      };
+      Array.from(currSel.options).forEach((o) => { if (map[o.value]) o.textContent = map[o.value]; });
+    }
   }
 
   function calc() {
@@ -52,13 +158,13 @@
     const packKey = document.getElementById("est-pack")?.value || "base_64";
     const profKey = document.getElementById("est-profile")?.value || "reasoning_flagship";
     const curr = document.getElementById("est-currency")?.value || "¥";
-    const pIn = Math.max(0, parseFloat(document.getElementById("est-in")?.value || "0"));
-    const pCache = Math.max(0, parseFloat(document.getElementById("est-cache")?.value || "0"));
-    const pOut = Math.max(0, parseFloat(document.getElementById("est-out")?.value || "0"));
-    const hitPct = Math.max(0, Math.min(95, parseFloat(document.getElementById("est-hit")?.value || "64")));
+    const pr = PROFILES[profKey] || PROFILES.reasoning_flagship;
+    const pIn = parseNonNegativeField("est-in");
+    const pCache = parseNonNegativeField("est-cache");
+    const pOut = parseNonNegativeField("est-out");
+    const hitPct = parseHitRateField(pr.cacheDefault);
 
-    const n = PACK_SIZES[packKey].n;
-    const pr = PROFILES[profKey];
+    const n = (PACK_SIZES[packKey] || PACK_SIZES.base_64).n;
     const totPromptM = n * pr.promptPerItem;
     const cachedM = totPromptM * (hitPct / 100);
     const uncachedM = totPromptM - cachedM;
@@ -120,15 +226,32 @@
   }
 
   async function init() {
-    const ids = ["est-pack", "est-profile", "est-currency", "est-in", "est-cache", "est-out", "est-hit"];
+    const profEl = document.getElementById("est-profile");
+    const syncProfileCache = () => {
+      const profKey = profEl?.value;
+      const hitEl = document.getElementById("est-hit");
+      if (profKey && PROFILES[profKey] && hitEl) {
+        hitEl.value = PROFILES[profKey].cacheDefault;
+      }
+      syncPresetState();
+      calc();
+    };
+    profEl?.addEventListener("change", syncProfileCache);
+
+    const ids = ["est-pack", "est-currency", "est-in", "est-cache", "est-out", "est-hit"];
     ids.forEach((id) => {
-      document.getElementById(id)?.addEventListener("input", calc);
-      document.getElementById(id)?.addEventListener("change", calc);
+      const onEdit = () => {
+        syncPresetState();
+        calc();
+      };
+      document.getElementById(id)?.addEventListener("input", onEdit);
+      document.getElementById(id)?.addEventListener("change", onEdit);
     });
 
     document.querySelectorAll("[data-preset]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const p = PRESETS[btn.getAttribute("data-preset")];
+        const key = btn.getAttribute("data-preset");
+        const p = PRESETS[key];
         if (!p) return;
         document.getElementById("est-currency").value = p.curr;
         document.getElementById("est-in").value = p.pIn;
@@ -136,6 +259,7 @@
         document.getElementById("est-out").value = p.pOut;
         document.getElementById("est-profile").value = p.prof;
         document.getElementById("est-hit").value = PROFILES[p.prof].cacheDefault;
+        setActivePreset(key);
         calc();
       });
     });
@@ -147,6 +271,7 @@
     });
 
     syncSelectLabels();
+    syncPresetState();
     calc();
     PACK_DATA = await loadJSON("data/benchmark_data.json");
     renderPackTable();

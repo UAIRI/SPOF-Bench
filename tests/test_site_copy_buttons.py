@@ -279,3 +279,443 @@ function runScenario({ failClipboard }) {
     assert out["fallback"]["copied"] == []
     assert out["fallback"]["execCopied"] == expected_texts
     assert out["fallback"]["toasts"] == expected_toasts
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
+def test_common_js_copy_toast_uses_i18n_when_present() -> None:
+    """copyText and bindCopyButtons must use SPOF_I18N.t('copy.copied') when data-copy-msg is absent."""
+    driver = r"""
+const fs = require("fs");
+const vm = require("vm");
+
+const commonSource = fs.readFileSync(process.argv[1], "utf8");
+const i18nSource = fs.readFileSync(process.argv[2], "utf8");
+
+function makeButton(attrs) {
+  const listeners = {};
+  return {
+    dataset: {},
+    getAttribute(name) {
+      return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null;
+    },
+    addEventListener(evt, fn) {
+      listeners[evt] = listeners[evt] || [];
+      listeners[evt].push(fn);
+    },
+    click() {
+      for (const fn of listeners.click || []) fn();
+    },
+  };
+}
+
+function runWithLang(lang) {
+  const toasts = [];
+  const domReady = [];
+  const storage = {};
+  const buttons = {
+    defaultBtn: makeButton({ "data-copy": "hello" }),
+    overrideBtn: makeButton({ "data-copy": "world", "data-copy-msg": "Custom override" }),
+  };
+
+  let toastEl = null;
+  const documentMock = {
+    documentElement: { lang: "en" },
+    title: "",
+    body: {
+      getAttribute() { return null; },
+      appendChild(el) { if (el.id === "spof-toast") toastEl = el; },
+      removeChild() {},
+    },
+    createElement(tag) {
+      const classes = new Set();
+      return {
+        tagName: tag.toUpperCase(),
+        id: "",
+        className: "",
+        value: "",
+        _textContent: "",
+        get textContent() { return this._textContent; },
+        set textContent(v) {
+          this._textContent = v;
+          if (this.id === "spof-toast") toasts.push(v);
+        },
+        classList: {
+          add(c) { classes.add(c); },
+          remove(c) { classes.delete(c); },
+          contains(c) { return classes.has(c); },
+        },
+        select() {},
+      };
+    },
+    getElementById(id) { return id === "spof-toast" ? toastEl : null; },
+    querySelector() { return null; },
+    querySelectorAll(sel) {
+      if (sel.includes("[data-copy-target]")) return Object.values(buttons);
+      return [];
+    },
+    execCommand() { return true; },
+    addEventListener(evt, fn) { if (evt === "DOMContentLoaded") domReady.push(fn); },
+  };
+
+  const win = {
+    location: { search: lang ? `?lang=${lang}` : "", href: `https://example.test/submit.html${lang ? `?lang=${lang}` : ""}` },
+    dispatchEvent() {},
+  };
+
+  const sandbox = {
+    window: win,
+    document: documentMock,
+    localStorage: {
+      getItem(k) { return storage[k] || null; },
+      setItem(k, v) { storage[k] = String(v); },
+    },
+    URL,
+    URLSearchParams,
+    CustomEvent: function (name, opts) { this.type = name; this.detail = opts && opts.detail; },
+    history: { replaceState() {} },
+    navigator: { clipboard: { writeText: () => Promise.resolve() } },
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+  };
+  sandbox.globalThis = sandbox;
+
+  vm.runInNewContext(i18nSource, sandbox);
+  vm.runInNewContext(commonSource, sandbox);
+  domReady.forEach((fn) => fn());
+
+  buttons.defaultBtn.click();
+  buttons.overrideBtn.click();
+  win.SPOF.copyText("direct-call");
+
+  return new Promise((resolve) => setImmediate(() => resolve(toasts)));
+}
+
+(async () => {
+  const zhToasts = await runWithLang("zh");
+  const enToasts = await runWithLang("en");
+  process.stdout.write(JSON.stringify({ zhToasts, enToasts }));
+})();
+"""
+    proc = subprocess.run(
+        ["node", "-e", driver, str(COMMON_JS), str(SITE_DIR / "assets" / "i18n.js")],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    out = json.loads(proc.stdout)
+    assert out["zhToasts"] == ["已复制到剪贴板", "Custom override", "已复制到剪贴板"]
+    assert out["enToasts"] == ["Copied to clipboard", "Custom override", "Copied to clipboard"]
+
+
+def test_site_static_i18n_estimator_and_lang_aria_attributes() -> None:
+    """Verify static HTML i18n hooks, min='0' price attributes, preset aria-pressed, and lang-btn aria-pressed."""
+    submit_html = (SITE_DIR / "submit.html").read_text(encoding="utf-8")
+    assert 'data-i18n="sub.repoLink"' in submit_html
+    assert 'data-i18n="sub.setupHead"' in submit_html
+    for field_id in ("est-in", "est-cache", "est-out"):
+        assert re.search(rf'id="{field_id}"[^>]*min="0"', submit_html), (
+            f"submit.html #{field_id} must declare min='0'"
+        )
+    preset_matches = re.findall(r'<button[^>]*data-preset="[^"]+"[^>]*>', submit_html)
+    assert len(preset_matches) == 5
+    for tag in preset_matches:
+        assert 'aria-pressed="' in tag, f"Preset button missing aria-pressed: {tag}"
+
+    index_html = (SITE_DIR / "index.html").read_text(encoding="utf-8")
+    assert 'id="xray-foot-pill" data-i18n="home.xray.pillXray"' in index_html
+
+    lb_js = (SITE_DIR / "assets" / "leaderboard.js").read_text(encoding="utf-8")
+    assert 't("home.xray.pillXray"' in lb_js
+    assert 'pill.textContent = "min-cut: 2 vs. 1"' not in lb_js
+
+    for page_name in ("index.html", "submit.html", "play.html", "replays.html", "methodology.html", "404.html"):
+        html = (SITE_DIR / page_name).read_text(encoding="utf-8")
+        assert re.search(r'class="lang-btn active"[^>]*data-lang="en"[^>]*aria-pressed="true"', html), (
+            f"{page_name} EN .lang-btn must have aria-pressed='true'"
+        )
+        assert re.search(r'class="lang-btn"[^>]*data-lang="zh"[^>]*aria-pressed="false"', html), (
+            f"{page_name} ZH .lang-btn must have aria-pressed='false'"
+        )
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
+def test_submit_js_estimator_and_i18n_lang_btn_runtime() -> None:
+    """Verify currency translation, cacheDefault sync, preset toggling, inline validation, and lang-btn aria-pressed."""
+    driver = r"""
+const fs = require("fs");
+const vm = require("vm");
+
+const commonSource = fs.readFileSync(process.argv[1], "utf8");
+const i18nSource = fs.readFileSync(process.argv[2], "utf8");
+const submitSource = fs.readFileSync(process.argv[3], "utf8");
+
+function makeEl(tag, id, attrs = {}) {
+  const classes = new Set((attrs.class || "").split(/\s+/).filter(Boolean));
+  const listeners = {};
+  const attrStore = { ...attrs };
+  return {
+    tagName: tag.toUpperCase(),
+    id: id || "",
+    value: attrs.value ?? "",
+    textContent: attrs.textContent ?? "",
+    innerHTML: "",
+    hidden: Boolean(attrs.hidden),
+    options: attrs.options || [],
+    dataset: {},
+    classList: {
+      add(c) { classes.add(c); },
+      remove(c) { classes.delete(c); },
+      toggle(c, force) {
+        if (force === undefined) {
+          if (classes.has(c)) classes.delete(c); else classes.add(c);
+        } else if (force) {
+          classes.add(c);
+        } else {
+          classes.delete(c);
+        }
+      },
+      contains(c) { return classes.has(c); },
+    },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrStore, k) ? attrStore[k] : null; },
+    setAttribute(k, v) { attrStore[k] = String(v); },
+    removeAttribute(k) { delete attrStore[k]; },
+    addEventListener(evt, fn) {
+      listeners[evt] = listeners[evt] || [];
+      listeners[evt].push(fn);
+    },
+    dispatch(evt) {
+      for (const fn of listeners[evt] || []) fn({ target: this });
+    },
+  };
+}
+
+const byId = {
+  "est-pack": makeEl("select", "est-pack", {
+    value: "base_64",
+    options: [
+      { value: "mini_12", textContent: "Quick Test (12 games)" },
+      { value: "base_64", textContent: "Primary Leaderboard (64 games)" },
+      { value: "full_200", textContent: "Full Pack with Extensions (200 games)" },
+    ],
+  }),
+  "est-profile": makeEl("select", "est-profile", {
+    value: "reasoning_flagship",
+    options: [
+      { value: "reasoning_flagship", textContent: "Flagship Reasoning" },
+      { value: "reasoning_compact", textContent: "Compact Reasoning" },
+      { value: "non_reasoning", textContent: "Non-Reasoning" },
+    ],
+  }),
+  "est-currency": makeEl("select", "est-currency", {
+    value: "¥",
+    options: [
+      { value: "¥", textContent: "RMB (¥)" },
+      { value: "$", textContent: "USD ($)" },
+    ],
+  }),
+  "est-in": makeEl("input", "est-in", { value: "10.0" }),
+  "est-cache": makeEl("input", "est-cache", { value: "2.0" }),
+  "est-out": makeEl("input", "est-out", { value: "30.0" }),
+  "est-hit": makeEl("input", "est-hit", { value: "64" }),
+  "est-in-err": makeEl("p", "est-in-err", { hidden: true }),
+  "est-cache-err": makeEl("p", "est-cache-err", { hidden: true }),
+  "est-out-err": makeEl("p", "est-out-err", { hidden: true }),
+  "est-hit-err": makeEl("p", "est-hit-err", { hidden: true }),
+  "est-result": makeEl("div", "est-result"),
+};
+
+const presetBtns = [
+  makeEl("button", "", { "data-preset": "qwen4_max", "aria-pressed": "true", class: "btn btn-sm active" }),
+  makeEl("button", "", { "data-preset": "glm_54", "aria-pressed": "false", class: "btn btn-sm" }),
+  makeEl("button", "", { "data-preset": "qwen4_35b", "aria-pressed": "false", class: "btn btn-sm" }),
+  makeEl("button", "", { "data-preset": "usd_low", "aria-pressed": "false", class: "btn btn-sm" }),
+  makeEl("button", "", { "data-preset": "usd_standard", "aria-pressed": "false", class: "btn btn-sm" }),
+];
+
+const langBtns = [
+  makeEl("button", "", { "data-lang": "en", "aria-pressed": "true", class: "lang-btn active" }),
+  makeEl("button", "", { "data-lang": "zh", "aria-pressed": "false", class: "lang-btn" }),
+];
+
+const domReady = [];
+const winListeners = {};
+const storage = {};
+
+const documentMock = {
+  documentElement: { lang: "en" },
+  title: "",
+  body: { getAttribute() { return null; }, appendChild() {}, removeChild() {} },
+  getElementById(id) { return byId[id] || null; },
+  querySelector() { return null; },
+  querySelectorAll(sel) {
+    if (sel === "[data-preset]") return presetBtns;
+    if (sel === ".lang-btn") return langBtns;
+    return [];
+  },
+  addEventListener(evt, fn) { if (evt === "DOMContentLoaded") domReady.push(fn); },
+};
+
+const win = {
+  location: { search: "?lang=zh", href: "https://example.test/submit.html?lang=zh" },
+  addEventListener(evt, fn) {
+    winListeners[evt] = winListeners[evt] || [];
+    winListeners[evt].push(fn);
+  },
+  dispatchEvent(evt) {
+    for (const fn of winListeners[evt.type] || []) fn(evt);
+  },
+};
+
+const sandbox = {
+  window: win,
+  document: documentMock,
+  localStorage: {
+    getItem(k) { return storage[k] || null; },
+    setItem(k, v) { storage[k] = String(v); },
+  },
+  URL,
+  URLSearchParams,
+  CustomEvent: function (name, opts) { this.type = name; this.detail = opts && opts.detail; },
+  history: { replaceState() {} },
+  fetch: () => Promise.resolve({
+    ok: true,
+    json: () => Promise.resolve({
+      packs: {
+        core_v07: { path: "core", n_items: 64, sha256: "abc" },
+        mini_v07: { path: "mini", n_items: 12, sha256: "def" },
+        clean4t0_v07: { path: "clean", n_items: 32, sha256: "ghi" },
+      },
+    }),
+  }),
+  console,
+  setTimeout: () => 1,
+  clearTimeout: () => {},
+};
+sandbox.globalThis = sandbox;
+
+vm.runInNewContext(commonSource, sandbox);
+vm.runInNewContext(i18nSource, sandbox);
+vm.runInNewContext(submitSource, sandbox);
+domReady.forEach((fn) => fn());
+
+const snapshot = {};
+
+// 1. Initial ZH state: currency labels localized, lang-btn aria-pressed synced, qwen4_max active
+snapshot.zhCurrency = byId["est-currency"].options.map((o) => o.textContent);
+snapshot.zhLangAria = langBtns.map((b) => [b.getAttribute("data-lang"), b.getAttribute("aria-pressed"), b.classList.contains("active")]);
+snapshot.initialPreset = presetBtns.map((b) => [b.getAttribute("data-preset"), b.getAttribute("aria-pressed"), b.classList.contains("active")]);
+
+// 2. Click glm_54 preset -> active switches
+presetBtns[1].dispatch("click");
+snapshot.afterGlmPreset = presetBtns.map((b) => [b.getAttribute("data-preset"), b.getAttribute("aria-pressed"), b.classList.contains("active")]);
+
+// 3. Manual edit of est-in clears preset highlight
+byId["est-in"].value = "12.5";
+byId["est-in"].dispatch("input");
+snapshot.afterManualEdit = presetBtns.map((b) => [b.getAttribute("data-preset"), b.getAttribute("aria-pressed"), b.classList.contains("active")]);
+
+// 4. Changing est-profile syncs est-hit to PROFILES[prof].cacheDefault
+byId["est-profile"].value = "non_reasoning";
+byId["est-profile"].dispatch("change");
+snapshot.hitAfterNonReasoning = String(byId["est-hit"].value);
+byId["est-profile"].value = "reasoning_compact";
+byId["est-profile"].dispatch("change");
+snapshot.hitAfterCompact = String(byId["est-hit"].value);
+
+// 5. Validation: out-of-range hit rate (>95) & negative price in ZH
+byId["est-hit"].value = "98";
+byId["est-hit"].dispatch("input");
+byId["est-in"].value = "-5";
+byId["est-in"].dispatch("input");
+snapshot.zhInvalidHit = {
+  ariaInvalid: byId["est-hit"].getAttribute("aria-invalid"),
+  errText: byId["est-hit-err"].textContent,
+  hidden: byId["est-hit-err"].hidden,
+  hasNaN: byId["est-result"].innerHTML.includes("NaN"),
+};
+snapshot.zhInvalidIn = {
+  ariaInvalid: byId["est-in"].getAttribute("aria-invalid"),
+  errText: byId["est-in-err"].textContent,
+  hidden: byId["est-in-err"].hidden,
+};
+
+// 6. Empty and non-numeric values avoid NaN and clear stale aria-invalid when valid returns
+byId["est-in"].value = "";
+byId["est-in"].dispatch("input");
+snapshot.emptyIn = {
+  ariaInvalid: byId["est-in"].getAttribute("aria-invalid"),
+  hasNaN: byId["est-result"].innerHTML.includes("NaN"),
+};
+byId["est-in"].value = "abc";
+byId["est-in"].dispatch("input");
+snapshot.nonNumericIn = {
+  ariaInvalid: byId["est-in"].getAttribute("aria-invalid"),
+  errText: byId["est-in-err"].textContent,
+  hasNaN: byId["est-result"].innerHTML.includes("NaN"),
+};
+byId["est-in"].value = "10.0";
+byId["est-in"].dispatch("input");
+byId["est-hit"].value = "64";
+byId["est-hit"].dispatch("input");
+snapshot.clearedValid = {
+  inInvalid: byId["est-in"].getAttribute("aria-invalid"),
+  hitInvalid: byId["est-hit"].getAttribute("aria-invalid"),
+  hitErrHidden: byId["est-hit-err"].hidden,
+};
+
+// 7. Switch language to EN -> currency labels & lang-btn aria-pressed update
+win.SPOF_I18N.setLang("en");
+snapshot.enCurrency = byId["est-currency"].options.map((o) => o.textContent);
+snapshot.enLangAria = langBtns.map((b) => [b.getAttribute("data-lang"), b.getAttribute("aria-pressed"), b.classList.contains("active")]);
+
+process.stdout.write(JSON.stringify(snapshot));
+"""
+    proc = subprocess.run(
+        [
+            "node",
+            "-e",
+            driver,
+            str(COMMON_JS),
+            str(SITE_DIR / "assets" / "i18n.js"),
+            str(SITE_DIR / "assets" / "submit.js"),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    out = json.loads(proc.stdout)
+
+    assert out["zhCurrency"] == ["人民币 (¥)", "美元 ($)"]
+    assert out["enCurrency"] == ["RMB (¥)", "USD ($)"]
+    assert out["zhLangAria"] == [["en", "false", False], ["zh", "true", True]]
+    assert out["enLangAria"] == [["en", "true", True], ["zh", "false", False]]
+
+    assert out["initialPreset"][0] == ["qwen4_max", "true", True]
+    assert all(p[1] == "false" and not p[2] for p in out["initialPreset"][1:])
+
+    assert out["afterGlmPreset"][1] == ["glm_54", "true", True]
+    assert out["afterGlmPreset"][0] == ["qwen4_max", "false", False]
+    assert all(p[1] == "false" and not p[2] for p in out["afterManualEdit"])
+
+    assert out["hitAfterNonReasoning"] == "36"
+    assert out["hitAfterCompact"] == "65"
+
+    assert out["zhInvalidHit"] == {
+        "ariaInvalid": "true",
+        "errText": "缓存命中率需在 0%–95% 之间（已按 95% 估算）",
+        "hidden": False,
+        "hasNaN": False,
+    }
+    assert out["zhInvalidIn"] == {
+        "ariaInvalid": "true",
+        "errText": "价格不能为负数（已按 0 估算）",
+        "hidden": False,
+    }
+    assert out["emptyIn"] == {"ariaInvalid": None, "hasNaN": False}
+    assert out["nonNumericIn"] == {
+        "ariaInvalid": "true",
+        "errText": "请输入有效数字",
+        "hasNaN": False,
+    }
+    assert out["clearedValid"] == {"inInvalid": None, "hitInvalid": None, "hitErrHidden": True}
+

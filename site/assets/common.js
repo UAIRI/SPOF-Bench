@@ -50,10 +50,17 @@ window.SPOF = (function () {
     toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
   }
 
-  async function copyText(text, label = "Copied to clipboard") {
+  function defaultCopyMsg() {
+    return window.SPOF_I18N && typeof window.SPOF_I18N.t === "function"
+      ? window.SPOF_I18N.t("copy.copied", "Copied to clipboard")
+      : "Copied to clipboard";
+  }
+
+  async function copyText(text, label) {
+    const msg = label || defaultCopyMsg();
     try {
       await navigator.clipboard.writeText(text);
-      showToast(label);
+      showToast(msg);
     } catch {
       const ta = document.createElement("textarea");
       ta.value = text;
@@ -61,7 +68,7 @@ window.SPOF = (function () {
       ta.select();
       document.execCommand("copy");
       document.body.removeChild(ta);
-      showToast(label);
+      showToast(msg);
     }
   }
 
@@ -82,7 +89,7 @@ window.SPOF = (function () {
           txt = el ? el.textContent.trim() : copySpec;
         }
         if (txt) {
-          copyText(txt, btn.getAttribute("data-copy-msg") || "Copied to clipboard");
+          copyText(txt, btn.getAttribute("data-copy-msg") || defaultCopyMsg());
         }
       });
     });

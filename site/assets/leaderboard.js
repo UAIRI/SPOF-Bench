@@ -204,7 +204,7 @@
         if (status) status.textContent = t("home.xray.statusXray", "X-ray view · True dependency graph");
         if (foot) foot.innerHTML = t("home.xray.footXray", "Toggle <strong>On paper</strong> above to see what an agent observes before spending its 4–5 checks.");
         if (pill) {
-          pill.textContent = "min-cut: 2 vs. 1";
+          pill.textContent = t("home.xray.pillXray", "min-cut: 2 vs. 1");
           pill.className = "pill pill-red";
         }
       }
