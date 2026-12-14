@@ -423,6 +423,7 @@
                   <th scope="col">Net Gain ($k)</th>
                   <th scope="col">Backup Selectivity</th>
                   <th scope="col">Loss-Cut Rate</th>
+                  <th scope="col">Run Cost ($)</th>
                   <th scope="col">1-Hop</th>
                   <th scope="col">2-Hop</th>
                   <th scope="col">Cold (n=4)</th>
@@ -430,17 +431,17 @@
                 </tr>
               </thead>
               <tbody id="lb-tbody">
-                <tr><td class="left">1</td><td class="left">Gemini 4 Neon (Med)</td><td class="num val-pos">+$525.3k ±62k</td><td class="num">+58.0pp</td><td class="num">46.2%</td><td class="num val-pos">+534k</td><td class="num val-pos">+517k</td><td class="num val-pos">+111k</td><td class="num">97.2%</td></tr>
-                <tr><td class="left">2</td><td class="left">Qwen4-Max</td><td class="num val-pos">+$386.3k ±67k</td><td class="num">+48.2pp</td><td class="num">42.0%</td><td class="num val-pos">+429k</td><td class="num val-pos">+344k</td><td class="num val-neg">-54k</td><td class="num">93.0%</td></tr>
-                <tr><td class="left">3</td><td class="left">Clef 2 (Decision Model)</td><td class="num val-pos">+$382.0k ±71k</td><td class="num">+34.0pp</td><td class="num">24.6%</td><td class="num val-pos">+549k</td><td class="num val-pos">+215k</td><td class="num val-neg">-169k</td><td class="num">Full-Ctx</td></tr>
-                <tr><td class="left">4</td><td class="left">DeepSeek-V4.1-Flash-1017 (isoquant)</td><td class="num val-pos">+$353.3k ±66k</td><td class="num">+50.1pp</td><td class="num">7.4%</td><td class="num val-pos">+385k</td><td class="num val-pos">+321k</td><td class="num val-neg">-120k</td><td class="num">83.2%</td></tr>
-                <tr><td class="left">5</td><td class="left">GLM-5.4 (high)</td><td class="num val-pos">+$275.5k ±72k</td><td class="num">+34.8pp</td><td class="num">6.0%</td><td class="num val-pos">+353k</td><td class="num val-pos">+198k</td><td class="num val-pos">+12k</td><td class="num">66.3%</td></tr>
-                <tr><td class="left">6</td><td class="left">Qwen4-35B-A3B</td><td class="num val-pos">+$216.9k ±64k</td><td class="num">+32.9pp</td><td class="num">3.4%</td><td class="num val-pos">+301k</td><td class="num val-pos">+133k</td><td class="num val-neg">-197k</td><td class="num">77.9%</td></tr>
-                <tr><td class="left">7</td><td class="left">Clef Flash (Decision Model)</td><td class="num val-pos">+$95.3k ±48k</td><td class="num">+33.2pp</td><td class="num">25.0%</td><td class="num val-pos">+174k</td><td class="num val-pos">+17k</td><td class="num val-neg">-208k</td><td class="num">Full-Ctx</td></tr>
-                <tr><td class="left">8</td><td class="left">Qwen-Max (non-R)</td><td class="num val-neg">-$20.8k ±55k</td><td class="num">+41.2pp</td><td class="num">1.9%</td><td class="num val-pos">+2k</td><td class="num val-neg">-43k</td><td class="num val-neg">-421k</td><td class="num">13.0%</td></tr>
-                <tr><td class="left">9</td><td class="left">Jev-1.14.0 (Decision Model)</td><td class="num val-neg">-$84.4k ±36k</td><td class="num">+15.4pp</td><td class="num">82.2%</td><td class="num val-neg">-75k</td><td class="num val-neg">-94k</td><td class="num val-neg">-242k</td><td class="num">Full-Ctx</td></tr>
-                <tr><td class="left">10</td><td class="left">Jev-1.13.0 (Decision Model)</td><td class="num val-neg">-$199.8k ±29k</td><td class="num">+4.2pp</td><td class="num">65.8%</td><td class="num val-neg">-176k</td><td class="num val-neg">-223k</td><td class="num val-neg">-246k</td><td class="num">Full-Ctx</td></tr>
-                <tr><td class="left">11</td><td class="left">Microsoft-Decision-1.1 (Decision Model)</td><td class="num val-neg">-$218.6k ±33k</td><td class="num">+4.4pp</td><td class="num">69.7%</td><td class="num val-neg">-105k</td><td class="num val-neg">-332k</td><td class="num val-neg">-349k</td><td class="num">Full-Ctx</td></tr>
+                <tr><td class="left">1</td><td class="left">Gemini 4 Neon (Med)</td><td class="num val-pos">+$525.3k ±62k</td><td class="num">+58.0pp</td><td class="num">46.2%</td><td class="num">$51.10</td><td class="num val-pos">+534k</td><td class="num val-pos">+517k</td><td class="num val-pos">+111k</td><td class="num">97.2%</td></tr>
+                <tr><td class="left">2</td><td class="left">Qwen4-Max</td><td class="num val-pos">+$386.3k ±67k</td><td class="num">+48.2pp</td><td class="num">42.0%</td><td class="num">~$28.77</td><td class="num val-pos">+429k</td><td class="num val-pos">+344k</td><td class="num val-neg">-54k</td><td class="num">93.0%</td></tr>
+                <tr><td class="left">3</td><td class="left">Clef 2 (Decision Model)</td><td class="num val-pos">+$382.0k ±71k</td><td class="num">+34.0pp</td><td class="num">24.6%</td><td class="num">$1.58</td><td class="num val-pos">+549k</td><td class="num val-pos">+215k</td><td class="num val-neg">-169k</td><td class="num">Full-Ctx</td></tr>
+                <tr><td class="left">4</td><td class="left">DeepSeek-V4.1-Flash-1017 (isoquant)</td><td class="num val-pos">+$353.3k ±66k</td><td class="num">+50.1pp</td><td class="num">7.4%</td><td class="num">—</td><td class="num val-pos">+385k</td><td class="num val-pos">+321k</td><td class="num val-neg">-120k</td><td class="num">83.2%</td></tr>
+                <tr><td class="left">5</td><td class="left">GLM-5.4 (high)</td><td class="num val-pos">+$275.5k ±72k</td><td class="num">+34.8pp</td><td class="num">6.0%</td><td class="num">~$18.38</td><td class="num val-pos">+353k</td><td class="num val-pos">+198k</td><td class="num val-pos">+12k</td><td class="num">66.3%</td></tr>
+                <tr><td class="left">6</td><td class="left">Qwen4-35B-A3B</td><td class="num val-pos">+$216.9k ±64k</td><td class="num">+32.9pp</td><td class="num">3.4%</td><td class="num">~$1.25</td><td class="num val-pos">+301k</td><td class="num val-pos">+133k</td><td class="num val-neg">-197k</td><td class="num">77.9%</td></tr>
+                <tr><td class="left">7</td><td class="left">Clef Flash (Decision Model)</td><td class="num val-pos">+$95.3k ±48k</td><td class="num">+33.2pp</td><td class="num">25.0%</td><td class="num">$0.20</td><td class="num val-pos">+174k</td><td class="num val-pos">+17k</td><td class="num val-neg">-208k</td><td class="num">Full-Ctx</td></tr>
+                <tr><td class="left">8</td><td class="left">Qwen-Max (non-R)</td><td class="num val-neg">-$20.8k ±55k</td><td class="num">+41.2pp</td><td class="num">1.9%</td><td class="num">~$5.05</td><td class="num val-pos">+2k</td><td class="num val-neg">-43k</td><td class="num val-neg">-421k</td><td class="num">13.0%</td></tr>
+                <tr><td class="left">9</td><td class="left">Jev-1.14.0 (Decision Model)</td><td class="num val-neg">-$84.4k ±36k</td><td class="num">+15.4pp</td><td class="num">82.2%</td><td class="num">$0.23</td><td class="num val-neg">-75k</td><td class="num val-neg">-94k</td><td class="num val-neg">-242k</td><td class="num">Full-Ctx</td></tr>
+                <tr><td class="left">10</td><td class="left">Jev-1.13.0 (Decision Model)</td><td class="num val-neg">-$199.8k ±29k</td><td class="num">+4.2pp</td><td class="num">65.8%</td><td class="num">$0.21</td><td class="num val-neg">-176k</td><td class="num val-neg">-223k</td><td class="num val-neg">-246k</td><td class="num">Full-Ctx</td></tr>
+                <tr><td class="left">11</td><td class="left">Microsoft-Decision-1.1 (Decision Model)</td><td class="num val-neg">-$218.6k ±33k</td><td class="num">+4.4pp</td><td class="num">69.7%</td><td class="num">$0.22</td><td class="num val-neg">-105k</td><td class="num val-neg">-332k</td><td class="num val-neg">-349k</td><td class="num">Full-Ctx</td></tr>
               </tbody>
             </table>
           </div>
@@ -460,6 +461,8 @@
                 <button class="tab-btn" type="button" data-xaxis="actrec" aria-pressed="false" data-i18n="home.xaxis.actrec">Loss-cut rate</button>
                 <button class="tab-btn" type="button" data-xaxis="probe" aria-pressed="false" data-i18n="home.xaxis.probe">Primary-doc %</button>
                 <button class="tab-btn" type="button" data-xaxis="d3" aria-pressed="false" data-i18n="home.xaxis.d3">2-Hop net gain</button>
+                <button class="tab-btn" type="button" data-xaxis="cost" aria-pressed="false" data-i18n="home.xaxis.cost">Run cost ($)</button>
+                <button class="tab-btn" type="button" data-xaxis="tokens" aria-pressed="false" data-i18n="home.xaxis.tokens">Tokens (M)</button>
               </div>
               <div class="tabs" id="cap-view-tabs" role="group" aria-label="Switch 2D plot or 3D capability space">
                 <button class="tab-btn active" type="button" data-cap-view="2d" aria-pressed="true" data-i18n="home.cap.2d">2D plot</button>

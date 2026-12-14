@@ -2,6 +2,51 @@
 (function () {
   const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, withDataLoader, initSegmentedControl } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
+  const t = (key, fallback) =>
+    window.SPOF_I18N && typeof window.SPOF_I18N.t === "function" ? window.SPOF_I18N.t(key, fallback) : fallback;
+
+  // Fixed FX conversion constant used to normalize RMB-denominated runs into USD
+  const RMB_PER_USD = 7.25;
+
+  function normalizeCost(m) {
+    if (!m) return null;
+    if (m.est_usd !== null && m.est_usd !== undefined && !Number.isNaN(Number(m.est_usd))) {
+      return { usd: Number(m.est_usd), converted: false, nativeRmb: null };
+    }
+    if (m.est_rmb !== null && m.est_rmb !== undefined && !Number.isNaN(Number(m.est_rmb))) {
+      const rmb = Number(m.est_rmb);
+      return { usd: rmb / RMB_PER_USD, converted: true, nativeRmb: rmb };
+    }
+    return null;
+  }
+
+  function fmtCost(costInfo) {
+    if (!costInfo) return "—";
+    return `${costInfo.converted ? "~" : ""}$${costInfo.usd.toFixed(2)}`;
+  }
+
+  function fmtCostTitle(costInfo) {
+    if (!costInfo) {
+      return t("lb.cost.unpricedTitle", "Pricing not published for this model");
+    }
+    if (costInfo.converted) {
+      return t("lb.cost.convertedTitle", "Converted from ¥{rmb} at 7.25 RMB/USD (All 64 games)").replace(
+        "{rmb}",
+        costInfo.nativeRmb.toFixed(2)
+      );
+    }
+    return "";
+  }
+
+  function fmtTokens(v) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
+    return `${Number(v).toFixed(2)}M`;
+  }
+
+  function fmtCacheHit(v) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
+    return `${Number(v).toFixed(1)}%`;
+  }
 
   let DATA = null;
   let state = {
@@ -61,6 +106,21 @@
     return { min: dMin, max: dMax, ticks };
   }
 
+  function niceLogBounds(values) {
+    const lo = Math.min(...values);
+    const hi = Math.max(...values);
+    const logLo = Math.log10(lo);
+    const logHi = Math.log10(hi);
+    const logSpan = Math.max(0.6, logHi - logLo);
+    const minLog = logLo - logSpan * 0.12;
+    const maxLog = logHi + logSpan * 0.12;
+    const minVal = Math.pow(10, minLog);
+    const maxVal = Math.pow(10, maxLog);
+    const candidates = [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500];
+    const ticks = candidates.filter((v) => v >= minVal * 0.999 && v <= maxVal * 1.001);
+    return { minLog, maxLog, ticks };
+  }
+
   const X_AXES = {
     trapsel: {
       label: "Backup Selectivity (pp, Co-Primary)",
@@ -97,6 +157,27 @@
       getX: (m) => m.d3_delta_v,
       minSpan: 200,
       padRatio: 0.18,
+    },
+    cost: {
+      labelKey: "lb.axis.cost",
+      label: "Normalized Run Cost (USD, All 64, log scale)",
+      label_zh: "折算运行成本（美元，全 64 局，对数坐标）",
+      scale: "log10",
+      fmt: (v) => (v < 1 ? `$${v.toFixed(2)}` : `$${v}`),
+      getX: (m) => {
+        const c = normalizeCost(m);
+        return c && c.usd > 0 ? c.usd : null;
+      },
+    },
+    tokens: {
+      labelKey: "lb.axis.tokens",
+      label: "Total Tokens (M, All 64)",
+      label_zh: "总消耗 Token（百万，全 64 局）",
+      fmt: (v) => `${v}M`,
+      getX: (m) => (m.total_tokens_m !== null && m.total_tokens_m !== undefined ? Number(m.total_tokens_m) : null),
+      minSpan: 10,
+      padRatio: 0.14,
+      clampMin: 0,
     },
   };
 
@@ -294,10 +375,21 @@
       })
       .filter(Boolean);
 
-    // On Primary-Doc % axis, exclude Full-Context models whose protocol skips probing
-    const plotModels = state.xAxis === "probe"
-      ? models.filter((m) => getSplit(m).underlying_probe_pct !== null && !m.is_full_context)
-      : models;
+    // Exclude models missing a valid X value (e.g. Full-Context on probe, unpriced models on cost)
+    const plotModels = models.filter((m) => {
+      if (state.xAxis === "probe") {
+        return getSplit(m).underlying_probe_pct !== null && !m.is_full_context;
+      }
+      const xVal = cfg.getX(m);
+      if (xVal === null || xVal === undefined || Number.isNaN(xVal)) return false;
+      if (cfg.scale === "log10" && xVal <= 0) return false;
+      return true;
+    });
+
+    if (plotModels.length === 0) {
+      host.innerHTML = "";
+      return;
+    }
 
     // Dynamic Y domain from models (with SE) + visible reference lines
     const yVals = [];
@@ -310,10 +402,14 @@
 
     // Dynamic X domain from models so future models never clip
     const xVals = plotModels.map((m) => cfg.getX(m));
-    const xB = niceBounds(xVals, cfg.padRatio, cfg.minSpan, cfg.clampMin, cfg.clampMax);
+    const xB = cfg.scale === "log10"
+      ? niceLogBounds(xVals)
+      : niceBounds(xVals, cfg.padRatio, cfg.minSpan, cfg.clampMin, cfg.clampMax);
 
     const yScale = (y) => pad.top + ((yB.max - y) / (yB.max - yB.min)) * ph;
-    const xScale = (x) => pad.left + ((x - xB.min) / (xB.max - xB.min)) * pw;
+    const xScale = cfg.scale === "log10"
+      ? (x) => pad.left + ((Math.log10(x) - xB.minLog) / (xB.maxLog - xB.minLog)) * pw
+      : (x) => pad.left + ((x - xB.min) / (xB.max - xB.min)) * pw;
 
     let svg = `<svg class="pareto-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="SPOF-Bench Capability Profile Plot">`;
 
@@ -351,7 +447,14 @@
       const yTop = yScale(s.delta_v + (s.se || 0));
       const yBot = yScale(s.delta_v - (s.se || 0));
       const isDm = Boolean(m.is_decision_model);
-      const r = isDm ? 9 : 8 + Math.max(0, ((s.underlying_probe_pct || 20) - 20) * 0.05);
+      const r =
+        state.xAxis === "cost"
+          ? isDm
+            ? 5
+            : 7.5
+          : isDm
+          ? 9
+          : 8 + Math.max(0, ((s.underlying_probe_pct || 20) - 20) * 0.05);
       const isHi = state.highlightedKey === m.key || state.expandedKey === m.key;
 
       const color = safeColor(m.color);
@@ -360,10 +463,11 @@
       svg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yBot.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.4" opacity="0.6" />`;
       if (isHi) svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r + 6).toFixed(1)}" fill="${color}" opacity="0.18" />`;
 
+      const nodeStrokeW = r <= 5.5 ? "1.5" : "2";
       if (isDm) {
-        svg += `<polygon class="pareto-node" data-key="${esc(m.key)}" points="${cx.toFixed(1)},${(cy - r).toFixed(1)} ${(cx + r).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + r).toFixed(1)} ${(cx - r).toFixed(1)},${cy.toFixed(1)}" fill="${color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
+        svg += `<polygon class="pareto-node" data-key="${esc(m.key)}" points="${cx.toFixed(1)},${(cy - r).toFixed(1)} ${(cx + r).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + r).toFixed(1)} ${(cx - r).toFixed(1)},${cy.toFixed(1)}" fill="${color}" stroke="#060608" stroke-width="${nodeStrokeW}" style="cursor:pointer;" />`;
       } else {
-        svg += `<circle class="pareto-node" data-key="${esc(m.key)}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
+        svg += `<circle class="pareto-node" data-key="${esc(m.key)}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${color}" stroke="#060608" stroke-width="${nodeStrokeW}" style="cursor:pointer;" />`;
       }
 
       let lx = cx + r + 9;
@@ -412,6 +516,28 @@
         anchor = "start";
         ly = cy + 16;
       }
+      if (state.xAxis === "tokens") {
+        if (m.key === "qwen4-max") {
+          lx = cx - r - 12;
+          anchor = "end";
+          ly = cy - 8;
+        }
+        if (m.key === "deepseek-v4.1-flash-isoquant") {
+          lx = cx;
+          anchor = "middle";
+          ly = cy + 26;
+        }
+        if (m.key === "glm-5.4") {
+          lx = cx - r - 12;
+          anchor = "end";
+          ly = cy - 6;
+        }
+        if (m.key === "qwen4-35b-a3b") {
+          lx = cx + r + 10;
+          anchor = "start";
+          ly = cy + 8;
+        }
+      }
 
       // Bounding-box aware collision nudge for nearby labels
       const estW = 148;
@@ -428,9 +554,14 @@
       ly = Math.max(pad.top + 14, Math.min(H - pad.bottom - 20, ly));
       placedLabels.push({ xMin, xMax, ly });
 
-      const subMeta = (m.is_full_context || s.underlying_probe_pct === null)
-        ? `${fmtMoneyK(s.delta_v)} · ${zh ? "决策型模型" : "Decision Model"}`
-        : `${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} ${s.underlying_probe_pct}%`;
+      const subMeta =
+        state.xAxis === "cost"
+          ? `${fmtMoneyK(s.delta_v)} · ${fmtCost(normalizeCost(m))}`
+          : state.xAxis === "tokens"
+          ? `${fmtMoneyK(s.delta_v)} · ${fmtTokens(m.total_tokens_m)}`
+          : m.is_full_context || s.underlying_probe_pct === null
+          ? `${fmtMoneyK(s.delta_v)} · ${zh ? "决策型模型" : "Decision Model"}`
+          : `${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} ${s.underlying_probe_pct}%`;
       svg += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="#ffffff">${esc(shortChartLabel(m.label))}</text>`;
       svg += `<text x="${lx.toFixed(1)}" y="${(ly + 14).toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(subMeta)}</text>`;
     }
@@ -444,9 +575,10 @@
         ? (zh ? "冷接管子集 (n=4)" : "Cold Takeover (n=4)")
         : (zh ? "全部 64 局 (Core Base-64)" : "All 64 Games (Core Base-64)");
 
+    const xAxisLabel = cfg.labelKey ? t(cfg.labelKey, zh ? cfg.label_zh : cfg.label) : zh ? cfg.label_zh : cfg.label;
     svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${H - pad.bottom}" y2="${H - pad.bottom}" stroke="var(--border-strong)" stroke-width="1.2" />`;
     svg += `<line x1="${pad.left}" x2="${pad.left}" y1="${pad.top}" y2="${H - pad.bottom}" stroke="var(--border-strong)" stroke-width="1.2" />`;
-    svg += `<text x="${pad.left + pw / 2}" y="${H - 12}" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">${esc(zh ? cfg.label_zh : cfg.label)}</text>`;
+    svg += `<text x="${pad.left + pw / 2}" y="${H - 12}" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">${esc(xAxisLabel)}</text>`;
     svg += `<text x="18" y="${pad.top + ph / 2}" text-anchor="middle" transform="rotate(-90 18 ${pad.top + ph / 2})" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">${zh ? "平均净收益 ($k)" : "Mean Net Gain ($k)"}</text>`;
     svg += `<text x="${pad.left + 8}" y="${pad.top + 13}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(splitTitleTag)}</text>`;
     svg += `</svg>`;
@@ -463,6 +595,10 @@
         const probeTxt = (m.is_full_context || s.underlying_probe_pct === null)
           ? (zh ? "全量披露" : "Full-Ctx")
           : `${s.underlying_probe_pct}%`;
+        const costInfo = normalizeCost(m);
+        const costTooltipVal = costInfo
+          ? `${fmtCost(costInfo)}${costInfo.converted ? ` (¥${costInfo.nativeRmb.toFixed(2)})` : ""}`
+          : "—";
         tt.innerHTML = `
           <div class="tt-head">
             <span><span class="dot" style="background:${safeColor(m.color)};margin-right:6px;"></span>${esc(m.label)}</span>
@@ -473,6 +609,9 @@
             <span class="tt-k">${zh ? "备份签约选择性" : "Backup Selectivity"}</span><span class="tt-v">${s.trap_sel_plain >= 0 ? "+" : ""}${s.trap_sel_plain.toFixed(1)}pp</span>
             <span class="tt-k">${zh ? "主动止损率" : "Loss-Cut Rate"}</span><span class="tt-v">${s.active_recall}% (${s.early_exits} / ${s.mitigate_active})</span>
             <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${esc(probeTxt)}</span>
+            <span class="tt-k">${esc(t("lb.tt.cost", "Run Cost (All 64)"))}</span><span class="tt-v">${esc(costTooltipVal)}</span>
+            <span class="tt-k">${esc(t("lb.tt.tokens", "Tokens (All 64)"))}</span><span class="tt-v">${esc(fmtTokens(m.total_tokens_m))}</span>
+            <span class="tt-k">${esc(t("lb.tt.cache", "Cache Hit %"))}</span><span class="tt-v">${esc(fmtCacheHit(m.cache_hit_pct))}</span>
             <span class="tt-k">${zh ? "全集 一层 / 两层 / 冷接管" : "1-Hop / 2-Hop / Cold"}</span><span class="tt-v">${fmtSigned(m.d2_delta_v, 0)} / ${fmtSigned(m.d3_delta_v, 0)} / ${fmtSigned(m.cold_triage_delta_v, 0)}</span>
           </div>`;
         tt.classList.add("visible");
@@ -577,6 +716,16 @@
     if (key === "active_recall") return s.active_recall ?? -999;
     if (key === "early_exits") return s.early_exits;
     if (key === "underlying_probe_pct") return s.underlying_probe_pct === null || m.is_full_context ? -1 : s.underlying_probe_pct;
+    if (key === "run_cost_usd") {
+      const c = normalizeCost(m);
+      return c ? c.usd : null;
+    }
+    if (key === "total_tokens_m") {
+      return m.total_tokens_m !== null && m.total_tokens_m !== undefined ? Number(m.total_tokens_m) : null;
+    }
+    if (key === "cache_hit_pct") {
+      return m.cache_hit_pct !== null && m.cache_hit_pct !== undefined ? Number(m.cache_hit_pct) : null;
+    }
     return m[key] ?? 0;
   }
 
@@ -636,6 +785,17 @@
           : "Share of failing active contracts exited or mitigated after upstream degradation, computed for the active split.",
         sortable: true,
       },
+      {
+        k: "run_cost_usd",
+        label: t("lb.col.cost", "Run Cost ($)"),
+        role: t("lb.col.costRole", "All 64"),
+        roleCls: "",
+        tipText: t(
+          "lb.col.costTip",
+          "Normalized USD run cost across the full 64-game Core Base-64 run (even when a 1-Hop, 2-Hop, or Cold Takeover split is active). Prefix ~ denotes RMB estimates converted at 7.25 RMB/USD; — denotes unpriced models."
+        ),
+        sortable: true,
+      },
     ];
 
     const advCols = [
@@ -675,6 +835,24 @@
         tipText: zh ? "相对全部拒签基线，达到参考策略 (Balanced-Ref, +$726k) 净增益区间的比例。" : "Progress from Pass All (-$251k) toward Balanced-Ref (+$726k) on Core Base-64.",
         sortable: true,
       },
+      {
+        k: "total_tokens_m",
+        label: t("lb.col.tokens", "Tokens (M)"),
+        tipText: t(
+          "lb.col.tokensTip",
+          "Total tokens consumed in millions across the full 64-game Core Base-64 run (even when a 1-Hop, 2-Hop, or Cold Takeover split is active)."
+        ),
+        sortable: true,
+      },
+      {
+        k: "cache_hit_pct",
+        label: t("lb.col.cache", "Cache Hit %"),
+        tipText: t(
+          "lb.col.cacheTip",
+          "Prompt cache hit rate across the full 64-game Core Base-64 run (even when a 1-Hop, 2-Hop, or Cold Takeover split is active)."
+        ),
+        sortable: true,
+      },
     ];
 
     const cols = state.showAdvanced ? [...baseCols, ...advCols] : baseCols;
@@ -701,6 +879,9 @@
     const modelsSorted = [...filteredModels].sort((a, b) => {
       const av = sortValue(a, state.sortKey);
       const bv = sortValue(b, state.sortKey);
+      if (av === null && bv === null) return 0;
+      if (av === null) return 1;
+      if (bv === null) return -1;
       if (typeof av === "string") return state.sortDir === "asc" ? av.localeCompare(bv) : bv.localeCompare(av);
       return state.sortDir === "asc" ? av - bv : bv - av;
     });
@@ -725,13 +906,25 @@
         ? `<td class="num" style="color:var(--muted);">${zh ? "全量披露" : "Full-Ctx"}</td>`
         : `<td class="num" style="font-weight:600;color:#ffffff;">${s.underlying_probe_pct.toFixed(1)}%</td>`;
 
+      const costInfo = normalizeCost(m);
+      const costTxt = fmtCost(costInfo);
+      const costTitle = fmtCostTitle(costInfo);
+      const costCellHtml = costInfo === null
+        ? `<td class="num cost-muted" title="${esc(costTitle)}">${esc(costTxt)}</td>`
+        : costInfo.converted
+          ? `<td class="num"><span class="cost-converted" title="${esc(costTitle)}">${esc(costTxt)}</span></td>`
+          : `<td class="num">${esc(costTxt)}</td>`;
+      const cacheCls = m.cache_hit_pct >= 50 ? "cache-high" : m.cache_hit_pct === 0 ? "cost-muted" : "";
+
       const advCells = state.showAdvanced
         ? `<td class="num ${fmtValClass(m.d2_delta_v)}">${fmtSigned(m.d2_delta_v, 0, "k")}</td>
            <td class="num ${fmtValClass(m.d3_delta_v)}">${fmtSigned(m.d3_delta_v, 0, "k")}</td>
            <td class="num ${fmtValClass(m.cold_triage_delta_v)}">${fmtSigned(m.cold_triage_delta_v, 0, "k")}</td>
            <td class="num">${s.early_exits} / ${s.mitigate_active}</td>
            ${probeCellHtml}
-           <td class="num">${m.pct_bal_ref.toFixed(1)}%</td>`
+           <td class="num">${m.pct_bal_ref.toFixed(1)}%</td>
+           <td class="num">${esc(fmtTokens(m.total_tokens_m))}</td>
+           <td class="num ${cacheCls}">${esc(fmtCacheHit(m.cache_hit_pct))}</td>`
         : "";
 
       const color = safeColor(m.color);
@@ -759,6 +952,7 @@
             ${s.active_recall.toFixed(1)}%
           </span>
         </td>
+        ${costCellHtml}
         ${advCells}
       </tr>`;
 
@@ -808,6 +1002,13 @@
           ? `<a class="btn btn-sm btn-primary" href="submit.html#decision-model">${zh ? "运行决策型模型协议 →" : "Run Decision Model Protocol →"}</a>`
           : `<a class="btn btn-sm btn-primary" href="replays.html">${zh ? `查看 ${esc(m.label)} 案例回放 →` : `Inspect ${esc(m.label)} Case Studies →`}</a>`;
 
+        const nativeRmbNoteHtml =
+          costInfo && costInfo.converted
+            ? `<span class="cost-native-note">${esc(
+                t("lb.drawer.nativeRmb", "(¥{rmb} native)").replace("{rmb}", costInfo.nativeRmb.toFixed(2))
+              )}</span>`
+            : "";
+
         html += `<tr class="dna-row"><td colspan="${cols.length}">
           <div class="dna-box">
             <div>
@@ -819,6 +1020,24 @@
               ${leftAllocHtml}
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start;">
+              <div class="card" style="padding:9px 11px;grid-column:1 / -1;" data-drawer-card="cost-tokens">
+                <div class="kpi-label">${esc(t("lb.drawer.costTitle", "Cost & Tokens (All 64)"))}</div>
+                <div class="cost-tokens-grid">
+                  <div class="cost-tokens-item">
+                    <span class="cost-tokens-k">${esc(t("lb.drawer.estCost", "Est. Cost"))}</span>
+                    <span class="cost-tokens-v ${costInfo === null ? "cost-muted" : ""}">${esc(costTxt)}</span>
+                    ${nativeRmbNoteHtml}
+                  </div>
+                  <div class="cost-tokens-item">
+                    <span class="cost-tokens-k">${esc(t("lb.drawer.totalTokens", "Total Tokens"))}</span>
+                    <span class="cost-tokens-v">${esc(fmtTokens(m.total_tokens_m))}</span>
+                  </div>
+                  <div class="cost-tokens-item">
+                    <span class="cost-tokens-k">${esc(t("lb.drawer.cacheHit", "Cache Hit"))}</span>
+                    <span class="cost-tokens-v ${cacheCls}">${esc(fmtCacheHit(m.cache_hit_pct))}</span>
+                  </div>
+                </div>
+              </div>
               <div class="card" style="padding:9px 11px;">
                 <div class="kpi-label">${zh ? "全集止损命中率" : "Loss-Cut Precision (All 64)"}</div>
                 <div class="num" style="font-size:12px;font-weight:600;margin-top:3px;">
@@ -969,7 +1188,7 @@
       advCheck.checked = true;
       advCheck.addEventListener("change", () => {
         state.showAdvanced = advCheck.checked;
-        if (!state.showAdvanced && ["d2_delta_v", "d3_delta_v", "cold_triage_delta_v", "pct_bal_ref", "early_exits", "underlying_probe_pct"].includes(state.sortKey)) {
+        if (!state.showAdvanced && ["d2_delta_v", "d3_delta_v", "cold_triage_delta_v", "pct_bal_ref", "early_exits", "underlying_probe_pct", "total_tokens_m", "cache_hit_pct"].includes(state.sortKey)) {
           state.sortKey = "delta_v";
           state.sortDir = "desc";
         }
