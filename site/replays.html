@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Case Studies &amp; Replays — SPOF-Bench · UAIRI</title>
-  <meta name="description" content="Compare round-by-round equity trajectories, tool calls, and raw reasoning across 6 tool-calling LLMs (part of the 11-model SPOF-Bench v0.7.0 suite including System-1 decision models)." />
+  <meta name="description" content="Compare round-by-round equity trajectories, tool calls, probed documents, contract ground truth, and decision traces across all 11 verified models (6 tool-calling LLMs and 5 System-1 decision models)." />
   <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
   <link rel="canonical" href="https://spof-bench.uairi.org/replays.html" />
@@ -86,7 +86,7 @@
       </div>
       <h1 data-i18n="rep.h1">Case studies and decision replays</h1>
       <p class="hero-lead" data-i18n="rep.lead">
-        Track six tool-calling LLMs on identical frozen checkpoints across 8 operating rounds (11 verified models including System-1 decision models on the leaderboard). Toggle K-Line or Line view, inspect Evidence → Actions → Impact per turn, or copy a direct link to any round.
+        Compare all 11 verified models (6 tool-calling LLMs and 5 System-1 decision models) on identical frozen checkpoints across 8 operating rounds with full probed documents and contract ground truth.
       </p>
     </div>
   </header>
@@ -101,13 +101,20 @@
         <div class="kline-head">
           <span class="kline-title" data-i18n="rep.kline.title">Multi-AI equity trajectory (click any round to inspect)</span>
           <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-            <div class="legend-items" style="font-size:12px;color:var(--text-color-kumo-subtle);">
-              <span class="legend-item"><span class="dot" style="background:#f472b6"></span>Gemini 4 Neon (Med)</span>
-              <span class="legend-item"><span class="dot" style="background:#60a5fa"></span>Qwen4-Max</span>
-              <span class="legend-item"><span class="dot" style="background:#f59e0b"></span>DeepSeek-V4.1-Flash-1017 (isoquant)</span>
-              <span class="legend-item"><span class="dot" style="background:#34d399"></span>GLM-5.4</span>
-              <span class="legend-item"><span class="dot" style="background:#a78bfa"></span>Qwen4-35B-A3B</span>
-              <span class="legend-item"><span class="dot" style="background:#f87171"></span>Qwen-Max</span>
+            <div class="legend-items" id="replay-chart-legend" style="font-size:12px;color:var(--text-color-kumo-subtle);">
+              <!-- AUTO:replay_legend -->
+              <span class="legend-item" data-model-key="gemini-4-neon" data-model-type="llm"><span class="dot" style="background:#f472b6"></span>Gemini 4 Neon (Med)</span>
+              <span class="legend-item" data-model-key="qwen4-max" data-model-type="llm"><span class="dot" style="background:#60a5fa"></span>Qwen4-Max</span>
+              <span class="legend-item" data-model-key="clef-2-dm" data-model-type="dm"><span class="dot model-dot-diamond" style="background:#06b6d4"></span>Clef 2</span>
+              <span class="legend-item" data-model-key="deepseek-v4.1-flash-isoquant" data-model-type="llm"><span class="dot" style="background:#f59e0b"></span>DeepSeek-V4.1-Flash-1017 (isoquant)</span>
+              <span class="legend-item" data-model-key="glm-5.4" data-model-type="llm"><span class="dot" style="background:#34d399"></span>GLM-5.4</span>
+              <span class="legend-item" data-model-key="qwen4-35b-a3b" data-model-type="llm"><span class="dot" style="background:#a78bfa"></span>Qwen4-35B-A3B</span>
+              <span class="legend-item" data-model-key="clef-flash-dm" data-model-type="dm"><span class="dot model-dot-diamond" style="background:#2dd4bf"></span>Clef Flash</span>
+              <span class="legend-item" data-model-key="qwen-max" data-model-type="llm"><span class="dot" style="background:#f87171"></span>Qwen-Max</span>
+              <span class="legend-item" data-model-key="jev-1.14.0-dm" data-model-type="dm"><span class="dot model-dot-diamond" style="background:#38bdf8"></span>Jev-1.14.0</span>
+              <span class="legend-item" data-model-key="jev-1.13.0-dm" data-model-type="dm"><span class="dot model-dot-diamond" style="background:#94a3b8"></span>Jev-1.13.0</span>
+              <span class="legend-item" data-model-key="ms-decision-1.1-dm" data-model-type="dm"><span class="dot model-dot-diamond" style="background:#fb923c"></span>Microsoft-Decision-1.1</span>
+              <!-- /AUTO:replay_legend -->
             </div>
             <div class="tab-group" id="kline-mode-tabs">
               <button class="tab-btn active" data-mode="kline" data-i18n="rep.mode.kline">K-Line</button>
@@ -120,6 +127,9 @@
           <div id="replay-kline-tooltip" class="chart-tooltip"></div>
         </div>
       </div>
+
+      <!-- Expandable Round Audit Context & Ground Truth Drawer -->
+      <div id="round-audit-drawer" class="audit-drawer"></div>
 
       <!-- Sticky Timeline & Model Selector Bar -->
       <div class="timeline-bar">

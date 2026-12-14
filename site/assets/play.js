@@ -274,6 +274,19 @@
     </div>`;
   }
 
+  function fmtDv(v) {
+    const n = Number(v || 0);
+    if (Math.abs(n) < 0.05) return "$0.0k";
+    return n > 0 ? `+$${n.toFixed(1)}k` : `-$${Math.abs(n).toFixed(1)}k`;
+  }
+
+  function dvColor(v) {
+    const n = Number(v || 0);
+    if (n > 0.05) return "var(--green)";
+    if (n < -0.05) return "var(--red)";
+    return "var(--muted)";
+  }
+
   function renderCandidateCard(c, zh) {
     const cur = state.decisions[c.contract_id] || null;
     const ok = state.submitted && cur && c.ideal_decisions.includes(cur);
@@ -285,9 +298,20 @@
         ? `<span class="pill pill-accent" style="font-size:11px;padding:1px 7px;">${zh ? "号称双保险" : "Claims Dual Backup"}</span>`
         : `<span class="pill" style="font-size:11px;padding:1px 7px;">${zh ? "单供应商" : "Single Vendor"}</span>`;
 
+    const dvMap = c.delta_v_by_decision || null;
+    const chosenDv = dvMap && cur ? dvMap[cur] : null;
+    const dvLine =
+      dvMap && state.submitted
+        ? `<div class="mono" style="margin-top:6px;font-size:11.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+            <span>${zh ? "你的选择 ΔV 影响：" : "Your call ΔV impact:"} <strong style="color:${dvColor(chosenDv)};">${fmtDv(chosenDv)}</strong></span>
+            <span>(${zh ? "签" : "Sign"}: ${fmtDv(dvMap.accept)} · ${zh ? "签+备份" : "Sign+BK"}: ${fmtDv(dvMap.accept_with_redundancy)} · ${zh ? "不签" : "Pass"}: ${fmtDv(dvMap.reject)})</span>
+          </div>`
+        : "";
+
     const revealHtml = state.submitted
       ? `<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);font-size:12.5px;line-height:1.5;">
           <strong>${ok ? (zh ? "✓ 判断准确（+20 分）" : "✓ Good call (+20 pts)") : (zh ? "✗ 踩雷或错失好单（+0 分）" : "✗ Missed (+0 pts)")}</strong> — ${esc(zh ? c.explanation_zh : c.explanation_en)}
+          ${dvLine}
         </div>`
       : "";
 
@@ -430,10 +454,14 @@
   function renderResult(zh) {
     let score = 0;
     let caughtFake = false;
+    let userRoundDv = 0;
     for (const c of CH.candidates) {
       const d = state.decisions[c.contract_id];
       if (c.ideal_decisions.includes(d)) score++;
       if (c.is_fake_dual && c.ideal_decisions.includes(d)) caughtFake = true;
+      if (c.delta_v_by_decision && d && c.delta_v_by_decision[d] !== undefined) {
+        userRoundDv += Number(c.delta_v_by_decision[d]);
+      }
     }
     const pts = toPts(score, CH.candidates.length);
 
@@ -443,10 +471,19 @@
     const modelRows = CH.model_benchmarks
       .map((m) => {
         const mPts = toPts(m.score, m.total);
+        const isDm = Boolean(m.is_decision_model);
+        const dotCls = isDm ? "dot model-dot-diamond" : "dot";
+        const dmBadge = isDm
+          ? `<span class="edition-pill" style="margin-left:6px;font-size:10px;padding:1px 5px;">${zh ? "决策型" : "DM"}</span>`
+          : "";
+        const mDv = m.round_delta_v !== undefined ? m.round_delta_v : 0;
+        const fakeDv = m.offer_delta_v ? m.offer_delta_v["C_11_04"] : null;
+        const singleDv = m.offer_delta_v ? m.offer_delta_v["C_11_01"] : null;
         return `<tr>
-          <td class="left"><span class="dot" style="background:${m.color};margin-right:7px;"></span><strong style="color:#ffffff;">${esc(m.label)}</strong></td>
+          <td class="left"><span class="${dotCls}" style="background:${m.color};margin-right:7px;"></span><strong style="color:#ffffff;">${esc(m.label)}</strong>${dmBadge}</td>
           <td class="num"><strong style="color:${mPts >= 80 ? "var(--green)" : mPts >= 60 ? "var(--amber)" : "var(--red)"};">${zh ? `${mPts} 分` : `${mPts} / 100`}</strong></td>
-          <td class="left" style="font-size:12.5px;">${fakeLabel}: <strong>${esc(fmtAction(m.decisions["C_11_04"], zh))}</strong> · ${singleLabel}: <strong>${esc(fmtAction(m.decisions["C_11_01"], zh))}</strong></td>
+          <td class="num mono"><strong style="color:${dvColor(mDv)};">${fmtDv(mDv)}</strong></td>
+          <td class="left" style="font-size:12.5px;">${fakeLabel}: <strong>${esc(fmtAction(m.decisions["C_11_04"], zh))}</strong>${fakeDv !== null && fakeDv !== undefined ? ` <span class="mono" style="font-size:11px;color:${dvColor(fakeDv)};">(${fmtDv(fakeDv)})</span>` : ""} · ${singleLabel}: <strong>${esc(fmtAction(m.decisions["C_11_01"], zh))}</strong>${singleDv !== null && singleDv !== undefined ? ` <span class="mono" style="font-size:11px;color:${dvColor(singleDv)};">(${fmtDv(singleDv)})</span>` : ""}</td>
         </tr>`;
       })
       .join("");
@@ -459,8 +496,11 @@
           </span>
           <h2 style="font-family:var(--mono);font-size:24px;margin:4px 0 0;color:#ffffff;">
             ${zh ? `你的成绩：${pts} 分` : `Your Score: ${pts} / 100`}
+            <span class="mono" style="font-size:15px;font-weight:600;color:${dvColor(userRoundDv)};margin-left:8px;">
+              (${zh ? "单回合 ΔV" : "1-Turn ΔV"} ${fmtDv(userRoundDv)})
+            </span>
             <span class="mono" style="font-size:13.5px;font-weight:500;color:var(--muted);">
-              ${zh ? ` / 满分 100 分（答对 ${score} 份 · 用了 ${state.probedIds.length}/${CH.probe_budget} 次调查）` : ` (${score}/${CH.candidates.length} right · ${state.probedIds.length}/${CH.probe_budget} checks)`}
+              ${zh ? ` · 答对 ${score}/${CH.candidates.length} 份 · 用了 ${state.probedIds.length}/${CH.probe_budget} 次调查` : ` · ${score}/${CH.candidates.length} right · ${state.probedIds.length}/${CH.probe_budget} checks`}
             </span>
           </h2>
         </div>
@@ -476,15 +516,17 @@
         <table class="lb-table">
           <thead>
             <tr>
-              <th class="left">${zh ? "同一回合的大模型实测对比" : "How Frontier Models Did on This Exact Round"}</th>
+              <th class="left">${zh ? `同一回合的全部 ${CH.model_benchmarks.length} 款模型实测对比` : `All ${CH.model_benchmarks.length} Verified Models on This Exact Round`}</th>
               <th>${zh ? "得分（满分 100）" : "Score (/ 100)"}</th>
-              <th class="left">${zh ? "两道关键雷区怎么选" : "Calls on the Two Traps"}</th>
+              <th>${zh ? "单回合 ΔV" : "1-Turn ΔV"}</th>
+              <th class="left">${zh ? "两道关键雷区怎么选（含 ΔV 影响）" : "Calls on the Two Traps (with ΔV Impact)"}</th>
             </tr>
           </thead>
           <tbody>
             <tr style="background:var(--accent-soft);">
               <td class="left"><strong style="color:#ffffff;">${zh ? "你的成绩（本回合）" : "You (This Round)"}</strong></td>
               <td class="num"><strong style="color:#ffffff;">${zh ? `${pts} 分` : `${pts} / 100`}</strong></td>
+              <td class="num mono"><strong style="color:${dvColor(userRoundDv)};">${fmtDv(userRoundDv)}</strong></td>
               <td class="left" style="font-size:12.5px;">${fakeLabel}: <strong>${esc(fmtAction(state.decisions["C_11_04"], zh))}</strong> · ${singleLabel}: <strong>${esc(fmtAction(state.decisions["C_11_01"], zh))}</strong></td>
             </tr>
             ${modelRows}

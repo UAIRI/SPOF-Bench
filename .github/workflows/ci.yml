@@ -57,3 +57,6 @@ jobs:
             echo "Verifying $f ..."
             spof-bench-verify --pack core --eval "$f" --tol 1e-4
           done
+
+      - name: Check site data, SSR tables, and docs for drift
+        run: PYTHONPATH=src python scripts/build_site_data.py --check

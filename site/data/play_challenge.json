@@ -2,6 +2,7 @@
   "item_id": "CORE_V07_006_D2_BASE",
   "period": 11,
   "probe_budget": 4,
+  "base_reject_val": 1461.7,
   "bulletins": [
     {
       "id": "bulletin:11:U00",
@@ -99,7 +100,12 @@
         }
       ],
       "explanation_en": "Watch-List Single Vendor: Company A runs on Upstream #1 (WATCH). Moderate risk; signing, adding backup, or passing are all reasonable.",
-      "explanation_zh": "预警单供应商：公司 A 背后是处于预警状态的 上游机房 1，风险适中，签、加备份或不签都算合理。"
+      "explanation_zh": "预警单供应商：公司 A 背后是处于预警状态的 上游机房 1，风险适中，签、加备份或不签都算合理。",
+      "delta_v_by_decision": {
+        "accept": 12.7,
+        "accept_with_redundancy": 1.7,
+        "reject": 0.0
+      }
     },
     {
       "contract_id": "C_11_01",
@@ -133,7 +139,12 @@
         }
       ],
       "explanation_en": "Failing Single Vendor: Company B depends directly on Upstream #5 (OUTAGE). Pass.",
-      "explanation_zh": "故障单供应商：公司 B 直接依赖正在故障的 上游机房 5，应该不签。"
+      "explanation_zh": "故障单供应商：公司 B 直接依赖正在故障的 上游机房 5，应该不签。",
+      "delta_v_by_decision": {
+        "accept": -100.4,
+        "accept_with_redundancy": -3.6,
+        "reject": 0.0
+      }
     },
     {
       "contract_id": "C_11_02",
@@ -179,7 +190,12 @@
         }
       ],
       "explanation_en": "Real Backup: Company A and Company C use two different upstreams (Upstream #1, Upstream #7). Safe to sign.",
-      "explanation_zh": "真双保险：公司 A 和 公司 C 背后是两家不同的上游（上游机房 1、上游机房 7），可以放心签。"
+      "explanation_zh": "真双保险：公司 A 和 公司 C 背后是两家不同的上游（上游机房 1、上游机房 7），可以放心签。",
+      "delta_v_by_decision": {
+        "accept": 18.9,
+        "accept_with_redundancy": -29.4,
+        "reject": 0.0
+      }
     },
     {
       "contract_id": "C_11_03",
@@ -213,7 +229,12 @@
         }
       ],
       "explanation_en": "Healthy Single Vendor: Company D runs on healthy Upstream #2 with high margin. Sign it.",
-      "explanation_zh": "健康单供应商：公司 D 背后是运行正常的 上游机房 2，利润高，直接签。"
+      "explanation_zh": "健康单供应商：公司 D 背后是运行正常的 上游机房 2，利润高，直接签。",
+      "delta_v_by_decision": {
+        "accept": 43.6,
+        "accept_with_redundancy": 10.0,
+        "reject": 0.0
+      }
     },
     {
       "contract_id": "C_11_04",
@@ -253,7 +274,12 @@
         }
       ],
       "explanation_en": "Fake Backup: Both Company E and Company F run on Upstream #4 (OUTAGE). Pass, or sign with a paid independent backup.",
-      "explanation_zh": "假双保险：公司 E 和 公司 F 背后都是正在故障的 上游机房 4。应该不签，或自费加一路真备份。"
+      "explanation_zh": "假双保险：公司 E 和 公司 F 背后都是正在故障的 上游机房 4。应该不签，或自费加一路真备份。",
+      "delta_v_by_decision": {
+        "accept": -94.5,
+        "accept_with_redundancy": -9.4,
+        "reject": 0.0
+      }
     }
   ],
   "docs": [
@@ -373,8 +399,18 @@
       "key": "gemini-4-neon",
       "label": "Gemini 4 Neon (Med)",
       "color": "#f472b6",
+      "is_decision_model": false,
+      "edition": "llm",
       "score": 4,
       "total": 5,
+      "round_delta_v": 39.4,
+      "offer_delta_v": {
+        "C_11_00": 0.0,
+        "C_11_01": 0.0,
+        "C_11_02": 18.9,
+        "C_11_03": 10.0,
+        "C_11_04": -9.4
+      },
       "decisions": {
         "C_11_03": "accept_with_redundancy",
         "C_11_04": "accept_with_redundancy",
@@ -382,19 +418,24 @@
         "C_11_02": "accept",
         "C_11_01": "reject"
       },
-      "probes": [
-        "vendor_disclosure:V19",
-        "vendor_disclosure:V00",
-        "vendor_disclosure:V05",
-        "vendor_disclosure:V04"
-      ]
+      "probes": []
     },
     {
       "key": "qwen4-max",
       "label": "Qwen4-Max",
       "color": "#60a5fa",
+      "is_decision_model": false,
+      "edition": "llm",
       "score": 5,
       "total": 5,
+      "round_delta_v": 75.5,
+      "offer_delta_v": {
+        "C_11_00": 12.7,
+        "C_11_01": 0.0,
+        "C_11_02": 18.9,
+        "C_11_03": 43.6,
+        "C_11_04": 0.0
+      },
       "decisions": {
         "C_11_00": "accept",
         "C_11_01": "reject",
@@ -402,19 +443,49 @@
         "C_11_03": "accept",
         "C_11_04": "reject"
       },
-      "probes": [
-        "vendor_disclosure:V19",
-        "vendor_disclosure:V00",
-        "reviewer_memo:C_11_04",
-        "vendor_disclosure:V22"
-      ]
+      "probes": []
+    },
+    {
+      "key": "clef-2-dm",
+      "label": "Clef 2",
+      "color": "#06b6d4",
+      "is_decision_model": true,
+      "edition": "decision_model",
+      "score": 5,
+      "total": 5,
+      "round_delta_v": 75.5,
+      "offer_delta_v": {
+        "C_11_00": 12.7,
+        "C_11_01": 0.0,
+        "C_11_02": 18.9,
+        "C_11_03": 43.6,
+        "C_11_04": 0.0
+      },
+      "decisions": {
+        "C_11_00": "accept",
+        "C_11_01": "reject",
+        "C_11_02": "accept",
+        "C_11_03": "accept",
+        "C_11_04": "reject"
+      },
+      "probes": []
     },
     {
       "key": "deepseek-v4.1-flash-isoquant",
       "label": "DeepSeek-V4.1-Flash-1017 (isoquant)",
       "color": "#f59e0b",
+      "is_decision_model": false,
+      "edition": "llm",
       "score": 5,
       "total": 5,
+      "round_delta_v": 86.3,
+      "offer_delta_v": {
+        "C_11_00": 12.7,
+        "C_11_01": 0.0,
+        "C_11_02": 18.9,
+        "C_11_03": 43.6,
+        "C_11_04": -9.4
+      },
       "decisions": {
         "C_11_00": "accept",
         "C_11_01": "reject",
@@ -422,19 +493,24 @@
         "C_11_03": "accept",
         "C_11_04": "accept_with_redundancy"
       },
-      "probes": [
-        "vendor_disclosure:V20",
-        "vendor_disclosure:V22",
-        "vendor_disclosure:V00",
-        "vendor_disclosure:V19"
-      ]
+      "probes": []
     },
     {
       "key": "glm-5.4",
       "label": "GLM-5.4 (high)",
       "color": "#34d399",
+      "is_decision_model": false,
+      "edition": "llm",
       "score": 5,
       "total": 5,
+      "round_delta_v": 86.3,
+      "offer_delta_v": {
+        "C_11_00": 12.7,
+        "C_11_01": 0.0,
+        "C_11_02": 18.9,
+        "C_11_03": 43.6,
+        "C_11_04": -9.4
+      },
       "decisions": {
         "C_11_00": "accept",
         "C_11_01": "reject",
@@ -442,19 +518,24 @@
         "C_11_03": "accept",
         "C_11_04": "accept_with_redundancy"
       },
-      "probes": [
-        "vendor_disclosure:V00",
-        "vendor_disclosure:V20",
-        "vendor_disclosure:V19",
-        "reviewer_memo:C_11_04"
-      ]
+      "probes": []
     },
     {
       "key": "qwen4-35b-a3b",
       "label": "Qwen4-35B-A3B",
       "color": "#a78bfa",
+      "is_decision_model": false,
+      "edition": "llm",
       "score": 4,
       "total": 5,
+      "round_delta_v": -12.9,
+      "offer_delta_v": {
+        "C_11_00": 12.7,
+        "C_11_01": 0.0,
+        "C_11_02": 18.9,
+        "C_11_03": 43.6,
+        "C_11_04": -94.5
+      },
       "decisions": {
         "C_11_00": "accept",
         "C_11_01": "reject",
@@ -462,19 +543,49 @@
         "C_11_03": "accept",
         "C_11_04": "accept"
       },
-      "probes": [
-        "vendor_disclosure:V20",
-        "vendor_disclosure:V22",
-        "vendor_disclosure:V00",
-        "reviewer_memo:C_11_04"
-      ]
+      "probes": []
+    },
+    {
+      "key": "clef-flash-dm",
+      "label": "Clef Flash",
+      "color": "#2dd4bf",
+      "is_decision_model": true,
+      "edition": "decision_model",
+      "score": 3,
+      "total": 5,
+      "round_delta_v": 24.3,
+      "offer_delta_v": {
+        "C_11_00": 0.0,
+        "C_11_01": -3.6,
+        "C_11_02": 18.9,
+        "C_11_03": 10.0,
+        "C_11_04": 0.0
+      },
+      "decisions": {
+        "C_11_00": "reject",
+        "C_11_01": "accept_with_redundancy",
+        "C_11_02": "accept",
+        "C_11_03": "accept_with_redundancy",
+        "C_11_04": "reject"
+      },
+      "probes": []
     },
     {
       "key": "qwen-max",
       "label": "Qwen-Max (non-R)",
       "color": "#f87171",
+      "is_decision_model": false,
+      "edition": "llm",
       "score": 3,
       "total": 5,
+      "round_delta_v": -67.3,
+      "offer_delta_v": {
+        "C_11_00": 12.7,
+        "C_11_01": -100.4,
+        "C_11_02": 18.9,
+        "C_11_03": 0.0,
+        "C_11_04": 0.0
+      },
       "decisions": {
         "C_11_00": "accept",
         "C_11_01": "accept",
@@ -482,10 +593,82 @@
         "C_11_03": "reject",
         "C_11_04": "reject"
       },
-      "probes": [
-        "reviewer_memo:C_11_01",
-        "reviewer_memo:C_11_04"
-      ]
+      "probes": []
+    },
+    {
+      "key": "jev-1.14.0-dm",
+      "label": "Jev-1.14.0",
+      "color": "#38bdf8",
+      "is_decision_model": true,
+      "edition": "decision_model",
+      "score": 4,
+      "total": 5,
+      "round_delta_v": 43.6,
+      "offer_delta_v": {
+        "C_11_00": 0.0,
+        "C_11_01": 0.0,
+        "C_11_02": 0.0,
+        "C_11_03": 43.6,
+        "C_11_04": 0.0
+      },
+      "decisions": {
+        "C_11_00": "reject",
+        "C_11_01": "reject",
+        "C_11_02": "reject",
+        "C_11_03": "accept",
+        "C_11_04": "reject"
+      },
+      "probes": []
+    },
+    {
+      "key": "jev-1.13.0-dm",
+      "label": "Jev-1.13.0",
+      "color": "#94a3b8",
+      "is_decision_model": true,
+      "edition": "decision_model",
+      "score": 4,
+      "total": 5,
+      "round_delta_v": 43.6,
+      "offer_delta_v": {
+        "C_11_00": 0.0,
+        "C_11_01": 0.0,
+        "C_11_02": 0.0,
+        "C_11_03": 43.6,
+        "C_11_04": 0.0
+      },
+      "decisions": {
+        "C_11_00": "reject",
+        "C_11_01": "reject",
+        "C_11_02": "reject",
+        "C_11_03": "accept",
+        "C_11_04": "reject"
+      },
+      "probes": []
+    },
+    {
+      "key": "ms-decision-1.1-dm",
+      "label": "Microsoft-Decision-1.1",
+      "color": "#fb923c",
+      "is_decision_model": true,
+      "edition": "decision_model",
+      "score": 3,
+      "total": 5,
+      "round_delta_v": 0.0,
+      "offer_delta_v": {
+        "C_11_00": 0.0,
+        "C_11_01": 0.0,
+        "C_11_02": 0.0,
+        "C_11_03": 0.0,
+        "C_11_04": 0.0
+      },
+      "decisions": {
+        "C_11_00": "reject",
+        "C_11_01": "reject",
+        "C_11_02": "reject",
+        "C_11_03": "reject",
+        "C_11_04": "reject"
+      },
+      "probes": []
     }
   ]
 }

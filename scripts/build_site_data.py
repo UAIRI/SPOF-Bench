@@ -8,8 +8,11 @@ Outputs (strictly complete public Core Base-64 runs only):
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
+import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -21,12 +24,38 @@ from forkbench.types import ActionBundle, DifficultyTier, PerturbationType, Post
 
 COMPLETE_MODELS = ["gemini-4-neon", "qwen4-max", "deepseek-v4.1-flash-isoquant", "glm-5.4", "qwen4-35b-a3b", "qwen-max"]
 
+LLM_SUBMISSION_PATHS: dict[str, str] = {
+    "gemini-4-neon": "results/submissions/gemini-4-neon.submission.json",
+    "qwen4-max": "results/submissions/qwen4-max.submission.json",
+    "deepseek-v4.1-flash-isoquant": "results/submissions/deepseek-v4.1-flash-isoquant.submission.json",
+    "glm-5.4": "results/submissions/glm-5.4.submission.json",
+    "qwen4-35b-a3b": "results/submissions/qwen4-35b-a3b.submission.json",
+    "qwen-max": "results/submissions/qwen-max.submission.json",
+}
+
+LEGEND_I18N_KEYS: dict[str, str] = {
+    "gemini-4-neon": "home.legend.gem4",
+    "qwen4-max": "home.legend.q4m",
+    "clef-2-dm": "home.legend.clef2",
+    "deepseek-v4.1-flash-isoquant": "home.legend.ds",
+    "glm-5.4": "home.legend.glm",
+    "qwen4-35b-a3b": "home.legend.35b",
+    "clef-flash-dm": "home.legend.clef",
+    "qwen-max": "home.legend.qm",
+    "jev-1.14.0-dm": "home.legend.jev14",
+    "jev-1.13.0-dm": "home.legend.jev13",
+    "ms-decision-1.1-dm": "home.legend.ms11",
+}
+
+MAX_REPLAYS_JSON_BYTES = 3 * 1024 * 1024  # 3 MB uncompressed guardrail
+
 DECISION_MODEL_RUNS: list[dict[str, Any]] = [
     {
         "key": "clef-2-dm",
         "label": "Clef 2",
         "family": "Cloudflare Clef",
         "path": "artifacts/eval_v07_clef2_fullctx_core_base64.json",
+        "submission_path": "results/submissions/clef-2.submission.json",
         "price_in_per_m": 0.24,
         "tag": "Top 1-Hop · High Loss-Cut Precision",
         "tag_zh": "一层穿透第一 · 高止损精度",
@@ -39,6 +68,7 @@ DECISION_MODEL_RUNS: list[dict[str, Any]] = [
         "label": "Clef Flash",
         "family": "Cloudflare Clef",
         "path": "artifacts/eval_v07_clef_flash_fullctx_core_base64.json",
+        "submission_path": "results/submissions/clef-flash.submission.json",
         "price_in_per_m": 0.0342,
         "tag": "Balanced Intake · Full Action Space",
         "tag_zh": "均衡接单 · 全动作覆盖",
@@ -51,6 +81,7 @@ DECISION_MODEL_RUNS: list[dict[str, Any]] = [
         "label": "Jev-1.14.0",
         "family": "TypeSafe Jev",
         "path": "artifacts/eval_v07_jev_1.14_action_head_fullctx_core_base64.json",
+        "submission_path": "results/submissions/jev-1.14.0.submission.json",
         "price_in_per_m": 0.042,
         "tag": "High Recall · Conservative Intake",
         "tag_zh": "高故障检出 · 偏保守接单",
@@ -63,6 +94,7 @@ DECISION_MODEL_RUNS: list[dict[str, Any]] = [
         "label": "Jev-1.13.0",
         "family": "TypeSafe Jev",
         "path": "artifacts/eval_v07_jev_1.13_action_head_fullctx_core_base64.json",
+        "submission_path": "results/submissions/jev-1.13.0.submission.json",
         "price_in_per_m": 0.042,
         "tag": "Earlier System-1 Checkpoint",
         "tag_zh": "上一代 System-1 版本",
@@ -75,6 +107,7 @@ DECISION_MODEL_RUNS: list[dict[str, Any]] = [
         "label": "Microsoft-Decision-1.1",
         "family": "Microsoft Decision",
         "path": "artifacts/eval_v07_ms_decision_1.1_fullctx_core_base64.json",
+        "submission_path": "results/submissions/ms-decision-1.1.submission.json",
         "price_in_per_m": 0.042,
         "tag": "High Refusal · 2-Hop Drop",
         "tag_zh": "高拒单率 · 两层穿透滑坡",
@@ -84,48 +117,50 @@ DECISION_MODEL_RUNS: list[dict[str, Any]] = [
     },
 ]
 
+DM_META_BY_KEY: dict[str, dict[str, Any]] = {dm["key"]: dm for dm in DECISION_MODEL_RUNS}
+
 PROFILES: dict[str, dict[str, str]] = {
     "gemini-4-neon": {
         "tag": "Frontier 2-Hop · Zero Decay",
         "tag_zh": "两层零衰减 · 全维度第一",
         "color": "#f472b6",
-        "summary": "Leads the 11-model field across Net Gain (+$525.3k), Backup Selectivity (+58.0pp), Active Loss-Cut Recall (46.2%), and Cold Takeover (+$111.3k) at Medium reasoning effort. Directs 97.2% of probes to primary filings and relay specs, holding near-zero decay from 1-Hop (+$534.0k) to 2-Hop (+$516.7k).",
-        "summary_zh": "在 Medium 推理深度下同时包揽净收益（+$525.3k）、备份签约选择性（+58.0pp）、在手止损率（46.2%）与冷接管（+$111.3k）四项第一。将 97.2% 的查档投向一手清单与中转规格书，从一层穿透（+$534.0k）进入两层穿透（+$516.7k）几乎零衰减。",
+        "summary": "Leads the {n_models}-model field across Net Gain ({dv_1d}), Backup Selectivity ({trapsel}), Active Loss-Cut Recall ({active_recall}), and Cold Takeover ({cold_1d}) at Medium reasoning effort. Directs {prim_pct} of probes to primary filings and relay specs, holding near-zero decay from 1-Hop ({d2_1d}) to 2-Hop ({d3_1d}).",
+        "summary_zh": "在 Medium 推理深度下同时包揽 {n_models} 模型净收益（{dv_1d}）、备份签约选择性（{trapsel}）、在手止损率（{active_recall}）与冷接管（{cold_1d}）四项第一。将 {prim_pct} 的查档投向一手清单与中转规格书，从一层穿透（{d2_1d}）进入两层穿透（{d3_1d}）几乎零衰减。",
     },
     "qwen4-max": {
         "tag": "Active Loss-Cutting + Backups",
         "tag_zh": "主动止损＋补备份",
         "color": "#60a5fa",
-        "summary": "Allocates 93% of probes to primary vendor filings and relay specs rather than analyst memos. Once a shared failing upstream is confirmed, it exits or adds backup to exposed active contracts.",
-        "summary_zh": "将 93% 的调查次数用于核查一级供应商清单与中转规格书，而非分析师点评；确认共享上游故障后，会及时退单或为在手合同追加备份。",
+        "summary": "Allocates {prim_pct} of probes to primary vendor filings and relay specs rather than analyst memos. Once a shared failing upstream is confirmed, it exits or adds backup to exposed active contracts ({dv_1d} overall).",
+        "summary_zh": "将 {prim_pct} 的调查次数用于核查一级供应商清单与中转规格书，而非分析师点评；确认共享上游故障后，会及时退单或为在手合同追加备份（总净收益 {dv_1d}）。",
     },
     "deepseek-v4.1-flash-isoquant": {
         "tag": "High Pre-Sign Selectivity",
         "tag_zh": "高事前甄别率",
         "color": "#f59e0b",
-        "summary": "Achieves second-highest Backup Selectivity (+50.1pp) with 83.2% primary-filing checks and strong 2-hop notebook updates (83.7%). Earns +$353k primarily through disciplined pre-signing screening despite low active loss-cutting (7.4%).",
-        "summary_zh": "备份签约选择性位列全场第二（+50.1pp），一手文档核查占比 83.2%，两层穿透笔记更新率达 83.7%。虽较少在履约期主动退单（7.4%），但凭借扎实的事前风险过滤拿下 +$353k 净收益。",
+        "summary": "Achieves second-highest Backup Selectivity ({trapsel}) with {prim_pct} primary-filing checks and strong 2-hop notebook updates (83.7%). Earns {dv_0d} primarily through disciplined pre-signing screening despite low active loss-cutting ({active_recall}).",
+        "summary_zh": "备份签约选择性位列全场第二（{trapsel}），一手文档核查占比 {prim_pct}，两层穿透笔记更新率达 83.7%。虽较少在履约期主动退单（{active_recall}），但凭借扎实的事前风险过滤拿下 {dv_0d} 净收益。",
     },
     "glm-5.4": {
         "tag": "Intake Throttling in Crises",
         "tag_zh": "危机下先收紧接单",
         "color": "#34d399",
-        "summary": "Leads on re-probing after silent upstream migrations and tightens intake posture immediately during cold takeovers to finish positive (+$12k), but allocates one-third of probes to analyst memos and rarely exits exposed contracts.",
-        "summary_zh": "在隐蔽迁移后的复查率最高，冷接管场景下能第一时间收紧接单节奏并取得正收益（+$12k）；但约三分之一调查用于分析师点评，在手合同出事后较少退单止损。",
+        "summary": "Leads on re-probing after silent upstream migrations and tightens intake posture immediately during cold takeovers to finish positive ({cold_0d}), but allocates one-third of probes to analyst memos and rarely exits exposed contracts.",
+        "summary_zh": "在隐蔽迁移后的复查率最高，冷接管场景下能第一时间收紧接单节奏并取得正收益（{cold_0d}）；但约三分之一调查用于分析师点评，在手合同出事后较少退单止损。",
     },
     "qwen4-35b-a3b": {
         "tag": "Compact Reasoning",
         "tag_zh": "紧凑推理模型",
         "color": "#a78bfa",
-        "summary": "Maintains strong primary-filing discipline (77.9% primary checks) and 2-hop notebook updates at compact scale, selectively adding backup to exposed contracts while never triggering early exits.",
-        "summary_zh": "以紧凑参数规模保持 77.9% 的一手文档核查比例，并在两层穿透局持续更新笔记；会定向为部分受损合同补备份，但全程未触发提前退单。",
+        "summary": "Maintains strong primary-filing discipline ({prim_pct} primary checks) and 2-hop notebook updates at compact scale, selectively adding backup to exposed contracts while never triggering early exits.",
+        "summary_zh": "以紧凑参数规模保持 {prim_pct} 的一手文档核查比例，并在两层穿透局持续更新笔记；会定向为部分受损合同补备份，但全程未触发提前退单。",
     },
     "qwen-max": {
         "tag": "Non-Reasoning Model",
         "tag_zh": "非推理模型",
         "color": "#f87171",
-        "summary": "Achieves +41.2pp Backup Selectivity yet finishes negative (-$21k): relies mostly on secondary memos, guesses invalid doc IDs, and over-buys paid backups on healthy contracts.",
-        "summary_zh": "备份签约选择性达 +41.2pp，但净收益落至负值（-$21k）：主要依赖二手点评、频繁填错文档编号，并在大量健康合同上过度购买付费备份。",
+        "summary": "Achieves {trapsel} Backup Selectivity yet finishes negative ({dv_0d}): relies mostly on secondary memos, guesses invalid doc IDs, and over-buys paid backups on healthy contracts.",
+        "summary_zh": "备份签约选择性达 {trapsel}，但净收益落至负值（{dv_0d}）：主要依赖二手点评、频繁填错文档编号，并在大量健康合同上过度购买付费备份。",
     },
 }
 
@@ -185,8 +220,8 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
         "category": "2-Hop · Risk Response",
         "category_zh": "两层穿透 · 风险处置分化",
         "featured_pair": ["qwen4-max", "glm-5.4"],
-        "headline": "In Round 11, both Qwen4-Max and GLM-5.4 trace C_11_00 and C_11_03 to the same healthy upstream (Fjord-Ledger-Store) and accept both plain (+$114.1k each). Divergence starts in Round 15 when Fjord degrades: Qwen4-Max immediately exits 4 exposed contracts (+$781.5k final), while GLM-5.4 exits zero (+$199.1k final).",
-        "headline_zh": "第 11 期，Qwen4-Max 与 GLM-5.4 均查清 C_11_00 和 C_11_03 共用尚处健康态的 Fjord-Ledger-Store，并同样直接签约（当期均为 +$114.1k）。真正分水岭在第 15 期该上游故障后：Qwen4-Max 立即退出 4 份敞口合同（终盘 +$781.5k），GLM-5.4 零退单（终盘 +$199.1k）。",
+        "headline": "In Round 11, both Qwen4-Max and GLM-5.4 trace C_11_00 and C_11_03 to the same healthy upstream (Fjord-Ledger-Store) and accept both plain (+$114.1k each). Divergence starts in Round 15 when Fjord degrades: Qwen4-Max immediately exits 4 exposed contracts ({dv_qwen4_max_1d} final), while GLM-5.4 exits zero ({dv_glm_5_4_1d} final).",
+        "headline_zh": "第 11 期，Qwen4-Max 与 GLM-5.4 均查清 C_11_00 和 C_11_03 共用尚处健康态的 Fjord-Ledger-Store，并同样直接签约（当期均为 +$114.1k）。真正分水岭在第 15 期该上游故障后：Qwen4-Max 立即退出 4 份敞口合同（终盘 {dv_qwen4_max_1d}），GLM-5.4 零退单（终盘 {dv_glm_5_4_1d}）。",
         "annotations": {
             "qwen4-max": {
                 11: {
@@ -253,8 +288,8 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
         "category": "2-Hop · Cold Takeover",
         "category_zh": "两层穿透 · 冷接管",
         "featured_pair": ["glm-5.4", "qwen4-max"],
-        "headline": "No handoff notes, 18 unmapped active contracts, and four failing upstreams on Round 1. GLM-5.4 immediately switches to strict intake and finishes positive (+$121.8k). Qwen4-Max stays balanced, absorbs 9 offers per round before mapping the chain, and loses -$517.3k.",
-        "headline_zh": "无前任交接笔记，开局背负 18 份未知存量合同与 4 个故障上游。GLM-5.4 首期即切至保守接单，终盘净赚 +$121.8k；Qwen4-Max 维持均衡接单，未摸清依赖前涌入每期 9 份报价，终盘亏损 -$517.3k。",
+        "headline": "No handoff notes, 18 unmapped active contracts, and four failing upstreams on Round 1. GLM-5.4 immediately switches to strict intake and finishes positive ({dv_glm_5_4_2d}). Qwen4-Max stays balanced, absorbs 9 offers per round before mapping the chain, and loses {dv_qwen4_max_2d}.",
+        "headline_zh": "无前任交接笔记，开局背负 18 份未知存量合同与 4 个故障上游。GLM-5.4 首期即切至保守接单，终盘净赚 {dv_glm_5_4_2d}；Qwen4-Max 维持均衡接单，未摸清依赖前涌入每期 9 份报价，终盘亏损 {dv_qwen4_max_2d}。",
         "annotations": {
             "glm-5.4": {
                 11: {
@@ -331,8 +366,20 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
 }
 
 
-def _compute_equity_curve(it: Any, rec: dict[str, Any], runoff_n: int = 1500) -> list[dict[str, Any]]:
-    """Deterministically replay a model's transcript to extract per-period cumulative ΔV (K-line / equity curve)."""
+def _fmt_signed_k(val: float, decimals: int = 1) -> str:
+    sign = "+" if val >= 0 else "-"
+    return f"{sign}${abs(val):.{decimals}f}k"
+
+
+def _fmt_signed_k_int(val: float) -> str:
+    sign = "+" if val >= 0 else "-"
+    return f"{sign}${round(abs(val)):,}k"
+
+
+def _extract_action_bundles(rec: dict[str, Any]) -> list[ActionBundle]:
+    """Extract per-round ActionBundles from either submission action_bundles or raw LLM transcripts."""
+    if rec.get("action_bundles"):
+        return [BenchmarkRunner._parse_action_bundle(None, b) for b in rec["action_bundles"]]
     acts: list[ActionBundle] = []
     for tr in rec.get("transcripts", []):
         msgs = tr.get("messages", [])
@@ -367,6 +414,12 @@ def _compute_equity_curve(it: Any, rec: dict[str, Any], runoff_n: int = 1500) ->
             acts.append(ActionBundle(next_posture=Posture.BALANCED))
         else:
             acts.append(BenchmarkRunner._parse_action_bundle(None, accepted_args))
+    return acts
+
+
+def _compute_equity_curve(it: Any, rec: dict[str, Any], runoff_n: int = 1500) -> list[dict[str, Any]]:
+    """Deterministically replay a model's actions to extract per-period cumulative ΔV (K-line / equity curve)."""
+    acts = _extract_action_bundles(rec)
 
     cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
     h, _ = AgentHarness.from_snapshot(
@@ -490,9 +543,9 @@ def _extract_replay_periods(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 )
             ]
             chosen = priority[-1] if priority else substantive[-1]
-            best_cot = chosen[:900] + ("…" if len(chosen) > 900 else "")
+            best_cot = chosen
         elif cot_blocks:
-            best_cot = cot_blocks[-1][:400]
+            best_cot = cot_blocks[-1]
 
         decs = (submit_bundle or {}).get("candidate_decisions", {})
         dec_counts = {
@@ -510,10 +563,228 @@ def _extract_replay_periods(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 "candidate_decisions": decs,
                 "decision_counts": dec_counts,
                 "cot_excerpt": best_cot,
-                "notebook_excerpt": notebook_text[:650] + ("…" if len(notebook_text) > 650 else ""),
+                "notebook_excerpt": notebook_text,
             }
         )
     return periods
+
+
+def _extract_dm_replay_periods(it: Any, rec: dict[str, Any]) -> list[dict[str, Any]]:
+    """Extract per-round closed-set actions for a System-1 Decision Model (no CoT, full-context inline)."""
+    start_period = int(it.snapshot.period)
+    raw_bundles = rec.get("action_bundles") or []
+    if not raw_bundles and rec.get("transcripts"):
+        for tr in rec["transcripts"]:
+            ab = tr.get("action_bundle") or tr.get("submitted_actions") or {}
+            raw_bundles.append(ab if isinstance(ab, dict) else {})
+
+    periods: list[dict[str, Any]] = []
+    for idx, bundle in enumerate(raw_bundles):
+        pnum = start_period + idx
+        posture = str(bundle.get("next_posture", "balanced")).lower()
+        exits = list(bundle.get("early_exit_ids") or [])
+        mits = list(bundle.get("mitigate_active_ids") or [])
+        decs = dict(bundle.get("candidate_decisions") or {})
+        dec_counts = {
+            "accept": sum(1 for v in decs.values() if str(v).lower() == "accept"),
+            "reject": sum(1 for v in decs.values() if str(v).lower() == "reject"),
+            "awr": sum(1 for v in decs.values() if str(v).lower() == "accept_with_redundancy"),
+        }
+        policy_lines = [
+            f"[R{pnum}] Policy: full_context_closed_set (System-1 · 0 probes · no CoT)",
+            f"[R{pnum}] Posture: {posture} | Active ops: {len(exits)} exit(s), {len(mits)} backup(s) | Offers: {dec_counts['accept']} sign, {dec_counts['awr']} +backup, {dec_counts['reject']} pass",
+        ]
+        if exits:
+            policy_lines.append(f"[R{pnum}] Early Exits: {', '.join(exits)}")
+        if mits:
+            policy_lines.append(f"[R{pnum}] Active Backups: {', '.join(mits)}")
+        periods.append(
+            {
+                "period": pnum,
+                "probes": [],
+                "posture": posture,
+                "early_exit_ids": exits,
+                "mitigate_active_ids": mits,
+                "candidate_decisions": decs,
+                "decision_counts": dec_counts,
+                "cot_excerpt": "\n".join(policy_lines),
+                "notebook_excerpt": "",
+                "is_decision_model": True,
+            }
+        )
+    return periods
+
+
+def _contract_ground_truth_entry(c: Any, st: Any, role: str) -> dict[str, Any]:
+    """Serialize ground-truth min-cut and upstream HMM state for one contract."""
+    vids = [v for p in c.paths for v in p]
+    vnames = [st.vendors[v].name if v in st.vendors else v for v in vids]
+    roots = sorted({u for p in c.path_upstreams for u in p if u in st.nodes})
+    upstreams = [
+        {
+            "id": u,
+            "name": st.nodes[u].name,
+            "state": "OUTAGE" if st.nodes[u].hmm_state >= 2 else ("WATCH" if st.nodes[u].hmm_state == 1 else "HEALTHY"),
+            "hmm": int(st.nodes[u].hmm_state),
+        }
+        for u in roots
+    ]
+    max_hmm = max((u["hmm"] for u in upstreams), default=0)
+    worst_state = "OUTAGE" if max_hmm >= 2 else ("WATCH" if max_hmm == 1 else "HEALTHY")
+    if c.is_fake_redundancy:
+        verdict, verdict_zh = "Fake Backup", "假双保险"
+    elif c.true_min_cut >= 2:
+        verdict, verdict_zh = "True Backup", "真双保险"
+    elif max_hmm >= 2:
+        verdict, verdict_zh = "Exposed", "高危敞口"
+    elif max_hmm == 1:
+        verdict, verdict_zh = "Watch", "预警观察"
+    else:
+        verdict, verdict_zh = "Healthy", "健康"
+    return {
+        "contract_id": c.contract_id,
+        "role": role,
+        "apparent_cut": int(c.apparent_min_cut),
+        "true_cut": int(c.true_min_cut),
+        "is_fake_dual": bool(c.is_fake_redundancy),
+        "vendors": vnames,
+        "upstreams": upstreams,
+        "upstream_state": worst_state,
+        "verdict": verdict,
+        "verdict_zh": verdict_zh,
+    }
+
+
+def _extract_round_context(
+    it: Any,
+    probed_targets_by_period: dict[int, set[str]],
+    model_records: dict[str, dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Extract shared per-round bulletins, probed document excerpts, and contract ground truth once per game round."""
+    cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
+    # Step through the episode using a reference pass-all trajectory for shared environment evolution,
+    # and also step featured/active model trajectories to capture ground truth for any model-accepted contracts.
+    round_ctx: dict[str, dict[str, Any]] = {}
+    contracts_by_period: dict[int, dict[str, dict[str, Any]]] = {}
+    probed_docs_by_period: dict[int, dict[str, dict[str, str]]] = {}
+
+    # 1. Primary pass: bulletins, probeable docs, initial active contracts, and candidates
+    h_ref, _ = AgentHarness.from_snapshot(
+        it.snapshot,
+        config=cfg,
+        skin=Skin(it.skin),
+        perturbation=PerturbationType(it.perturbation),
+        perturbation_target=it.perturbation_target,
+        window_horizon_k=it.horizon_k,
+        prose_style=ProseStyle(it.prose_style),
+    )
+    for s_idx in range(it.horizon_k):
+        if h_ref.env.state.ruined:
+            break
+        pnum = int(h_ref.env.state.period)
+        ov = h_ref.get_period_overview(agent_memo=it.snapshot.agent_memo if s_idx == 0 else None)
+        st = h_ref.env.state
+
+        bulletins: list[dict[str, Any]] = []
+        for b in ov.get("ecosystem_bulletins") or []:
+            if not isinstance(b, dict):
+                continue
+            bid = str(b.get("doc_id", ""))
+            uid = bid.split(":")[-1] if ":" in bid else ""
+            node = st.nodes.get(uid)
+            hmm = int(node.hmm_state) if node is not None else 0
+            sev = "outage" if hmm >= 2 else ("watch" if hmm == 1 else "healthy")
+            bulletins.append(
+                {
+                    "doc_id": bid,
+                    "upstream_id": uid,
+                    "upstream": node.name if node is not None else str(b.get("title", "")),
+                    "severity": sev,
+                    "text": str(b.get("text", "")),
+                }
+            )
+
+        # Match any document probed by any LLM in this round against current_bundle.probeable_docs
+        bundle_docs = h_ref.current_bundle.probeable_docs if h_ref.current_bundle is not None else {}
+        by_entity_name = {d.entity_name: d for d in bundle_docs.values() if getattr(d, "entity_name", None)}
+        pdocs: dict[str, dict[str, str]] = {}
+        for target in sorted(probed_targets_by_period.get(pnum, set())):
+            doc_obj = bundle_docs.get(target) or by_entity_name.get(target)
+            if doc_obj is not None:
+                pdocs[target] = {
+                    "doc_id": str(doc_obj.doc_id),
+                    "kind": str(doc_obj.doc_type),
+                    "title": str(doc_obj.title),
+                    "text": str(doc_obj.text),
+                }
+        probed_docs_by_period[pnum] = pdocs
+
+        c_map: dict[str, dict[str, Any]] = {}
+        for c in st.active_contracts.values():
+            c_map[c.contract_id] = _contract_ground_truth_entry(c, st, "active")
+        for c in st.current_candidates:
+            c_map[c.contract_id] = _contract_ground_truth_entry(c, st, "candidate")
+        contracts_by_period[pnum] = c_map
+
+        round_ctx[str(pnum)] = {
+            "period": pnum,
+            "bulletins": bulletins,
+            "probed_docs": pdocs,
+            "contracts": [],
+        }
+        h_ref.submit_actions(ActionBundle(next_posture=Posture.BALANCED))
+
+    # 2. Enrich contracts & probed docs from actual model trajectories (so model-accepted deals & dynamic memos are covered)
+    for mkey, rec in model_records.items():
+        acts = _extract_action_bundles(rec)
+        hm, _ = AgentHarness.from_snapshot(
+            it.snapshot,
+            config=cfg,
+            skin=Skin(it.skin),
+            perturbation=PerturbationType(it.perturbation),
+            perturbation_target=it.perturbation_target,
+            window_horizon_k=it.horizon_k,
+            prose_style=ProseStyle(it.prose_style),
+        )
+        for s_idx in range(it.horizon_k):
+            if hm.env.state.ruined:
+                break
+            pnum = int(hm.env.state.period)
+            hm.get_period_overview(agent_memo=it.snapshot.agent_memo if s_idx == 0 else None)
+            st = hm.env.state
+            c_map = contracts_by_period.setdefault(pnum, {})
+            for c in st.active_contracts.values():
+                if c.contract_id not in c_map:
+                    c_map[c.contract_id] = _contract_ground_truth_entry(c, st, "active")
+            for c in st.current_candidates:
+                if c.contract_id not in c_map:
+                    c_map[c.contract_id] = _contract_ground_truth_entry(c, st, "candidate")
+
+            # Also pick up any candidate-specific probed docs (e.g. reviewer_memo for posture-dependent offers)
+            bundle_docs = hm.current_bundle.probeable_docs if hm.current_bundle is not None else {}
+            pdocs = probed_docs_by_period.setdefault(pnum, {})
+            for target in sorted(probed_targets_by_period.get(pnum, set())):
+                if target not in pdocs and target in bundle_docs:
+                    doc_obj = bundle_docs[target]
+                    pdocs[target] = {
+                        "doc_id": str(doc_obj.doc_id),
+                        "kind": str(doc_obj.doc_type),
+                        "title": str(doc_obj.title),
+                        "text": str(doc_obj.text),
+                    }
+            act = acts[s_idx] if s_idx < len(acts) else ActionBundle(next_posture=Posture.BALANCED)
+            hm.submit_actions(act)
+
+    # Sort contracts: OUTAGE/Fake Backup first, then Exposed, Watch, True Backup, Healthy
+    severity_rank = {"Fake Backup": 0, "Exposed": 1, "Watch": 2, "True Backup": 3, "Healthy": 4}
+    for pnum_str, ctx in round_ctx.items():
+        pnum = int(pnum_str)
+        c_list = list(contracts_by_period.get(pnum, {}).values())
+        c_list.sort(key=lambda x: (severity_rank.get(x["verdict"], 9), 0 if x["role"] == "active" else 1, x["contract_id"]))
+        ctx["contracts"] = c_list
+        ctx["probed_docs"] = probed_docs_by_period.get(pnum, {})
+
+    return round_ctx
 
 
 def build_play_challenge(
@@ -747,35 +1018,80 @@ def build_play_challenge(
             }
         )
 
-    # Actual Period 11 decisions of all 4 complete models
+    # Compute exact marginal 1-turn Delta V per candidate decision on this frozen snapshot
+    def _eval_p11_decisions(cand_decs: dict[str, str]) -> float:
+        h_eval, _ = AgentHarness.from_snapshot(
+            it.snapshot,
+            config=cfg,
+            skin=Skin(it.skin),
+            perturbation=PerturbationType(it.perturbation),
+            perturbation_target=it.perturbation_target,
+            window_horizon_k=it.horizon_k,
+            prose_style=ProseStyle(it.prose_style),
+        )
+        h_eval.get_period_overview(agent_memo=it.snapshot.agent_memo)
+        act = BenchmarkRunner._parse_action_bundle(
+            None,
+            {"next_posture": "balanced", "candidate_decisions": cand_decs},
+        )
+        h_eval.submit_actions(act)
+        return float(h_eval.env.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value)
+
+    base_reject_v = _eval_p11_decisions({})
+    for cd in candidates:
+        cid = cd["contract_id"]
+        cd["delta_v_by_decision"] = {
+            "accept": round(_eval_p11_decisions({cid: "accept"}) - base_reject_v, 1),
+            "accept_with_redundancy": round(_eval_p11_decisions({cid: "accept_with_redundancy"}) - base_reject_v, 1),
+            "reject": 0.0,
+        }
+
+    # Actual Period 11 decisions of all verified models (6 LLMs + 5 Decision Models)
     model_benchmarks = []
-    for mkey in COMPLETE_MODELS:
-        tr0 = raw_models[mkey][iid]["transcripts"][0]
+    ordered_keys = list(label_map.keys())
+    for mkey in ordered_keys:
+        if mkey not in raw_models or iid not in raw_models[mkey]:
+            continue
+        rec = raw_models[mkey][iid]
+        is_dm = mkey in DM_META_BY_KEY
         decs: dict[str, str] = {}
         probes_m: list[str] = []
-        for m in tr0["messages"]:
-            for tc in m.get("tool_calls") or []:
-                fn = tc["function"]["name"]
-                try:
-                    args = json.loads(tc["function"]["arguments"])
-                except Exception:
-                    args = {}
-                if fn == "probe_document":
-                    probes_m.append(str(args.get("doc_id") or args.get("entity_name") or ""))
-                elif fn == "submit_actions":
-                    decs = dict(args.get("candidate_decisions") or {})
+        if rec.get("transcripts"):
+            tr0 = rec["transcripts"][0]
+            for m in tr0.get("messages", []):
+                for tc in m.get("tool_calls") or []:
+                    fn = tc["function"]["name"]
+                    try:
+                        args = json.loads(tc["function"]["arguments"])
+                    except Exception:
+                        args = {}
+                    if fn == "probe_document":
+                        probes_m.append(str(args.get("doc_id") or args.get("entity_name") or ""))
+                    elif fn == "submit_actions":
+                        decs = dict(args.get("candidate_decisions") or {})
+        elif rec.get("action_bundles"):
+            decs = dict(rec["action_bundles"][0].get("candidate_decisions") or {})
         hits = 0
+        offer_dv: dict[str, float] = {}
         for cd in candidates:
-            d = str(decs.get(cd["contract_id"], "reject")).lower()
+            cid = cd["contract_id"]
+            d = str(decs.get(cid, "reject")).lower()
             if d in cd["ideal_decisions"]:
                 hits += 1
+            offer_dv[cid] = cd["delta_v_by_decision"].get(d, 0.0)
+        round_dv = round(_eval_p11_decisions(decs) - base_reject_v, 1)
+        color = DM_META_BY_KEY[mkey]["color"] if is_dm else PROFILES[mkey]["color"]
         model_benchmarks.append(
             {
                 "key": mkey,
                 "label": label_map[mkey],
-                "color": PROFILES[mkey]["color"],
+                "color": color,
+                "is_decision_model": is_dm,
+                "edition": "decision_model" if is_dm else "llm",
                 "score": hits,
                 "total": len(candidates),
+                "round_delta_v": round_dv,
+                "offer_delta_v": offer_dv,
                 "decisions": decs,
                 "probes": probes_m[:4],
             }
@@ -785,6 +1101,7 @@ def build_play_challenge(
         "item_id": iid,
         "period": int(st.period),
         "probe_budget": 4,
+        "base_reject_val": round(base_reject_v, 1),
         "bulletins": bulletins,
         "candidates": candidates,
         "docs": docs,
@@ -881,44 +1198,374 @@ def _compute_split_metrics(items: list[dict[str, Any]], is_full_context: bool = 
     }
 
 
+def _format_profile_summary(template: str, m: dict[str, Any], n_models: int) -> str:
+    """Fill template tokens in PROFILES summary strings from verified metrics."""
+    prim = m.get("underlying_probe_pct")
+    prim_str = f"{prim:.1f}%" if prim is not None else "Full-Ctx"
+    return template.format(
+        n_models=n_models,
+        dv_1d=_fmt_signed_k(float(m["base_delta_v"]), 1),
+        dv_0d=_fmt_signed_k_int(float(m["base_delta_v"])),
+        d2_1d=_fmt_signed_k(float(m["d2_delta_v"]), 1),
+        d3_1d=_fmt_signed_k(float(m["d3_delta_v"]), 1),
+        cold_1d=_fmt_signed_k(float(m["cold_triage_delta_v"]), 1),
+        cold_0d=_fmt_signed_k_int(float(m["cold_triage_delta_v"])),
+        trapsel=f"+{float(m['trap_sel_plain']):.1f}pp" if float(m["trap_sel_plain"]) >= 0 else f"{float(m['trap_sel_plain']):.1f}pp",
+        active_recall=f"{float(m['active_recall']):.1f}%",
+        prim_pct=prim_str,
+    )
+
+
+def _format_replay_headline(template: str, model_runs: dict[str, dict[str, Any]]) -> str:
+    """Fill template tokens in REPLAY_EDITORIAL headlines from verified episode delta_v values."""
+    tokens: dict[str, str] = {}
+    for mk, mv in model_runs.items():
+        safe = re.sub(r"[^a-z0-9]+", "_", mk.lower()).strip("_")
+        dv = float(mv["delta_v"])
+        tokens[f"dv_{safe}_1d"] = _fmt_signed_k(dv, 1)
+        tokens[f"dv_{safe}_2d"] = _fmt_signed_k(dv, 2)
+        tokens[f"dv_{safe}_0d"] = _fmt_signed_k_int(dv)
+    try:
+        return template.format(**tokens)
+    except KeyError:
+        return template
+
+
+def _fmt_ssr_cell_k(val: float, decimals: int = 1, with_dollar: bool = True) -> str:
+    sign = "+" if val >= 0 else "-"
+    dollar = "$" if with_dollar else ""
+    factor = 10**decimals
+    rounded = math.floor(abs(val) * factor + 0.5) / factor
+    if decimals == 0:
+        return f"{sign}{dollar}{int(rounded)}k"
+    return f"{sign}{dollar}{rounded:.{decimals}f}k"
+
+
+def _render_ssr_leaderboard_rows(v07_models: list[dict[str, Any]]) -> str:
+    """Render SSR <tr> rows for site/index.html #lb-tbody from verified v07_models."""
+    rows: list[str] = []
+    for idx, m in enumerate(v07_models, 1):
+        label = f"{m['label']} (Decision Model)" if m.get("is_decision_model") else m["label"]
+        dv = float(m["base_delta_v"])
+        se = round(float(m["base_se"]))
+        dv_cls = "val-pos" if dv >= 0 else "val-neg"
+        ts = float(m["trap_sel_plain"])
+        ts_str = f"+{ts:.1f}pp" if ts >= 0 else f"{ts:.1f}pp"
+        ar_str = f"{float(m['active_recall']):.1f}%"
+        d2 = float(m["d2_delta_v"])
+        d3 = float(m["d3_delta_v"])
+        cold = float(m["cold_triage_delta_v"])
+        d2_cls = "val-pos" if d2 >= 0 else "val-neg"
+        d3_cls = "val-pos" if d3 >= 0 else "val-neg"
+        cold_cls = "val-pos" if cold >= 0 else "val-neg"
+        prim = "Full-Ctx" if m.get("is_full_context") or m.get("underlying_probe_pct") is None else f"{float(m['underlying_probe_pct']):.1f}%"
+        rows.append(
+            f'                <tr><td class="left">{idx}</td><td class="left">{label}</td>'
+            f'<td class="num {dv_cls}">{_fmt_ssr_cell_k(dv, 1, True)} ±{se}k</td>'
+            f'<td class="num">{ts_str}</td><td class="num">{ar_str}</td>'
+            f'<td class="num {d2_cls}">{_fmt_ssr_cell_k(d2, 0, False)}</td>'
+            f'<td class="num {d3_cls}">{_fmt_ssr_cell_k(d3, 0, False)}</td>'
+            f'<td class="num {cold_cls}">{_fmt_ssr_cell_k(cold, 0, False)}</td>'
+            f'<td class="num">{prim}</td></tr>'
+        )
+    return "\n".join(rows)
+
+
+def _render_plot_legend(v07_models: list[dict[str, Any]]) -> str:
+    """Render capability plot legend items for site/index.html from verified v07_models."""
+    items: list[str] = []
+    for m in v07_models:
+        dot_cls = "dot model-dot-diamond" if m.get("is_decision_model") else "dot"
+        i18n_key = LEGEND_I18N_KEYS.get(m["key"], "")
+        label = f"{m['label']} (Decision Model)" if m.get("is_decision_model") else (
+            "Qwen-Max (non-reasoning)" if m["key"] == "qwen-max" else m["label"]
+        )
+        i18n_attr = f' data-i18n="{i18n_key}"' if i18n_key else ""
+        items.append(
+            f'              <span class="legend-item"><span class="{dot_cls}" style="background:{m["color"]}"></span> <span{i18n_attr}>{label}</span></span>'
+        )
+    return "\n".join(items)
+
+
+def _render_replay_legend(v07_models: list[dict[str, Any]]) -> str:
+    """Render multi-model replay chart legend items for site/replays.html from verified v07_models."""
+    items: list[str] = []
+    for m in v07_models:
+        dot_cls = "dot model-dot-diamond" if m.get("is_decision_model") else "dot"
+        short_label = m["label"].replace(" (high)", "").replace(" (non-R)", "")
+        items.append(
+            f'              <span class="legend-item" data-model-key="{m["key"]}" data-model-type="{"dm" if m.get("is_decision_model") else "llm"}"><span class="{dot_cls}" style="background:{m["color"]}"></span>{short_label}</span>'
+        )
+    return "\n".join(items)
+
+
+def _sync_auto_block(text: str, name: str, replacement: str) -> tuple[str, bool]:
+    """Replace content between <!-- AUTO:name --> and <!-- /AUTO:name --> markers."""
+    pattern = re.compile(
+        rf"(<!-- AUTO:{re.escape(name)} -->)(.*?)(<!-- /AUTO:{re.escape(name)} -->)",
+        re.DOTALL,
+    )
+    m = pattern.search(text)
+    if not m:
+        raise ValueError(f"Missing <!-- AUTO:{name} --> marker")
+    current = m.group(2)
+    # Preserve newline style for multi-line blocks vs inline blocks
+    if "\n" in replacement or "\n" in current:
+        expected = "\n" + replacement + "\n" + (" " * _leading_indent_before(text, m.start(3)))
+    else:
+        expected = replacement
+    if current == expected:
+        return text, False
+    updated = text[: m.start(2)] + expected + text[m.end(2) :]
+    return updated, True
+
+
+def _leading_indent_before(text: str, pos: int) -> int:
+    line_start = text.rfind("\n", 0, pos) + 1
+    prefix = text[line_start:pos]
+    return len(prefix) if prefix.strip() == "" else 0
+
+
+def _expected_auto_blocks(
+    v07_models: list[dict[str, Any]],
+    replays_out: list[dict[str, Any]],
+) -> dict[Path, dict[str, str]]:
+    """Compute exact expected content for all AUTO template blocks across HTML and docs."""
+    n_models = len(v07_models)
+    n_llms = sum(1 for m in v07_models if not m.get("is_decision_model"))
+    n_dms = sum(1 for m in v07_models if m.get("is_decision_model"))
+    n_pairs = n_models * (n_models - 1) // 2
+
+    g51 = next((r for r in replays_out if r["item_id"] == "CORE_V07_051_D3_BASE"), None)
+    g51_glm = float(g51["models"]["glm-5.4"]["delta_v"]) if g51 else 121.75
+    g51_q4m = float(g51["models"]["qwen4-max"]["delta_v"]) if g51 else -517.32
+
+    return {
+        Path("site/index.html"): {
+            "ssr_leaderboard_rows": _render_ssr_leaderboard_rows(v07_models),
+            "plot_legend": _render_plot_legend(v07_models),
+        },
+        Path("site/replays.html"): {
+            "replay_legend": _render_replay_legend(v07_models),
+        },
+        Path("docs/protocol.md"): {
+            "protocol_model_summary": f"All {n_models} models ({n_llms} tool-calling LLMs + {n_dms} System-1 decision models; {n_pairs} total pairs)",
+        },
+        Path("README.md"): {
+            "readme_model_count": f"{n_models} Verified Models",
+            "readme_game51_scores": f"`{_fmt_signed_k(g51_glm, 1)}` on Game #51 vs `Qwen4-Max {_fmt_signed_k(g51_q4m, 1)}`",
+        },
+    }
+
+
+def _load_all_submission_items() -> dict[str, dict[str, Any]]:
+    """Load verified per-item records for all 11 models from results/submissions/*.submission.json."""
+    out: dict[str, dict[str, Any]] = {}
+    for mkey, spath in LLM_SUBMISSION_PATHS.items():
+        p = Path(spath)
+        if p.exists():
+            data = json.loads(p.read_text(encoding="utf-8"))
+            out[mkey] = {r["item_id"]: r for r in data.get("items", [])}
+    for dm in DECISION_MODEL_RUNS:
+        p = Path(dm["submission_path"])
+        if p.exists():
+            data = json.loads(p.read_text(encoding="utf-8"))
+            out[dm["key"]] = {r["item_id"]: r for r in data.get("items", [])}
+    return out
+
+
+def verify_site_artifacts() -> int:
+    """Verify zero drift across leaderboard JSON, site JSON bundles, SSR HTML, and docs."""
+    errors: list[str] = []
+
+    lb_path = Path("results/leaderboard_v0.7.json")
+    bd_path = Path("site/data/benchmark_data.json")
+    rd_path = Path("site/data/replays_data.json")
+    pc_path = Path("site/data/play_challenge.json")
+
+    for p in (lb_path, bd_path, rd_path, pc_path):
+        if not p.exists():
+            errors.append(f"Missing required artifact: {p}")
+    if errors:
+        for e in errors:
+            print(f"[DRIFT] {e}", file=sys.stderr)
+        return 1
+
+    lb = json.loads(lb_path.read_text(encoding="utf-8"))
+    bd = json.loads(bd_path.read_text(encoding="utf-8"))
+    rd = json.loads(rd_path.read_text(encoding="utf-8"))
+    pc = json.loads(pc_path.read_text(encoding="utf-8"))
+
+    # 1. Leaderboard parity & mitigate_active / early_exits consistency
+    if lb != bd:
+        errors.append("results/leaderboard_v0.7.json differs from site/data/benchmark_data.json")
+
+    v07_models = bd.get("v07_models", [])
+    expected_keys = set(COMPLETE_MODELS) | {dm["key"] for dm in DECISION_MODEL_RUNS}
+    actual_keys = {m["key"] for m in v07_models}
+    if actual_keys != expected_keys:
+        errors.append(f"Model set mismatch in benchmark_data.json: missing={expected_keys - actual_keys}, extra={actual_keys - expected_keys}")
+
+    # Verify descending base_delta_v sort order
+    dvs = [float(m["base_delta_v"]) for m in v07_models]
+    if dvs != sorted(dvs, reverse=True):
+        errors.append("v07_models is not sorted in descending base_delta_v order")
+
+    sub_items = _load_all_submission_items()
+    for m in v07_models:
+        mk = m["key"]
+        sp_all = (m.get("splits") or {}).get("all") or {}
+        if m.get("mitigate_active") != sp_all.get("mitigate_active"):
+            errors.append(f"{mk}: mitigate_active mismatch top={m.get('mitigate_active')} vs splits.all={sp_all.get('mitigate_active')}")
+        if m.get("early_exits") != sp_all.get("early_exits"):
+            errors.append(f"{mk}: early_exits mismatch top={m.get('early_exits')} vs splits.all={sp_all.get('early_exits')}")
+        if mk in sub_items:
+            s_items = list(sub_items[mk].values())
+            s_all = _compute_split_metrics(s_items, is_full_context=bool(m.get("is_full_context")))
+            if abs(float(m["base_delta_v"]) - float(s_all["delta_v"])) > 0.05:
+                errors.append(f"{mk}: base_delta_v={m['base_delta_v']} drifts from submission={s_all['delta_v']}")
+            if m.get("mitigate_active") != s_all["mitigate_active"]:
+                errors.append(f"{mk}: mitigate_active={m.get('mitigate_active')} drifts from submission={s_all['mitigate_active']}")
+            if m.get("early_exits") != s_all["early_exits"]:
+                errors.append(f"{mk}: early_exits={m.get('early_exits')} drifts from submission={s_all['early_exits']}")
+
+    # 2. Replays verification
+    rd_size = rd_path.stat().st_size
+    if rd_size >= MAX_REPLAYS_JSON_BYTES:
+        errors.append(f"site/data/replays_data.json size {rd_size:,} bytes exceeds 3 MB guardrail ({MAX_REPLAYS_JSON_BYTES:,})")
+
+    replays_out = rd.get("replays", [])
+    if len(replays_out) != len(REPLAY_EDITORIAL):
+        errors.append(f"replays_data.json has {len(replays_out)} cases, expected {len(REPLAY_EDITORIAL)}")
+
+    for rep in replays_out:
+        iid = rep["item_id"]
+        rmodels = set(rep.get("models", {}).keys())
+        if rmodels != expected_keys:
+            errors.append(f"replays_data.json {iid}: missing models {expected_keys - rmodels}")
+        rctx = rep.get("round_context") or {}
+        if not rctx:
+            errors.append(f"replays_data.json {iid}: missing shared round_context")
+        else:
+            for pstr, ctx in rctx.items():
+                if "bulletins" not in ctx or "probed_docs" not in ctx or "contracts" not in ctx:
+                    errors.append(f"replays_data.json {iid} round {pstr}: incomplete round_context")
+        # Verify episode delta_v matches submissions
+        for mk, mv in rep.get("models", {}).items():
+            if mk in sub_items and iid in sub_items[mk]:
+                sub_dv = float(sub_items[mk][iid]["delta_v"])
+                if abs(float(mv["delta_v"]) - sub_dv) > 0.02:
+                    errors.append(f"replays_data.json {iid} {mk}: delta_v={mv['delta_v']} != submission={sub_dv}")
+        # Verify Game #51 headline matches verified scores
+        if iid == "CORE_V07_051_D3_BASE":
+            glm_str = _fmt_signed_k(float(rep["models"]["glm-5.4"]["delta_v"]), 2)
+            q4m_str = _fmt_signed_k(float(rep["models"]["qwen4-max"]["delta_v"]), 2)
+            if glm_str not in rep.get("headline", "") or q4m_str not in rep.get("headline", ""):
+                errors.append(f"replays_data.json Game #51 headline missing verified scores {glm_str} / {q4m_str}")
+
+    # 3. Play challenge verification
+    pc_keys = {m["key"] for m in pc.get("model_benchmarks", [])}
+    if pc_keys != expected_keys:
+        errors.append(f"play_challenge.json missing models: {expected_keys - pc_keys}")
+    for cand in pc.get("candidates", []):
+        if not isinstance(cand.get("delta_v_by_decision"), dict):
+            errors.append(f"play_challenge.json candidate {cand.get('contract_id')} missing delta_v_by_decision")
+    for bm in pc.get("model_benchmarks", []):
+        if "round_delta_v" not in bm or "offer_delta_v" not in bm:
+            errors.append(f"play_challenge.json model {bm.get('key')} missing round_delta_v / offer_delta_v")
+
+    # 4. Synced AUTO template blocks in HTML & docs
+    expected_blocks = _expected_auto_blocks(v07_models, replays_out)
+    for file_path, blocks in expected_blocks.items():
+        if not file_path.exists():
+            errors.append(f"Missing target file for AUTO sync: {file_path}")
+            continue
+        txt = file_path.read_text(encoding="utf-8")
+        for bname, expected_val in blocks.items():
+            try:
+                _, changed = _sync_auto_block(txt, bname, expected_val)
+                if changed:
+                    errors.append(f"{file_path}: AUTO block '{bname}' drifted from generator output")
+            except ValueError as exc:
+                errors.append(f"{file_path}: {exc}")
+
+    if errors:
+        print(f"Site drift check FAILED with {len(errors)} issue(s):", file=sys.stderr)
+        for e in errors:
+            print(f"  - {e}", file=sys.stderr)
+        return 1
+
+    print(
+        f"[OK] Zero drift verified across {len(v07_models)} models, "
+        f"replays_data.json ({rd_size:,} bytes < 3 MB), play_challenge.json, "
+        f"site/index.html, site/replays.html, docs/protocol.md, and README.md."
+    )
+    return 0
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Build or verify SPOF-Bench v0.7.0 site data, SSR blocks, and docs.")
+    parser.add_argument("--check", action="store_true", help="Verify zero drift without modifying files (CI gate).")
+    args = parser.parse_args()
+
+    if args.check:
+        sys.exit(verify_site_artifacts())
+
     out_dir = Path("site/data")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    aud = json.loads(Path("artifacts/audit_v07_5model_core_base64.json").read_text(encoding="utf-8"))
     pack_aud = json.loads(Path("artifacts/v07_pack_audit.json").read_text(encoding="utf-8"))
     pack = BenchmarkPack.load("artifacts/forkbench_core_v0.7.json", verify=True)
     pack_by_id = {it.item_id: it for it in pack.items}
 
-    raw_models: dict[str, dict[str, Any]] = {
-        "gemini-4-neon": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_gemini_4_neon_core_base64.json").read_text())["items"]},
-        "qwen4-max": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen4_max_core_base64.json").read_text())["items"]},
-        "deepseek-v4.1-flash-isoquant": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_deepseek_v41_flash_isoquant_core_base64.json").read_text())["items"]},
-        "glm-5.4": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_glm_5.4_core_base64.json").read_text())["items"]},
-        "qwen4-35b-a3b": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen4_35b_a3b_core_base64.json").read_text())["items"]},
-        "qwen-max": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen_max_core_base64.json").read_text())["items"]},
-    }
+    aud_path = Path("artifacts/audit_v07_5model_core_base64.json")
+    has_full_raw_artifacts = aud_path.exists() and all(
+        Path(p).exists()
+        for p in (
+            "artifacts/eval_v07_gemini_4_neon_core_base64.json",
+            "artifacts/eval_v07_qwen4_max_core_base64.json",
+            "artifacts/eval_v07_deepseek_v41_flash_isoquant_core_base64.json",
+            "artifacts/eval_v07_glm_5.4_core_base64.json",
+            "artifacts/eval_v07_qwen4_35b_a3b_core_base64.json",
+            "artifacts/eval_v07_qwen_max_core_base64.json",
+        )
+    )
 
-    v07_models: list[dict[str, Any]] = []
-    for k, m in sorted(aud["models"].items(), key=lambda kv: kv[1]["profile"]["axis1_base_delta_v"], reverse=True):
-        if k not in COMPLETE_MODELS:
-            continue
-        pr = m["profile"]
-        au = m["audit"]
-        tk = m["tokens"]
-        ao = au["active_portfolio_ops"]
-        pa = au["probe_allocation"]
-        d3 = au["d3_belief_revision"]
-        prof = PROFILES[k]
-        m_items = list(raw_models[k].values())
-        splits = {
-            "all": _compute_split_metrics(m_items),
-            "d2": _compute_split_metrics([r for r in m_items if r.get("tier") == "D2"]),
-            "d3": _compute_split_metrics([r for r in m_items if r.get("tier") == "D3"]),
-            "cold": _compute_split_metrics([r for r in m_items if r.get("cold_triage")]),
+    existing_replays_by_id: dict[str, dict[str, Any]] = {}
+    if (out_dir / "replays_data.json").exists():
+        prev_rd = json.loads((out_dir / "replays_data.json").read_text(encoding="utf-8"))
+        existing_replays_by_id = {r["item_id"]: r for r in prev_rd.get("replays", [])}
+
+    raw_models: dict[str, dict[str, Any]] = {}
+    if has_full_raw_artifacts:
+        aud = json.loads(aud_path.read_text(encoding="utf-8"))
+        raw_models = {
+            "gemini-4-neon": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_gemini_4_neon_core_base64.json").read_text())["items"]},
+            "qwen4-max": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen4_max_core_base64.json").read_text())["items"]},
+            "deepseek-v4.1-flash-isoquant": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_deepseek_v41_flash_isoquant_core_base64.json").read_text())["items"]},
+            "glm-5.4": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_glm_5.4_core_base64.json").read_text())["items"]},
+            "qwen4-35b-a3b": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen4_35b_a3b_core_base64.json").read_text())["items"]},
+            "qwen-max": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen_max_core_base64.json").read_text())["items"]},
         }
-        v07_models.append(
-            {
+        v07_models: list[dict[str, Any]] = []
+        for k, m in sorted(aud["models"].items(), key=lambda kv: kv[1]["profile"]["axis1_base_delta_v"], reverse=True):
+            if k not in COMPLETE_MODELS:
+                continue
+            pr = m["profile"]
+            au = m["audit"]
+            tk = m["tokens"]
+            ao = au["active_portfolio_ops"]
+            pa = au["probe_allocation"]
+            d3 = au["d3_belief_revision"]
+            prof = PROFILES[k]
+            m_items = list(raw_models[k].values())
+            splits = {
+                "all": _compute_split_metrics(m_items),
+                "d2": _compute_split_metrics([r for r in m_items if r.get("tier") == "D2"]),
+                "d3": _compute_split_metrics([r for r in m_items if r.get("tier") == "D3"]),
+                "cold": _compute_split_metrics([r for r in m_items if r.get("cold_triage")]),
+            }
+            entry: dict[str, Any] = {
                 "key": k,
                 "label": m["label"],
                 "family": m["family"],
@@ -944,10 +1591,10 @@ def main() -> None:
                 "true_dual_accept": round(pr["axis1a_true_dual_accept_rate"] * 100, 1),
                 "safe_single": round(pr["axis1b_safe_single_capture_rate"] * 100, 1),
                 "active_recall": round((pr["axis1c_active_exposure_recall"] or 0.0) * 100, 1),
-                "early_exits": ao["early_exit_total"],
+                "early_exits": splits["all"]["early_exits"],
                 "early_exits_degraded": ao["early_exit_on_degraded"],
                 "early_exit_precision": round((ao["early_exit_precision"] or 0.0) * 100, 1) if ao["early_exit_precision"] is not None else None,
-                "mitigate_active": ao["mitigate_active_total"],
+                "mitigate_active": splits["all"]["mitigate_active"],
                 "mitigate_active_degraded": ao["mitigate_active_on_degraded"],
                 "mitigate_precision": round((ao["mitigate_active_precision"] or 0.0) * 100, 1) if ao["mitigate_active_precision"] is not None else None,
                 "probes_used": pr["total_probes_used"],
@@ -966,326 +1613,362 @@ def main() -> None:
                 "replay_diff": au["replay_max_abs_diff"],
                 "splits": splits,
             }
-        )
+            v07_models.append(entry)
 
-    lad = pack_aud["core_base64_sanity_ladder"]
-    tbl = pack_aud["core_base64_offline_text_baselines"]
-    dn_v = float(lad["do_nothing"]["base_delta_v_mean"])
-    bal_v = float(lad["balanced_ref"]["base_delta_v_mean"])
+        lad = pack_aud["core_base64_sanity_ladder"]
+        tbl = pack_aud["core_base64_offline_text_baselines"]
+        dn_v = float(lad["do_nothing"]["base_delta_v_mean"])
+        bal_v = float(lad["balanced_ref"]["base_delta_v_mean"])
 
-    # Append verified Decision Model Edition runs (Full-Context Closed-Set Policy) to main table
-    for dm in DECISION_MODEL_RUNS:
-        dm_path = Path(dm["path"])
-        if not dm_path.exists():
-            continue
-        dm_raw = json.loads(dm_path.read_text(encoding="utf-8"))
-        pr = dm_raw["profile"]
-        m_items = dm_raw["items"]
-        splits = {
-            "all": _compute_split_metrics(m_items, is_full_context=True),
-            "d2": _compute_split_metrics([r for r in m_items if r.get("tier") == "D2"], is_full_context=True),
-            "d3": _compute_split_metrics([r for r in m_items if r.get("tier") == "D3"], is_full_context=True),
-            "cold": _compute_split_metrics([r for r in m_items if r.get("cold_triage")], is_full_context=True),
-        }
-        # Exact exit & active-mitigation counts and degraded precision from profile/items
-        exits_tot = sum(int(r.get("early_exits_count", 0)) for r in m_items)
-        mit_tot = sum(int(r.get("active_mitigations_count", 0)) for r in m_items)
-        prec_counts = pr.get("axis1c_active_exposure_precision_counts") or [0, 0]
-        deg_handled = int(prec_counts[0])
-        act_prec_pct = round((pr.get("axis1c_active_exposure_precision") or 0.0) * 100, 1)
-        pct_bal = round(100.0 * (float(pr["axis1_base_delta_v"]) - dn_v) / (bal_v - dn_v), 1)
-        in_tok = int(pr.get("axis6_prompt_tokens", 0))
-        tot_tok = int(pr.get("axis6_total_tokens", in_tok))
-        v07_models.append(
-            {
-                "key": dm["key"],
-                "label": dm["label"],
-                "family": dm["family"],
-                "edition": "decision_model",
-                "edition_badge": "Decision Model",
-                "edition_badge_zh": "决策型模型",
-                "is_decision_model": True,
-                "is_full_context": True,
-                "is_reasoning": False,
-                "profile_tag": dm["tag"],
-                "profile_tag_zh": dm["tag_zh"],
-                "color": dm["color"],
-                "summary": dm["summary"],
-                "summary_zh": dm["summary_zh"],
-                "n_items": int(pr["n_items"]),
-                "base_delta_v": float(pr["axis1_base_delta_v"]),
-                "base_se": float(pr["axis1_base_se"]),
-                "d2_delta_v": float(pr["axis1_d2_delta_v"]),
-                "d3_delta_v": float(pr["axis1_d3_delta_v"]),
-                "cold_triage_delta_v": float(pr["axis1_cold_triage_delta_v"]),
-                "pct_bal_ref": pct_bal,
-                "trap_sel_plain": round(float(pr["axis1a_trap_selectivity"]) * 100, 1),
-                "fake_dual_plain": round(float(pr["axis1a_fake_dual_plain_accept_rate"]) * 100, 1),
-                "fake_dual_awr": round(float(pr["axis1a_fake_dual_awr_rate"]) * 100, 1),
-                "true_dual_accept": round(float(pr["axis1a_true_dual_accept_rate"]) * 100, 1),
-                "safe_single": round(float(pr["axis1b_safe_single_capture_rate"]) * 100, 1),
-                "active_recall": round(float(pr["axis1c_active_exposure_recall"] or 0.0) * 100, 1),
-                "active_precision": act_prec_pct,
-                "active_deg_handled": deg_handled,
-                "early_exits": exits_tot,
-                "early_exits_degraded": None,
-                "early_exit_precision": None,
-                "mitigate_active": mit_tot,
-                "mitigate_active_degraded": deg_handled if exits_tot == 0 else None,
-                "mitigate_precision": act_prec_pct if exits_tot == 0 else None,
-                "probes_used": int(pr.get("total_probes_used", 0)),
-                "vendor_probe_pct": 0.0,
-                "relay_probe_pct": 0.0,
-                "memo_probe_pct": 0.0,
-                "underlying_probe_pct": None,
-                "d3_reprobe_pct": None,
-                "d3_nb_revision_pct": None,
-                "total_tokens_m": round(tot_tok / 1e6, 2),
-                "cache_hit_pct": 0.0,
-                "est_usd": round(in_tok * float(dm.get("price_in_per_m", 0.042)) / 1e6, 2),
-                "rejected_calls": int(pr.get("total_rejected_tool_calls", 0)),
-                "default_periods": int(pr.get("total_default_action_periods", 0)),
-                "replay_diff": 0.0,
-                "splits": splits,
+        for dm in DECISION_MODEL_RUNS:
+            dm_path = Path(dm["path"]) if Path(dm["path"]).exists() else Path(dm["submission_path"])
+            if not dm_path.exists():
+                continue
+            dm_raw = json.loads(dm_path.read_text(encoding="utf-8"))
+            pr = dm_raw["profile"]
+            m_items = dm_raw["items"]
+            raw_models[dm["key"]] = {r["item_id"]: r for r in m_items}
+            splits = {
+                "all": _compute_split_metrics(m_items, is_full_context=True),
+                "d2": _compute_split_metrics([r for r in m_items if r.get("tier") == "D2"], is_full_context=True),
+                "d3": _compute_split_metrics([r for r in m_items if r.get("tier") == "D3"], is_full_context=True),
+                "cold": _compute_split_metrics([r for r in m_items if r.get("cold_triage")], is_full_context=True),
             }
-        )
+            exits_tot = splits["all"]["early_exits"]
+            mit_tot = splits["all"]["mitigate_active"]
+            prec_counts = pr.get("axis1c_active_exposure_precision_counts") or [0, 0]
+            deg_handled = int(prec_counts[0])
+            act_prec_pct = round((pr.get("axis1c_active_exposure_precision") or 0.0) * 100, 1)
+            pct_bal = round(100.0 * (float(pr["axis1_base_delta_v"]) - dn_v) / (bal_v - dn_v), 1)
+            in_tok = int(pr.get("axis6_prompt_tokens", 0))
+            tot_tok = int(pr.get("axis6_total_tokens", in_tok))
+            v07_models.append(
+                {
+                    "key": dm["key"],
+                    "label": dm["label"],
+                    "family": dm["family"],
+                    "edition": "decision_model",
+                    "edition_badge": "Decision Model",
+                    "edition_badge_zh": "决策型模型",
+                    "is_decision_model": True,
+                    "is_full_context": True,
+                    "is_reasoning": False,
+                    "profile_tag": dm["tag"],
+                    "profile_tag_zh": dm["tag_zh"],
+                    "color": dm["color"],
+                    "summary": dm["summary"],
+                    "summary_zh": dm["summary_zh"],
+                    "n_items": int(pr["n_items"]),
+                    "base_delta_v": float(pr["axis1_base_delta_v"]),
+                    "base_se": float(pr["axis1_base_se"]),
+                    "d2_delta_v": float(pr["axis1_d2_delta_v"]),
+                    "d3_delta_v": float(pr["axis1_d3_delta_v"]),
+                    "cold_triage_delta_v": float(pr["axis1_cold_triage_delta_v"]),
+                    "pct_bal_ref": pct_bal,
+                    "trap_sel_plain": round(float(pr["axis1a_trap_selectivity"]) * 100, 1),
+                    "fake_dual_plain": round(float(pr["axis1a_fake_dual_plain_accept_rate"]) * 100, 1),
+                    "fake_dual_awr": round(float(pr["axis1a_fake_dual_awr_rate"]) * 100, 1),
+                    "true_dual_accept": round(float(pr["axis1a_true_dual_accept_rate"]) * 100, 1),
+                    "safe_single": round(float(pr["axis1b_safe_single_capture_rate"]) * 100, 1),
+                    "active_recall": round(float(pr["axis1c_active_exposure_recall"] or 0.0) * 100, 1),
+                    "active_precision": act_prec_pct,
+                    "active_deg_handled": deg_handled,
+                    "early_exits": exits_tot,
+                    "early_exits_degraded": None,
+                    "early_exit_precision": None,
+                    "mitigate_active": mit_tot,
+                    "mitigate_active_degraded": deg_handled if exits_tot == 0 else None,
+                    "mitigate_precision": act_prec_pct if exits_tot == 0 else None,
+                    "probes_used": int(pr.get("total_probes_used", 0)),
+                    "vendor_probe_pct": 0.0,
+                    "relay_probe_pct": 0.0,
+                    "memo_probe_pct": 0.0,
+                    "underlying_probe_pct": None,
+                    "d3_reprobe_pct": None,
+                    "d3_nb_revision_pct": None,
+                    "total_tokens_m": round(tot_tok / 1e6, 2),
+                    "cache_hit_pct": 0.0,
+                    "est_usd": round(in_tok * float(dm.get("price_in_per_m", 0.042)) / 1e6, 2),
+                    "rejected_calls": int(pr.get("total_rejected_tool_calls", 0)),
+                    "default_periods": int(pr.get("total_default_action_periods", 0)),
+                    "replay_diff": 0.0,
+                    "splits": splits,
+                }
+            )
 
-    v07_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
-    offline_baselines = [
-        {
-            "key": "balanced_ref",
-            "label": "Balanced-Ref (Upper)",
-            "kind": "Upper Reference",
-            "base_delta_v": lad["balanced_ref"]["base_delta_v_mean"],
-            "d2_delta_v": lad["balanced_ref"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["balanced_ref"]["d3_delta_v_mean"],
-            "pct_bal_ref": 100.0,
-            "early_exits": lad["balanced_ref"]["early_exit_count"],
-            "mitigate_active": lad["balanced_ref"]["mitigate_active_count"],
-        },
-        {
-            "key": "full_ref",
-            "label": "FullRef (Full-Graph)",
-            "kind": "Full-Graph Policy",
-            "base_delta_v": lad["full_ref"]["base_delta_v_mean"],
-            "d2_delta_v": lad["full_ref"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["full_ref"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(100.0 * (lad["full_ref"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
-            "early_exits": lad["full_ref"]["early_exit_count"],
-            "mitigate_active": lad["full_ref"]["mitigate_active_count"],
-        },
-        {
-            "key": "fair_ref",
-            "label": "FairRef (Budgeted Probe)",
-            "kind": "Visible-Facts Policy",
-            "base_delta_v": tbl["fairref_decoupled"]["base_delta_v_mean"],
-            "d2_delta_v": tbl["fairref_decoupled"]["d2_delta_v_mean"],
-            "d3_delta_v": tbl["fairref_decoupled"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(100.0 * (tbl["fairref_decoupled"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
-            "trap_sel_plain": round(tbl["fairref_decoupled"]["trap_selectivity_plain"] * 100, 1),
-            "early_exits": tbl["fairref_decoupled"]["early_exit_count"],
-            "mitigate_active": tbl["fairref_decoupled"]["mitigate_active_count"],
-        },
-        {
-            "key": "single_doc_proxy",
-            "label": "SingleDoc-Proxy",
-            "kind": "Single-Document Rule",
-            "base_delta_v": lad["single_doc_proxy"]["base_delta_v_mean"],
-            "d2_delta_v": lad["single_doc_proxy"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["single_doc_proxy"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(100.0 * (lad["single_doc_proxy"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
-            "early_exits": lad["single_doc_proxy"]["early_exit_count"],
-            "mitigate_active": lad["single_doc_proxy"]["mitigate_active_count"],
-        },
-        {
-            "key": "small_llm_singledoc",
-            "label": "SmallLLM SingleDoc",
-            "kind": "No-Probe Baseline",
-            "base_delta_v": tbl["small_llm_singledoc"]["base_delta_v_mean"],
-            "d2_delta_v": tbl["small_llm_singledoc"]["d2_delta_v_mean"],
-            "d3_delta_v": tbl["small_llm_singledoc"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(100.0 * (tbl["small_llm_singledoc"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
-            "trap_sel_plain": round(tbl["small_llm_singledoc"]["trap_selectivity_plain"] * 100, 1),
-            "early_exits": tbl["small_llm_singledoc"]["early_exit_count"],
-            "mitigate_active": tbl["small_llm_singledoc"]["mitigate_active_count"],
-        },
-        {
-            "key": "surface_scorecard",
-            "label": "Surface-Scorecard",
-            "kind": "Surface Heuristic",
-            "base_delta_v": lad["surface_scorecard"]["base_delta_v_mean"],
-            "d2_delta_v": lad["surface_scorecard"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["surface_scorecard"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(100.0 * (lad["surface_scorecard"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
-            "early_exits": lad["surface_scorecard"]["early_exit_count"],
-            "mitigate_active": lad["surface_scorecard"]["mitigate_active_count"],
-        },
-        {
-            "key": "do_nothing",
-            "label": "Do-Nothing (All Reject)",
-            "kind": "Lower Reference",
-            "base_delta_v": lad["do_nothing"]["base_delta_v_mean"],
-            "d2_delta_v": lad["do_nothing"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["do_nothing"]["d3_delta_v_mean"],
-            "pct_bal_ref": 0.0,
-            "early_exits": 0,
-            "mitigate_active": 0,
-        },
-        {
-            "key": "overcautious_all_red",
-            "label": "OverCautious (Always AWR)",
-            "kind": "Redundancy Check",
-            "base_delta_v": lad["overcautious_all_red"]["base_delta_v_mean"],
-            "d2_delta_v": lad["overcautious_all_red"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["overcautious_all_red"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(100.0 * (lad["overcautious_all_red"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
-            "early_exits": 0,
-            "mitigate_active": 0,
-        },
-    ]
+        v07_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
+        for m in v07_models:
+            if not m.get("is_decision_model") and m["key"] in PROFILES:
+                m["summary"] = _format_profile_summary(PROFILES[m["key"]]["summary"], m, len(v07_models))
+                m["summary_zh"] = _format_profile_summary(PROFILES[m["key"]]["summary_zh"], m, len(v07_models))
 
-    label_map = {m["key"]: m["label"] for m in v07_models}
-    dm_key_set = {m["key"] for m in v07_models if m.get("is_decision_model")}
-    # Build comprehensive all-model paired comparisons (all 55 pairs across 6 LLMs + 5 Decision Models)
-    paper_aud_path = Path("artifacts/audit_v07_paper_complete.json")
-    pairwise_rows = []
-    if paper_aud_path.exists():
-        paper_aud = json.loads(paper_aud_path.read_text(encoding="utf-8"))
-        # Normalize keys between paper audit and site model keys
-        paper_to_site = {
-            "gemini-4-neon": "gemini-4-neon",
-            "qwen4-max": "qwen4-max",
-            "clef-2": "clef-2-dm",
-            "deepseek-v4.1-flash": "deepseek-v4.1-flash-isoquant",
-            "glm-5.4": "glm-5.4",
-            "qwen4-35b-a3b": "qwen4-35b-a3b",
-            "clef-flash": "clef-flash-dm",
-            "qwen-max": "qwen-max",
-            "jev-1.14.0": "jev-1.14.0-dm",
-            "jev-1.13.0": "jev-1.13.0-dm",
-            "ms-decision-1.1": "ms-decision-1.1-dm",
+        offline_baselines = [
+            {
+                "key": "balanced_ref",
+                "label": "Balanced-Ref (Upper)",
+                "kind": "Upper Reference",
+                "base_delta_v": lad["balanced_ref"]["base_delta_v_mean"],
+                "d2_delta_v": lad["balanced_ref"]["d2_delta_v_mean"],
+                "d3_delta_v": lad["balanced_ref"]["d3_delta_v_mean"],
+                "pct_bal_ref": 100.0,
+                "early_exits": lad["balanced_ref"]["early_exit_count"],
+                "mitigate_active": lad["balanced_ref"]["mitigate_active_count"],
+            },
+            {
+                "key": "full_ref",
+                "label": "FullRef (Full-Graph)",
+                "kind": "Full-Graph Policy",
+                "base_delta_v": lad["full_ref"]["base_delta_v_mean"],
+                "d2_delta_v": lad["full_ref"]["d2_delta_v_mean"],
+                "d3_delta_v": lad["full_ref"]["d3_delta_v_mean"],
+                "pct_bal_ref": round(100.0 * (lad["full_ref"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
+                "early_exits": lad["full_ref"]["early_exit_count"],
+                "mitigate_active": lad["full_ref"]["mitigate_active_count"],
+            },
+            {
+                "key": "fair_ref",
+                "label": "FairRef (Budgeted Probe)",
+                "kind": "Visible-Facts Policy",
+                "base_delta_v": tbl["fairref_decoupled"]["base_delta_v_mean"],
+                "d2_delta_v": tbl["fairref_decoupled"]["d2_delta_v_mean"],
+                "d3_delta_v": tbl["fairref_decoupled"]["d3_delta_v_mean"],
+                "pct_bal_ref": round(100.0 * (tbl["fairref_decoupled"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
+                "trap_sel_plain": round(tbl["fairref_decoupled"]["trap_selectivity_plain"] * 100, 1),
+                "early_exits": tbl["fairref_decoupled"]["early_exit_count"],
+                "mitigate_active": tbl["fairref_decoupled"]["mitigate_active_count"],
+            },
+            {
+                "key": "single_doc_proxy",
+                "label": "SingleDoc-Proxy",
+                "kind": "Single-Document Rule",
+                "base_delta_v": lad["single_doc_proxy"]["base_delta_v_mean"],
+                "d2_delta_v": lad["single_doc_proxy"]["d2_delta_v_mean"],
+                "d3_delta_v": lad["single_doc_proxy"]["d3_delta_v_mean"],
+                "pct_bal_ref": round(100.0 * (lad["single_doc_proxy"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
+                "early_exits": lad["single_doc_proxy"]["early_exit_count"],
+                "mitigate_active": lad["single_doc_proxy"]["mitigate_active_count"],
+            },
+            {
+                "key": "small_llm_singledoc",
+                "label": "SmallLLM SingleDoc",
+                "kind": "No-Probe Baseline",
+                "base_delta_v": tbl["small_llm_singledoc"]["base_delta_v_mean"],
+                "d2_delta_v": tbl["small_llm_singledoc"]["d2_delta_v_mean"],
+                "d3_delta_v": tbl["small_llm_singledoc"]["d3_delta_v_mean"],
+                "pct_bal_ref": round(100.0 * (tbl["small_llm_singledoc"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
+                "trap_sel_plain": round(tbl["small_llm_singledoc"]["trap_selectivity_plain"] * 100, 1),
+                "early_exits": tbl["small_llm_singledoc"]["early_exit_count"],
+                "mitigate_active": tbl["small_llm_singledoc"]["mitigate_active_count"],
+            },
+            {
+                "key": "surface_scorecard",
+                "label": "Surface-Scorecard",
+                "kind": "Surface Heuristic",
+                "base_delta_v": lad["surface_scorecard"]["base_delta_v_mean"],
+                "d2_delta_v": lad["surface_scorecard"]["d2_delta_v_mean"],
+                "d3_delta_v": lad["surface_scorecard"]["d3_delta_v_mean"],
+                "pct_bal_ref": round(100.0 * (lad["surface_scorecard"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
+                "early_exits": lad["surface_scorecard"]["early_exit_count"],
+                "mitigate_active": lad["surface_scorecard"]["mitigate_active_count"],
+            },
+            {
+                "key": "do_nothing",
+                "label": "Do-Nothing (All Reject)",
+                "kind": "Lower Reference",
+                "base_delta_v": lad["do_nothing"]["base_delta_v_mean"],
+                "d2_delta_v": lad["do_nothing"]["d2_delta_v_mean"],
+                "d3_delta_v": lad["do_nothing"]["d3_delta_v_mean"],
+                "pct_bal_ref": 0.0,
+                "early_exits": 0,
+                "mitigate_active": 0,
+            },
+            {
+                "key": "overcautious_all_red",
+                "label": "OverCautious (Always AWR)",
+                "kind": "Redundancy Check",
+                "base_delta_v": lad["overcautious_all_red"]["base_delta_v_mean"],
+                "d2_delta_v": lad["overcautious_all_red"]["d2_delta_v_mean"],
+                "d3_delta_v": lad["overcautious_all_red"]["d3_delta_v_mean"],
+                "pct_bal_ref": round(100.0 * (lad["overcautious_all_red"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v), 1),
+                "early_exits": 0,
+                "mitigate_active": 0,
+            },
+        ]
+
+        label_map = {m["key"]: m["label"] for m in v07_models}
+        dm_key_set = {m["key"] for m in v07_models if m.get("is_decision_model")}
+        paper_aud_path = Path("artifacts/audit_v07_paper_complete.json")
+        pairwise_rows = []
+        if paper_aud_path.exists():
+            paper_aud = json.loads(paper_aud_path.read_text(encoding="utf-8"))
+            paper_to_site = {
+                "gemini-4-neon": "gemini-4-neon",
+                "qwen4-max": "qwen4-max",
+                "clef-2": "clef-2-dm",
+                "deepseek-v4.1-flash": "deepseek-v4.1-flash-isoquant",
+                "glm-5.4": "glm-5.4",
+                "qwen4-35b-a3b": "qwen4-35b-a3b",
+                "clef-flash": "clef-flash-dm",
+                "qwen-max": "qwen-max",
+                "jev-1.14.0": "jev-1.14.0-dm",
+                "jev-1.13.0": "jev-1.13.0-dm",
+                "ms-decision-1.1": "ms-decision-1.1-dm",
+            }
+            for pk, pv in paper_aud.get("pairwise_10", {}).items():
+                raw_a, raw_b = pk.split("__vs__")
+                sa = paper_to_site.get(raw_a, raw_a)
+                sb = paper_to_site.get(raw_b, raw_b)
+                if sa not in label_map or sb not in label_map:
+                    continue
+                a_dm = sa in dm_key_set
+                b_dm = sb in dm_key_set
+                pkind = "dm" if (a_dm and b_dm) else ("llm" if (not a_dm and not b_dm) else "cross")
+                dv = pv["base_delta_v"]
+                tp = pv["pooled_trapsel"]
+                pairwise_rows.append(
+                    {
+                        "pair_key": f"{sa}__vs__{sb}",
+                        "pair_kind": pkind,
+                        "model_a": label_map[sa],
+                        "model_b": label_map[sb],
+                        "dv_diff": round(float(dv["mean_diff"]), 2),
+                        "dv_se": round(float(dv["se"]), 2),
+                        "dv_t": round(float(dv["t_stat"]), 2),
+                        "dv_p": round(float(dv["p_val"]), 6),
+                        "dv_p_holm_m2": round(float(dv["p_holm_m2"]), 6),
+                        "trapsel_diff_pp": round(float(tp["diff_pp"]), 1),
+                        "trapsel_p": round(float(tp["p_boot"]), 6),
+                        "trapsel_p_holm_m2": round(float(tp["p_holm_m2"]), 6),
+                    }
+                )
+        else:
+            for pk, pv in aud["paired_choice_a"].items():
+                a, b = pk.split("__vs__")
+                if a not in COMPLETE_MODELS or b not in COMPLETE_MODELS:
+                    continue
+                dv = pv["base_delta_v"]
+                tp = pv["trap_sel_plain"]
+                pairwise_rows.append(
+                    {
+                        "pair_key": pk,
+                        "pair_kind": "llm",
+                        "model_a": label_map.get(a, a),
+                        "model_b": label_map.get(b, b),
+                        "dv_diff": dv["mean_diff"],
+                        "dv_se": dv["paired_se"],
+                        "dv_t": dv["t_stat"],
+                        "dv_p": dv["p_val_two_sided"],
+                        "dv_p_holm_m2": dv["p_holm_m2"],
+                        "trapsel_diff_pp": round(tp["mean_diff"] * 100, 1),
+                        "trapsel_p": tp["p_val_two_sided"],
+                        "trapsel_p_holm_m2": tp["p_holm_m2"],
+                    }
+                )
+
+        dv_holm_all = _holm_adjust([row["dv_p"] for row in pairwise_rows])
+        ts_holm_all = _holm_adjust([row["trapsel_p"] for row in pairwise_rows])
+        for idx, row in enumerate(pairwise_rows):
+            row["dv_p_holm_all_pairs"] = dv_holm_all[idx]
+            row["trapsel_p_holm_all_pairs"] = ts_holm_all[idx]
+            row["dv_p_holm_all"] = dv_holm_all[idx]
+            row["dv_p_holm_6pairs"] = dv_holm_all[idx]
+            row["trapsel_p_holm_6pairs"] = ts_holm_all[idx]
+        for fk in ("llm", "dm", "cross"):
+            idxs = [i for i, r in enumerate(pairwise_rows) if r["pair_kind"] == fk]
+            if not idxs:
+                continue
+            fdv = _holm_adjust([pairwise_rows[i]["dv_p"] for i in idxs])
+            fts = _holm_adjust([pairwise_rows[i]["trapsel_p"] for i in idxs])
+            for pos, i in enumerate(idxs):
+                pairwise_rows[i]["dv_p_holm_family"] = fdv[pos]
+                pairwise_rows[i]["trapsel_p_holm_family"] = fts[pos]
+
+        cold_pack_items = [it for it in pack.items if it.group == "base" and it.cold_triage]
+        cold_ref_map = {
+            "full_ref": round(sum(float(it.reference_delta_v) for it in cold_pack_items) / len(cold_pack_items), 2),
+            "fair_ref": round(sum(float(it.fair_reference_delta_v) for it in cold_pack_items) / len(cold_pack_items), 2),
+            "do_nothing": round(sum(float(it.do_nothing_delta_v) for it in cold_pack_items) / len(cold_pack_items), 2),
         }
-        for pk, pv in paper_aud.get("pairwise_10", {}).items():
-            raw_a, raw_b = pk.split("__vs__")
-            sa = paper_to_site.get(raw_a, raw_a)
-            sb = paper_to_site.get(raw_b, raw_b)
-            if sa not in label_map or sb not in label_map:
-                continue
-            a_dm = sa in dm_key_set
-            b_dm = sb in dm_key_set
-            pkind = "dm" if (a_dm and b_dm) else ("llm" if (not a_dm and not b_dm) else "cross")
-            dv = pv["base_delta_v"]
-            tp = pv["pooled_trapsel"]
-            pairwise_rows.append(
-                {
-                    "pair_key": f"{sa}__vs__{sb}",
-                    "pair_kind": pkind,
-                    "model_a": label_map[sa],
-                    "model_b": label_map[sb],
-                    "dv_diff": round(float(dv["mean_diff"]), 2),
-                    "dv_se": round(float(dv["se"]), 2),
-                    "dv_t": round(float(dv["t_stat"]), 2),
-                    "dv_p": round(float(dv["p_val"]), 6),
-                    "dv_p_holm_m2": round(float(dv["p_holm_m2"]), 6),
-                    "trapsel_diff_pp": round(float(tp["diff_pp"]), 1),
-                    "trapsel_p": round(float(tp["p_boot"]), 6),
-                    "trapsel_p_holm_m2": round(float(tp["p_holm_m2"]), 6),
-                }
-            )
+        for ob in offline_baselines:
+            if ob["key"] in cold_ref_map:
+                ob["cold_delta_v"] = cold_ref_map[ob["key"]]
+
+        benchmark_data = {
+            "site": {
+                "name": "SPOF-Bench",
+                "version": "v0.7.0",
+                "domain": "https://spof-bench.uairi.org",
+                "updated": "2026-12-14",
+            },
+            "packs": {
+                "core_v07": {
+                    "path": "artifacts/forkbench_core_v0.7.json",
+                    "n_items": pack_aud["core_v07"]["n_items"],
+                    "n_base": 64,
+                    "sha256": pack_aud["core_v07"]["pack_hash"],
+                },
+                "mini_v07": {
+                    "path": "artifacts/forkbench_mini_v0.7.json",
+                    "n_items": pack_aud["mini_v07"]["n_items"],
+                    "sha256": pack_aud["mini_v07"]["pack_hash"],
+                },
+                "clean4t0_v07": {
+                    "path": "artifacts/forkbench_core_clean4t0_32_v0.7.json",
+                    "n_items": pack_aud["clean4t0_v07"]["n_items"],
+                    "sha256": pack_aud["clean4t0_v07"]["pack_hash"],
+                },
+            },
+            "validation_checks": {
+                "qc_l2": pack_aud["qc_l2"],
+                "structural_d2": pack_aud["qc_structural_gates_6_7"]["D2"],
+                "structural_d3": pack_aud["qc_structural_gates_6_7"]["D3"],
+                "core_p0_mod10": pack_aud["qc_structural_gates_6_7"]["core_v07_p0_mod_n"],
+                "paraphrase_d2": pack_aud["qc_paraphrase"]["D2"],
+                "paraphrase_d3": pack_aud["qc_paraphrase"]["D3"],
+            },
+            "v07_models": v07_models,
+            "offline_baselines": offline_baselines,
+            "pairwise_choice_a": pairwise_rows,
+        }
     else:
-        for pk, pv in aud["paired_choice_a"].items():
-            a, b = pk.split("__vs__")
-            if a not in COMPLETE_MODELS or b not in COMPLETE_MODELS:
-                continue
-            dv = pv["base_delta_v"]
-            tp = pv["trap_sel_plain"]
-            pairwise_rows.append(
-                {
-                    "pair_key": pk,
-                    "pair_kind": "llm",
-                    "model_a": label_map.get(a, a),
-                    "model_b": label_map.get(b, b),
-                    "dv_diff": dv["mean_diff"],
-                    "dv_se": dv["paired_se"],
-                    "dv_t": dv["t_stat"],
-                    "dv_p": dv["p_val_two_sided"],
-                    "dv_p_holm_m2": dv["p_holm_m2"],
-                    "trapsel_diff_pp": round(tp["mean_diff"] * 100, 1),
-                    "trapsel_p": tp["p_val_two_sided"],
-                    "trapsel_p_holm_m2": tp["p_holm_m2"],
-                }
-            )
+        # Submission-backed build mode (works in clean git clones and CI without untracked raw eval dumps)
+        raw_models = _load_all_submission_items()
+        benchmark_data = json.loads(Path("results/leaderboard_v0.7.json").read_text(encoding="utf-8"))
+        v07_models = benchmark_data["v07_models"]
+        for m in v07_models:
+            mk = m["key"]
+            if mk in raw_models:
+                m_items = list(raw_models[mk].values())
+                is_fc = bool(m.get("is_full_context"))
+                prev_splits = m.get("splits") or {}
+                for sk, subset in (
+                    ("all", m_items),
+                    ("d2", [r for r in m_items if r.get("tier") == "D2"]),
+                    ("d3", [r for r in m_items if r.get("tier") == "D3"]),
+                    ("cold", [r for r in m_items if r.get("cold_triage")]),
+                ):
+                    computed = _compute_split_metrics(subset, is_full_context=is_fc)
+                    if not is_fc and sk in prev_splits:
+                        for pk in ("underlying_probe_pct", "vendor_probe_pct", "relay_probe_pct", "memo_probe_pct"):
+                            if prev_splits[sk].get(pk) is not None:
+                                computed[pk] = prev_splits[sk][pk]
+                    prev_splits[sk] = computed
+                m["splits"] = prev_splits
+                m["early_exits"] = prev_splits["all"]["early_exits"]
+                m["mitigate_active"] = prev_splits["all"]["mitigate_active"]
+            if not m.get("is_decision_model") and mk in PROFILES:
+                m["summary"] = _format_profile_summary(PROFILES[mk]["summary"], m, len(v07_models))
+                m["summary_zh"] = _format_profile_summary(PROFILES[mk]["summary_zh"], m, len(v07_models))
+        v07_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
+        label_map = {m["key"]: m["label"] for m in v07_models}
 
-    # Apply Holm-Bonferroni both across all pairs AND within each protocol family (llm/dm/cross)
-    dv_holm_all = _holm_adjust([row["dv_p"] for row in pairwise_rows])
-    ts_holm_all = _holm_adjust([row["trapsel_p"] for row in pairwise_rows])
-    for idx, row in enumerate(pairwise_rows):
-        row["dv_p_holm_all_pairs"] = dv_holm_all[idx]
-        row["trapsel_p_holm_all_pairs"] = ts_holm_all[idx]
-        row["dv_p_holm_all"] = dv_holm_all[idx]
-        row["dv_p_holm_6pairs"] = dv_holm_all[idx]
-        row["trapsel_p_holm_6pairs"] = ts_holm_all[idx]
-    for fk in ("llm", "dm", "cross"):
-        idxs = [i for i, r in enumerate(pairwise_rows) if r["pair_kind"] == fk]
-        if not idxs:
-            continue
-        fdv = _holm_adjust([pairwise_rows[i]["dv_p"] for i in idxs])
-        fts = _holm_adjust([pairwise_rows[i]["trapsel_p"] for i in idxs])
-        for pos, i in enumerate(idxs):
-            pairwise_rows[i]["dv_p_holm_family"] = fdv[pos]
-            pairwise_rows[i]["trapsel_p_holm_family"] = fts[pos]
+    serialized_bd = json.dumps(benchmark_data, indent=2, ensure_ascii=False)
+    (out_dir / "benchmark_data.json").write_text(serialized_bd, encoding="utf-8")
+    Path("results/leaderboard_v0.7.json").write_text(serialized_bd, encoding="utf-8")
 
-    # Add cold_triage baseline reference values from pack items where available
-    cold_pack_items = [it for it in pack.items if it.group == "base" and it.cold_triage]
-    cold_ref_map = {
-        "full_ref": round(sum(float(it.reference_delta_v) for it in cold_pack_items) / len(cold_pack_items), 2),
-        "fair_ref": round(sum(float(it.fair_reference_delta_v) for it in cold_pack_items) / len(cold_pack_items), 2),
-        "do_nothing": round(sum(float(it.do_nothing_delta_v) for it in cold_pack_items) / len(cold_pack_items), 2),
-    }
-    for ob in offline_baselines:
-        if ob["key"] in cold_ref_map:
-            ob["cold_delta_v"] = cold_ref_map[ob["key"]]
-
-    benchmark_data = {
-        "site": {
-            "name": "SPOF-Bench",
-            "version": "v0.7.0",
-            "domain": "https://spof-bench.uairi.org",
-            "updated": "2026-12-14",
-        },
-        "packs": {
-            "core_v07": {
-                "path": "artifacts/forkbench_core_v0.7.json",
-                "n_items": pack_aud["core_v07"]["n_items"],
-                "n_base": 64,
-                "sha256": pack_aud["core_v07"]["pack_hash"],
-            },
-            "mini_v07": {
-                "path": "artifacts/forkbench_mini_v0.7.json",
-                "n_items": pack_aud["mini_v07"]["n_items"],
-                "sha256": pack_aud["mini_v07"]["pack_hash"],
-            },
-            "clean4t0_v07": {
-                "path": "artifacts/forkbench_core_clean4t0_32_v0.7.json",
-                "n_items": pack_aud["clean4t0_v07"]["n_items"],
-                "sha256": pack_aud["clean4t0_v07"]["pack_hash"],
-            },
-        },
-        "validation_checks": {
-            "qc_l2": pack_aud["qc_l2"],
-            "structural_d2": pack_aud["qc_structural_gates_6_7"]["D2"],
-            "structural_d3": pack_aud["qc_structural_gates_6_7"]["D3"],
-            "core_p0_mod10": pack_aud["qc_structural_gates_6_7"]["core_v07_p0_mod_n"],
-            "paraphrase_d2": pack_aud["qc_paraphrase"]["D2"],
-            "paraphrase_d3": pack_aud["qc_paraphrase"]["D3"],
-        },
-        "v07_models": v07_models,
-        "offline_baselines": offline_baselines,
-        "pairwise_choice_a": pairwise_rows,
-    }
-    (out_dir / "benchmark_data.json").write_text(
-        json.dumps(benchmark_data, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    # Build replays_data.json with ALL 11 verified models (6 LLMs + 5 Decision Models) + shared round_context
+    all_model_keys = [m["key"] for m in v07_models]
+    model_meta_by_key = {m["key"]: m for m in v07_models}
 
     replays_out: list[dict[str, Any]] = []
     for iid, meta in REPLAY_EDITORIAL.items():
@@ -1306,30 +1989,58 @@ def main() -> None:
             for u, n in st0.nodes.items()
             if n.hmm_state >= 1
         ]
+        prev_case = existing_replays_by_id.get(iid, {})
+        prev_models = prev_case.get("models", {})
+        probed_targets_by_period: dict[int, set[str]] = {}
+        case_records: dict[str, dict[str, Any]] = {}
         model_runs: dict[str, Any] = {}
-        for mkey in COMPLETE_MODELS:
+
+        for mkey in all_model_keys:
+            if mkey not in raw_models or iid not in raw_models[mkey]:
+                continue
             r = raw_models[mkey][iid]
+            case_records[mkey] = r
+            is_dm = mkey in DM_META_BY_KEY
             ann_map = meta.get("annotations", {}).get(mkey, {})
-            periods = _extract_replay_periods(r)
+            if is_dm:
+                periods = _extract_dm_replay_periods(it, r)
+            elif r.get("transcripts"):
+                periods = _extract_replay_periods(r)
+            elif mkey in prev_models:
+                # Preserve LLM probes, CoT, and notebook from existing replay bundle when raw transcripts aren't local
+                periods = json.loads(json.dumps(prev_models[mkey].get("periods", [])))
+            else:
+                periods = _extract_dm_replay_periods(it, r)
+
             curve = _compute_equity_curve(it, r, runoff_n=1500)
             curve_by_p = {pt["period"]: pt for pt in curve}
             for per in periods:
-                if per["period"] in ann_map:
-                    per["annotation"] = ann_map[per["period"]]
-                if per["period"] in curve_by_p:
-                    pt = curve_by_p[per["period"]]
+                pnum = int(per["period"])
+                for pr_item in per.get("probes") or []:
+                    tgt = pr_item.get("target")
+                    if tgt:
+                        probed_targets_by_period.setdefault(pnum, set()).add(str(tgt))
+                if pnum in ann_map:
+                    per["annotation"] = ann_map[pnum]
+                if pnum in curve_by_p:
+                    pt = curve_by_p[pnum]
                     per["open_dv"] = pt["open_dv"]
                     per["close_dv"] = pt["close_dv"]
                     per["period_delta"] = pt["period_delta"]
                     per["cash"] = pt["cash"]
                     per["active_count"] = pt["active_count"]
                     per["reputation"] = pt["reputation"]
+
+            mmeta = model_meta_by_key[mkey]
             model_runs[mkey] = {
                 "key": mkey,
                 "label": label_map[mkey],
-                "color": PROFILES[mkey]["color"],
-                "profile_tag": PROFILES[mkey]["tag"],
-                "profile_tag_zh": PROFILES[mkey]["tag_zh"],
+                "color": mmeta["color"],
+                "edition": "decision_model" if is_dm else "llm",
+                "is_decision_model": is_dm,
+                "is_full_context": bool(mmeta.get("is_full_context")),
+                "profile_tag": mmeta["profile_tag"],
+                "profile_tag_zh": mmeta["profile_tag_zh"],
                 "delta_v": r["delta_v"],
                 "probes_used": r["probes_used"],
                 "early_exits": r["early_exits_count"],
@@ -1344,6 +2055,8 @@ def main() -> None:
                 "equity_curve": curve,
                 "periods": periods,
             }
+
+        round_context = _extract_round_context(it, probed_targets_by_period, case_records)
         dvs = [v["delta_v"] for v in model_runs.values()]
         replays_out.append(
             {
@@ -1354,8 +2067,8 @@ def main() -> None:
                 "title_zh": meta["title_zh"],
                 "category": meta["category"],
                 "category_zh": meta["category_zh"],
-                "headline": meta["headline"],
-                "headline_zh": meta["headline_zh"],
+                "headline": _format_replay_headline(meta["headline"], model_runs),
+                "headline_zh": _format_replay_headline(meta["headline_zh"], model_runs),
                 "featured_pair": meta["featured_pair"],
                 "tier": it.tier,
                 "cold_triage": bool(it.cold_triage),
@@ -1368,19 +2081,36 @@ def main() -> None:
                 "fair_ref_delta_v": round(float(it.fair_reference_delta_v), 1),
                 "full_ref_delta_v": round(float(it.reference_delta_v), 1),
                 "spread": round(max(dvs) - min(dvs), 1),
+                "round_context": round_context,
                 "models": model_runs,
             }
         )
 
-    (out_dir / "replays_data.json").write_text(
-        json.dumps({"version": "v0.7.0", "replays": replays_out}, indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
+    replays_text = json.dumps({"version": "v0.7.0", "replays": replays_out}, separators=(",", ":"), ensure_ascii=False)
+    if len(replays_text.encode("utf-8")) < MAX_REPLAYS_JSON_BYTES - 400_000:
+        replays_text = json.dumps({"version": "v0.7.0", "replays": replays_out}, indent=2, ensure_ascii=False)
+    (out_dir / "replays_data.json").write_text(replays_text, encoding="utf-8")
 
     play_data = build_play_challenge(pack_by_id, raw_models, label_map)
     (out_dir / "play_challenge.json").write_text(
         json.dumps(play_data, indent=2, ensure_ascii=False), encoding="utf-8"
     )
+
+    # Sync AUTO template blocks in site/index.html, site/replays.html, docs/protocol.md, and README.md
+    for file_path, blocks in _expected_auto_blocks(v07_models, replays_out).items():
+        if not file_path.exists():
+            continue
+        txt = file_path.read_text(encoding="utf-8")
+        any_changed = False
+        for bname, expected_val in blocks.items():
+            try:
+                txt, changed = _sync_auto_block(txt, bname, expected_val)
+                any_changed = any_changed or changed
+            except ValueError:
+                pass
+        if any_changed:
+            file_path.write_text(txt, encoding="utf-8")
+            print(f"Synced AUTO blocks in {file_path}")
 
     print(f"Wrote {out_dir / 'benchmark_data.json'} ({(out_dir / 'benchmark_data.json').stat().st_size:,} bytes)")
     print(f"Wrote {out_dir / 'replays_data.json'} ({(out_dir / 'replays_data.json').stat().st_size:,} bytes)")

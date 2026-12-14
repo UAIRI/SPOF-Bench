@@ -10,12 +10,37 @@
     leftModel: null,
     rightModel: null,
     chartMode: "kline", // kline | line
+    modelFilter: "all", // all | llm | dm
+    auditOpen: true,
+    showAllContracts: false,
+    expandedPanes: { left: false, right: false },
     playing: false,
     timer: null,
   };
 
   function getCurrentCase() {
     return REPLAYS[state.caseIdx];
+  }
+
+  function getFilteredModels(c) {
+    const all = Object.values(c.models || {});
+    if (state.modelFilter === "llm") {
+      const res = all.filter((m) => !m.is_decision_model);
+      return res.length ? res : all;
+    }
+    if (state.modelFilter === "dm") {
+      const res = all.filter((m) => Boolean(m.is_decision_model));
+      return res.length ? res : all;
+    }
+    return all;
+  }
+
+  function modelDotHtml(m, sizePx) {
+    if (m.is_decision_model) {
+      return `<span class="model-dot-diamond" style="background:${m.color};"></span>`;
+    }
+    const sz = sizePx ? `width:${sizePx}px;height:${sizePx}px;` : "";
+    return `<span class="dot" style="background:${m.color};${sz}"></span>`;
   }
 
   function currentPeriodNum() {
@@ -112,6 +137,8 @@
       chosenIdx = leftPeriods.findIndex((p) => p.annotation);
     }
     state.periodIdx = chosenIdx >= 0 ? chosenIdx : 0;
+    state.showAllContracts = false;
+    state.expandedPanes = { left: false, right: false };
 
     if (opts.sync !== false) syncUrl();
     renderAll();
@@ -157,18 +184,27 @@
           .join(" ")
       : `<span class="pill pill-green" style="font-size:11px;">${zh ? "开局 10 家上游全部健康" : "All 10 upstreams healthy at start"}</span>`;
 
-    const scoreStrip = Object.values(c.models)
-      .sort((a, b) => b.delta_v - a.delta_v)
+    const allModels = Object.values(c.models);
+    const llmCount = allModels.filter((m) => !m.is_decision_model).length;
+    const dmCount = allModels.filter((m) => Boolean(m.is_decision_model)).length;
+    const visibleModels = getFilteredModels(c).sort((a, b) => b.delta_v - a.delta_v);
+
+    const scoreStrip = visibleModels
       .map((m) => {
         const isSel = m.key === state.leftModel || m.key === state.rightModel;
-        return `<span class="pill" style="border-color:${isSel ? m.color : "var(--border-strong)"};background:${isSel ? "var(--surface-2)" : "var(--bg-subtle)"};">
-          <span class="dot" style="background:${m.color}"></span>
-          <strong>${esc(m.label)}</strong>:
+        const dmCls = m.is_decision_model ? "score-pill-dm" : "";
+        const selCls = isSel ? "selected" : "";
+        const dmTag = m.is_decision_model
+          ? `<span class="mono" style="font-size:9.5px;color:#22d3ee;font-weight:700;">DM</span>`
+          : "";
+        return `<button type="button" class="score-pill-btn ${dmCls} ${selCls}" data-mkey="${esc(m.key)}" style="${isSel ? `border-color:${m.color};` : ""}" title="${zh ? "点击切换至右侧对比" : "Click to inspect in comparison pane"}">
+          ${modelDotHtml(m)}
+          <strong>${esc(m.label)}</strong>${dmTag}:
           <span class="num ${fmtValClass(m.delta_v)}">${fmtSigned(m.delta_v, 1, "k")}</span>
           <span class="mono" style="font-size:10.5px;color:var(--muted);">(${zh ? `退${m.early_exits}/补${m.active_mitigations}` : `${m.early_exits}ex/${m.active_mitigations}bk`})</span>
-        </span>`;
+        </button>`;
       })
-      .join(" ");
+      .join("");
 
     host.innerHTML = `
       <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:12px;">
@@ -187,13 +223,48 @@
           <span>${zh ? "全图参考" : "Full-Graph Ref"}: <strong>${fmtSigned(c.full_ref_delta_v, 1, "k")}</strong></span>
         </div>
       </div>
-      <div style="margin-bottom:12px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
-        <span style="font-size:12px;font-weight:600;color:var(--muted);margin-right:4px;">${zh ? "开局异常上游：" : "Stressed Upstreams at Start:"}</span>
-        ${stressedHtml}
+      <div style="margin-bottom:12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+          <span style="font-size:12px;font-weight:600;color:var(--muted);margin-right:4px;">${zh ? "开局异常上游：" : "Stressed Upstreams at Start:"}</span>
+          ${stressedHtml}
+        </div>
+        <div class="tab-group" id="replay-model-filter" role="tablist" aria-label="${zh ? "模型类别筛选" : "Model family filter"}">
+          <button type="button" class="tab-btn ${state.modelFilter === "all" ? "active" : ""}" data-filter="all">${zh ? `全部 ${allModels.length}` : `All ${allModels.length}`}</button>
+          <button type="button" class="tab-btn ${state.modelFilter === "llm" ? "active" : ""}" data-filter="llm">${zh ? `LLM (${llmCount})` : `LLMs (${llmCount})`}</button>
+          <button type="button" class="tab-btn ${state.modelFilter === "dm" ? "active" : ""}" data-filter="dm">${zh ? `决策模型 (${dmCount})` : `Decision Models (${dmCount})`}</button>
+        </div>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+      <div class="score-strip-wrap">
         ${scoreStrip}
       </div>`;
+
+    host.querySelectorAll("#replay-model-filter .tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.modelFilter = btn.getAttribute("data-filter") || "all";
+        renderBriefing();
+        renderKlineChart();
+      });
+    });
+
+    host.querySelectorAll(".score-pill-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mkey = btn.getAttribute("data-mkey");
+        if (!mkey || !c.models[mkey]) return;
+        if (mkey === state.rightModel) {
+          const prevLeft = state.leftModel;
+          state.leftModel = state.rightModel;
+          state.rightModel = prevLeft;
+        } else if (mkey !== state.leftModel) {
+          state.rightModel = mkey;
+        }
+        syncUrl();
+        renderBriefing();
+        renderKlineChart();
+        renderAuditDrawer();
+        renderTimelineControls();
+        renderDualPanes();
+      });
+    });
   }
 
   /* Multi-AI Equity Chart: K-Line (default) or clean Line trajectory */
@@ -203,7 +274,7 @@
     if (!host) return;
     const zh = isZh();
     const c = getCurrentCase();
-    const models = Object.values(c.models);
+    const models = getFilteredModels(c);
     if (!models.length) return;
 
     const firstCurve = models[0].equity_curve || [];
@@ -223,8 +294,8 @@
     const yMax = maxY + span * 0.14;
 
     const W = 1120;
-    const H = 310;
-    const pad = { top: 20, right: 175, bottom: 38, left: 66 };
+    const H = Math.max(310, 74 + models.length * 23);
+    const pad = { top: 20, right: 184, bottom: 38, left: 66 };
     const pw = W - pad.left - pad.right;
     const ph = H - pad.top - pad.bottom;
 
@@ -265,31 +336,33 @@
 
     // Optional K-line candlesticks (default mode = "kline")
     if (state.chartMode === "kline") {
-      const candleW = Math.min(11, (colW * 0.52) / models.length);
-      const groupW = candleW * models.length + (models.length - 1) * 2;
+      const candleW = Math.max(4, Math.min(11, (colW * 0.58) / models.length));
+      const gap = models.length > 7 ? 1.2 : 2;
+      const groupW = candleW * models.length + (models.length - 1) * gap;
       models.forEach((m, mi) => {
         const curve = m.equity_curve || [];
         const isSelectedModel = m.key === state.leftModel || m.key === state.rightModel;
         for (let i = 0; i < curve.length; i++) {
           const pt = curve[i];
-          const cx = xAt(i) - groupW / 2 + mi * (candleW + 2) + candleW / 2;
+          const cx = xAt(i) - groupW / 2 + mi * (candleW + gap) + candleW / 2;
           const yO = yAt(pt.open_dv);
           const yC = yAt(pt.close_dv);
           const top = Math.min(yO, yC);
           const h = Math.max(3, Math.abs(yC - yO));
           const up = pt.close_dv >= pt.open_dv;
-          svg += `<rect x="${(cx - candleW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${candleW.toFixed(1)}" height="${h.toFixed(1)}" rx="1.2" fill="${m.color}" fill-opacity="${up ? (isSelectedModel ? "0.22" : "0.10") : (isSelectedModel ? "0.52" : "0.24")}" stroke="${m.color}" stroke-width="${isSelectedModel ? "1.3" : "0.9"}" stroke-opacity="${isSelectedModel ? "0.9" : "0.45"}" />`;
+          svg += `<rect x="${(cx - candleW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${candleW.toFixed(1)}" height="${h.toFixed(1)}" rx="1.2" fill="${m.color}" fill-opacity="${up ? (isSelectedModel ? "0.24" : "0.10") : (isSelectedModel ? "0.52" : "0.22")}" stroke="${m.color}" stroke-width="${isSelectedModel ? "1.3" : "0.8"}" stroke-opacity="${isSelectedModel ? "0.9" : "0.42"}" />`;
         }
       });
     }
 
-    // Trajectory curves + markers
+    // Trajectory curves + markers (dashed + diamonds for Decision Models)
     for (const m of models) {
       const curve = m.equity_curve || [];
       const isSel = m.key === state.leftModel || m.key === state.rightModel;
+      const isDM = Boolean(m.is_decision_model);
       const pts = [`${xStart.toFixed(1)},${yAt(0).toFixed(1)}`];
       curve.forEach((pt, i) => pts.push(`${xAt(i).toFixed(1)},${yAt(pt.close_dv).toFixed(1)}`));
-      svg += `<polyline points="${pts.join(" ")}" fill="none" stroke="${m.color}" stroke-width="${isSel ? 2.8 : 1.7}" stroke-opacity="${isSel ? 1 : 0.65}" stroke-linejoin="round" />`;
+      svg += `<polyline points="${pts.join(" ")}" fill="none" stroke="${m.color}" stroke-width="${isSel ? 2.8 : 1.7}" stroke-opacity="${isSel ? 1 : 0.68}" ${isDM ? 'stroke-dasharray="5 3"' : ""} stroke-linejoin="round" />`;
 
       curve.forEach((pt, i) => {
         const px = xAt(i);
@@ -299,34 +372,56 @@
         const hasAnn = perObj && Boolean(perObj.annotation);
         const isAct = i === state.periodIdx;
         const r = isAct ? 5.2 : hasAnn || hasExit ? 4.2 : 3.0;
-        svg += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${r}" fill="${isAct ? "#ffffff" : m.color}" stroke="${m.color}" stroke-width="${isAct ? 2.2 : 1.2}" />`;
+        if (isDM) {
+          const d = r + 0.8;
+          const dPts = `${px.toFixed(1)},${(py - d).toFixed(1)} ${(px + d).toFixed(1)},${py.toFixed(1)} ${px.toFixed(1)},${(py + d).toFixed(1)} ${(px - d).toFixed(1)},${py.toFixed(1)}`;
+          svg += `<polygon points="${dPts}" fill="${isAct ? "#ffffff" : m.color}" stroke="${m.color}" stroke-width="${isAct ? 2.0 : 1.2}" />`;
+        } else {
+          svg += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${r}" fill="${isAct ? "#ffffff" : m.color}" stroke="${m.color}" stroke-width="${isAct ? 2.2 : 1.2}" />`;
+        }
         if (hasExit) {
           svg += `<text x="${px.toFixed(1)}" y="${(py - 8).toFixed(1)}" text-anchor="middle" font-size="10" fill="#34d399">✂</text>`;
         }
       });
     }
 
-    // Right-axis price tags
+    // Right-axis price tags with collision-free clamping
+    const tagSpacing = 21;
+    const minTagY = pad.top + 8;
+    const maxTagY = H - pad.bottom - 6;
     const tags = models
       .map((m) => {
         const last = (m.equity_curve || [])[nSteps - 1];
         const yRaw = yAt(last ? last.close_dv : m.delta_v);
-        return { m, val: last ? last.close_dv : m.delta_v, y: yRaw };
+        return { m, val: last ? last.close_dv : m.delta_v, y: Math.max(minTagY, Math.min(maxTagY, yRaw)) };
       })
       .sort((a, b) => a.y - b.y);
     for (let i = 1; i < tags.length; i++) {
-      if (tags[i].y - tags[i - 1].y < 22) tags[i].y = tags[i - 1].y + 22;
+      if (tags[i].y - tags[i - 1].y < tagSpacing) tags[i].y = tags[i - 1].y + tagSpacing;
     }
+    if (tags.length && tags[tags.length - 1].y > maxTagY) {
+      tags[tags.length - 1].y = maxTagY;
+      for (let i = tags.length - 2; i >= 0; i--) {
+        if (tags[i + 1].y - tags[i].y < tagSpacing) tags[i].y = tags[i + 1].y - tagSpacing;
+      }
+    }
+
     const tagX = W - pad.right + 8;
     for (const tg of tags) {
       let shortName = tg.m.label.replace(" (high)", "").replace(" (non-R)", "");
       if (shortName.toLowerCase().startsWith("deepseek-v4.1-flash")) shortName = "DS-V4.1-1017 (iq)";
       else if (shortName.length > 18) shortName = shortName.slice(0, 17) + "…";
       svg += `<line x1="${W - pad.right}" x2="${tagX - 2}" y1="${yAt(tg.val).toFixed(1)}" y2="${tg.y.toFixed(1)}" stroke="${tg.m.color}" stroke-width="1" stroke-dasharray="2,2" opacity="0.6" />`;
-      svg += `<rect x="${tagX}" y="${(tg.y - 9.5).toFixed(1)}" width="162" height="19" rx="3" fill="#14141c" stroke="${tg.m.color}" stroke-width="1.2" />`;
-      svg += `<circle cx="${tagX + 8}" cy="${tg.y.toFixed(1)}" r="3" fill="${tg.m.color}" />`;
+      svg += `<rect x="${tagX}" y="${(tg.y - 9.5).toFixed(1)}" width="170" height="19" rx="3" fill="#14141c" stroke="${tg.m.color}" stroke-width="1.2" />`;
+      if (tg.m.is_decision_model) {
+        const dx = tagX + 8;
+        const dy = tg.y;
+        svg += `<polygon points="${dx},${(dy - 3.5).toFixed(1)} ${(dx + 3.5).toFixed(1)},${dy.toFixed(1)} ${dx},${(dy + 3.5).toFixed(1)} ${(dx - 3.5).toFixed(1)},${dy.toFixed(1)}" fill="${tg.m.color}" />`;
+      } else {
+        svg += `<circle cx="${tagX + 8}" cy="${tg.y.toFixed(1)}" r="3" fill="${tg.m.color}" />`;
+      }
       svg += `<text x="${tagX + 16}" y="${(tg.y + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#ffffff">${esc(shortName)}</text>`;
-      svg += `<text x="${tagX + 157}" y="${(tg.y + 3.5).toFixed(1)}" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="${tg.val >= 0 ? "#34d399" : "#f87171"}">${fmtSigned(tg.val, 0, "k")}</text>`;
+      svg += `<text x="${tagX + 165}" y="${(tg.y + 3.5).toFixed(1)}" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="${tg.val >= 0 ? "#34d399" : "#f87171"}">${fmtSigned(tg.val, 0, "k")}</text>`;
     }
 
     for (let i = 0; i < nSteps; i++) {
@@ -351,13 +446,16 @@
             const pt = m.equity_curve[pidx];
             if (!pt) return "";
             const dCls = pt.period_delta >= 0 ? "val-pos" : "val-neg";
-            return `<span class="tt-k"><span class="dot" style="background:${m.color};margin-right:5px;"></span>${esc(m.label)}</span>
+            const dot = m.is_decision_model
+              ? `<span class="model-dot-diamond" style="background:${m.color};margin-right:5px;"></span>`
+              : `<span class="dot" style="background:${m.color};margin-right:5px;"></span>`;
+            return `<span class="tt-k">${dot}${esc(m.label)}</span>
                     <span class="tt-v">${fmtSigned(pt.close_dv, 0, "k")} <span class="${dCls}" style="font-size:10.5px;">(${fmtSigned(pt.period_delta, 0)})</span></span>`;
           })
           .join("");
         tt.innerHTML = `
           <div class="tt-head">
-            <span>${zh ? `第 ${pnum} 期 · 全部 ${models.length} 模型累计净值` : `Round ${pnum} · All ${models.length} Models`}</span>
+            <span>${zh ? `第 ${pnum} 期 · ${models.length} 个模型累计净值` : `Round ${pnum} · ${models.length} Models`}</span>
             <span class="mono" style="font-size:10px;color:var(--muted);">${zh ? "点击锁定" : "Click"}</span>
           </div>
           <div class="tt-grid">${rows}</div>`;
@@ -368,7 +466,7 @@
         const rect = host.getBoundingClientRect();
         let left = e.clientX - rect.left + 16;
         let top = e.clientY - rect.top - 10;
-        if (left + 295 > rect.width) left = e.clientX - rect.left - 305;
+        if (left + 310 > rect.width) left = e.clientX - rect.left - 320;
         if (top < 6) top = 6;
         tt.style.left = `${left}px`;
         tt.style.top = `${top}px`;
@@ -379,26 +477,252 @@
       col.addEventListener("click", () => {
         stopPlay();
         state.periodIdx = Number(col.getAttribute("data-pidx"));
+        state.showAllContracts = false;
         syncUrl();
         renderKlineChart();
+        renderAuditDrawer();
         renderTimelineControls();
         renderDualPanes();
       });
     });
   }
 
+  /* Expandable Round Audit Context & Ground Truth Drawer */
+  function renderAuditDrawer() {
+    const host = document.getElementById("round-audit-drawer");
+    if (!host) return;
+    const zh = isZh();
+    const c = getCurrentCase();
+    const pnum = currentPeriodNum();
+    const ctx = c && c.round_context ? c.round_context[String(pnum)] : null;
+    if (!ctx) {
+      host.innerHTML = "";
+      host.style.display = "none";
+      return;
+    }
+    host.style.display = "";
+
+    const bulletins = ctx.bulletins || [];
+    const stressedBulletins = bulletins.filter((b) => b.severity === "outage" || b.severity === "watch");
+    const probedDocsMap = ctx.probed_docs || {};
+    const contracts = ctx.contracts || [];
+
+    const leftM = c.models[state.leftModel];
+    const rightM = c.models[state.rightModel];
+    const leftPer = leftM ? leftM.periods[state.periodIdx] : null;
+    const rightPer = rightM ? rightM.periods[state.periodIdx] : null;
+
+    // Collect probed docs from selected left & right models in this round
+    const probedByTarget = new Map();
+    const addProbes = (m, per) => {
+      if (!m || !per || !per.probes) return;
+      for (const pr of per.probes) {
+        const t = pr.target;
+        if (!probedDocsMap[t]) continue;
+        if (!probedByTarget.has(t)) probedByTarget.set(t, []);
+        if (!probedByTarget.get(t).includes(m.label)) probedByTarget.get(t).push(m.label);
+      }
+    };
+    addProbes(leftM, leftPer);
+    addProbes(rightM, rightPer);
+
+    let fallbackPeerDocs = false;
+    if (probedByTarget.size === 0 && Object.keys(probedDocsMap).length > 0) {
+      fallbackPeerDocs = true;
+      Object.keys(probedDocsMap)
+        .slice(0, 4)
+        .forEach((t) => probedByTarget.set(t, []));
+    }
+
+    // Collect contract IDs touched by selected models this round
+    const touchedIds = new Set();
+    for (const per of [leftPer, rightPer]) {
+      if (!per) continue;
+      Object.keys(per.candidate_decisions || {}).forEach((id) => touchedIds.add(id));
+      (per.early_exit_ids || []).forEach((id) => touchedIds.add(id));
+      (per.mitigate_active_ids || []).forEach((id) => touchedIds.add(id));
+    }
+
+    const sortedContracts = [...contracts].sort((a, b) => {
+      const aT = touchedIds.has(a.contract_id) ? 1 : 0;
+      const bT = touchedIds.has(b.contract_id) ? 1 : 0;
+      if (aT !== bT) return bT - aT;
+      const aRisk = (a.is_fake_dual ? 4 : 0) + (a.upstream_state === "outage" ? 3 : a.upstream_state === "watch" ? 2 : 0) + (a.role === "candidate" ? 1 : 0);
+      const bRisk = (b.is_fake_dual ? 4 : 0) + (b.upstream_state === "outage" ? 3 : b.upstream_state === "watch" ? 2 : 0) + (b.role === "candidate" ? 1 : 0);
+      if (aRisk !== bRisk) return bRisk - aRisk;
+      return a.contract_id.localeCompare(b.contract_id);
+    });
+
+    const visibleContracts = state.showAllContracts ? sortedContracts : sortedContracts.slice(0, 8);
+    const fakeCount = contracts.filter((ct) => ct.is_fake_dual).length;
+
+    const bulletinsHtml = stressedBulletins.length
+      ? stressedBulletins
+          .map((b) => {
+            const sevLabel =
+              b.severity === "outage"
+                ? zh ? "故障 OUTAGE" : "OUTAGE"
+                : zh ? "预警 WATCH" : "WATCH";
+            const badgeCls = b.severity === "outage" ? "gt-badge-outage" : "gt-badge-watch";
+            return `<div class="audit-bulletin sev-${esc(b.severity)}">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">
+                <span class="mono" style="font-size:12px;font-weight:600;color:var(--text-color-kumo-strong);">${esc(b.upstream || b.upstream_id)}</span>
+                <span class="gt-badge ${badgeCls}">${sevLabel}</span>
+              </div>
+              <div style="font-size:12.5px;color:var(--ink-2);line-height:1.48;">${esc(b.text)}</div>
+            </div>`;
+          })
+          .join("")
+      : `<div class="audit-bulletin">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="gt-badge gt-badge-healthy">${zh ? "全部健康" : "ALL HEALTHY"}</span>
+            <span style="font-size:12.5px;color:var(--ink-2);">${zh ? `第 ${pnum} 期全部 10 家上游基础设施运行正常，无故障或预警公告。` : `All 10 upstream infrastructure providers reported healthy in Round ${pnum}.`}</span>
+          </div>
+        </div>`;
+
+    const probedHtml =
+      probedByTarget.size > 0
+        ? Array.from(probedByTarget.entries())
+            .map(([target, byModels]) => {
+              const doc = probedDocsMap[target];
+              const byTag = byModels.length
+                ? `<span class="mono" style="font-size:10.5px;color:var(--text-color-kumo-info);">${zh ? "查证模型：" : "Probed by: "}${esc(byModels.join(", "))}</span>`
+                : `<span class="mono" style="font-size:10.5px;color:var(--muted);">${zh ? "同回合 LLM 查证文档" : "Probed by LLM peers"}</span>`;
+              return `<div class="audit-filing">
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+                  <span class="mono" style="font-size:12px;font-weight:600;color:var(--text-color-kumo-strong);">${esc(doc.title || target)}</span>
+                  ${byTag}
+                </div>
+                <blockquote>${esc(doc.text || "")}</blockquote>
+              </div>`;
+            })
+            .join("")
+        : `<div style="font-size:12.5px;color:var(--muted);padding:6px 0;">${zh ? "本回合未记录已查证的外部文档摘录。" : "No external filings were probed in this round."}</div>`;
+
+    const gtRowsHtml = visibleContracts
+      .map((ct) => {
+        const isTouched = touchedIds.has(ct.contract_id);
+        const roleBadge =
+          ct.role === "candidate"
+            ? `<span class="mono" style="font-size:10px;color:var(--accent);margin-left:4px;">${zh ? "新报价" : "OFFER"}</span>`
+            : `<span class="mono" style="font-size:10px;color:var(--muted);margin-left:4px;">${zh ? "存量" : "ACTIVE"}</span>`;
+        const cutCls = ct.is_fake_dual
+          ? "val-neg"
+          : ct.true_cut === 1
+          ? "val-warn"
+          : "val-pos";
+        const stateBadgeCls =
+          ct.upstream_state === "outage"
+            ? "gt-badge-outage"
+            : ct.upstream_state === "watch"
+            ? "gt-badge-watch"
+            : "gt-badge-healthy";
+        const stateLabel =
+          ct.upstream_state === "outage"
+            ? zh ? "故障" : "OUTAGE"
+            : ct.upstream_state === "watch"
+            ? zh ? "预警" : "WATCH"
+            : zh ? "健康" : "HEALTHY";
+        return `<tr class="${isTouched ? "touched-row" : ""}">
+          <td><strong>${esc(ct.contract_id)}</strong>${roleBadge}</td>
+          <td>${ct.apparent_cut}</td>
+          <td class="${cutCls}"><strong>${ct.true_cut}</strong>${ct.is_fake_dual ? (zh ? " (假双路)" : " (Fake Dual)") : ""}</td>
+          <td><span class="gt-badge ${stateBadgeCls}">${stateLabel}</span></td>
+          <td style="font-family:var(--sans);font-size:12px;">${esc(zh ? (ct.verdict_zh || ct.verdict) : ct.verdict)}</td>
+        </tr>`;
+      })
+      .join("");
+
+    const toggleContractsBtn =
+      sortedContracts.length > 8
+        ? `<div style="margin-top:8px;text-align:right;">
+            <button type="button" class="btn btn-sm" id="btn-toggle-gt-contracts">
+              ${state.showAllContracts
+                ? (zh ? "收起合同列表" : "Show fewer contracts")
+                : (zh ? `展开全部 ${sortedContracts.length} 份合同真值` : `Show all ${sortedContracts.length} contracts`)}
+            </button>
+          </div>`
+        : "";
+
+    host.innerHTML = `
+      <button type="button" class="audit-drawer-head" id="btn-toggle-audit" aria-expanded="${state.auditOpen ? "true" : "false"}">
+        <span style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span class="dot" style="background:var(--amber);width:8px;height:8px;"></span>
+          <strong style="font-size:14px;">${zh ? `第 ${pnum} 期审计上下文与底层真值` : `Round ${pnum} Audit Context & Ground Truth`}</strong>
+          <span class="pill mono" style="font-size:10.5px;padding:2px 7px;">${zh ? "冻结真值快照" : "FROZEN CHECKPOINT"}</span>
+          <span class="mono" style="font-size:11.5px;color:var(--muted);">
+            ${zh
+              ? `${stressedBulletins.length} 条异常公告 · ${probedByTarget.size} 份查证文档 · ${contracts.length} 份合同${fakeCount ? `（含 ${fakeCount} 份假双路）` : ""}`
+              : `${stressedBulletins.length} stressed bulletins · ${probedByTarget.size} probed docs · ${contracts.length} contracts${fakeCount ? ` (${fakeCount} fake dual)` : ""}`}
+          </span>
+        </span>
+        <svg class="audit-drawer-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      ${
+        state.auditOpen
+          ? `<div class="audit-drawer-body">
+              <div class="audit-grid">
+                <div>
+                  <h3 class="audit-col-title">${zh ? "生态公告与查证文档原文" : "Bulletins & Probed Filings"}</h3>
+                  ${bulletinsHtml}
+                  ${fallbackPeerDocs ? `<div style="font-size:11.5px;color:var(--muted);margin:8px 0 6px;">${zh ? "当前对比模型本期未发起外部文档查证；以下展示同回合 LLM 模型查证到的关键原文：" : "Selected models issued no external probes this round; showing key filings probed by LLM peers:"}</div>` : ""}
+                  ${probedHtml}
+                </div>
+                <div>
+                  <h3 class="audit-col-title">${zh ? `合同底层拓扑真值（第 ${pnum} 期）` : `Contract Ground Truth (Round ${pnum})`}</h3>
+                  <div class="audit-gt-wrap">
+                    <table class="audit-gt-table">
+                      <thead>
+                        <tr>
+                          <th>${zh ? "合同" : "Contract"}</th>
+                          <th>${zh ? "表面" : "Apparent"}</th>
+                          <th>${zh ? "真实最小割" : "True Min-Cut"}</th>
+                          <th>${zh ? "上游状态" : "Upstream State"}</th>
+                          <th>${zh ? "风险判定" : "Verdict"}</th>
+                        </tr>
+                      </thead>
+                      <tbody>${gtRowsHtml}</tbody>
+                    </table>
+                  </div>
+                  ${toggleContractsBtn}
+                </div>
+              </div>
+            </div>`
+          : ""
+      }`;
+
+    document.getElementById("btn-toggle-audit")?.addEventListener("click", () => {
+      state.auditOpen = !state.auditOpen;
+      renderAuditDrawer();
+    });
+    document.getElementById("btn-toggle-gt-contracts")?.addEventListener("click", () => {
+      state.showAllContracts = !state.showAllContracts;
+      renderAuditDrawer();
+    });
+  }
+
   function renderTimelineControls() {
     const c = getCurrentCase();
     const zh = isZh();
-    const keys = Object.keys(c.models);
+    const allModels = Object.values(c.models);
+    const llmModels = allModels.filter((m) => !m.is_decision_model).sort((a, b) => b.delta_v - a.delta_v);
+    const dmModels = allModels.filter((m) => Boolean(m.is_decision_model)).sort((a, b) => b.delta_v - a.delta_v);
     const leftSel = document.getElementById("sel-left");
     const rightSel = document.getElementById("sel-right");
     const pillsHost = document.getElementById("period-pills");
 
     if (leftSel && rightSel) {
-      const opts = keys
-        .map((k) => `<option value="${esc(k)}">${esc(c.models[k].label)} (${fmtSigned(c.models[k].delta_v, 1, "k")})</option>`)
-        .join("");
+      const renderGroup = (label, list) =>
+        `<optgroup label="${esc(label)}">${list
+          .map((m) => `<option value="${esc(m.key)}">${esc(m.label)} (${fmtSigned(m.delta_v, 1, "k")})</option>`)
+          .join("")}</optgroup>`;
+      const opts =
+        renderGroup(zh ? `工具调用 LLM (${llmModels.length})` : `Tool-Calling LLMs (${llmModels.length})`, llmModels) +
+        (dmModels.length
+          ? renderGroup(zh ? `决策模型 (${dmModels.length})` : `Decision Models (${dmModels.length})`, dmModels)
+          : "");
       leftSel.innerHTML = opts;
       rightSel.innerHTML = opts;
       leftSel.value = state.leftModel;
@@ -426,8 +750,10 @@
         b.addEventListener("click", () => {
           stopPlay();
           state.periodIdx = Number(b.getAttribute("data-pidx"));
+          state.showAllContracts = false;
           syncUrl();
           renderKlineChart();
+          renderAuditDrawer();
           renderTimelineControls();
           renderDualPanes();
         });
@@ -445,18 +771,22 @@
     return "chip";
   }
 
-  function renderModelPane(m) {
+  function renderModelPane(m, side) {
     const zh = isZh();
     const per = m.periods[state.periodIdx];
     if (!per) {
       return `<div class="model-pane"><div class="pane-body"><em>${zh ? "本局已在此期前结束。" : "Episode ended before this round."}</em></div></div>`;
     }
 
+    const isDM = Boolean(m.is_decision_model);
+    const isExpanded = Boolean(state.expandedPanes[side]);
     const postureCls =
       per.posture === "strict" ? "pill-amber" : per.posture === "aggressive" ? "pill-red" : "pill-accent";
 
     const primaryCount = per.probes.filter((p) => p.kind === "vendor_disclosure" || p.kind === "relay_spec" || p.kind === "entity").length;
-    const probesHtml = per.probes.length
+    const probesHtml = isDM
+      ? `<span class="chip chip-vendor">${zh ? "全上下文闭集决策（无需逐条查证）" : "Full-context closed-set input (no tool probes)"}</span>`
+      : per.probes.length
       ? per.probes.map((p) => `<span class="${probeChipClass(p)}" title="${esc(p.status)}">${esc(p.target)}</span>`).join("")
       : `<span style="color:var(--muted);font-size:12px;">${zh ? "本期未发起调查" : "No checks used"}</span>`;
 
@@ -483,21 +813,32 @@
       : "";
 
     const nbHtml = per.notebook_excerpt
-      ? `<details style="font-size:12px;color:var(--muted);">
+      ? `<details style="font-size:12px;color:var(--muted);" ${isExpanded ? "open" : ""}>
           <summary style="cursor:pointer;font-weight:600;color:var(--ink-2);">${zh ? `智能体笔记本（第 ${per.period} 期）` : `Agent Notebook (Round ${per.period})`}</summary>
-          <div class="cot-box" style="margin-top:6px;max-height:150px;">${esc(per.notebook_excerpt)}</div>
+          <div class="cot-box ${isExpanded ? "expanded" : ""}" style="margin-top:6px;${isExpanded ? "" : "max-height:150px;"}">${esc(per.notebook_excerpt)}</div>
         </details>`
       : "";
 
     const pdVal = per.period_delta ?? 0;
     const cumVal = per.close_dv ?? m.delta_v;
+    const evidenceText = isDM
+      ? (zh ? "0 次（全上下文）" : "0 checks (full-context)")
+      : `${per.probes.length} ${zh ? `次（一手 ${primaryCount}）` : `checks (${primaryCount} prim)`}`;
+    const cotHeading = isDM
+      ? (zh ? "决策模型策略摘要" : "Decision Model Policy Summary")
+      : (zh ? "原始推理全文（逐字保留）" : "Verbatim Reasoning Trace");
+    const cotEmpty = isDM
+      ? (zh ? "（决策模型基于全上下文直接输出动作包）" : "(Decision Model outputs action bundle directly from full-context state)")
+      : (zh ? "（直接发起工具调用，无扩展思考文本）" : "(Direct tool call without extended reasoning text)");
+    const canExpand = Boolean((per.cot_excerpt && per.cot_excerpt.length > 260) || per.notebook_excerpt);
 
     return `<div class="model-pane">
       <div class="pane-head">
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="dot" style="background:${m.color};width:9px;height:9px;"></span>
+            ${modelDotHtml(m, 9)}
             <strong style="font-size:15px;color:#ffffff;">${esc(m.label)}</strong>
+            ${isDM ? `<span class="pill pill-accent" style="font-size:10.5px;padding:1px 7px;">${zh ? "决策模型" : "Decision Model"}</span>` : ""}
             <span class="pill ${postureCls}" style="font-size:11px;padding:2px 8px;">${zh ? "节奏" : "Pace"}: ${fmtPosture(per.posture, zh)}</span>
           </div>
           <div class="mono" style="font-size:11.5px;color:var(--muted);margin-top:3px;">
@@ -511,7 +852,7 @@
         <div class="turn-flow">
           <div class="turn-flow-cell">
             <div class="tf-k">${zh ? "1. 调查证据" : "1. Evidence"}</div>
-            <div class="tf-v">${per.probes.length} ${zh ? `次（一手 ${primaryCount}）` : `checks (${primaryCount} prim)`}</div>
+            <div class="tf-v">${evidenceText}</div>
           </div>
           <div class="turn-flow-cell">
             <div class="tf-k">${zh ? "2. 执行动作" : "2. Actions"}</div>
@@ -541,10 +882,11 @@
           <div class="chip-list">${decHtml}</div>
         </div>
         <div>
-          <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:6px;">
-            ${zh ? "原始推理摘录（逐字保留）" : "Verbatim Reasoning Excerpt"}
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+            <span style="font-size:11.5px;font-weight:600;color:var(--muted);">${cotHeading}</span>
+            ${canExpand ? `<button type="button" class="btn btn-sm" data-expand-side="${side}" style="padding:2px 8px;font-size:11px;">${isExpanded ? (zh ? "收起完整轨迹" : "Collapse trace") : (zh ? "展开完整轨迹" : "Expand full trace")}</button>` : ""}
           </div>
-          <div class="cot-box">${esc(per.cot_excerpt || (zh ? "（直接发起工具调用，无扩展思考文本）" : "(Direct tool call without extended reasoning text)"))}</div>
+          <div class="cot-box ${isExpanded ? "expanded" : ""}">${esc(per.cot_excerpt || cotEmpty)}</div>
         </div>
         ${nbHtml}
       </div>
@@ -555,13 +897,23 @@
     const host = document.getElementById("dual-pane");
     if (!host) return;
     const c = getCurrentCase();
-    host.innerHTML = renderModelPane(c.models[state.leftModel]) + renderModelPane(c.models[state.rightModel]);
+    host.innerHTML =
+      renderModelPane(c.models[state.leftModel], "left") +
+      renderModelPane(c.models[state.rightModel], "right");
+    host.querySelectorAll("[data-expand-side]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const side = btn.getAttribute("data-expand-side");
+        state.expandedPanes[side] = !state.expandedPanes[side];
+        renderDualPanes();
+      });
+    });
   }
 
   function renderAll() {
     renderCaseTabs();
     renderBriefing();
     renderKlineChart();
+    renderAuditDrawer();
     renderTimelineControls();
     renderDualPanes();
   }
@@ -573,17 +925,21 @@
 
     document.getElementById("sel-left")?.addEventListener("change", (e) => {
       state.leftModel = e.target.value;
+      state.expandedPanes.left = false;
       syncUrl();
       renderBriefing();
       renderKlineChart();
+      renderAuditDrawer();
       renderTimelineControls();
       renderDualPanes();
     });
     document.getElementById("sel-right")?.addEventListener("change", (e) => {
       state.rightModel = e.target.value;
+      state.expandedPanes.right = false;
       syncUrl();
       renderBriefing();
       renderKlineChart();
+      renderAuditDrawer();
       renderTimelineControls();
       renderDualPanes();
     });
@@ -605,8 +961,10 @@
       stopPlay();
       if (state.periodIdx > 0) {
         state.periodIdx--;
+        state.showAllContracts = false;
         syncUrl();
         renderKlineChart();
+        renderAuditDrawer();
         renderTimelineControls();
         renderDualPanes();
       }
@@ -617,8 +975,10 @@
       const maxP = Math.max(c.models[state.leftModel].periods.length, c.models[state.rightModel].periods.length) - 1;
       if (state.periodIdx < maxP) {
         state.periodIdx++;
+        state.showAllContracts = false;
         syncUrl();
         renderKlineChart();
+        renderAuditDrawer();
         renderTimelineControls();
         renderDualPanes();
       }
@@ -634,8 +994,10 @@
         const c = getCurrentCase();
         const maxP = Math.max(c.models[state.leftModel].periods.length, c.models[state.rightModel].periods.length) - 1;
         state.periodIdx = state.periodIdx >= maxP ? 0 : state.periodIdx + 1;
+        state.showAllContracts = false;
         syncUrl();
         renderKlineChart();
+        renderAuditDrawer();
         renderTimelineControls();
         renderDualPanes();
       }, 1500);
