@@ -1,4 +1,4 @@
-# SPOF-Bench (v0.7.0)
+# SPOF-Bench
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | **Français**
 
@@ -79,15 +79,24 @@ pytest -q
 
 ### 2. Lancer une évaluation
 
+Définissez la variable d'environnement de clé API correspondant à votre fournisseur avant de lancer une évaluation en ligne :
+
+| Fournisseur | Variable d'environnement |
+| :--- | :--- |
+| OpenAI / API compatible OpenAI | `OPENAI_API_KEY` |
+| OpenRouter (LLM & Decisions API) | `OPENROUTER_API_KEY` |
+| Anthropic | `ANTHROPIC_API_KEY` |
+| Google Gemini | `GEMINI_API_KEY` |
+| TypeSafe Jev (Modèles de décision) | `TYPESAFE_API_KEY` |
+
 #### Option A — UK AISI Inspect AI (Agents LLM, recommandé)
 
 ```bash
 # Test rapide (12 parties)
-inspect eval forkbench/spofbench_mini_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
 # Évaluation complète du classement (64 parties, enregistre les transcriptions par défaut)
-inspect eval forkbench/spofbench_core_v07 --model openai/your-model
-# Alias équivalent : inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### Option B — CLI native avec reprise par checkpoint (Agents LLM)
@@ -95,6 +104,7 @@ inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 Compatible avec les API OpenAI (OpenAI, OpenRouter, DeepSeek, DashScope, etc.), Anthropic et Google Gemini :
 
 ```bash
+export OPENAI_API_KEY="sk-..."   # ou OPENROUTER_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY
 spof-bench \
   --pack core --groups base \
   --provider openai --model your-model \
@@ -125,7 +135,7 @@ spof-bench-dm \
 
 ### 3. Vérification déterministe hors ligne
 
-Avant toute soumission au classement, vérifiez une parité exacte à `0.0000` avec le pack figé :
+Avant toute soumission au classement, vérifiez une parité exacte à `0.0000` avec le pack figé et exportez un fichier de soumission compact vérifiable en CI (ne commitez pas de transcriptions brutes volumineuses ni de fichiers `.ckpt.jsonl` dans git) :
 
 ```bash
 spof-bench-verify \

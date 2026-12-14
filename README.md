@@ -1,4 +1,4 @@
-# SPOF-Bench (v0.7.0)
+# SPOF-Bench
 
 **English** | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [Français](README.fr.md)
 
@@ -79,15 +79,24 @@ pytest -q
 
 ### 2. Run Evaluation
 
+Set the API key environment variable for your chosen provider before running live evaluations:
+
+| Provider | Environment Variable |
+| :--- | :--- |
+| OpenAI / OpenAI-compatible | `OPENAI_API_KEY` |
+| OpenRouter (LLMs & Decisions API) | `OPENROUTER_API_KEY` |
+| Anthropic | `ANTHROPIC_API_KEY` |
+| Google Gemini | `GEMINI_API_KEY` |
+| TypeSafe Jev (Decision Models) | `TYPESAFE_API_KEY` |
+
 #### Option A — UK AISI Inspect AI (Tool-Calling LLMs, Recommended)
 
 ```bash
 # Fast 12-game smoke test
-inspect eval forkbench/spofbench_mini_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
 # Full 64-game primary leaderboard run (saves replayable transcripts by default)
-inspect eval forkbench/spofbench_core_v07 --model openai/your-model
-# Equivalent alias: inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### Option B — Native CLI (Tool-Calling LLMs with Resumable Checkpoints)
@@ -95,6 +104,7 @@ inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 Supports OpenAI-compatible APIs (OpenAI, OpenRouter, DeepSeek, DashScope, etc.), Anthropic, and Google Gemini:
 
 ```bash
+export OPENAI_API_KEY="sk-..."   # or OPENROUTER_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY
 spof-bench \
   --pack core --groups base \
   --provider openai --model your-model \
@@ -125,7 +135,7 @@ spof-bench-dm \
 
 ### 3. Verify Deterministic Offline Replay Parity
 
-Before submitting any LLM, Inspect AI, or Decision Model result to the leaderboard, confirm exact `0.0000` valuation parity against the frozen pack and export a compact CI-replayable submission (~300 KB):
+Before submitting any LLM, Inspect AI, or Decision Model result to the leaderboard, confirm exact `0.0000` valuation parity against the frozen pack and export a compact CI-replayable submission (~300 KB). Do **not** commit multi-megabyte raw transcripts or `.ckpt.jsonl` files into git:
 
 ```bash
 spof-bench-verify \

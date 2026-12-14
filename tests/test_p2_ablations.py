@@ -64,5 +64,7 @@ def test_p2_self_fork_pair_crn_parity_and_metadata():
         runoff_samples=300,
         full_context_ablation=True,
     ).run_pack(pack)
-    assert out_fc["run_metadata"]["forkbench_version"] == "0.7.0"
+    from forkbench import __version__
+
+    assert out_fc["run_metadata"]["forkbench_version"] == __version__
     assert out_fc["run_metadata"]["full_context_ablation"] is True

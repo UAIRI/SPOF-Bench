@@ -1,4 +1,4 @@
-# SPOF-Bench (v0.7.0)
+# SPOF-Bench
 
 [English](README.md) | **简体中文** | [日本語](README.ja.md) | [Français](README.fr.md)
 
@@ -79,15 +79,24 @@ pytest -q
 
 ### 2. 运行评测
 
+在运行在线评测前，请先配置对应厂商的 API 密钥环境变量：
+
+| 厂商 / 接口 | 环境变量 |
+| :--- | :--- |
+| OpenAI / OpenAI 兼容接口 | `OPENAI_API_KEY` |
+| OpenRouter（大模型与 Decisions API） | `OPENROUTER_API_KEY` |
+| Anthropic | `ANTHROPIC_API_KEY` |
+| Google Gemini | `GEMINI_API_KEY` |
+| TypeSafe Jev（决策型模型） | `TYPESAFE_API_KEY` |
+
 #### 方式 A — UK AISI Inspect AI（工具调用大模型，推荐）
 
 ```bash
 # 12 局快速冒烟测试
-inspect eval forkbench/spofbench_mini_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
 # 64 局主榜完整评测（默认保存可重放轨迹）
-inspect eval forkbench/spofbench_core_v07 --model openai/your-model
-# 等价别名：inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### 方式 B — 原生断点续跑 CLI（工具调用大模型）
@@ -95,6 +104,7 @@ inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 支持 OpenAI 兼容接口（OpenAI、OpenRouter、DeepSeek、阿里云百炼等）、Anthropic 与 Google Gemini：
 
 ```bash
+export OPENAI_API_KEY="sk-..."   # 或 OPENROUTER_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY
 spof-bench \
   --pack core --groups base \
   --provider openai --model your-model \
@@ -125,7 +135,7 @@ spof-bench-dm \
 
 ### 3. 确定性离线重放核验
 
-向榜单提交任何大模型或决策型模型结果前，请确认离线重放与线上评分误差严格为 `0.0000`：
+向榜单提交任何大模型或决策型模型结果前，请确认离线重放与线上评分误差严格为 `0.0000`，并导出轻量 CI 提交文件（请勿将多 MB 原始完整轨迹或 `.ckpt.jsonl` 文件提交到 git）：
 
 ```bash
 spof-bench-verify \

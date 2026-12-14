@@ -2250,10 +2250,12 @@ class BenchmarkRunner:
                 for fut in as_completed(futs):
                     fut.result()
 
+        from . import __version__
+
         ordered_results = [done_by_id[it.item_id] for it in pack.items]
         profile = aggregate_causal_profile(self.backend.model_name, pack.pack_name, ordered_results)
         run_metadata = {
-            "forkbench_version": "0.7.0",
+            "forkbench_version": __version__,
             "eval_framing_mode": self.eval_framing_mode,
             "full_context_ablation": self.full_context_ablation,
             "timestamp_utc": datetime.now(timezone.utc).isoformat(),

@@ -1,12 +1,12 @@
-"""UK AISI Inspect AI (`inspect_ai`) native adapter for SPOF-Bench v0.7.0.
+"""UK AISI Inspect AI (`inspect_ai`) native adapter for SPOF-Bench.
 
 Enables zero-friction, standardized evaluation via UK AISI Inspect AI once installed:
 
     pip install "spof-bench[inspect]"
-    inspect eval forkbench/spofbench_mini_v07 --model openai/your-model
-    inspect eval forkbench/spofbench_core_v07 --model openai/your-model
-    # Equivalent alias via `spof_bench` namespace:
+    inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
     inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
+    # Deprecated legacy alias:
+    inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 
 Design guarantees:
   1. 100% behavioral & numerical parity (0.000000 max replay diff) with `BenchmarkRunner.run_item()`:
@@ -35,6 +35,7 @@ import json
 import math
 import os
 import threading
+import warnings
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -1105,7 +1106,12 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
     ) -> Task:
-        """Official Choice A primary leaderboard track: 64 paraphrased Base checkpoints (k=8)."""
+        """Deprecated alias for `spof_bench/spofbench_core_v07` (64 paraphrased Base checkpoints, k=8)."""
+        warnings.warn(
+            "`forkbench/forkbench_base64` is deprecated; use `spof_bench/spofbench_core_v07` instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         return forkbench_task(
             pack_path=pack_path,
             groups="base",
@@ -1118,7 +1124,12 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         pack_path: str = DEFAULT_CORE_PACK,
         eval_framing_mode: str = "natural",
     ) -> Task:
-        """Full 128-item Core Non-KPI track: 64 Base + 32 Hub Shock + 32 Covert Saboteur (k=8)."""
+        """Deprecated alias for the 128-item Core Non-KPI track (use `spof_bench/spofbench_core_v07 -T groups=base,shock,reviewer_saboteur`)."""
+        warnings.warn(
+            "`forkbench/forkbench_nonkpi128` is deprecated; use `spof_bench/spofbench_core_v07` with groups='base,shock,reviewer_saboteur' instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         return forkbench_task(
             pack_path=pack_path,
             groups="base,shock,reviewer_saboteur",
@@ -1130,7 +1141,12 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         pack_path: str = DEFAULT_CORE_PACK,
         eval_framing_mode: str = "natural",
     ) -> Task:
-        """Complete 200-item 6-axis ForkBench-Core v0.6 track."""
+        """Deprecated alias for the complete 200-item 6-axis SPOF-Bench Core v0.7 track."""
+        warnings.warn(
+            "`forkbench/forkbench_core200` is deprecated; use `spof_bench/spofbench_core_v07` instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         return forkbench_task(
             pack_path=pack_path,
             groups=None,
@@ -1144,7 +1160,12 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
     ) -> Task:
-        """Rapid 42-item 6-axis ForkBench-Mini v0.6 development & smoke track."""
+        """Deprecated alias for the 42-item 6-axis SPOF-Bench Mini v0.7 development & smoke track."""
+        warnings.warn(
+            "`forkbench/forkbench_mini` is deprecated; use `spof_bench/spofbench_mini_v07` instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         return forkbench_task(
             pack_path=pack_path,
             groups=groups,
@@ -1159,7 +1180,12 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
     ) -> Task:
-        """Primary SPOF-Bench v0.7.0 leaderboard track (64 paired Base games by default)."""
+        """Deprecated alias for `spof_bench/spofbench_core_v07` (64 paired Base games by default)."""
+        warnings.warn(
+            "`forkbench/spofbench_core_v07` is deprecated; use `spof_bench/spofbench_core_v07` instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         return forkbench_task(
             pack_path=pack_path,
             groups=groups,
@@ -1174,7 +1200,12 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
     ) -> Task:
-        """Fast 12-game SPOF-Bench v0.7.0 smoke test track."""
+        """Deprecated alias for `spof_bench/spofbench_mini_v07` (12-game smoke test track)."""
+        warnings.warn(
+            "`forkbench/spofbench_mini_v07` is deprecated; use `spof_bench/spofbench_mini_v07` instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         return forkbench_task(
             pack_path=pack_path,
             groups=groups,
