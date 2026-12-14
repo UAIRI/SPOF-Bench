@@ -56,7 +56,7 @@ def test_benchmark_data_summaries_match_builder_constants() -> None:
     dm_by_key = {dm["key"]: dm for dm in mod.DECISION_MODEL_RUNS}
 
     v07_models = bench["v07_models"]
-    assert len(v07_models) == len(mod.PROFILES) + len(mod.DECISION_MODEL_RUNS) == 11
+    assert len(v07_models) == len(mod.PROFILES) + len(mod.DECISION_MODEL_RUNS) == 12
 
     for model in v07_models:
         mkey = model["key"]
@@ -102,7 +102,7 @@ def test_replays_editorial_matches_builder_constants() -> None:
 
 
 def test_replay_025_copy_matches_actual_episode_scores() -> None:
-    """CORE_V07_025_D2_BASE copy must reflect all 5 reasoning models and Gemini 4 Neon leading."""
+    """CORE_V07_025_D2_BASE copy must reflect all 6 reasoning models and Gemini 4 Neon leading."""
     replays_bundle = _load_json(REPLAYS_DATA_PATH)
     case = next(r for r in replays_bundle["replays"] if r["item_id"] == "CORE_V07_025_D2_BASE")
     models = case["models"]
@@ -113,15 +113,17 @@ def test_replay_025_copy_matches_actual_episode_scores() -> None:
     assert abs(float(leader_data["delta_v"]) - 1398.44) < 0.01
 
     reasoning_models = [k for k in models if k != "qwen-max"]
-    assert len(reasoning_models) == 5
+    assert len(reasoning_models) == 6
     assert all(float(models[k]["delta_v"]) > 1150.0 for k in reasoning_models)
 
     headline = case["headline"]
     headline_zh = case["headline_zh"]
     assert "four reasoning models" not in headline.lower()
+    assert "five reasoning models" not in headline.lower()
     assert "四款推理模型" not in headline_zh
-    assert "five reasoning models" in headline.lower()
-    assert "五款推理模型" in headline_zh
+    assert "五款推理模型" not in headline_zh
+    assert "six reasoning models" in headline.lower()
+    assert "六款推理模型" in headline_zh
     assert "Gemini 4 Neon" in headline and "1,398.44" in headline
     assert "Gemini 4 Neon" in headline_zh and "1,398.44" in headline_zh
 
@@ -135,28 +137,33 @@ def test_replay_025_copy_matches_actual_episode_scores() -> None:
 
 
 def test_silent_switch_reprobing_leader_copy_matches_metrics() -> None:
-    """GLM-5.4 must not be described as leading silent-switch re-probing when Gemini 4 Neon leads (81.6% vs 75.5%)."""
+    """GLM-5.4 must not be described as leading silent-switch re-probing when Gemini 4 Neon (81.6%) and Claude Opus 5.5 (77.5%) lead it."""
     bench = _load_json(BENCHMARK_DATA_PATH)
     llm_models = [m for m in bench["v07_models"] if not m.get("is_decision_model")]
     reprobe_ranked = sorted(llm_models, key=lambda m: float(m["d3_reprobe_pct"]), reverse=True)
     assert reprobe_ranked[0]["key"] == "gemini-4-neon"
     assert float(reprobe_ranked[0]["d3_reprobe_pct"]) == 81.6
-    assert reprobe_ranked[1]["key"] == "glm-5.4"
-    assert float(reprobe_ranked[1]["d3_reprobe_pct"]) == 75.5
+    assert reprobe_ranked[1]["key"] == "claude-opus-5.5"
+    assert float(reprobe_ranked[1]["d3_reprobe_pct"]) == 77.5
+    assert reprobe_ranked[2]["key"] == "glm-5.4"
+    assert float(reprobe_ranked[2]["d3_reprobe_pct"]) == 75.5
 
     glm = next(m for m in llm_models if m["key"] == "glm-5.4")
     assert "leads on re-probing" not in glm["summary"].lower()
-    assert "75.5%" in glm["summary"] and "81.6%" in glm["summary"]
+    assert "second behind" not in glm["summary"].lower()
+    assert "75.5%" in glm["summary"] and "81.6%" in glm["summary"] and "77.5%" in glm["summary"]
     assert "复查率最高" not in glm["summary_zh"]
-    assert "75.5%" in glm["summary_zh"] and "81.6%" in glm["summary_zh"]
+    assert "仅次于" not in glm["summary_zh"]
+    assert "75.5%" in glm["summary_zh"] and "81.6%" in glm["summary_zh"] and "77.5%" in glm["summary_zh"]
 
     i18n_a3 = _extract_i18n_values("rep.a3.body")
     assert len(i18n_a3) == 2, f"Expected EN and ZH rep.a3.body entries, found {len(i18n_a3)}"
     en_a3, zh_a3 = i18n_a3
     assert "highest rate" not in en_a3.lower() and "leads on re-checking" not in en_a3.lower()
-    assert "75.5%" in en_a3
-    assert "复查率最高" not in zh_a3
-    assert "75.5%" in zh_a3
+    assert "second behind" not in en_a3.lower()
+    assert "75.5%" in en_a3 and "81.6%" in en_a3 and "77.5%" in en_a3
+    assert "复查率最高" not in zh_a3 and "仅次于" not in zh_a3
+    assert "75.5%" in zh_a3 and "81.6%" in zh_a3 and "77.5%" in zh_a3
 
     replays_html = REPLAYS_HTML_PATH.read_text(encoding="utf-8")
     m = re.search(r'data-i18n="rep\.a3\.body">([^<]+)<', replays_html)
@@ -164,7 +171,8 @@ def test_silent_switch_reprobing_leader_copy_matches_metrics() -> None:
     html_a3 = m.group(1)
     assert "leads on re-checking" not in html_a3.lower()
     assert "highest rate" not in html_a3.lower()
-    assert "75.5%" in html_a3
+    assert "second behind" not in html_a3.lower()
+    assert "75.5%" in html_a3 and "81.6%" in html_a3 and "77.5%" in html_a3
 
 
 def test_active_loss_cut_recall_leadership_is_scoped_to_tool_calling_llms() -> None:
@@ -190,27 +198,27 @@ def test_active_loss_cut_recall_leadership_is_scoped_to_tool_calling_llms() -> N
     llms_line = next(line for line in llms_text.splitlines() if "Active Loss-Cut Recall" in line)
     assert "tool-calling" in llms_line.lower(), f"Unqualified Active Loss-Cut Recall in llms-full.txt: {llms_line}"
 
-    # Multilingual READMEs finding #1
-    expected_scope_tokens = {
-        "README.md": "tool-calling",
-        "README.zh-CN.md": "工具调用大模型",
-        "README.ja.md": "ツール呼び出し型 LLM",
-        "README.fr.md": "LLM à appels d'outils",
-    }
+    # Multilingual READMEs must not make an unqualified all-model leadership claim for 46.2% active recall
+    forbidden_unqualified_462_patterns = [
+        r"leading[^.\n]*active loss-cut recall[^.\n]*46\.2%",
+        r"拿下[^。\n]*在手主动止损率（`?46\.2%`?）[^。\n]*第一",
+        r"能動損切り再現率（`?46\.2%`?）[^。\n]*首位",
+        r"menant[^.\n]*coupe-pertes actif\s*\(`?46\.2%`?",
+    ]
     for readme_path in README_FILES:
         text = readme_path.read_text(encoding="utf-8")
-        line = next(ln for ln in text.splitlines() if "46.2%" in ln)
-        token = expected_scope_tokens[readme_path.name]
-        assert token.lower() in line.lower(), (
-            f"{readme_path.name}: Active Loss-Cut Recall (46.2%) claim must be scoped with {token!r}: {line}"
-        )
+        for pat in forbidden_unqualified_462_patterns:
+            assert not re.search(pat, text, flags=re.IGNORECASE), (
+                f"{readme_path.name}: unqualified all-model Active Loss-Cut Recall (46.2%) leadership claim matched /{pat}/"
+            )
 
 
 def test_readmes_and_builder_have_no_stale_model_or_test_counts() -> None:
-    """Multilingual READMEs must reflect 11 verified models and avoid hardcoded 43-test counts."""
+    """Multilingual READMEs must reflect 12 verified models and avoid hardcoded 43-test counts."""
     build_src = BUILD_SCRIPT.read_text(encoding="utf-8")
     assert "all 4 complete models" not in build_src
-    assert "all 6 complete models" in build_src
+    assert "all 6 complete models" not in build_src
+    assert "all 7 complete models" in build_src
 
     stale_9_patterns = [
         r"9\s*模型",
@@ -235,7 +243,7 @@ def test_readmes_and_builder_have_no_stale_model_or_test_counts() -> None:
                 f"{readme_path.name} contains stale hardcoded 43-test count matching /{pat}/"
             )
         results_line = next(ln for ln in text.splitlines() if "├── results/" in ln)
-        assert "11" in results_line, f"{readme_path.name} results/ tree line must mention 11 models: {results_line}"
+        assert "12" in results_line, f"{readme_path.name} results/ tree line must mention 12 models: {results_line}"
 
 
 def test_sync_editorial_cli_patches_only_editorial_strings(tmp_path: Path) -> None:
