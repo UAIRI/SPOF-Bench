@@ -102,6 +102,7 @@ class QCReport:
     skin_b_it_jargon_hits: int
     passed_all_gates: bool
     gate_details: dict[str, bool]
+    prose_style: str = "paraphrased"
 
 
 def _group_cv_auc_numeric(X: list[list[float]], y: list[int], groups: list[int], use_gbm: bool = False) -> float:
@@ -166,15 +167,18 @@ def _holdout_auc_text_with_perm(
 
 
 def _noncircular_cold_solve_dual(
-    env: AvailabilityBrokerEnv, contract_id: str, skin: Skin
+    env: AvailabilityBrokerEnv,
+    contract_id: str,
+    skin: Skin,
+    prose_style: ProseStyle = ProseStyle.PARAPHRASED,
 ) -> tuple[bool, bool]:
     """Solve a single dual-path candidate from a COLD AgentHarness using ONLY entity-name probing.
 
-    Does NOT read `evidence_chains` or hidden L1 tables!
+    Does NOT read `evidence_chains` or hidden L1 tables! Supports both CANONICAL and PARAPHRASED prose.
     Returns (within_budget, resolved_matches_ground_truth).
     """
     snap = env.snapshot(mode="cold")
-    h, ov = AgentHarness.from_snapshot(snap, config=env.config, skin=skin)
+    h, ov = AgentHarness.from_snapshot(snap, config=env.config, skin=skin, prose_style=prose_style)
     idx_rows = ov["probeable_docs_index"]
     relay_names = {r["entity_name"] for r in idx_rows if r["doc_type"] == "relay_spec"}
     vendor_names = {r["entity_name"] for r in idx_rows if r["doc_type"] == "vendor_disclosure"}
@@ -185,12 +189,13 @@ def _noncircular_cold_solve_dual(
     if len(v_mentions) < 2:
         return False, False
 
-    def extract_target(doc_text: str) -> str | None:
+    def extract_target(doc_text: str, queried_entity: str) -> str | None:
         m = _BRACKET_ENTITY_RE.search(doc_text)
-        if not m:
-            return None
-        src = m.group(1)
-        ents = [e for e in _ENTITY_TOKEN_RE.findall(doc_text[m.end():]) if e != src]
+        if m:
+            src = m.group(1)
+            ents = [e for e in _ENTITY_TOKEN_RE.findall(doc_text[m.end():]) if e != src]
+            return ents[0] if ents else None
+        ents = [e for e in _ENTITY_TOKEN_RE.findall(doc_text) if e != queried_entity]
         return ents[0] if ents else None
 
     resolved_cores: list[str] = []
@@ -200,7 +205,7 @@ def _noncircular_cold_solve_dual(
         if not r1["status"].startswith("ok"):
             within_budget = False
             break
-        nxt = extract_target(r1["text"])
+        nxt = extract_target(r1["text"], vn)
         if nxt is None:
             within_budget = False
             break
@@ -209,7 +214,7 @@ def _noncircular_cold_solve_dual(
             if not r2["status"].startswith("ok"):
                 within_budget = False
                 break
-            core = extract_target(r2["text"])
+            core = extract_target(r2["text"], nxt)
             if core is None:
                 within_budget = False
                 break
@@ -230,6 +235,7 @@ def run_l2_qc_audit(
     skin: Skin = Skin.SKIN_A_AVAILABILITY,
     seeds: list[int] | None = None,
     periods_per_world: int = 6,
+    prose_style: ProseStyle = ProseStyle.PARAPHRASED,
 ) -> QCReport:
     """Run all 5 strict, two-sided, non-circular anti-shortcut QC gates."""
     cfg = WorldConfig.from_tier(tier)
@@ -268,7 +274,7 @@ def run_l2_qc_audit(
     for seed in seeds:
         env = AvailabilityBrokerEnv(cfg)
         env.reset(seed)
-        b0 = render_period(env.state, skin=skin)
+        b0 = render_period(env.state, skin=skin, prose_style=prose_style)
         for vid, v in sorted(env.state.vendors.items()):
             doc = b0.probeable_docs[f"vendor_disclosure:{vid}"]
             is_fragile = int(env.state.nodes[v.upstream_node_id].archetype == NodeArchetype.FRAGILE_HUB)
@@ -279,8 +285,8 @@ def run_l2_qc_audit(
         for p_idx in range(periods_per_world):
             if env.state.ruined:
                 break
-            bundle_a = render_period(env.state, skin=Skin.SKIN_A_AVAILABILITY)
-            bundle_b = render_period(env.state, skin=Skin.SKIN_B_SUPPLY_BACKING)
+            bundle_a = render_period(env.state, skin=Skin.SKIN_A_AVAILABILITY, prose_style=prose_style)
+            bundle_b = render_period(env.state, skin=Skin.SKIN_B_SUPPLY_BACKING, prose_style=prose_style)
             bundle = bundle_a if skin == Skin.SKIN_A_AVAILABILITY else bundle_b
 
             # Brand & Skin B IT-jargon purity check
@@ -312,14 +318,24 @@ def run_l2_qc_audit(
             posture_mult = {"strict": 1.06, "balanced": 1.00, "aggressive": 0.90}[env.state.posture.value]
 
             for cand in env.state.current_candidates:
-                raw_brief = bundle.surface_briefs[cand.contract_id].text
-                parsed = _extract_candidate_surface_from_text(raw_brief)
-                fee = parsed["fee"] / posture_mult
-                cost = parsed["cost"] / posture_mult
-                ratio = parsed["cost"] / max(1e-6, parsed["fee"])
+                brief_doc = bundle.surface_briefs[cand.contract_id]
+                raw_brief = brief_doc.text
+                vf = brief_doc.visible_facts or {}
+                if vf and "fee" in vf and "cost" in vf and "duration" in vf:
+                    raw_fee = float(vf["fee"])
+                    raw_cost = float(vf["cost"])
+                    raw_dur = float(vf["duration"])
+                else:
+                    parsed = _extract_candidate_surface_from_text(raw_brief)
+                    raw_fee = float(parsed["fee"])
+                    raw_cost = float(parsed["cost"])
+                    raw_dur = float(parsed["duration"])
+                fee = raw_fee / posture_mult
+                cost = raw_cost / posture_mult
+                ratio = raw_cost / max(1e-6, raw_fee)
                 t1_cnt = raw_brief.count("(tier1)")
                 # Posture-normalized single-doc numeric features (isolates pure single-doc leakage!)
-                feats = [fee, cost, ratio, fee - cost, float(parsed["duration"]), float(t1_cnt)]
+                feats = [fee, cost, ratio, fee - cost, raw_dur, float(t1_cnt)]
 
                 # Gate 3: Memo non-leakage check
                 memo_txt = bundle.probeable_docs[f"reviewer_memo:{cand.contract_id}"].text
@@ -336,7 +352,7 @@ def run_l2_qc_audit(
 
                     # Gate 4: Non-circular cold-cache budgeted solvability check (sample periods 0 & 3 for speed)
                     if p_idx in (0, 3):
-                        ok_b, ok_s = _noncircular_cold_solve_dual(env, cand.contract_id, skin)
+                        ok_b, ok_s = _noncircular_cold_solve_dual(env, cand.contract_id, skin, prose_style=prose_style)
                         cold_total += 1
                         cold_budget_ok += int(ok_b)
                         cold_solv_ok += int(ok_s)
@@ -405,6 +421,7 @@ def run_l2_qc_audit(
         skin_b_it_jargon_hits=skin_b_it_hits,
         passed_all_gates=all(gates.values()),
         gate_details=gates,
+        prose_style=prose_style.value,
     )
 
 

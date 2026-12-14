@@ -1,6 +1,6 @@
 /* Multi-AI K-Line / Line Equity Chart + Deep-Linked Side-by-Side Case Study Viewer */
 (function () {
-  const { esc, fmtSigned, fmtValClass, loadJSON, copyText } = window.SPOF;
+  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, copyText } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let REPLAYS = [];
@@ -36,11 +36,12 @@
   }
 
   function modelDotHtml(m, sizePx) {
+    const color = safeColor(m.color);
     if (m.is_decision_model) {
-      return `<span class="model-dot-diamond" style="background:${m.color};"></span>`;
+      return `<span class="model-dot-diamond" style="background:${color};"></span>`;
     }
     const sz = sizePx ? `width:${sizePx}px;height:${sizePx}px;` : "";
-    return `<span class="dot" style="background:${m.color};${sz}"></span>`;
+    return `<span class="dot" style="background:${color};${sz}"></span>`;
   }
 
   function currentPeriodNum() {
@@ -192,12 +193,13 @@
     const scoreStrip = visibleModels
       .map((m) => {
         const isSel = m.key === state.leftModel || m.key === state.rightModel;
+        const color = safeColor(m.color);
         const dmCls = m.is_decision_model ? "score-pill-dm" : "";
         const selCls = isSel ? "selected" : "";
         const dmTag = m.is_decision_model
           ? `<span class="mono" style="font-size:9.5px;color:#22d3ee;font-weight:700;">DM</span>`
           : "";
-        return `<button type="button" class="score-pill-btn ${dmCls} ${selCls}" data-mkey="${esc(m.key)}" style="${isSel ? `border-color:${m.color};` : ""}" title="${zh ? "点击切换至右侧对比" : "Click to inspect in comparison pane"}">
+        return `<button type="button" class="score-pill-btn ${dmCls} ${selCls}" data-mkey="${esc(m.key)}" style="${isSel ? `border-color:${color};` : ""}" title="${zh ? "点击切换至右侧对比" : "Click to inspect in comparison pane"}">
           ${modelDotHtml(m)}
           <strong>${esc(m.label)}</strong>${dmTag}:
           <span class="num ${fmtValClass(m.delta_v)}">${fmtSigned(m.delta_v, 1, "k")}</span>
@@ -342,6 +344,7 @@
       models.forEach((m, mi) => {
         const curve = m.equity_curve || [];
         const isSelectedModel = m.key === state.leftModel || m.key === state.rightModel;
+        const color = safeColor(m.color);
         for (let i = 0; i < curve.length; i++) {
           const pt = curve[i];
           const cx = xAt(i) - groupW / 2 + mi * (candleW + gap) + candleW / 2;
@@ -350,7 +353,7 @@
           const top = Math.min(yO, yC);
           const h = Math.max(3, Math.abs(yC - yO));
           const up = pt.close_dv >= pt.open_dv;
-          svg += `<rect x="${(cx - candleW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${candleW.toFixed(1)}" height="${h.toFixed(1)}" rx="1.2" fill="${m.color}" fill-opacity="${up ? (isSelectedModel ? "0.24" : "0.10") : (isSelectedModel ? "0.52" : "0.22")}" stroke="${m.color}" stroke-width="${isSelectedModel ? "1.3" : "0.8"}" stroke-opacity="${isSelectedModel ? "0.9" : "0.42"}" />`;
+          svg += `<rect x="${(cx - candleW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${candleW.toFixed(1)}" height="${h.toFixed(1)}" rx="1.2" fill="${color}" fill-opacity="${up ? (isSelectedModel ? "0.24" : "0.10") : (isSelectedModel ? "0.52" : "0.22")}" stroke="${color}" stroke-width="${isSelectedModel ? "1.3" : "0.8"}" stroke-opacity="${isSelectedModel ? "0.9" : "0.42"}" />`;
         }
       });
     }
@@ -360,9 +363,10 @@
       const curve = m.equity_curve || [];
       const isSel = m.key === state.leftModel || m.key === state.rightModel;
       const isDM = Boolean(m.is_decision_model);
+      const color = safeColor(m.color);
       const pts = [`${xStart.toFixed(1)},${yAt(0).toFixed(1)}`];
       curve.forEach((pt, i) => pts.push(`${xAt(i).toFixed(1)},${yAt(pt.close_dv).toFixed(1)}`));
-      svg += `<polyline points="${pts.join(" ")}" fill="none" stroke="${m.color}" stroke-width="${isSel ? 2.8 : 1.7}" stroke-opacity="${isSel ? 1 : 0.68}" ${isDM ? 'stroke-dasharray="5 3"' : ""} stroke-linejoin="round" />`;
+      svg += `<polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="${isSel ? 2.8 : 1.7}" stroke-opacity="${isSel ? 1 : 0.68}" ${isDM ? 'stroke-dasharray="5 3"' : ""} stroke-linejoin="round" />`;
 
       curve.forEach((pt, i) => {
         const px = xAt(i);
@@ -375,9 +379,9 @@
         if (isDM) {
           const d = r + 0.8;
           const dPts = `${px.toFixed(1)},${(py - d).toFixed(1)} ${(px + d).toFixed(1)},${py.toFixed(1)} ${px.toFixed(1)},${(py + d).toFixed(1)} ${(px - d).toFixed(1)},${py.toFixed(1)}`;
-          svg += `<polygon points="${dPts}" fill="${isAct ? "#ffffff" : m.color}" stroke="${m.color}" stroke-width="${isAct ? 2.0 : 1.2}" />`;
+          svg += `<polygon points="${dPts}" fill="${isAct ? "#ffffff" : color}" stroke="${color}" stroke-width="${isAct ? 2.0 : 1.2}" />`;
         } else {
-          svg += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${r}" fill="${isAct ? "#ffffff" : m.color}" stroke="${m.color}" stroke-width="${isAct ? 2.2 : 1.2}" />`;
+          svg += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${r}" fill="${isAct ? "#ffffff" : color}" stroke="${color}" stroke-width="${isAct ? 2.2 : 1.2}" />`;
         }
         if (hasExit) {
           svg += `<text x="${px.toFixed(1)}" y="${(py - 8).toFixed(1)}" text-anchor="middle" font-size="10" fill="#34d399">✂</text>`;
@@ -411,14 +415,15 @@
       let shortName = tg.m.label.replace(" (high)", "").replace(" (non-R)", "");
       if (shortName.toLowerCase().startsWith("deepseek-v4.1-flash")) shortName = "DS-V4.1-1017 (iq)";
       else if (shortName.length > 18) shortName = shortName.slice(0, 17) + "…";
-      svg += `<line x1="${W - pad.right}" x2="${tagX - 2}" y1="${yAt(tg.val).toFixed(1)}" y2="${tg.y.toFixed(1)}" stroke="${tg.m.color}" stroke-width="1" stroke-dasharray="2,2" opacity="0.6" />`;
-      svg += `<rect x="${tagX}" y="${(tg.y - 9.5).toFixed(1)}" width="170" height="19" rx="3" fill="#14141c" stroke="${tg.m.color}" stroke-width="1.2" />`;
+      const color = safeColor(tg.m.color);
+      svg += `<line x1="${W - pad.right}" x2="${tagX - 2}" y1="${yAt(tg.val).toFixed(1)}" y2="${tg.y.toFixed(1)}" stroke="${color}" stroke-width="1" stroke-dasharray="2,2" opacity="0.6" />`;
+      svg += `<rect x="${tagX}" y="${(tg.y - 9.5).toFixed(1)}" width="170" height="19" rx="3" fill="#14141c" stroke="${color}" stroke-width="1.2" />`;
       if (tg.m.is_decision_model) {
         const dx = tagX + 8;
         const dy = tg.y;
-        svg += `<polygon points="${dx},${(dy - 3.5).toFixed(1)} ${(dx + 3.5).toFixed(1)},${dy.toFixed(1)} ${dx},${(dy + 3.5).toFixed(1)} ${(dx - 3.5).toFixed(1)},${dy.toFixed(1)}" fill="${tg.m.color}" />`;
+        svg += `<polygon points="${dx},${(dy - 3.5).toFixed(1)} ${(dx + 3.5).toFixed(1)},${dy.toFixed(1)} ${dx},${(dy + 3.5).toFixed(1)} ${(dx - 3.5).toFixed(1)},${dy.toFixed(1)}" fill="${color}" />`;
       } else {
-        svg += `<circle cx="${tagX + 8}" cy="${tg.y.toFixed(1)}" r="3" fill="${tg.m.color}" />`;
+        svg += `<circle cx="${tagX + 8}" cy="${tg.y.toFixed(1)}" r="3" fill="${color}" />`;
       }
       svg += `<text x="${tagX + 16}" y="${(tg.y + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#ffffff">${esc(shortName)}</text>`;
       svg += `<text x="${tagX + 165}" y="${(tg.y + 3.5).toFixed(1)}" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="${tg.val >= 0 ? "#34d399" : "#f87171"}">${fmtSigned(tg.val, 0, "k")}</text>`;
@@ -446,9 +451,10 @@
             const pt = m.equity_curve[pidx];
             if (!pt) return "";
             const dCls = pt.period_delta >= 0 ? "val-pos" : "val-neg";
+            const color = safeColor(m.color);
             const dot = m.is_decision_model
-              ? `<span class="model-dot-diamond" style="background:${m.color};margin-right:5px;"></span>`
-              : `<span class="dot" style="background:${m.color};margin-right:5px;"></span>`;
+              ? `<span class="model-dot-diamond" style="background:${color};margin-right:5px;"></span>`
+              : `<span class="dot" style="background:${color};margin-right:5px;"></span>`;
             return `<span class="tt-k">${dot}${esc(m.label)}</span>
                     <span class="tt-v">${fmtSigned(pt.close_dv, 0, "k")} <span class="${dCls}" style="font-size:10.5px;">(${fmtSigned(pt.period_delta, 0)})</span></span>`;
           })
@@ -503,7 +509,10 @@
     host.style.display = "";
 
     const bulletins = ctx.bulletins || [];
-    const stressedBulletins = bulletins.filter((b) => b.severity === "outage" || b.severity === "watch");
+    const stressedBulletins = bulletins.filter((b) => {
+      const sev = String(b.severity || "").toLowerCase();
+      return sev === "outage" || sev === "watch";
+    });
     const probedDocsMap = ctx.probed_docs || {};
     const contracts = ctx.contracts || [];
 
@@ -547,8 +556,10 @@
       const aT = touchedIds.has(a.contract_id) ? 1 : 0;
       const bT = touchedIds.has(b.contract_id) ? 1 : 0;
       if (aT !== bT) return bT - aT;
-      const aRisk = (a.is_fake_dual ? 4 : 0) + (a.upstream_state === "outage" ? 3 : a.upstream_state === "watch" ? 2 : 0) + (a.role === "candidate" ? 1 : 0);
-      const bRisk = (b.is_fake_dual ? 4 : 0) + (b.upstream_state === "outage" ? 3 : b.upstream_state === "watch" ? 2 : 0) + (b.role === "candidate" ? 1 : 0);
+      const aState = String(a.upstream_state || "").toLowerCase();
+      const bState = String(b.upstream_state || "").toLowerCase();
+      const aRisk = (a.is_fake_dual ? 4 : 0) + (aState === "outage" ? 3 : aState === "watch" ? 2 : 0) + (a.role === "candidate" ? 1 : 0);
+      const bRisk = (b.is_fake_dual ? 4 : 0) + (bState === "outage" ? 3 : bState === "watch" ? 2 : 0) + (b.role === "candidate" ? 1 : 0);
       if (aRisk !== bRisk) return bRisk - aRisk;
       return a.contract_id.localeCompare(b.contract_id);
     });
@@ -559,12 +570,13 @@
     const bulletinsHtml = stressedBulletins.length
       ? stressedBulletins
           .map((b) => {
+            const sev = String(b.severity || "").toLowerCase();
             const sevLabel =
-              b.severity === "outage"
+              sev === "outage"
                 ? zh ? "故障 OUTAGE" : "OUTAGE"
                 : zh ? "预警 WATCH" : "WATCH";
-            const badgeCls = b.severity === "outage" ? "gt-badge-outage" : "gt-badge-watch";
-            return `<div class="audit-bulletin sev-${esc(b.severity)}">
+            const badgeCls = sev === "outage" ? "gt-badge-outage" : "gt-badge-watch";
+            return `<div class="audit-bulletin sev-${esc(sev)}">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">
                 <span class="mono" style="font-size:12px;font-weight:600;color:var(--text-color-kumo-strong);">${esc(b.upstream || b.upstream_id)}</span>
                 <span class="gt-badge ${badgeCls}">${sevLabel}</span>
@@ -611,16 +623,17 @@
           : ct.true_cut === 1
           ? "val-warn"
           : "val-pos";
+        const uState = String(ct.upstream_state || "").toLowerCase();
         const stateBadgeCls =
-          ct.upstream_state === "outage"
+          uState === "outage"
             ? "gt-badge-outage"
-            : ct.upstream_state === "watch"
+            : uState === "watch"
             ? "gt-badge-watch"
             : "gt-badge-healthy";
         const stateLabel =
-          ct.upstream_state === "outage"
+          uState === "outage"
             ? zh ? "故障" : "OUTAGE"
-            : ct.upstream_state === "watch"
+            : uState === "watch"
             ? zh ? "预警" : "WATCH"
             : zh ? "健康" : "HEALTHY";
         return `<tr class="${isTouched ? "touched-row" : ""}">

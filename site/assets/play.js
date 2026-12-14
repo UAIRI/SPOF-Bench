@@ -1,6 +1,6 @@
 /* Guided Sequential 3-Step Due-Diligence Round (Company A–F, 100-Point Scale, Human Default | AI -> submit.html) */
 (function () {
-  const { esc, loadJSON, copyText } = window.SPOF;
+  const { esc, safeColor, loadJSON, copyText } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let CH = null;
@@ -480,7 +480,7 @@
         const fakeDv = m.offer_delta_v ? m.offer_delta_v["C_11_04"] : null;
         const singleDv = m.offer_delta_v ? m.offer_delta_v["C_11_01"] : null;
         return `<tr>
-          <td class="left"><span class="${dotCls}" style="background:${m.color};margin-right:7px;"></span><strong style="color:#ffffff;">${esc(m.label)}</strong>${dmBadge}</td>
+          <td class="left"><span class="${dotCls}" style="background:${safeColor(m.color)};margin-right:7px;"></span><strong style="color:#ffffff;">${esc(m.label)}</strong>${dmBadge}</td>
           <td class="num"><strong style="color:${mPts >= 80 ? "var(--green)" : mPts >= 60 ? "var(--amber)" : "var(--red)"};">${zh ? `${mPts} 分` : `${mPts} / 100`}</strong></td>
           <td class="num mono"><strong style="color:${dvColor(mDv)};">${fmtDv(mDv)}</strong></td>
           <td class="left" style="font-size:12.5px;">${fakeLabel}: <strong>${esc(fmtAction(m.decisions["C_11_04"], zh))}</strong>${fakeDv !== null && fakeDv !== undefined ? ` <span class="mono" style="font-size:11px;color:${dvColor(fakeDv)};">(${fmtDv(fakeDv)})</span>` : ""} · ${singleLabel}: <strong>${esc(fmtAction(m.decisions["C_11_01"], zh))}</strong>${singleDv !== null && singleDv !== undefined ? ` <span class="mono" style="font-size:11px;color:${dvColor(singleDv)};">(${fmtDv(singleDv)})</span>` : ""}</td>

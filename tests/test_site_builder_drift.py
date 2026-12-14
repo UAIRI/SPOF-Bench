@@ -154,3 +154,22 @@ def test_drift_check_fails_on_stale_artifacts(tmp_path: Path, monkeypatch: pytes
         p.write_text(json.dumps(data), encoding="utf-8")
 
     assert builder.verify_site_artifacts() == 1
+
+
+def test_site_js_preserves_safe_color_xss_hardening() -> None:
+    """Ensure PR #4 safeColor XSS hardening is preserved in replays.js and play.js."""
+    for rel in ("site/assets/replays.js", "site/assets/play.js"):
+        src = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        assert "safeColor" in src, f"{rel} must import and use safeColor"
+        assert "${m.color}" not in src, f"Raw m.color interpolation found in {rel}"
+        assert "${tg.m.color}" not in src, f"Raw tg.m.color interpolation found in {rel}"
+
+
+def test_replays_js_handles_uppercase_upstream_state() -> None:
+    """Ensure replays.js normalizes upstream_state case-insensitively (OUTAGE/WATCH/HEALTHY)."""
+    src = (REPO_ROOT / "site/assets/replays.js").read_text(encoding="utf-8")
+    assert 'String(ct.upstream_state || "").toLowerCase()' in src
+    assert 'String(a.upstream_state || "").toLowerCase()' in src
+    assert 'ct.upstream_state === "outage"' not in src
+    assert 'ct.upstream_state === "watch"' not in src
+
