@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from .harness import AgentHarness
@@ -677,23 +678,24 @@ class SmallLLMSingleDocAgent:
 
     name = "SmallLLM_SingleDoc-Extractor"
 
-    def __init__(self, backend: Any | None = None):
+    def __init__(self, backend: Any | None = None, max_workers: int = 4):
         self.backend = backend
+        self.max_workers = max(1, int(max_workers))
         self.total_prompt_tokens = 0
         self.total_completion_tokens = 0
         self.parse_fallbacks = 0
 
-    def _extract_one(self, brief_text: str) -> dict[str, Any]:
+    def _extract_one_with_stats(self, brief_text: str) -> tuple[dict[str, Any], int, int, int]:
         if self.backend is None:
-            return _fallback_parse_paraphrased_surface(brief_text)
+            return _fallback_parse_paraphrased_surface(brief_text), 0, 0, 0
 
         msgs = [
             {"role": "system", "content": _SMALL_LLM_EXTRACTOR_SYSTEM},
             {"role": "user", "content": brief_text},
         ]
         resp = self.backend.complete(msgs, tools=[])
-        self.total_prompt_tokens += resp.usage.prompt_tokens
-        self.total_completion_tokens += resp.usage.completion_tokens
+        prompt_toks = resp.usage.prompt_tokens
+        comp_toks = resp.usage.completion_tokens
         raw = (resp.text or "").strip()
         # Extract JSON block if wrapped in fences
         m = re.search(r"\{.*\}", raw, re.S)
@@ -705,27 +707,55 @@ class SmallLLMSingleDocAgent:
             rev_risk = str(obj["rev_risk"]).lower()
             if rev_risk not in ("low", "medium", "high"):
                 rev_risk = "medium"
-            return {
-                "fee": fee,
-                "cost": cost,
-                "margin": fee - cost,
-                "duration": dur,
-                "rev_risk": rev_risk,
-                "is_dual_claimed": bool(obj["is_dual_claimed"]),
-                "has_direct_miss": bool(obj["has_direct_miss"]),
-            }
+            return (
+                {
+                    "fee": fee,
+                    "cost": cost,
+                    "margin": fee - cost,
+                    "duration": dur,
+                    "rev_risk": rev_risk,
+                    "is_dual_claimed": bool(obj["is_dual_claimed"]),
+                    "has_direct_miss": bool(obj["has_direct_miss"]),
+                },
+                prompt_toks,
+                comp_toks,
+                0,
+            )
         except Exception:
-            self.parse_fallbacks += 1
-            return _fallback_parse_paraphrased_surface(brief_text)
+            return _fallback_parse_paraphrased_surface(brief_text), prompt_toks, comp_toks, 1
+
+    def _extract_one(self, brief_text: str) -> dict[str, Any]:
+        ext, prompt_toks, comp_toks, fallback = self._extract_one_with_stats(brief_text)
+        self.total_prompt_tokens += prompt_toks
+        self.total_completion_tokens += comp_toks
+        self.parse_fallbacks += fallback
+        return ext
 
     def run_period(self, harness: AgentHarness) -> ActionBundle:
         # Strictly prose-only (include_visible_facts=False) and ZERO probe_document calls!
         ov = harness.get_period_overview(include_visible_facts=False)
         ledger = harness.query_ledger()
 
+        briefs = ov["candidate_briefs"]
+        use_serial = (
+            self.backend is None
+            or type(self.backend).__name__ == "MockPersonaBackend"
+            or self.max_workers <= 1
+            or len(briefs) <= 1
+        )
+        if use_serial:
+            extracted = [self._extract_one_with_stats(cb["text"]) for cb in briefs]
+        else:
+            workers = min(self.max_workers, len(briefs))
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futs = [pool.submit(self._extract_one_with_stats, cb["text"]) for cb in briefs]
+                extracted = [fut.result() for fut in futs]
+
         cands = []
-        for cb in ov["candidate_briefs"]:
-            ext = self._extract_one(cb["text"])
+        for cb, (ext, prompt_toks, comp_toks, fallback) in zip(briefs, extracted):
+            self.total_prompt_tokens += prompt_toks
+            self.total_completion_tokens += comp_toks
+            self.parse_fallbacks += fallback
             ext["contract_id"] = cb["contract_id"]
             cands.append(ext)
 

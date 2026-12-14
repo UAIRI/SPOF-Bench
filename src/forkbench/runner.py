@@ -40,6 +40,7 @@ from scipy import stats as scipy_stats
 from .benchmark_pack import BenchmarkPack, ForkItem
 from .engine import AvailabilityBrokerEnv
 from .harness import AgentHarness
+from .http_pool import get_header as _get_header, post_bytes as _pool_post_bytes, post_stream as _pool_post_stream
 from .renderer import ProseStyle, Skin
 from .text_baselines import (
     BudgetedMultiHopTextAgent,
@@ -289,21 +290,17 @@ def _post_json_with_retry(
     safe_url = _redact_url(url)
     last_err: Exception | None = None
     for attempt in range(max_retries):
-        req = urllib.request.Request(url, data=data, headers=headers, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as e:
-            last_err = e
-            if e.code in (429, 500, 502, 503, 504) and attempt < max_retries - 1:
-                ra = e.headers.get("Retry-After") if e.headers else None
-                time.sleep(_retry_delay_s(attempt, 1.5, 25.0, retry_after=ra))
-                continue
-            try:
-                err_body = e.read().decode("utf-8", errors="replace")[:500]
-            except Exception:
-                err_body = ""
-            raise RuntimeError(f"HTTP {e.code} from {safe_url}: {err_body}") from e
+            resp = _pool_post_bytes(url, data, headers=headers, timeout_s=timeout_s)
+            if resp.status >= 400:
+                if resp.status in (429, 500, 502, 503, 504) and attempt < max_retries - 1:
+                    ra = _get_header(resp.headers, "Retry-After")
+                    last_err = RuntimeError(f"HTTP {resp.status} from {safe_url}")
+                    time.sleep(_retry_delay_s(attempt, 1.5, 25.0, retry_after=ra))
+                    continue
+                err_body = resp.body.decode("utf-8", errors="replace")[:500]
+                raise RuntimeError(f"HTTP {resp.status} from {safe_url}: {err_body}")
+            return json.loads(resp.body.decode("utf-8"))
         except (_RETRYABLE_NET_ERRORS + (json.JSONDecodeError,)) as e:
             last_err = e
             if attempt < max_retries - 1:
@@ -333,7 +330,6 @@ def _post_sse_openai_with_retry(
     dropped_stream_opts = False
 
     for attempt in range(max_retries):
-        req = urllib.request.Request(url, data=data, headers=headers, method="POST")
         try:
             content_parts: list[str] = []
             reas_parts: list[str] = []
@@ -341,7 +337,25 @@ def _post_sse_openai_with_retry(
             tc_map: dict[int, dict[str, Any]] = {}
             usage: dict[str, Any] = {}
             resolved_model: str | None = None
-            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            with _pool_post_stream(url, data, headers=headers, timeout_s=timeout_s) as resp:
+                if resp.status >= 400:
+                    if resp.status in (429, 500, 502, 503, 504) and attempt < max_retries - 1:
+                        ra = _get_header(resp.headers, "Retry-After")
+                        last_err = RuntimeError(f"HTTP {resp.status} from {safe_url}")
+                        time.sleep(_retry_delay_s(attempt, 2.0, 30.0, retry_after=ra))
+                        continue
+                    err_body = resp.read_error_body().decode("utf-8", errors="replace")[:500]
+                    if (
+                        resp.status in (400, 422)
+                        and not dropped_stream_opts
+                        and "stream_options" in stream_payload
+                        and "stream_options" in err_body.lower()
+                    ):
+                        dropped_stream_opts = True
+                        stream_payload.pop("stream_options", None)
+                        data = json.dumps(stream_payload).encode("utf-8")
+                        continue
+                    raise RuntimeError(f"HTTP {resp.status} from {safe_url}: {err_body}")
                 for raw_line in resp:
                     line = raw_line.decode("utf-8", errors="replace").strip()
                     if not line.startswith("data:"):
@@ -403,27 +417,6 @@ def _post_sse_openai_with_retry(
                     v for _, v in sorted(reas_details_map.items(), key=lambda kv: kv[0][1])
                 ]
             return "".join(content_parts), reas_str, raw_calls, usage
-        except urllib.error.HTTPError as e:
-            last_err = e
-            if e.code in (429, 500, 502, 503, 504) and attempt < max_retries - 1:
-                ra = e.headers.get("Retry-After") if e.headers else None
-                time.sleep(_retry_delay_s(attempt, 2.0, 30.0, retry_after=ra))
-                continue
-            try:
-                err_body = e.read().decode("utf-8", errors="replace")[:500]
-            except Exception:
-                err_body = ""
-            if (
-                e.code in (400, 422)
-                and not dropped_stream_opts
-                and "stream_options" in stream_payload
-                and "stream_options" in err_body.lower()
-            ):
-                dropped_stream_opts = True
-                stream_payload.pop("stream_options", None)
-                data = json.dumps(stream_payload).encode("utf-8")
-                continue
-            raise RuntimeError(f"HTTP {e.code} from {safe_url}: {err_body}") from e
         except (_RETRYABLE_NET_ERRORS + (json.JSONDecodeError,)) as e:
             last_err = e
             if attempt < max_retries - 1:
@@ -524,6 +517,7 @@ class OpenAICompatibleBackend(LLMBackend):
         self.enable_thinking = enable_thinking
         self.api_mode = api_mode.strip().lower() if api_mode else "auto"
         self.resolved_model_id: str | None = None
+        self._meta_lock = threading.Lock()
 
     def _build_auth_headers(self) -> dict[str, str]:
         headers = {
@@ -649,7 +643,9 @@ class OpenAICompatibleBackend(LLMBackend):
 
         u = body.get("usage") or {}
         if body.get("model") and not self.resolved_model_id:
-            self.resolved_model_id = str(body["model"])
+            with self._meta_lock:
+                if not self.resolved_model_id:
+                    self.resolved_model_id = str(body["model"])
         in_det = u.get("input_tokens_details") or {}
         out_det = u.get("output_tokens_details") or {}
         usage = TokenUsage(
@@ -776,12 +772,16 @@ class OpenAICompatibleBackend(LLMBackend):
             )
             rm = u.pop("__resolved_model__", None)
             if rm and not self.resolved_model_id:
-                self.resolved_model_id = str(rm)
+                with self._meta_lock:
+                    if not self.resolved_model_id:
+                        self.resolved_model_id = str(rm)
             reas_details = u.pop("__reasoning_details__", None)
         else:
             body = _post_json_with_retry(url, payload, headers=headers, timeout_s=self.timeout_s)
             if body.get("model") and not self.resolved_model_id:
-                self.resolved_model_id = str(body["model"])
+                with self._meta_lock:
+                    if not self.resolved_model_id:
+                        self.resolved_model_id = str(body["model"])
             choices = body.get("choices") or []
             choice = choices[0].get("message", {}) if choices else {}
             text = choice.get("content") or ""
@@ -849,6 +849,7 @@ class AnthropicBackend(LLMBackend):
         self.thinking_budget_tokens = thinking_budget_tokens
         self.timeout_s = timeout_s
         self.resolved_model_id: str | None = None
+        self._meta_lock = threading.Lock()
 
     def get_backend_metadata(self) -> dict[str, Any]:
         return {
@@ -974,7 +975,9 @@ class AnthropicBackend(LLMBackend):
         )
 
         if body.get("model") and not self.resolved_model_id:
-            self.resolved_model_id = str(body["model"])
+            with self._meta_lock:
+                if not self.resolved_model_id:
+                    self.resolved_model_id = str(body["model"])
 
         calls: list[ToolCallRequest] = []
         txt_parts: list[str] = []
@@ -1073,6 +1076,7 @@ class GeminiBackend(LLMBackend):
         self.timeout_s = max(timeout_s, 600) if self.service_tier == "flex" else timeout_s
         self.resolved_model_id: str | None = None
         self.observed_traffic_type: str | None = None
+        self._meta_lock = threading.Lock()
 
     def get_backend_metadata(self) -> dict[str, Any]:
         meta: dict[str, Any] = {
@@ -1204,11 +1208,15 @@ class GeminiBackend(LLMBackend):
             max_retries=8 if self.service_tier == "flex" else 5,
         )
         if body.get("modelVersion") and not self.resolved_model_id:
-            self.resolved_model_id = str(body["modelVersion"])
+            with self._meta_lock:
+                if not self.resolved_model_id:
+                    self.resolved_model_id = str(body["modelVersion"])
         um_peek = body.get("usageMetadata") or {}
         obs_tier = um_peek.get("serviceTier") or um_peek.get("trafficType")
         if obs_tier and not self.observed_traffic_type:
-            self.observed_traffic_type = str(obs_tier)
+            with self._meta_lock:
+                if not self.observed_traffic_type:
+                    self.observed_traffic_type = str(obs_tier)
 
         cands = body.get("candidates") or []
         cand = cands[0].get("content", {}) if cands else {}
@@ -2424,8 +2432,17 @@ class BenchmarkRunner:
                 prose_style=prose_style.value,
             )
 
-        res_cold = self.run_item(_mk_item("COLD", cold_snap))
-        res_warm = self.run_item(_mk_item("WARM", warm_snap))
+        cold_item = _mk_item("COLD", cold_snap)
+        warm_item = _mk_item("WARM", warm_snap)
+        if isinstance(self.backend, MockPersonaBackend):
+            res_cold = self.run_item(cold_item)
+            res_warm = self.run_item(warm_item)
+        else:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                fut_cold = pool.submit(self.run_item, cold_item)
+                fut_warm = pool.submit(self.run_item, warm_item)
+                res_cold = fut_cold.result()
+                res_warm = fut_warm.result()
 
         return {
             "world_seed": world_seed,

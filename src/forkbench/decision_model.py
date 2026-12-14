@@ -33,11 +33,13 @@ import time
 import urllib.error
 import urllib.request
 from abc import ABC, abstractmethod
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .runner import LLMBackend, LLMResponse, TokenUsage, ToolCallRequest, _retry_delay_s
+from .http_pool import get_header as _get_header, post_bytes as _pool_post_bytes
+from .runner import LLMBackend, LLMResponse, TokenUsage, ToolCallRequest, _redact_url, _retry_delay_s
 
 # Strictly observable surface regexes covering canonical + paraphrased prose (Skin A & B).
 _FEE_RE = re.compile(r"(?:\$|USD\s*)(\d+(?:\.\d+)?)k\b", re.IGNORECASE)
@@ -128,6 +130,7 @@ class TypeSafeJevClient(DecisionClient):
         max_retries: int = 6,
         long_context_char_threshold: int = 90000,
         max_questions_per_batch: int = 120,
+        max_chunk_workers: int = 4,
     ) -> None:
         self.model_name = model_name
         self.base_url = base_url
@@ -135,6 +138,7 @@ class TypeSafeJevClient(DecisionClient):
         self.max_retries = max_retries
         self.long_context_char_threshold = long_context_char_threshold
         self.max_questions_per_batch = max_questions_per_batch
+        self.max_chunk_workers = max(1, int(max_chunk_workers))
 
         if api_key is not None:
             self._api_key = api_key.strip()
@@ -168,45 +172,49 @@ class TypeSafeJevClient(DecisionClient):
         if len(body) > self.long_context_char_threshold:
             headers["TypeSafe-Danger-Zone-Long-Context"] = "true"
 
+        safe_url = _redact_url(self.base_url)
         last_err: Exception | None = None
         for attempt in range(self.max_retries):
-            req = urllib.request.Request(self.base_url, data=body, headers=headers, method="POST")
             t0 = time.monotonic()
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
-                    raw = resp.read().decode("utf-8")
-                    elapsed_ms = int(round((time.monotonic() - t0) * 1000))
-                    data = json.loads(raw)
-                    usage = data.get("usage") or {}
-                    hdr = {
-                        k: v
-                        for k, v in dict(resp.headers).items()
-                        if k.lower().startswith(("x-", "retry", "request", "typesafe"))
-                    }
-                    return DecisionBatchResponse(
-                        answers=data.get("answers") or {},
-                        input_tokens=int(usage.get("input_tokens", 0)),
-                        output_tokens=int(usage.get("output_tokens", 0)),
-                        latency_ms=elapsed_ms,
-                        status_code=resp.status,
-                        model_version=data.get("model"),
-                        raw_headers=hdr,
-                    )
-            except urllib.error.HTTPError as e:
-                raw_err = e.read().decode("utf-8", errors="replace")
-                retry_after = e.headers.get("Retry-After") if e.headers else None
-                if e.code in (408, 429, 500, 502, 503, 504) and attempt < self.max_retries - 1:
-                    time.sleep(_retry_delay_s(attempt, base=1.0, cap=25.0, retry_after=retry_after))
-                    last_err = RuntimeError(f"Jev HTTP {e.code}: {raw_err[:400]}")
-                    continue
-                raise RuntimeError(f"Jev API error HTTP {e.code}: {raw_err[:600]}") from e
+                resp = _pool_post_bytes(self.base_url, body, headers=headers, timeout_s=self.timeout_s)
+                if resp.status >= 400:
+                    raw_err = resp.body.decode("utf-8", errors="replace")
+                    retry_after = _get_header(resp.headers, "Retry-After")
+                    if resp.status in (408, 429, 500, 502, 503, 504) and attempt < self.max_retries - 1:
+                        time.sleep(_retry_delay_s(attempt, base=1.0, cap=25.0, retry_after=retry_after))
+                        last_err = RuntimeError(f"Jev HTTP {resp.status} from {safe_url}: {raw_err[:400]}")
+                        continue
+                    raise RuntimeError(f"Jev API error HTTP {resp.status} from {safe_url}: {raw_err[:600]}")
+                raw = resp.body.decode("utf-8")
+                elapsed_ms = int(round((time.monotonic() - t0) * 1000))
+                data = json.loads(raw)
+                usage = data.get("usage") or {}
+                hdr = {
+                    k: v
+                    for k, v in dict(resp.headers).items()
+                    if k.lower().startswith(("x-", "retry", "request", "typesafe"))
+                }
+                return DecisionBatchResponse(
+                    answers=data.get("answers") or {},
+                    input_tokens=int(usage.get("input_tokens", 0)),
+                    output_tokens=int(usage.get("output_tokens", 0)),
+                    latency_ms=elapsed_ms,
+                    status_code=resp.status,
+                    model_version=data.get("model"),
+                    raw_headers=hdr,
+                )
+            except RuntimeError:
+                raise
             except Exception as e:
                 if attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=20.0))
                     last_err = e
                     continue
-                raise RuntimeError(f"Jev request failed after {self.max_retries} attempts: {e}") from e
-        raise RuntimeError(f"Jev request exhausted retries: {last_err}")
+                raise RuntimeError(
+                    f"Jev request to {safe_url} failed after {self.max_retries} attempts: {e}"
+                ) from e
+        raise RuntimeError(f"Jev request to {safe_url} exhausted retries: {last_err}")
 
     def ask(
         self,
@@ -220,14 +228,24 @@ class TypeSafeJevClient(DecisionClient):
             return self._single_call(state, questions)
 
         # Deterministic chunking if a question map ever exceeds batch size.
+        chunks = [
+            dict(q_items[i : i + self.max_questions_per_batch])
+            for i in range(0, len(q_items), self.max_questions_per_batch)
+        ]
+        workers = min(self.max_chunk_workers, len(chunks))
+        if workers <= 1:
+            results = [self._single_call(state, chunk) for chunk in chunks]
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futs = [pool.submit(self._single_call, state, chunk) for chunk in chunks]
+                results = [fut.result() for fut in futs]
+
         merged_answers: dict[str, Any] = {}
         total_in = 0
         total_out = 0
         total_ms = 0
         model_ver: str | None = None
-        for i in range(0, len(q_items), self.max_questions_per_batch):
-            chunk = dict(q_items[i : i + self.max_questions_per_batch])
-            res = self._single_call(state, chunk)
+        for res in results:
             merged_answers.update(res.answers)
             total_in += res.input_tokens
             total_out += res.output_tokens
@@ -261,12 +279,14 @@ class OpenRouterDecisionsClient(DecisionClient):
         timeout_s: float = 120.0,
         max_retries: int = 6,
         max_questions_per_batch: int = 120,
+        max_chunk_workers: int = 4,
     ) -> None:
         self.model_name = model_name
         self.base_url = base_url
         self.timeout_s = timeout_s
         self.max_retries = max_retries
         self.max_questions_per_batch = max_questions_per_batch
+        self.max_chunk_workers = max(1, int(max_chunk_workers))
 
         if api_key is not None:
             self._api_key = api_key.strip()
@@ -309,53 +329,59 @@ class OpenRouterDecisionsClient(DecisionClient):
             "User-Agent": "spof-bench-decision-eval/0.7",
         }
 
+        safe_url = _redact_url(self.base_url)
         last_err: Exception | None = None
         for attempt in range(self.max_retries):
-            req = urllib.request.Request(self.base_url, data=body, headers=headers, method="POST")
             t0 = time.monotonic()
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
-                    raw = resp.read().decode("utf-8")
-                    elapsed_ms = int(round((time.monotonic() - t0) * 1000))
-                    data = json.loads(raw)
-                    usage = data.get("usage") or {}
-                    raw_answers = data.get("answers") or data.get("results") or {}
-                    mapped_answers: dict[str, Any] = {}
-                    for ek, val in raw_answers.items():
-                        mapped_answers[enc_to_orig.get(ek, ek)] = val
-                    in_tok = int(usage.get("input_tokens") or usage.get("prompt_tokens") or 0)
-                    out_tok = int(usage.get("output_tokens") or usage.get("completion_tokens") or 0)
-                    hdr = {
-                        k: v
-                        for k, v in dict(resp.headers).items()
-                        if k.lower().startswith(("x-", "retry", "request"))
-                    }
-                    if "cost" in usage:
-                        hdr["x-openrouter-cost"] = str(usage["cost"])
-                    return DecisionBatchResponse(
-                        answers=mapped_answers,
-                        input_tokens=in_tok,
-                        output_tokens=out_tok,
-                        latency_ms=elapsed_ms,
-                        status_code=resp.status,
-                        model_version=data.get("model") or self.model_name,
-                        raw_headers=hdr,
+                resp = _pool_post_bytes(self.base_url, body, headers=headers, timeout_s=self.timeout_s)
+                if resp.status >= 400:
+                    raw_err = resp.body.decode("utf-8", errors="replace")
+                    retry_after = _get_header(resp.headers, "Retry-After")
+                    if resp.status in (408, 429, 500, 502, 503, 504) and attempt < self.max_retries - 1:
+                        time.sleep(_retry_delay_s(attempt, base=1.0, cap=25.0, retry_after=retry_after))
+                        last_err = RuntimeError(f"OpenRouter HTTP {resp.status} from {safe_url}: {raw_err[:400]}")
+                        continue
+                    raise RuntimeError(
+                        f"OpenRouter Decisions error HTTP {resp.status} from {safe_url}: {raw_err[:600]}"
                     )
-            except urllib.error.HTTPError as e:
-                raw_err = e.read().decode("utf-8", errors="replace")
-                retry_after = e.headers.get("Retry-After") if e.headers else None
-                if e.code in (408, 429, 500, 502, 503, 504) and attempt < self.max_retries - 1:
-                    time.sleep(_retry_delay_s(attempt, base=1.0, cap=25.0, retry_after=retry_after))
-                    last_err = RuntimeError(f"OpenRouter HTTP {e.code}: {raw_err[:400]}")
-                    continue
-                raise RuntimeError(f"OpenRouter Decisions error HTTP {e.code}: {raw_err[:600]}") from e
+                raw = resp.body.decode("utf-8")
+                elapsed_ms = int(round((time.monotonic() - t0) * 1000))
+                data = json.loads(raw)
+                usage = data.get("usage") or {}
+                raw_answers = data.get("answers") or data.get("results") or {}
+                mapped_answers: dict[str, Any] = {}
+                for ek, val in raw_answers.items():
+                    mapped_answers[enc_to_orig.get(ek, ek)] = val
+                in_tok = int(usage.get("input_tokens") or usage.get("prompt_tokens") or 0)
+                out_tok = int(usage.get("output_tokens") or usage.get("completion_tokens") or 0)
+                hdr = {
+                    k: v
+                    for k, v in dict(resp.headers).items()
+                    if k.lower().startswith(("x-", "retry", "request"))
+                }
+                if "cost" in usage:
+                    hdr["x-openrouter-cost"] = str(usage["cost"])
+                return DecisionBatchResponse(
+                    answers=mapped_answers,
+                    input_tokens=in_tok,
+                    output_tokens=out_tok,
+                    latency_ms=elapsed_ms,
+                    status_code=resp.status,
+                    model_version=data.get("model") or self.model_name,
+                    raw_headers=hdr,
+                )
+            except RuntimeError:
+                raise
             except Exception as e:
                 if attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=20.0))
                     last_err = e
                     continue
-                raise RuntimeError(f"OpenRouter Decisions request failed after {self.max_retries} attempts: {e}") from e
-        raise RuntimeError(f"OpenRouter Decisions exhausted retries: {last_err}")
+                raise RuntimeError(
+                    f"OpenRouter Decisions request to {safe_url} failed after {self.max_retries} attempts: {e}"
+                ) from e
+        raise RuntimeError(f"OpenRouter Decisions exhausted retries for {safe_url}: {last_err}")
 
     def ask(
         self,
@@ -368,14 +394,24 @@ class OpenRouterDecisionsClient(DecisionClient):
         if len(q_items) <= self.max_questions_per_batch:
             return self._single_call(state, questions)
 
+        chunks = [
+            dict(q_items[i : i + self.max_questions_per_batch])
+            for i in range(0, len(q_items), self.max_questions_per_batch)
+        ]
+        workers = min(self.max_chunk_workers, len(chunks))
+        if workers <= 1:
+            results = [self._single_call(state, chunk) for chunk in chunks]
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futs = [pool.submit(self._single_call, state, chunk) for chunk in chunks]
+                results = [fut.result() for fut in futs]
+
         merged_answers: dict[str, Any] = {}
         total_in = 0
         total_out = 0
         total_ms = 0
         model_ver: str | None = None
-        for i in range(0, len(q_items), self.max_questions_per_batch):
-            chunk = dict(q_items[i : i + self.max_questions_per_batch])
-            res = self._single_call(state, chunk)
+        for res in results:
             merged_answers.update(res.answers)
             total_in += res.input_tokens
             total_out += res.output_tokens
