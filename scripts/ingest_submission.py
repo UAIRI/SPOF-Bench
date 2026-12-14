@@ -212,9 +212,9 @@ def _split_metrics(
 
     n = len(replayed_items)
     dvs = [float(_num(r, "delta_v", 0.0)) for r in replayed_items]
-    mean_dv = sum(dvs) / n if n else 0.0
+    mean_dv = math.fsum(dvs) / n if n else 0.0
     se = (
-        math.sqrt(sum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1)))
+        math.sqrt(math.fsum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1)))
         if n > 1
         else 0.0
     )

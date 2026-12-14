@@ -1059,9 +1059,9 @@ def _compute_split_metrics(
     """Compute exact per-split metrics matching analyze_v07_core_base64_5model.py definitions."""
     n = len(items)
     dvs = [float(r["delta_v"]) for r in items]
-    mean_dv = sum(dvs) / n if n else 0.0
+    mean_dv = math.fsum(dvs) / n if n else 0.0
     se = (
-        math.sqrt(sum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1)))
+        math.sqrt(math.fsum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1)))
         if n > 1
         else 0.0
     )
@@ -1260,9 +1260,9 @@ def _compute_split_metrics_from_submission(
 
     n = len(items)
     dvs = [float(r["delta_v"]) for r in items]
-    mean_dv = sum(dvs) / n if n else 0.0
+    mean_dv = math.fsum(dvs) / n if n else 0.0
     se = (
-        math.sqrt(sum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1)))
+        math.sqrt(math.fsum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1)))
         if n > 1
         else 0.0
     )
@@ -1843,17 +1843,17 @@ def build_benchmark_data_from_submissions(
     cold_pack_items = [it for it in pack.items if it.group == "base" and it.cold_triage]
     cold_ref_map = {
         "full_ref": round(
-            sum(float(it.reference_delta_v) for it in cold_pack_items)
+            math.fsum(float(it.reference_delta_v) for it in cold_pack_items)
             / len(cold_pack_items),
             2,
         ),
         "fair_ref": round(
-            sum(float(it.fair_reference_delta_v) for it in cold_pack_items)
+            math.fsum(float(it.fair_reference_delta_v) for it in cold_pack_items)
             / len(cold_pack_items),
             2,
         ),
         "do_nothing": round(
-            sum(float(it.do_nothing_delta_v) for it in cold_pack_items)
+            math.fsum(float(it.do_nothing_delta_v) for it in cold_pack_items)
             / len(cold_pack_items),
             2,
         ),
@@ -2658,17 +2658,17 @@ def main(argv: list[str] | None = None) -> None:
     cold_pack_items = [it for it in pack.items if it.group == "base" and it.cold_triage]
     cold_ref_map = {
         "full_ref": round(
-            sum(float(it.reference_delta_v) for it in cold_pack_items)
+            math.fsum(float(it.reference_delta_v) for it in cold_pack_items)
             / len(cold_pack_items),
             2,
         ),
         "fair_ref": round(
-            sum(float(it.fair_reference_delta_v) for it in cold_pack_items)
+            math.fsum(float(it.fair_reference_delta_v) for it in cold_pack_items)
             / len(cold_pack_items),
             2,
         ),
         "do_nothing": round(
-            sum(float(it.do_nothing_delta_v) for it in cold_pack_items)
+            math.fsum(float(it.do_nothing_delta_v) for it in cold_pack_items)
             / len(cold_pack_items),
             2,
         ),
