@@ -80,8 +80,8 @@
   --text-color-kumo-default: oklch(95% 0 0);
   --text-color-kumo-subtle: #a1a1aa;
   --text-color-kumo-subtle: oklch(70.8% 0 0);
-  --text-color-kumo-inactive: #71717a;
-  --text-color-kumo-inactive: oklch(52% 0 0);
+  --text-color-kumo-inactive: #82828c;
+  --text-color-kumo-inactive: oklch(60% 0 0);
   --text-color-kumo-inverse: #0c0c0e;
   --text-color-kumo-inverse: oklch(14.5% 0 0);
   --text-color-kumo-link: #60a5fa;
