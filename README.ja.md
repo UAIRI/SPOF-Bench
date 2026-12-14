@@ -1,4 +1,4 @@
-# SPOF-Bench (v0.7.0)
+# SPOF-Bench
 
 [English](README.md) | [简体中文](README.zh-CN.md) | **日本語** | [Français](README.fr.md)
 
@@ -75,19 +75,28 @@ pip install -e ".[inspect,dev]"
 pytest -q
 ```
 
-> **パッケージ名前空間について：** 凍結された v0.7.0 パックの SHA-256 ハッシュおよびリプレイ完全再現性を維持するため、内部 Python パッケージ名は `forkbench` を保持しています。
+> **パッケージ名前空間について：** `spof_bench` が正規の Python API および Inspect AI タスク名前空間（`spof_bench/spofbench_*`）です。旧来の `forkbench` インポート、CLI（`forkbench-eval`）、および Inspect エイリアスは v0.7.x 系を通じて後方互換のために引き続きサポートされます。
 
 ### 2. 評価の実行
+
+ライブ評価を実行する前に、使用するプロバイダーの API キー環境変数を設定してください：
+
+| プロバイダー | 環境変数 |
+| :--- | :--- |
+| OpenAI / OpenAI 互換 API | `OPENAI_API_KEY` |
+| OpenRouter（LLM および Decisions API） | `OPENROUTER_API_KEY` |
+| Anthropic | `ANTHROPIC_API_KEY` |
+| Google Gemini | `GEMINI_API_KEY` |
+| TypeSafe Jev（意思決定モデル） | `TYPESAFE_API_KEY` |
 
 #### Option A — UK AISI Inspect AI（ツール呼び出し LLM、推奨）
 
 ```bash
 # 12 問スモークテスト
-inspect eval forkbench/spofbench_mini_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
 # 64 問公式リーダーボード評価（デフォルトで再現用トランスクリプト保存）
-inspect eval forkbench/spofbench_core_v07 --model openai/your-model
-# 別名: inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### Option B — ネイティブ CLI（チェックポイント再開対応）
@@ -95,6 +104,7 @@ inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 OpenAI 互換 API（OpenAI、OpenRouter、DeepSeek、DashScope 等）、Anthropic、Google Gemini に対応しています：
 
 ```bash
+export OPENAI_API_KEY="sk-..."   # または OPENROUTER_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY
 spof-bench \
   --pack core --groups base \
   --provider openai --model your-model \
@@ -125,7 +135,7 @@ spof-bench-dm \
 
 ### 3. 決定論的オフライン・リプレイ検証
 
-リーダーボード提出前に、凍結パックとの評価誤差が厳密に `0.0000` であることを確認してください：
+リーダーボード提出前に、凍結パックとの評価誤差が厳密に `0.0000` であることを確認し、軽量な CI 検証用ファイルを出力してください（数 MB の生トランスクリプトや `.ckpt.jsonl` ファイルは git にコミットしないでください）：
 
 ```bash
 spof-bench-verify \
