@@ -118,6 +118,63 @@ function isZh() {
   );
 }
 
+function tr(key, fallbackEn, fallbackZh) {
+  if (
+    typeof window !== "undefined" &&
+    window.SPOF_I18N &&
+    typeof window.SPOF_I18N.t === "function"
+  ) {
+    const val = window.SPOF_I18N.t(key, null);
+    if (val && val !== key) return val;
+  }
+  return isZh() ? fallbackZh : fallbackEn;
+}
+
+let cachedWebGL = null;
+
+function isWebGLApiAbsent() {
+  return (
+    typeof window !== "undefined" &&
+    typeof HTMLCanvasElement !== "undefined" &&
+    !window.WebGLRenderingContext
+  );
+}
+
+export function hasWebGL() {
+  if (cachedWebGL !== null) return cachedWebGL;
+  try {
+    if (typeof document === "undefined" || typeof document.createElement !== "function") {
+      cachedWebGL = false;
+      return cachedWebGL;
+    }
+    const canvas = document.createElement("canvas");
+    if (!canvas || typeof canvas.getContext !== "function") {
+      return true;
+    }
+    const gl =
+      typeof window !== "undefined" &&
+      window.WebGLRenderingContext &&
+      (canvas.getContext("webgl2") || canvas.getContext("webgl"));
+    if (gl) {
+      const loseCtx =
+        typeof gl.getExtension === "function" ? gl.getExtension("WEBGL_lose_context") : null;
+      if (loseCtx && typeof loseCtx.loseContext === "function") {
+        loseCtx.loseContext();
+      }
+      cachedWebGL = true;
+    } else {
+      cachedWebGL = false;
+    }
+  } catch {
+    cachedWebGL = false;
+  }
+  return cachedWebGL;
+}
+
+export function resetWebGLCache() {
+  cachedWebGL = null;
+}
+
 /* --------------------------------------------------------------------------
    Lazy Three.js module import with promise caching & failure reset
    -------------------------------------------------------------------------- */
@@ -144,27 +201,75 @@ export function resetThreeModuleCache() {
    -------------------------------------------------------------------------- */
 const FALLBACK_MESSAGES = {
   load_error_cap3d: {
+    key: null,
     en: "Unable to load the interactive 3D view right now. Switch tabs or reload to retry.",
     zh: "暂时无法加载 3D 交互视图，请切换标签或刷新页面重试。",
   },
   load_error_explorer: {
+    key: null,
     en: "Unable to load the interactive 3D architecture view right now. Click a mode or reload to retry.",
     zh: "暂时无法加载 3D 架构视图，请点击模式按钮或刷新页面重试。",
   },
   webgl_unavailable: {
-    en: "WebGL is unavailable in this browser environment, so the interactive 3D view cannot be rendered.",
-    zh: "当前浏览器环境不支持 WebGL，无法渲染 3D 交互视图。",
+    key: "meth.3d.webglUnavailable",
+    en: "Interactive 3D architecture requires WebGL, which is unavailable in this browser.",
+    zh: "交互式 3D 供应链架构需要 WebGL 支持，当前浏览器环境不可用。",
+  },
+  webgl_lost: {
+    key: "meth.3d.webglLost",
+    en: "WebGL context was lost, so the 3D architecture explorer cannot be displayed.",
+    zh: "WebGL 渲染上下文已丢失，无法继续显示 3D 架构视图。",
+  },
+  cap3d_webgl_unavailable: {
+    key: "home.cap3d.fallbackMsg",
+    en: "3D capability space requires WebGL, which is unavailable in this browser.",
+    zh: "3D 能力空间需要 WebGL 支持，当前浏览器环境不可用。",
+  },
+  cap3d_webgl_lost: {
+    key: "home.cap3d.contextLost",
+    en: "WebGL context was lost, so the 3D capability space cannot be displayed.",
+    zh: "WebGL 渲染上下文已丢失，无法继续显示 3D 能力空间。",
   },
 };
 
 function getFallbackText(reasonKey) {
   const entry = FALLBACK_MESSAGES[reasonKey] || FALLBACK_MESSAGES.load_error_cap3d;
-  return isZh() ? entry.zh : entry.en;
+  return entry.key ? tr(entry.key, entry.en, entry.zh) : (isZh() ? entry.zh : entry.en);
+}
+
+function getCap3DUnavailableTitle() {
+  return tr(
+    "home.cap3d.unavailableTitle",
+    "3D space is unavailable because WebGL is disabled or unsupported in this browser.",
+    "当前浏览器未启用或不支持 WebGL，无法使用 3D 空间视图。"
+  );
+}
+
+function getCap3DUnavailableInline() {
+  return tr(
+    "home.cap3d.unavailableInline",
+    "3D unavailable · WebGL required",
+    "3D 不可用 · 需要 WebGL"
+  );
+}
+
+function getExplorerUnavailableTitle() {
+  return tr(
+    "home.3d.unavailableTitle",
+    "3D controls are disabled because WebGL is unavailable in this browser.",
+    "当前浏览器不支持 WebGL，3D 交互控件已禁用。"
+  );
+}
+
+function findDynamicFallback(stage) {
+  if (!stage) return null;
+  const nodes = Array.from(stage.querySelectorAll(".three-fallback"));
+  return nodes.find((el) => !el.classList.contains("three-fallback-panel")) || null;
 }
 
 function renderThreeFallback(stage, reasonKey) {
   if (!stage) return null;
-  let notice = stage.querySelector(".three-fallback");
+  let notice = findDynamicFallback(stage);
   if (!notice) {
     notice = document.createElement("div");
     notice.className = "three-fallback";
@@ -178,7 +283,7 @@ function renderThreeFallback(stage, reasonKey) {
 
 function clearThreeFallback(stage) {
   if (!stage) return;
-  const notice = stage.querySelector(".three-fallback");
+  const notice = findDynamicFallback(stage);
   if (notice && typeof notice.remove === "function") {
     notice.remove();
   }
@@ -675,6 +780,11 @@ export function initCapabilitySpaceSwitcher(options = {}) {
   if (!stage) return null;
 
   const importer = options.importer;
+  const checkWebGL = () =>
+    typeof options.webglSupported === "boolean" ? options.webglSupported : hasWebGL();
+  const eagerWebGLUnavailable =
+    options.webglSupported === false ||
+    (options.webglSupported === undefined && isWebGLApiAbsent());
   const capViewGroup =
     document.getElementById("cap-view-tabs") ||
     (document.querySelector("[data-cap-view]") && document.querySelector("[data-cap-view]").closest(".tabs"));
@@ -682,11 +792,113 @@ export function initCapabilitySpaceSwitcher(options = {}) {
   const wrap3d = document.getElementById("cap-view-3d");
   const xaxisTabs = document.getElementById("xaxis-tabs");
   const reset3dBtn = document.getElementById("btn-cap3d-reset");
+  const inlineNote = document.getElementById("cap-3d-unavailable-note");
+  const fallbackPanel =
+    document.getElementById("pareto-3d-fallback") || stage.querySelector(".three-fallback-panel");
+  const fallbackMsg = fallbackPanel ? fallbackPanel.querySelector(".three-fallback-msg") : null;
+  const back2dBtn = fallbackPanel ? fallbackPanel.querySelector("[data-cap-back-2d]") : null;
+  const hudHint = stage.querySelector(".three-hud-hint");
+  const capButtons = capViewGroup
+    ? Array.from(capViewGroup.querySelectorAll("[data-cap-view]"))
+    : [];
+  const btn2d = capButtons.find((b) => b.getAttribute("data-cap-view") === "2d") || null;
+  const btn3d = capButtons.find((b) => b.getAttribute("data-cap-view") === "3d") || null;
 
   let cap3d = null;
   let mounting = false;
   let currentView = "2d";
   let pendingReset = false;
+  let webglDisabled = false;
+  let fallbackReason = null;
+
+  function syncCapFallbackLang() {
+    if (webglDisabled && btn3d) {
+      btn3d.setAttribute("title", getCap3DUnavailableTitle());
+    }
+    if (inlineNote && !inlineNote.hidden) {
+      inlineNote.textContent = getCap3DUnavailableInline();
+    }
+    if (fallbackPanel && !fallbackPanel.hidden && fallbackMsg && fallbackReason) {
+      fallbackMsg.textContent = getFallbackText(fallbackReason);
+    }
+    const dynNotice = findDynamicFallback(stage);
+    if (dynNotice && dynNotice.dataset.fallbackReason) {
+      dynNotice.textContent = getFallbackText(dynNotice.dataset.fallbackReason);
+    }
+  }
+
+  function disable3DTab() {
+    webglDisabled = true;
+    if (btn3d) {
+      btn3d.disabled = true;
+      btn3d.setAttribute("aria-disabled", "true");
+      btn3d.setAttribute("aria-pressed", "false");
+      btn3d.classList.remove("active");
+      btn3d.setAttribute("title", getCap3DUnavailableTitle());
+    }
+    if (inlineNote) {
+      inlineNote.hidden = false;
+      inlineNote.textContent = getCap3DUnavailableInline();
+    }
+  }
+
+  function show2DView() {
+    currentView = "2d";
+    if (wrap2d) wrap2d.style.display = "";
+    if (wrap3d) wrap3d.style.display = "none";
+    if (xaxisTabs) xaxisTabs.style.display = "";
+    if (btn2d) {
+      btn2d.classList.add("active");
+      btn2d.setAttribute("aria-pressed", "true");
+    }
+    if (btn3d) {
+      btn3d.classList.remove("active");
+      btn3d.setAttribute("aria-pressed", "false");
+    }
+    if (cap3d && typeof cap3d.setActive === "function") {
+      cap3d.setActive(false);
+    }
+  }
+
+  function showCap3DFallback(reasonKey) {
+    fallbackReason = reasonKey;
+    cachedWebGL = false;
+    disable3DTab();
+    if (currentView === "3d" && btn2d) {
+      btn2d.classList.remove("active");
+      btn2d.setAttribute("aria-pressed", "false");
+    }
+    stage.classList.add("is-fallback");
+    if (hudHint) {
+      hudHint.hidden = true;
+      hudHint.style.display = "none";
+    }
+    if (reset3dBtn) {
+      reset3dBtn.hidden = true;
+      reset3dBtn.style.display = "none";
+    }
+    if (fallbackPanel) {
+      clearThreeFallback(stage);
+      fallbackPanel.hidden = false;
+      if (fallbackMsg) {
+        fallbackMsg.textContent = getFallbackText(reasonKey);
+      }
+    } else {
+      renderThreeFallback(stage, reasonKey);
+    }
+  }
+
+  if (back2dBtn) {
+    back2dBtn.addEventListener("click", show2DView);
+  }
+
+  window.addEventListener("spof:langchange", syncCapFallbackLang);
+
+  if (eagerWebGLUnavailable) {
+    disable3DTab();
+    show2DView();
+    return { viewControl: null, mountCap3D: async () => null };
+  }
 
   function applyActiveState() {
     if (!cap3d) return;
@@ -703,16 +915,28 @@ export function initCapabilitySpaceSwitcher(options = {}) {
   }
 
   async function mountCap3D() {
-    if (cap3d || mounting) return cap3d;
+    if (cap3d || mounting || webglDisabled) return cap3d;
+    if (!checkWebGL()) {
+      showCap3DFallback("cap3d_webgl_unavailable");
+      return null;
+    }
     mounting = true;
     try {
       const mod = await loadThreeModule(importer);
-      const instance = mod.initCapabilitySpace3D("pareto-3d-stage");
+      const instance = mod.initCapabilitySpace3D("pareto-3d-stage", {
+        onContextLost: () => {
+          cap3d = null;
+          window.SPOF_CAP_3D = null;
+          showCap3DFallback("cap3d_webgl_lost");
+        },
+      });
       if (!instance) {
-        renderThreeFallback(stage, "webgl_unavailable");
+        showCap3DFallback("cap3d_webgl_unavailable");
         return null;
       }
       clearThreeFallback(stage);
+      if (fallbackPanel) fallbackPanel.hidden = true;
+      stage.classList.remove("is-fallback");
       cap3d = instance;
       window.SPOF_CAP_3D = cap3d;
 
@@ -739,6 +963,7 @@ export function initCapabilitySpaceSwitcher(options = {}) {
 
   if (reset3dBtn) {
     reset3dBtn.addEventListener("click", () => {
+      if (webglDisabled) return;
       if (cap3d) {
         cap3d.reset();
       } else if (currentView === "3d") {
@@ -753,6 +978,11 @@ export function initCapabilitySpaceSwitcher(options = {}) {
     valueAttr: "data-cap-view",
     initialValue: "2d",
     onChange: (mode) => {
+      if (mode === "3d" && (webglDisabled || !checkWebGL())) {
+        disable3DTab();
+        show2DView();
+        return;
+      }
       currentView = mode;
       if (wrap2d) wrap2d.style.display = mode === "2d" ? "" : "none";
       if (wrap3d) wrap3d.style.display = mode === "3d" ? "" : "none";
@@ -770,13 +1000,6 @@ export function initCapabilitySpaceSwitcher(options = {}) {
     },
   });
 
-  window.addEventListener("spof:langchange", () => {
-    const notice = stage.querySelector(".three-fallback");
-    if (notice && notice.dataset.fallbackReason) {
-      notice.textContent = getFallbackText(notice.dataset.fallbackReason);
-    }
-  });
-
   return { viewControl, mountCap3D };
 }
 
@@ -784,8 +1007,12 @@ export function initCapabilitySpaceSwitcher(options = {}) {
    3. Lazy-Loaded 3D Supply-Chain Explorers (Methodology [data-spof-3d-explorer])
    -------------------------------------------------------------------------- */
 export function initSupplyChainExplorers(options = {}) {
-  const importer = options.importer;
   const cards = Array.from(document.querySelectorAll("[data-spof-3d-explorer]"));
+  if (!cards.length) return [];
+
+  const importer = options.importer;
+  const webglSupported =
+    typeof options.webglSupported === "boolean" ? options.webglSupported : hasWebGL();
   const controllers = [];
 
   cards.forEach((card) => {
@@ -793,8 +1020,14 @@ export function initSupplyChainExplorers(options = {}) {
     if (!stage || !stage.id) return;
 
     const initialMode = stage.dataset.initialMode || "d3";
+    const modeBtns = Array.from(card.querySelectorAll("[data-3d-mode]"));
+    const outBtn = card.querySelector("[data-3d-outage]");
+    const resetBtn = card.querySelector("[data-3d-reset]");
+    const hudHint = stage.querySelector(".three-hud-hint");
+    const hudStatus = stage.querySelector(".three-hud-status");
     let controller = null;
     let mounting = false;
+    let webglDisabled = false;
     let pendingMode = null;
     let pendingOutage = false;
     let pendingReset = false;
@@ -802,8 +1035,57 @@ export function initSupplyChainExplorers(options = {}) {
 
     let modeControl = null;
 
+    function getAllControls() {
+      const list = [...modeBtns];
+      if (outBtn) list.push(outBtn);
+      if (resetBtn) list.push(resetBtn);
+      return list;
+    }
+
+    function applyExplorerWebGLUnavailable(reasonKey = "webgl_unavailable") {
+      webglDisabled = true;
+      cachedWebGL = false;
+      if (io) {
+        io.disconnect();
+        io = null;
+      }
+      const title = getExplorerUnavailableTitle();
+      getAllControls().forEach((btn) => {
+        btn.disabled = true;
+        btn.setAttribute("aria-disabled", "true");
+        btn.setAttribute("title", title);
+      });
+      stage.classList.add("is-fallback");
+      if (hudHint) {
+        hudHint.hidden = true;
+        hudHint.style.display = "none";
+      }
+      if (hudStatus) {
+        hudStatus.hidden = true;
+        hudStatus.style.display = "none";
+      }
+      renderThreeFallback(stage, reasonKey);
+    }
+
+    window.addEventListener("spof:langchange", () => {
+      const notice = findDynamicFallback(stage);
+      if (notice && notice.dataset.fallbackReason) {
+        notice.textContent = getFallbackText(notice.dataset.fallbackReason);
+      }
+      if (webglDisabled) {
+        const title = getExplorerUnavailableTitle();
+        getAllControls().forEach((btn) => btn.setAttribute("title", title));
+      }
+    });
+
+    if (!webglSupported) {
+      applyExplorerWebGLUnavailable("webgl_unavailable");
+      controllers.push({ stageId: stage.id, modeControl: null, mountExplorer: async () => null });
+      return;
+    }
+
     async function mountExplorer() {
-      if (controller || mounting) return controller;
+      if (controller || mounting || webglDisabled) return controller;
       mounting = true;
       try {
         const mod = await loadThreeModule(importer);
@@ -813,12 +1095,17 @@ export function initSupplyChainExplorers(options = {}) {
           onModeChange: (nextMode) => {
             if (modeControl) modeControl.setActive(nextMode, { silent: true });
           },
+          onContextLost: () => {
+            controller = null;
+            applyExplorerWebGLUnavailable("webgl_lost");
+          },
         });
         if (!instance) {
-          renderThreeFallback(stage, "webgl_unavailable");
+          applyExplorerWebGLUnavailable("webgl_unavailable");
           return null;
         }
         clearThreeFallback(stage);
+        stage.classList.remove("is-fallback");
         if (io) {
           io.disconnect();
           io = null;
@@ -854,6 +1141,7 @@ export function initSupplyChainExplorers(options = {}) {
       valueAttr: "data-3d-mode",
       initialValue: initialMode,
       onChange: (nextMode) => {
+        if (webglDisabled) return;
         if (controller) {
           controller.setMode(nextMode);
         } else {
@@ -863,9 +1151,9 @@ export function initSupplyChainExplorers(options = {}) {
       },
     });
 
-    const outBtn = card.querySelector("[data-3d-outage]");
     if (outBtn) {
       outBtn.addEventListener("click", () => {
+        if (webglDisabled) return;
         if (controller) {
           controller.triggerOutage();
         } else {
@@ -875,9 +1163,9 @@ export function initSupplyChainExplorers(options = {}) {
       });
     }
 
-    const resetBtn = card.querySelector("[data-3d-reset]");
     if (resetBtn) {
       resetBtn.addEventListener("click", () => {
+        if (webglDisabled) return;
         if (controller) {
           controller.resetCamera();
         } else {
@@ -886,13 +1174,6 @@ export function initSupplyChainExplorers(options = {}) {
         }
       });
     }
-
-    window.addEventListener("spof:langchange", () => {
-      const notice = stage.querySelector(".three-fallback");
-      if (notice && notice.dataset.fallbackReason) {
-        notice.textContent = getFallbackText(notice.dataset.fallbackReason);
-      }
-    });
 
     if ("IntersectionObserver" in window) {
       io = new IntersectionObserver(

@@ -3,19 +3,24 @@
 Outputs (strictly complete public Core Base-64 runs only):
   - site/data/benchmark_data.json
   - site/data/replays_data.json
+  - site/data/replays_index.json
+  - site/data/replays/<item_id>.json
   - site/data/play_challenge.json  (1-turn interactive browser challenge from CORE_V07_006_D2_BASE P11)
 """
 
 from __future__ import annotations
 
+import argparse
+import copy
 import json
 import math
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from forkbench.benchmark_pack import BenchmarkPack
-from forkbench.types import ActionBundle, Posture
-from forkbench.verify_replay import create_replay_harness, extract_actions
+if TYPE_CHECKING:
+    from forkbench.benchmark_pack import BenchmarkPack
+    from forkbench.types import ActionBundle, Posture
+    from forkbench.verify_replay import create_replay_harness, extract_actions
 
 COMPLETE_MODELS = ["gemini-4-neon", "qwen4-max", "deepseek-v4.1-flash-isoquant", "glm-5.4", "qwen4-35b-a3b", "qwen-max"]
 
@@ -51,6 +56,76 @@ LLM_MODEL_FILES: dict[str, dict[str, str]] = {
         "submission_path": "results/submissions/qwen-max.submission.json",
     },
 }
+
+DUPLICATED_PERIOD_EQUITY_FIELDS: tuple[str, ...] = (
+    "open_dv",
+    "close_dv",
+    "period_delta",
+    "cash",
+    "active_count",
+    "reputation",
+)
+
+
+def build_replays_index(replays: list[dict[str, Any]], version: str = "v0.7.0") -> dict[str, Any]:
+    """Build a compact manifest with lightweight metadata for each replay case."""
+    cases: list[dict[str, Any]] = []
+    for case in replays:
+        dvs = [float(m["delta_v"]) for m in case["models"].values()]
+        cases.append(
+            {
+                "item_id": case["item_id"],
+                "slug": case["slug"],
+                "title": case["title"],
+                "title_zh": case["title_zh"],
+                "tier": case["tier"],
+                "cold_triage": bool(case["cold_triage"]),
+                "min_delta_v": min(dvs) if dvs else 0.0,
+                "max_delta_v": max(dvs) if dvs else 0.0,
+            }
+        )
+    return {"version": version, "cases": cases}
+
+
+def strip_duplicated_period_equity_fields(case_obj: dict[str, Any]) -> dict[str, Any]:
+    """Return a deep copy of a replay case with duplicated equity_curve fields omitted from periods."""
+    stripped = copy.deepcopy(case_obj)
+    for model_run in stripped.get("models", {}).values():
+        for per in model_run.get("periods", []):
+            for field in DUPLICATED_PERIOD_EQUITY_FIELDS:
+                per.pop(field, None)
+    return stripped
+
+
+def write_split_replays(
+    out_dir: Path,
+    replays: list[dict[str, Any]],
+    version: str = "v0.7.0",
+) -> tuple[Path, list[Path]]:
+    """Write minified replays_index.json and deduplicated per-case JSON files under out_dir/replays/."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    replays_dir = out_dir / "replays"
+    replays_dir.mkdir(parents=True, exist_ok=True)
+
+    index_payload = build_replays_index(replays, version=version)
+    index_path = out_dir / "replays_index.json"
+    index_path.write_text(
+        json.dumps(index_payload, separators=(",", ":"), ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    case_paths: list[Path] = []
+    for case in replays:
+        item_id = str(case["item_id"])
+        case_path = replays_dir / f"{item_id}.json"
+        case_payload = strip_duplicated_period_equity_fields(case)
+        case_path.write_text(
+            json.dumps(case_payload, separators=(",", ":"), ensure_ascii=False),
+            encoding="utf-8",
+        )
+        case_paths.append(case_path)
+
+    return index_path, case_paths
 
 DECISION_MODEL_RUNS: list[dict[str, Any]] = [
     {
@@ -480,6 +555,9 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
 
 def _compute_equity_curve(it: Any, rec: dict[str, Any], runoff_n: int = 1500) -> list[dict[str, Any]]:
     """Deterministically replay a model's transcript to extract per-period cumulative ΔV (K-line / equity curve)."""
+    from forkbench.types import ActionBundle, Posture
+    from forkbench.verify_replay import create_replay_harness, extract_actions
+
     acts = extract_actions(rec)
     h = create_replay_harness(it)
     v0 = float(h.env.evaluate_current_runoff(n_samples=runoff_n, eval_seed=it.eval_seed).risk_adjusted_value)
@@ -848,6 +926,8 @@ def build_play_challenge(
     label_map: dict[str, str],
 ) -> dict[str, Any]:
     """Extract real 1-turn interactive browser challenge from CORE_V07_006_D2_BASE P11."""
+    from forkbench.verify_replay import create_replay_harness
+
     iid = "CORE_V07_006_D2_BASE"
     it = pack_by_id[iid]
     h = create_replay_harness(it)
@@ -1230,6 +1310,8 @@ def build_replays_data(
     runoff_n: int = 1500,
 ) -> list[dict[str, Any]]:
     """Build curated multi-model replay data across all available LLMs and Decision Models."""
+    from forkbench.verify_replay import create_replay_harness
+
     replays_out: list[dict[str, Any]] = []
     registry = _model_export_registry(label_map)
     rm_map = run_metadata_by_key or {}
@@ -1342,9 +1424,36 @@ def build_replays_data(
     return replays_out
 
 
-def main() -> None:
-    out_dir = Path("site/data")
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Build deterministic JSON bundles for the SPOF-Bench static site.")
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=Path("site/data"),
+        help="Output directory for generated site JSON data (default: site/data).",
+    )
+    parser.add_argument(
+        "--split-replays-only",
+        action="store_true",
+        help="Regenerate replays_index.json and replays/<item_id>.json from existing replays_data.json.",
+    )
+    args = parser.parse_args(argv)
+
+    out_dir = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.split_replays_only:
+        replays_data_path = out_dir / "replays_data.json"
+        raw_replays = json.loads(replays_data_path.read_text(encoding="utf-8"))
+        version = str(raw_replays.get("version", "v0.7.0"))
+        replays_list = list(raw_replays.get("replays", []))
+        index_path, case_paths = write_split_replays(out_dir, replays_list, version=version)
+        print(f"Wrote {index_path} ({index_path.stat().st_size:,} bytes)")
+        for cp in case_paths:
+            print(f"Wrote {cp} ({cp.stat().st_size:,} bytes)")
+        return
+
+    from forkbench.benchmark_pack import BenchmarkPack
 
     pack = BenchmarkPack.load("artifacts/forkbench_core_v0.7.json", verify=True)
     pack_by_id = {it.item_id: it for it in pack.items}
@@ -1788,6 +1897,7 @@ def main() -> None:
         json.dumps({"version": "v0.7.0", "replays": replays_out}, indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
+    index_path, case_paths = write_split_replays(out_dir, replays_out, version="v0.7.0")
 
     play_data = build_play_challenge(pack_by_id, raw_models, label_map)
     (out_dir / "play_challenge.json").write_text(
@@ -1796,6 +1906,9 @@ def main() -> None:
 
     print(f"Wrote {out_dir / 'benchmark_data.json'} ({(out_dir / 'benchmark_data.json').stat().st_size:,} bytes)")
     print(f"Wrote {out_dir / 'replays_data.json'} ({(out_dir / 'replays_data.json').stat().st_size:,} bytes)")
+    print(f"Wrote {index_path} ({index_path.stat().st_size:,} bytes)")
+    for cp in case_paths:
+        print(f"Wrote {cp} ({cp.stat().st_size:,} bytes)")
     print(f"Wrote {out_dir / 'play_challenge.json'} ({(out_dir / 'play_challenge.json').stat().st_size:,} bytes)")
 
 

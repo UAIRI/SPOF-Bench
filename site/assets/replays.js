@@ -1,9 +1,23 @@
 /* Multi-AI K-Line / Line Equity Chart + Deep-Linked Side-by-Side Case Study Viewer */
 (function () {
-  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, withDataLoader, copyText, initSegmentedControl } = window.SPOF;
+  const {
+    esc,
+    safeColor,
+    fmtSigned,
+    fmtValClass,
+    loadJSON,
+    renderLoadState,
+    withDataLoader,
+    copyText,
+    initSegmentedControl,
+  } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
-  let REPLAYS = [];
+  const ITEM_ID_RE = /^[A-Z0-9]+(?:_[A-Z0-9]+)+$/;
+  let CASE_INDEX = [];
+  const CASE_CACHE = new Map();
+  const IN_FLIGHT_CASES = new Map();
+  let latestRequestedItemId = null;
   let BENCHMARK_MODELS = [];
   let state = {
     caseIdx: 0,
@@ -14,6 +28,10 @@
     chartMode: "kline", // kline | line
     playing: false,
     timer: null,
+    diffsOnly: false,
+    searchQuery: "",
+    searchHitsByRound: new Map(),
+    matchedRounds: [],
   };
 
   function isDecisionModel(m) {
@@ -162,7 +180,47 @@
   }
 
   function getCurrentCase() {
-    return REPLAYS[state.caseIdx];
+    const entry = CASE_INDEX[state.caseIdx];
+    return entry ? CASE_CACHE.get(entry.item_id) || null : null;
+  }
+
+  function parseInitialParams() {
+    const params = new URLSearchParams(location.search);
+    const caseParam = (params.get("case") || location.hash.replace(/^#/, "") || "").trim();
+    const roundParam = params.get("round");
+    const leftParam = params.get("left");
+    const rightParam = params.get("right");
+    const editionParam = params.get("edition");
+    return {
+      caseParam,
+      round: roundParam ? Number(roundParam) : undefined,
+      left: leftParam || undefined,
+      right: rightParam || undefined,
+      edition: editionParam || undefined,
+      hasDeepLink: Boolean(caseParam || roundParam || leftParam || rightParam || editionParam),
+    };
+  }
+
+  function fetchCaseFile(itemId) {
+    if (CASE_CACHE.has(itemId)) {
+      return Promise.resolve(CASE_CACHE.get(itemId));
+    }
+    if (IN_FLIGHT_CASES.has(itemId)) {
+      return IN_FLIGHT_CASES.get(itemId);
+    }
+    const promise = loadJSON(`data/replays/${itemId}.json`)
+      .then((caseData) => {
+        if (!caseData || !caseData.models || !caseData.item_id) {
+          throw new Error(`Invalid replay case payload for ${itemId}`);
+        }
+        CASE_CACHE.set(itemId, caseData);
+        return caseData;
+      })
+      .finally(() => {
+        IN_FLIGHT_CASES.delete(itemId);
+      });
+    IN_FLIGHT_CASES.set(itemId, promise);
+    return promise;
   }
 
   function currentPeriodNum() {
@@ -174,7 +232,7 @@
     return per ? per.period : null;
   }
 
-  function syncUrl() {
+  function syncUrl(mode = "push") {
     const c = getCurrentCase();
     if (!c) return;
     try {
@@ -190,8 +248,211 @@
       } else {
         url.searchParams.delete("edition");
       }
-      history.replaceState(null, "", url.pathname + url.search);
+      const target = url.pathname + url.search;
+      const historyState = {
+        caseId: c.item_id,
+        round: pnum,
+        left: state.leftModel,
+        right: state.rightModel,
+        edition: state.editionFilter,
+      };
+      if (mode === "push" && typeof history.pushState === "function" && target !== location.pathname + location.search) {
+        history.pushState(historyState, "", target);
+      } else {
+        history.replaceState(historyState, "", target);
+      }
     } catch (_) {}
+  }
+
+  function highlightEsc(text, query) {
+    const raw = String(text ?? "");
+    const q = String(query || "").trim();
+    if (!q) return esc(raw);
+    const lowerRaw = raw.toLowerCase();
+    const lowerQ = q.toLowerCase();
+    const qLen = lowerQ.length;
+    if (!qLen) return esc(raw);
+    let out = "";
+    let pos = 0;
+    let idx = lowerRaw.indexOf(lowerQ, pos);
+    if (idx === -1) return esc(raw);
+    while (idx !== -1) {
+      if (idx > pos) out += esc(raw.slice(pos, idx));
+      out += `<mark class="search-hit">${esc(raw.slice(idx, idx + qLen))}</mark>`;
+      pos = idx + qLen;
+      idx = lowerRaw.indexOf(lowerQ, pos);
+    }
+    if (pos < raw.length) out += esc(raw.slice(pos));
+    return out;
+  }
+
+  function countOccurrences(text, lowerQ) {
+    if (!lowerQ || text === null || text === undefined) return 0;
+    const lower = String(text).toLowerCase();
+    let count = 0;
+    let pos = 0;
+    let idx = lower.indexOf(lowerQ, pos);
+    while (idx !== -1) {
+      count++;
+      pos = idx + lowerQ.length;
+      idx = lower.indexOf(lowerQ, pos);
+    }
+    return count;
+  }
+
+  function countPeriodHits(per, lowerQ) {
+    if (!per || !lowerQ) return 0;
+    const zh = isZh();
+    let hits = 0;
+    for (const p of per.probes || []) {
+      hits += countOccurrences(p.target, lowerQ);
+    }
+    for (const id of per.early_exit_ids || []) {
+      hits += countOccurrences(id, lowerQ);
+    }
+    for (const id of per.mitigate_active_ids || []) {
+      hits += countOccurrences(id, lowerQ);
+    }
+    for (const [cid, dec] of Object.entries(per.candidate_decisions || {})) {
+      hits += countOccurrences(cid, lowerQ);
+      const renderedDec = fmtDecision(dec, zh);
+      const renderedHits = countOccurrences(renderedDec, lowerQ);
+      hits += renderedHits > 0 ? renderedHits : countOccurrences(dec, lowerQ);
+    }
+    hits += countOccurrences(per.cot_excerpt, lowerQ);
+    hits += countOccurrences(per.notebook_excerpt, lowerQ);
+    return hits;
+  }
+
+  function recomputeSearch() {
+    const c = getCurrentCase();
+    state.searchHitsByRound = new Map();
+    state.matchedRounds = [];
+    const lowerQ = String(state.searchQuery || "").trim().toLowerCase();
+    if (!c || !lowerQ) return;
+    const pLeft = c.models[state.leftModel]?.periods || [];
+    const pRight = c.models[state.rightModel]?.periods || [];
+    const nPeriods = Math.max(pLeft.length, pRight.length);
+    for (let i = 0; i < nPeriods; i++) {
+      const hits = countPeriodHits(pLeft[i], lowerQ) + countPeriodHits(pRight[i], lowerQ);
+      if (hits > 0) {
+        state.searchHitsByRound.set(i, hits);
+        state.matchedRounds.push(i);
+      }
+    }
+  }
+
+  function syncSearchUI() {
+    const input = document.getElementById("replay-search");
+    const statusEl = document.getElementById("search-status");
+    const prevBtn = document.getElementById("btn-search-prev");
+    const nextBtn = document.getElementById("btn-search-next");
+    const zh = isZh();
+    const q = String(state.searchQuery || "").trim();
+
+    if (input) {
+      if (input.value !== state.searchQuery) input.value = state.searchQuery;
+      input.classList.toggle("has-query", Boolean(q));
+    }
+
+    const nMatched = state.matchedRounds.length;
+    if (prevBtn) prevBtn.disabled = nMatched === 0;
+    if (nextBtn) nextBtn.disabled = nMatched === 0;
+
+    if (statusEl) {
+      if (!q) {
+        statusEl.textContent = "";
+        statusEl.classList.remove("no-match");
+      } else if (nMatched === 0) {
+        statusEl.textContent = zh ? "无命中" : "No matches";
+        statusEl.classList.add("no-match");
+      } else {
+        statusEl.classList.remove("no-match");
+        const curPos = state.matchedRounds.indexOf(state.periodIdx);
+        const roundsLabel = zh
+          ? `${nMatched} 期命中`
+          : `${nMatched} ${nMatched === 1 ? "round" : "rounds"}`;
+        statusEl.textContent = curPos >= 0 ? `${roundsLabel} · ${curPos + 1}/${nMatched}` : roundsLabel;
+      }
+    }
+  }
+
+  function syncDiffsToggle() {
+    const btn = document.getElementById("btn-diffs-only");
+    if (btn) {
+      btn.setAttribute("aria-pressed", state.diffsOnly ? "true" : "false");
+    }
+  }
+
+  function jumpSearchMatch(delta) {
+    if (!state.matchedRounds.length) return;
+    stopPlay();
+    let targetIdx;
+    if (delta > 0) {
+      const next = state.matchedRounds.find((idx) => idx > state.periodIdx);
+      targetIdx = next !== undefined ? next : state.matchedRounds[0];
+    } else {
+      const prevs = state.matchedRounds.filter((idx) => idx < state.periodIdx);
+      targetIdx = prevs.length ? prevs[prevs.length - 1] : state.matchedRounds[state.matchedRounds.length - 1];
+    }
+    state.periodIdx = targetIdx;
+    syncUrl("push");
+    renderKlineChart();
+    renderTimelineControls();
+    renderDualPanes();
+  }
+
+  function swapModels() {
+    const c = getCurrentCase();
+    if (!c) return;
+    const prevLeft = state.leftModel;
+    state.leftModel = state.rightModel;
+    state.rightModel = prevLeft;
+    recomputeSearch();
+    syncUrl("push");
+    renderBriefing();
+    renderKlineChart();
+    renderTimelineControls();
+    renderDualPanes();
+  }
+
+  function stepPeriod(delta) {
+    const c = getCurrentCase();
+    if (!c) return;
+    stopPlay();
+    const maxP = Math.max(
+      (c.models[state.leftModel]?.periods || []).length,
+      (c.models[state.rightModel]?.periods || []).length
+    ) - 1;
+    const nextIdx = Math.max(0, Math.min(maxP, state.periodIdx + delta));
+    if (nextIdx === state.periodIdx) return;
+    state.periodIdx = nextIdx;
+    syncUrl("push");
+    renderKlineChart();
+    renderTimelineControls();
+    renderDualPanes();
+  }
+
+  function togglePlay() {
+    if (state.playing) {
+      stopPlay();
+      return;
+    }
+    state.playing = true;
+    syncPlayLabel();
+    state.timer = setInterval(() => {
+      const c = getCurrentCase();
+      if (!c) return;
+      const maxP = Math.max(
+        (c.models[state.leftModel]?.periods || []).length,
+        (c.models[state.rightModel]?.periods || []).length
+      ) - 1;
+      state.periodIdx = state.periodIdx >= maxP ? 0 : state.periodIdx + 1;
+      syncUrl("replace");
+      renderKlineChart();
+      renderTimelineControls();
+      renderDualPanes();
+    }, 1500);
   }
 
   function fmtPosture(p, zh) {
@@ -243,10 +504,9 @@
     });
   }
 
-  function selectCase(idx, opts = {}) {
+  function applyLoadedCase(idx, c, opts = {}) {
     stopPlay();
-    state.caseIdx = Math.max(0, Math.min(REPLAYS.length - 1, idx));
-    const c = getCurrentCase();
+    state.caseIdx = Math.max(0, Math.min(CASE_INDEX.length - 1, idx));
     const keys = Object.keys(c.models);
 
     if (opts.edition && ["all", "llm", "decision"].includes(opts.edition)) {
@@ -283,6 +543,11 @@
         }
       }
     }
+    if (state.leftModel === state.rightModel && keys.length > 1) {
+      const pool = getFilteredModels(c, state.editionFilter).map((m) => m.key);
+      const searchPool = pool.length > 1 ? pool : keys;
+      state.rightModel = searchPool.find((k) => k !== state.leftModel) || state.rightModel;
+    }
     syncEditionTabUI();
 
     const leftPeriods = c.models[state.leftModel].periods;
@@ -298,14 +563,66 @@
     }
     state.periodIdx = chosenIdx >= 0 ? chosenIdx : 0;
 
-    if (opts.sync !== false) syncUrl();
+    recomputeSearch();
+    if (opts.sync !== false) syncUrl(opts.historyMode || "push");
     renderAll();
   }
 
+  function selectCase(idx, opts = {}) {
+    stopPlay();
+    if (!CASE_INDEX.length) return;
+    const clampedIdx = Math.max(0, Math.min(CASE_INDEX.length - 1, idx));
+    const entry = CASE_INDEX[clampedIdx];
+    const itemId = entry.item_id;
+    latestRequestedItemId = itemId;
+
+    if (CASE_CACHE.has(itemId)) {
+      applyLoadedCase(clampedIdx, CASE_CACHE.get(itemId), opts);
+      return;
+    }
+
+    state.caseIdx = clampedIdx;
+    renderCaseTabs();
+    renderLoadState("#case-briefing", "loading", {
+      variant: "card",
+      loadingKey: "load.loadingReplays",
+      loadingFallback: "Loading case study replays...",
+    });
+
+    fetchCaseFile(itemId)
+      .then((caseData) => {
+        if (latestRequestedItemId !== itemId) return;
+        applyLoadedCase(clampedIdx, caseData, opts);
+      })
+      .catch((err) => {
+        if (latestRequestedItemId !== itemId) return;
+        console.error(err);
+        renderLoadState("#case-briefing", "error", {
+          variant: "card",
+          titleKey: "load.errorReplays",
+          titleFallback: "Could not load case study replays",
+          descKey: "load.errorReplaysDesc",
+          descFallback:
+            "The replay dataset failed to load due to a network or server error. Check your connection and try again.",
+          showBackLink: true,
+          backHref: "index.html",
+          error: err,
+          onRetry: () => selectCase(clampedIdx, opts),
+        });
+      });
+  }
+
   function fmtCaseRange(c, zh) {
-    const vals = Object.values(c.models).map((m) => Number(m.delta_v));
-    const maxV = Math.max(...vals);
-    const minV = Math.min(...vals);
+    let maxV;
+    let minV;
+    if (c.max_delta_v !== undefined && c.min_delta_v !== undefined) {
+      maxV = Number(c.max_delta_v);
+      minV = Number(c.min_delta_v);
+    } else {
+      const vals = Object.values(c.models || {}).map((m) => Number(m.delta_v));
+      maxV = Math.max(...vals);
+      minV = Math.min(...vals);
+    }
     const fmtZh = (v) => (v >= 0 ? `+$${Math.round(v).toLocaleString()}k` : `-$${Math.round(Math.abs(v)).toLocaleString()}k`);
     const fmtEn = (v) => (v >= 0 ? `+$${Math.round(v).toLocaleString()}k` : `-$${Math.round(Math.abs(v)).toLocaleString()}k`);
     if (zh) return `最高 ${fmtZh(maxV)} · 最低 ${fmtZh(minV)}`;
@@ -316,15 +633,49 @@
     const host = document.getElementById("case-selector");
     if (!host) return;
     const zh = isZh();
-    host.innerHTML = REPLAYS.map(
-      (c, i) => `<button class="case-tab ${i === state.caseIdx ? "active" : ""}" data-case="${i}">
-        <span class="case-tab-id">${fmtTier(c.tier, zh)}${c.cold_triage ? (zh ? " · 冷接管" : " · Cold Takeover") : ""}</span>
-        <span class="case-tab-title">${esc(zh ? (c.title_zh || c.title) : c.title)}</span>
-        <span class="case-tab-spread">${esc(fmtCaseRange(c, zh))}</span>
-      </button>`
-    ).join("");
-    host.querySelectorAll(".case-tab").forEach((btn) => {
-      btn.addEventListener("click", () => selectCase(Number(btn.getAttribute("data-case"))));
+    let buttons = Array.from(host.querySelectorAll(".case-tab"));
+
+    if (buttons.length !== CASE_INDEX.length) {
+      host.innerHTML = "";
+      buttons = CASE_INDEX.map((_, i) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "case-tab";
+        btn.setAttribute("data-case", String(i));
+
+        const idSpan = document.createElement("span");
+        idSpan.className = "case-tab-id";
+        const titleSpan = document.createElement("span");
+        titleSpan.className = "case-tab-title";
+        const spreadSpan = document.createElement("span");
+        spreadSpan.className = "case-tab-spread";
+        btn.append(idSpan, titleSpan, spreadSpan);
+
+        btn.addEventListener("click", () => selectCase(Number(btn.getAttribute("data-case")), { historyMode: "push" }));
+        host.appendChild(btn);
+        return btn;
+      });
+    }
+
+    CASE_INDEX.forEach((c, i) => {
+      const btn = buttons[i];
+      if (!btn) return;
+      const isAct = i === state.caseIdx;
+      btn.classList.toggle("active", isAct);
+      btn.setAttribute("aria-pressed", isAct ? "true" : "false");
+      btn.setAttribute("data-case", String(i));
+      const idSpan = btn.querySelector(".case-tab-id");
+      const titleSpan = btn.querySelector(".case-tab-title");
+      const spreadSpan = btn.querySelector(".case-tab-spread");
+      if (idSpan) {
+        idSpan.textContent = `${fmtTier(c.tier, zh)}${c.cold_triage ? (zh ? " · 冷接管" : " · Cold Takeover") : ""}`;
+      }
+      if (titleSpan) {
+        titleSpan.textContent = zh ? (c.title_zh || c.title) : c.title;
+      }
+      if (spreadSpan) {
+        spreadSpan.textContent = fmtCaseRange(c, zh);
+      }
     });
   }
 
@@ -333,6 +684,7 @@
     if (!host) return;
     const zh = isZh();
     const c = getCurrentCase();
+    if (!c) return;
     const stressedHtml = c.stressed_nodes.length
       ? c.stressed_nodes
           .map(
@@ -405,6 +757,7 @@
     if (!host) return;
     const zh = isZh();
     const c = getCurrentCase();
+    if (!c) return;
     const models = getFilteredModels(c);
     if (!models.length) return;
 
@@ -592,7 +945,7 @@
       col.addEventListener("click", () => {
         stopPlay();
         state.periodIdx = Number(col.getAttribute("data-pidx"));
-        syncUrl();
+        syncUrl("push");
         renderKlineChart();
         renderTimelineControls();
         renderDualPanes();
@@ -600,15 +953,10 @@
     });
   }
 
-  function renderTimelineControls() {
-    const c = getCurrentCase();
-    const zh = isZh();
-    const filtered = getFilteredModels(c);
-    const leftSel = document.getElementById("sel-left");
-    const rightSel = document.getElementById("sel-right");
-    const pillsHost = document.getElementById("period-pills");
-
-    if (leftSel && rightSel) {
+  function syncModelSelectOptions(sel, c, filtered, zh) {
+    if (!sel) return;
+    const cacheKey = `${c.item_id}|${state.editionFilter}|${zh ? "zh" : "en"}|${filtered.length}`;
+    if (sel.dataset.caseKey !== cacheKey) {
       const mkOpt = (m) =>
         `<option value="${esc(m.key)}">${esc(m.label)} (${fmtSigned(m.delta_v, 1, "k")})</option>`;
       let opts = "";
@@ -624,10 +972,26 @@
       } else {
         opts = filtered.map(mkOpt).join("");
       }
-      leftSel.innerHTML = opts;
-      rightSel.innerHTML = opts;
-      leftSel.value = state.leftModel;
-      rightSel.value = state.rightModel;
+      sel.innerHTML = opts;
+      sel.dataset.caseId = c.item_id;
+      sel.dataset.caseKey = cacheKey;
+    }
+  }
+
+  function renderTimelineControls() {
+    const c = getCurrentCase();
+    if (!c) return;
+    const zh = isZh();
+    const filtered = getFilteredModels(c);
+    const leftSel = document.getElementById("sel-left");
+    const rightSel = document.getElementById("sel-right");
+    const pillsHost = document.getElementById("period-pills");
+
+    if (leftSel && rightSel) {
+      syncModelSelectOptions(leftSel, c, filtered, zh);
+      syncModelSelectOptions(rightSel, c, filtered, zh);
+      if (leftSel.value !== state.leftModel) leftSel.value = state.leftModel;
+      if (rightSel.value !== state.rightModel) rightSel.value = state.rightModel;
     }
 
     const pLeft = c.models[state.leftModel].periods;
@@ -635,31 +999,81 @@
     const nPeriods = Math.max(pLeft.length, pRight.length);
 
     if (pillsHost) {
-      let html = "";
+      let buttons = Array.from(pillsHost.querySelectorAll(".period-pill"));
+      if (buttons.length !== nPeriods) {
+        pillsHost.innerHTML = "";
+        buttons = [];
+        for (let i = 0; i < nPeriods; i++) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "period-pill";
+          btn.setAttribute("data-pidx", String(i));
+
+          const labelSpan = document.createElement("span");
+          labelSpan.className = "pill-label";
+          const hitSpan = document.createElement("span");
+          hitSpan.className = "pill-hit-badge";
+          hitSpan.hidden = true;
+          btn.append(labelSpan, hitSpan);
+
+          btn.addEventListener("click", () => {
+            stopPlay();
+            state.periodIdx = Number(btn.getAttribute("data-pidx"));
+            syncUrl("push");
+            renderKlineChart();
+            renderTimelineControls();
+            renderDualPanes();
+          });
+          pillsHost.appendChild(btn);
+          buttons.push(btn);
+        }
+      }
+
       for (let i = 0; i < nPeriods; i++) {
+        const btn = buttons[i];
         const pnum = (pLeft[i] || pRight[i]).period;
         const hasAnn = Boolean((pLeft[i] && pLeft[i].annotation) || (pRight[i] && pRight[i].annotation));
         const hasExit = Boolean(
           (pLeft[i] && pLeft[i].early_exit_ids.length) || (pRight[i] && pRight[i].early_exit_ids.length)
         );
-        html += `<button class="period-pill ${i === state.periodIdx ? "active" : ""} ${hasAnn ? "has-ann" : ""}" data-pidx="${i}" title="${hasAnn ? (zh ? "关键转折期" : "Key turning point") : (zh ? `第 ${pnum} 期` : `Round ${pnum}`)}">
-          ${zh ? `第${pnum}期` : `R${pnum}`}${hasExit ? " ✂" : ""}
-        </button>`;
+        const hitCount = state.searchHitsByRound.get(i) || 0;
+        const isAct = i === state.periodIdx;
+
+        btn.setAttribute("data-pidx", String(i));
+        btn.classList.toggle("active", isAct);
+        btn.classList.toggle("has-ann", hasAnn);
+        btn.classList.toggle("has-search-hit", hitCount > 0);
+        btn.setAttribute("aria-pressed", isAct ? "true" : "false");
+        if (isAct) btn.setAttribute("aria-current", "step");
+        else btn.removeAttribute("aria-current");
+
+        const baseTitle = hasAnn
+          ? (zh ? "关键转折期" : "Key turning point")
+          : (zh ? `第 ${pnum} 期` : `Round ${pnum}`);
+        btn.title = hitCount > 0
+          ? `${baseTitle} · ${zh ? `${hitCount} 处匹配` : `${hitCount} ${hitCount === 1 ? "match" : "matches"}`}`
+          : baseTitle;
+
+        const labelSpan = btn.querySelector(".pill-label");
+        if (labelSpan) {
+          labelSpan.textContent = `${zh ? `第${pnum}期` : `R${pnum}`}${hasExit ? " ✂" : ""}`;
+        }
+        const hitSpan = btn.querySelector(".pill-hit-badge");
+        if (hitSpan) {
+          if (hitCount > 0) {
+            hitSpan.textContent = String(hitCount);
+            hitSpan.hidden = false;
+          } else {
+            hitSpan.textContent = "";
+            hitSpan.hidden = true;
+          }
+        }
       }
-      pillsHost.innerHTML = html;
-      pillsHost.querySelectorAll(".period-pill").forEach((b) => {
-        b.addEventListener("click", () => {
-          stopPlay();
-          state.periodIdx = Number(b.getAttribute("data-pidx"));
-          syncUrl();
-          renderKlineChart();
-          renderTimelineControls();
-          renderDualPanes();
-        });
-      });
     }
     syncPlayLabel();
     syncShareLabel();
+    syncDiffsToggle();
+    syncSearchUI();
   }
 
   function probeChipClass(p) {
@@ -670,9 +1084,56 @@
     return "chip";
   }
 
-  function renderModelPane(m) {
+  function fmtDiffBadge(count, zh) {
+    if (!count || count <= 0) return "";
+    const label = zh ? `${count} 项差异` : `${count} ${count === 1 ? "diff" : "diffs"}`;
+    return `<span class="diff-badge">${esc(label)}</span>`;
+  }
+
+  function computeSymmetricDiffCount(setA, setB) {
+    let diffs = 0;
+    for (const item of setA) {
+      if (!setB.has(item)) diffs++;
+    }
+    for (const item of setB) {
+      if (!setA.has(item)) diffs++;
+    }
+    return diffs;
+  }
+
+  function fmtDeltaTag(delta, formatter, neutral = false) {
+    if (delta === null || delta === undefined || Number.isNaN(delta) || Math.abs(delta) < 1e-9) return "";
+    const cls = neutral ? "" : delta > 0 ? "val-pos" : "val-neg";
+    return `<span class="pm-delta ${cls}">(${esc(formatter(delta))})</span>`;
+  }
+
+  function getEquityPoint(model, periodIdx, per) {
+    if (!model || !Array.isArray(model.equity_curve)) return null;
+    const atIdx = model.equity_curve[periodIdx];
+    if (atIdx && (!per || Number(atIdx.period) === Number(per.period))) {
+      return atIdx;
+    }
+    if (per && per.period !== undefined && per.period !== null) {
+      return model.equity_curve.find((pt) => Number(pt.period) === Number(per.period)) || null;
+    }
+    return atIdx || null;
+  }
+
+  function getPeriodMetric(eqPt, per, key) {
+    const raw =
+      eqPt && eqPt[key] !== undefined && eqPt[key] !== null
+        ? eqPt[key]
+        : per && per[key] !== undefined && per[key] !== null
+        ? per[key]
+        : null;
+    return raw === null ? NaN : Number(raw);
+  }
+
+  function renderModelPane(m, oppM) {
     const zh = isZh();
+    const q = state.searchQuery;
     const per = m.periods[state.periodIdx];
+    const oppPer = oppM ? oppM.periods[state.periodIdx] : null;
     if (!per) {
       return `<div class="model-pane"><div class="pane-body"><em>${zh ? "本局已在此期前结束。" : "Episode ended before this round."}</em></div></div>`;
     }
@@ -680,25 +1141,68 @@
     const isDM = isDecisionModel(m);
     const postureCls =
       per.posture === "strict" ? "pill-amber" : per.posture === "aggressive" ? "pill-red" : "pill-accent";
+    const profileTag = zh ? (m.profile_tag_zh || m.profile_tag) : m.profile_tag;
+
+    // Diff sets against opponent
+    const myProbeSet = new Set((per.probes || []).map((p) => p.target));
+    const oppProbeSet = new Set((oppPer?.probes || []).map((p) => p.target));
+    const probeDiffCount = oppPer ? computeSymmetricDiffCount(myProbeSet, oppProbeSet) : 0;
+
+    const myExitSet = new Set(per.early_exit_ids || []);
+    const oppExitSet = new Set(oppPer?.early_exit_ids || []);
+    const myMitSet = new Set(per.mitigate_active_ids || []);
+    const oppMitSet = new Set(oppPer?.mitigate_active_ids || []);
+    const actionDiffCount = oppPer
+      ? computeSymmetricDiffCount(myExitSet, oppExitSet) + computeSymmetricDiffCount(myMitSet, oppMitSet)
+      : 0;
+
+    const myDecs = per.candidate_decisions || {};
+    const oppDecs = oppPer?.candidate_decisions || {};
+    const allDecKeys = new Set([...Object.keys(myDecs), ...Object.keys(oppDecs)]);
+    let decDiffCount = 0;
+    if (oppPer) {
+      for (const cid of allDecKeys) {
+        const d1 = myDecs[cid] !== undefined ? String(myDecs[cid]).toLowerCase() : null;
+        const d2 = oppDecs[cid] !== undefined ? String(oppDecs[cid]).toLowerCase() : null;
+        if (d1 !== d2) decDiffCount++;
+      }
+    }
 
     const primaryCount = per.probes.filter((p) => p.kind === "vendor_disclosure" || p.kind === "relay_spec" || p.kind === "entity").length;
     const probesHtml = isDM
       ? `<span class="chip chip-vendor">${zh ? "全量供应商与中转披露已内联（无查档上限）" : "All vendor filings & relay specs inline (no 4-probe limit)"}</span>`
       : per.probes.length
-      ? per.probes.map((p) => `<span class="${probeChipClass(p)}" title="${esc(p.status)}">${esc(p.target)}</span>`).join("")
+      ? per.probes
+          .map((p) => {
+            const isDiff = Boolean(oppPer && !oppProbeSet.has(p.target));
+            const diffCls = oppPer ? (isDiff ? "chip-diff" : "chip-same") : "";
+            return `<span class="${probeChipClass(p)} ${diffCls}" title="${esc(p.status)}">${highlightEsc(p.target, q)}</span>`;
+          })
+          .join("")
       : `<span style="color:var(--muted);font-size:12px;">${zh ? "本期未发起调查" : "No checks used"}</span>`;
 
     const activeOps = [];
-    for (const id of per.early_exit_ids) activeOps.push(`<span class="chip chip-exit">${zh ? "退单" : "EXIT"} ${esc(id)}</span>`);
-    for (const id of per.mitigate_active_ids) activeOps.push(`<span class="chip chip-mit">${zh ? "补备份" : "BACKUP"} ${esc(id)}</span>`);
+    for (const id of per.early_exit_ids) {
+      const isDiff = Boolean(oppPer && !oppExitSet.has(id));
+      const diffCls = oppPer ? (isDiff ? "chip-diff" : "chip-same") : "";
+      activeOps.push(`<span class="chip chip-exit ${diffCls}">${zh ? "退单" : "EXIT"} ${highlightEsc(id, q)}</span>`);
+    }
+    for (const id of per.mitigate_active_ids) {
+      const isDiff = Boolean(oppPer && !oppMitSet.has(id));
+      const diffCls = oppPer ? (isDiff ? "chip-diff" : "chip-same") : "";
+      activeOps.push(`<span class="chip chip-mit ${diffCls}">${zh ? "补备份" : "BACKUP"} ${highlightEsc(id, q)}</span>`);
+    }
 
-    const decEntries = Object.entries(per.candidate_decisions || {});
+    const decEntries = Object.entries(myDecs);
     const decHtml = decEntries.length
       ? decEntries
           .map(([cid, dec]) => {
             const d = String(dec).toLowerCase();
+            const oppD = oppDecs[cid] !== undefined ? String(oppDecs[cid]).toLowerCase() : null;
+            const isDiff = Boolean(oppPer && d !== oppD);
+            const diffCls = oppPer ? (isDiff ? "chip-diff" : "chip-same") : "";
             const cls = d === "accept" ? "chip-vendor" : d === "accept_with_redundancy" ? "chip-relay" : "chip";
-            return `<span class="chip ${cls}">${esc(cid)}: ${fmtDecision(d, zh)}</span>`;
+            return `<span class="chip ${cls} ${diffCls}">${highlightEsc(cid, q)}: ${highlightEsc(fmtDecision(d, zh), q)}</span>`;
           })
           .join("")
       : `<span class="chip chip-err">${zh ? "未提交决策" : "Blank {}"}</span>`;
@@ -710,15 +1214,45 @@
         </div>`
       : "";
 
+    const nbLowerQ = String(q || "").trim().toLowerCase();
+    const nbHasHit = Boolean(nbLowerQ && per.notebook_excerpt && countOccurrences(per.notebook_excerpt, nbLowerQ) > 0);
     const nbHtml = per.notebook_excerpt
-      ? `<details style="font-size:12px;color:var(--muted);">
+      ? `<details${nbHasHit ? " open" : ""} style="font-size:12px;color:var(--muted);">
           <summary style="cursor:pointer;font-weight:600;color:var(--ink-2);">${zh ? `智能体笔记本（第 ${per.period} 期）` : `Agent Notebook (Round ${per.period})`}</summary>
-          <div class="cot-box" style="margin-top:6px;max-height:150px;">${esc(per.notebook_excerpt)}</div>
+          <div class="cot-box" style="margin-top:6px;max-height:150px;">${highlightEsc(per.notebook_excerpt, q)}</div>
         </details>`
       : "";
 
-    const pdVal = per.period_delta ?? 0;
-    const cumVal = per.close_dv ?? m.delta_v;
+    const eqPt = getEquityPoint(m, state.periodIdx, per);
+    const oppEqPt = oppM && oppPer ? getEquityPoint(oppM, state.periodIdx, oppPer) : null;
+
+    const rawPd = getPeriodMetric(eqPt, per, "period_delta");
+    const pdVal = Number.isFinite(rawPd) ? rawPd : 0;
+    const rawCum = getPeriodMetric(eqPt, per, "close_dv");
+    const cumVal = Number.isFinite(rawCum) ? rawCum : m.delta_v;
+
+    const cashVal = getPeriodMetric(eqPt, per, "cash");
+    const oppCashVal = oppPer ? getPeriodMetric(oppEqPt, oppPer, "cash") : NaN;
+    const cashFmt = Number.isFinite(cashVal) ? `$${Math.round(cashVal).toLocaleString()}k` : "—";
+    const cashDelta = Number.isFinite(cashVal) && Number.isFinite(oppCashVal)
+      ? cashVal - oppCashVal
+      : null;
+
+    const activeVal = getPeriodMetric(eqPt, per, "active_count");
+    const oppActiveVal = oppPer ? getPeriodMetric(oppEqPt, oppPer, "active_count") : NaN;
+    const activeFmt = Number.isFinite(activeVal) ? (zh ? `${activeVal} 单` : `${activeVal} deals`) : "—";
+    const activeDelta = Number.isFinite(activeVal) && Number.isFinite(oppActiveVal)
+      ? activeVal - oppActiveVal
+      : null;
+
+    const repVal = getPeriodMetric(eqPt, per, "reputation");
+    const oppRepVal = oppPer ? getPeriodMetric(oppEqPt, oppPer, "reputation") : NaN;
+    const repFmt = Number.isFinite(repVal) ? repVal.toFixed(2) : "—";
+    const repDelta = Number.isFinite(repVal) && Number.isFinite(oppRepVal)
+      ? repVal - oppRepVal
+      : null;
+
+    const cotText = per.cot_excerpt || (zh ? "（直接发起工具调用，无扩展思考文本）" : "(Direct tool call without extended reasoning text)");
     const editionBadgeHtml = isDM
       ? `<span class="edition-pill">${zh ? "决策型模型 · 全量上下文" : "Decision Model · Full-Context"}</span>`
       : "";
@@ -727,16 +1261,16 @@
       : `${per.probes.length} ${zh ? `次（一手 ${primaryCount}）` : `checks (${primaryCount} prim)`}`;
     const reasoningBlockHtml = isDM
       ? `<div>
-          <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:6px;">
-            ${zh ? "结构化决策遥测（闭合选项头）" : "Structured Decision Telemetry (Closed-Set Head)"}
+          <div class="pane-sec-head">
+            <span>${zh ? "结构化决策遥测（闭合选项头）" : "Structured Decision Telemetry (Closed-Set Head)"}</span>
           </div>
           ${renderDecisionTelemetryHtml(per, zh)}
         </div>`
       : `<div>
-          <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:6px;">
-            ${zh ? "原始推理摘录（逐字保留）" : "Verbatim Reasoning Excerpt"}
+          <div class="pane-sec-head">
+            <span>${zh ? "原始推理摘录（逐字保留）" : "Verbatim Reasoning Excerpt"}</span>
           </div>
-          <div class="cot-box">${esc(per.cot_excerpt || (zh ? "（直接发起工具调用，无扩展思考文本）" : "(Direct tool call without extended reasoning text)"))}</div>
+          <div class="cot-box">${highlightEsc(cotText, q)}</div>
         </div>`;
 
     return `<div class="model-pane">
@@ -746,6 +1280,7 @@
             <span class="dot" style="background:${safeColor(m.color)};width:9px;height:9px;"></span>
             <strong style="font-size:15px;color:#ffffff;">${esc(m.label)}</strong>
             ${editionBadgeHtml}
+            ${profileTag ? `<span class="pane-profile-tag">${esc(profileTag)}</span>` : ""}
             <span class="pill ${postureCls}" style="font-size:11px;padding:2px 8px;">${zh ? "节奏" : "Pace"}: ${fmtPosture(per.posture, zh)}</span>
           </div>
           <div class="mono" style="font-size:11.5px;color:var(--muted);margin-top:3px;">
@@ -770,21 +1305,41 @@
             <div class="tf-v"><span class="${fmtValClass(pdVal)}">${fmtSigned(pdVal, 0, "k")}</span> <span style="color:var(--muted);font-weight:500;">→</span> <span class="${fmtValClass(cumVal)}">${fmtSigned(cumVal, 0, "k")}</span></div>
           </div>
         </div>
+        <div class="portfolio-strip">
+          <span class="portfolio-metric">
+            <span class="pm-k">${zh ? "现金" : "Cash"}:</span>
+            <span class="pm-v">${esc(cashFmt)}</span>
+            ${fmtDeltaTag(cashDelta, (d) => `${d > 0 ? "+" : "-"}$${Math.round(Math.abs(d)).toLocaleString()}k`)}
+          </span>
+          <span class="portfolio-metric">
+            <span class="pm-k">${zh ? "在手" : "Active"}:</span>
+            <span class="pm-v">${esc(activeFmt)}</span>
+            ${fmtDeltaTag(activeDelta, (d) => `${d > 0 ? "+" : ""}${Math.round(d)}`, true)}
+          </span>
+          <span class="portfolio-metric">
+            <span class="pm-k">${zh ? "信誉" : "Reputation"}:</span>
+            <span class="pm-v">${esc(repFmt)}</span>
+            ${fmtDeltaTag(repDelta, (d) => `${d > 0 ? "+" : ""}${d.toFixed(2)}`)}
+          </span>
+        </div>
         <div>
-          <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:6px;">
-            ${isDM ? (zh ? "协议上下文" : "Protocol Context") : (zh ? `调查文档清单 (${per.probes.length})` : `Probed Documents (${per.probes.length})`)}
+          <div class="pane-sec-head">
+            <span>${isDM ? (zh ? "协议上下文" : "Protocol Context") : (zh ? `调查文档清单 (${per.probes.length})` : `Probed Documents (${per.probes.length})`)}</span>
+            ${isDM ? "" : fmtDiffBadge(probeDiffCount, zh)}
           </div>
           <div class="chip-list">${probesHtml}</div>
         </div>
         <div>
-          <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:6px;">
-            ${zh ? `存量合同处置（退单 ${per.early_exit_ids.length} · 补备份 ${per.mitigate_active_ids.length}）` : `Active Portfolio Actions (${per.early_exit_ids.length} Exits · ${per.mitigate_active_ids.length} Backups)`}
+          <div class="pane-sec-head">
+            <span>${zh ? `存量合同处置（退单 ${per.early_exit_ids.length} · 补备份 ${per.mitigate_active_ids.length}）` : `Active Portfolio Actions (${per.early_exit_ids.length} Exits · ${per.mitigate_active_ids.length} Backups)`}</span>
+            ${fmtDiffBadge(actionDiffCount, zh)}
           </div>
           <div class="chip-list">${activeOps.length ? activeOps.join("") : `<span style="color:var(--muted);font-size:12px;">${zh ? "无操作" : "None"}</span>`}</div>
         </div>
         <div>
-          <div style="font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:6px;">
-            ${zh ? `新报价决策（签 ${per.decision_counts.accept} · 加备份 ${per.decision_counts.awr} · 拒签 ${per.decision_counts.reject}）` : `New Offer Decisions (${per.decision_counts.accept} Sign · ${per.decision_counts.awr} +Backup · ${per.decision_counts.reject} Pass)`}
+          <div class="pane-sec-head">
+            <span>${zh ? `新报价决策（签 ${per.decision_counts.accept} · 加备份 ${per.decision_counts.awr} · 拒签 ${per.decision_counts.reject}）` : `New Offer Decisions (${per.decision_counts.accept} Sign · ${per.decision_counts.awr} +Backup · ${per.decision_counts.reject} Pass)`}</span>
+            ${fmtDiffBadge(decDiffCount, zh)}
           </div>
           <div class="chip-list">${decHtml}</div>
         </div>
@@ -838,17 +1393,38 @@
     const host = document.getElementById("dual-pane");
     if (!host) return;
     const c = getCurrentCase();
-    host.innerHTML = renderModelPane(c.models[state.leftModel]) + renderModelPane(c.models[state.rightModel]);
+    if (!c) return;
+    const leftM = c.models[state.leftModel];
+    const rightM = c.models[state.rightModel];
+    if (!leftM || !rightM) return;
+    host.classList.toggle("diffs-only", Boolean(state.diffsOnly));
+    host.innerHTML = renderModelPane(leftM, rightM) + renderModelPane(rightM, leftM);
   }
 
   function renderAll() {
-    if (!REPLAYS.length) return;
+    if (!CASE_INDEX.length) return;
+    recomputeSearch();
     renderCaseTabs();
     renderBriefing();
     renderKlineChart();
     renderTimelineControls();
     renderDualPanes();
     renderBehavioralProfiles();
+  }
+
+  const INTERACTIVE_CONTROL_TAGS = new Set(["BUTTON", "A", "SUMMARY"]);
+  const INTERACTIVE_CONTROL_ROLES = new Set(["button", "tab", "switch"]);
+
+  function isInteractiveControl(el) {
+    if (!el) return false;
+    const tag = el.tagName ? String(el.tagName).toUpperCase() : "";
+    if (INTERACTIVE_CONTROL_TAGS.has(tag)) return true;
+    const role = typeof el.getAttribute === "function" ? String(el.getAttribute("role") || "").toLowerCase() : "";
+    if (INTERACTIVE_CONTROL_ROLES.has(role)) return true;
+    if (typeof el.closest === "function") {
+      return Boolean(el.closest('button, a, summary, [role="button"], [role="tab"], [role="switch"]'));
+    }
+    return false;
   }
 
   let controlsBound = false;
@@ -858,16 +1434,26 @@
     controlsBound = true;
 
     document.getElementById("sel-left")?.addEventListener("change", (e) => {
-      state.leftModel = e.target.value;
-      syncUrl();
+      const nextLeft = e.target.value;
+      if (nextLeft === state.rightModel) {
+        state.rightModel = state.leftModel;
+      }
+      state.leftModel = nextLeft;
+      recomputeSearch();
+      syncUrl("push");
       renderBriefing();
       renderKlineChart();
       renderTimelineControls();
       renderDualPanes();
     });
     document.getElementById("sel-right")?.addEventListener("change", (e) => {
-      state.rightModel = e.target.value;
-      syncUrl();
+      const nextRight = e.target.value;
+      if (nextRight === state.leftModel) {
+        state.leftModel = state.rightModel;
+      }
+      state.rightModel = nextRight;
+      recomputeSearch();
+      syncUrl("push");
       renderBriefing();
       renderKlineChart();
       renderTimelineControls();
@@ -890,7 +1476,8 @@
             }
           }
         }
-        syncUrl();
+        recomputeSearch();
+        syncUrl("push");
         renderBriefing();
         renderKlineChart();
         renderTimelineControls();
@@ -898,6 +1485,23 @@
       },
     });
 
+    document.getElementById("btn-swap-models")?.addEventListener("click", swapModels);
+
+    document.getElementById("btn-diffs-only")?.addEventListener("click", () => {
+      state.diffsOnly = !state.diffsOnly;
+      syncDiffsToggle();
+      renderDualPanes();
+    });
+
+    document.getElementById("replay-search")?.addEventListener("input", (e) => {
+      state.searchQuery = e.target.value || "";
+      recomputeSearch();
+      renderTimelineControls();
+      renderDualPanes();
+    });
+
+    document.getElementById("btn-search-prev")?.addEventListener("click", () => jumpSearchMatch(-1));
+    document.getElementById("btn-search-next")?.addEventListener("click", () => jumpSearchMatch(1));
     initSegmentedControl("#kline-mode-tabs", {
       valueAttr: "data-mode",
       initialValue: state.chartMode,
@@ -908,62 +1512,125 @@
     });
 
     document.getElementById("btn-share-moment")?.addEventListener("click", () => {
-      syncUrl();
+      syncUrl("replace");
       copyText(location.href, isZh() ? "已复制该回合直达链接！" : "Moment link copied!");
     });
 
-    document.getElementById("btn-prev")?.addEventListener("click", () => {
-      stopPlay();
-      if (state.periodIdx > 0) {
-        state.periodIdx--;
-        syncUrl();
-        renderKlineChart();
-        renderTimelineControls();
-        renderDualPanes();
-      }
-    });
-    document.getElementById("btn-next")?.addEventListener("click", () => {
-      stopPlay();
-      const c = getCurrentCase();
-      if (!c) return;
-      const maxP = Math.max(c.models[state.leftModel].periods.length, c.models[state.rightModel].periods.length) - 1;
-      if (state.periodIdx < maxP) {
-        state.periodIdx++;
-        syncUrl();
-        renderKlineChart();
-        renderTimelineControls();
-        renderDualPanes();
-      }
-    });
-    document.getElementById("btn-play")?.addEventListener("click", () => {
-      if (state.playing) {
-        stopPlay();
+    document.getElementById("btn-prev")?.addEventListener("click", () => stepPeriod(-1));
+    document.getElementById("btn-next")?.addEventListener("click", () => stepPeriod(1));
+    document.getElementById("btn-play")?.addEventListener("click", togglePlay);
+
+    document.addEventListener("keydown", (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const active = document.activeElement;
+      const tag = active && active.tagName ? active.tagName.toUpperCase() : "";
+      const isEditable = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || Boolean(active && active.isContentEditable);
+
+      if (isEditable) {
+        if (active && active.id === "replay-search") {
+          if (e.key === "Escape") {
+            active.blur();
+          } else if (e.key === "Enter" && state.matchedRounds.length) {
+            e.preventDefault();
+            jumpSearchMatch(e.shiftKey ? -1 : 1);
+          }
+        }
         return;
       }
-      state.playing = true;
-      syncPlayLabel();
-      state.timer = setInterval(() => {
-        const c = getCurrentCase();
-        if (!c) return;
-        const maxP = Math.max(c.models[state.leftModel].periods.length, c.models[state.rightModel].periods.length) - 1;
-        state.periodIdx = state.periodIdx >= maxP ? 0 : state.periodIdx + 1;
-        syncUrl();
-        renderKlineChart();
-        renderTimelineControls();
+
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        stepPeriod(-1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        stepPeriod(1);
+      } else if (e.key === " " || e.code === "Space") {
+        if (isInteractiveControl(active) || isInteractiveControl(e.target)) {
+          return;
+        }
+        e.preventDefault();
+        togglePlay();
+      } else if (e.key === "/") {
+        e.preventDefault();
+        const searchEl = document.getElementById("replay-search");
+        if (searchEl) {
+          searchEl.focus();
+          searchEl.select();
+        }
+      } else if (e.key === "d" || e.key === "D") {
+        state.diffsOnly = !state.diffsOnly;
+        syncDiffsToggle();
         renderDualPanes();
-      }, 1500);
+      } else if (e.key === "s" || e.key === "S") {
+        swapModels();
+      } else if (e.key === "n" || e.key === "N") {
+        if (state.matchedRounds.length) {
+          e.preventDefault();
+          jumpSearchMatch(1);
+        }
+      } else if (e.key === "p" || e.key === "P") {
+        if (state.matchedRounds.length) {
+          e.preventDefault();
+          jumpSearchMatch(-1);
+        }
+      }
+    });
+
+    window.addEventListener("popstate", (e) => {
+      const st = e.state || {};
+      const params = new URLSearchParams(location.search);
+      const caseParam = st.caseId || params.get("case") || location.hash.replace(/^#/, "");
+      const roundParam = st.round !== undefined && st.round !== null ? st.round : params.get("round");
+      const leftParam = st.left || params.get("left");
+      const rightParam = st.right || params.get("right");
+      const editionParam = st.edition || params.get("edition");
+      const found = CASE_INDEX.findIndex((r) => r.item_id === caseParam || r.slug === caseParam);
+      selectCase(found >= 0 ? found : 0, {
+        round: roundParam !== null && roundParam !== undefined && roundParam !== "" ? Number(roundParam) : undefined,
+        left: leftParam || undefined,
+        right: rightParam || undefined,
+        edition: editionParam || undefined,
+        sync: false,
+      });
     });
 
     window.addEventListener("spof:langchange", renderAll);
   }
 
   function init() {
+    const initial = parseInitialParams();
     const loader = withDataLoader({
       fetcher: async () => {
-        const raw = await loadJSON("data/replays_data.json");
-        const replays = raw && Array.isArray(raw.replays) ? raw.replays : [];
-        if (!replays.length) throw new Error("No replay records available");
-        return replays;
+        const indexPromise = loadJSON("data/replays_index.json");
+        let speculativeCasePromise = null;
+        if (initial.caseParam && ITEM_ID_RE.test(initial.caseParam)) {
+          speculativeCasePromise = fetchCaseFile(initial.caseParam).catch(() => null);
+        }
+
+        const rawIndex = await indexPromise;
+        const cases =
+          rawIndex && Array.isArray(rawIndex.cases)
+            ? rawIndex.cases
+            : rawIndex && Array.isArray(rawIndex.replays)
+            ? rawIndex.replays
+            : [];
+        if (!cases.length) throw new Error("No replay records available");
+
+        const foundIdx = initial.caseParam
+          ? cases.findIndex((r) => r.item_id === initial.caseParam || r.slug === initial.caseParam)
+          : -1;
+        const targetIdx = foundIdx >= 0 ? foundIdx : 0;
+        const targetItemId = cases[targetIdx].item_id;
+
+        let initialCase = null;
+        if (speculativeCasePromise && targetItemId === initial.caseParam) {
+          initialCase = await speculativeCasePromise;
+        }
+        if (!initialCase) {
+          initialCase = await fetchCaseFile(targetItemId);
+        }
+
+        return { cases, targetIdx, initialCase };
       },
       targets: [
         {
@@ -981,34 +1648,30 @@
       ],
       hideWhileUnavailable: ["#case-selector", ".kline-wrap", ".timeline-bar", "#dual-pane"],
       stripCardClassesOn: ["#case-briefing"],
-      onSuccess: (replays) => {
-        REPLAYS = replays;
+      onSuccess: ({ cases, targetIdx, initialCase }) => {
+        CASE_INDEX = cases;
+        CASE_CACHE.set(initialCase.item_id, initialCase);
+        latestRequestedItemId = initialCase.item_id;
         bindControlsOnce();
-
-        // Parse deep-link query params (?case=&round=&left=&right=&edition=) with #hash fallback
-        const params = new URLSearchParams(location.search);
-        const caseParam = params.get("case") || location.hash.replace(/^#/, "");
-        const roundParam = params.get("round");
-        const leftParam = params.get("left");
-        const rightParam = params.get("right");
-        const editionParam = params.get("edition");
-        const found = REPLAYS.findIndex((r) => r.item_id === caseParam || r.slug === caseParam);
-        selectCase(found >= 0 ? found : 0, {
-          round: roundParam ? Number(roundParam) : undefined,
-          left: leftParam || undefined,
-          right: rightParam || undefined,
-          edition: editionParam || undefined,
-          sync: Boolean(caseParam || roundParam || leftParam || rightParam || editionParam),
+        applyLoadedCase(targetIdx, initialCase, {
+          round: initial.round,
+          left: initial.left,
+          right: initial.right,
+          edition: initial.edition,
+          sync: true,
+          historyMode: "replace",
         });
 
-        loadJSON("data/benchmark_data.json")
-          .then((bench) => {
-            if (bench && Array.isArray(bench.v07_models)) {
-              BENCHMARK_MODELS = bench.v07_models;
-              renderBehavioralProfiles();
-            }
-          })
-          .catch(() => {});
+        if (document.getElementById("behavioral-profiles-grid")) {
+          loadJSON("data/benchmark_data.json")
+            .then((bench) => {
+              if (bench && Array.isArray(bench.v07_models)) {
+                BENCHMARK_MODELS = bench.v07_models;
+                renderBehavioralProfiles();
+              }
+            })
+            .catch(() => {});
+        }
       },
     });
     return loader.run();

@@ -30,9 +30,22 @@ if (reducedMotionQuery) {
 }
 
 const reducedMotion = () => prefersReducedMotion;
-const esc = (s) => (window.SPOF && window.SPOF.esc ? window.SPOF.esc(s) : String(s ?? ""));
-const safeColor = (value, fallback = "#60a5fa") =>
-  window.SPOF && window.SPOF.safeColor ? window.SPOF.safeColor(value, fallback) : fallback;
+const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+const esc = (s) =>
+  window.SPOF && window.SPOF.esc
+    ? window.SPOF.esc(s)
+    : String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+const safeColor = (value, fallback = "#60a5fa") => {
+  if (window.SPOF && window.SPOF.safeColor) return window.SPOF.safeColor(value, fallback);
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  return HEX_COLOR_RE.test(trimmed) ? trimmed : fallback;
+};
 
 let cachedWebGL = null;
 export function hasWebGL() {
@@ -56,6 +69,15 @@ export function hasWebGL() {
     cachedWebGL = false;
   }
   return cachedWebGL;
+}
+
+function createWebGLRenderer(options = { antialias: true, alpha: true }) {
+  try {
+    return new THREE.WebGLRenderer(options);
+  } catch {
+    cachedWebGL = false;
+    return null;
+  }
 }
 
 function isElementInViewport(el) {
@@ -91,7 +113,8 @@ export function initSupplyChain3D(stageId, opts = {}) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, initW / initH, 0.1, 100);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  const renderer = createWebGLRenderer({ antialias: true, alpha: true });
+  if (!renderer) return null;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(initW, initH);
   stage.insertBefore(renderer.domElement, stage.firstChild);
@@ -595,9 +618,28 @@ export function initSupplyChain3D(stageId, opts = {}) {
   const clock = new THREE.Clock();
   const projVec = new THREE.Vector3();
 
+  let contextLost = false;
+  if (renderer.domElement && typeof renderer.domElement.addEventListener === "function") {
+    renderer.domElement.addEventListener(
+      "webglcontextlost",
+      (event) => {
+        if (event && typeof event.preventDefault === "function") event.preventDefault();
+        contextLost = true;
+        cachedWebGL = false;
+        stopLoop();
+        if (labelLayer) labelLayer.style.display = "none";
+        if (renderer.domElement && renderer.domElement.style) {
+          renderer.domElement.style.display = "none";
+        }
+        if (typeof opts.onContextLost === "function") opts.onContextLost(event);
+      },
+      false
+    );
+  }
+
   function animate() {
     rafId = null;
-    if (!canRender()) return;
+    if (contextLost || !canRender()) return;
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.getElapsedTime();
     const rm = reducedMotion();
@@ -723,7 +765,7 @@ export function initSupplyChain3D(stageId, opts = {}) {
 /* ==========================================================================
    2. Leaderboard 3D Capability Space (Net Gain × Selectivity × Loss-Cut)
    ========================================================================== */
-export function initCapabilitySpace3D(stageId) {
+export function initCapabilitySpace3D(stageId, opts = {}) {
   const stage = document.getElementById(stageId);
   if (!stage || !hasWebGL()) return null;
 
@@ -735,7 +777,8 @@ export function initCapabilitySpace3D(stageId) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.1, 100);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  const renderer = createWebGLRenderer({ antialias: true, alpha: true });
+  if (!renderer) return null;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(initW, initH);
   stage.insertBefore(renderer.domElement, stage.firstChild);
@@ -952,15 +995,20 @@ export function initCapabilitySpace3D(stageId) {
       const { model, sp } = hits[0].object.userData;
       const zh = isZh();
       const fmtK = (v) => `${v >= 0 ? "+" : "-"}$${Math.abs(Number(v)).toFixed(1)}k`;
-      const probeStr = (model.is_full_context || sp.underlying_probe_pct === null)
+      const probeStr = (model.is_full_context || model.is_decision_model)
         ? (zh ? "全量披露" : "Full-Ctx")
-        : `${Number(sp.underlying_probe_pct).toFixed(1)}%`;
+        : sp.underlying_probe_pct != null
+        ? `${Number(sp.underlying_probe_pct).toFixed(1)}%`
+        : "—";
+      const trapSelStr = sp.trap_sel_plain != null
+        ? `${sp.trap_sel_plain >= 0 ? "+" : ""}${Number(sp.trap_sel_plain).toFixed(1)}pp`
+        : "—";
       tooltipEl.innerHTML = `
         <div class="tt-head"><span>${esc(model.label)}</span><span class="dot" style="background:${safeColor(model.color)}"></span></div>
         <div class="tt-grid">
           <span class="tt-k">${zh ? "净收益 (ΔV)" : "Net Gain (ΔV)"}</span><span class="tt-v">${fmtK(sp.delta_v)}</span>
-          <span class="tt-k">${zh ? "假备份选择性" : "Backup Selectivity"}</span><span class="tt-v">${sp.trap_sel_plain >= 0 ? "+" : ""}${Number(sp.trap_sel_plain).toFixed(1)}pp</span>
-          <span class="tt-k">${zh ? "主动止损率" : "Loss-Cut Rate"}</span><span class="tt-v">${Number(sp.active_recall).toFixed(1)}%</span>
+          <span class="tt-k">${zh ? "假备份选择性" : "Backup Selectivity"}</span><span class="tt-v">${trapSelStr}</span>
+          <span class="tt-k">${zh ? "主动止损率" : "Loss-Cut Rate"}</span><span class="tt-v">${sp.active_recall != null ? `${Number(sp.active_recall).toFixed(1)}%` : "—"}</span>
           <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${esc(probeStr)}</span>
         </div>`;
       tooltipEl.style.left = `${Math.min(rect.width - 250, Math.max(12, e.clientX - rect.left + 14))}px`;
@@ -1063,11 +1111,30 @@ export function initCapabilitySpace3D(stageId) {
     window.addEventListener("resize", updateSize, { passive: true });
   }
 
+  let contextLost = false;
+  if (renderer.domElement && typeof renderer.domElement.addEventListener === "function") {
+    renderer.domElement.addEventListener(
+      "webglcontextlost",
+      (event) => {
+        if (event && typeof event.preventDefault === "function") event.preventDefault();
+        contextLost = true;
+        cachedWebGL = false;
+        stopLoop();
+        if (labelLayer) labelLayer.style.display = "none";
+        if (renderer.domElement && renderer.domElement.style) {
+          renderer.domElement.style.display = "none";
+        }
+        if (typeof opts.onContextLost === "function") opts.onContextLost(event);
+      },
+      false
+    );
+  }
+
   const proj = new THREE.Vector3();
   const clock = new THREE.Clock();
   function animate() {
     rafId = null;
-    if (!canRender()) return;
+    if (contextLost || !canRender()) return;
     const t = clock.getElapsedTime();
     const rm = reducedMotion();
 
