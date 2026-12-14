@@ -25,8 +25,8 @@
     "step": [
       { "@type": "HowToStep", "position": 1, "name": "Clone UAIRI/SPOF-Bench and install", "text": "Clone https://github.com/UAIRI/SPOF-Bench.git and install with pip install -e \".[inspect]\"." },
       { "@type": "HowToStep", "position": 2, "name": "Run evaluation", "text": "Execute spofbench_mini_v07 (12 games) and spofbench_core_v07 (64 games) via Inspect AI or python -m forkbench.cli." },
-      { "@type": "HowToStep", "position": 3, "name": "Verify offline replay parity", "text": "Run scripts/verify_replay.py against artifacts/forkbench_core_v0.7.json to confirm 0.0000 score parity." },
-      { "@type": "HowToStep", "position": 4, "name": "Submit leaderboard pull request", "text": "Open a pull request on GitHub with your evaluation JSON and action transcripts for CI verification." }
+      { "@type": "HowToStep", "position": 3, "name": "Verify offline replay parity and pack compact bundle", "text": "Export Inspect AI logs with spof-bench-export-inspect if needed, then run spof-bench-verify --pack core --groups base --strict --pack-bundle to confirm 0.0000 score parity." },
+      { "@type": "HowToStep", "position": 4, "name": "Submit leaderboard pull request", "text": "Open a pull request on GitHub committing your compact replay bundle (< 1 MB) for automated GitHub Actions PR replay verification." }
     ]
   }
   </script>
@@ -161,7 +161,9 @@ inspect eval forkbench/spofbench_mini_v07 \
 # 2) Full 64-game primary leaderboard run (saves transcripts)
 inspect eval forkbench/spofbench_core_v07 \
   --model openai/your-model
-# Equivalent alias: inspect eval spof_bench/spofbench_core_v07 ...</pre>
+# Export Inspect .eval log to replay-compatible JSON
+spof-bench-export-inspect \
+  --eval logs/your_run.eval --out eval_out.json</pre>
             </div>
           </div>
 
@@ -234,12 +236,13 @@ spof-bench-dm --provider jev --model jev-latest \
             <button class="btn btn-sm" data-copy-target="cmd-verify" data-i18n="copy.btn">Copy</button>
           </div>
           <div class="kumo-layer-primary flush">
-            <pre id="cmd-verify" class="code-block" style="box-shadow:none;border-radius:0;"># Verify native JSON or Inspect AI (.eval/.json) log &amp; export compact CI submission (~300 KB)
+            <pre id="cmd-verify" class="code-block" style="box-shadow:none;border-radius:0;"># Strict replay check (64/64 base, runoff=1500, probes &amp; secondary metrics) + compact bundle (&lt;500 KB)
 spof-bench-verify \
   --pack core \
   --eval eval_out.json \
+  --groups base --strict \
   --tol 1e-4 \
-  --export-submission results/submissions/your-model.submission.json</pre>
+  --pack-bundle results/submissions/your-model.submission.json</pre>
           </div>
         </div>
       </div>
@@ -260,7 +263,7 @@ spof-bench-verify \
             <div style="display:grid;gap:6px;">
               <h3 style="font-size:16px;" data-i18n="sub.tr1.t">Public track (64 games · CI replay verified)</h3>
               <p style="margin:0;color:var(--ink-2);" data-i18n="sub.tr1.d">
-                Open a pull request to UAIRI/SPOF-Bench committing your compact submission file (results/submissions/&lt;model&gt;.submission.json exported by spof-bench-verify). Automated CI replays every action bundle against the frozen core pack to confirm 0.0000 parity without committing multi-megabyte raw transcripts.
+                Open a pull request to UAIRI/SPOF-Bench committing your compact replay bundle (&lt; 1 MB, packed via spof-bench-verify --groups base --strict --pack-bundle or spof-bench-bundle). Automated GitHub Actions PR CI enforces size limits, 64/64 split completeness, probe-budget compliance, and 0.0000 replay parity across all headline metrics.
               </p>
             </div>
             <div>

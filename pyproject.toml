@@ -57,6 +57,8 @@ dev = [
 spof-bench = "forkbench.cli:main"
 spof-bench-dm = "forkbench.decision_model:cli_main"
 spof-bench-verify = "forkbench.verify_replay:main"
+spof-bench-bundle = "forkbench.verify_replay:bundle_main"
+spof-bench-export-inspect = "forkbench.inspect_adapter:export_eval_json"
 forkbench-eval = "forkbench.cli:main"
 
 [project.entry-points."inspect_ai"]

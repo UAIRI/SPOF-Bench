@@ -73,7 +73,7 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
 
     sub_path = Path(args.submission)
-    rc = verify_eval(args.pack, sub_path, tol=1e-4)
+    rc = verify_eval(args.pack, sub_path, tol=1e-4, groups="base", track=args.edition, strict=True)
     if rc != 0:
         raise SystemExit(rc)
 

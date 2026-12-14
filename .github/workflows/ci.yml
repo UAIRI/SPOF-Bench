@@ -55,5 +55,24 @@ jobs:
           fi
           for f in "${subs[@]}"; do
             echo "Verifying $f ..."
-            spof-bench-verify --pack core --eval "$f" --tol 1e-4
+            spof-bench-verify --pack core --eval "$f" --groups base --strict --track auto --tol 1e-4
           done
+
+  inspect-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install package with dev and inspect extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,inspect]"
+
+      - name: Run full test suite including Inspect AI integration tests
+        run: pytest -q

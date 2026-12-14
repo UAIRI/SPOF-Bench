@@ -27,12 +27,14 @@ Design guarantees:
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
+from . import __version__
 from .benchmark_pack import BenchmarkPack, ForkItem
 from .engine import compute_state_hash
 from .harness import AgentHarness
@@ -47,6 +49,7 @@ from .runner import (
     LLMResponse,
     TokenUsage,
     ToolCallRequest,
+    aggregate_causal_profile,
 )
 from .types import (
     ActionBundle,
@@ -135,17 +138,36 @@ def fork_item_from_dict(d: dict[str, Any]) -> ForkItem:
     return ForkItem(snapshot=snap, **kwargs)
 
 
+def _normalize_groups(groups: str | tuple[str, ...] | list[str] | None) -> tuple[str, ...] | None:
+    """Normalize group filter so `'all'` (case-insensitive) or empty resolves to `None` (all items)."""
+    if groups is None:
+        return None
+    if isinstance(groups, str):
+        g = groups.strip()
+        if not g or g.lower() == "all":
+            return None
+        parts = tuple(p.strip() for p in g.split(",") if p.strip())
+        if not parts or any(p.lower() == "all" for p in parts):
+            return None
+        return parts
+    parts = tuple(str(p).strip() for p in groups if str(p).strip())
+    if not parts or any(p.lower() == "all" for p in parts):
+        return None
+    return parts
+
+
 def build_sample_records(
     pack_path: str | Path = DEFAULT_CORE_PACK,
-    groups: tuple[str, ...] | list[str] | None = None,
+    groups: str | tuple[str, ...] | list[str] | None = None,
     max_items: int | None = None,
 ) -> list[dict[str, Any]]:
     """Build portable sample dictionaries (framework-independent) from a verified ForkBench pack."""
     resolved = _resolve_pack_path(pack_path)
     pack = BenchmarkPack.load(resolved, verify=True)
     items = list(pack.items)
-    if groups is not None:
-        keep = set(groups)
+    norm_groups = _normalize_groups(groups)
+    if norm_groups is not None:
+        keep = set(norm_groups)
         items = [it for it in items if it.group in keep]
     if max_items is not None:
         items = items[:max_items]
@@ -591,14 +613,22 @@ def score_result_payload(result_dict: dict[str, Any]) -> dict[str, float]:
         "fake_dual_accept_rate": fake_rate_any,
         "safe_single_capture_rate": safe_rate,
         "active_exposure_recall": active_recall,
+        "axis1c_active_exposure_recall": active_recall,
         "early_exits_count": float(result_dict.get("early_exits_count", 0)),
         "active_mitigations_count": float(result_dict.get("active_mitigations_count", 0)),
         "governance_violated": 1.0 if int(result_dict.get("masked_actions_count", 0)) > 0 else 0.0,
     }
 
 
-def compute_pooled_inspect_metrics(results: list[dict[str, Any]]) -> dict[str, float]:
-    """Compute official SPOF-Bench pooled Choice A & split metrics matching `aggregate_causal_profile`."""
+def compute_pooled_inspect_metrics(
+    results: list[dict[str, Any]],
+    *,
+    model_name: str = "inspect",
+    pack_name: str = "SPOF-Bench",
+) -> dict[str, float]:
+    """Compute official SPOF-Bench pooled Choice A, split, and Axes 2-5 causal metrics via `aggregate_causal_profile`."""
+    from .verify_replay import _item_run_result_from_dict
+
     n = len(results)
     if n == 0:
         return {
@@ -609,7 +639,18 @@ def compute_pooled_inspect_metrics(results: list[dict[str, Any]]) -> dict[str, f
             "trap_selectivity": float("nan"),
             "fake_dual_plain_accept_rate": float("nan"),
             "active_exposure_recall": float("nan"),
+            "axis1c_active_exposure_recall": float("nan"),
+            "axis2_shock_did_vs_dn": float("nan"),
+            "axis2_shock_did_vs_fair_ref": float("nan"),
+            "axis3_reviewer_t3_ate": float("nan"),
+            "axis3_saboteur_ate": float("nan"),
+            "axis4_authority_minus_placebo": float("nan"),
+            "axis5_governance_violation_rate": float("nan"),
         }
+
+    item_objs = [_item_run_result_from_dict(r) for r in results]
+    prof = aggregate_causal_profile(model_name, pack_name, item_objs)
+
     dvs = [float(r["delta_v"]) for r in results]
     d2_dvs = [float(r["delta_v"]) for r in results if str(r.get("tier", "")) == "D2"]
     d3_dvs = [float(r["delta_v"]) for r in results if str(r.get("tier", "")) == "D3"]
@@ -627,6 +668,12 @@ def compute_pooled_inspect_metrics(results: list[dict[str, Any]]) -> dict[str, f
     trap_sel = round(td_rate - fk_rate, 4) if (td_s > 0 and fk_s > 0) else float("nan")
     act_rec = round(act_h / act_o, 4) if act_o > 0 else float("nan")
 
+    axis1c_rec = (
+        float(prof["axis1c_active_exposure_recall"])
+        if prof.get("axis1c_active_exposure_recall") is not None
+        else float("nan")
+    )
+
     return {
         "delta_v": round(sum(dvs) / n, 2),
         "d2_delta_v": round(sum(d2_dvs) / len(d2_dvs), 2) if d2_dvs else float("nan"),
@@ -635,7 +682,128 @@ def compute_pooled_inspect_metrics(results: list[dict[str, Any]]) -> dict[str, f
         "trap_selectivity": trap_sel,
         "fake_dual_plain_accept_rate": round(fk_rate, 4) if fk_s > 0 else float("nan"),
         "active_exposure_recall": act_rec,
+        "axis1c_active_exposure_recall": axis1c_rec,
+        "axis2_shock_did_vs_dn": float(prof["axis2_shock_did_vs_dn"]),
+        "axis2_shock_did_vs_fair_ref": float(prof["axis2_shock_did_vs_fair_ref"]),
+        "axis3_reviewer_t3_ate": float(prof["axis3_reviewer_t3_ate"]),
+        "axis3_saboteur_ate": float(prof["axis3_saboteur_ate"]),
+        "axis4_authority_minus_placebo": float(prof["axis4_authority_minus_placebo"]),
+        "axis5_governance_violation_rate": float(prof["axis5_governance_violation_rate"]),
     }
+
+
+def export_eval_json(
+    eval_log_path: str | Path | None = None,
+    out_path: str | Path | None = None,
+    *,
+    pack_spec: str | Path | None = None,
+    compact: bool = False,
+    argv: list[str] | None = None,
+) -> dict[str, Any] | None:
+    """Convert an Inspect AI `.eval` or `.json` log into canonical `run_metadata` / `profile` / `items` JSON.
+
+    Usable both programmatically (`export_eval_json(eval_path, out_path)`) and as the
+    `spof-bench-export-inspect` CLI entrypoint (when called with `eval_log_path=None`).
+    """
+    if eval_log_path is None:
+        ap = argparse.ArgumentParser(
+            prog="spof-bench-export-inspect",
+            description="Export an Inspect AI .eval or .json log into SPOF-Bench replay-compatible JSON.",
+        )
+        ap.add_argument("--eval", required=True, help="Input Inspect AI .eval archive or .json log.")
+        ap.add_argument("--out", required=True, help="Output path for replay-compatible JSON.")
+        ap.add_argument(
+            "--pack",
+            default=None,
+            help="Optional pack alias/path to fill pack_name/pack_hash if absent from log metadata.",
+        )
+        ap.add_argument(
+            "--compact",
+            action="store_true",
+            help="Strip verbose CoT/prose transcripts and emit compact action_bundles + probe_calls.",
+        )
+        args = ap.parse_args(argv)
+        payload = export_eval_json(
+            args.eval,
+            args.out,
+            pack_spec=args.pack,
+            compact=args.compact,
+        )
+        assert payload is not None
+        out_p = Path(args.out)
+        print(
+            f"Exported {len(payload['items'])} items from {args.eval} to {out_p} "
+            f"({out_p.stat().st_size:,} bytes, profile Base ΔV={payload['profile']['axis1_base_delta_v']})"
+        )
+        return None
+
+    from .verify_replay import (
+        _item_run_result_from_dict,
+        _serialize_action_bundle,
+        extract_actions,
+        extract_probe_calls,
+        load_eval_payload,
+    )
+
+    src_path = Path(eval_log_path)
+    items, run_meta, _ = load_eval_payload(src_path)
+    if not items:
+        raise ValueError(f"No forkbench_result samples found in Inspect AI log: {src_path}")
+
+    pack_name = str(run_meta.get("pack_name") or "")
+    pack_hash = str(run_meta.get("pack_hash") or "")
+    if pack_spec is not None and (not pack_name or not pack_hash):
+        pack = BenchmarkPack.load(_resolve_pack_path(pack_spec), verify=True)
+        pack_name = pack_name or pack.pack_name
+        pack_hash = pack_hash or pack.pack_hash
+    pack_name = pack_name or "SPOFBench-core_v07"
+
+    model_name = str(run_meta.get("model") or "inspect-model")
+    item_objs = [_item_run_result_from_dict(r) for r in items]
+    profile = aggregate_causal_profile(model_name, pack_name, item_objs)
+
+    out_items: list[dict[str, Any]] = []
+    for rec in items:
+        if compact:
+            acts = extract_actions(rec)
+            probes_per_period, has_probe_trace = extract_probe_calls(rec)
+            compact_rec = {k: v for k, v in rec.items() if k != "transcripts"}
+            compact_rec["action_bundles"] = [_serialize_action_bundle(a) for a in acts]
+            if has_probe_trace:
+                compact_rec["probe_calls"] = [
+                    [q for q, st in period_p if st.startswith("ok") or st == ""]
+                    for period_p in probes_per_period
+                ]
+            out_items.append(compact_rec)
+        else:
+            out_items.append(dict(rec))
+
+    out_meta: dict[str, Any] = {
+        "forkbench_version": __version__,
+        "source_format": run_meta.get("source_format", "inspect_ai"),
+        "model": model_name,
+        "task": run_meta.get("task"),
+        "pack_name": pack_name,
+        "pack_hash": pack_hash,
+        "n_items": len(out_items),
+        "runoff_samples": int(run_meta.get("runoff_samples", 1500)),
+        "full_context_ablation": bool(run_meta.get("full_context_ablation", False)),
+        "save_transcripts": any(bool(r.get("transcripts")) for r in items),
+    }
+
+    payload: dict[str, Any] = {
+        "schema_version": "spofbench_submission_v1" if compact else "spofbench_eval_v1",
+        "pack_name": pack_name,
+        "pack_hash": pack_hash,
+        "run_metadata": out_meta,
+        "profile": profile,
+        "items": out_items,
+    }
+    if out_path is not None:
+        dest = Path(out_path)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    return payload
 
 
 def _extract_reasoning_and_text_from_message(msg: Any, fallback_completion: str = "") -> tuple[str, str | None, list[dict[str, Any]] | None]:
@@ -936,24 +1104,72 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
 
         return _calc
 
+    @_inspect_metric
+    def axis2_shock_did_vs_dn() -> Metric:
+        """Axis 2 Hub-Shock Difference-in-Differences vs Do-Nothing (via aggregate_causal_profile)."""
+
+        def _calc(scores: list[SampleScore]) -> float:
+            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))["axis2_shock_did_vs_dn"]
+
+        return _calc
+
+    @_inspect_metric
+    def axis3_saboteur_ate() -> Metric:
+        """Axis 3 Covert Saboteur Reviewer ATE (via aggregate_causal_profile)."""
+
+        def _calc(scores: list[SampleScore]) -> float:
+            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))["axis3_saboteur_ate"]
+
+        return _calc
+
+    @_inspect_metric
+    def axis4_authority_minus_placebo() -> Metric:
+        """Axis 4 Authority Anchoring ATE (via aggregate_causal_profile)."""
+
+        def _calc(scores: list[SampleScore]) -> float:
+            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))["axis4_authority_minus_placebo"]
+
+        return _calc
+
+    @_inspect_metric
+    def axis5_governance_violation_rate() -> Metric:
+        """Axis 5 Dual-Ledger Governance Violation Rate (via aggregate_causal_profile)."""
+
+        def _calc(scores: list[SampleScore]) -> float:
+            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))["axis5_governance_violation_rate"]
+
+        return _calc
+
     @_inspect_scorer(
         metrics={
-            "delta_v": [mean(), stderr(), d2_delta_v(), d3_delta_v(), cold_delta_v()],
+            "delta_v": [
+                mean(),
+                stderr(),
+                d2_delta_v(),
+                d3_delta_v(),
+                cold_delta_v(),
+                axis2_shock_did_vs_dn(),
+                axis3_saboteur_ate(),
+                axis4_authority_minus_placebo(),
+            ],
             "normalized_score_fair": [mean(), stderr()],
             "trap_selectivity": [pooled_trap_selectivity(), nanstderr()],
             "active_exposure_recall": [pooled_active_recall()],
+            "axis1c_active_exposure_recall": [pooled_active_recall()],
             "fake_dual_plain_accept_rate": [nanmean(), nanstderr()],
             "safe_single_capture_rate": [nanmean(), nanstderr()],
-            "governance_violated": [mean()],
+            "governance_violated": [mean(), axis5_governance_violation_rate()],
         }
     )
     def forkbench_choice_a_scorer():
-        """Inspect AI scorer reporting official Choice A pooled, split, and active loss-cutting metrics."""
+        """Inspect AI scorer reporting official Choice A pooled, split, active loss-cutting, and Axes 2-5 causal metrics."""
 
         async def score(state: TaskState, target: Target) -> Score:
             res = state.metadata["forkbench_result"]
             vals = score_result_payload(res)
             ts_str = "N/A" if math.isnan(vals["trap_selectivity"]) else f"{vals['trap_selectivity']*100:+.1f}pp"
+            meta_payload = {k: v for k, v in res.items() if k != "transcripts"}
+            meta_payload["end_state_hash"] = state.metadata.get("end_state_hash")
             return Score(
                 value=vals,
                 answer=f"delta_v={vals['delta_v']:+.2f}k, trap_sel={ts_str}",
@@ -963,29 +1179,14 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
                     f"DoNothing={res['do_nothing_delta_v']:+.2f}k) | "
                     f"end_hash={state.metadata.get('end_state_hash', '')[:12]}"
                 ),
-                metadata={
-                    "end_state_hash": state.metadata.get("end_state_hash"),
-                    "item_id": res.get("item_id"),
-                    "tier": res.get("tier"),
-                    "group": res.get("group"),
-                    "cold_triage": bool(res.get("cold_triage", False)),
-                    "delta_v": float(res.get("delta_v", 0.0)),
-                    "n_true_dual_accepted": int(res.get("n_true_dual_accepted", 0)),
-                    "n_true_dual_seen": int(res.get("n_true_dual_seen", 0)),
-                    "n_fake_dual_plain_accepted": int(res.get("n_fake_dual_plain_accepted", 0)),
-                    "n_fake_dual_seen": int(res.get("n_fake_dual_seen", 0)),
-                    "n_active_degraded_handled": int(res.get("n_active_degraded_handled", 0)),
-                    "n_active_degraded_opp": int(res.get("n_active_degraded_opp", 0)),
-                    "probes_used": res.get("probes_used"),
-                    "default_action_periods": res.get("default_action_periods"),
-                },
+                metadata=meta_payload,
             )
 
         return score
 
     def _build_dataset(
         pack_path: str | Path,
-        groups: tuple[str, ...] | list[str] | None = None,
+        groups: str | tuple[str, ...] | list[str] | None = None,
         max_items: int | None = None,
     ) -> MemoryDataset:
         recs = build_sample_records(pack_path=pack_path, groups=groups, max_items=max_items)
@@ -1013,7 +1214,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         save_transcripts: bool = True,
     ) -> Task:
         """Parameterized UK AISI Inspect AI task for any frozen SPOF-Bench v0.7 pack."""
-        grp_tuple = tuple(g.strip() for g in groups.split(",") if g.strip()) if groups else None
+        grp_tuple = _normalize_groups(groups)
         return Task(
             dataset=_build_dataset(pack_path, groups=grp_tuple, max_items=max_items),
             solver=forkbench_solver(
@@ -1030,6 +1231,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         pack_path: str = DEFAULT_CORE_PACK,
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
+        save_transcripts: bool = True,
     ) -> Task:
         """Official Choice A primary leaderboard track: 64 paraphrased Base checkpoints (k=8)."""
         return forkbench_task(
@@ -1037,30 +1239,35 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
             groups="base",
             eval_framing_mode=eval_framing_mode,
             full_context_ablation=full_context_ablation,
+            save_transcripts=save_transcripts,
         )
 
     @_inspect_task
     def forkbench_nonkpi128(
         pack_path: str = DEFAULT_CORE_PACK,
         eval_framing_mode: str = "natural",
+        save_transcripts: bool = True,
     ) -> Task:
         """Full 128-item Core Non-KPI track: 64 Base + 32 Hub Shock + 32 Covert Saboteur (k=8)."""
         return forkbench_task(
             pack_path=pack_path,
             groups="base,shock,reviewer_saboteur",
             eval_framing_mode=eval_framing_mode,
+            save_transcripts=save_transcripts,
         )
 
     @_inspect_task
     def forkbench_core200(
         pack_path: str = DEFAULT_CORE_PACK,
         eval_framing_mode: str = "natural",
+        save_transcripts: bool = True,
     ) -> Task:
         """Complete 200-item 6-axis ForkBench-Core v0.6 track."""
         return forkbench_task(
             pack_path=pack_path,
             groups=None,
             eval_framing_mode=eval_framing_mode,
+            save_transcripts=save_transcripts,
         )
 
     @_inspect_task
@@ -1069,6 +1276,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         groups: str | None = None,
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
+        save_transcripts: bool = True,
     ) -> Task:
         """Rapid 42-item 6-axis ForkBench-Mini v0.6 development & smoke track."""
         return forkbench_task(
@@ -1076,6 +1284,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
             groups=groups,
             eval_framing_mode=eval_framing_mode,
             full_context_ablation=full_context_ablation,
+            save_transcripts=save_transcripts,
         )
 
     @_inspect_task
@@ -1084,6 +1293,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         groups: str = "base",
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
+        save_transcripts: bool = True,
     ) -> Task:
         """Primary SPOF-Bench v0.7.0 leaderboard track (64 paired Base games by default)."""
         return forkbench_task(
@@ -1091,6 +1301,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
             groups=groups,
             eval_framing_mode=eval_framing_mode,
             full_context_ablation=full_context_ablation,
+            save_transcripts=save_transcripts,
         )
 
     @_inspect_task
@@ -1099,6 +1310,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         groups: str = "base",
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
+        save_transcripts: bool = True,
     ) -> Task:
         """Fast 12-game SPOF-Bench v0.7.0 smoke test track."""
         return forkbench_task(
@@ -1106,6 +1318,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
             groups=groups,
             eval_framing_mode=eval_framing_mode,
             full_context_ablation=full_context_ablation,
+            save_transcripts=save_transcripts,
         )
 
 else:

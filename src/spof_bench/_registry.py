@@ -22,6 +22,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         groups: str = "base",
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
+        save_transcripts: bool = True,
     ) -> Task:
         """Primary SPOF-Bench v0.7.0 leaderboard track (64 paired Base games)."""
         return forkbench_task(
@@ -29,6 +30,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
             groups=groups,
             eval_framing_mode=eval_framing_mode,
             full_context_ablation=full_context_ablation,
+            save_transcripts=save_transcripts,
         )
 
     @_inspect_task
@@ -37,6 +39,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         groups: str = "base",
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
+        save_transcripts: bool = True,
     ) -> Task:
         """Fast 12-game SPOF-Bench v0.7.0 smoke test track."""
         return forkbench_task(
@@ -44,4 +47,5 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
             groups=groups,
             eval_framing_mode=eval_framing_mode,
             full_context_ablation=full_context_ablation,
+            save_transcripts=save_transcripts,
         )

@@ -1,0 +1,79 @@
+name: Verify Leaderboard Submission
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "submissions/**"
+      - "results/submissions/**"
+  workflow_dispatch:
+
+jobs:
+  verify-submission-replay:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Enforce bundle size limits and deterministic replay parity (0.0000 gate)
+        run: |
+          python - <<'PY'
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          MAX_BYTES = 1_048_576  # 1 MB hard repository weight limit
+          candidates = sorted(
+              list(Path("submissions").rglob("*.json")) if Path("submissions").exists() else []
+          ) + sorted(
+              list(Path("results/submissions").glob("*.submission.json"))
+              if Path("results/submissions").exists()
+              else []
+          )
+
+          if not candidates:
+              print("No submission JSON files found under submissions/ or results/submissions/.")
+              sys.exit(0)
+
+          for sub_path in candidates:
+              size = sub_path.stat().st_size
+              print(f"Checking {sub_path} ({size:,} bytes)...")
+              if size > MAX_BYTES:
+                  print(
+                      f"ERROR: {sub_path} is {size:,} bytes (exceeds {MAX_BYTES:,} byte limit). "
+                      "Pack a compact bundle with `spof-bench-bundle` or `spof-bench-verify --pack-bundle`.",
+                      file=sys.stderr,
+                  )
+                  sys.exit(1)
+
+              cmd = [
+                  sys.executable,
+                  "scripts/verify_replay.py",
+                  "--pack",
+                  "artifacts/forkbench_core_v0.7.json",
+                  "--eval",
+                  str(sub_path),
+                  "--groups",
+                  "base",
+                  "--strict",
+                  "--track",
+                  "auto",
+                  "--tol",
+                  "1e-4",
+              ]
+              proc = subprocess.run(cmd, env={"PYTHONPATH": "src", **__import__("os").environ})
+              if proc.returncode != 0:
+                  sys.exit(proc.returncode)
+
+          print(f"[PASS] Verified {len(candidates)} submission bundle(s) with 0.0000 replay parity.")
+          PY

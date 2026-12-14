@@ -745,12 +745,12 @@ def test_verify_replay_aliases_rejects_missing_transcripts_and_supports_inspect_
         encoding="utf-8",
     )
     sub_path = tmp_path / "sub.submission.json"
-    assert verify_eval("mini", native_path, export_submission=sub_path) == 0
+    assert verify_eval("mini", native_path, runoff_samples=200, allow_partial=True, export_submission=sub_path) == 0
     assert sub_path.exists()
     sub_obj = json.loads(sub_path.read_text(encoding="utf-8"))
     assert "transcripts" not in sub_obj["items"][0]
     assert len(sub_obj["items"][0]["action_bundles"]) == it.horizon_k
-    assert verify_eval("mini", sub_path) == 0
+    assert verify_eval("mini", sub_path, runoff_samples=200, allow_partial=True) == 0
 
     # 2. Missing/empty transcripts MUST fail loudly (never silently replay default BALANCED actions)
     bad_rec = asdict(res)
@@ -760,7 +760,7 @@ def test_verify_replay_aliases_rejects_missing_transcripts_and_supports_inspect_
         json.dumps({"run_metadata": {"pack_hash": pack.pack_hash, "runoff_samples": 200}, "items": [bad_rec]}),
         encoding="utf-8",
     )
-    assert verify_eval("mini", bad_path) == 1
+    assert verify_eval("mini", bad_path, runoff_samples=200, allow_partial=True) == 1
 
     # 3. Inspect AI JSON log (`samples[].metadata.forkbench_result`) verifies cleanly
     ins_path = tmp_path / "inspect_log.json"
@@ -792,7 +792,7 @@ def test_verify_replay_aliases_rejects_missing_transcripts_and_supports_inspect_
         ),
         encoding="utf-8",
     )
-    assert verify_eval("mini", ins_path) == 0
+    assert verify_eval("mini", ins_path, allow_partial=True) == 0
 
 
 def test_inspect_adapter_reasoning_preservation_and_pooled_metrics() -> None:
