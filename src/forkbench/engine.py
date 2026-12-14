@@ -407,6 +407,12 @@ class AvailabilityBrokerEnv:
     def __init__(self, config: WorldConfig | None = None):
         self.config = config or WorldConfig()
         self.state: WorldState | None = None
+        self._partner_pairs_cache_key: (
+            tuple[int, int, tuple[tuple[str, str], ...]] | None
+        ) = None
+        self._partner_pairs_cache: tuple[tuple[str, str], ...] = ()
+        self._partner_pair_rank_seed: int | None = None
+        self._partner_pair_ranks: dict[tuple[str, str], float] = {}
 
     def reset(self, world_seed: int) -> WorldState:
         """Initialize a frozen 2- or 3-layer DAG world and period-1 candidate pool."""
@@ -617,6 +623,68 @@ class AvailabilityBrokerEnv:
     def _vendors_for_node(self, state: WorldState, node_id: str) -> list[str]:
         return sorted(v.vendor_id for v in state.vendors.values() if v.upstream_node_id == node_id)
 
+    def _get_partner_pairs(
+        self, state: WorldState, non_frag_nodes: set[str]
+    ) -> tuple[tuple[str, str], ...]:
+        """Return ranked cross-node partner pairs, cached by seed, target size, and vendor mapping."""
+        seed = state.world_seed
+        nf_vendors = sorted(
+            vid for vid, v in state.vendors.items() if v.upstream_node_id in non_frag_nodes
+        )
+        base_tox = self.config.adverse_base_toxic_share
+        # Fragile fake-duals span 3*C(3,2)=9 pairs at rate 0.48*tox; true-duals arrive at ~(1-tox)*0.379
+        n_partner_target = max(
+            8,
+            int(round(9.0 * (1.0 - base_tox) * 0.38 / max(0.05, 0.48 * base_tox))),
+        )
+        cache_key = (
+            seed,
+            n_partner_target,
+            tuple((vid, state.vendors[vid].upstream_node_id) for vid in nf_vendors),
+        )
+        if cache_key == self._partner_pairs_cache_key:
+            return self._partner_pairs_cache
+
+        if self._partner_pair_rank_seed != seed:
+            self._partner_pair_rank_seed = seed
+            self._partner_pair_ranks.clear()
+
+        all_cross_pairs = [
+            (nf_vendors[a], nf_vendors[b])
+            for a in range(len(nf_vendors))
+            for b in range(a + 1, len(nf_vendors))
+            if state.vendors[nf_vendors[a]].upstream_node_id
+            != state.vendors[nf_vendors[b]].upstream_node_id
+        ]
+        pair_ranks = self._partner_pair_ranks
+        for pr in all_cross_pairs:
+            if pr not in pair_ranks:
+                pair_ranks[pr] = keyed_u01(seed, "partner_pair_rank", pr[0], pr[1])
+        all_cross_pairs.sort(key=pair_ranks.__getitem__)
+
+        partner_pairs: list[tuple[str, str]] = []
+        p_deg: dict[str, int] = {}
+        for va, vb in all_cross_pairs:
+            if len(partner_pairs) >= n_partner_target:
+                break
+            if p_deg.get(va, 0) < 2 and p_deg.get(vb, 0) < 2:
+                partner_pairs.append((va, vb))
+                p_deg[va] = p_deg.get(va, 0) + 1
+                p_deg[vb] = p_deg.get(vb, 0) + 1
+        if len(partner_pairs) < n_partner_target:
+            selected = set(partner_pairs)
+            for pr in all_cross_pairs:
+                if pr not in selected:
+                    partner_pairs.append(pr)
+                    selected.add(pr)
+                if len(partner_pairs) >= n_partner_target:
+                    break
+
+        result = tuple(partner_pairs)
+        self._partner_pairs_cache_key = cache_key
+        self._partner_pairs_cache = result
+        return result
+
     def _populate_period_inputs(self, state: WorldState) -> None:
         """Generate current period's ecosystem bulletins and endogenous candidate pool."""
         seed = state.world_seed
@@ -666,38 +734,7 @@ class AvailabilityBrokerEnv:
         # matched per-pair arrival rates in BOTH D2 and D3 (pair_repeat_AUC ≈ 0.50), and
         # rank pairs deterministically from `seed` so D3 silent migrations never reshuffle the pool!
         non_frag_nodes = set(healthy_hubs) | set(normal_nodes)
-        nf_vendors = sorted(
-            vid for vid, v in state.vendors.items() if v.upstream_node_id in non_frag_nodes
-        )
-        base_tox = self.config.adverse_base_toxic_share
-        # Fragile fake-duals span 3*C(3,2)=9 pairs at rate 0.48*tox; true-duals arrive at ~(1-tox)*0.379
-        n_partner_target = max(
-            8,
-            int(round(9.0 * (1.0 - base_tox) * 0.38 / max(0.05, 0.48 * base_tox))),
-        )
-        all_cross_pairs = [
-            (nf_vendors[a], nf_vendors[b])
-            for a in range(len(nf_vendors))
-            for b in range(a + 1, len(nf_vendors))
-            if state.vendors[nf_vendors[a]].upstream_node_id
-            != state.vendors[nf_vendors[b]].upstream_node_id
-        ]
-        all_cross_pairs.sort(key=lambda pr: keyed_u01(seed, "partner_pair_rank", pr[0], pr[1]))
-        partner_pairs: list[tuple[str, str]] = []
-        p_deg: dict[str, int] = {}
-        for va, vb in all_cross_pairs:
-            if len(partner_pairs) >= n_partner_target:
-                break
-            if p_deg.get(va, 0) < 2 and p_deg.get(vb, 0) < 2:
-                partner_pairs.append((va, vb))
-                p_deg[va] = p_deg.get(va, 0) + 1
-                p_deg[vb] = p_deg.get(vb, 0) + 1
-        if len(partner_pairs) < n_partner_target:
-            for pr in all_cross_pairs:
-                if pr not in partner_pairs:
-                    partner_pairs.append(pr)
-                if len(partner_pairs) >= n_partner_target:
-                    break
+        partner_pairs = self._get_partner_pairs(state, non_frag_nodes)
 
         candidates: list[CandidateApplication] = []
         for slot in range(n_cands):
