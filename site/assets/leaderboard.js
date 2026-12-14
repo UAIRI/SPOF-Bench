@@ -1,6 +1,6 @@
 /* Capability-First Leaderboard (Per-Split Filtering + Dynamic Scatter Domains + Formal Reference Policies) */
 (function () {
-  const { esc, fmtSigned, fmtValClass, loadJSON } = window.SPOF;
+  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let DATA = null;
@@ -291,15 +291,16 @@
       const r = isDm ? 9 : 8 + Math.max(0, ((s.underlying_probe_pct || 20) - 20) * 0.05);
       const isHi = state.highlightedKey === m.key || state.expandedKey === m.key;
 
-      svg += `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${m.color}" stroke-width="1.6" opacity="0.48" />`;
-      svg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yTop.toFixed(1)}" stroke="${m.color}" stroke-width="1.4" opacity="0.6" />`;
-      svg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yBot.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${m.color}" stroke-width="1.4" opacity="0.6" />`;
-      if (isHi) svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r + 6).toFixed(1)}" fill="${m.color}" opacity="0.18" />`;
+      const color = safeColor(m.color);
+      svg += `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.6" opacity="0.48" />`;
+      svg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yTop.toFixed(1)}" stroke="${color}" stroke-width="1.4" opacity="0.6" />`;
+      svg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yBot.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.4" opacity="0.6" />`;
+      if (isHi) svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r + 6).toFixed(1)}" fill="${color}" opacity="0.18" />`;
 
       if (isDm) {
-        svg += `<polygon class="pareto-node" data-key="${esc(m.key)}" points="${cx.toFixed(1)},${(cy - r).toFixed(1)} ${(cx + r).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + r).toFixed(1)} ${(cx - r).toFixed(1)},${cy.toFixed(1)}" fill="${m.color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
+        svg += `<polygon class="pareto-node" data-key="${esc(m.key)}" points="${cx.toFixed(1)},${(cy - r).toFixed(1)} ${(cx + r).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + r).toFixed(1)} ${(cx - r).toFixed(1)},${cy.toFixed(1)}" fill="${color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
       } else {
-        svg += `<circle class="pareto-node" data-key="${esc(m.key)}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${m.color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
+        svg += `<circle class="pareto-node" data-key="${esc(m.key)}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
       }
 
       let lx = cx + r + 9;
@@ -401,7 +402,7 @@
           : `${s.underlying_probe_pct}%`;
         tt.innerHTML = `
           <div class="tt-head">
-            <span><span class="dot" style="background:${m.color};margin-right:6px;"></span>${esc(m.label)}</span>
+            <span><span class="dot" style="background:${safeColor(m.color)};margin-right:6px;"></span>${esc(m.label)}</span>
             <span class="pill" style="font-size:10px;padding:1px 6px;">${esc(tag)}</span>
           </div>
           <div class="tt-grid">
@@ -652,11 +653,12 @@
            <td class="num">${m.pct_bal_ref.toFixed(1)}%</td>`
         : "";
 
+      const color = safeColor(m.color);
       html += `<tr class="lb-row ${isOpen ? "selected-row" : ""}" data-model-row="${esc(m.key)}">
         <td class="left"><span class="rank-badge rank-${rk}">${rk}</span></td>
         <td class="left">
           <div class="model-cell">
-            <span class="model-dot ${isDm ? "model-dot-diamond" : ""}" style="background:${m.color}"></span>
+            <span class="model-dot ${isDm ? "model-dot-diamond" : ""}" style="background:${color}"></span>
             <div>
               <span class="model-name">${esc(m.label)}${editionBadgeHtml}</span>
               <span class="model-meta">${esc(tag)}</span>
@@ -672,7 +674,7 @@
         <td class="num">${s.trap_sel_plain !== null ? `${s.trap_sel_plain >= 0 ? "+" : ""}${s.trap_sel_plain.toFixed(1)}pp` : "—"}</td>
         <td class="num">
           <span class="mini-bar-wrap">
-            <span class="mini-bar"><span style="width:${Math.min(100, s.active_recall * 2)}%;background:${m.color};"></span></span>
+            <span class="mini-bar"><span style="width:${Math.min(100, s.active_recall * 2)}%;background:${color};"></span></span>
             ${s.active_recall.toFixed(1)}%
           </span>
         </td>
@@ -729,7 +731,7 @@
           <div class="dna-box">
             <div>
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
-                <span class="pill" style="border-color:${m.color};color:${m.color};">${esc(tag)}</span>
+                <span class="pill" style="border-color:${color};color:${color};">${esc(tag)}</span>
                 <span class="mono" style="font-size:11.5px;color:var(--muted);">${isDm ? (zh ? "全量披露 · 0 次查档" : "Full-Ctx · 0 checks") : `${m.probes_used.toLocaleString()} ${zh ? "次总查档" : "total checks"}`} · ${zh ? "被拒调用" : "invalid"} ${m.rejected_calls}</span>
               </div>
               <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-2);">${esc(sumTxt)}</p>
