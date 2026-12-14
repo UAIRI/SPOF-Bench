@@ -1,0 +1,513 @@
+"""Regression tests for scripts/ingest_submission.py, probe_counts export, and leaderboard.js hardening."""
+
+from __future__ import annotations
+
+import dataclasses
+import importlib.util
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from forkbench.benchmark_pack import BenchmarkPack, resolve_pack_path
+from forkbench.runner import BenchmarkRunner, MockPersonaBackend
+from forkbench.verify_replay import extract_probe_counts, verify_eval
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+INGEST_SCRIPT = REPO_ROOT / "scripts" / "ingest_submission.py"
+LEADERBOARD_JSON = REPO_ROOT / "results" / "leaderboard_v0.7.json"
+GEMINI_SUBMISSION = REPO_ROOT / "results" / "submissions" / "gemini-4-neon.submission.json"
+CLEF2_SUBMISSION = REPO_ROOT / "results" / "submissions" / "clef-2.submission.json"
+COMMON_JS = REPO_ROOT / "site" / "assets" / "common.js"
+LEADERBOARD_JS = REPO_ROOT / "site" / "assets" / "leaderboard.js"
+
+
+def _load_ingest_module():
+    spec = importlib.util.spec_from_file_location("ingest_submission", INGEST_SCRIPT)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _run_ingest_dry(submission: Path, *, extra_args: list[str] | None = None) -> dict[str, Any]:
+    mod = _load_ingest_module()
+    argv = [
+        "--submission",
+        str(submission),
+        "--leaderboard",
+        str(LEADERBOARD_JSON),
+        "--key",
+        "test-ingested-model",
+        "--label",
+        "Test Ingested Model",
+        "--family",
+        "Test Family",
+        "--dry-run",
+    ]
+    if extra_args:
+        argv.extend(extra_args)
+
+    import io
+    from contextlib import redirect_stdout
+
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        mod.main(argv)
+    out = buf.getvalue()
+    # verify_eval prints a [PASS] line before JSON output
+    json_start = out.index("{")
+    return json.loads(out[json_start:])
+
+
+REQUIRED_FRONTEND_KEYS = {
+    "key",
+    "label",
+    "family",
+    "edition",
+    "is_decision_model",
+    "is_full_context",
+    "is_reasoning",
+    "profile_tag",
+    "profile_tag_zh",
+    "color",
+    "summary",
+    "summary_zh",
+    "n_items",
+    "base_delta_v",
+    "base_se",
+    "d2_delta_v",
+    "d3_delta_v",
+    "cold_triage_delta_v",
+    "pct_bal_ref",
+    "trap_sel_plain",
+    "fake_dual_plain",
+    "true_dual_accept",
+    "active_recall",
+    "early_exits",
+    "early_exits_degraded",
+    "early_exit_precision",
+    "mitigate_active",
+    "mitigate_active_degraded",
+    "mitigate_precision",
+    "probes_used",
+    "vendor_probe_pct",
+    "relay_probe_pct",
+    "memo_probe_pct",
+    "underlying_probe_pct",
+    "d3_reprobe_pct",
+    "d3_nb_revision_pct",
+    "rejected_calls",
+    "default_periods",
+    "replay_diff",
+    "splits",
+}
+
+
+def test_ingest_compact_llm_submission_schema_and_pct_bal_ref(tmp_path: Path) -> None:
+    """Ingesting gemini-4-neon.submission.json emits full schema, exact pct_bal_ref, and null probe shares."""
+    entry = _run_ingest_dry(GEMINI_SUBMISSION, extra_args=["--color", "#f472b6"])
+
+    missing = REQUIRED_FRONTEND_KEYS - set(entry.keys())
+    assert not missing, f"Missing required frontend keys: {sorted(missing)}"
+
+    lb = json.loads(LEADERBOARD_JSON.read_text(encoding="utf-8"))
+    canonical = next(m for m in lb["v07_models"] if m["key"] == "gemini-4-neon")
+
+    assert entry["base_delta_v"] == canonical["base_delta_v"]
+    assert entry["pct_bal_ref"] == canonical["pct_bal_ref"] == 79.4
+    assert entry["is_decision_model"] is False
+    assert entry["is_full_context"] is False
+
+    # Compact submission without transcripts/probe_counts must emit None (not 0.0) for probe shares
+    for k in ("underlying_probe_pct", "vendor_probe_pct", "relay_probe_pct", "memo_probe_pct"):
+        assert entry[k] is None
+        for sp_name in ("all", "d2", "d3", "cold"):
+            assert entry["splits"][sp_name][k] is None
+
+    # Unavailable diagnostics are explicitly None (present as keys, never omitted)
+    assert entry["d3_reprobe_pct"] is None
+    assert entry["d3_nb_revision_pct"] is None
+    assert entry["early_exits_degraded"] is None
+    assert entry["early_exit_precision"] is None
+    assert entry["mitigate_active_degraded"] is None
+    assert entry["mitigate_precision"] is None
+
+    # Also verify non-dry-run upsert into a temporary leaderboard copy
+    tmp_lb = tmp_path / "leaderboard.json"
+    shutil.copy2(LEADERBOARD_JSON, tmp_lb)
+    mod = _load_ingest_module()
+    mod.main(
+        [
+            "--submission",
+            str(GEMINI_SUBMISSION),
+            "--leaderboard",
+            str(tmp_lb),
+            "--key",
+            "gemini-4-neon-reingested",
+            "--label",
+            "Gemini 4 Neon Reingested",
+            "--family",
+            "Google Gemini 4",
+            "--color",
+            "#f472b6",
+        ]
+    )
+    updated = json.loads(tmp_lb.read_text(encoding="utf-8"))
+    ingested = next(m for m in updated["v07_models"] if m["key"] == "gemini-4-neon-reingested")
+    assert ingested["pct_bal_ref"] == 79.4
+
+
+def test_ingest_decision_model_submission_parity() -> None:
+    """Decision model ingestion preserves is_full_context, null underlying_probe_pct, and active_precision."""
+    entry = _run_ingest_dry(
+        CLEF2_SUBMISSION,
+        extra_args=["--edition", "decision_model", "--color", "#06b6d4"],
+    )
+
+    missing = REQUIRED_FRONTEND_KEYS - set(entry.keys())
+    assert not missing, f"Missing required frontend keys: {sorted(missing)}"
+
+    lb = json.loads(LEADERBOARD_JSON.read_text(encoding="utf-8"))
+    canonical = next(m for m in lb["v07_models"] if m["key"] == "clef-2-dm")
+
+    assert entry["is_decision_model"] is True
+    assert entry["is_full_context"] is True
+    assert entry["edition_badge"] == "Decision Model"
+    assert entry["edition_badge_zh"] == "决策型模型"
+    assert entry["pct_bal_ref"] == canonical["pct_bal_ref"] == 64.8
+    assert entry["active_precision"] == canonical["active_precision"] == 76.9
+    assert entry["active_deg_handled"] == canonical["active_deg_handled"] == 90
+    assert entry["underlying_probe_pct"] is None
+    assert entry["vendor_probe_pct"] == 0.0
+    assert entry["relay_probe_pct"] == 0.0
+    assert entry["memo_probe_pct"] == 0.0
+
+
+def test_probe_counts_preserved_on_export_and_split_metrics_parity(tmp_path: Path) -> None:
+    """Exporting a transcript-backed eval preserves probe_counts and yields identical probe shares."""
+    mod = _load_ingest_module()
+    pack_path = resolve_pack_path("mini")
+    pack = BenchmarkPack.load(pack_path, verify=True)
+
+    # Run 2 real items with MockPersonaBackend to generate genuine transcripts
+    runner = BenchmarkRunner(
+        MockPersonaBackend(persona="frontier_multihop"),
+        runoff_samples=20,
+        save_transcripts=True,
+    )
+    results = [runner.run_item(it) for it in pack.items[:2]]
+    eval_payload = {
+        "pack_name": pack.pack_name,
+        "pack_hash": pack.pack_hash,
+        "run_metadata": {
+            "runoff_samples": 20,
+            "full_context_ablation": False,
+        },
+        "items": [dataclasses.asdict(r) for r in results],
+    }
+    eval_path = tmp_path / "eval_with_transcripts.json"
+    eval_path.write_text(json.dumps(eval_payload), encoding="utf-8")
+
+    exported_path = tmp_path / "compact.submission.json"
+    rc = verify_eval("mini", eval_path, tol=1e-4, export_submission=exported_path)
+    assert rc == 0
+
+    exported = json.loads(exported_path.read_text(encoding="utf-8"))
+    for raw_item, compact_item in zip(eval_payload["items"], exported["items"]):
+        assert "transcripts" not in compact_item
+        assert "probe_counts" in compact_item
+        assert compact_item["probe_counts"] == extract_probe_counts(raw_item)
+
+    m_from_transcripts = mod._split_metrics(eval_payload["items"], is_full_context=False)
+    m_from_compact = mod._split_metrics(exported["items"], is_full_context=False)
+    for k in ("underlying_probe_pct", "vendor_probe_pct", "relay_probe_pct", "memo_probe_pct"):
+        assert m_from_compact[k] == m_from_transcripts[k]
+        assert m_from_compact[k] is not None
+
+
+def test_split_metrics_exact_probe_share_math() -> None:
+    """Verify _split_metrics computes exact probe shares from transcripts and compact probe_counts."""
+    mod = _load_ingest_module()
+    transcript_item = {
+        "delta_v": 100.0,
+        "transcripts": [
+            {
+                "period": 0,
+                "messages": [
+                    {
+                        "role": "assistant",
+                        "tool_calls": [
+                            {"function": {"name": "probe_document", "arguments": json.dumps({"doc_id": "vendor_disclosure:V1"})}},
+                            {"function": {"name": "probe_document", "arguments": json.dumps({"entity_name": "AcmeCorp"})}},
+                            {"function": {"name": "probe_document", "arguments": json.dumps({"doc_id": "relay_spec:R1"})}},
+                            {"function": {"name": "probe_document", "arguments": json.dumps({"doc_id": "reviewer_memo:C1"})}},
+                            {"function": {"name": "probe_document", "arguments": json.dumps({"doc_id": "compliance_handbook:G01"})}},
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+    m_tr = mod._split_metrics([transcript_item], is_full_context=False)
+    assert m_tr["vendor_probe_pct"] == 40.0
+    assert m_tr["relay_probe_pct"] == 20.0
+    assert m_tr["memo_probe_pct"] == 20.0
+    assert m_tr["underlying_probe_pct"] == 60.0
+
+    compact_item = {"delta_v": 100.0, "probe_counts": extract_probe_counts(transcript_item)}
+    m_cp = mod._split_metrics([compact_item], is_full_context=False)
+    assert m_cp["vendor_probe_pct"] == 40.0
+    assert m_cp["relay_probe_pct"] == 20.0
+    assert m_cp["memo_probe_pct"] == 20.0
+    assert m_cp["underlying_probe_pct"] == 60.0
+
+
+def test_extract_probe_counts_ignores_non_finite_bool_and_negative_values() -> None:
+    """extract_probe_counts must ignore bool, NaN, +/-Inf, negative, and non-numeric values."""
+    counts = extract_probe_counts(
+        {
+            "probe_counts": {
+                "vendor_disclosure": 3,
+                "entity_name": True,
+                "relay_spec": float("nan"),
+                "reviewer_memo": float("inf"),
+                "other": float("-inf"),
+                "extra_neg": -5,
+                "extra_str": "7",
+                "extra_valid": 2.0,
+            }
+        }
+    )
+    assert counts == {
+        "vendor_disclosure": 3,
+        "entity_name": 0,
+        "relay_spec": 0,
+        "reviewer_memo": 0,
+        "other": 2,
+    }
+
+
+@pytest.mark.parametrize(
+    "bad_color",
+    [
+        "red",
+        "#fff",
+        "#12345g",
+        "38bdf8",
+        "#38bdf800",
+        '#000000" onclick="alert(1)',
+        "javascript:alert(1)",
+    ],
+)
+def test_ingest_rejects_invalid_hex_color(bad_color: str) -> None:
+    """--color must strictly match ^#[0-9a-fA-F]{6}$."""
+    mod = _load_ingest_module()
+    with pytest.raises(SystemExit) as exc_info:
+        mod.main(
+            [
+                "--submission",
+                str(GEMINI_SUBMISSION),
+                "--key",
+                "bad-color-model",
+                "--label",
+                "Bad Color",
+                "--family",
+                "Test",
+                "--color",
+                bad_color,
+                "--dry-run",
+            ]
+        )
+    assert exc_info.value.code != 0
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
+def test_leaderboard_js_renders_ingested_entries_safely() -> None:
+    """Node runtime check: renderTable() and renderPareto() render ingested entries without throwing or printing undefined."""
+    ingested_llm = _run_ingest_dry(GEMINI_SUBMISSION, extra_args=["--color", "#f472b6"])
+    ingested_dm = _run_ingest_dry(
+        CLEF2_SUBMISSION,
+        extra_args=["--edition", "decision_model", "--color", "#06b6d4"],
+    )
+    ingested_dm["key"] = "ingested-dm"
+    ingested_dm["label"] = "Ingested Clef 2"
+
+    # Also test a defensive edge case: missing pct_bal_ref + untrusted color & label
+    untrusted_entry = dict(ingested_llm)
+    untrusted_entry["key"] = "untrusted-edge"
+    untrusted_entry["label"] = '<img src=x onerror="alert(1)">'
+    untrusted_entry["color"] = 'red" onmouseover="alert(1)'
+    del untrusted_entry["pct_bal_ref"]
+
+    lb = json.loads(LEADERBOARD_JSON.read_text(encoding="utf-8"))
+    test_data = {
+        "offline_baselines": lb["offline_baselines"],
+        "v07_models": [ingested_llm, ingested_dm, untrusted_entry],
+    }
+
+    driver = r"""
+const fs = require("fs");
+const vm = require("vm");
+
+const commonSrc = fs.readFileSync(process.argv[1], "utf8");
+const lbSrc = fs.readFileSync(process.argv[2], "utf8");
+const data = JSON.parse(process.argv[3]);
+
+function makeEl(id = "") {
+  const listeners = {};
+  const attrs = {};
+  const classes = new Set();
+  let htmlVal = "";
+  let cachedRows = [];
+  return {
+    id,
+    get innerHTML() { return htmlVal; },
+    set innerHTML(v) {
+      htmlVal = String(v);
+      cachedRows = [];
+      const re = /data-model-row="([^"]+)"/g;
+      let m;
+      while ((m = re.exec(htmlVal)) !== null) {
+        const rowKey = m[1];
+        const rowListeners = {};
+        cachedRows.push({
+          getAttribute(k) { return k === "data-model-row" ? rowKey : null; },
+          addEventListener(evt, fn) { (rowListeners[evt] = rowListeners[evt] || []).push(fn); },
+          click() { for (const fn of rowListeners.click || []) fn(); },
+        });
+      }
+    },
+    textContent: "",
+    checked: true,
+    dataset: {},
+    style: {},
+    classList: {
+      add(c) { classes.add(c); },
+      remove(c) { classes.delete(c); },
+      toggle(c, f) { if (f) classes.add(c); else classes.delete(c); },
+      contains(c) { return classes.has(c); },
+    },
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+    addEventListener(evt, fn) { (listeners[evt] = listeners[evt] || []).push(fn); },
+    querySelector() { return null; },
+    querySelectorAll(sel) {
+      if (sel === "tr[data-model-row]") return cachedRows;
+      return [];
+    },
+    closest() { return null; },
+    matches() { return false; },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 900, height: 400 }; },
+  };
+}
+
+const elements = {
+  "pareto-chart-container": makeEl("pareto-chart-container"),
+  "pareto-tooltip": makeEl("pareto-tooltip"),
+  "lb-thead": makeEl("lb-thead"),
+  "lb-tbody": makeEl("lb-tbody"),
+  "lb-ref-strip": makeEl("lb-ref-strip"),
+  "kpi-top-net": makeEl("kpi-top-net"),
+  "kpi-pass-all": makeEl("kpi-pass-all"),
+  "kpi-always-bk": makeEl("kpi-always-bk"),
+  "show-advanced": makeEl("show-advanced"),
+};
+
+const domListeners = {};
+const winListeners = {};
+
+const documentMock = {
+  activeElement: null,
+  getElementById(id) { return elements[id] || null; },
+  querySelector() { return null; },
+  querySelectorAll() { return []; },
+  addEventListener(evt, fn) { (domListeners[evt] = domListeners[evt] || []).push(fn); },
+};
+
+const windowMock = {
+  addEventListener(evt, fn) { (winListeners[evt] = winListeners[evt] || []).push(fn); },
+};
+
+const sandbox = {
+  window: windowMock,
+  document: documentMock,
+  console,
+  setTimeout: () => 1,
+  clearTimeout: () => {},
+  fetch: async () => ({ ok: true, status: 200, json: async () => data }),
+};
+sandbox.globalThis = sandbox;
+
+vm.runInNewContext(commonSrc, sandbox);
+vm.runInNewContext(lbSrc, sandbox);
+
+(async () => {
+  const errors = [];
+  sandbox.console = {
+    ...console,
+    error: (...args) => errors.push(args.map(String).join(" ")),
+  };
+
+  for (const fn of domListeners.DOMContentLoaded || []) fn();
+  await new Promise((r) => setTimeout(r, 30));
+
+  const collapsedTbody = elements["lb-tbody"].innerHTML;
+  const collapsedPareto = elements["pareto-chart-container"].innerHTML;
+
+  // Click the ingested compact LLM row to expand it
+  const rows = elements["lb-tbody"].querySelectorAll("tr[data-model-row]");
+  const llmRow = rows.find((r) => r.getAttribute("data-model-row") === "test-ingested-model");
+  if (!llmRow) throw new Error("Ingested LLM row not found in rendered table");
+  llmRow.click();
+
+  const expandedTbody = elements["lb-tbody"].innerHTML;
+
+  process.stdout.write(JSON.stringify({
+    errors,
+    collapsedTbody,
+    collapsedPareto,
+    expandedTbody,
+  }));
+})();
+"""
+
+    proc = subprocess.run(
+        ["node", "-e", driver, str(COMMON_JS), str(LEADERBOARD_JS), json.dumps(test_data)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    out = json.loads(proc.stdout)
+    assert out["errors"] == [], f"Console errors during render: {out['errors']}"
+
+    for label, html in [
+        ("collapsedTbody", out["collapsedTbody"]),
+        ("collapsedPareto", out["collapsedPareto"]),
+        ("expandedTbody", out["expandedTbody"]),
+    ]:
+        assert "undefined" not in html, f"Found 'undefined' in {label}"
+        assert "NaN" not in html, f"Found 'NaN' in {label}"
+
+    # Compact LLM row must NOT show "other 100%" when expanded
+    assert "other 100%" not in out["expandedTbody"]
+    assert "unavailable for this compact submission" in out["expandedTbody"]
+    # Compact LLM row should show fallback dash for unavailable probe share & diagnostics
+    assert "79.4%" in out["collapsedTbody"]
+    assert "Re-Checked: —" in out["expandedTbody"]
+    assert "Notes Updated: —" in out["expandedTbody"]
+
+    # Decision Model row IS labeled Full-Ctx
+    assert "Full-Ctx" in out["collapsedTbody"]
+    assert "Decision Model" in out["collapsedTbody"]
+
+    # Pareto chart must not mislabel compact LLM as Decision Model
+    assert "Prim —" in out["collapsedPareto"]
+
+    # Untrusted label escaped and untrusted color replaced by safe fallback
+    assert "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;" in out["collapsedTbody"]
+    assert 'onmouseover="alert(1)"' not in out["collapsedTbody"]
+    assert "#60a5fa" in out["collapsedTbody"]
