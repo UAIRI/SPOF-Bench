@@ -239,9 +239,11 @@ class BudgetedMultiHopTextAgent:
                 self.vname_to_next.pop(ent, None)
                 self.stale_vendors.add(ent)
             else:
-                sev = _classify_bulletin_severity(txt)
-                if sev is not None:
-                    self.core_risk_level[ent] = max(self.core_risk_level.get(ent, 0), sev) if sev > 0 else 0
+                parsed_sev = _classify_bulletin_severity(txt)
+                if parsed_sev is not None:
+                    self.core_risk_level[ent] = (
+                        max(self.core_risk_level.get(ent, 0), parsed_sev) if parsed_sev > 0 else 0
+                    )
 
     def _probe_entity(self, harness: AgentHarness, entity_name: str, is_relay: bool) -> None:
         if harness.probes_remaining <= 0:

@@ -11,7 +11,13 @@ python -m pip install --upgrade pip
 pip install -e ".[inspect,dev]" build twine
 ```
 
-## 2. Version Consistency Check
+## 2. Static Type Checking (`mypy`) & Version Consistency
+
+Run strict static type checking across canonical `src/spof_bench/` and deprecated `src/forkbench/` shims (configured in `[tool.mypy]` in `pyproject.toml`; do not mask errors with blanket `# type: ignore` comments):
+
+```bash
+mypy src
+```
 
 Verify that `pyproject.toml`, canonical `src/spof_bench/__init__.py` (`spof_bench.__version__`), compatibility shim `src/forkbench/__init__.py` (`forkbench.__version__`), and `CITATION.cff` report the same version:
 
@@ -97,8 +103,13 @@ PY
 (cd dist && sha256sum -c ../SHA256SUMS.txt)
 ```
 
-## 8. Publishing a Release
+## 8. Publishing a Release & Guardrails
 
+- Preserve deterministic `0.0000` replay parity on all frozen v0.7.x benchmark packs (`artifacts/forkbench_*.json`).
+- Never commit API keys, `.env` files, raw `.ckpt.jsonl` files, or full verbose transcripts.
+- Keep canonical `src/spof_bench/` and deprecated `src/forkbench/` shims clean under `mypy src`.
+
+Release steps:
 1. Update version metadata in `pyproject.toml` and `CITATION.cff` (`spof_bench.__version__` resolves dynamically from package metadata / `pyproject.toml`, and `forkbench.__version__` re-exports it).
 2. Run all checks in Sections 2–7 locally.
 3. Push a SemVer tag (e.g., `git tag v0.7.3 && git push origin v0.7.3`).
