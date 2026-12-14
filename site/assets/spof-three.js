@@ -969,17 +969,23 @@ window.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll("[data-spof-3d-explorer]").forEach((card) => {
     const stage = card.querySelector(".three-stage");
     if (!stage) return;
-    const modeTabs = card.querySelectorAll("[data-3d-mode]");
-    const controller = initSupplyChain3D(stage.id, {
-      initialMode: stage.dataset.initialMode || "d3",
+    const initialMode = stage.dataset.initialMode || "d3";
+    let controller = null;
+    const modeControl = window.SPOF.initSegmentedControl(card, {
+      buttonSelector: "[data-3d-mode]",
+      valueAttr: "data-3d-mode",
+      initialValue: initialMode,
+      onChange: (m) => {
+        if (controller) controller.setMode(m);
+      },
+    });
+    controller = initSupplyChain3D(stage.id, {
+      initialMode,
       onModeChange: (m) => {
-        modeTabs.forEach((b) => b.classList.toggle("active", b.dataset["3dMode"] === m));
+        if (modeControl) modeControl.setActive(m, { silent: true });
       },
     });
     if (!controller) return;
-    modeTabs.forEach((btn) => {
-      btn.addEventListener("click", () => controller.setMode(btn.dataset["3dMode"]));
-    });
     const outBtn = card.querySelector("[data-3d-outage]");
     if (outBtn) outBtn.addEventListener("click", () => controller.triggerOutage());
     const resetBtn = card.querySelector("[data-3d-reset]");
@@ -991,25 +997,28 @@ window.addEventListener("DOMContentLoaded", () => {
   if (stage3d) {
     const cap3d = initCapabilitySpace3D("pareto-3d-stage");
     window.SPOF_CAP_3D = cap3d;
-    const viewBtns = document.querySelectorAll("[data-cap-view]");
+    const capViewGroup = document.querySelector("[data-cap-view]")?.closest(".tabs");
     const wrap2d = document.getElementById("cap-view-2d");
     const wrap3d = document.getElementById("cap-view-3d");
     const xaxisTabs = document.getElementById("xaxis-tabs");
     const reset3dBtn = document.getElementById("btn-cap3d-reset");
     if (reset3dBtn && cap3d) reset3dBtn.addEventListener("click", () => cap3d.reset());
 
-    viewBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const mode = btn.dataset.capView;
-        viewBtns.forEach((b) => b.classList.toggle("active", b === btn));
-        if (wrap2d) wrap2d.style.display = mode === "2d" ? "" : "none";
-        if (wrap3d) wrap3d.style.display = mode === "3d" ? "" : "none";
-        if (xaxisTabs) xaxisTabs.style.display = mode === "2d" ? "" : "none";
-        if (mode === "3d" && cap3d) {
-          requestAnimationFrame(() => cap3d.resize());
-        }
+    if (capViewGroup) {
+      window.SPOF.initSegmentedControl(capViewGroup, {
+        buttonSelector: "[data-cap-view]",
+        valueAttr: "data-cap-view",
+        initialValue: "2d",
+        onChange: (mode) => {
+          if (wrap2d) wrap2d.style.display = mode === "2d" ? "" : "none";
+          if (wrap3d) wrap3d.style.display = mode === "3d" ? "" : "none";
+          if (xaxisTabs) xaxisTabs.style.display = mode === "2d" ? "" : "none";
+          if (mode === "3d" && cap3d) {
+            requestAnimationFrame(() => cap3d.resize());
+          }
+        },
       });
-    });
+    }
 
     // If leaderboard already loaded data before module init, sync immediately
     if (window.__SPOF_LATEST_CAP_DATA__ && cap3d) {

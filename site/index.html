@@ -234,9 +234,9 @@
         <div class="kumo-layer-card" id="hero-xray-card">
           <div class="kumo-layer-head">
             <span class="mono" style="font-size:12px;color:var(--text-color-kumo-default);" id="xray-status-label" data-i18n="home.xray.statusXray">X-ray view · True dependency graph</span>
-            <div class="tabs" role="tablist" aria-label="Toggle contract view vs after probing">
-              <button class="tab-btn" type="button" data-shutter="paper" data-i18n="home.xray.tabPaper">On paper</button>
-              <button class="tab-btn active" type="button" data-shutter="xray" data-i18n="home.xray.tabXray">After probing</button>
+            <div class="tabs" role="group" aria-label="Toggle contract view vs after probing">
+              <button class="tab-btn" type="button" data-shutter="paper" aria-pressed="false" data-i18n="home.xray.tabPaper">On paper</button>
+              <button class="tab-btn active" type="button" data-shutter="xray" aria-pressed="true" data-i18n="home.xray.tabXray">After probing</button>
             </div>
           </div>
 
@@ -391,16 +391,16 @@
             </p>
           </div>
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-            <div class="tab-group" id="protocol-tabs">
-              <button class="tab-btn active" data-protocol="all" data-i18n="home.proto.all">All Protocols (11)</button>
-              <button class="tab-btn" data-protocol="llm" data-i18n="home.proto.llm">Tool-Calling LLMs · Budgeted (6)</button>
-              <button class="tab-btn" data-protocol="dm" data-i18n="home.proto.dm">Decision Models · Full-Ctx (5)</button>
+            <div class="tab-group" id="protocol-tabs" role="group" aria-label="Evaluation protocol">
+              <button class="tab-btn active" type="button" data-protocol="all" aria-pressed="true" data-i18n="home.proto.all">All Protocols (11)</button>
+              <button class="tab-btn" type="button" data-protocol="llm" aria-pressed="false" data-i18n="home.proto.llm">Tool-Calling LLMs · Budgeted (6)</button>
+              <button class="tab-btn" type="button" data-protocol="dm" aria-pressed="false" data-i18n="home.proto.dm">Decision Models · Full-Ctx (5)</button>
             </div>
-            <div class="tab-group" id="split-tabs">
-              <button class="tab-btn active" data-split="all" data-i18n="home.split.all">All (64)</button>
-              <button class="tab-btn" data-split="d2" data-i18n="home.split.d2">1-Hop (32)</button>
-              <button class="tab-btn" data-split="d3" data-i18n="home.split.d3">2-Hop (32)</button>
-              <button class="tab-btn" data-split="cold" data-i18n="home.split.cold">Cold Takeover (4)</button>
+            <div class="tab-group" id="split-tabs" role="group" aria-label="Evaluation split">
+              <button class="tab-btn active" type="button" data-split="all" aria-pressed="true" data-i18n="home.split.all">All (64)</button>
+              <button class="tab-btn" type="button" data-split="d2" aria-pressed="false" data-i18n="home.split.d2">1-Hop (32)</button>
+              <button class="tab-btn" type="button" data-split="d3" aria-pressed="false" data-i18n="home.split.d3">2-Hop (32)</button>
+              <button class="tab-btn" type="button" data-split="cold" aria-pressed="false" data-i18n="home.split.cold">Cold Takeover (4)</button>
             </div>
             <label class="toggle-check">
               <input type="checkbox" id="show-advanced" checked />
@@ -455,15 +455,15 @@
               <span class="pill pill-accent" data-i18n="home.pareto.kicker">Capability profile</span>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <div class="tabs" id="xaxis-tabs">
-                <button class="tab-btn active" data-xaxis="trapsel" data-i18n="home.xaxis.trapsel">Backup selectivity</button>
-                <button class="tab-btn" data-xaxis="actrec" data-i18n="home.xaxis.actrec">Loss-cut rate</button>
-                <button class="tab-btn" data-xaxis="probe" data-i18n="home.xaxis.probe">Primary-doc %</button>
-                <button class="tab-btn" data-xaxis="d3" data-i18n="home.xaxis.d3">2-Hop net gain</button>
+              <div class="tabs" id="xaxis-tabs" role="group" aria-label="X-axis capability metric">
+                <button class="tab-btn active" type="button" data-xaxis="trapsel" aria-pressed="true" data-i18n="home.xaxis.trapsel">Backup selectivity</button>
+                <button class="tab-btn" type="button" data-xaxis="actrec" aria-pressed="false" data-i18n="home.xaxis.actrec">Loss-cut rate</button>
+                <button class="tab-btn" type="button" data-xaxis="probe" aria-pressed="false" data-i18n="home.xaxis.probe">Primary-doc %</button>
+                <button class="tab-btn" type="button" data-xaxis="d3" aria-pressed="false" data-i18n="home.xaxis.d3">2-Hop net gain</button>
               </div>
-              <div class="tabs" role="tablist" aria-label="Switch 2D plot or 3D capability space">
-                <button class="tab-btn active" type="button" data-cap-view="2d" data-i18n="home.cap.2d">2D plot</button>
-                <button class="tab-btn" type="button" data-cap-view="3d" data-i18n="home.cap.3d">3D space</button>
+              <div class="tabs" role="group" aria-label="Switch 2D plot or 3D capability space">
+                <button class="tab-btn active" type="button" data-cap-view="2d" aria-pressed="true" data-i18n="home.cap.2d">2D plot</button>
+                <button class="tab-btn" type="button" data-cap-view="3d" aria-pressed="false" data-i18n="home.cap.3d">3D space</button>
               </div>
             </div>
           </div>

@@ -133,11 +133,11 @@
           <div class="kumo-layer-head">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
               <span style="font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="meth.3d.title">Interactive 3-layer supply-chain architecture</span>
-              <div class="tabs" role="tablist">
-                <button class="tab-btn" type="button" data-3d-mode="d2" data-i18n="home.3d.m1">1-Hop (d=2)</button>
-                <button class="tab-btn active" type="button" data-3d-mode="d3" data-i18n="home.3d.m2">2-Hop (d=3)</button>
-                <button class="tab-btn" type="button" data-3d-mode="switch" data-i18n="home.3d.m3">Silent switch</button>
-                <button class="tab-btn" type="button" data-3d-mode="paper" data-i18n="home.3d.m4">On paper (fog)</button>
+              <div class="tabs" role="group" aria-label="Supply-chain architecture mode">
+                <button class="tab-btn" type="button" data-3d-mode="d2" aria-pressed="false" data-i18n="home.3d.m1">1-Hop (d=2)</button>
+                <button class="tab-btn active" type="button" data-3d-mode="d3" aria-pressed="true" data-i18n="home.3d.m2">2-Hop (d=3)</button>
+                <button class="tab-btn" type="button" data-3d-mode="switch" aria-pressed="false" data-i18n="home.3d.m3">Silent switch</button>
+                <button class="tab-btn" type="button" data-3d-mode="paper" aria-pressed="false" data-i18n="home.3d.m4">On paper (fog)</button>
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -296,11 +296,11 @@
             <div id="pairwise-stats">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
                 <h3 style="font-size:16px;margin:0;" data-i18n="meth.st.title">Paired Student-t and Holm-Bonferroni tests across all 11 models (n = 64)</h3>
-                <div class="tab-group" id="pair-filter-tabs">
-                  <button class="tab-btn active" data-pair-filter="llm" data-i18n="meth.pf.llm">Tool-Calling LLMs (15)</button>
-                  <button class="tab-btn" data-pair-filter="dm" data-i18n="meth.pf.dm">Decision Models (10)</button>
-                  <button class="tab-btn" data-pair-filter="cross" data-i18n="meth.pf.cross">Cross-Protocol (30)</button>
-                  <button class="tab-btn" data-pair-filter="all" data-i18n="meth.pf.all">All Pairs (55)</button>
+                <div class="tab-group" id="pair-filter-tabs" role="group" aria-label="Model pair filter">
+                  <button class="tab-btn active" type="button" data-pair-filter="llm" aria-pressed="true" data-i18n="meth.pf.llm">Tool-Calling LLMs (15)</button>
+                  <button class="tab-btn" type="button" data-pair-filter="dm" aria-pressed="false" data-i18n="meth.pf.dm">Decision Models (10)</button>
+                  <button class="tab-btn" type="button" data-pair-filter="cross" aria-pressed="false" data-i18n="meth.pf.cross">Cross-Protocol (30)</button>
+                  <button class="tab-btn" type="button" data-pair-filter="all" aria-pressed="false" data-i18n="meth.pf.all">All Pairs (55)</button>
                 </div>
               </div>
               <p style="margin:0 0 12px;color:var(--ink-2);" data-i18n="meth.st.desc">

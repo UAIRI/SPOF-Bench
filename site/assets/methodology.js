@@ -1,6 +1,6 @@
 /* Validation Checks (with transparent qc_l2 reporting), All-55 Paired Statistical Tests & Technical Drawer */
 (function () {
-  const { esc, fmtSigned, fmtP, loadJSON } = window.SPOF;
+  const { esc, fmtSigned, fmtP, loadJSON, initSegmentedControl } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let DATA = null;
@@ -141,12 +141,13 @@
 
   async function init() {
     DATA = await loadJSON("data/benchmark_data.json");
-    document.querySelectorAll("#pair-filter-tabs .tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        pairFilter = btn.getAttribute("data-pair-filter") || "llm";
-        document.querySelectorAll("#pair-filter-tabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    initSegmentedControl("#pair-filter-tabs", {
+      valueAttr: "data-pair-filter",
+      initialValue: pairFilter,
+      onChange: (val) => {
+        pairFilter = val || "llm";
         render();
-      });
+      },
     });
     window.addEventListener("spof:langchange", render);
     window.addEventListener("hashchange", openDrawerIfTargeted);
