@@ -77,10 +77,10 @@ Decision Model Edition rows use a unified full-context closed-set choice protoco
 pip install "spof-bench[inspect]"
 
 # 12-game smoke test (UK AISI Inspect AI)
-inspect eval forkbench/spofbench_mini_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
 # 64-game primary leaderboard run (UK AISI Inspect AI; saves transcripts by default)
-inspect eval forkbench/spofbench_core_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 
 # Native CLI with resumable checkpoints (supports local keyless servers via --base-url --no-stream)
 spof-bench \

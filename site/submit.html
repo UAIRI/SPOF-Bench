@@ -156,13 +156,13 @@ pip install -e ".[inspect,dev]"</pre>
                 Run natively via Inspect AI with built-in tool loops and full trajectory logs (start with mini_v0.7 for a fast 12-game sanity check, then switch to core_v0.7 for the 64-game leaderboard):
               </p>
               <pre id="cmd-inspect" class="code-block"># 1) Quick 12-game smoke test
-inspect eval forkbench/spofbench_mini_v07 \
+inspect eval spof_bench/spofbench_mini_v07 \
   --model openai/your-model
 
 # 2) Full 64-game primary leaderboard run (saves transcripts)
-inspect eval forkbench/spofbench_core_v07 \
+inspect eval spof_bench/spofbench_core_v07 \
   --model openai/your-model
-# Equivalent alias: inspect eval spof_bench/spofbench_core_v07 ...</pre>
+# Wheel compatibility alias: inspect eval forkbench/spofbench_core_v07 ...</pre>
             </div>
           </div>
 

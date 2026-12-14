@@ -83,11 +83,11 @@ pytest -q
 
 ```bash
 # Test rapide (12 parties)
-inspect eval forkbench/spofbench_mini_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
 # Évaluation complète du classement (64 parties, enregistre les transcriptions par défaut)
-inspect eval forkbench/spofbench_core_v07 --model openai/your-model
-# Alias équivalent : inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
+# Alias de compatibilité wheel : inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### Option B — CLI native avec reprise par checkpoint (Agents LLM)

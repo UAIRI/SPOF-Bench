@@ -83,11 +83,11 @@ pytest -q
 
 ```bash
 # 12 問スモークテスト
-inspect eval forkbench/spofbench_mini_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
 # 64 問公式リーダーボード評価（デフォルトで再現用トランスクリプト保存）
-inspect eval forkbench/spofbench_core_v07 --model openai/your-model
-# 別名: inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
+# Wheel 互換エイリアス: inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### Option B — ネイティブ CLI（チェックポイント再開対応）
