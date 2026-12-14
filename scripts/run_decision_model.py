@@ -40,6 +40,11 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--api-key-file", default=None)
     ap.add_argument("--base-url", default=None)
     ap.add_argument(
+        "--allow-insecure-http",
+        action="store_true",
+        help="Allow plaintext http:// base URLs for non-local hosts (unsafe; credentials sent unencrypted).",
+    )
+    ap.add_argument(
         "--mode",
         choices=["action_head", "belief_optimizer"],
         default="action_head",
@@ -93,12 +98,14 @@ def main(argv: list[str] | None = None) -> None:
             model_name=args.model,
             api_key_file=args.api_key_file,
             base_url=args.base_url or "https://openrouter.ai/api/alpha/decisions",
+            allow_insecure_http=args.allow_insecure_http,
         )
     else:
         client = TypeSafeJevClient(
             model_name=args.model,
             api_key_file=args.api_key_file,
             base_url=args.base_url or "https://api.typesafe.ai/v1/systemone",
+            allow_insecure_http=args.allow_insecure_http,
         )
 
     backend = DecisionModelBackend(
