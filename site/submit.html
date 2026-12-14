@@ -96,6 +96,51 @@
   </header>
 
   <main id="main-content" tabindex="-1">
+    <!-- Interactive Run Configurator -->
+    <section class="section" style="padding-bottom:8px;">
+      <div class="container">
+        <div class="run-config-card" id="run-configurator">
+          <div class="run-config-head">
+            <div class="run-config-title">
+              <span class="run-config-kicker" data-i18n="sub.cfg.k">Configure</span>
+              <span style="color:var(--text-color-kumo-strong);font-weight:600;" data-i18n="sub.cfg.t">Run Configurator</span>
+            </div>
+            <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">core · v0.7.0</span>
+          </div>
+          <div class="run-config-grid">
+            <div class="field">
+              <label data-i18n="sub.cfg.runner">Runner</label>
+              <div class="runner-toggle" id="cfg-runner-group" role="group" aria-label="Runner selection">
+                <button type="button" class="runner-btn active" data-runner="inspect" aria-pressed="true" data-i18n="sub.cfg.rInspect">Inspect AI</button>
+                <button type="button" class="runner-btn" data-runner="cli" aria-pressed="false" data-i18n="sub.cfg.rCli">Native CLI</button>
+                <button type="button" class="runner-btn" data-runner="dm" aria-pressed="false" data-i18n="sub.cfg.rDm">Decision Model</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="cfg-provider" data-i18n="sub.cfg.provider">Provider</label>
+              <select id="cfg-provider">
+                <option value="openai" selected>openai</option>
+                <option value="anthropic">anthropic</option>
+                <option value="google">google</option>
+                <option value="openrouter">openrouter</option>
+                <option value="jev">jev</option>
+                <option value="deepseek">deepseek</option>
+                <option value="dashscope">dashscope</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cfg-model" data-i18n="sub.cfg.model">Model ID</label>
+              <input id="cfg-model" class="mono" type="text" value="gpt-5.2-mini" autocomplete="off" spellcheck="false" />
+            </div>
+            <div class="field">
+              <label for="cfg-slug" data-i18n="sub.cfg.slug">Submission Slug</label>
+              <input id="cfg-slug" class="mono" type="text" value="gpt-5-2-mini" autocomplete="off" spellcheck="false" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Step 1: Get Code & Frozen Pack -->
     <section class="section">
       <div class="container">
@@ -146,7 +191,7 @@ pip install -e ".[inspect,dev]"</pre>
         </div>
 
         <div class="grid-2">
-          <div class="kumo-layer-card">
+          <div class="kumo-layer-card runner-card-active" id="card-runner-inspect">
             <div class="kumo-layer-head">
               <span style="color:var(--text-color-kumo-strong);font-weight:600;" data-i18n="sub.optA.t">Option A · UK AISI Inspect AI (single command)</span>
               <button class="btn btn-sm" data-copy-target="cmd-inspect" data-i18n="copy.btn">Copy</button>
@@ -157,16 +202,16 @@ pip install -e ".[inspect,dev]"</pre>
               </p>
               <pre id="cmd-inspect" class="code-block"># 1) Quick 12-game smoke test
 inspect eval forkbench/spofbench_mini_v07 \
-  --model openai/your-model
+  --model openai/gpt-5.2-mini
 
 # 2) Full 64-game primary leaderboard run (saves transcripts)
 inspect eval forkbench/spofbench_core_v07 \
-  --model openai/your-model
+  --model openai/gpt-5.2-mini
 # Equivalent alias: inspect eval spof_bench/spofbench_core_v07 ...</pre>
             </div>
           </div>
 
-          <div class="kumo-layer-card">
+          <div class="kumo-layer-card" id="card-runner-cli">
             <div class="kumo-layer-head">
               <span style="color:var(--text-color-kumo-strong);font-weight:600;" data-i18n="sub.optB.t">Option B · Native CLI with per-game checkpoints</span>
               <button class="btn btn-sm" data-copy-target="cmd-cli" data-i18n="copy.btn">Copy</button>
@@ -177,15 +222,15 @@ inspect eval forkbench/spofbench_core_v07 \
               </p>
               <pre id="cmd-cli" class="code-block"># 1) Quick 12-game smoke test
 spof-bench --pack mini --groups base \
-  --provider openai --model your-model \
-  --checkpoint ckpt_smoke.jsonl \
-  --save-transcripts --out smoke_out.json
+  --provider openai --model gpt-5.2-mini \
+  --checkpoint ckpt_gpt-5-2-mini_smoke.jsonl \
+  --save-transcripts --out smoke_gpt-5-2-mini.json
 
 # 2) Full 64-game primary leaderboard run
 spof-bench --pack core --groups base \
-  --provider openai --model your-model \
-  --checkpoint ckpt_core_base64.jsonl \
-  --save-transcripts --out eval_out.json</pre>
+  --provider openai --model gpt-5.2-mini \
+  --checkpoint ckpt_gpt-5-2-mini.jsonl \
+  --save-transcripts --out eval_gpt-5-2-mini.json</pre>
             </div>
           </div>
         </div>
@@ -202,51 +247,70 @@ spof-bench --pack core --groups base \
             <p style="margin:0;color:var(--ink-2);" data-i18n="sub.optC.d">
               Unified protocol for non-autoregressive System-1 decision models via OpenRouter Decisions API (Clef 2, Clef Flash, Microsoft-Decision-1.1) or TypeSafe Jev. Supplies full period disclosures inline and evaluates all closed-set actions in one pass with no chain of thought or external solver.
             </p>
-            <pre id="cmd-dm" class="code-block"># OpenRouter Decisions API (e.g., cloudflare/clef-2, cloudflare/clef-flash)
+            <pre id="cmd-dm" class="code-block"># Decision Model full 64-game run (OpenRouter Decisions API or TypeSafe Jev)
 spof-bench-dm --provider openrouter --model cloudflare/clef-2 \
   --pack core --groups base --workers 8 \
-  --checkpoint ckpt_clef2.jsonl --save-transcripts --out eval_clef2_out.json
-
-# TypeSafe Jev System One API
-spof-bench-dm --provider jev --model jev-latest \
-  --pack core --groups base --workers 8 \
-  --checkpoint ckpt_jev.jsonl --save-transcripts --out eval_jev_out.json</pre>
+  --checkpoint ckpt_gpt-5-2-mini.jsonl --save-transcripts --out eval_gpt-5-2-mini.json</pre>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Step 3: Offline Replay Verification -->
+    <!-- Step 3: Offline Replay Verification & Client-Side Preflight -->
     <section class="section">
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <div class="section-kicker" data-i18n="sub.s3.k">Step 3 · Verify</div>
-            <h2 class="section-title" data-i18n="sub.s3.t">Deterministic offline replay verification</h2>
+            <div class="section-kicker" data-i18n="sub.s3.k">Step 3 · Verify &amp; Preflight</div>
+            <h2 class="section-title" data-i18n="sub.s3.t">Strict verification command &amp; browser preflight</h2>
             <p class="section-desc" data-i18n="sub.ver.d">
-              Before submitting, re-score your saved action transcript deterministically against the frozen pack to confirm exact 0.0000 score parity:
+              Verify saved native JSONs or Inspect AI logs against the frozen pack with spof-bench-verify --strict-submission, then drop the exported .submission.json into the browser validator before opening a PR.
             </p>
           </div>
         </div>
 
-        <div class="kumo-layer-card">
-          <div class="kumo-layer-head">
-            <span class="mono">spof-bench-verify</span>
-            <button class="btn btn-sm" data-copy-target="cmd-verify" data-i18n="copy.btn">Copy</button>
+        <div class="grid-2" style="align-items:stretch;">
+          <!-- Left Card: Live Verification Command -->
+          <div class="kumo-layer-card" style="display:flex;flex-direction:column;">
+            <div class="kumo-layer-head">
+              <span style="color:var(--text-color-kumo-strong);font-weight:600;" data-i18n="sub.ver.cardT">Live verification command</span>
+              <button class="btn btn-sm" data-copy-target="cmd-verify" data-i18n="copy.btn">Copy</button>
+            </div>
+            <div class="kumo-layer-primary" style="flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+              <pre id="cmd-verify" class="code-block" style="white-space:pre-wrap;overflow-wrap:anywhere;">spof-bench-verify --pack core --eval eval_gpt-5-2-mini.eval --strict-submission --export-submission results/submissions/gpt-5-2-mini.submission.json</pre>
+              <p style="margin:0;font-size:12.5px;color:var(--text-color-kumo-subtle);" data-i18n="sub.ver.note">
+                Enforces 64 base items, runoff_samples = 1500, profile export, and probe-share counters.
+              </p>
+            </div>
           </div>
-          <div class="kumo-layer-primary flush">
-            <pre id="cmd-verify" class="code-block" style="box-shadow:none;border-radius:0;"># Verify native JSON or Inspect AI (.eval/.json) log &amp; export compact CI submission (~300 KB)
-spof-bench-verify \
-  --pack core \
-  --eval eval_out.json \
-  --tol 1e-4 \
-  --export-submission results/submissions/your-model.submission.json</pre>
+
+          <!-- Right Card: Client-side .submission.json Preflight -->
+          <div class="kumo-layer-card" style="display:flex;flex-direction:column;">
+            <div class="kumo-layer-head">
+              <span style="color:var(--text-color-kumo-strong);font-weight:600;" data-i18n="sub.pre.cardT">Client-side .submission.json preflight</span>
+              <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);" id="preflight-score-pill">0 / 7</span>
+            </div>
+            <div class="kumo-layer-primary" style="flex:1;display:flex;flex-direction:column;gap:12px;">
+              <input type="file" id="preflight-file-input" accept=".json,application/json" hidden />
+              <div class="preflight-dropzone" id="preflight-dropzone" role="button" tabindex="0" aria-label="Drop or select .submission.json file">
+                <div class="preflight-dropzone-info">
+                  <span class="preflight-dot" id="preflight-status-dot"></span>
+                  <span class="preflight-filename" id="preflight-filename" data-i18n="sub.pre.drop">Drop .submission.json here or click to browse</span>
+                  <span class="preflight-filesize" id="preflight-filesize"></span>
+                </div>
+                <button type="button" class="btn btn-sm" id="preflight-browse-btn" data-i18n="sub.pre.browse">Select file</button>
+              </div>
+              <ul class="preflight-list" id="preflight-checklist"></ul>
+              <p style="margin:0;font-size:12px;color:var(--text-color-kumo-inactive);" data-i18n="sub.pre.localOnly">
+                Runs 100% locally in your browser — no file leaves your machine.
+              </p>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Step 4: Submission Tracks -->
+    <!-- Step 4: Guided PR Action Bar & Submission Tracks -->
     <section class="section">
       <div class="container">
         <div class="section-head">
@@ -256,16 +320,41 @@ spof-bench-verify \
           </div>
         </div>
 
+        <div class="submit-action-bar" id="submit-action-bar">
+          <div class="submit-action-status">
+            <span class="run-config-kicker" data-i18n="sub.bar.k">Step 4 · Submit</span>
+            <span class="submit-status-badge" id="submit-bar-status" data-i18n="sub.bar.pending">Drop a .submission.json above to run 7 preflight checks</span>
+          </div>
+          <div class="submit-action-btns">
+            <button type="button" class="btn btn-sm" id="copy-pr-summary-btn" data-i18n="sub.bar.copySummary">Copy PR summary</button>
+            <a class="btn btn-sm btn-primary" id="guided-pr-link" href="https://github.com/UAIRI/SPOF-Bench/compare?expand=1&amp;title=Leaderboard+submission%3A+gpt-5-2-mini" target="_blank" rel="noopener noreferrer" data-i18n="sub.bar.cta">Open guided PR on GitHub →</a>
+          </div>
+        </div>
+
         <div class="grid-2">
           <div class="card card-pad" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
             <div style="display:grid;gap:6px;">
               <h3 style="font-size:16px;" data-i18n="sub.tr1.t">Public track (64 games · CI replay verified)</h3>
               <p style="margin:0;color:var(--ink-2);" data-i18n="sub.tr1.d">
-                Open a pull request to UAIRI/SPOF-Bench committing your compact submission file (results/submissions/&lt;model&gt;.submission.json exported by spof-bench-verify). Automated CI replays every action bundle against the frozen core pack to confirm 0.0000 parity without committing multi-megabyte raw transcripts.
+                Open a pull request to UAIRI/SPOF-Bench committing your compact submission file (results/submissions/&lt;slug&gt;.submission.json exported by spof-bench-verify). Automated CI replays every action bundle against the frozen core pack with --strict-submission to confirm 0.0000 parity without committing multi-megabyte raw transcripts.
               </p>
+              <ul class="pr-checklist" id="pre-pr-checklist">
+                <li>
+                  <input type="checkbox" id="pr-chk-verify" />
+                  <label for="pr-chk-verify" data-i18n="sub.chk.1">Ran spof-bench-verify --strict-submission and confirmed max |ΔV_live - ΔV_replay| == 0.0000</label>
+                </li>
+                <li>
+                  <input type="checkbox" id="pr-chk-preflight" />
+                  <label for="pr-chk-preflight" data-i18n="sub.chk.2">Browser preflight passed all 7 checks (Base-64, 1500 runoff samples, profile &amp; probe counters)</label>
+                </li>
+                <li>
+                  <input type="checkbox" id="pr-chk-clean" />
+                  <label for="pr-chk-clean" data-i18n="sub.chk.3">Committing only results/submissions/&lt;slug&gt;.submission.json (&lt; 2 MB, zero API keys or raw checkpoints)</label>
+                </li>
+              </ul>
             </div>
             <div>
-              <a class="btn btn-sm btn-primary" href="https://github.com/UAIRI/SPOF-Bench/pulls" target="_blank" rel="noopener noreferrer" data-i18n="sub.tr1.cta">Open leaderboard PR on GitHub →</a>
+              <a class="btn btn-sm btn-primary" id="public-track-pr-link" href="https://github.com/UAIRI/SPOF-Bench/compare?expand=1&amp;title=Leaderboard+submission%3A+gpt-5-2-mini" target="_blank" rel="noopener noreferrer" data-i18n="sub.tr1.cta">Open guided PR on GitHub →</a>
             </div>
           </div>
 

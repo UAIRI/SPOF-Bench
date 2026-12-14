@@ -36,6 +36,54 @@ def _split_metrics(items: list[dict[str, Any]], is_full_context: bool) -> dict[s
     trap_sel = round(true_rate - fake_rate, 1) if (td_s and fd_s) else None
     ah = sum(int(r.get("n_active_degraded_handled", 0)) for r in items)
     ao = sum(int(r.get("n_active_degraded_opp", 0)) for r in items)
+
+    counts = {"vendor_disclosure": 0, "entity_name": 0, "relay_spec": 0, "reviewer_memo": 0, "other": 0}
+    for r in items:
+        ptc = r.get("probe_type_counts")
+        if isinstance(ptc, dict):
+            for k in counts:
+                v = ptc.get(k, 0)
+                if isinstance(v, int) and not isinstance(v, bool) and v >= 0:
+                    counts[k] += v
+        elif isinstance(r.get("transcripts"), list):
+            for tr in r["transcripts"]:
+                if not isinstance(tr, dict):
+                    continue
+                for msg in tr.get("messages") or []:
+                    if not isinstance(msg, dict) or msg.get("role") != "assistant":
+                        continue
+                    for tc in msg.get("tool_calls") or []:
+                        if not isinstance(tc, dict):
+                            continue
+                        fn = tc.get("function") or {}
+                        if not isinstance(fn, dict) or fn.get("name") != "probe_document":
+                            continue
+                        raw_args = fn.get("arguments", "{}")
+                        try:
+                            args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                            if not isinstance(args, dict):
+                                args = {}
+                        except Exception:
+                            args = {}
+                        q = str(args.get("doc_id") or args.get("entity_name") or "")
+                        pt = q.split(":")[0] if ":" in q else "entity_name"
+                        if pt in counts:
+                            counts[pt] += 1
+                        else:
+                            counts["other"] += 1
+
+    tot_p = sum(counts.values())
+    if is_full_context or tot_p == 0:
+        v_pct = 0.0
+        r_pct = 0.0
+        m_pct = 0.0
+        u_pct: float | None = None if is_full_context else 0.0
+    else:
+        v_pct = round(100.0 * (counts["vendor_disclosure"] + counts["entity_name"]) / tot_p, 1)
+        r_pct = round(100.0 * counts["relay_spec"] / tot_p, 1)
+        m_pct = round(100.0 * counts["reviewer_memo"] / tot_p, 1)
+        u_pct = round(100.0 * (counts["vendor_disclosure"] + counts["entity_name"] + counts["relay_spec"]) / tot_p, 1)
+
     return {
         "n_items": n,
         "delta_v": round(mean_dv, 2),
@@ -48,10 +96,10 @@ def _split_metrics(items: list[dict[str, Any]], is_full_context: bool) -> dict[s
         "active_deg_opp": ao,
         "early_exits": sum(int(r.get("early_exits_count", 0)) for r in items),
         "mitigate_active": sum(int(r.get("active_mitigations_count", 0)) for r in items),
-        "underlying_probe_pct": None if is_full_context else None,
-        "vendor_probe_pct": 0.0,
-        "relay_probe_pct": 0.0,
-        "memo_probe_pct": 0.0,
+        "underlying_probe_pct": u_pct,
+        "vendor_probe_pct": v_pct,
+        "relay_probe_pct": r_pct,
+        "memo_probe_pct": m_pct,
     }
 
 

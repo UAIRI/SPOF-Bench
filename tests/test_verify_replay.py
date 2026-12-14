@@ -1035,3 +1035,250 @@ def test_real_compact_submissions_verify_cleanly_and_reject_strict_transcripts(
         assert rc == 1
         assert "[PASS]" not in captured.out
         assert "no raw transcripts" in captured.err
+
+
+# ---------------------------------------------------------------------------
+# 6. Unified --strict-submission preflight, multi-error collection, Inspect parity & probe shares
+# ---------------------------------------------------------------------------
+
+
+def test_strict_submission_collects_multiple_errors_in_one_pass(
+    tmp_path: Path,
+    mini_full_base_report: dict[str, Any],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """--strict-submission reports wrong runoff_samples, missing base items, null profile,
+    missing model metadata, and missing transcripts in a single pass."""
+    partial = copy.deepcopy(mini_full_base_report)
+    partial["items"] = partial["items"][:2]
+    # Remove transcripts and action_bundles from both remaining items
+    for item in partial["items"]:
+        item.pop("transcripts", None)
+        item.pop("action_bundles", None)
+    # Wrong runoff_samples (100 != 1500), null profile, missing model metadata
+    partial["profile"] = None
+    partial["run_metadata"].pop("backend", None)
+    partial["run_metadata"].pop("model", None)
+
+    p = _write_json(tmp_path / "partial_bad.json", partial)
+    with pytest.raises(SystemExit) as exc:
+        verify_main(["--pack", "mini", "--eval", str(p), "--strict-submission"])
+    assert exc.value.code == 1
+    captured = capsys.readouterr()
+    assert "[PASS]" not in captured.out
+    err = captured.err
+    assert "runoff_samples mismatch" in err
+    assert "missing 10 item(s)" in err
+    assert "profile is null or missing" in err
+    assert "non-empty run_metadata with model identifier required" in err
+    # Both items' missing-transcript errors must be reported (no early exit on item 0)
+    assert err.count("has no saved transcripts or action_bundles") == 2
+
+
+def test_strict_submission_passes_real_core_submissions_and_rejects_null_profile(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Real core submissions pass --strict-submission; null profile is rejected."""
+    sub_path = SUBMISSIONS_DIR / "gemini-4-neon.submission.json"
+    with pytest.raises(SystemExit) as exc_ok:
+        verify_main(["--pack", "core", "--eval", str(sub_path), "--strict-submission"])
+    assert exc_ok.value.code == 0
+    assert "[PASS] verified 64 items" in capsys.readouterr().out
+
+    tampered = json.loads(sub_path.read_text(encoding="utf-8"))
+    tampered["profile"] = None
+    p_null = _write_json(tmp_path / "null_profile.submission.json", tampered)
+    assert verify_eval("core", p_null, strict_submission=True) == 1
+    captured = capsys.readouterr()
+    assert "[PASS]" not in captured.out
+    assert "profile is null or missing" in captured.err
+
+
+def test_inspect_ai_export_populates_profile_decoding_meta_and_probe_type_counts(
+    tmp_path: Path,
+    mini_pack: BenchmarkPack,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Inspect AI .eval zip and .json logs extract decoding metadata, report missing
+    forkbench_result samples, and export non-null profile + per-item probe_type_counts."""
+    d2_item = next(it for it in mini_pack.items if it.tier == "D2" and it.group == "base")
+    sub_pack = replace(mini_pack, items=[d2_item])
+    report = BenchmarkRunner(
+        _FullToolSuiteBackend(), runoff_samples=200, save_transcripts=True
+    ).run_pack(sub_pack, max_workers=1)
+    it_rec = report["items"][0]
+
+    inspect_eval_header = {
+        "eval": {
+            "model": "openai/gpt-5.2-mini",
+            "task": "forkbench/spofbench_mini_v07",
+            "task_args": {"runoff_samples": 200},
+            "model_args": {"base_url": "https://api.openai.com/v1"},
+            "model_generate_config": {
+                "temperature": 0.2,
+                "max_tokens": 8192,
+                "reasoning_effort": "medium",
+            },
+        }
+    }
+
+    # 1. Valid Inspect AI .eval zip archive -> export submission
+    eval_zip = tmp_path / "inspect_valid.eval"
+    with zipfile.ZipFile(eval_zip, "w") as zf:
+        zf.writestr("header.json", json.dumps(inspect_eval_header))
+        zf.writestr(
+            "samples/001.json",
+            json.dumps(
+                {
+                    "id": d2_item.item_id,
+                    "metadata": {
+                        "pack_hash": mini_pack.pack_hash,
+                        "forkbench_result": it_rec,
+                    },
+                }
+            ),
+        )
+
+    out_sub = tmp_path / "inspect_exported.submission.json"
+    rc = verify_eval("mini", eval_zip, expected_runoff_samples=200, export_submission=out_sub)
+    assert rc == 0
+    assert "[PASS] verified 1 items" in capsys.readouterr().out
+    assert out_sub.exists()
+
+    exported = json.loads(out_sub.read_text(encoding="utf-8"))
+    assert exported["schema_version"] == "spofbench_submission_v1"
+    assert isinstance(exported["profile"], dict)
+    assert exported["profile"]["model"] == "openai/gpt-5.2-mini"
+    assert exported["profile"]["n_items"] == 1
+    rm = exported["run_metadata"]
+    assert rm["temperature"] == 0.2
+    assert rm["max_tokens"] == 8192
+    assert rm["reasoning_effort"] == "medium"
+    assert rm["model_args"] == {"base_url": "https://api.openai.com/v1"}
+    assert "_inspect_missing_samples" not in rm
+    assert len(exported["items"]) == 1
+    ptc = exported["items"][0]["probe_type_counts"]
+    assert isinstance(ptc, dict)
+    assert set(ptc.keys()) == {"vendor_disclosure", "entity_name", "relay_spec", "reviewer_memo", "other"}
+    assert sum(ptc.values()) > 0
+    assert "transcripts" not in exported["items"][0]
+
+    # 2. Inspect AI JSON log with a sample missing forkbench_result must report it loudly
+    inspect_json = tmp_path / "inspect_missing_sample.json"
+    inspect_json.write_text(
+        json.dumps(
+            {
+                "eval": inspect_eval_header["eval"],
+                "samples": [
+                    {
+                        "id": d2_item.item_id,
+                        "metadata": {
+                            "pack_hash": mini_pack.pack_hash,
+                            "forkbench_result": it_rec,
+                        },
+                    },
+                    {
+                        "id": "BROKEN_SAMPLE_002",
+                        "metadata": {"pack_hash": mini_pack.pack_hash},
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    rc_bad = verify_eval("mini", inspect_json, expected_runoff_samples=200)
+    captured_bad = capsys.readouterr()
+    assert rc_bad == 1
+    assert "[PASS]" not in captured_bad.out
+    assert "missing 'forkbench_result'" in captured_bad.err
+    assert "BROKEN_SAMPLE_002" in captured_bad.err
+
+
+def test_ingest_submission_computes_probe_shares_and_preserves_legacy_fallback(
+    tmp_path: Path,
+    mini_full_base_report: dict[str, Any],
+) -> None:
+    """scripts/ingest_submission.py computes non-zero vendor/relay/memo/underlying probe_pct
+    from probe_type_counts and safely falls back to 0.0 on legacy submissions without it."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "ingest_submission_mod", REPO_ROOT / "scripts" / "ingest_submission.py"
+    )
+    assert spec and spec.loader
+    ingest_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ingest_mod)
+
+    # Direct unit test of _split_metrics with explicit probe_type_counts
+    sample_items = [
+        {
+            "delta_v": 100.0,
+            "probe_type_counts": {
+                "vendor_disclosure": 5,
+                "entity_name": 1,
+                "relay_spec": 2,
+                "reviewer_memo": 2,
+                "other": 0,
+            },
+        }
+    ]
+    m_llm = ingest_mod._split_metrics(sample_items, is_full_context=False)
+    assert m_llm["vendor_probe_pct"] == 60.0
+    assert m_llm["relay_probe_pct"] == 20.0
+    assert m_llm["memo_probe_pct"] == 20.0
+    assert m_llm["underlying_probe_pct"] == 80.0
+
+    # Full-context / Decision Model sets underlying_probe_pct=None and shares=0.0
+    m_dm = ingest_mod._split_metrics(sample_items, is_full_context=True)
+    assert m_dm["underlying_probe_pct"] is None
+    assert m_dm["vendor_probe_pct"] == 0.0
+
+    # Legacy submission without probe_type_counts falls back safely to 0.0
+    m_legacy = ingest_mod._split_metrics([{"delta_v": 50.0}], is_full_context=False)
+    assert m_legacy["vendor_probe_pct"] == 0.0
+    assert m_legacy["relay_probe_pct"] == 0.0
+    assert m_legacy["memo_probe_pct"] == 0.0
+    assert m_legacy["underlying_probe_pct"] == 0.0
+
+    # End-to-end: export mini_full_base_report with probe_type_counts and run ingest_submission.py --dry-run
+    raw_path = _write_json(tmp_path / "mini_full.json", mini_full_base_report)
+    sub_out = tmp_path / "mini_exported.submission.json"
+    assert verify_eval("mini", raw_path, expected_runoff_samples=100, export_submission=sub_out) == 0
+
+    # Inject a small relay/memo count onto item 0 so all three probe buckets are exercised in --dry-run
+    sub_data = json.loads(sub_out.read_text(encoding="utf-8"))
+    sub_data["items"][0]["probe_type_counts"]["relay_spec"] = max(1, sub_data["items"][0]["probe_type_counts"]["relay_spec"])
+    sub_data["items"][0]["probe_type_counts"]["reviewer_memo"] = max(1, sub_data["items"][0]["probe_type_counts"]["reviewer_memo"])
+    sub_out.write_text(json.dumps(sub_data, indent=2), encoding="utf-8")
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "ingest_submission.py"),
+            "--submission",
+            str(sub_out),
+            "--pack",
+            "mini",
+            "--key",
+            "mock-frontier",
+            "--label",
+            "Mock Frontier",
+            "--family",
+            "Mock",
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+    # Parse JSON entry from stdout (after verify_replay [PASS] line)
+    json_start = proc.stdout.index("{")
+    entry = json.loads(proc.stdout[json_start:])
+    all_split = entry["splits"]["all"]
+    assert all_split["vendor_probe_pct"] > 0.0
+    assert all_split["relay_probe_pct"] > 0.0
+    assert all_split["memo_probe_pct"] > 0.0
+    assert all_split["underlying_probe_pct"] > 0.0
+

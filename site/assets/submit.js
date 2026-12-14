@@ -1,9 +1,20 @@
-/* Pre-Run API Cost Estimator & Pack Checksum Registry for SPOF-Bench v0.7.0 */
+/* Interactive Run Configurator, Client-Side .submission.json Preflight Validator,
+   Pre-Run API Cost Estimator & Pack Checksum Registry for SPOF-Bench v0.7.0 */
 (function () {
-  const { esc, loadJSON } = window.SPOF;
+  const { esc, loadJSON, copyText } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
+  const MAX_SUBMISSION_BYTES = 2 * 1024 * 1024; // 2 MB
+  const EXPECTED_SCHEMA = "spofbench_submission_v1";
+  const EXPECTED_BASE_ITEMS = 64;
+  const EXPECTED_RUNOFF_SAMPLES = 1500;
+  const FALLBACK_CORE_SHA = "bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07";
+
   let PACK_DATA = null;
+  let activeRunner = "inspect";
+  let slugManuallyEdited = false;
+  let lastValidation = null;
+  let lastLoadedFile = null;
 
   const PACK_SIZES = {
     mini_12: { n: 12 },
@@ -25,6 +36,415 @@
     usd_standard: { curr: "$", pIn: 3.0, pCache: 0.3, pOut: 15.0, prof: "reasoning_flagship" },
   };
 
+  /* ---- Helpers ---- */
+  function slugify(str) {
+    return String(str || "")
+      .trim()
+      .toLowerCase()
+      .replace(/^[^/]+\//, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "your-model";
+  }
+
+  function sanitizeArg(str, fallback) {
+    const v = String(str || "").trim().replace(/\s+/g, "-");
+    return v || fallback;
+  }
+
+  function fmtBytes(n) {
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function getCoreSha() {
+    return (PACK_DATA && PACK_DATA.packs && PACK_DATA.packs.core_v07 && PACK_DATA.packs.core_v07.sha256) || FALLBACK_CORE_SHA;
+  }
+
+  function getConfigValues() {
+    const provider = sanitizeArg(document.getElementById("cfg-provider")?.value, "openai");
+    const model = sanitizeArg(document.getElementById("cfg-model")?.value, "gpt-5.2-mini");
+    const slug = sanitizeArg(document.getElementById("cfg-slug")?.value, slugify(model));
+    return { runner: activeRunner, provider, model, slug };
+  }
+
+  /* ---- Live Command Builder (Req 8 & Req 10) ---- */
+  function updateLiveCommands() {
+    const { runner, provider, model, slug } = getConfigValues();
+    const inspectModel = model.includes("/") ? model : `${provider}/${model}`;
+    const dmProvider = provider === "jev" ? "jev" : "openrouter";
+    const dmModel = runner === "dm" ? model : (dmProvider === "jev" ? "jev-latest" : "cloudflare/clef-2");
+    const evalFile = runner === "inspect" ? `eval_${slug}.eval` : `eval_${slug}.json`;
+
+    const cmdInspect = document.getElementById("cmd-inspect");
+    if (cmdInspect) {
+      cmdInspect.textContent = [
+        "# 1) Quick 12-game smoke test",
+        `inspect eval forkbench/spofbench_mini_v07 \\`,
+        `  --model ${inspectModel}`,
+        "",
+        "# 2) Full 64-game primary leaderboard run (saves transcripts)",
+        `inspect eval forkbench/spofbench_core_v07 \\`,
+        `  --model ${inspectModel}`,
+        "# Equivalent alias: inspect eval spof_bench/spofbench_core_v07 ...",
+      ].join("\n");
+    }
+
+    const cmdCli = document.getElementById("cmd-cli");
+    if (cmdCli) {
+      cmdCli.textContent = [
+        "# 1) Quick 12-game smoke test",
+        "spof-bench --pack mini --groups base \\",
+        `  --provider ${provider} --model ${model} \\`,
+        `  --checkpoint ckpt_${slug}_smoke.jsonl \\`,
+        `  --save-transcripts --out smoke_${slug}.json`,
+        "",
+        "# 2) Full 64-game primary leaderboard run",
+        "spof-bench --pack core --groups base \\",
+        `  --provider ${provider} --model ${model} \\`,
+        `  --checkpoint ckpt_${slug}.jsonl \\`,
+        `  --save-transcripts --out eval_${slug}.json`,
+      ].join("\n");
+    }
+
+    const cmdDm = document.getElementById("cmd-dm");
+    if (cmdDm) {
+      cmdDm.textContent = [
+        "# Decision Model full 64-game run (OpenRouter Decisions API or TypeSafe Jev)",
+        `spof-bench-dm --provider ${dmProvider} --model ${dmModel} \\`,
+        "  --pack core --groups base --workers 8 \\",
+        `  --checkpoint ckpt_${slug}.jsonl --save-transcripts --out eval_${slug}.json`,
+      ].join("\n");
+    }
+
+    const cmdVerify = document.getElementById("cmd-verify");
+    if (cmdVerify) {
+      cmdVerify.textContent =
+        `spof-bench-verify --pack core --eval ${evalFile} --strict-submission --export-submission results/submissions/${slug}.submission.json`;
+    }
+
+    // Highlight active runner card
+    const cardMap = {
+      inspect: document.getElementById("card-runner-inspect"),
+      cli: document.getElementById("card-runner-cli"),
+      dm: document.getElementById("decision-model"),
+    };
+    Object.entries(cardMap).forEach(([key, el]) => {
+      if (el) el.classList.toggle("runner-card-active", key === runner);
+    });
+
+    // Update guided PR compare URLs
+    const title = encodeURIComponent(`Leaderboard submission: ${slug}`);
+    const prUrl = `https://github.com/UAIRI/SPOF-Bench/compare?expand=1&title=${title}`;
+    const barLink = document.getElementById("guided-pr-link");
+    const trackLink = document.getElementById("public-track-pr-link");
+    if (barLink) barLink.href = prUrl;
+    if (trackLink) trackLink.href = prUrl;
+  }
+
+  /* ---- Client-Side .submission.json Preflight Validator (Req 9) ---- */
+  function checkSvg(status) {
+    if (status === "pass") {
+      return '<svg class="preflight-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>';
+    }
+    if (status === "fail") {
+      return '<svg class="preflight-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>';
+    }
+    return '<svg class="preflight-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg>';
+  }
+
+  function validateSubmissionObject(data, fileSizeBytes) {
+    const zh = isZh();
+    const expectedSha = getCoreSha();
+    const checks = [];
+
+    // 1. File size < 2 MB
+    const sizeOk = typeof fileSizeBytes === "number" && fileSizeBytes > 0 && fileSizeBytes <= MAX_SUBMISSION_BYTES;
+    checks.push({
+      id: "size",
+      status: sizeOk ? "pass" : "fail",
+      label: zh ? "文件大小与 JSON：" : "File size & JSON:",
+      detail: sizeOk ? `${fmtBytes(fileSizeBytes)} (< 2 MB)` : `${fmtBytes(fileSizeBytes)} (> 2 MB)`,
+      fix: sizeOk
+        ? ""
+        : zh
+        ? "请使用 --export-submission 去除原始长文本日志，仅提交 < 2 MB 的轻量 JSON。"
+        : "Re-export with --export-submission to strip raw CoT transcripts and keep the file under 2 MB.",
+    });
+
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      checks.push({
+        id: "schema",
+        status: "fail",
+        label: zh ? "数据结构：" : "Schema:",
+        detail: zh ? "无效 JSON 对象" : "invalid JSON object",
+        fix: zh ? "请上传由 spof-bench-verify --export-submission 导出的 JSON 文件。" : "Select a valid JSON file exported by spof-bench-verify --export-submission.",
+      });
+      return { checks, passed: 0, total: 7, summary: null };
+    }
+
+    // 2. Schema version
+    const schemaOk = data.schema_version === EXPECTED_SCHEMA;
+    checks.push({
+      id: "schema",
+      status: schemaOk ? "pass" : "fail",
+      label: zh ? "Schema 版本：" : "Schema:",
+      detail: schemaOk ? EXPECTED_SCHEMA : String(data.schema_version || (zh ? "缺失" : "missing")),
+      fix: schemaOk
+        ? ""
+        : zh
+        ? "请运行 spof-bench-verify --strict-submission --export-submission 生成 spofbench_submission_v1 文件。"
+        : "Run spof-bench-verify --strict-submission --export-submission to produce a spofbench_submission_v1 file.",
+    });
+
+    // 3. Core v0.7.0 pack_hash
+    const rm = data.run_metadata && typeof data.run_metadata === "object" ? data.run_metadata : {};
+    const subHash = data.pack_hash || rm.pack_hash || "";
+    const hashOk = subHash === expectedSha;
+    checks.push({
+      id: "pack_hash",
+      status: hashOk ? "pass" : "fail",
+      label: zh ? "Core v0.7.0 SHA-256：" : "Core v0.7.0 SHA-256:",
+      detail: hashOk
+        ? (zh ? `已核验 (${subHash.slice(0, 12)}…)` : `verified (${subHash.slice(0, 12)}…)`)
+        : (subHash ? `${String(subHash).slice(0, 12)}… ≠ ${expectedSha.slice(0, 12)}…` : (zh ? "缺失" : "missing")),
+      fix: hashOk
+        ? ""
+        : zh
+        ? "请使用冻结的 Core v0.7.0 题包（--pack core）重新评测并校验。"
+        : "Re-run and verify against the frozen Core v0.7.0 pack (--pack core).",
+    });
+
+    // 4. Base-64 coverage
+    const items = Array.isArray(data.items) ? data.items : [];
+    const baseIds = new Set();
+    let nonBaseCount = 0;
+    items.forEach((it) => {
+      if (it && typeof it === "object" && typeof it.item_id === "string") {
+        if (it.group === "base" || it.item_id.endsWith("_BASE")) {
+          baseIds.add(it.item_id);
+        } else {
+          nonBaseCount += 1;
+        }
+      }
+    });
+    const baseOk = baseIds.size === EXPECTED_BASE_ITEMS && nonBaseCount === 0 && items.length === EXPECTED_BASE_ITEMS;
+    checks.push({
+      id: "base64",
+      status: baseOk ? "pass" : "fail",
+      label: zh ? "Base-64 覆盖率：" : "Base-64 coverage:",
+      detail: `${baseIds.size} / ${EXPECTED_BASE_ITEMS}` + (nonBaseCount > 0 ? ` (+${nonBaseCount} non-base)` : ""),
+      fix: baseOk
+        ? ""
+        : zh
+        ? "主榜要求完整 64 局 base 考题（--groups base），且不含多余或重复条目。"
+        : "Run all 64 base items (--groups base) with no missing, duplicate, or extra items.",
+    });
+
+    // 5. runoff_samples == 1500
+    const runoff = rm.runoff_samples;
+    const runoffOk = Number.isInteger(runoff) && runoff === EXPECTED_RUNOFF_SAMPLES;
+    checks.push({
+      id: "runoff",
+      status: runoffOk ? "pass" : "fail",
+      label: zh ? "Runoff 采样数：" : "Runoff samples:",
+      detail: runoff !== undefined && runoff !== null ? String(runoff) : (zh ? "缺失" : "missing"),
+      fix: runoffOk
+        ? ""
+        : zh
+        ? "请使用默认 1500 条蒙特卡洛路径（runoff_samples = 1500）运行并导出。"
+        : "Re-run with the official runoff_samples = 1500 setting and re-verify with --strict-submission.",
+    });
+
+    // 6. Non-null profile & decoding/model metadata
+    const prof = data.profile && typeof data.profile === "object" && !Array.isArray(data.profile) ? data.profile : null;
+    const modelName =
+      (typeof rm.model === "string" && rm.model.trim()) ||
+      (rm.backend && typeof rm.backend === "object" && (rm.backend.model || rm.backend.resolved_model_id)) ||
+      (prof && typeof prof.model === "string" && prof.model.trim()) ||
+      "";
+    const profOk = Boolean(prof && modelName);
+    checks.push({
+      id: "profile",
+      status: profOk ? "pass" : "fail",
+      label: zh ? "Profile 与模型元数据：" : "Profile & decoding metadata:",
+      detail: profOk ? (zh ? `已包含 (${modelName})` : `present (${modelName})`) : (zh ? "profile 为空或缺少模型标识" : "null profile or missing model metadata"),
+      fix: profOk
+        ? ""
+        : zh
+        ? "请升级 spof-bench 并使用 --strict-submission --export-submission 重新导出以生成完整 profile。"
+        : "Re-export using spof-bench-verify --strict-submission --export-submission to populate profile and model metadata.",
+    });
+
+    // 7. Per-item probe_type_counts
+    let itemsWithProbes = 0;
+    let totalVendor = 0;
+    let totalRelay = 0;
+    let totalMemo = 0;
+    items.forEach((it) => {
+      const ptc = it && typeof it === "object" ? it.probe_type_counts : null;
+      if (ptc && typeof ptc === "object") {
+        const hasKeys = ["vendor_disclosure", "entity_name", "relay_spec", "reviewer_memo", "other"].every(
+          (k) => typeof ptc[k] === "number" && Number.isInteger(ptc[k]) && ptc[k] >= 0
+        );
+        if (hasKeys) {
+          itemsWithProbes += 1;
+          totalVendor += ptc.vendor_disclosure + ptc.entity_name;
+          totalRelay += ptc.relay_spec;
+          totalMemo += ptc.reviewer_memo;
+        }
+      }
+    });
+    const probeOk = items.length > 0 && itemsWithProbes === items.length;
+    checks.push({
+      id: "probes",
+      status: probeOk ? "pass" : "fail",
+      label: zh ? "查档分类计数：" : "Probe counters:",
+      detail: probeOk
+        ? `vendor ${totalVendor} / relay ${totalRelay} / memo ${totalMemo}`
+        : `${itemsWithProbes} / ${items.length} ${zh ? "条含 probe_type_counts" : "items have probe_type_counts"}`,
+      fix: probeOk
+        ? ""
+        : zh
+        ? "请使用最新版 spof-bench-verify --export-submission 从原始含 transcripts 日志重新导出以保留查档统计。"
+        : "Re-export from the raw eval log (with transcripts) using spof-bench-verify --export-submission to preserve probe_type_counts.",
+    });
+
+    const passed = checks.filter((c) => c.status === "pass").length;
+    const summary = {
+      model: modelName || getConfigValues().model,
+      deltaV: prof && typeof prof.axis1_base_delta_v === "number" ? prof.axis1_base_delta_v : null,
+      se: prof && typeof prof.axis1_base_se === "number" ? prof.axis1_base_se : null,
+      d2: prof && typeof prof.axis1_d2_delta_v === "number" ? prof.axis1_d2_delta_v : null,
+      d3: prof && typeof prof.axis1_d3_delta_v === "number" ? prof.axis1_d3_delta_v : null,
+      cold: prof && typeof prof.axis1_cold_triage_delta_v === "number" ? prof.axis1_cold_triage_delta_v : null,
+      passed,
+      total: checks.length,
+    };
+    return { checks, passed, total: checks.length, summary };
+  }
+
+  function renderPendingPreflight() {
+    const zh = isZh();
+    const listEl = document.getElementById("preflight-checklist");
+    const pillEl = document.getElementById("preflight-score-pill");
+    const dotEl = document.getElementById("preflight-status-dot");
+    const barStatus = document.getElementById("submit-bar-status");
+    const fnEl = document.getElementById("preflight-filename");
+    const fsEl = document.getElementById("preflight-filesize");
+    const btnEl = document.getElementById("preflight-browse-btn");
+
+    if (pillEl) pillEl.textContent = "0 / 7";
+    if (dotEl) dotEl.className = "preflight-dot";
+    if (fnEl) fnEl.textContent = zh ? "拖拽 .submission.json 至此，或点击选择本地文件" : "Drop .submission.json here or click to browse";
+    if (fsEl) fsEl.textContent = "";
+    if (btnEl) btnEl.textContent = zh ? "选择文件" : "Select file";
+    if (barStatus) {
+      barStatus.className = "submit-status-badge";
+      barStatus.textContent = zh ? "拖入 .submission.json 以运行 7 项提交前预检" : "Drop a .submission.json above to run 7 preflight checks";
+    }
+
+    if (!listEl) return;
+    const pendingItems = [
+      [zh ? "文件大小与 JSON：" : "File size & JSON:", "< 2 MB"],
+      [zh ? "Schema 版本：" : "Schema:", EXPECTED_SCHEMA],
+      [zh ? "Core v0.7.0 SHA-256：" : "Core v0.7.0 SHA-256:", `${getCoreSha().slice(0, 12)}…`],
+      [zh ? "Base-64 覆盖率：" : "Base-64 coverage:", "64 / 64"],
+      [zh ? "Runoff 采样数：" : "Runoff samples:", "1500"],
+      [zh ? "Profile 与模型元数据：" : "Profile & decoding metadata:", zh ? "非空" : "required"],
+      [zh ? "查档分类计数：" : "Probe counters:", "vendor / relay / memo"],
+    ];
+    listEl.innerHTML = pendingItems
+      .map(
+        ([label, detail]) =>
+          `<li class="preflight-item">${checkSvg("pending")}<div class="preflight-item-body"><span>${esc(label)} <span class="preflight-item-detail">${esc(detail)}</span></span></div></li>`
+      )
+      .join("");
+  }
+
+  function renderValidationResult(result, fileMeta) {
+    const zh = isZh();
+    const listEl = document.getElementById("preflight-checklist");
+    const pillEl = document.getElementById("preflight-score-pill");
+    const dotEl = document.getElementById("preflight-status-dot");
+    const barStatus = document.getElementById("submit-bar-status");
+    const fnEl = document.getElementById("preflight-filename");
+    const fsEl = document.getElementById("preflight-filesize");
+    const btnEl = document.getElementById("preflight-browse-btn");
+    const chkPreflight = document.getElementById("pr-chk-preflight");
+
+    const allOk = result.passed === result.total;
+    if (pillEl) pillEl.textContent = `${result.passed} / ${result.total}`;
+    if (dotEl) dotEl.className = `preflight-dot ${allOk ? "ok" : "fail"}`;
+    if (fnEl && fileMeta) fnEl.textContent = fileMeta.name;
+    if (fsEl && fileMeta) fsEl.textContent = `(${fmtBytes(fileMeta.size)})`;
+    if (btnEl) btnEl.textContent = zh ? "更换文件" : "Replace file";
+    if (chkPreflight) chkPreflight.checked = allOk;
+
+    if (barStatus) {
+      barStatus.className = `submit-status-badge ${allOk ? "ok" : "fail"}`;
+      if (allOk) {
+        barStatus.innerHTML = `${checkSvg("pass")}<span>${
+          zh ? `全部 ${result.total} 项预检已通过` : `All ${result.total} preflight checks passed`
+        }</span>`;
+      } else {
+        const failedN = result.total - result.passed;
+        barStatus.innerHTML = `${checkSvg("fail")}<span>${
+          zh ? `${failedN} 项预检未通过，请按提示修复` : `${failedN} of ${result.total} preflight checks failed`
+        }</span>`;
+      }
+    }
+
+    if (!listEl) return;
+    listEl.innerHTML = result.checks
+      .map((c) => {
+        const fixHtml = c.fix ? `<span class="preflight-item-fix">${esc(c.fix)}</span>` : "";
+        return `<li class="preflight-item ${c.status}">${checkSvg(c.status)}<div class="preflight-item-body"><span>${esc(c.label)} <span class="preflight-item-detail">${esc(c.detail)}</span></span>${fixHtml}</div></li>`;
+      })
+      .join("");
+  }
+
+  function handleSubmissionFile(file) {
+    if (!file) return;
+    lastLoadedFile = { name: file.name, size: file.size };
+    const reader = new FileReader();
+    reader.onload = () => {
+      let parsed = null;
+      try {
+        parsed = JSON.parse(String(reader.result || ""));
+      } catch {
+        parsed = null;
+      }
+      lastValidation = { parsed, size: file.size, name: file.name };
+      const res = validateSubmissionObject(parsed, file.size);
+      renderValidationResult(res, lastLoadedFile);
+    };
+    reader.readAsText(file);
+  }
+
+  function buildPrSummaryText() {
+    const { runner, provider, model, slug } = getConfigValues();
+    const lines = [
+      `## Leaderboard Model Submission (${slug})`,
+      `- **Model ID & Provider:** \`${model}\` (${provider}, runner=${runner})`,
+      `- **Submission File:** \`results/submissions/${slug}.submission.json\``,
+      `- **Pack Verified:** \`artifacts/forkbench_core_v0.7.json\` (\`--groups base\`, 64 games, \`runoff_samples=1500\`)`,
+      `- **Command:** \`spof-bench-verify --pack core --eval eval_${slug}.${runner === "inspect" ? "eval" : "json"} --strict-submission --export-submission results/submissions/${slug}.submission.json\``,
+    ];
+    if (lastValidation && lastValidation.parsed) {
+      const res = validateSubmissionObject(lastValidation.parsed, lastValidation.size);
+      lines.push(`- **Browser Preflight:** ${res.passed}/${res.total} checks passed`);
+      if (res.summary && res.summary.deltaV !== null) {
+        lines.push(
+          `- **Headline Base ΔV:** ${res.summary.deltaV >= 0 ? "+" : ""}${res.summary.deltaV.toFixed(2)}k` +
+            (res.summary.se !== null ? ` ± ${res.summary.se.toFixed(2)}k` : "")
+        );
+      }
+    }
+    return lines.join("\n");
+  }
+
+  /* ---- Budget Estimator & Pack Table ---- */
   function syncSelectLabels() {
     const zh = isZh();
     const packSel = document.getElementById("est-pack");
@@ -119,7 +539,98 @@
       .join("");
   }
 
+  function bindConfigurator() {
+    const runnerBtns = document.querySelectorAll("#cfg-runner-group .runner-btn");
+    const provSel = document.getElementById("cfg-provider");
+    const modelInput = document.getElementById("cfg-model");
+    const slugInput = document.getElementById("cfg-slug");
+
+    runnerBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeRunner = btn.getAttribute("data-runner") || "inspect";
+        runnerBtns.forEach((b) => {
+          const isMatch = b === btn;
+          b.classList.toggle("active", isMatch);
+          b.setAttribute("aria-pressed", isMatch ? "true" : "false");
+        });
+        if (activeRunner === "dm" && provSel && provSel.value !== "openrouter" && provSel.value !== "jev") {
+          provSel.value = "openrouter";
+          if (modelInput && modelInput.value === "gpt-5.2-mini") {
+            modelInput.value = "cloudflare/clef-2";
+            if (!slugManuallyEdited && slugInput) slugInput.value = slugify(modelInput.value);
+          }
+        }
+        updateLiveCommands();
+      });
+    });
+
+    provSel?.addEventListener("change", updateLiveCommands);
+    modelInput?.addEventListener("input", () => {
+      if (!slugManuallyEdited && slugInput) {
+        slugInput.value = slugify(modelInput.value);
+      }
+      updateLiveCommands();
+    });
+    slugInput?.addEventListener("input", () => {
+      slugManuallyEdited = true;
+      updateLiveCommands();
+    });
+
+    document.getElementById("copy-pr-summary-btn")?.addEventListener("click", () => {
+      copyText(buildPrSummaryText(), isZh() ? "已复制 PR 摘要" : "Copied PR summary");
+    });
+  }
+
+  function bindPreflightDropzone() {
+    const dropzone = document.getElementById("preflight-dropzone");
+    const fileInput = document.getElementById("preflight-file-input");
+    const browseBtn = document.getElementById("preflight-browse-btn");
+    if (!dropzone || !fileInput) return;
+
+    const openPicker = (e) => {
+      if (e) e.stopPropagation();
+      fileInput.value = "";
+      fileInput.click();
+    };
+
+    browseBtn?.addEventListener("click", openPicker);
+    dropzone.addEventListener("click", openPicker);
+    dropzone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openPicker(e);
+      }
+    });
+
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files && fileInput.files[0]) {
+        handleSubmissionFile(fileInput.files[0]);
+      }
+    });
+
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("is-dragover");
+    });
+    dropzone.addEventListener("dragleave", () => {
+      dropzone.classList.remove("is-dragover");
+    });
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("is-dragover");
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files[0]) {
+        handleSubmissionFile(files[0]);
+      }
+    });
+  }
+
   async function init() {
+    bindConfigurator();
+    bindPreflightDropzone();
+    updateLiveCommands();
+    renderPendingPreflight();
+
     const ids = ["est-pack", "est-profile", "est-currency", "est-in", "est-cache", "est-out", "est-hit"];
     ids.forEach((id) => {
       document.getElementById(id)?.addEventListener("input", calc);
@@ -144,16 +655,26 @@
       syncSelectLabels();
       calc();
       renderPackTable();
+      if (lastValidation && lastLoadedFile) {
+        renderValidationResult(validateSubmissionObject(lastValidation.parsed, lastValidation.size), lastLoadedFile);
+      } else {
+        renderPendingPreflight();
+      }
     });
 
     syncSelectLabels();
     calc();
     PACK_DATA = await loadJSON("data/benchmark_data.json");
     renderPackTable();
+    if (lastValidation && lastLoadedFile) {
+      renderValidationResult(validateSubmissionObject(lastValidation.parsed, lastValidation.size), lastLoadedFile);
+    } else {
+      renderPendingPreflight();
+    }
   }
 
   document.addEventListener("DOMContentLoaded", () => {
-    if (document.getElementById("est-pack")) {
+    if (document.getElementById("est-pack") || document.getElementById("run-configurator")) {
       init().catch((err) => console.error(err));
     }
   });
