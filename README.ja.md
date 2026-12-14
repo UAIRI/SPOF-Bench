@@ -7,8 +7,8 @@
 [![Organization](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](pyproject.toml)
-[![Inspect AI](https://img.shields.io/badge/Inspect%20AI-Compatible-a78bfa.svg)](src/forkbench/inspect_adapter.py)
-[![Decision Models](https://img.shields.io/badge/Protocol-LLMs%20%2B%20Decision%20Models-14b8a6.svg)](src/forkbench/decision_model.py)
+[![Inspect AI](https://img.shields.io/badge/Inspect%20AI-Compatible-a78bfa.svg)](src/spof_bench/inspect_adapter.py)
+[![Decision Models](https://img.shields.io/badge/Protocol-LLMs%20%2B%20Decision%20Models-14b8a6.svg)](src/spof_bench/decision_model.py)
 
 **SPOF-Bench** は、[UAIRI](https://uairi.org/) が開発・保守する 8 ラウンド制の**シミュレーション経営 AI ベンチマーク**です。**ツール呼び出し型 LLM エージェント**および**単一パス System-1 意思決定モデル（Decision Model）**が、潜在的な単一障害点（SPOF）をどの程度検出し管理できるかを評価します。
 
@@ -35,7 +35,7 @@
 
 非自己回帰型の **System-1 意思決定モデル**（`Clef 2`、`Clef Flash`、`Jev-1.14.0`、`Jev-1.13.0`、`Microsoft-Decision-1.1`）は、思考の連鎖（CoT）を生成せず、単一フォワードパス（中央値レイテンシ約 100–800 ms、64 問あたり `$0.20–$1.58`）で型付き閉集合スキーマの校正確率を直接出力します。
 
-SPOF-Bench は、**OpenRouter Decisions API**（`/api/alpha/decisions`）および **TypeSafe Jev**（`/v1/systemone`）の双方に対応するベンダー中立アダプタ（[src/forkbench/decision_model.py](src/forkbench/decision_model.py)）とインストール済み CLI ランナー（`spof-bench-dm`、互換ラッパーは [scripts/run_decision_model.py](scripts/run_decision_model.py)）を提供します。
+SPOF-Bench は、**OpenRouter Decisions API**（`/api/alpha/decisions`）および **TypeSafe Jev**（`/v1/systemone`）の双方に対応するベンダー中立アダプタ（[src/spof_bench/decision_model.py](src/spof_bench/decision_model.py)）とインストール済み CLI ランナー（`spof-bench-dm`、互換ラッパーは [scripts/run_decision_model.py](scripts/run_decision_model.py)）を提供します。
 
 - **公式スコアボード・プロトコル（`Mode A · Full-Context Direct Action Head`、デフォルト）：** 各ラウンドで現在状態と全ベンダー開示書・リレー仕様書を一括提示し、外部ソルバーや手書きルールを一切使わずに閉集合アクション（`next_posture`、候補契約ごとの `reject / accept / accept_with_redundancy`、既存契約ごとの `keep / mitigate / early_exit`）を直接選択します。
 - **校正診断プローブ（`Mode B · Belief Optimizer`、`--mode belief_optimizer`）：** 二値リスク確率（`p_fake`、`p_deg`）を対話的またはフルコンテキストで照会し、CoT なしのマルチホップ識別性能（AUROC）と低頻度事象の経済校正誤差（ECE）を分離計測します。
@@ -167,7 +167,8 @@ SPOF-Bench/
 ├── results/                      # 検証済み v0.7.0 13 モデル・リーダーボード集計 JSON + CI リプレイ用 submissions/
 ├── scripts/                      # パック生成、CLI 互換ラッパー（eval_model/run_decision_model/verify_replay）、サイト生成
 ├── site/                         # 二言語対応静的ウェブサイト（Cloudflare: spof-bench.uairi.org）
-├── src/forkbench/                # シミュレータ、ランオフ評価、レンダラー、Inspect AI・意思決定モデル層
+├── src/spof_bench/               # 正規パッケージ：シミュレータ、ランオフ評価、レンダラー、Inspect AI・意思決定モデル層
+├── src/forkbench/                # 非推奨の v0.7.x 互換シム（spof_bench へ委譲）
 ├── tests/                        # 自動化ユニット・セキュリティ・リプレイ整合性・Inspect/意思決定プロトコルテスト
 ├── README.md                     # 英語 README（デフォルト）
 ├── README.zh-CN.md               # 簡体字中国語 README

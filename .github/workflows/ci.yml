@@ -57,7 +57,7 @@ jobs:
       - name: Verify frozen v0.7.x pack SHA-256 hashes
         run: |
           PYTHONPATH=src python - <<'PY'
-          from forkbench.benchmark_pack import BenchmarkPack
+          from spof_bench.benchmark_pack import BenchmarkPack
 
           expected = {
               "artifacts/forkbench_core_v0.7.json": "bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07",
@@ -115,10 +115,10 @@ jobs:
           wheels = glob.glob("dist/*.whl")
           assert len(wheels) == 1, f"Expected 1 wheel, found {wheels}"
           expected_packs = {
-              "forkbench/packs/forkbench_core_v0.7.json",
-              "forkbench/packs/forkbench_core_stress_v0.7.2.json",
-              "forkbench/packs/forkbench_mini_v0.7.json",
-              "forkbench/packs/forkbench_core_clean4t0_32_v0.7.json",
+              "spof_bench/packs/forkbench_core_v0.7.json",
+              "spof_bench/packs/forkbench_core_stress_v0.7.2.json",
+              "spof_bench/packs/forkbench_mini_v0.7.json",
+              "spof_bench/packs/forkbench_core_clean4t0_32_v0.7.json",
           }
           with zipfile.ZipFile(wheels[0]) as zf:
               names = set(zf.namelist())
