@@ -347,7 +347,6 @@ __emit(JSON.stringify(out));
     assert any(t < 0.05 for t in res["logBounds"]["wideSpan"]["ticks"])
     assert any(t > 500 for t in res["logBounds"]["wideSpan"]["ticks"])
     assert res["logBounds"]["realData"]["ticks"] == [
-        0.1,
         0.2,
         0.5,
         1,
@@ -488,7 +487,7 @@ function runHarness(dataOverride) {{
     "trapsel"
   );
   const splitGroup = makeTabGroup("split-tabs", "data-split", ["all", "d2", "d3", "cold"], "all");
-  const protocolGroup = makeTabGroup("protocol-tabs", "data-protocol", ["all", "llm", "dm"], "all");
+  const protocolGroup = makeTabGroup("protocol-tabs", "data-protocol", ["all", "llm", "dm", "dm_fullctx"], "all");
   const advListeners = {{}};
   const advCheck = {{
     checked: true,
@@ -612,8 +611,11 @@ function plotNodeKeys(svgHtml) {{
   const tokensNodeKeys = plotNodeKeys(tokensSvg);
   const tokensLegendCount = (env.legendHost.innerHTML.match(/class="legend-item"/g) || []).length;
 
-  // 5. PR #43 empty-state card preserved for dm + probe
+  // 5. PR #43 empty-state card preserved for dm_fullctx + probe (while interactive dm + probe plots 10 models)
   env.protocolGroup.clickValue("dm");
+  env.xaxisGroup.clickValue("probe");
+  const dmInteractiveProbeNodeCount = plotNodeKeys(env.paretoHost.innerHTML).length;
+  env.protocolGroup.clickValue("dm_fullctx");
   env.xaxisGroup.clickValue("probe");
   const dmProbeHtml = env.paretoHost.innerHTML;
 
@@ -682,6 +684,7 @@ function plotNodeKeys(svgHtml) {{
     tokensIncludesDeepseek: tokensNodeKeys.includes("deepseek-v4.1-flash-isoquant"),
     tokensLegendCount,
     tokensHasInvalidNumber: tokensSvg.includes("NaN") || tokensSvg.includes("Infinity"),
+    dmInteractiveProbeNodeCount,
     dmProbeHasEmptyOverlay: dmProbeHtml.includes("pareto-empty-overlay"),
     unpricedCostHasEmptyOverlay: unpricedCostHtml.includes("pareto-empty-overlay"),
     unpricedCostHasTrapselAction: unpricedCostHtml.includes('data-empty-action="trapsel"'),
@@ -727,7 +730,8 @@ function plotNodeKeys(svgHtml) {{
     assert res["tokensLegendCount"] == 18
     assert res["tokensHasInvalidNumber"] is False
 
-    # PR #43 empty-state overlay preserved for dm+probe and all-unpriced cost
+    # PR #43 empty-state overlay preserved for dm_fullctx+probe and all-unpriced cost; interactive dm+probe plots 10
+    assert res["dmInteractiveProbeNodeCount"] == 10
     assert res["dmProbeHasEmptyOverlay"] is True
     assert res["unpricedCostHasEmptyOverlay"] is True
     assert res["unpricedCostHasTrapselAction"] is True

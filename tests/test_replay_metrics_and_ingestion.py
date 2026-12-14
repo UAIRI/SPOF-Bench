@@ -841,9 +841,11 @@ def test_ingest_dm_with_false_or_null_full_context_ablation_remains_full_context
     tmp_path: Path,
     fc_value: bool | None,
 ) -> None:
-    """Blocker #4: DM submissions carrying full_context_ablation=False/None must still classify as is_full_context=True."""
+    """Blocker #4: Zero-probe DM submissions carrying full_context_ablation=False/None must still classify as is_full_context=True."""
     src = json.loads(
-        (SUBMISSIONS_DIR / "clef-2.submission.json").read_text(encoding="utf-8")
+        (
+            REPO_ROOT / "results" / "submissions_fullctx" / "clef-2.submission.json"
+        ).read_text(encoding="utf-8")
     )
     modified = copy.deepcopy(src)
     modified["run_metadata"]["full_context_ablation"] = fc_value
@@ -877,6 +879,41 @@ def test_ingest_dm_with_false_or_null_full_context_ablation_remains_full_context
     assert entry["is_decision_model"] is True
     assert entry["is_full_context"] is True
     assert entry["underlying_probe_pct"] is None
+
+
+def test_ingest_interactive_dm_with_observed_probes_classifies_as_matched_budget(
+    tmp_path: Path,
+) -> None:
+    """Genuine Interactive Mode A DM submissions (full_context_ablation=False AND probes_used > 0) classify as is_full_context=False."""
+    sub_path = SUBMISSIONS_DIR / "clef-2.submission.json"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(INGEST_SCRIPT),
+            "--submission",
+            str(sub_path),
+            "--leaderboard",
+            str(LEADERBOARD_PATH),
+            "--pack",
+            "core",
+            "--key",
+            "clef-2-interactive-test",
+            "--label",
+            "Clef 2 Interactive Test",
+            "--family",
+            "Cloudflare Clef",
+            "--edition",
+            "decision_model",
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    entry = json.loads(proc.stdout[proc.stdout.index("{") :])
+    assert entry["is_decision_model"] is True
+    assert entry["is_full_context"] is False
+    assert entry["underlying_probe_pct"] == 99.2
 
 
 def test_forkbench_replay_metrics_shim_warns_and_preserves_identity() -> None:
