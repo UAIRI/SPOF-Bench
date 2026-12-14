@@ -16,7 +16,7 @@
 - **Splits (`1-Hop` / `2-Hop` / `Cold`):**
 
 ## Verification Checklist
-- [ ] Ran `PYTHONPATH=src python scripts/verify_replay.py --pack artifacts/forkbench_core_v0.7.json --eval <file> --tol 1e-4`
+- [ ] Ran `spof-bench-verify --pack core --eval <file> --require-group base --export-submission results/submissions/<model>.submission.json --tol 1e-4`
 - [ ] Confirmed `max |ΔV_live - ΔV_replay| == 0.0000`
 - [ ] Confirmed zero API keys, secrets, or multi-megabyte raw checkpoint files are committed
 - [ ] Attached link to full transcript archive for maintainer audit
