@@ -20,9 +20,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from forkbench.benchmark_pack import BenchmarkPack, resolve_pack_path
-from forkbench.privacy import scan_json_file, scan_mapping
-from forkbench.verify_replay import extract_probe_counts, load_eval_payload, verify_eval
+from spof_bench.benchmark_pack import BenchmarkPack, resolve_pack_path
+from spof_bench.privacy import scan_json_file, scan_mapping
+from spof_bench.verify_replay import extract_probe_counts, load_eval_payload, verify_eval
 
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 

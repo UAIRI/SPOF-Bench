@@ -1,4 +1,4 @@
-"""Comprehensive unit & CLI regression tests for hardened `forkbench.verify_replay` (`spof-bench-verify`)."""
+"""Comprehensive unit & CLI regression tests for hardened `spof_bench.verify_replay` (`spof-bench-verify`)."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
-from forkbench.benchmark_pack import BenchmarkPack, resolve_pack_path
-from forkbench.runner import (
+from spof_bench.benchmark_pack import BenchmarkPack, resolve_pack_path
+from spof_bench.runner import (
     BenchmarkRunner,
     LLMBackend,
     LLMResponse,
@@ -23,8 +23,8 @@ from forkbench.runner import (
     TokenUsage,
     ToolCallRequest,
 )
-from forkbench.types import DifficultyTier, WorldConfig
-from forkbench.verify_replay import load_eval_payload, main as verify_main, verify_eval
+from spof_bench.types import DifficultyTier, WorldConfig
+from spof_bench.verify_replay import load_eval_payload, main as verify_main, verify_eval
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MINI_PACK_PATH = resolve_pack_path("mini")
@@ -307,8 +307,8 @@ def test_rejects_non_finite_replayed_valuation(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    from forkbench.engine import AvailabilityBrokerEnv
-    from forkbench.types import RunoffResult
+    from spof_bench.engine import AvailabilityBrokerEnv
+    from spof_bench.types import RunoffResult
 
     p_valid = _write_json(tmp_path / "valid.json", mini_d2_base_report)
 
@@ -928,7 +928,7 @@ def test_cli_and_script_delegation(
 ) -> None:
     p = _write_json(tmp_path / "cli_base.json", mini_full_base_report)
 
-    # Direct `forkbench.verify_replay.main` CLI entry point
+    # Direct `spof_bench.verify_replay.main` CLI entry point
     with pytest.raises(SystemExit) as exc_ok:
         verify_main(
             [

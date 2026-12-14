@@ -7,8 +7,8 @@
 [![Organization](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](pyproject.toml)
-[![Inspect AI](https://img.shields.io/badge/Inspect%20AI-Compatible-a78bfa.svg)](src/forkbench/inspect_adapter.py)
-[![Decision Models](https://img.shields.io/badge/Protocol-LLMs%20%2B%20Decision%20Models-14b8a6.svg)](src/forkbench/decision_model.py)
+[![Inspect AI](https://img.shields.io/badge/Inspect%20AI-Compatible-a78bfa.svg)](src/spof_bench/inspect_adapter.py)
+[![Decision Models](https://img.shields.io/badge/Protocol-LLMs%20%2B%20Decision%20Models-14b8a6.svg)](src/spof_bench/decision_model.py)
 
 **SPOF-Bench** est un **benchmark IA de simulation opérationnelle en huit périodes**, maintenu par [UAIRI](https://uairi.org/), destiné à évaluer la capacité des **agents LLM à appels d'outils** et des **modèles de décision Système-1 (Decision Models)** à détecter et gérer des points de défaillance uniques (SPOF) dissimulés.
 
@@ -35,7 +35,7 @@ Jeu principal : **64 scénarios figés appariés** (`32` à 1 saut D2 + `32` à 
 
 Les **modèles de décision Système-1** non autorégressifs (`Clef 2`, `Clef Flash`, `Jev-1.14.0`, `Jev-1.13.0`, `Microsoft-Decision-1.1`) produisent des distributions de probabilités calibrées sur des schémas fermés en une seule passe avant (~100–800 ms, `$0.20–$1.58` pour 64 parties), sans chaîne de pensée.
 
-SPOF-Bench fournit un adaptateur agnostique ([src/forkbench/decision_model.py](src/forkbench/decision_model.py)) et un lanceur CLI installé (`spof-bench-dm`, avec un wrapper de compatibilité dans [scripts/run_decision_model.py](scripts/run_decision_model.py)) compatibles avec **OpenRouter Decisions API** (`/api/alpha/decisions`) et **TypeSafe Jev** (`/v1/systemone`) :
+SPOF-Bench fournit un adaptateur agnostique ([src/spof_bench/decision_model.py](src/spof_bench/decision_model.py)) et un lanceur CLI installé (`spof-bench-dm`, avec un wrapper de compatibilité dans [scripts/run_decision_model.py](scripts/run_decision_model.py)) compatibles avec **OpenRouter Decisions API** (`/api/alpha/decisions`) et **TypeSafe Jev** (`/v1/systemone`) :
 
 - **Protocole officiel du classement (`Mode A · Full-Context Direct Action Head`, par défaut) :** À chaque période, le modèle reçoit l'état complet ainsi que toutes les divulgations fournisseurs et spécifications de relais, puis choisit directement parmi les options fermées (`next_posture`, `reject / accept / accept_with_redundancy` par offre, `keep / mitigate / early_exit` par contrat actif) sans aucun solveur externe.
 - **Sonde de calibration diagnostique (`Mode B · Belief Optimizer`, `--mode belief_optimizer`) :** Interroge les probabilités binaires de risque (`p_fake`, `p_deg`) en mode interactif ou contexte complet afin de séparer la perception multi-sauts sans CoT (AUROC) de la calibration économique sur événements rares (ECE).
@@ -167,7 +167,8 @@ SPOF-Bench/
 ├── results/                      # JSON récapitulatif vérifié du classement 12 modèles v0.7.0 + soumissions CI submissions/
 ├── scripts/                      # Générateur de packs, wrappers CLI de compatibilité (eval_model/run_decision_model/verify_replay), générateur site
 ├── site/                         # Site web bilingue (Cloudflare : spof-bench.uairi.org)
-├── src/forkbench/                # Simulateur, valorisation run-off, moteur texte, adaptateurs Inspect AI et Système-1
+├── src/spof_bench/               # Paquet canonique : simulateur, valorisation run-off, moteur texte, adaptateurs Inspect AI et Système-1
+├── src/forkbench/                # Shim de compatibilité déprécié v0.7.x déléguant à spof_bench
 ├── tests/                        # Tests automatisés (simulateur, sécurité, parité replay, protocoles Inspect/Système-1)
 ├── README.md                     # README anglais (par défaut)
 ├── README.zh-CN.md               # README chinois simplifié (简体中文)
