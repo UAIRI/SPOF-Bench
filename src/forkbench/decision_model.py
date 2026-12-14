@@ -1450,44 +1450,131 @@ class DecisionModelBackend(LLMBackend):
         )
 
 
-def cli_main(argv: list[str] | None = None) -> None:
-    """Installed CLI entry point (`spof-bench-dm`) for System-1 Decision Model evaluation."""
+def build_cli_parser() -> "argparse.ArgumentParser":
+    """Build the argument parser for the `spof-bench-dm` CLI."""
     import argparse
 
-    from .cli_preflight import (
-        add_transcript_args,
-        load_and_filter_pack,
-        resolve_dm_api_key,
-    )
-    from .runner import BenchmarkRunner
+    from . import __version__
+    from .cli_preflight import add_transcript_args
 
     ap = argparse.ArgumentParser(
         prog="spof-bench-dm",
-        description="Evaluate a System-1 Decision Model on SPOF-Bench v0.7.0 (Mode A Full-Context default).",
+        description=f"Evaluate a System-1 Decision Model on SPOF-Bench v{__version__} (Mode A Full-Context default).",
     )
-    ap.add_argument("--provider", choices=["openrouter", "jev", "mock"], default="openrouter")
-    ap.add_argument("--model", default="cloudflare/clef-flash")
-    ap.add_argument("--api-key-file", default=None)
-    ap.add_argument("--base-url", default=None)
+    ap.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+        help="Show the installed spof-bench package version and exit.",
+    )
+    ap.add_argument(
+        "--provider",
+        choices=["openrouter", "jev", "mock"],
+        default="openrouter",
+        help="Decision model API provider (openrouter, jev, or offline mock; default: openrouter).",
+    )
+    ap.add_argument(
+        "--model",
+        default="cloudflare/clef-flash",
+        help="Decision model identifier for the chosen provider (default: cloudflare/clef-flash).",
+    )
+    ap.add_argument(
+        "--api-key-file",
+        default=None,
+        help="Optional path to a file containing the provider API key (overrides env var).",
+    )
+    ap.add_argument(
+        "--base-url",
+        default=None,
+        help="Optional custom API base URL overriding the provider default endpoint.",
+    )
     ap.add_argument(
         "--allow-insecure-http",
         action="store_true",
         help="Allow plaintext http:// base URLs for non-local hosts (unsafe; credentials sent unencrypted).",
     )
-    ap.add_argument("--mode", choices=["action_head", "belief_optimizer"], default="action_head")
-    ap.add_argument("--interactive", action="store_true", help="Use budgeted probing instead of default Full-Context.")
-    ap.add_argument("--full-context-ablation", action="store_true")
-    ap.add_argument("--memory", choices=["raw_probe_log", "zero_memory"], default="raw_probe_log")
-    ap.add_argument("--pack", default="core", help="Pack alias (core, mini, clean4t0) or JSON file path.")
-    ap.add_argument("--groups", default="base")
-    ap.add_argument("--item-ids", default=None)
-    ap.add_argument("--max-items", type=int, default=None)
-    ap.add_argument("--workers", type=int, default=6)
-    ap.add_argument("--max-tool-rounds", type=int, default=12)
-    ap.add_argument("--checkpoint", default=None)
+    ap.add_argument(
+        "--mode",
+        choices=["action_head", "belief_optimizer"],
+        default="action_head",
+        help="Evaluation protocol: 'action_head' (Mode A official default) or 'belief_optimizer' (Mode B calibration probe).",
+    )
+    ap.add_argument(
+        "--interactive",
+        action="store_true",
+        help="Use budgeted probing instead of default Full-Context.",
+    )
+    ap.add_argument(
+        "--full-context-ablation",
+        action="store_true",
+        help="Force full-context disclosure mode even when --interactive is set.",
+    )
+    ap.add_argument(
+        "--memory",
+        choices=["raw_probe_log", "zero_memory"],
+        default="raw_probe_log",
+        help="Cross-round memory mode for interactive probing (raw_probe_log or zero_memory; default: raw_probe_log).",
+    )
+    ap.add_argument(
+        "--pack",
+        default="core",
+        help="Pack alias (core, core_stress, mini, clean4t0) or frozen pack JSON file path (default: core).",
+    )
+    ap.add_argument(
+        "--groups",
+        default="base",
+        help="Comma-separated pack group filter (use 'all' for entire pack; default: base).",
+    )
+    ap.add_argument(
+        "--item-ids",
+        default=None,
+        help="Optional comma-separated list of specific item IDs to evaluate.",
+    )
+    ap.add_argument(
+        "--max-items",
+        type=int,
+        default=None,
+        help="Optional cap on the number of pack items to evaluate (useful for smoke tests).",
+    )
+    ap.add_argument(
+        "--workers",
+        type=int,
+        default=6,
+        help="Maximum concurrent evaluation worker threads (default: 6).",
+    )
+    ap.add_argument(
+        "--max-tool-rounds",
+        type=int,
+        default=12,
+        help="Maximum intra-period tool-call turns allowed per round (default: 12).",
+    )
+    ap.add_argument(
+        "--checkpoint",
+        default=None,
+        help="Path to a resumable JSONL checkpoint file for saving completed items incrementally.",
+    )
     add_transcript_args(ap)
-    ap.add_argument("--verbose", action="store_true")
-    ap.add_argument("--out", required=True)
+    ap.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Print per-item progress, scores, probe counts, and elapsed time during evaluation.",
+    )
+    ap.add_argument(
+        "--out",
+        required=True,
+        help="Output path to write the evaluation report JSON.",
+    )
+    return ap
+
+
+def cli_main(argv: list[str] | None = None) -> None:
+    """Installed CLI entry point (`spof-bench-dm`) for System-1 Decision Model evaluation."""
+    from pathlib import Path
+
+    from .cli_preflight import load_and_filter_pack, resolve_dm_api_key
+    from .runner import BenchmarkRunner
+
+    ap = build_cli_parser()
     args = ap.parse_args(argv)
 
     # 1. Upfront credential & key-file validation (before pack loading or worker threads)

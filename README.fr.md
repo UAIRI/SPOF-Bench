@@ -1,4 +1,4 @@
-# SPOF-Bench (v0.7.0)
+# SPOF-Bench
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | **Français**
 
@@ -20,9 +20,9 @@ Deux fournisseurs tiers présentés comme redondants peuvent secrètement dépen
 
 ---
 
-## Classement Core v0.7.0 Base-64 (12 modèles vérifiés)
+## Classement Core v0.7.0 Base-64 (13 modèles vérifiés)
 
-Jeu principal : **64 scénarios figés appariés** (`32` à 1 saut D2 + `32` à 2 sauts D3, dont `4` reprises à froid ; `8` périodes par partie ; `30` fournisseurs synthétiques à degré uniforme reliés à `10` cœurs de Markov cachés ; valorisation de liquidation fixe par Monte Carlo apparié sur `1 500` trajectoires). Chaque modèle passe la vérification déterministe hors ligne (`max |ΔV_live − ΔV_replay| == 0.0000`). Sur les `22` perturbations économiques réalistes (±20 %–30 %), le classement des 12 modèles maintient `min Spearman ρ = 0.9930` (`min τ = 0.9697` ; les 7 LLM conservent un ordre strict `ρ = 1.0000`, le n° 1 `Gemini 4 Neon (Med)` et le n° 2 `Claude Opus 5.5 (Med)` restent invariants ; `17/23` ordres exacts incluant le régime purement trésorerie, `min ρ = 0.9790`).
+Jeu principal : **64 scénarios figés appariés** (`32` à 1 saut D2 + `32` à 2 sauts D3, dont `4` reprises à froid ; `8` périodes par partie ; `30` fournisseurs synthétiques à degré uniforme reliés à `10` cœurs de Markov cachés ; valorisation de liquidation fixe par Monte Carlo apparié sur `1 500` trajectoires). Chaque modèle passe la vérification déterministe hors ligne (`max |ΔV_live − ΔV_replay| == 0.0000`). Sur les `22` perturbations économiques réalistes (±20 %–30 %), le classement des 13 modèles maintient `min Spearman ρ = 0.9945` (`min τ = 0.9744` ; les 8 LLM conservent un ordre strict `ρ = 1.0000`, le n° 1 `Gemini 4 Neon (Med)` et le n° 2 `Claude Opus 5.5 (Med)` restent invariants ; `17/23` ordres exacts incluant le régime purement trésorerie, `min ρ = 0.9780`).
 
 [![Classement SPOF-Bench v0.7.0 Core Base-64](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
@@ -42,8 +42,8 @@ SPOF-Bench fournit un adaptateur agnostique ([src/forkbench/decision_model.py](s
 
 ### Principaux résultats empiriques
 
-1. **Le mur des migrations silencieuses en 2 sauts sépare le n° 1 `Gemini 4 Neon (Med)`, le n° 2 `Claude Opus 5.5 (Med)` et le n° 4 `Clef 2`.** En 1 saut (D2), les trois modèles de tête sont statistiquement ex æquo (`Clef 2 +$548.9k`, `Gemini 4 Neon +$534.0k`, `Claude Opus 5.5 +$512.9k` ; tous $p > 0.37$), et les deux modèles de raisonnement frontière sont également ex æquo en sélectivité (`+58.0pp` contre `+56.7pp`, $p = 0.601$). En 2 sauts (D3), seul `Gemini 4 Neon` maintient une dégradation quasi nulle (`-$17.3k` → `+$516.7k`) pour prendre la 1re place globale à `+$525.3k ± 61.7k` (`+$106.1k` devant `Claude Opus 5.5`, $p_{\mathrm{Holm}} = 0.0230$, dont `+$191.2k`, $p = 0.0067$ en 2 sauts ; `+$139.0k` devant `Qwen4-Max`, $p_{\mathrm{Holm}} = 0.0013$ ; `+$143.3k` devant `Clef 2`, $p_{\mathrm{Holm}} = 0.0032$).
-2. **`Claude Opus 5.5 (Med)` prend la 2e place (`+$419.2k`) avec 4×–7× moins de jetons de raisonnement et domine la reprise à froid (`+$155.1k`).** Avec seulement `1.06M` jetons en sortie (`0.52M` de réflexion, contre `4.07M / 3.53M` pour `Gemini 4 Neon` et `3.83M / 2.60M` pour `Qwen4-Max`), `Claude Opus 5.5` mène les 12 modèles sur la reprise à froid (`+$155.1k`, dont `+$727.0k` sur la partie n° 51), la discipline sur documents primaires (`97.3%`), la capture des vrais doublons (`95.5%`), la capture sûre mono-fournisseur (`76.5%`) et la précision de sortie anticipée LLM (`81.3%`, `13/16`), avant de reculer de `-$187.5k` en 2 sauts (`+$325.5k`) où un rappel actif inférieur (`37.9%` contre `46.2%`) expose à des spirales de réputation (ex. partie n° 53).
+1. **Double dissociation de la trinité frontière (Google vs. Anthropic vs. OpenAI).** Les trois modèles frontière sont statistiquement ex æquo au sommet de la sélectivité avant signature (`Gemini 4 Neon +58.0pp`, `GPT-6.3-Astra +56.9pp`, `Claude Opus 5.5 +56.7pp` ; tous $p \ge 0.60$), mais divergent de `$218.8k` en valeur nette ($p_{\mathrm{Holm}} = 0.0001$). En 1 saut (D2), `Clef 2 (+$548.9k)`, `Gemini 4 Neon (+$534.0k)` et `Claude Opus 5.5 (+$512.9k)` sont ex æquo ($p > 0.37$) ; en 2 sauts (D3), seul `Gemini 4 Neon` maintient une dégradation quasi nulle (`-$17.3k` → `+$516.7k`) pour prendre la 1re place à `+$525.3k ± 61.7k` (`+$106.1k` devant `Claude Opus 5.5`, $p_{\mathrm{Holm}} = 0.0230$, dont `+$191.2k`, $p = 0.0067$ en 2 sauts ; `+$139.0k` devant `Qwen4-Max`, $p_{\mathrm{Holm}} = 0.0013$ ; `+$218.8k` devant `GPT-6.3-Astra`).
+2. **`Claude Opus 5.5 (Med)` (2e, `+$419.2k`) vs. `GPT-6.3-Astra (Med)` (6e, `+$306.5k`) : efficience contre posture agressive.** Avec `1.06M` jetons en sortie (`0.52M` de réflexion, `1/6.8` de `Gemini 4 Neon`), `Claude Opus 5.5` mène les 13 modèles sur la reprise à froid (`+$155.1k`, partie n° 51 `+$727.0k`) et la capture des vrais doublons (`95.5%`), avant de reculer de `-$187.5k` en 2 sauts (`+$325.5k`). `GPT-6.3-Astra` domine les 13 modèles en précision de coupe-pertes actif (`88.0%`, `132/150`), part de documents primaires (`97.7%`) et capture sûre mono-fournisseur (`80.6%`) au coût en jetons le plus bas des LLM (`10.0M`), mais recule à `+$306.5k` car une posture agressive dans `79.5%` des périodes (`407/512`) injecte `+18pp` de sélection adverse (reprise à froid `-$256.0k`) tandis que le regroupement parallèle réduit le suivi de relais à `6.2%` (contre `21.5%–21.7%` pour Gemini/Opus).
 3. **Dissociation entre détection et gestion active sur le reste du plateau.** `DeepSeek-V4.1-Flash-1017 (isoquant)` atteint `+50.1pp` en sélectivité avec seulement `7.4%` de coupe-pertes actif, derrière `Qwen4-Max` (`+$386.3k`, `42.0%` de coupe-pertes actif sur `76` sorties et `186` couvertures). Dans la partie n° 38 (`CORE_V07_038_D3_BASE`), `Qwen4-Max` et `GLM-5.4` identifient tous deux la racine commune (`Fjord-Ledger-Store`) en période 11, mais après sa panne en période 15, `Qwen4-Max` résilie ses contrats exposés (`+$781.5k`) alors que `GLM-5.4` n'effectue aucune intervention (`+$199.1k`). Sur les 4 parties de reprise à froid, seuls `Claude Opus 5.5` (`+$155.1k`), `Gemini 4 Neon` (`+$111.3k`) et `GLM-5.4` (`+$12.5k`) terminent positifs.
 4. **Croisement 1 saut vs. 2 sauts de `Clef 2` (`+$382.0k` pour `$1.58`) et sensibilité intergénérationnelle.** Sans chaîne de pensée, `Clef 2` résout la sur-couverture Système-1 (`76.9%` de précision en coupe-pertes actif, `90/117`), bondissant de `+$286.7k` devant `Clef Flash` ($p = 9.4 \times 10^{-9}$, `55/64` victoires) et prenant la 1re place en 1 saut (`+$548.9k`, `+$120.0k` devant `Qwen4-Max`, $p = 0.024$) en contexte complet, avant de chuter de `-$333.7k` en 2 sauts (`+$215.2k`, rappel actif divisé par 7 : `60.0% → 8.4%`). Le modèle ouvert 9B `Clef Flash` (`+$95.3k`, `$0.20`) devance `Qwen-Max (non-R)` de `+$116.1k` ($p_{\mathrm{Holm}} = 0.0071$), et SPOF-Bench sépare `Jev-1.13.0 → 1.14.0` à `+$115.5 ± 20.2k` ($t = 5.71, p = 3.2 \times 10^{-7}$, `49/64` victoires), où le Mode B isole un AUROC sondé de `0.9996 / 0.9964` (`0.5038` non sondé) face à un `ECE = 0.1572` générant `708` couvertures inutiles.
 
@@ -75,19 +75,28 @@ pip install -e ".[inspect,dev]"
 pytest -q
 ```
 
-> **Note sur l'espace de noms :** Le paquet Python interne conserve le nom `forkbench` afin de garantir une reproductibilité à 100 % des empreintes SHA-256 des packs v0.7.0 et des trajectoires enregistrées.
+> **Note sur l'espace de noms :** `spof_bench` est l'API Python et l'espace de noms Inspect AI canoniques (`spof_bench/spofbench_*`) ; les alias historiques `forkbench` (imports, CLI `forkbench-eval` et tâches Inspect) restent pris en charge pour compatibilité ascendante tout au long de v0.7.x.
 
 ### 2. Lancer une évaluation
+
+Définissez la variable d'environnement de clé API correspondant à votre fournisseur avant de lancer une évaluation en ligne :
+
+| Fournisseur | Variable d'environnement |
+| :--- | :--- |
+| OpenAI / API compatible OpenAI | `OPENAI_API_KEY` |
+| OpenRouter (LLM & Decisions API) | `OPENROUTER_API_KEY` |
+| Anthropic | `ANTHROPIC_API_KEY` |
+| Google Gemini | `GEMINI_API_KEY` |
+| TypeSafe Jev (Modèles de décision) | `TYPESAFE_API_KEY` |
 
 #### Option A — UK AISI Inspect AI (Agents LLM, recommandé)
 
 ```bash
 # Test rapide (12 parties)
-inspect eval forkbench/spofbench_mini_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
 # Évaluation complète du classement (64 parties, enregistre les transcriptions par défaut)
-inspect eval forkbench/spofbench_core_v07 --model openai/your-model
-# Alias équivalent : inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### Option B — CLI native avec reprise par checkpoint (Agents LLM)
@@ -95,6 +104,7 @@ inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 Compatible avec les API OpenAI (OpenAI, OpenRouter, DeepSeek, DashScope, etc.), Anthropic et Google Gemini :
 
 ```bash
+export OPENAI_API_KEY="sk-..."   # ou OPENROUTER_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY
 spof-bench \
   --pack core --groups base \
   --provider openai --model your-model \
@@ -125,7 +135,7 @@ spof-bench-dm \
 
 ### 3. Vérification déterministe hors ligne
 
-Avant toute soumission au classement, vérifiez une parité exacte à `0.0000` avec le pack figé :
+Avant toute soumission au classement, vérifiez une parité exacte à `0.0000` avec le pack figé et exportez un fichier de soumission compact vérifiable en CI (ne commitez pas de transcriptions brutes volumineuses ni de fichiers `.ckpt.jsonl` dans git) :
 
 ```bash
 spof-bench-verify \
@@ -154,11 +164,11 @@ SPOF-Bench/
 ├── .github/                      # CI, modèle de PR classement, modèle d'issue jeu privé
 ├── artifacts/                    # Packs publics figés v0.7.0 et audit automatique d'intégrité
 ├── docs/                         # Protocole d'évaluation et guide de soumission
-├── results/                      # JSON récapitulatif vérifié du classement 9 modèles v0.7.0
+├── results/                      # JSON récapitulatif vérifié du classement 13 modèles v0.7.0 + soumissions CI submissions/
 ├── scripts/                      # Générateur de packs, wrappers CLI de compatibilité (eval_model/run_decision_model/verify_replay), générateur site
 ├── site/                         # Site web bilingue (Cloudflare : spof-bench.uairi.org)
 ├── src/forkbench/                # Simulateur, valorisation run-off, moteur texte, adaptateurs Inspect AI et Système-1
-├── tests/                        # 43 tests automatisés (simulateur, parité replay, protocole Système-1)
+├── tests/                        # Tests automatisés (simulateur, sécurité, parité replay, protocoles Inspect/Système-1)
 ├── README.md                     # README anglais (par défaut)
 ├── README.zh-CN.md               # README chinois simplifié (简体中文)
 ├── README.ja.md                  # README japonais (日本語)

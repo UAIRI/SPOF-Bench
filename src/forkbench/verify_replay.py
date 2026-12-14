@@ -1723,10 +1723,19 @@ def verify_eval(
     return res.returncode
 
 
-def main(argv: list[str] | None = None) -> None:
+def build_parser() -> argparse.ArgumentParser:
+    """Build the argument parser for the `spof-bench-verify` CLI."""
+    from . import __version__
+
     ap = argparse.ArgumentParser(
         prog="spof-bench-verify",
-        description="Verify deterministic offline replay for a SPOF-Bench evaluation JSON or Inspect AI log.",
+        description=f"Verify deterministic offline replay for a SPOF-Bench evaluation JSON or Inspect AI log (v{__version__}).",
+    )
+    ap.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+        help="Show the installed spof-bench package version and exit.",
     )
     ap.add_argument(
         "--pack",
@@ -1765,6 +1774,11 @@ def main(argv: list[str] | None = None) -> None:
         default=None,
         help="Optional output path to write a compact CI-replayable submission JSON (strips verbose CoT/prose).",
     )
+    return ap
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = build_parser()
     args = ap.parse_args(argv)
     exp = Path(args.export_submission) if args.export_submission else None
     raise SystemExit(
