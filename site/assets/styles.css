@@ -2326,7 +2326,29 @@ details.tech-drawer[open] > summary::after { content: "−"; }
   display: flex;
   align-items: flex-start;
   gap: 14px;
+  flex: 1 1 260px;
   max-width: 720px;
+  min-width: 0;
+}
+.uairi-strip-body {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.uairi-strip-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.uairi-strip .pill {
+  white-space: normal;
+  max-width: 100%;
+  padding: 3px 10px;
+  line-height: 1.35;
+  border-radius: 16px;
 }
 .uairi-emblem {
   width: 38px;
@@ -2540,13 +2562,13 @@ details.tech-drawer[open] > summary::after { content: "−"; }
 }
 @media (max-width: 680px) {
   :root {
-    --nav-height: 82px;
+    --nav-height: 124px;
   }
   .nav-inner {
     flex-wrap: wrap;
     height: auto;
-    padding: 3px 0 2px;
-    row-gap: 3px;
+    padding: 6px 0;
+    row-gap: 6px;
     column-gap: 8px;
   }
   .uairi-parent-link,
@@ -2597,32 +2619,25 @@ details.tech-drawer[open] > summary::after { content: "−"; }
   .nav-links {
     order: 3;
     width: 100%;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-    gap: 4px;
-    padding: 3px 0 2px 2px;
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: 4px;
+    column-gap: 6px;
+    padding: 6px 0 2px;
     border-top: 1px solid var(--color-kumo-hairline);
-    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
-    mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
-  }
-  .nav-links::-webkit-scrollbar {
-    display: none;
-  }
-  .nav-links::after {
-    content: "";
-    flex: 0 0 28px;
   }
   .nav-links a {
     display: inline-flex;
     align-items: center;
-    min-height: 36px;
-    padding: 0 11px;
+    min-height: 34px;
+    padding: 0 10px;
     font-size: 13px;
+    line-height: 1.2;
     border-radius: var(--radius-md);
+  }
+  .card .pill {
+    white-space: normal;
+    max-width: 100%;
   }
   .kpi-strip, .grid-4, .grid-3, .case-selector, .form-grid, .steps-grid, .wizard-stepper, .ref-policy-grid, .turn-flow { grid-template-columns: 1fr; }
   .timeline-bar { position: static; padding: 10px; }
