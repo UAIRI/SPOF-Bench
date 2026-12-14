@@ -94,6 +94,149 @@ window.SPOF = (function () {
     return res.json();
   }
 
+  function isZhLang() {
+    return Boolean(window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh");
+  }
+
+  function resolveContainer(container) {
+    if (!container) return document.querySelector("main") || document.body;
+    if (typeof container === "string") {
+      return document.querySelector(container) || document.querySelector("main") || document.body;
+    }
+    return container;
+  }
+
+  function clearLoadBanners(host) {
+    if (!host || !host.querySelectorAll) return;
+    host.querySelectorAll("[data-spof-load-status]").forEach((el) => {
+      if (typeof el.remove === "function") el.remove();
+      else if (el.parentNode) el.parentNode.removeChild(el);
+    });
+  }
+
+  function runWithLoadState(options = {}) {
+    const {
+      container,
+      load,
+      loadingText = "Loading data…",
+      loadingTextZh = "正在加载数据…",
+      errorTitle = "Unable to load data",
+      errorTitleZh = "数据加载失败",
+      errorBody = "Could not load required benchmark data. Please try again.",
+      errorBodyZh = "无法加载所需评测数据，请检查网络后重试。",
+      retryText = "Retry",
+      retryTextZh = "重试",
+    } = options;
+
+    if (typeof load !== "function") {
+      return Promise.resolve(null);
+    }
+
+    const host = resolveContainer(container);
+    let currentBanner = null;
+    let currentMode = null;
+    let lastError = null;
+    let langListenerBound = false;
+
+    function mountBanner(el) {
+      if (!host) return;
+      clearLoadBanners(host);
+      if (typeof host.prepend === "function") {
+        host.prepend(el);
+      } else if (host.firstChild) {
+        host.insertBefore(el, host.firstChild);
+      } else {
+        host.appendChild(el);
+      }
+      currentBanner = el;
+    }
+
+    function detachLangListener() {
+      if (langListenerBound && typeof window.removeEventListener === "function") {
+        window.removeEventListener("spof:langchange", onLangChange);
+        langListenerBound = false;
+      }
+    }
+
+    function attachLangListener() {
+      if (!langListenerBound && typeof window.addEventListener === "function") {
+        window.addEventListener("spof:langchange", onLangChange);
+        langListenerBound = true;
+      }
+    }
+
+    function renderLoading() {
+      currentMode = "loading";
+      if (!host) return;
+      const zh = isZhLang();
+      const banner = document.createElement("div");
+      banner.className = "spof-load-status spof-load-loading";
+      banner.setAttribute("role", "status");
+      banner.setAttribute("aria-live", "polite");
+      banner.setAttribute("data-spof-load-status", "loading");
+      banner.textContent = zh ? loadingTextZh : loadingText;
+      mountBanner(banner);
+    }
+
+    function renderError(err) {
+      currentMode = "error";
+      lastError = err;
+      if (!host) return;
+      const zh = isZhLang();
+      const banner = document.createElement("div");
+      banner.className = "spof-load-status spof-load-error kumo-banner";
+      banner.setAttribute("role", "alert");
+      banner.setAttribute("data-spof-load-status", "error");
+
+      const detail = err && err.message ? String(err.message) : "";
+      banner.innerHTML = `
+        <div class="spof-load-error-text">
+          <strong>${esc(zh ? errorTitleZh : errorTitle)}</strong>
+          <span>${esc(zh ? errorBodyZh : errorBody)}${detail ? ` (${esc(detail)})` : ""}</span>
+        </div>
+        <button type="button" class="btn btn-sm spof-retry-btn">${esc(zh ? retryTextZh : retryText)}</button>
+      `;
+
+      const retryBtn = banner.querySelector(".spof-retry-btn");
+      if (retryBtn) {
+        retryBtn.addEventListener("click", () => {
+          attempt();
+        });
+      }
+
+      mountBanner(banner);
+      attachLangListener();
+    }
+
+    function onLangChange() {
+      if (currentMode === "loading") {
+        renderLoading();
+      } else if (currentMode === "error") {
+        renderError(lastError);
+      }
+    }
+
+    async function attempt() {
+      clearLoadBanners(host);
+      renderLoading();
+      try {
+        const result = await load();
+        currentMode = null;
+        lastError = null;
+        clearLoadBanners(host);
+        currentBanner = null;
+        detachLangListener();
+        return result;
+      } catch (err) {
+        console.error(err);
+        renderError(err);
+        return null;
+      }
+    }
+
+    return attempt();
+  }
+
   function initSegmentedControl(container, options = {}) {
     const root = typeof container === "string" ? document.querySelector(container) : container;
     if (!root) return null;
@@ -140,5 +283,5 @@ window.SPOF = (function () {
     bindCopyButtons();
   });
 
-  return { esc, safeColor, fmtSigned, fmtValClass, fmtP, showToast, copyText, loadJSON, initSegmentedControl };
+  return { esc, safeColor, fmtSigned, fmtValClass, fmtP, showToast, copyText, loadJSON, runWithLoadState, initSegmentedControl };
 })();

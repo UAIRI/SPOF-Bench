@@ -119,7 +119,7 @@
       .join("");
   }
 
-  async function init() {
+  function setupCalculator() {
     const ids = ["est-pack", "est-profile", "est-currency", "est-in", "est-cache", "est-out", "est-hit"];
     ids.forEach((id) => {
       document.getElementById(id)?.addEventListener("input", calc);
@@ -148,13 +148,29 @@
 
     syncSelectLabels();
     calc();
+  }
+
+  async function init() {
     PACK_DATA = await loadJSON("data/benchmark_data.json");
     renderPackTable();
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     if (document.getElementById("est-pack")) {
-      init().catch((err) => console.error(err));
+      setupCalculator();
+      const packContainer =
+        document.getElementById("pack-sha-tbody")?.closest("section")?.querySelector(".container") ||
+        document.querySelector("#main-content .container");
+      window.SPOF.runWithLoadState({
+        container: packContainer,
+        load: init,
+        loadingText: "Loading frozen pack checksums…",
+        loadingTextZh: "正在加载考题包 SHA-256 校验信息…",
+        errorTitle: "Failed to load pack registry",
+        errorTitleZh: "考题包校验数据加载失败",
+        errorBody: "Could not fetch benchmark_data.json for frozen pack checksums.",
+        errorBodyZh: "无法获取考题包校验信息，请重试。",
+      });
     }
   });
 })();

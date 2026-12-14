@@ -131,7 +131,7 @@
 
   function openDrawerIfTargeted() {
     const hash = location.hash.replace(/^#/, "");
-    if (hash === "stats" || hash === "tech-details" || hash === "validation") {
+    if (hash === "stats" || hash === "tech-details" || hash === "validation" || hash === "pairwise-stats") {
       const d = document.getElementById("tech-details");
       if (d) d.open = true;
       const target = document.getElementById(hash);
@@ -157,7 +157,16 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     if (document.getElementById("gates-tbody")) {
-      init().catch((err) => console.error(err));
+      window.SPOF.runWithLoadState({
+        container: "#stats .container",
+        load: init,
+        loadingText: "Loading validation checks and statistical tests…",
+        loadingTextZh: "正在加载数据集核验与配对统计检验…",
+        errorTitle: "Failed to load methodology data",
+        errorTitleZh: "方法学数据加载失败",
+        errorBody: "Could not fetch benchmark validation and pairwise test tables.",
+        errorBodyZh: "无法获取数据集核验与配对统计表，请重试。",
+      });
     }
   });
 })();

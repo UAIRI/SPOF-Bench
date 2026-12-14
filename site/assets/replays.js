@@ -665,7 +665,16 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     if (document.getElementById("case-selector")) {
-      init().catch((err) => console.error(err));
+      window.SPOF.runWithLoadState({
+        container: "#case-selector",
+        load: init,
+        loadingText: "Loading case study replays…",
+        loadingTextZh: "正在加载案例回放数据…",
+        errorTitle: "Failed to load case studies",
+        errorTitleZh: "案例回放数据加载失败",
+        errorBody: "Could not fetch replay trajectories. Please try again.",
+        errorBodyZh: "无法获取案例回放数据，请检查网络后重试。",
+      });
     }
   });
 })();

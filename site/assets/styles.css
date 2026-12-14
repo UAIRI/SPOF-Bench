@@ -605,6 +605,40 @@ p code, li code, td code, .mono-inline {
   color: var(--text-color-kumo-default);
   font-size: 14px;
 }
+.spof-load-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  font-size: 13.5px;
+}
+.spof-load-loading {
+  background: var(--color-kumo-elevated);
+  box-shadow: 0 0 0 1px var(--color-kumo-hairline);
+  color: var(--text-color-kumo-subtle);
+}
+.spof-load-error {
+  background: var(--color-kumo-danger-tint);
+  box-shadow: 0 0 0 1px var(--red-border, rgba(248, 113, 113, 0.4));
+  color: var(--text-color-kumo-default);
+}
+.spof-load-error-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.spof-load-error-text strong {
+  color: var(--text-color-kumo-danger);
+  font-weight: 600;
+}
+.spof-load-error-text span {
+  color: var(--text-color-kumo-default);
+  font-size: 13px;
+}
 
 /* ==========================================================================
    Kumo Segmented Tabs (Concentric 8px track / 2px pad / 6px active pill)
@@ -1210,6 +1244,19 @@ p code, li code, td code, .mono-inline {
 .lb-row { cursor: pointer; }
 .lb-row:hover td { background: var(--color-kumo-tint); }
 .lb-row.selected-row td { background: var(--color-kumo-info-tint); }
+.lb-row:focus-visible {
+  outline: 2px solid var(--color-kumo-focus);
+  outline-offset: -2px;
+}
+.lb-row:focus-visible td {
+  background: var(--color-kumo-tint);
+}
+.pareto-node:focus-visible {
+  outline: 2px solid var(--color-kumo-focus);
+  outline-offset: 3px;
+  stroke: var(--color-kumo-focus);
+  stroke-width: 2.5px;
+}
 
 .rank-badge {
   display: inline-flex;
@@ -1690,7 +1737,16 @@ p code, li code, td code, .mono-inline {
 .doc-btn:hover:not(:disabled) { background: var(--color-kumo-info-tint); box-shadow: 0 0 0 1px var(--color-kumo-brand); }
 .doc-btn.opened { background: var(--color-kumo-info-tint); box-shadow: 0 0 0 1px var(--color-kumo-brand); color: var(--text-color-kumo-info); font-weight: 500; }
 .doc-btn.memo-btn { border: 1px dashed var(--color-kumo-line); box-shadow: none; }
+.doc-btn:focus-visible {
+  outline: 2px solid var(--color-kumo-focus);
+  outline-offset: 2px;
+}
 .doc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.play-saved-pill {
+  background: var(--color-kumo-recessed);
+  color: var(--text-color-kumo-subtle);
+  box-shadow: 0 0 0 1px var(--color-kumo-hairline);
+}
 .doc-readout { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .doc-item { padding: 10px 12px; border-radius: var(--radius-sm); box-shadow: 0 0 0 1px var(--color-kumo-hairline); background: var(--color-kumo-elevated); font-size: 13px; }
 .cand-card { box-shadow: 0 0 0 1px var(--color-kumo-hairline); border-radius: var(--radius-md); padding: 14px 16px; background: var(--color-kumo-elevated); margin-bottom: 10px; }
@@ -1709,6 +1765,10 @@ p code, li code, td code, .mono-inline {
   cursor: pointer;
 }
 .dec-btn:hover:not(:disabled) { background: var(--color-kumo-tint); color: var(--text-color-kumo-strong); }
+.dec-btn:focus-visible {
+  outline: 2px solid var(--color-kumo-focus);
+  outline-offset: 2px;
+}
 .dec-btn.active-accept { background: var(--color-kumo-brand); box-shadow: 0 0 0 1px var(--color-kumo-brand); color: #ffffff; }
 .dec-btn.active-awr { background: #7c3aed; box-shadow: 0 0 0 1px #a78bfa; color: #ffffff; }
 .dec-btn.active-reject { background: var(--color-kumo-contrast); box-shadow: 0 0 0 1px var(--color-kumo-contrast); color: var(--text-color-kumo-inverse); }

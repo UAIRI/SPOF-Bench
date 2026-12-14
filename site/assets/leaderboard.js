@@ -264,7 +264,7 @@
     return label.slice(0, 20) + "…";
   }
 
-  function renderPareto() {
+  function renderPareto(opts = {}) {
     const host = document.getElementById("pareto-chart-container");
     const tt = document.getElementById("pareto-tooltip");
     if (!host || !DATA) return;
@@ -360,10 +360,14 @@
       svg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yBot.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.4" opacity="0.6" />`;
       if (isHi) svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r + 6).toFixed(1)}" fill="${color}" opacity="0.18" />`;
 
+      const nodeAriaLabel = zh
+        ? `${m.label}，净收益 ${fmtMoneyK(s.delta_v)}，按回车或空格展开详情`
+        : `${m.label}, Net Gain ${fmtMoneyK(s.delta_v)}, press Enter or Space to toggle details`;
+      const nodeExpanded = state.expandedKey === m.key ? "true" : "false";
       if (isDm) {
-        svg += `<polygon class="pareto-node" data-key="${esc(m.key)}" points="${cx.toFixed(1)},${(cy - r).toFixed(1)} ${(cx + r).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + r).toFixed(1)} ${(cx - r).toFixed(1)},${cy.toFixed(1)}" fill="${color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
+        svg += `<polygon class="pareto-node" data-key="${esc(m.key)}" tabindex="0" role="button" aria-label="${esc(nodeAriaLabel)}" aria-expanded="${nodeExpanded}" points="${cx.toFixed(1)},${(cy - r).toFixed(1)} ${(cx + r).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + r).toFixed(1)} ${(cx - r).toFixed(1)},${cy.toFixed(1)}" fill="${color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
       } else {
-        svg += `<circle class="pareto-node" data-key="${esc(m.key)}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
+        svg += `<circle class="pareto-node" data-key="${esc(m.key)}" tabindex="0" role="button" aria-label="${esc(nodeAriaLabel)}" aria-expanded="${nodeExpanded}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${color}" stroke="#060608" stroke-width="2" style="cursor:pointer;" />`;
       }
 
       let lx = cx + r + 9;
@@ -454,16 +458,15 @@
     host.innerHTML = svg;
 
     const modelByKey = Object.fromEntries(models.map((m) => [m.key, m]));
-    host.querySelectorAll(".pareto-node").forEach((node) => {
-      node.addEventListener("mouseenter", () => {
-        const m = modelByKey[node.getAttribute("data-key")];
-        if (!m || !tt) return;
-        const s = getSplit(m);
-        const tag = zh ? m.profile_tag_zh : m.profile_tag;
-        const probeTxt = (m.is_full_context || s.underlying_probe_pct === null)
-          ? (zh ? "全量披露" : "Full-Ctx")
-          : `${s.underlying_probe_pct}%`;
-        tt.innerHTML = `
+    function showNodeTooltip(node) {
+      const m = modelByKey[node.getAttribute("data-key")];
+      if (!m || !tt) return;
+      const s = getSplit(m);
+      const tag = zh ? m.profile_tag_zh : m.profile_tag;
+      const probeTxt = (m.is_full_context || s.underlying_probe_pct === null)
+        ? (zh ? "全量披露" : "Full-Ctx")
+        : `${s.underlying_probe_pct}%`;
+      tt.innerHTML = `
           <div class="tt-head">
             <span><span class="dot" style="background:${safeColor(m.color)};margin-right:6px;"></span>${esc(m.label)}</span>
             <span class="pill" style="font-size:10px;padding:1px 6px;">${esc(tag)}</span>
@@ -475,31 +478,70 @@
             <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${esc(probeTxt)}</span>
             <span class="tt-k">${zh ? "全集 一层 / 两层 / 冷接管" : "1-Hop / 2-Hop / Cold"}</span><span class="tt-v">${fmtSigned(m.d2_delta_v, 0)} / ${fmtSigned(m.d3_delta_v, 0)} / ${fmtSigned(m.cold_triage_delta_v, 0)}</span>
           </div>`;
-        tt.classList.add("visible");
-      });
-      node.addEventListener("mousemove", (e) => {
-        if (!tt) return;
-        const rect = host.getBoundingClientRect();
-        let left = e.clientX - rect.left + 16;
-        let top = e.clientY - rect.top - 24;
-        if (left + 300 > rect.width) left = e.clientX - rect.left - 305;
-        if (top < 6) top = 6;
-        tt.style.left = `${left}px`;
-        tt.style.top = `${top}px`;
-      });
-      node.addEventListener("mouseleave", () => {
-        if (tt) tt.classList.remove("visible");
-      });
-      node.addEventListener("click", () => {
-        const key = node.getAttribute("data-key");
-        state.expandedKey = state.expandedKey === key ? null : key;
-        state.highlightedKey = state.expandedKey;
-        renderTable();
-        renderPareto();
+      tt.classList.add("visible");
+    }
+
+    function positionTooltipAt(clientX, clientY) {
+      if (!tt || typeof host.getBoundingClientRect !== "function") return;
+      const rect = host.getBoundingClientRect();
+      let left = clientX - rect.left + 16;
+      let top = clientY - rect.top - 24;
+      if (left + 300 > rect.width) left = clientX - rect.left - 305;
+      if (top < 6) top = 6;
+      tt.style.left = `${left}px`;
+      tt.style.top = `${top}px`;
+    }
+
+    function hideNodeTooltip() {
+      if (tt) tt.classList.remove("visible");
+    }
+
+    function activateParetoNode(node, { fromKeyboard = false } = {}) {
+      const key = node.getAttribute("data-key");
+      state.expandedKey = state.expandedKey === key ? null : key;
+      state.highlightedKey = state.expandedKey;
+      renderTable();
+      renderPareto(fromKeyboard ? { restoreNodeFocus: key } : {});
+      syncCap3D();
+      if (!fromKeyboard) {
         const tr = document.querySelector(`tr[data-model-row="${key}"]`);
         if (tr) tr.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+
+    host.querySelectorAll(".pareto-node").forEach((node) => {
+      node.addEventListener("mouseenter", () => {
+        showNodeTooltip(node);
+      });
+      node.addEventListener("mousemove", (e) => {
+        positionTooltipAt(e.clientX, e.clientY);
+      });
+      node.addEventListener("mouseleave", hideNodeTooltip);
+      node.addEventListener("focus", () => {
+        showNodeTooltip(node);
+        if (typeof node.getBoundingClientRect === "function") {
+          const nr = node.getBoundingClientRect();
+          positionTooltipAt(nr.left + nr.width / 2, nr.top + nr.height / 2);
+        }
+      });
+      node.addEventListener("blur", hideNodeTooltip);
+      node.addEventListener("click", () => {
+        activateParetoNode(node, { fromKeyboard: false });
+      });
+      node.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+          e.preventDefault();
+          activateParetoNode(node, { fromKeyboard: true });
+        }
       });
     });
+
+    if (opts.restoreNodeFocus) {
+      const nextNode = host.querySelector(`.pareto-node[data-key="${opts.restoreNodeFocus}"]`);
+      if (nextNode && typeof nextNode.focus === "function") {
+        nextNode.focus({ preventScroll: true });
+      }
+    }
   }
 
   function renderRefStrip() {
@@ -735,7 +777,7 @@
         : "";
 
       const color = safeColor(m.color);
-      html += `<tr class="lb-row ${isOpen ? "selected-row" : ""}" data-model-row="${esc(m.key)}">
+      html += `<tr class="lb-row ${isOpen ? "selected-row" : ""}" data-model-row="${esc(m.key)}" tabindex="0" aria-expanded="${isOpen ? "true" : "false"}">
         <td class="left"><span class="rank-badge rank-${rk}">${rk}</span></td>
         <td class="left">
           <div class="model-cell">
@@ -912,15 +954,31 @@
       }
     }
     tbody.querySelectorAll("tr[data-model-row]").forEach((tr) => {
-      tr.addEventListener("click", () => {
+      const toggleRow = ({ restoreFocus = false } = {}) => {
         const k = tr.getAttribute("data-model-row");
         state.expandedKey = state.expandedKey === k ? null : k;
         state.highlightedKey = state.expandedKey;
-        renderTable();
+        renderTable(restoreFocus ? { restoreRowFocus: k } : {});
         renderPareto();
         syncCap3D();
+      };
+      tr.addEventListener("click", () => {
+        toggleRow({ restoreFocus: false });
+      });
+      tr.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+          e.preventDefault();
+          toggleRow({ restoreFocus: true });
+        }
       });
     });
+
+    if (opts.restoreRowFocus) {
+      const nextRow = tbody.querySelector(`tr[data-model-row="${opts.restoreRowFocus}"]`);
+      if (nextRow && typeof nextRow.focus === "function") {
+        nextRow.focus({ preventScroll: true });
+      }
+    }
   }
 
   async function init() {
@@ -1001,7 +1059,16 @@
   document.addEventListener("DOMContentLoaded", () => {
     initHeroXrayShutter();
     if (document.getElementById("pareto-chart-container")) {
-      init().catch((err) => console.error(err));
+      window.SPOF.runWithLoadState({
+        container: "#leaderboard .container",
+        load: init,
+        loadingText: "Loading leaderboard benchmark data…",
+        loadingTextZh: "正在加载榜单评测数据…",
+        errorTitle: "Failed to load leaderboard data",
+        errorTitleZh: "榜单数据加载失败",
+        errorBody: "Could not fetch benchmark_data.json for the leaderboard and charts.",
+        errorBodyZh: "无法获取榜单与图表所需的评测数据，请重试。",
+      });
     }
   });
 })();

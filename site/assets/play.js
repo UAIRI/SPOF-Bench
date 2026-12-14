@@ -3,13 +3,85 @@
   const { esc, safeColor, loadJSON, copyText } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
+  const STORAGE_KEY = "spof_play_state_v1";
+  const VALID_DECISIONS = new Set(["accept", "accept_with_redundancy", "reject"]);
+
   let CH = null;
+  let hasSavedState = false;
   let state = {
     step: 1,
     probedIds: [],
     decisions: {},
     submitted: false,
   };
+
+  function saveState() {
+    try {
+      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      hasSavedState = true;
+    } catch {
+      // Ignore storage errors in private browsing or restricted contexts
+    }
+  }
+
+  function clearSavedState() {
+    hasSavedState = false;
+    try {
+      window.sessionStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function restoreState() {
+    if (!CH) return;
+    let raw = null;
+    try {
+      raw = window.sessionStorage.getItem(STORAGE_KEY);
+    } catch {
+      return;
+    }
+    if (!raw) return;
+
+    let parsed = null;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (!parsed || typeof parsed !== "object") return;
+
+    const validDocIds = new Set((CH.docs || []).map((d) => d.doc_id));
+    const validCandidateIds = new Set((CH.candidates || []).map((c) => c.contract_id));
+    const budget = Number(CH.probe_budget) || 4;
+
+    const probedIds = [];
+    if (Array.isArray(parsed.probedIds)) {
+      for (const id of parsed.probedIds) {
+        if (typeof id === "string" && validDocIds.has(id) && !probedIds.includes(id)) {
+          probedIds.push(id);
+          if (probedIds.length >= budget) break;
+        }
+      }
+    }
+
+    const decisions = {};
+    if (parsed.decisions && typeof parsed.decisions === "object") {
+      for (const [cid, dec] of Object.entries(parsed.decisions)) {
+        if (validCandidateIds.has(cid) && typeof dec === "string" && VALID_DECISIONS.has(dec)) {
+          decisions[cid] = dec;
+        }
+      }
+    }
+
+    const stepNum = Number(parsed.step);
+    const step = stepNum === 1 || stepNum === 2 || stepNum === 3 ? stepNum : 1;
+    const allDecided = CH.candidates.length > 0 && CH.candidates.every((c) => Boolean(decisions[c.contract_id]));
+    const submitted = Boolean(parsed.submitted) && allDecided;
+
+    state = { step, probedIds, decisions, submitted };
+    hasSavedState = true;
+  }
 
   function probesLeft() {
     return Math.max(0, (CH ? CH.probe_budget : 4) - state.probedIds.length);
@@ -28,6 +100,7 @@
     state.probedIds = [];
     state.decisions = {};
     state.submitted = false;
+    clearSavedState();
     render();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -131,6 +204,7 @@
       btn.addEventListener("click", () => {
         if (state.submitted) return;
         state.step = Number(btn.getAttribute("data-go-step"));
+        saveState();
         render();
       });
     });
@@ -202,7 +276,7 @@
       const opened = state.probedIds.includes(d.doc_id);
       const disabled = !opened && left <= 0;
       const lbl = zh ? (d.label_zh || d.label) : d.label;
-      return `<button class="doc-btn ${opened ? "opened" : ""} ${d.kind === "reviewer_memo" ? "memo-btn" : ""}" type="button" data-doc="${esc(d.doc_id)}" ${disabled ? "disabled" : ""}>${opened ? "✓ " : ""}${esc(lbl)}</button>`;
+      return `<button class="doc-btn ${opened ? "opened" : ""} ${d.kind === "reviewer_memo" ? "memo-btn" : ""}" type="button" data-doc="${esc(d.doc_id)}" aria-pressed="${opened ? "true" : "false"}" ${disabled ? "disabled" : ""}>${opened ? "✓ " : ""}${esc(lbl)}</button>`;
     };
 
     const readoutHtml = state.probedIds.length
@@ -234,9 +308,12 @@
           <div class="section-kicker" style="color:var(--accent);">${zh ? "第 2 步（共 3 步）" : "Step 2 of 3"}</div>
           <h2 style="margin:0;font-size:18px;color:#ffffff;">${zh ? "花 4 次调查，查清公司 A–F 各自依托哪个上游机房" : "Spend 4 Checks to See Which Upstream Each Company Uses"}</h2>
         </div>
-        <span class="pill ${left > 0 ? "pill-accent" : "pill-green"} mono" style="font-size:12px;">
-          ${zh ? `剩余调查次数：${left} / ${CH.probe_budget}` : `Checks left: ${left} / ${CH.probe_budget}`}
-        </span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          ${hasSavedState ? `<span class="pill play-saved-pill" style="font-size:12px;">${zh ? "进度已保存" : "Progress saved"}</span>` : ""}
+          <span class="pill ${left > 0 ? "pill-accent" : "pill-green"} mono" style="font-size:12px;">
+            ${zh ? `剩余调查次数：${left} / ${CH.probe_budget}` : `Checks left: ${left} / ${CH.probe_budget}`}
+          </span>
+        </div>
       </div>
 
       ${buildClueStrip(zh)}
@@ -267,7 +344,11 @@
       </div>
 
       <div class="wizard-footer">
-        <button id="btn-back-step1" class="btn" type="button">${zh ? "← 回到第 1 步看新闻" : "← Back to Step 1 News"}</button>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button id="btn-back-step1" class="btn" type="button">${zh ? "← 回到第 1 步看新闻" : "← Back to Step 1 News"}</button>
+          <button id="btn-undo-check" class="btn" type="button" ${state.probedIds.length === 0 ? "disabled" : ""}>${zh ? "撤销上次调查" : "Undo Last Check"}</button>
+          <button id="btn-reset-step2" class="btn" type="button">${zh ? "重新开始" : "Reset"}</button>
+        </div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           <span style="font-size:12.5px;color:var(--muted);">
             ${left > 0
@@ -311,9 +392,9 @@
         ${zh ? "合作方：" : "Companies: "}<strong>${esc(vendorStr)}</strong>
       </div>
       <div class="dec-group">
-        <button class="dec-btn ${cur === "accept" ? "active-accept" : ""}" type="button" data-cid="${esc(c.contract_id)}" data-dec="accept" ${state.submitted ? "disabled" : ""}>${zh ? "签" : "Sign"}</button>
-        <button class="dec-btn ${cur === "accept_with_redundancy" ? "active-awr" : ""}" type="button" data-cid="${esc(c.contract_id)}" data-dec="accept_with_redundancy" ${state.submitted ? "disabled" : ""}>${zh ? "签＋自费加备份" : "Sign + Paid Backup"}</button>
-        <button class="dec-btn ${cur === "reject" ? "active-reject" : ""}" type="button" data-cid="${esc(c.contract_id)}" data-dec="reject" ${state.submitted ? "disabled" : ""}>${zh ? "不签" : "Pass"}</button>
+        <button class="dec-btn ${cur === "accept" ? "active-accept" : ""}" type="button" data-cid="${esc(c.contract_id)}" data-dec="accept" aria-pressed="${cur === "accept" ? "true" : "false"}" ${state.submitted ? "disabled" : ""}>${zh ? "签" : "Sign"}</button>
+        <button class="dec-btn ${cur === "accept_with_redundancy" ? "active-awr" : ""}" type="button" data-cid="${esc(c.contract_id)}" data-dec="accept_with_redundancy" aria-pressed="${cur === "accept_with_redundancy" ? "true" : "false"}" ${state.submitted ? "disabled" : ""}>${zh ? "签＋自费加备份" : "Sign + Paid Backup"}</button>
+        <button class="dec-btn ${cur === "reject" ? "active-reject" : ""}" type="button" data-cid="${esc(c.contract_id)}" data-dec="reject" aria-pressed="${cur === "reject" ? "true" : "false"}" ${state.submitted ? "disabled" : ""}>${zh ? "不签" : "Pass"}</button>
       </div>
       ${revealHtml}
     </div>`;
@@ -519,6 +600,35 @@
     </div>`;
   }
 
+  function captureStageFocusSelector(stage) {
+    const active = document.activeElement;
+    if (!active || !stage || (typeof stage.contains === "function" && !stage.contains(active))) {
+      return null;
+    }
+    const docId = typeof active.getAttribute === "function" ? active.getAttribute("data-doc") : null;
+    if (docId) return `.doc-btn[data-doc="${docId}"]`;
+    const cid = typeof active.getAttribute === "function" ? active.getAttribute("data-cid") : null;
+    const dec = typeof active.getAttribute === "function" ? active.getAttribute("data-dec") : null;
+    if (cid && dec) return `.dec-btn[data-cid="${cid}"][data-dec="${dec}"]`;
+    if (active.id) return `#${active.id}`;
+    return null;
+  }
+
+  function restoreStageFocus(stage, selector) {
+    if (!stage || !selector) return;
+    const target = stage.querySelector(selector);
+    if (target && !target.disabled && typeof target.focus === "function") {
+      target.focus({ preventScroll: true });
+      return;
+    }
+    if (selector === "#btn-undo-check") {
+      const fallback = stage.querySelector(".doc-btn:not(:disabled)") || stage.querySelector("#btn-back-step1");
+      if (fallback && typeof fallback.focus === "function") {
+        fallback.focus({ preventScroll: true });
+      }
+    }
+  }
+
   function render() {
     if (!CH) return;
     const zh = isZh();
@@ -528,6 +638,8 @@
     const stage = document.getElementById("play-stage");
     const res = document.getElementById("play-result");
     if (!stage || !res) return;
+
+    const focusSelector = captureStageFocusSelector(stage);
 
     if (state.submitted) {
       stage.innerHTML = "";
@@ -555,6 +667,7 @@
       stage.innerHTML = renderStep1(zh);
       document.getElementById("btn-to-step2")?.addEventListener("click", () => {
         state.step = 2;
+        saveState();
         render();
         document.getElementById("play-stepper")?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
@@ -565,15 +678,25 @@
           const id = btn.getAttribute("data-doc");
           if (state.probedIds.includes(id) || probesLeft() <= 0) return;
           state.probedIds.push(id);
+          saveState();
           render();
         });
       });
       document.getElementById("btn-back-step1")?.addEventListener("click", () => {
         state.step = 1;
+        saveState();
         render();
       });
+      document.getElementById("btn-undo-check")?.addEventListener("click", () => {
+        if (!state.probedIds.length) return;
+        state.probedIds.pop();
+        saveState();
+        render();
+      });
+      document.getElementById("btn-reset-step2")?.addEventListener("click", reset);
       document.getElementById("btn-to-step3")?.addEventListener("click", () => {
         state.step = 3;
+        saveState();
         render();
         document.getElementById("play-stepper")?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
@@ -582,35 +705,51 @@
       stage.querySelectorAll(".dec-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
           state.decisions[btn.getAttribute("data-cid")] = btn.getAttribute("data-dec");
+          saveState();
           render();
         });
       });
       document.getElementById("btn-more-checks")?.addEventListener("click", () => {
         state.step = 2;
+        saveState();
         render();
       });
       document.getElementById("btn-back-step2")?.addEventListener("click", () => {
         state.step = 2;
+        saveState();
         render();
       });
       document.getElementById("play-reset")?.addEventListener("click", reset);
       document.getElementById("play-submit")?.addEventListener("click", () => {
         state.submitted = true;
+        saveState();
         render();
         document.getElementById("play-stepper")?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     }
+
+    restoreStageFocus(stage, focusSelector);
   }
 
   async function init() {
     CH = await loadJSON("data/play_challenge.json");
+    restoreState();
     window.addEventListener("spof:langchange", render);
     render();
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     if (document.getElementById("play-stage")) {
-      init().catch((err) => console.error(err));
+      window.SPOF.runWithLoadState({
+        container: "#play-stage",
+        load: init,
+        loadingText: "Loading interactive round…",
+        loadingTextZh: "正在加载交互回合数据…",
+        errorTitle: "Failed to load interactive round",
+        errorTitleZh: "交互回合加载失败",
+        errorBody: "Could not fetch play_challenge.json. Please try again.",
+        errorBodyZh: "无法获取交互回合数据，请重试。",
+      });
     }
   });
 })();
