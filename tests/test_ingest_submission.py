@@ -23,6 +23,9 @@ GEMINI_SUBMISSION = (
     REPO_ROOT / "results" / "submissions" / "gemini-4-neon.submission.json"
 )
 CLEF2_SUBMISSION = REPO_ROOT / "results" / "submissions" / "clef-2.submission.json"
+CLEF2_FULLCTX_SUBMISSION = (
+    REPO_ROOT / "results" / "submissions_fullctx" / "clef-2.submission.json"
+)
 COMMON_JS = REPO_ROOT / "site" / "assets" / "common.js"
 LEADERBOARD_JS = REPO_ROOT / "site" / "assets" / "leaderboard.js"
 
@@ -174,7 +177,8 @@ def test_ingest_compact_llm_submission_schema_and_pct_bal_ref(tmp_path: Path) ->
 
 
 def test_ingest_decision_model_submission_parity() -> None:
-    """Decision model ingestion preserves is_full_context, null underlying_probe_pct, and active_precision."""
+    """Decision model ingestion supports both Interactive Mode A (with probes) and Full-Context Mode A (0 probes)."""
+    # 1. Primary Interactive Mode A submission (probes_used > 0)
     entry = _run_ingest_dry(
         CLEF2_SUBMISSION,
         extra_args=["--edition", "decision_model", "--color", "#06b6d4"],
@@ -187,16 +191,33 @@ def test_ingest_decision_model_submission_parity() -> None:
     canonical = next(m for m in lb["v07_models"] if m["key"] == "clef-2-dm")
 
     assert entry["is_decision_model"] is True
-    assert entry["is_full_context"] is True
+    assert entry["is_full_context"] is False
     assert entry["edition_badge"] == "Decision Model"
     assert entry["edition_badge_zh"] == "决策型模型"
-    assert entry["pct_bal_ref"] == canonical["pct_bal_ref"] == 64.8
-    assert entry["active_precision"] == canonical["active_precision"] == 76.9
-    assert entry["active_deg_handled"] == canonical["active_deg_handled"] == 90
-    assert entry["underlying_probe_pct"] is None
-    assert entry["vendor_probe_pct"] == 0.0
-    assert entry["relay_probe_pct"] == 0.0
-    assert entry["memo_probe_pct"] == 0.0
+    assert entry["pct_bal_ref"] == canonical["pct_bal_ref"]
+    assert entry["active_precision"] == canonical["active_precision"]
+    assert entry["active_deg_handled"] == canonical["active_deg_handled"]
+    assert entry["underlying_probe_pct"] == canonical["underlying_probe_pct"] == 99.2
+    assert entry["vendor_probe_pct"] > 0.0
+    assert entry["relay_probe_pct"] > 0.0
+
+    # 2. Archived Full-Context Mode A submission (0 probes -> is_full_context=True)
+    fc_entry = _run_ingest_dry(
+        CLEF2_FULLCTX_SUBMISSION,
+        extra_args=["--edition", "decision_model", "--color", "#06b6d4"],
+    )
+    fc_canonical = next(
+        m for m in lb["v07_fullctx_models"] if m["key"] == "clef-2-dm-fc"
+    )
+    assert fc_entry["is_decision_model"] is True
+    assert fc_entry["is_full_context"] is True
+    assert fc_entry["pct_bal_ref"] == fc_canonical["pct_bal_ref"] == 64.8
+    assert fc_entry["active_precision"] == fc_canonical["active_precision"] == 76.9
+    assert fc_entry["active_deg_handled"] == fc_canonical["active_deg_handled"] == 90
+    assert fc_entry["underlying_probe_pct"] is None
+    assert fc_entry["vendor_probe_pct"] == 0.0
+    assert fc_entry["relay_probe_pct"] == 0.0
+    assert fc_entry["memo_probe_pct"] == 0.0
 
 
 def test_probe_counts_preserved_on_export_and_split_metrics_parity(
@@ -399,6 +420,13 @@ def test_leaderboard_js_renders_ingested_entries_safely() -> None:
     ingested_dm["key"] = "ingested-dm"
     ingested_dm["label"] = "Ingested Clef 2"
 
+    ingested_dm_fc = _run_ingest_dry(
+        CLEF2_FULLCTX_SUBMISSION,
+        extra_args=["--edition", "decision_model", "--color", "#06b6d4"],
+    )
+    ingested_dm_fc["key"] = "ingested-dm-fc"
+    ingested_dm_fc["label"] = "Ingested Clef 2 (Full-Ctx)"
+
     # Also test a defensive edge case: missing pct_bal_ref + untrusted color & label
     untrusted_entry = dict(ingested_llm)
     untrusted_entry["key"] = "untrusted-edge"
@@ -409,7 +437,7 @@ def test_leaderboard_js_renders_ingested_entries_safely() -> None:
     lb = json.loads(LEADERBOARD_JSON.read_text(encoding="utf-8"))
     test_data = {
         "offline_baselines": lb["offline_baselines"],
-        "v07_models": [ingested_llm, ingested_dm, untrusted_entry],
+        "v07_models": [ingested_llm, ingested_dm, ingested_dm_fc, untrusted_entry],
     }
 
     driver = r"""
@@ -570,7 +598,8 @@ vm.runInNewContext(lbSrc, sandbox);
     assert "Re-Checked: —" in out["expandedTbody"]
     assert "Notes Updated: —" in out["expandedTbody"]
 
-    # Decision Model row IS labeled Full-Ctx
+    # Interactive Decision Model row shows real Primary-Doc % (99.2%); Full-Ctx DM row shows Full-Ctx
+    assert "99.2%" in out["collapsedTbody"]
     assert "Full-Ctx" in out["collapsedTbody"]
     assert "Decision Model" in out["collapsedTbody"]
 

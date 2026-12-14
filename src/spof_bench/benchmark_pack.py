@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -794,6 +795,7 @@ def build_benchmark_pack(
         "tiers": ["D2", "D3"],
         "shared_eval_seed_per_checkpoint": True,
         "fair_reference_policy": InformationFairReferencePolicy.name,
+        "fair_reference_policy_version": "0.7.3-strict-prose-notebook",
         "compliance_salience_tiers": list(salience_levels),
     }
     if d3_mig_stats is not None:
@@ -803,7 +805,7 @@ def build_benchmark_pack(
 
     return BenchmarkPack(
         pack_name=f"SPOFBench-{preset}" if is_v07 else f"ForkBench-{preset}",
-        version="0.7.0" if is_v07 else ("0.6.0-p1" if is_v06 else "0.5.0"),
+        version="0.7.3" if is_v07 else ("0.6.0-p1" if is_v06 else "0.5.0"),
         pack_hash=pack_hash,
         items=items,
         metadata=meta,
@@ -1039,7 +1041,9 @@ def build_core_stress_v072_pack(
         "stratified_stress_arms": True,
         "per_tier_latin_square_kpi": True,
         "zero_noop_shocks": True,
-        "engine_version": "0.7.2",
+        "fair_reference_policy": InformationFairReferencePolicy.name,
+        "fair_reference_policy_version": "0.7.3-strict-prose-notebook",
+        "engine_version": "0.7.3",
         "purpose": (
             "Unconfounded v0.7.2 counterfactual stress, covert-saboteur (+ clean4t0 control), "
             "and audit-hardened KPI governance companion pack paired 1:1 with Core Base-64 v0.7.0."
@@ -1047,7 +1051,7 @@ def build_core_stress_v072_pack(
     }
     return BenchmarkPack(
         pack_name="SPOFBench-core_stress_v072",
-        version="0.7.2",
+        version="0.7.3",
         pack_hash=pack_hash,
         items=items,
         metadata=meta,
@@ -1188,3 +1192,73 @@ def resolve_pack_path(pack_path: str | Path) -> Path:
         f"(checked '{p}', bundled '{bundled}', legacy '{legacy_bundled}', and '{repo_root / 'artifacts' / filename}'). "
         "Refusing to silently generate a fallback pack; pass --pack core|mini|clean4t0 or a valid JSON path."
     )
+
+
+def _normalize_filter_tokens(value: str | Sequence[str]) -> list[str]:
+    """Normalize a comma-separated string or sequence of strings into stripped non-empty tokens."""
+    if isinstance(value, str):
+        raw_items: Sequence[str] = (value,)
+    else:
+        raw_items = value
+    tokens: list[str] = []
+    for entry in raw_items:
+        for part in str(entry).split(","):
+            cleaned = part.strip()
+            if cleaned:
+                tokens.append(cleaned)
+    return tokens
+
+
+def filter_pack_items(
+    pack: BenchmarkPack,
+    *,
+    groups: str | Sequence[str] | None = None,
+    item_ids: str | Sequence[str] | None = None,
+    max_items: int | None = None,
+) -> list[ForkItem]:
+    """Strictly filter a BenchmarkPack's items with consistent validation across CLI and Inspect AI.
+
+    Supports `"all"` (case-insensitive) as a string or inside a group sequence, validates group
+    names against available pack groups, validates `max_items >= 1`, and raises `ValueError` on
+    invalid or empty selections.
+    """
+    available_groups = sorted({it.group for it in pack.items})
+    items = list(pack.items)
+
+    if groups is not None:
+        requested = _normalize_filter_tokens(groups)
+        if not requested:
+            raise ValueError(
+                f"groups must specify at least one group name "
+                f"(available groups for '{pack.pack_name}': {available_groups}; or pass 'all')."
+            )
+        has_all = any(g.lower() == "all" for g in requested)
+        non_all = [g for g in requested if g.lower() != "all"]
+        unknown = sorted(set(non_all) - set(available_groups))
+        if unknown:
+            raise ValueError(
+                f"unknown group(s) {unknown} for pack '{pack.pack_name}' "
+                f"(available: {available_groups})."
+            )
+        if not has_all:
+            keep_g = set(non_all)
+            items = [it for it in items if it.group in keep_g]
+
+    if item_ids is not None:
+        keep_ids = set(_normalize_filter_tokens(item_ids))
+        if not keep_ids:
+            raise ValueError("item_ids must specify at least one item_id.")
+        items = [it for it in items if it.item_id in keep_ids]
+
+    if max_items is not None:
+        if max_items <= 0:
+            raise ValueError(f"max_items must be >= 1, got {max_items}.")
+        items = items[:max_items]
+
+    if not items:
+        raise ValueError(
+            f"no items matched filters (groups={groups!r}, item_ids={item_ids!r}) "
+            f"in pack '{pack.pack_name}' (available groups: {available_groups})."
+        )
+
+    return items

@@ -353,7 +353,17 @@ def build_leaderboard_entry(
     pack_by_id = {it.item_id: it for it in pack.items}
 
     is_dm = edition == "decision_model"
-    is_full_ctx = is_dm or bool(run_meta.get("full_context_ablation", False))
+    raw_fc_flag = run_meta.get("full_context_ablation")
+    total_probes_observed = sum(
+        int(raw_by_id.get(r.item_id, {}).get("probes_used", 0)) for r in replayed_items
+    )
+    if is_dm:
+        # Decision Models classify as full-context unless they explicitly ran with
+        # full_context_ablation=False AND actually performed budgeted interactive probes
+        # (preventing full-context spoofing with zero probes).
+        is_full_ctx = not (raw_fc_flag is False and total_probes_observed > 0)
+    else:
+        is_full_ctx = bool(raw_fc_flag)
 
     probe_counts_by_id: dict[str, dict[str, int] | None] = {}
     d3_counts_list: list[dict[str, int]] = []

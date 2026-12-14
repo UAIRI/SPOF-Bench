@@ -392,9 +392,10 @@
           </div>
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
             <div class="tab-group" id="protocol-tabs" role="group" aria-label="Evaluation protocol">
-              <button class="tab-btn active" type="button" data-protocol="all" aria-pressed="true" data-i18n="home.proto.all">All Protocols (13)</button>
-              <button class="tab-btn" type="button" data-protocol="llm" aria-pressed="false" data-i18n="home.proto.llm">Tool-Calling LLMs · Budgeted (8)</button>
-              <button class="tab-btn" type="button" data-protocol="dm" aria-pressed="false" data-i18n="home.proto.dm">Decision Models · Full-Ctx (5)</button>
+              <button class="tab-btn active" type="button" data-protocol="all" aria-pressed="true" data-i18n="home.proto.all">All · Matched Budget (18)</button>
+              <button class="tab-btn" type="button" data-protocol="llm" aria-pressed="false" data-i18n="home.proto.llm">Tool-Calling LLMs (8)</button>
+              <button class="tab-btn" type="button" data-protocol="dm" aria-pressed="false" data-i18n="home.proto.dm">Decision Models · Interactive (10)</button>
+              <button class="tab-btn" type="button" data-protocol="dm_fullctx" aria-pressed="false" data-i18n="home.proto.dmFullctx">Decision Models · Full-Ctx (10)</button>
             </div>
             <div class="tab-group" id="split-tabs" role="group" aria-label="Evaluation split">
               <button class="tab-btn active" type="button" data-split="all" aria-pressed="true" data-i18n="home.split.all">All (64)</button>
@@ -410,7 +411,7 @@
         </div>
 
         <div class="card" style="padding:10px 14px;margin-bottom:14px;font-size:12.5px;color:var(--ink-2);border-left:3px solid var(--accent);" data-i18n-html="home.proto.notice">
-          <strong>Protocol note:</strong> Tool-calling LLMs operate under a fixed 4–5 checks/round inspection budget. Entries labeled <span class="edition-pill">Decision Model</span> use the full-context closed-set protocol (all disclosures inline, 0 checks, no chain of thought). Use the protocol filter above for matched comparisons.
+          <strong>Unified matched-budget protocol:</strong> All 18 primary leaderboard models (8 tool-calling LLMs and 10 <span class="edition-pill">Decision Model</span> entries) operate under the identical 4–5 checks/round inspection budget with zero chain of thought for decision models. Switch to <strong>Decision Models · Full-Ctx (10)</strong> above to inspect zero-check full-context upper bounds and information rent.
         </div>
 
         <div class="table-wrap" style="margin-bottom:24px;">
@@ -434,16 +435,21 @@
                 <tr><td class="left">1</td><td class="left">Gemini 4 Neon (Med)</td><td class="num val-pos">+$525.3k ±62k</td><td class="num">+58.0pp</td><td class="num">46.2%</td><td class="num">$51.10</td><td class="num val-pos">+534k</td><td class="num val-pos">+517k</td><td class="num val-pos">+111k</td><td class="num">97.2%</td></tr>
                 <tr><td class="left">2</td><td class="left">Claude Opus 5.5 (Med)</td><td class="num val-pos">+$419.2k ±64k</td><td class="num">+56.7pp</td><td class="num">37.9%</td><td class="num">$63.03</td><td class="num val-pos">+513k</td><td class="num val-pos">+325k</td><td class="num val-pos">+155k</td><td class="num">97.3%</td></tr>
                 <tr><td class="left">3</td><td class="left">Qwen4-Max</td><td class="num val-pos">+$386.3k ±67k</td><td class="num">+48.2pp</td><td class="num">42.0%</td><td class="num">~$28.77</td><td class="num val-pos">+429k</td><td class="num val-pos">+344k</td><td class="num val-neg">-54k</td><td class="num">93.0%</td></tr>
-                <tr><td class="left">4</td><td class="left">Clef 2 (Decision Model)</td><td class="num val-pos">+$382.0k ±71k</td><td class="num">+34.0pp</td><td class="num">24.6%</td><td class="num">$1.58</td><td class="num val-pos">+549k</td><td class="num val-pos">+215k</td><td class="num val-neg">-169k</td><td class="num">Full-Ctx</td></tr>
-                <tr><td class="left">5</td><td class="left">DeepSeek-V4.1-Flash-1017 (isoquant)</td><td class="num val-pos">+$353.3k ±66k</td><td class="num">+50.1pp</td><td class="num">7.4%</td><td class="num">—</td><td class="num val-pos">+385k</td><td class="num val-pos">+321k</td><td class="num val-neg">-120k</td><td class="num">83.2%</td></tr>
-                <tr><td class="left">6</td><td class="left">GPT-6.3-Astra (Med)</td><td class="num val-pos">+$306.5k ±71k</td><td class="num">+56.9pp</td><td class="num">36.4%</td><td class="num">$50.59</td><td class="num val-pos">+395k</td><td class="num val-pos">+218k</td><td class="num val-neg">-256k</td><td class="num">97.7%</td></tr>
-                <tr><td class="left">7</td><td class="left">GLM-5.4 (high)</td><td class="num val-pos">+$275.5k ±72k</td><td class="num">+34.8pp</td><td class="num">6.0%</td><td class="num">~$18.38</td><td class="num val-pos">+353k</td><td class="num val-pos">+198k</td><td class="num val-pos">+12k</td><td class="num">66.3%</td></tr>
-                <tr><td class="left">8</td><td class="left">Qwen4-35B-A3B</td><td class="num val-pos">+$216.9k ±64k</td><td class="num">+32.9pp</td><td class="num">3.4%</td><td class="num">~$1.25</td><td class="num val-pos">+301k</td><td class="num val-pos">+133k</td><td class="num val-neg">-197k</td><td class="num">77.9%</td></tr>
-                <tr><td class="left">9</td><td class="left">Clef Flash (Decision Model)</td><td class="num val-pos">+$95.3k ±48k</td><td class="num">+33.2pp</td><td class="num">25.0%</td><td class="num">$0.20</td><td class="num val-pos">+174k</td><td class="num val-pos">+17k</td><td class="num val-neg">-208k</td><td class="num">Full-Ctx</td></tr>
-                <tr><td class="left">10</td><td class="left">Qwen-Max (non-R)</td><td class="num val-neg">-$20.8k ±55k</td><td class="num">+41.2pp</td><td class="num">1.9%</td><td class="num">~$5.05</td><td class="num val-pos">+2k</td><td class="num val-neg">-43k</td><td class="num val-neg">-421k</td><td class="num">13.0%</td></tr>
-                <tr><td class="left">11</td><td class="left">Jev-1.14.0 (Decision Model)</td><td class="num val-neg">-$84.4k ±36k</td><td class="num">+15.4pp</td><td class="num">82.2%</td><td class="num">$0.23</td><td class="num val-neg">-75k</td><td class="num val-neg">-94k</td><td class="num val-neg">-242k</td><td class="num">Full-Ctx</td></tr>
-                <tr><td class="left">12</td><td class="left">Jev-1.13.0 (Decision Model)</td><td class="num val-neg">-$199.8k ±29k</td><td class="num">+4.2pp</td><td class="num">65.8%</td><td class="num">$0.21</td><td class="num val-neg">-176k</td><td class="num val-neg">-223k</td><td class="num val-neg">-246k</td><td class="num">Full-Ctx</td></tr>
-                <tr><td class="left">13</td><td class="left">Microsoft-Decision-1.1 (Decision Model)</td><td class="num val-neg">-$218.6k ±33k</td><td class="num">+4.4pp</td><td class="num">69.7%</td><td class="num">$0.22</td><td class="num val-neg">-105k</td><td class="num val-neg">-332k</td><td class="num val-neg">-349k</td><td class="num">Full-Ctx</td></tr>
+                <tr><td class="left">4</td><td class="left">Perplexity Decider V1.2 (Decision Model)</td><td class="num val-pos">+$385.7k ±67k</td><td class="num">+69.8pp</td><td class="num">34.4%</td><td class="num">$0.37</td><td class="num val-pos">+442k</td><td class="num val-pos">+329k</td><td class="num val-pos">+71k</td><td class="num">99.8%</td></tr>
+                <tr><td class="left">5</td><td class="left">Clef 2 (Decision Model)</td><td class="num val-pos">+$355.0k ±66k</td><td class="num">+36.0pp</td><td class="num">15.4%</td><td class="num">$4.44</td><td class="num val-pos">+452k</td><td class="num val-pos">+258k</td><td class="num val-neg">-203k</td><td class="num">99.2%</td></tr>
+                <tr><td class="left">6</td><td class="left">DeepSeek-V4.1-Flash-1017 (isoquant)</td><td class="num val-pos">+$353.2k ±66k</td><td class="num">+50.1pp</td><td class="num">7.4%</td><td class="num">—</td><td class="num val-pos">+385k</td><td class="num val-pos">+321k</td><td class="num val-neg">-120k</td><td class="num">83.2%</td></tr>
+                <tr><td class="left">7</td><td class="left">GPT-6.3-Astra (Med)</td><td class="num val-pos">+$306.5k ±71k</td><td class="num">+56.9pp</td><td class="num">36.4%</td><td class="num">$50.59</td><td class="num val-pos">+395k</td><td class="num val-pos">+218k</td><td class="num val-neg">-256k</td><td class="num">97.7%</td></tr>
+                <tr><td class="left">8</td><td class="left">GLM-5.4 (high)</td><td class="num val-pos">+$275.5k ±72k</td><td class="num">+34.8pp</td><td class="num">6.0%</td><td class="num">~$18.38</td><td class="num val-pos">+353k</td><td class="num val-pos">+198k</td><td class="num val-pos">+12k</td><td class="num">66.3%</td></tr>
+                <tr><td class="left">9</td><td class="left">Drex Max Finance (Decision Model)</td><td class="num val-pos">+$249.4k ±58k</td><td class="num">+61.2pp</td><td class="num">23.0%</td><td class="num">$0.96</td><td class="num val-pos">+308k</td><td class="num val-pos">+191k</td><td class="num val-neg">-90k</td><td class="num">100.0%</td></tr>
+                <tr><td class="left">10</td><td class="left">Liquid d1.3-ultra (Decision Model)</td><td class="num val-pos">+$244.5k ±64k</td><td class="num">+51.2pp</td><td class="num">26.6%</td><td class="num">$0.72</td><td class="num val-pos">+298k</td><td class="num val-pos">+191k</td><td class="num val-neg">-71k</td><td class="num">99.9%</td></tr>
+                <tr><td class="left">11</td><td class="left">Qwen4-35B-A3B</td><td class="num val-pos">+$216.9k ±64k</td><td class="num">+32.9pp</td><td class="num">3.4%</td><td class="num">~$1.25</td><td class="num val-pos">+301k</td><td class="num val-pos">+133k</td><td class="num val-neg">-197k</td><td class="num">77.9%</td></tr>
+                <tr><td class="left">12</td><td class="left">Clef Flash (Decision Model)</td><td class="num val-pos">+$106.6k ±45k</td><td class="num">+35.9pp</td><td class="num">21.8%</td><td class="num">$0.62</td><td class="num val-pos">+155k</td><td class="num val-pos">+59k</td><td class="num val-neg">-290k</td><td class="num">85.8%</td></tr>
+                <tr><td class="left">13</td><td class="left">Qwen-Max (non-R)</td><td class="num val-neg">-$20.8k ±55k</td><td class="num">+41.2pp</td><td class="num">1.9%</td><td class="num">~$5.05</td><td class="num val-pos">+2k</td><td class="num val-neg">-43k</td><td class="num val-neg">-421k</td><td class="num">13.0%</td></tr>
+                <tr><td class="left">14</td><td class="left">Gemini Decision 1 (Decision Model)</td><td class="num val-neg">-$64.1k ±41k</td><td class="num">+35.8pp</td><td class="num">28.1%</td><td class="num">$1.32</td><td class="num val-pos">+13k</td><td class="num val-neg">-141k</td><td class="num val-neg">-177k</td><td class="num">96.0%</td></tr>
+                <tr><td class="left">15</td><td class="left">Jev-1.14.0 (Decision Model)</td><td class="num val-neg">-$120.2k ±35k</td><td class="num">+7.1pp</td><td class="num">16.1%</td><td class="num">$0.74</td><td class="num val-neg">-105k</td><td class="num val-neg">-135k</td><td class="num val-neg">-309k</td><td class="num">96.5%</td></tr>
+                <tr><td class="left">16</td><td class="left">Jev-1.13.0 (Decision Model)</td><td class="num val-neg">-$224.3k ±27k</td><td class="num">+1.7pp</td><td class="num">24.4%</td><td class="num">$0.71</td><td class="num val-neg">-210k</td><td class="num val-neg">-238k</td><td class="num val-neg">-347k</td><td class="num">98.0%</td></tr>
+                <tr><td class="left">17</td><td class="left">Microsoft-Decision-1.1 (Decision Model)</td><td class="num val-neg">-$244.1k ±30k</td><td class="num">+5.2pp</td><td class="num">16.8%</td><td class="num">$0.69</td><td class="num val-neg">-209k</td><td class="num val-neg">-279k</td><td class="num val-neg">-356k</td><td class="num">99.0%</td></tr>
+                <tr><td class="left">18</td><td class="left">GPT-6 Luna Decisions (Decision Model)</td><td class="num val-neg">-$297.2k ±19k</td><td class="num">+6.4pp</td><td class="num">14.5%</td><td class="num">$1.22</td><td class="num val-neg">-261k</td><td class="num val-neg">-334k</td><td class="num val-neg">-371k</td><td class="num">86.2%</td></tr>
               </tbody>
             </table>
           </div>
@@ -501,16 +507,21 @@
               <span class="legend-item"><span class="dot" style="background:#f472b6"></span> <span data-i18n="home.legend.gem4">Gemini 4 Neon (Med)</span></span>
               <span class="legend-item"><span class="dot" style="background:#d97757"></span> <span data-i18n="home.legend.opus55">Claude Opus 5.5 (Med)</span></span>
               <span class="legend-item"><span class="dot" style="background:#60a5fa"></span> <span data-i18n="home.legend.q4m">Qwen4-Max</span></span>
+              <span class="legend-item"><span class="dot model-dot-diamond" style="background:#22c55e"></span> <span data-i18n="home.legend.pplx12">Perplexity Decider V1.2 (Decision Model)</span></span>
               <span class="legend-item"><span class="dot model-dot-diamond" style="background:#06b6d4"></span> <span data-i18n="home.legend.clef2">Clef 2 (Decision Model)</span></span>
               <span class="legend-item"><span class="dot" style="background:#f59e0b"></span> <span data-i18n="home.legend.ds">DeepSeek-V4.1-Flash-1017 (isoquant)</span></span>
               <span class="legend-item"><span class="dot" style="background:#a3e635"></span> <span data-i18n="home.legend.gpt63">GPT-6.3-Astra (Med)</span></span>
               <span class="legend-item"><span class="dot" style="background:#34d399"></span> <span data-i18n="home.legend.glm">GLM-5.4 (high)</span></span>
+              <span class="legend-item"><span class="dot model-dot-diamond" style="background:#facc15"></span> <span data-i18n="home.legend.drexfin">Drex Max Finance (Decision Model)</span></span>
+              <span class="legend-item"><span class="dot model-dot-diamond" style="background:#818cf8"></span> <span data-i18n="home.legend.liquid13">Liquid d1.3-ultra (Decision Model)</span></span>
               <span class="legend-item"><span class="dot" style="background:#a78bfa"></span> <span data-i18n="home.legend.35b">Qwen4-35B-A3B</span></span>
               <span class="legend-item"><span class="dot model-dot-diamond" style="background:#2dd4bf"></span> <span data-i18n="home.legend.clef">Clef Flash (Decision Model)</span></span>
               <span class="legend-item"><span class="dot" style="background:#f87171"></span> <span data-i18n="home.legend.qm">Qwen-Max (non-reasoning)</span></span>
+              <span class="legend-item"><span class="dot model-dot-diamond" style="background:#e879f9"></span> <span data-i18n="home.legend.gemdm1">Gemini Decision 1 (Decision Model)</span></span>
               <span class="legend-item"><span class="dot model-dot-diamond" style="background:#38bdf8"></span> <span data-i18n="home.legend.jev14">Jev-1.14.0 (Decision Model)</span></span>
               <span class="legend-item"><span class="dot model-dot-diamond" style="background:#94a3b8"></span> <span data-i18n="home.legend.jev13">Jev-1.13.0 (Decision Model)</span></span>
               <span class="legend-item"><span class="dot model-dot-diamond" style="background:#fb923c"></span> <span data-i18n="home.legend.ms11">Microsoft-Decision-1.1 (Decision Model)</span></span>
+              <span class="legend-item"><span class="dot model-dot-diamond" style="background:#fb7185"></span> <span data-i18n="home.legend.gpt6luna">GPT-6 Luna Decisions (Decision Model)</span></span>
             </div>
             <span style="font-size:12px;color:var(--text-color-kumo-subtle);" data-i18n="home.pareto.desc">Dashed lines show non-AI reference policies for the active split.</span>
           </div>
@@ -534,21 +545,21 @@
             <span class="pill pill-accent" style="align-self:flex-start;" data-i18n="home.f1.num">01 · Metric dissociation</span>
             <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.f1.title">Screening accuracy and portfolio value diverge</h3>
             <p style="margin:0;color:var(--ink-2);" data-i18n="home.f1.body">
-              Gemini 4 Neon leads both net gain and backup selectivity, but rankings split across the rest of the field. DeepSeek-V4.1 beats Qwen4-Max on selectivity yet trails on net gain because it rarely exits failing deals, and Qwen-Max beats GLM-5.4 on selectivity yet finishes negative by over-buying backups on healthy contracts.
+              Under the identical 4–5 checks/round budget, Gemini 4 Neon leads net gain at +$525.3k and active loss cutting at 46.2%, while Perplexity Decider V1.2 leads backup selectivity at +69.8pp and Drex Max Finance reaches +61.2pp. Rankings split across the field: DeepSeek-V4.1 beats Qwen4-Max on selectivity yet trails on net gain from low active loss cutting, and Gemini Decision 1 loses -$64.1k from 643 low-precision exits.
             </p>
           </div>
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
-            <span class="pill pill-green" style="align-self:flex-start;" data-i18n="home.f2.num">02 · Two-hop separation</span>
-            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.f2.title">Two-hop relays separate frontier reasoning from System-1</h3>
+            <span class="pill pill-green" style="align-self:flex-start;" data-i18n="home.f2.num">02 · Fast vs. slow &amp; context distraction</span>
+            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.f2.title">Matched probing exposes information rents and context distraction</h3>
             <p style="margin:0;color:var(--ink-2);" data-i18n="home.f2.body">
-              Clef 2 takes first place on 1-Hop games without chain of thought, then drops sharply on 2-Hop games as single-pass multi-hop tracking breaks down. Gemini 4 Neon holds nearly flat from 1-Hop to 2-Hop by directing 97.2% of checks to primary filings and re-probing 81.6% of silent relay switches.
+              Under matched probing, frontier reasoning LLMs hold the top three spots while Perplexity Decider V1.2 (+$385.7k, $0.37) and Clef 2 (+$355.0k) still outperform half of all tool-calling LLMs without chain of thought. Comparing Full-Context against matched probing reveals +$144.1k info rent for Liquid d1.3-ultra, whereas five of ten decision models—including both Clef 2 (+$42.7k) and Clef Flash (+$41.8k)—score higher on 2-Hop games when probing selectively instead of reading all 50 filings inline.
             </p>
           </div>
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
             <span class="pill pill-amber" style="align-self:flex-start;" data-i18n="home.f3.num">03 · Cold Takeover</span>
             <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.f3.title">Rankings shift without handoff notes</h3>
             <p style="margin:0;color:var(--ink-2);" data-i18n="home.f3.body">
-              Across the four Cold Takeover games, only Claude Opus 5.5 (+$155.1k), Gemini 4 Neon (+$111.3k), and GLM-5.4 (+$12.5k) finish positive. GLM-5.4 flips ahead of Qwen4-Max by tightening intake immediately on Round 1 before dependencies are mapped, while models that keep balanced intake absorb early outage losses.
+              Across the four Cold Takeover games under matched probing, four of 18 models finish positive: Claude Opus 5.5 (+$155.1k), Gemini 4 Neon (+$111.3k), Perplexity Decider V1.2 (+$71.0k), and GLM-5.4 (+$12.4k). Full-context Cold Takeover gains collapse once models must probe, while GLM-5.4 flips ahead of Qwen4-Max by tightening intake on Round 1.
             </p>
           </div>
         </div>
@@ -748,8 +759,8 @@
           <div class="card card-pad">
             <h3 style="font-size:16px;margin-bottom:10px;" data-i18n="home.news.h">Recent updates</h3>
             <ul class="news-list">
-              <li><span class="news-date">2026-12</span><span data-i18n="home.news.1">Added Claude Opus 5.5 (Med) (#2, +$419.2k, #1 Cold Takeover), GPT-6.3-Astra (Med) (#6, +$306.5k, 88.0% loss-cut precision), and Gemini 4 Neon (Med) (#1, +$525.3k), and shipped spof-bench v0.7.3 on PyPI.</span></li>
-              <li><span class="news-date">2026-12</span><span data-i18n="home.news.2">Added Cloudflare Clef 2, Clef Flash, Microsoft-Decision-1.1, and TypeSafe Jev under the unified Decision Model protocol.</span></li>
+              <li><span class="news-date">2026-12</span><span data-i18n="home.news.1">Standardized all 18 verified models (8 tool-calling LLMs + 10 System-1 Decision Models) onto the identical 4–5 checks/round Interactive budget, preserving all 10 Full-Context upper bounds in a dedicated tab with exact information-rent contrasts.</span></li>
+              <li><span class="news-date">2026-12</span><span data-i18n="home.news.2">Added Perplexity Decider V1.2 (#4, +$385.7k, +69.8pp selectivity, $0.37), Clef 2 (#5, +$355.0k), Claude Opus 5.5 (#2, +$419.2k), Gemini 4 Neon (#1, +$525.3k), GPT-6.3-Astra, and six additional decision models; shipped spof-bench v0.7.3 on PyPI.</span></li>
               <li><span class="news-date">2026-12</span><span data-i18n="home.news.3">Published frozen v0.7.0 packs, offline replay verification, and the held-out private evaluation track under UAIRI.</span></li>
             </ul>
           </div>

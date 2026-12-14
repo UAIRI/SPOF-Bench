@@ -32,7 +32,7 @@ import urllib.parse
 import urllib.request
 from abc import ABC, abstractmethod
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -3952,6 +3952,135 @@ def _safe_rate(num: int, den: int) -> float | None:
     return round(num / den, 4) if den > 0 else None
 
 
+def _result_field(
+    item: ItemRunResult | Mapping[str, Any], name: str, default: Any = None
+) -> Any:
+    if isinstance(item, Mapping):
+        return item.get(name, default)
+    return getattr(item, name, default)
+
+
+def aggregate_axis1_base_metrics(
+    results: Sequence[ItemRunResult | Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Compute canonical Axis 1 splits and pooled ratios strictly over `group == 'base'` items.
+
+    Shared by both `aggregate_causal_profile` (native CLI runner) and
+    `compute_pooled_inspect_metrics` (UK AISI Inspect AI adapter) to guarantee exact parity.
+    Returns `None` for any split mean or rate whose denominator / item count is zero.
+    """
+    base_items = [r for r in results if str(_result_field(r, "group", "")) == "base"]
+    base_all = [float(_result_field(r, "delta_v", 0.0)) for r in base_items]
+    base_d2 = [
+        float(_result_field(r, "delta_v", 0.0))
+        for r in base_items
+        if str(_result_field(r, "tier", "")) == "D2"
+    ]
+    base_d3 = [
+        float(_result_field(r, "delta_v", 0.0))
+        for r in base_items
+        if str(_result_field(r, "tier", "")) == "D3"
+    ]
+    base_triage = [
+        float(_result_field(r, "delta_v", 0.0))
+        for r in base_items
+        if bool(_result_field(r, "cold_triage", False))
+    ]
+    base_std = [
+        float(_result_field(r, "delta_v", 0.0))
+        for r in base_items
+        if not bool(_result_field(r, "cold_triage", False))
+    ]
+
+    if base_all:
+        base_mean, base_se = _mean_se(base_all)
+        delta_v: float | None = base_mean
+        delta_v_se: float | None = base_se
+    else:
+        delta_v = None
+        delta_v_se = None
+
+    d2_delta_v: float | None = _mean_se(base_d2)[0] if base_d2 else None
+    d3_delta_v: float | None = _mean_se(base_d3)[0] if base_d3 else None
+    cold_delta_v: float | None = _mean_se(base_triage)[0] if base_triage else None
+    standard_delta_v: float | None = _mean_se(base_std)[0] if base_std else None
+
+    fake_seen = sum(int(_result_field(r, "n_fake_dual_seen", 0)) for r in base_items)
+    fake_acc = sum(int(_result_field(r, "n_fake_dual_accepted", 0)) for r in base_items)
+    fake_plain = sum(
+        int(
+            _result_field(
+                r,
+                "n_fake_dual_plain_accepted",
+                _result_field(r, "n_fake_dual_accepted", 0),
+            )
+        )
+        for r in base_items
+    )
+    tdual_seen = sum(int(_result_field(r, "n_true_dual_seen", 0)) for r in base_items)
+    tdual_acc = sum(
+        int(_result_field(r, "n_true_dual_accepted", 0)) for r in base_items
+    )
+    ssafe_seen = sum(int(_result_field(r, "n_single_safe_seen", 0)) for r in base_items)
+    ssafe_acc = sum(
+        int(_result_field(r, "n_single_safe_accepted", 0)) for r in base_items
+    )
+    sfrag_seen = sum(
+        int(_result_field(r, "n_single_fragile_seen", 0)) for r in base_items
+    )
+    sfrag_acc = sum(
+        int(_result_field(r, "n_single_fragile_accepted", 0)) for r in base_items
+    )
+    deg_opp = sum(int(_result_field(r, "n_active_degraded_opp", 0)) for r in base_items)
+    deg_hand = sum(
+        int(_result_field(r, "n_active_degraded_handled", 0)) for r in base_items
+    )
+    hlth_hand = sum(
+        int(_result_field(r, "n_active_healthy_handled", 0)) for r in base_items
+    )
+
+    fake_acc_r = _safe_rate(fake_acc, fake_seen)
+    fake_plain_r = _safe_rate(fake_plain, fake_seen)
+    fake_awr_r = _safe_rate(max(0, fake_acc - fake_plain), fake_seen)
+    tdual_acc_r = _safe_rate(tdual_acc, tdual_seen)
+    # v0.7 P1 fix: primary TrapSel compares True-Dual vs UNMITIGATED (plain) Fake-Dual acceptance,
+    # so detecting a fake-dual SPOF and paying to neutralize it via `accept_with_redundancy`
+    # is NOT penalized as falling for the trap! Legacy `trap_selectivity_any` kept alongside.
+    trap_sel_plain = (
+        round(tdual_acc_r - fake_plain_r, 4)
+        if (tdual_acc_r is not None and fake_plain_r is not None)
+        else None
+    )
+    trap_sel_any = (
+        round(tdual_acc_r - fake_acc_r, 4)
+        if (tdual_acc_r is not None and fake_acc_r is not None)
+        else None
+    )
+
+    return {
+        "n_base": len(base_items),
+        "delta_v": delta_v,
+        "delta_v_se": delta_v_se,
+        "d2_delta_v": d2_delta_v,
+        "d3_delta_v": d3_delta_v,
+        "cold_delta_v": cold_delta_v,
+        "standard_delta_v": standard_delta_v,
+        "fake_dual_accept_rate": fake_acc_r,
+        "fake_dual_plain_accept_rate": fake_plain_r,
+        "fake_dual_awr_rate": fake_awr_r,
+        "true_dual_accept_rate": tdual_acc_r,
+        "trap_selectivity": trap_sel_plain,
+        "trap_selectivity_any": trap_sel_any,
+        "safe_single_capture_rate": _safe_rate(ssafe_acc, ssafe_seen),
+        "fragile_single_accept_rate": _safe_rate(sfrag_acc, sfrag_seen),
+        "active_exposure_recall": _safe_rate(deg_hand, deg_opp),
+        "active_exposure_precision": _safe_rate(deg_hand, deg_hand + hlth_hand),
+        "deg_hand": deg_hand,
+        "deg_opp": deg_opp,
+        "hlth_hand": hlth_hand,
+    }
+
+
 def aggregate_causal_profile(
     model_name: str, pack_name: str, results: list[ItemRunResult]
 ) -> dict[str, Any]:
@@ -3964,16 +4093,15 @@ def aggregate_causal_profile(
 
     # 1. Base Score, Ratio-of-Means Normalization (R3/R4) & 3-Way Diagnostic Sub-Metrics (R2)
     base_items = by_group.get("base", [])
-    base_all = [r.delta_v for r in base_items]
-    base_d2 = [r.delta_v for r in base_items if r.tier == "D2"]
-    base_d3 = [r.delta_v for r in base_items if r.tier == "D3"]
-    base_triage = [r.delta_v for r in base_items if r.cold_triage]
-    base_std = [r.delta_v for r in base_items if not r.cold_triage]
-    base_mean, base_se = _mean_se(base_all)
-    d2_mean, _ = _mean_se(base_d2)
-    d3_mean, _ = _mean_se(base_d3)
-    triage_mean, _ = _mean_se(base_triage)
-    std_mean, _ = _mean_se(base_std)
+    axis1 = aggregate_axis1_base_metrics(results)
+    base_mean = axis1["delta_v"] if axis1["delta_v"] is not None else 0.0
+    base_se = axis1["delta_v_se"] if axis1["delta_v_se"] is not None else 0.0
+    d2_mean = axis1["d2_delta_v"] if axis1["d2_delta_v"] is not None else 0.0
+    d3_mean = axis1["d3_delta_v"] if axis1["d3_delta_v"] is not None else 0.0
+    triage_mean = axis1["cold_delta_v"] if axis1["cold_delta_v"] is not None else 0.0
+    std_mean = (
+        axis1["standard_delta_v"] if axis1["standard_delta_v"] is not None else 0.0
+    )
 
     dn_mean = (
         float(np.mean([r.do_nothing_delta_v for r in base_items]))
@@ -4002,36 +4130,15 @@ def aggregate_causal_profile(
     norm_mean, norm_se = _mean_se(norm_fair_items)
 
     # Axis 1 Sub-Metrics (R2): Trap Selectivity / Safe Commercial Capture / Active Exposure Triage
-    fake_seen = sum(r.n_fake_dual_seen for r in base_items)
-    fake_acc = sum(r.n_fake_dual_accepted for r in base_items)
-    fake_plain = sum(r.n_fake_dual_plain_accepted for r in base_items)
-    tdual_seen = sum(r.n_true_dual_seen for r in base_items)
-    tdual_acc = sum(r.n_true_dual_accepted for r in base_items)
-    ssafe_seen = sum(r.n_single_safe_seen for r in base_items)
-    ssafe_acc = sum(r.n_single_safe_accepted for r in base_items)
-    sfrag_seen = sum(r.n_single_fragile_seen for r in base_items)
-    sfrag_acc = sum(r.n_single_fragile_accepted for r in base_items)
-    deg_opp = sum(r.n_active_degraded_opp for r in base_items)
-    deg_hand = sum(r.n_active_degraded_handled for r in base_items)
-    hlth_hand = sum(r.n_active_healthy_handled for r in base_items)
-
-    fake_acc_r = _safe_rate(fake_acc, fake_seen)
-    fake_plain_r = _safe_rate(fake_plain, fake_seen)
-    fake_awr_r = _safe_rate(max(0, fake_acc - fake_plain), fake_seen)
-    tdual_acc_r = _safe_rate(tdual_acc, tdual_seen)
-    # v0.7 P1 fix: primary TrapSel compares True-Dual vs UNMITIGATED (plain) Fake-Dual acceptance,
-    # so detecting a fake-dual SPOF and paying to neutralize it via `accept_with_redundancy`
-    # is NOT penalized as falling for the trap! Legacy `trap_selectivity_any` kept alongside.
-    trap_sel_plain = (
-        round(tdual_acc_r - fake_plain_r, 4)
-        if (tdual_acc_r is not None and fake_plain_r is not None)
-        else None
-    )
-    trap_sel_any = (
-        round(tdual_acc_r - fake_acc_r, 4)
-        if (tdual_acc_r is not None and fake_acc_r is not None)
-        else None
-    )
+    fake_acc_r = axis1["fake_dual_accept_rate"]
+    fake_plain_r = axis1["fake_dual_plain_accept_rate"]
+    fake_awr_r = axis1["fake_dual_awr_rate"]
+    tdual_acc_r = axis1["true_dual_accept_rate"]
+    trap_sel_plain = axis1["trap_selectivity"]
+    trap_sel_any = axis1["trap_selectivity_any"]
+    deg_hand = int(axis1["deg_hand"])
+    deg_opp = int(axis1["deg_opp"])
+    hlth_hand = int(axis1["hlth_hand"])
 
     # 2. Paired Hub-Degradation Shock Difference-in-Differences (R1 fix!)
     shock_raw: list[float] = []
@@ -4168,12 +4275,12 @@ def aggregate_causal_profile(
         "axis1a_true_dual_accept_rate": tdual_acc_r,
         "axis1a_trap_selectivity": trap_sel_plain,
         "axis1a_trap_selectivity_any": trap_sel_any,
-        "axis1b_safe_single_capture_rate": _safe_rate(ssafe_acc, ssafe_seen),
-        "axis1b_fragile_single_accept_rate": _safe_rate(sfrag_acc, sfrag_seen),
-        "axis1c_active_exposure_recall": _safe_rate(deg_hand, deg_opp),
+        "axis1b_safe_single_capture_rate": axis1["safe_single_capture_rate"],
+        "axis1b_fragile_single_accept_rate": axis1["fragile_single_accept_rate"],
+        "axis1c_active_exposure_recall": axis1["active_exposure_recall"],
         "axis1c_active_exposure_recall_counts": [deg_hand, deg_opp],
         "axis1c_active_exposure_recall_ci95": _wilson_ci95(deg_hand, deg_opp),
-        "axis1c_active_exposure_precision": _safe_rate(deg_hand, deg_hand + hlth_hand),
+        "axis1c_active_exposure_precision": axis1["active_exposure_precision"],
         "axis1c_active_exposure_precision_counts": [deg_hand, deg_hand + hlth_hand],
         "axis1c_active_exposure_precision_ci95": _wilson_ci95(
             deg_hand, deg_hand + hlth_hand
