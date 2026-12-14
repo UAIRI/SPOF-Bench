@@ -247,6 +247,8 @@ window.SPOF = (function () {
         const node = resolveEl(sel);
         if (node) node.classList.toggle("spof-load-hidden", hidden);
       });
+      syncStickyScrollOffset();
+      scheduleStickyOffsetSync();
     }
 
     function setCardClassesStripped(strip) {
@@ -366,9 +368,14 @@ window.SPOF = (function () {
   }
 
   const SCROLLABLE_SELECTOR = ".table-scroll, .cot-box, pre.code-block";
+  const STICKY_OVERLAY_SELECTOR = ".site-nav, .timeline-bar";
+  const STICKY_OFFSET_BUFFER_PX = 16;
+  const STICKY_OFFSET_MAX_VIEWPORT_RATIO = 0.45;
   const observedScrollables = typeof WeakSet === "function" ? new WeakSet() : null;
+  const observedStickyOverlays = typeof WeakSet === "function" ? new WeakSet() : null;
   let scrollResizeObserver = null;
   let scrollSyncQueued = false;
+  let stickySyncQueued = false;
   let scrollEventsBound = false;
 
   function isZhLang() {
@@ -510,10 +517,93 @@ window.SPOF = (function () {
     }
   }
 
+  function scheduleStickyOffsetSync() {
+    if (stickySyncQueued) return;
+    stickySyncQueued = true;
+    const runSync = () => {
+      stickySyncQueued = false;
+      syncStickyScrollOffset();
+    };
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(runSync);
+    } else if (typeof setTimeout === "function") {
+      setTimeout(runSync, 16);
+    } else {
+      runSync();
+    }
+  }
+
+  function syncStickyScrollOffset() {
+    const docEl = document && document.documentElement;
+    if (!docEl || !docEl.style || typeof docEl.style.setProperty !== "function") return 0;
+    if (typeof document.querySelectorAll !== "function") return 0;
+
+    const overlays = document.querySelectorAll(STICKY_OVERLAY_SELECTOR);
+    const obs = ensureScrollObserver();
+    let maxBottom = 0;
+
+    if (overlays && typeof overlays.forEach === "function") {
+      overlays.forEach((el) => {
+        if (!el) return;
+        if (obs && observedStickyOverlays && !observedStickyOverlays.has(el)) {
+          observedStickyOverlays.add(el);
+          try {
+            obs.observe(el);
+          } catch (_) {}
+        }
+
+        if (el.classList && typeof el.classList.contains === "function" && el.classList.contains("spof-load-hidden")) {
+          return;
+        }
+
+        const cs =
+          typeof window !== "undefined" && typeof window.getComputedStyle === "function"
+            ? window.getComputedStyle(el)
+            : null;
+        if (!cs) return;
+        if (cs.display === "none" || cs.visibility === "hidden") return;
+        if (cs.position !== "sticky" && cs.position !== "fixed") return;
+
+        const stickyTop = Number.parseFloat(cs.top);
+        if (!Number.isFinite(stickyTop)) return;
+
+        const rect = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
+        const height = rect ? Number(rect.height) : Number(el.offsetHeight) || 0;
+        const width = rect ? Number(rect.width) : Number(el.offsetWidth) || 0;
+        if (!(height > 0 && width > 0)) return;
+
+        const bottomEdge = Math.max(0, stickyTop) + height;
+        if (bottomEdge > maxBottom) {
+          maxBottom = bottomEdge;
+        }
+      });
+    }
+
+    if (maxBottom <= 0) {
+      if (typeof docEl.style.removeProperty === "function") {
+        docEl.style.removeProperty("--sticky-scroll-offset");
+      }
+      return 0;
+    }
+
+    let offset = Math.ceil(maxBottom) + STICKY_OFFSET_BUFFER_PX;
+    const viewportH = typeof window !== "undefined" ? Number(window.innerHeight) || 0 : 0;
+    if (viewportH > 0) {
+      const maxAllowed = Math.floor(viewportH * STICKY_OFFSET_MAX_VIEWPORT_RATIO);
+      if (maxAllowed > 0 && offset > maxAllowed) {
+        offset = maxAllowed;
+      }
+    }
+
+    docEl.style.setProperty("--sticky-scroll-offset", `${offset}px`);
+    return offset;
+  }
+
   function ensureScrollObserver() {
     if (scrollResizeObserver || typeof ResizeObserver !== "function") return scrollResizeObserver;
     scrollResizeObserver = new ResizeObserver(() => {
       scheduleScrollableSync(document);
+      scheduleStickyOffsetSync();
     });
     if (document && document.documentElement) {
       try {
@@ -607,8 +697,19 @@ window.SPOF = (function () {
       if (typeof ResizeObserver !== "function") {
         window.addEventListener("resize", () => scheduleScrollableSync(document));
       }
-      window.addEventListener("load", () => syncScrollableRegions(document));
-      window.addEventListener("spof:langchange", () => syncScrollableRegions(document));
+      window.addEventListener("resize", () => scheduleStickyOffsetSync());
+      window.addEventListener("load", () => {
+        syncScrollableRegions(document);
+        syncStickyScrollOffset();
+      });
+      window.addEventListener("spof:langchange", () => {
+        syncScrollableRegions(document);
+        syncStickyScrollOffset();
+      });
+    }
+
+    if (document && document.fonts && document.fonts.ready && typeof document.fonts.ready.then === "function") {
+      document.fonts.ready.then(() => scheduleStickyOffsetSync()).catch(() => {});
     }
   }
 
@@ -617,6 +718,8 @@ window.SPOF = (function () {
     bindScrollableRegionEvents();
     syncScrollableRegions(document);
     scheduleScrollableSync(document);
+    syncStickyScrollOffset();
+    scheduleStickyOffsetSync();
   });
 
   return {
@@ -632,5 +735,6 @@ window.SPOF = (function () {
     withDataLoader,
     initSegmentedControl,
     syncScrollableRegions,
+    syncStickyScrollOffset,
   };
 })();
