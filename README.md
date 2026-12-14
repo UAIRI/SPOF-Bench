@@ -20,9 +20,9 @@ Two third-party vendors presented as mutual backups may depend on the same upstr
 
 ---
 
-## Core v0.7.0 Base-64 Leaderboard (13 Verified Models)
+## Core v0.7.0 Base-64 Leaderboard (18 Verified Models)
 
-Primary split: **64 paired frozen games** (`32` 1-Hop D2 + `32` 2-Hop D3, including `4` no-handoff Cold Takeover games; `8` operating rounds each; `30` degree-symmetric synthetic vendors over `10` hidden Markov cores; fixed-seed, policy-free `1,500`-path Monte Carlo runoff valuation). Every evaluated entry passes deterministic offline replay verification (`max |ΔV_live − ΔV_replay| == 0.0000`). Across all `22` realistic ±20%–30% scoring-parameter perturbations, the 13-model live ranking holds `min Spearman ρ = 0.9945` (`min τ = 0.9744`; all 8 tool-calling LLMs stay in strict `ρ = 1.0000` exact order, `#1 Gemini 4 Neon (Med)` and `#2 Claude Opus 5.5 (Med)` remain invariant, and `17/23` regimes including extreme cash-only keep exact 13-model order, `min ρ = 0.9780`).
+Primary split: **64 paired frozen games** (`32` 1-Hop D2 + `32` 2-Hop D3, including `4` no-handoff Cold Takeover games; `8` operating rounds each; `30` degree-symmetric synthetic vendors over `10` hidden Markov cores; fixed-seed, policy-free `1,500`-path Monte Carlo runoff valuation). All **18 primary leaderboard models** (`8` tool-calling LLM agents + `10` Interactive Mode A System-1 decision models) operate under the identical **4–5 checks/round probing budget (`B = 4/5`)** and pass deterministic offline replay verification (`max |ΔV_live − ΔV_replay| == 0.0000`). Across all `22` realistic ±20%–30% scoring-parameter perturbations, the 18-model matched-budget ranking holds `min Spearman ρ = 0.9959` (`min τ = 0.9739`; all 8 tool-calling LLMs stay in strict `ρ = 1.0000` order, all 10 Interactive decision models hold `min ρ = 0.9879`, `#1 Gemini 4 Neon (Med)` and `#2 Claude Opus 5.5 (Med)` remain invariant across all 23 regimes including extreme cash-only, where `min ρ = 0.9835`).
 
 [![SPOF-Bench v0.7.0 Core Base-64 Leaderboard](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
@@ -33,21 +33,22 @@ Primary split: **64 paired frozen games** (`32` 1-Hop D2 + `32` 2-Hop D3, includ
 
 ## Decision Model Evaluation Protocol (System-1)
 
-Non-autoregressive **System-1 decision models** (`Clef 2`, `Clef Flash`, `Jev-1.14.0`, `Jev-1.13.0`, `Microsoft-Decision-1.1`) score typed closed-set schemas in a single forward pass (~100–800 ms latency, `$0.20–$1.58` per 64-game run) without chain-of-thought generation.
+Non-autoregressive **System-1 decision models** (`Perplexity Decider V1.2`, `Clef 2`, `Drex Max Finance`, `Liquid d1.3-ultra`, `Clef Flash`, `Gemini Decision 1`, `Jev-1.14.0`, `Jev-1.13.0`, `Microsoft-Decision-1.1`, `GPT-6 Luna Decisions`) score typed closed-set schemas in single forward passes (~100–800 ms latency, `$0.37–$4.44` per 64-game Interactive run; `$0.12–$1.58` Full-Context ablation) without chain-of-thought generation.
 
-SPOF-Bench ships a vendor-neutral adapter ([src/spof_bench/decision_model.py](src/spof_bench/decision_model.py)) and installed CLI runner (`spof-bench-dm`, with a compatibility wrapper at [scripts/run_decision_model.py](scripts/run_decision_model.py)) supporting both **OpenRouter Decisions API** (`/api/alpha/decisions`) and **TypeSafe Jev** (`/v1/systemone`) under two protocols:
+SPOF-Bench ships a vendor-neutral adapter ([src/spof_bench/decision_model.py](src/spof_bench/decision_model.py)) and installed CLI runner (`spof-bench-dm`, with a compatibility wrapper at [scripts/run_decision_model.py](scripts/run_decision_model.py)) supporting both **OpenRouter Decisions API** (`/api/alpha/decisions`) and **TypeSafe Jev** (`/v1/systemone`) under three modes:
 
-- **Official Scoreboard Protocol (`Mode A · Full-Context Direct Action Head`, default):** Each round, the model sees the full period state plus all vendor disclosures and relay specs and directly answers closed-set choices (`next_posture`, per-candidate `reject / accept / accept_with_redundancy`, per-active-contract `keep / mitigate / early_exit`) with zero external solvers or heuristics.
+- **Primary Matched-Budget Protocol (`Interactive Mode A`, `--interactive`):** Each round, the model sequentially selects documents to probe within the identical `4` (1-Hop) or `5` (2-Hop) check budget as tool-calling LLMs, then directly answers closed-set portfolio choices (`next_posture`, per-candidate `reject / accept / accept_with_redundancy`, per-active-contract `keep / mitigate / early_exit`) with zero chain of thought and zero external solvers.
+- **Full-Context Upper-Bound Ablation (`Mode A · Full-Context`, default flag omitted):** Presents all period disclosures inline (`0` probes) to isolate each model's **Information Rent** (`ΔV_FullCtx − ΔV_Interactive`) and diagnose 2-hop context distraction; archived in `results/submissions_fullctx/` and shown in the website's `Decision Models · Full-Ctx (10)` tab.
 - **Diagnostic Calibration Probe (`Mode B · Belief Optimizer`, `--mode belief_optimizer`):** Queries binary risk probabilities (`p_fake`, `p_deg`) interactively or in full-context to separate zero-CoT multi-hop graph perception (AUROC) from rare-event economic calibration (ECE).
 
-> **Protocol Comparability Note:** The overview leaderboard displays all 13 verified models together (8 probe-budgeted LLM agents with 4–5 checks/round alongside 5 full-context Mode A System-1 decision models) for direct side-by-side comparison. Because the two tracks differ in disclosure access, use the website's protocol filter (`Tool-Calling LLMs` / `Decision Models`) or the matched within-protocol Holm-Bonferroni tables on the Methodology page for strict same-protocol comparisons.
+> **Matched-Budget Comparability:** All 18 models on the primary leaderboard (`8` tool-calling LLMs + `10` Interactive Mode A decision models) share the identical `B = 4/5` check budget and pass `0.0000` replay verification. Use the website's fourth tab (`Decision Models · Full-Ctx (10)`) to compare Full-Context upper bounds and per-model Information Rents side-by-side.
 
 ### Key Empirical Findings
 
-1. **Western frontier trinity dissociation (Google vs. Anthropic vs. OpenAI).** All three frontier reasoners tie statistically atop pre-signing Backup Selectivity (`Gemini 4 Neon +58.0pp`, `GPT-6.3-Astra +56.9pp`, `Claude Opus 5.5 +56.7pp`; all pairwise $p \ge 0.60$), yet diverge by `$218.8k` in net wealth ($p_{\mathrm{Holm}} = 0.0001$). On 1-Hop (D2), `Clef 2 (+$548.9k)`, `Gemini 4 Neon (+$534.0k)`, and `Claude Opus 5.5 (+$512.9k)` tie statistically ($p > 0.37$); on 2-Hop (D3), `Gemini 4 Neon` holds near-zero decay (`-$17.3k` → `+$516.7k`) to take #1 overall at `+$525.3k ± 61.7k` (`+$106.1k` over `Claude Opus 5.5`, $p_{\mathrm{Holm}} = 0.0230$, with `+$191.2k`, $p = 0.0067$ on 2-Hop; `+$139.0k` over `Qwen4-Max`, $p_{\mathrm{Holm}} = 0.0013$; `+$218.8k` over `GPT-6.3-Astra`).
-2. **`Claude Opus 5.5 (Med)` (#2, `+$419.2k`) vs. `GPT-6.3-Astra (Med)` (#6, `+$306.5k`): efficiency vs. aggressive intake pathology.** Using `1.06M` output tokens (`0.52M` thinking, `1/6.8` of `Gemini 4 Neon`), `Claude Opus 5.5` leads all 13 models on Cold Takeover (`+$155.1k`, Game #51 `+$727.0k`) and True-Dual Capture (`95.5%`), before dropping `-$187.5k` on 2-Hop (`+$325.5k`). `GPT-6.3-Astra` leads all 13 models on Active Loss-Cut Precision (`88.0%`, `132/150`), Primary-Doc Share (`97.7%`), and Safe-Single Capture (`80.6%`) at the lowest LLM token spend (`10.0M`), yet drops to `+$306.5k` because `79.5%` aggressive posture (`407/512` rounds) injects `+18pp` adverse selection (Cold Takeover `-$256.0k`, Game #51 `-$823.8k`) while parallel tool-batching cuts Layer-1.5 relay follow-ups to `6.2%` (vs. `21.5%–21.7%` for Gemini/Opus).
-3. **Risk recognition and portfolio execution dissociate across the wider field.** `DeepSeek-V4.1-Flash-1017 (isoquant)` reaches `+50.1pp` Backup Selectivity with only `7.4%` active loss-cutting, trailing `Qwen4-Max` (`+$386.3k`, `42.0%` active loss-cutting across `76` exits and `186` backups). In Game #38 (`CORE_V07_038_D3_BASE`), both `Qwen4-Max` and `GLM-5.4` trace the shared root (`Fjord-Ledger-Store`) in Round 11, yet after Round 15 failure `Qwen4-Max` clears exposed contracts (`+$781.5k`) while `GLM-5.4` executes zero interventions (`+$199.1k`). On Cold Takeover (`n=4`), only `Claude Opus 5.5` (`+$155.1k`), `Gemini 4 Neon` (`+$111.3k`), and `GLM-5.4` (`+$12.5k`) finish positive.
-4. **1-Hop vs. 2-Hop crossover for System-1 `Clef 2` (`+$382.0k` at `$1.58`) and generational sensitivity.** Without chain of thought, `Clef 2` resolves System-1 over-hedging (`76.9%` active precision, `90/117`, vs. `14.1%` for `Clef Flash` and `18.1%` for `Jev-1.14.0`), leaping `+$286.7k` over `Clef Flash` ($p = 9.4 \times 10^{-9}$, `55/64` wins) and taking #1 on 1-Hop (`+$548.9k`, beating `Qwen4-Max` by `+$120.0k`, $p = 0.024$) under full disclosure context, before plunging `-$333.7k` on 2-Hop (`+$215.2k`, active recall drops 7× from `60.0%` to `8.4%`). Open-weight 9B `Clef Flash` (`+$95.3k`, `$0.20`) still beats non-reasoning `Qwen-Max` by `+$116.1k` ($p_{\mathrm{Holm}} = 0.0071$, `44/64` wins), and SPOF-Bench resolves a single minor upgrade (`Jev-1.13.0 → 1.14.0`) at `+$115.5 ± 20.2k` ($t = 5.71, p = 3.2 \times 10^{-7}$, `49/64` wins), where Mode B probing isolates `0.9996 / 0.9964` probed AUROC (`0.5038` unprobed) vs. `ECE = 0.1572` low-base-rate inflation (`708` false-positive hedges).
+1. **Frontier LLM 2-hop resilience and matched-budget leadership.** Under the identical `B = 4/5` probing budget, frontier reasoning LLMs sweep the top three spots: `Gemini 4 Neon (Med)` leads all 18 models at `+$525.3k ± 61.7k` (`+$106.1k` over `Claude Opus 5.5`, $p_{\mathrm{Holm}} = 0.0230$; `+$139.0k` over `Qwen4-Max`, $p_{\mathrm{Holm}} = 0.0013$; `+$139.6k` over Interactive `Perplexity Decider V1.2`, $p_{\mathrm{Holm}} = 0.0019$; `+$218.8k` over `GPT-6.3-Astra`, $p_{\mathrm{Holm}} = 0.0001$), holding near-zero 2-Hop decay (`+$534.0k` → `+$516.7k`) while leading all 18 models in Active Loss-Cut Recall (`46.2%`) and Silent-Switch Re-Probing (`81.6%`). Yet `Perplexity Decider V1.2` leads all 18 models in Backup Selectivity (`+69.8pp`, $p_{\mathrm{boot}} = 0.0002$ vs `Gemini 4 Neon`) and `Drex Max Finance` takes #2 (`+61.2pp`, `100.0%` primary-doc share), demonstrating sharp dissociation between pre-signing screening and multi-period wealth.
+2. **Fast System-1 models rival mid-tier reasoning LLMs at `~138×` lower cost—while matched probing exposes Information Rents and 2-hop context distraction.** At `$0.37` for 64 games (`~138×` cheaper than `Gemini 4 Neon` and `~78×` cheaper than `Qwen4-Max`), Interactive 27B `Perplexity Decider V1.2` (`+$385.7k ± 67.4k`, `99.8%` primary-doc share) virtually ties `#3 Qwen4-Max` (`-$0.6k`, $p = 0.988$), and Interactive `Clef 2` (`+$355.0k`, `99.2%` primary-doc share) beats half of all tool-calling LLMs without chain of thought. Comparing Full-Context against Interactive Mode A quantifies positive Information Rents for `Liquid d1.3-ultra` (`+$144.1k`, $p = 3.7 \times 10^{-5}$), `Drex Max Finance` (`+$62.7k`, $p = 0.028$), and `Perplexity Decider V1.2` (`+$60.1k`, $p = 0.057$). Strikingly, **5 of 10 decision models score higher on 2-Hop D3 under budgeted probing (`B = 5`) than under 50-doc Full-Context disclosure**—including both Cloudflare Clef models (`Clef 2` `+$42.7k` on D3; `Clef Flash` `+$41.8k` on D3 and `+$11.3k` overall), `Gemini Decision 1` (`+$50.7k`), `Microsoft-Decision-1.1` (`+$53.4k`), and `GPT-6 Luna Decisions` (`+$126.7k` on D3 and `+$102.4k` overall, $p = 1.6 \times 10^{-7}$, though still `-$45.8k` below Do-Nothing, $p = 0.0061$)—revealing both context distraction and over-hedging amplification under inline full disclosure.
+3. **`Claude Opus 5.5 (Med)` (#2, `+$419.2k`) vs. `GPT-6.3-Astra (Med)` (#7, `+$306.5k`): efficiency vs. aggressive intake pathology.** Using `1.06M` output tokens (`0.52M` thinking, `1/6.8` of `Gemini 4 Neon`), `Claude Opus 5.5` leads all 18 models on True-Dual Capture (`95.5%`) and Cold Takeover (`+$155.1k`, Game #51 `+$727.0k`), before dropping `-$187.5k` on 2-Hop (`+$325.5k`). `GPT-6.3-Astra` leads all 18 models on Active Loss-Cut Precision (`88.0%`, `132/150`) at the lowest LLM token spend (`10.0M`), yet drops to `+$306.5k` because `79.5%` aggressive posture (`407/512` rounds) injects `+18pp` adverse selection (Cold Takeover `-$256.0k`) while parallel tool-batching cuts Layer-1.5 relay follow-ups to `6.2%`.
+4. **Diagnosis-to-action gap, Cold Takeover shifts, and generational resolution.** `DeepSeek-V4.1-Flash-1017 (isoquant)` reaches `+50.1pp` selectivity with only `7.4%` active loss-cutting, trailing `Qwen4-Max` (`+$386.3k`, `42.0%` active loss-cutting). Across the 4 no-handoff Cold Takeover games under matched probing, four of 18 models finish positive: `Claude Opus 5.5` (`+$155.1k`), `Gemini 4 Neon` (`+$111.3k`), `Perplexity Decider V1.2` (`+$71.0k`), and `GLM-5.4` (`+$12.4k`), whereas Full-Context Cold Takeover gains collapse once models must probe. Within System-1 families under matched probing, SPOF-Bench cleanly separates `Clef Flash → Clef 2` (`+$248.4k`, $p = 1.6 \times 10^{-8}$, `50/64` wins) and minor upgrade `Jev-1.13.0 → 1.14.0` (`+$104.1 ± 18.4k`, $p = 4.0 \times 10^{-7}$, `46/64` wins), while `Gemini Decision 1` (`-$64.1k`, `643` exits at `7.3%` precision) trails `Gemini 4 Neon` by `-$589.4k` ($p < 10^{-15}$).
 
 ---
 
@@ -118,22 +119,24 @@ spof-bench \
 
 #### Option C — Decision Model Protocol (System-1 Models)
 
-Runs any supported System-1 decision model under the standardized **Mode A Full-Context Closed-Set Policy** (`~$0.20` for 64 games):
+Runs any supported System-1 decision model under the primary **Matched-Budget Interactive Mode A (`--interactive`, `B = 4/5` checks/round, `$0.37–$4.44` for 64 games)**; omit `--interactive` for the Full-Context upper-bound ablation (`$0.12–$1.58`):
 
 ```bash
-# OpenRouter Decisions API (e.g., cloudflare/clef-2, cloudflare/clef-flash, microsoft/microsoft-decision-1.1)
+# OpenRouter Decisions API — Primary Matched-Budget Interactive Mode A
 export OPENROUTER_API_KEY="sk-or-..."
 spof-bench-dm \
-  --provider openrouter --model cloudflare/clef-2 \
+  --provider openrouter --model perplexity/pplx-decider-v1.2 \
+  --interactive \
   --pack core --groups base --workers 8 \
-  --checkpoint ckpt_clef2.jsonl --save-transcripts --out eval_clef2_core_base64.json
+  --checkpoint ckpt_pplx12_int.jsonl --save-transcripts --out eval_pplx12_interactive.json
 
-# TypeSafe Jev System One API (e.g., jev-latest, jev-1.13.0)
+# TypeSafe Jev System One API — Primary Matched-Budget Interactive Mode A
 export TYPESAFE_API_KEY="..."
 spof-bench-dm \
   --provider jev --model jev-latest \
+  --interactive \
   --pack core --groups base --workers 8 \
-  --checkpoint ckpt_jev.jsonl --save-transcripts --out eval_jev_core_base64.json
+  --checkpoint ckpt_jev_int.jsonl --save-transcripts --out eval_jev_interactive.json
 ```
 
 ### 3. Verify Deterministic Offline Replay Parity
@@ -161,8 +164,8 @@ spof-bench-verify \
 
 ### v0.7 Scope, Known Limitations & v0.8 Roadmap
 
-- **Primary split & stress companion:** The 13-model leaderboard covers the frozen 64-game `Core Base-64` split under IT availability framing (`Skin A`). For optional counterfactual stress, saboteur, and KPI evaluation without the arm confounds present in the legacy `Core-200` non-base arms, use the hardened `Core Stress v0.7.2` companion pack (`--pack core_stress`).
-- **Fixed-seed Monte Carlo runoff (single RNG stream in v0.7.x):** In `v0.7.x`, `evaluate_runoff()` draws exogenous upstream transitions and portfolio-dependent contract churn from one shared per-item RNG stream. When two models end with different portfolio sizes, later runoff periods draw from offset RNG positions (increasing paired Monte Carlo variance while remaining unbiased). To preserve exact `0.0000` replay parity across all 13 frozen `v0.7.x` submissions, the single-stream implementation is intentionally kept frozen; decoupled exogenous/portfolio RNG streams (strict multi-period Common Random Numbers) are scheduled for `v0.8`.
+- **Primary split & stress companion:** The 18-model leaderboard covers the frozen 64-game `Core Base-64` split under IT availability framing (`Skin A`). For optional counterfactual stress, saboteur, and KPI evaluation without the arm confounds present in the legacy `Core-200` non-base arms, use the hardened `Core Stress v0.7.2` companion pack (`--pack core_stress`).
+- **Fixed-seed Monte Carlo runoff (single RNG stream in v0.7.x):** In `v0.7.x`, `evaluate_runoff()` draws exogenous upstream transitions and portfolio-dependent contract churn from one shared per-item RNG stream. When two models end with different portfolio sizes, later runoff periods draw from offset RNG positions (increasing paired Monte Carlo variance while remaining unbiased). To preserve exact `0.0000` replay parity across all 18 frozen `v0.7.x` submissions, the single-stream implementation is intentionally kept frozen; decoupled exogenous/portfolio RNG streams (strict multi-period Common Random Numbers) are scheduled for `v0.8`.
 - **Planned for v0.8:** Multi-domain physical supply-chain packs (`Skin B`), correlated upstream and backup-path failure topologies beyond the uniform 10-upstream v0.7 graph, decoupled multi-period CRN runoff valuation, and rebuilt D3 pack generation—introduced under a new versioned pack series so all `v0.7.x` results remain permanently reproducible.
 
 ---
@@ -174,7 +177,7 @@ SPOF-Bench/
 ├── .github/                      # CI workflow, Leaderboard PR template, Held-Out issue template
 ├── artifacts/                    # Frozen v0.7.0 public packs and automated pack-integrity audit
 ├── docs/                         # Evaluation protocol & submission guide
-├── results/                      # Verified v0.7.0 13-model leaderboard JSON + CI-replayable submissions/
+├── results/                      # Verified v0.7.0 18-model leaderboard JSON + CI-replayable submissions/
 ├── scripts/                      # Pack generator, thin CLI compatibility wrappers (eval_model/run_decision_model/verify_replay), submission ingestion, site builder
 ├── site/                         # Bilingual website (Cloudflare: spof-bench.uairi.org)
 ├── src/spof_bench/               # Canonical package: simulator, runoff valuation, renderer, harness, Inspect AI, verifier & DM adapters

@@ -19,29 +19,45 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
     @_inspect_task
     def spofbench_core_v07(
         pack_path: str = DEFAULT_CORE_PACK,
-        groups: str = "base",
+        groups: str | None = "base",
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
+        max_items: int | None = None,
+        runoff_samples: int = 1500,
+        save_transcripts: bool = True,
+        max_tool_rounds: int = 12,
     ) -> Task:
         """Primary SPOF-Bench Core leaderboard track (64 paired Base games on the frozen Core pack)."""
         return forkbench_task(
             pack_path=pack_path,
             groups=groups,
+            max_items=max_items,
             eval_framing_mode=eval_framing_mode,
             full_context_ablation=full_context_ablation,
+            runoff_samples=runoff_samples,
+            save_transcripts=save_transcripts,
+            max_tool_rounds=max_tool_rounds,
         )
 
     @_inspect_task
     def spofbench_mini_v07(
         pack_path: str = DEFAULT_MINI_PACK,
-        groups: str = "base",
+        groups: str | None = "base",
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
+        max_items: int | None = None,
+        runoff_samples: int = 1500,
+        save_transcripts: bool = True,
+        max_tool_rounds: int = 12,
     ) -> Task:
         """Fast 12-game SPOF-Bench Mini smoke test track."""
         return forkbench_task(
             pack_path=pack_path,
             groups=groups,
+            max_items=max_items,
             eval_framing_mode=eval_framing_mode,
             full_context_ablation=full_context_ablation,
+            runoff_samples=runoff_samples,
+            save_transcripts=save_transcripts,
+            max_tool_rounds=max_tool_rounds,
         )

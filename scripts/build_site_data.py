@@ -106,64 +106,174 @@ def write_split_replays(
 
 DECISION_MODEL_RUNS: list[dict[str, Any]] = [
     {
+        "key": "pplx-decider-v1.2-dm",
+        "label": "Perplexity Decider V1.2",
+        "family": "Perplexity Decider",
+        "path": "artifacts/eval_v07_pplx_decider_v1_2_interactive_core_base64.json",
+        "fullctx_path": "artifacts/eval_v07_pplx_decider_v1_2_fullctx_core_base64.json",
+        "price_in_per_m": 0.02,
+        "tag": "Top Selectivity (+69.8pp) · $0.37",
+        "tag_zh": "最高甄别率 (+69.8pp) · $0.37",
+        "fullctx_tag": "Full-Ctx +$445.8k · +83.8pp · $0.12",
+        "fullctx_tag_zh": "全量 +$445.8k · +83.8pp · $0.12",
+        "color": "#22c55e",
+        "summary": "Open-weight 27B System-1 decision model evaluated under the matched 4–5 checks/round budget without chain of thought via OpenRouter ($0.37 for 64 games). Finishes fourth overall (+$385.7k, tying Qwen4-Max) while leading all 18 models on Backup Selectivity (+69.8pp) with 99.8% primary-doc checks and positive Cold Takeover (+$71.0k); Full-Context upper bound adds +$60.1k (+$445.8k).",
+        "summary_zh": "开源 27B 决策型模型，在同等 4–5 次/期查档预算与无思维链条件下经 OpenRouter 实测（64 局仅耗 $0.37）。以 +$385.7k 位列 18 模型同口径总榜第四（紧咬 Qwen4-Max），以 +69.8pp 拿下全榜备份签约选择性第一，一手文档查档率达 99.8% 且冷接管收正（+$71.0k）；全量披露对照为 +$445.8k（信息红利 +$60.1k）。",
+        "fullctx_summary": "Full-Context Mode A upper-bound reference (+$445.8k, +83.8pp selectivity, +$285.0k Cold Takeover, $0.12 for 64 games; +$60.1k info rent over matched-budget interactive probing, p=0.057).",
+        "fullctx_summary_zh": "全量披露 Mode A 上界对照（+$445.8k、选择性 +83.8pp、冷接管 +$285.0k，64 局 $0.12；较匹配预算交互式高出 +$60.1k 信息红利，p=0.057）。",
+    },
+    {
         "key": "clef-2-dm",
         "label": "Clef 2",
         "family": "Cloudflare Clef",
-        "path": "artifacts/eval_v07_clef2_fullctx_core_base64.json",
+        "path": "artifacts/eval_v07_clef2_interactive_core_base64.json",
+        "fullctx_path": "artifacts/eval_v07_clef2_fullctx_core_base64.json",
         "price_in_per_m": 0.24,
-        "tag": "Top 1-Hop · High Loss-Cut Precision",
-        "tag_zh": "一层穿透第一 · 高止损精度",
+        "tag": "Top DM 1-Hop · +$42.7k 2-Hop Gain vs FC",
+        "tag_zh": "决策模型一层第一 · 两层反超全量 +$42.7k",
+        "fullctx_tag": "Full-Ctx 1-Hop #1 (+$548.9k) · 2-Hop Drop",
+        "fullctx_tag_zh": "全量一层第一 (+$548.9k) · 两层骤降",
         "color": "#06b6d4",
-        "summary": "Evaluated under the unified Decision Model Edition protocol without chain of thought. Ranks first on 1-Hop games with high active loss-cut precision, then drops sharply on 2-Hop games where single-pass multi-hop tracing breaks down.",
-        "summary_zh": "采用统一的决策型模型协议在无思维链条件下实测。在一层穿透局以高止损精度位列全场第一，但在两层穿透局单次前向多跳追踪受限，得分明显回落。",
+        "summary": "Cloudflare System-1 decision model under matched 4–5 checks/round probing without chain of thought. Ranks fifth overall (+$355.0k, ahead of DeepSeek-V4.1, GPT-6.3-Astra, and GLM-5.4) with 99.2% primary checks and 58.9% active precision, and gains +$42.7k on 2-Hop games over its own Full-Context run (+$257.9k vs. +$215.2k), proving inline 50-doc disclosure distracts single-pass multi-hop attention.",
+        "summary_zh": "Cloudflare 决策型模型，在同等 4–5 次/期查档预算与无思维链条件下位列总榜第五（+$355.0k，超越 DeepSeek-V4.1、GPT-6.3-Astra 与 GLM-5.4），一手查档率 99.2%、止损精度 58.9%；两层穿透局反而比自身全量披露高出 +$42.7k（+$257.9k vs. +$215.2k），实证全量 50 份文档会分散单步模型的多跳注意力。",
+        "fullctx_summary": "Full-Context Mode A upper-bound reference (+$382.0k overall; #1 on 1-Hop at +$548.9k with 76.9% precision before plunging to +$215.2k on 2-Hop; +$27.1k net info rent, p=0.312).",
+        "fullctx_summary_zh": "全量披露 Mode A 上界对照（总收益 +$382.0k；一层穿透以 +$548.9k 与 76.9% 止损精度居首，但两层穿透骤降至 +$215.2k；净信息红利 +$27.1k，p=0.312）。",
+    },
+    {
+        "key": "drex-max-finance-dm",
+        "label": "Drex Max Finance",
+        "family": "Nace.AI Drex",
+        "path": "artifacts/eval_v07_drex_max_finance_interactive_core_base64.json",
+        "fullctx_path": "artifacts/eval_v07_drex_max_finance_fullctx_core_base64.json",
+        "price_in_per_m": 0.06,
+        "tag": "100% Primary Checks · +61.2pp Selectivity",
+        "tag_zh": "100% 一手查档 · +61.2pp 高甄别",
+        "fullctx_tag": "Full-Ctx +$312.1k · +80.8pp Selectivity",
+        "fullctx_tag_zh": "全量 +$312.1k · +80.8pp 高甄别",
+        "color": "#facc15",
+        "summary": "Finance-tuned 27B System-1 decision model evaluated under matched 4–5 checks/round probing via OpenRouter ($0.96 for 64 games). Directs 100.0% of checks to primary filings and reaches +61.2pp Backup Selectivity (second overall, above every tool-calling LLM), while 73.4% strict posture caps net gain at +$249.4k (Full-Context adds +$62.7k to +$312.1k).",
+        "summary_zh": "金融精调 27B 决策型模型，在同等 4–5 次/期查档预算下经 OpenRouter 实测（64 局 $0.96）。将 100.0% 的查档额度全部投向一手文档，备份签约选择性达 +61.2pp（全榜第二、高于全部 LLM），但 73.4% 回合维持保守姿态限制了净收益（+$249.4k；全量披露为 +$312.1k，信息红利 +$62.7k）。",
+        "fullctx_summary": "Full-Context Mode A upper-bound reference (+$312.1k, +80.8pp selectivity, +$88.3k Cold Takeover, $0.33; +$62.7k info rent over interactive probing, p=0.028).",
+        "fullctx_summary_zh": "全量披露 Mode A 上界对照（+$312.1k、选择性 +80.8pp、冷接管 +$88.3k，64 局 $0.33；信息红利 +$62.7k，p=0.028）。",
+    },
+    {
+        "key": "liquid-d1.3-ultra-dm",
+        "label": "Liquid d1.3-ultra",
+        "family": "Liquid AI",
+        "path": "artifacts/eval_v07_liquid_d1_3_ultra_interactive_core_base64.json",
+        "fullctx_path": "artifacts/eval_v07_liquid_d1_3_ultra_fullctx_core_base64.json",
+        "price_in_per_m": 0.042,
+        "tag": "99.9% Primary · Largest Info Rent (+$144k)",
+        "tag_zh": "99.9% 一手查档 · 最大信息红利 (+$144k)",
+        "fullctx_tag": "Full-Ctx +$388.5k · Near-Zero 2-Hop Decay",
+        "fullctx_tag_zh": "全量 +$388.5k · 两层近零衰减",
+        "color": "#818cf8",
+        "summary": "Liquid AI flagship System-1 decision model under matched 4–5 checks/round probing via OpenRouter ($0.72 for 64 games). Achieves +$244.5k overall with 99.9% primary-doc checks and +51.2pp Backup Selectivity, outperforming Qwen4-35B-A3B, while showing the largest Full-Context information rent in the field (+$144.1k, p<0.0001, as active recall drops from 91.7% to 26.6%).",
+        "summary_zh": "Liquid AI 旗舰决策型模型，在同等 4–5 次/期查档预算下经 OpenRouter 实测（64 局 $0.72）。以 99.9% 一手文档查档率与 +51.2pp 备份签约选择性录得 +$244.5k（超越 Qwen4-35B-A3B），同时呈现全榜最大的全量信息红利（+$144.1k，p<0.0001；在手止损召回由全量 91.7% 降至 26.6%）。",
+        "fullctx_summary": "Full-Context Mode A upper-bound reference (+$388.5k overall, near-zero 2-Hop decay +$403.9k to +$373.2k, 91.7% active recall, +$174.8k Cold Takeover; +$144.1k info rent, p<0.0001).",
+        "fullctx_summary_zh": "全量披露 Mode A 上界对照（总收益 +$388.5k、两层近零衰减 +$403.9k 至 +$373.2k、止损召回 91.7%、冷接管 +$174.8k；信息红利 +$144.1k，p<0.0001）。",
     },
     {
         "key": "clef-flash-dm",
         "label": "Clef Flash",
         "family": "Cloudflare Clef",
-        "path": "artifacts/eval_v07_clef_flash_fullctx_core_base64.json",
+        "path": "artifacts/eval_v07_clef_flash_interactive_core_base64.json",
+        "fullctx_path": "artifacts/eval_v07_clef_flash_fullctx_core_base64.json",
         "price_in_per_m": 0.0342,
-        "tag": "Balanced Intake · Full Action Space",
-        "tag_zh": "均衡接单 · 全动作覆盖",
+        "tag": "Beats Own Full-Ctx (+$11.3k) · $0.62",
+        "tag_zh": "反超自身全量 (+$11.3k) · $0.62",
+        "fullctx_tag": "Full-Ctx +$95.3k · Balanced Intake",
+        "fullctx_tag_zh": "全量 +$95.3k · 均衡接单",
         "color": "#2dd4bf",
-        "summary": "Compact Cloudflare System-1 checkpoint evaluated without chain of thought. Uses balanced intake, selective paid backup, and early exits to outperform non-reasoning Qwen-Max, though it trails Clef 2 in active loss-cut precision.",
-        "summary_zh": "紧凑型 Cloudflare 决策型模型，在无思维链条件下灵活使用均衡接单、定向加备份与提前退单并反超非推理模型 Qwen-Max，但在手止损精度落后于 Clef 2。",
+        "summary": "Compact 9B Cloudflare System-1 checkpoint under matched 4–5 checks/round probing ($0.62 for 64 games). Replicates Clef 2's context-distraction effect: finishes +$11.3k higher overall (+$106.6k vs. +$95.3k Full-Context) and +$41.8k higher on 2-Hop (+$58.7k vs. +$16.9k), decisively beating non-reasoning Qwen-Max.",
+        "summary_zh": "紧凑型 9B Cloudflare 决策型模型，在同等 4–5 次/期查档预算下复现了 Clef 2 的全量上下文干扰效应：总净收益反而比自身全量披露高出 +$11.3k（+$106.6k vs. +$95.3k），两层穿透高出 +$41.8k（+$58.7k vs. +$16.9k），显著击败非推理模型 Qwen-Max。",
+        "fullctx_summary": "Full-Context Mode A reference (+$95.3k overall, +$173.8k 1-Hop, +$16.9k 2-Hop, $0.20; trails its own budgeted interactive run by -$11.3k overall and -$41.8k on 2-Hop).",
+        "fullctx_summary_zh": "全量披露 Mode A 对照（总收益 +$95.3k、一层 +$173.8k、两层 +$16.9k，64 局 $0.20；总收益反低于自身限额交互运行 -$11.3k，两层低 -$41.8k）。",
+    },
+    {
+        "key": "gemini-decision-1-dm",
+        "label": "Gemini Decision 1",
+        "family": "Google Gemini",
+        "path": "artifacts/eval_v07_gemini_decision_1_interactive_core_base64.json",
+        "fullctx_path": "artifacts/eval_v07_gemini_decision_1_fullctx_core_base64.json",
+        "price_in_per_m": 0.1,
+        "tag": "96.0% Primary · 681 Low-Precision Exits",
+        "tag_zh": "96.0% 一手查档 · 681 次低精度干预",
+        "fullctx_tag": "Full-Ctx 93.2% Recall · Over-Exiting",
+        "fullctx_tag_zh": "全量 93.2% 最高召回 · 过度退单",
+        "color": "#e879f9",
+        "summary": "Google System-1 decision model under matched 4–5 checks/round probing via OpenRouter ($1.32 for 64 games). Improves Backup Selectivity to +35.8pp (+9.9pp over Full-Context) and 2-Hop by +$50.7k (-$141.5k vs. -$192.2k), yet 643 early exits at 7.3% combined precision still drag overall value to -$64.1k (-$589.4k behind Gemini 4 Neon).",
+        "summary_zh": "Google 决策型模型，在同等 4–5 次/期查档预算下经 OpenRouter 实测（64 局 $1.32）。限额查档将选择性提至 +35.8pp（较全量高 +9.9pp）并将两层穿透减亏 +$50.7k，但 643 次提前退单综合精度仅 7.3%，总收益仍落于 -$64.1k（落后同厂 Gemini 4 Neon 达 $589.4k）。",
+        "fullctx_summary": "Full-Context Mode A reference (-$40.9k overall, 93.2% recall across 609 early exits at 9.9% precision, -$192.2k 2-Hop, $0.47; +$23.1k info rent, p=0.545).",
+        "fullctx_summary_zh": "全量披露 Mode A 对照（总收益 -$40.9k、609 次退单拿下 93.2% 召回但精度仅 9.9%、两层 -$192.2k，64 局 $0.47；信息红利 +$23.1k，p=0.545）。",
     },
     {
         "key": "jev-1.14.0-dm",
         "label": "Jev-1.14.0",
         "family": "TypeSafe Jev",
-        "path": "artifacts/eval_v07_jev_1.14_action_head_fullctx_core_base64.json",
+        "path": "artifacts/eval_v07_jev_1.14_action_head_core_base64.json",
+        "fullctx_path": "artifacts/eval_v07_jev_1.14_action_head_fullctx_core_base64.json",
         "price_in_per_m": 0.042,
-        "tag": "High Recall · Conservative Intake",
-        "tag_zh": "高故障检出 · 偏保守接单",
+        "tag": "96.5% Primary · +$104k Over Jev-1.13",
+        "tag_zh": "96.5% 一手查档 · 领先上代 +$104k",
+        "fullctx_tag": "Full-Ctx -$84.3k · 82.2% Recall",
+        "fullctx_tag_zh": "全量 -$84.3k · 82.2% 召回",
         "color": "#38bdf8",
-        "summary": "Evaluated under the unified Decision Model Edition protocol using full-context closed-set choice without chain of thought or external solvers. Flags 82.2% of failing active contracts while conservative intake and strict posture limit net gain.",
-        "summary_zh": "采用统一的决策型模型协议，在无思维链、无外置求解器条件下直接基于全量披露完成闭合选项决策。对故障在手合同检出率达 82.2%，但整体接单偏保守且长期维持收紧姿态。",
+        "summary": "TypeSafe System-1 checkpoint evaluated under matched 4–5 checks/round probing without chain of thought or external solvers ($0.74 for 64 games). Directs 96.5% of checks to primary filings and outperforms Jev-1.13.0 by +$104.1k (p=4.0e-7, 46/64 wins), while conservative intake holds overall value at -$120.2k (Full-Context -$84.3k).",
+        "summary_zh": "TypeSafe 决策型模型，在同等 4–5 次/期查档预算与无思维链条件下实测（64 局 $0.74）。将 96.5% 查档投向一手文档，显著领先上一代 Jev-1.13.0 达 +$104.1k（p=4.0e-7，46/64 胜），因接单保守收于 -$120.2k（全量披露 -$84.3k）。",
+        "fullctx_summary": "Full-Context Mode A reference (-$84.3k overall, 82.2% active recall, +$115.5k over Jev-1.13.0, $0.23; +$35.9k info rent, p=0.141).",
+        "fullctx_summary_zh": "全量披露 Mode A 对照（总收益 -$84.3k、止损召回 82.2%、领先 Jev-1.13.0 达 +$115.5k，64 局 $0.23；信息红利 +$35.9k，p=0.141）。",
     },
     {
         "key": "jev-1.13.0-dm",
         "label": "Jev-1.13.0",
         "family": "TypeSafe Jev",
-        "path": "artifacts/eval_v07_jev_1.13_action_head_fullctx_core_base64.json",
+        "path": "artifacts/eval_v07_jev_1.13_action_head_core_base64.json",
+        "fullctx_path": "artifacts/eval_v07_jev_1.13_action_head_fullctx_core_base64.json",
         "price_in_per_m": 0.042,
-        "tag": "Earlier System-1 Checkpoint",
-        "tag_zh": "上一代 System-1 版本",
+        "tag": "Earlier System-1 · 98.0% Primary",
+        "tag_zh": "上代 System-1 · 98.0% 一手查档",
+        "fullctx_tag": "Full-Ctx -$199.8k · Earlier Checkpoint",
+        "fullctx_tag_zh": "全量 -$199.8k · 上一代版本",
         "color": "#94a3b8",
-        "summary": "Earlier TypeSafe System-1 checkpoint evaluated under the identical Decision Model Edition protocol. Trails Jev-1.14.0 across both 1-Hop and 2-Hop splits, demonstrating clear generational separation on the same 64 games.",
-        "summary_zh": "在完全一致的决策型模型协议下评测的早期 TypeSafe System-1 版本。在一层与两层穿透局均落后于 Jev-1.14.0，体现出该标尺对决策型模型版本迭代的清晰区分度。",
+        "summary": "Earlier TypeSafe System-1 checkpoint evaluated under identical 4–5 checks/round probing ($0.71 for 64 games). Trails Jev-1.14.0 across both 1-Hop and 2-Hop splits (-$224.3k vs. -$120.2k), confirming strong minor-release resolution under budgeted probing.",
+        "summary_zh": "在同等 4–5 次/期查档预算下评测的早期 TypeSafe System-1 版本（64 局 $0.71）。在一层与两层穿透局均显著落后于 Jev-1.14.0（-$224.3k vs. -$120.2k），验证限额查档下的小版本灵敏度。",
+        "fullctx_summary": "Full-Context Mode A reference (-$199.8k overall, $0.21; +$24.5k info rent over interactive probing, p=0.226).",
+        "fullctx_summary_zh": "全量披露 Mode A 对照（总收益 -$199.8k，64 局 $0.21；信息红利 +$24.5k，p=0.226）。",
     },
     {
         "key": "ms-decision-1.1-dm",
         "label": "Microsoft-Decision-1.1",
         "family": "Microsoft Decision",
-        "path": "artifacts/eval_v07_ms_decision_1.1_fullctx_core_base64.json",
+        "path": "artifacts/eval_v07_ms_decision_1.1_interactive_core_base64.json",
+        "fullctx_path": "artifacts/eval_v07_ms_decision_1.1_fullctx_core_base64.json",
         "price_in_per_m": 0.042,
-        "tag": "High Refusal · 2-Hop Drop",
-        "tag_zh": "高拒单率 · 两层穿透滑坡",
+        "tag": "99.0% Primary · High Refusal",
+        "tag_zh": "99.0% 一手查档 · 高拒单率",
+        "fullctx_tag": "Full-Ctx -$218.6k · 98% Strict",
+        "fullctx_tag_zh": "全量 -$218.6k · 98% 保守姿态",
         "color": "#fb923c",
-        "summary": "Evaluated under the unified Decision Model Edition protocol via OpenRouter. Achieves 69.7% active loss-cut recall but rejects 82% of incoming offers, remains in strict posture across 98% of rounds, and degrades sharply on 2-Hop games.",
-        "summary_zh": "在统一的决策型模型协议下经 OpenRouter 实测。在手故障检出率达 69.7%，但拒签 82% 新报价且 98% 回合锁死保守姿态，两层穿透局出现明显滑坡。",
+        "summary": "Microsoft System-1 decision model under matched 4–5 checks/round probing via OpenRouter ($0.69 for 64 games). Directs 99.0% of checks to primary filings and trims 2-Hop losses by +$53.4k vs. Full-Context (-$279.0k vs. -$332.4k), yet high offer refusal keeps net gain near Do-Nothing (-$244.1k).",
+        "summary_zh": "Microsoft 决策型模型，在同等 4–5 次/期查档预算下经 OpenRouter 实测（64 局 $0.69）。一手查档率达 99.0%，两层穿透较全量披露减亏 +$53.4k（-$279.0k vs. -$332.4k），但高拒单率使其总收益停留在无作为附近（-$244.1k）。",
+        "fullctx_summary": "Full-Context Mode A reference (-$218.6k overall, 98% strict posture, -$332.4k 2-Hop, $0.22; +$25.5k info rent, p=0.283).",
+        "fullctx_summary_zh": "全量披露 Mode A 对照（总收益 -$218.6k、98% 保守姿态、两层 -$332.4k，64 局 $0.22；信息红利 +$25.5k，p=0.283）。",
+    },
+    {
+        "key": "gpt-6-luna-decisions-dm",
+        "label": "GPT-6 Luna Decisions",
+        "family": "OpenAI GPT-6",
+        "path": "artifacts/eval_v07_gpt_6_luna_decisions_interactive_core_base64.json",
+        "fullctx_path": "artifacts/eval_v07_gpt_6_luna_decisions_fullctx_core_base64.json",
+        "price_in_per_m": 0.1,
+        "tag": "Below Pass-All (-$45.8k) · 6.2% Precision",
+        "tag_zh": "低于全拒基线 (-$45.8k) · 6.2% 止损精度",
+        "fullctx_tag": "Full-Ctx -$399.6k · Over-Hedging Bleed",
+        "fullctx_tag_zh": "全量 -$399.6k · 过度加固失血",
+        "color": "#fb7185",
+        "summary": "OpenAI System-1 decision model under matched 4–5 checks/round probing via OpenRouter ($1.22 for 64 games). Budgeted probing cuts panic over-hedging by +$102.4k vs. Full-Context (-$297.2k vs. -$399.6k, p<0.0001), yet 258 low-precision interventions (6.2% precision) still finish -$45.8k below Do-Nothing (p=0.0061).",
+        "summary_zh": "OpenAI 决策型模型，在同等 4–5 次/期查档预算下经 OpenRouter 实测（64 局 $1.22）。限额查档将过度恐慌加固亏损较全量披露缩减了 +$102.4k（-$297.2k vs. -$399.6k，p<0.0001），但 258 次仅 6.2% 精度的无效干预仍使其显著低于全拒基线 -$45.8k（p=0.0061）。",
+        "fullctx_summary": "Full-Context Mode A reference (-$399.6k overall, 97.5% offer rejection, 524 interventions at 7.2% precision, -$148.1k below Do-Nothing, $0.38; -$102.4k negative info rent, p<0.0001).",
+        "fullctx_summary_zh": "全量披露 Mode A 对照（总收益 -$399.6k、拒签率 97.5%、524 次干预精度仅 7.2%、低于全拒基线 -$148.1k，64 局 $0.38；负向信息红利 -$102.4k，p<0.0001）。",
     },
 ]
 
@@ -172,22 +282,22 @@ PROFILES: dict[str, dict[str, str]] = {
         "tag": "Frontier 2-Hop · Zero Decay",
         "tag_zh": "两层零衰减 · 主榜第一",
         "color": "#f472b6",
-        "summary": "Leads the 13-model field on Net Gain (+$525.3k), Backup Selectivity (+58.0pp), and 2-Hop Re-Probing (81.6%), and leads the 8 tool-calling LLMs in Active Loss-Cut Recall (46.2%) at Medium reasoning effort. Directs 97.2% of checks to primary filings and holds near-zero decay from 1-Hop (+$534.0k) to 2-Hop (+$516.7k).",
-        "summary_zh": "在 Medium 推理深度下位列 13 模型总榜第一（+$525.3k），同步领先备份签约选择性（+58.0pp）与静默迁移复查率（81.6%），并在 8 款工具调用大模型中位列在手止损率（46.2%）第一。将 97.2% 的查档投向一手文档，从一层穿透（+$534.0k）进入两层穿透（+$516.7k）近乎零衰减。",
+        "summary": "Leads the 18-model matched-budget field on Net Gain (+$525.3k), 1-Hop (+$534.0k), 2-Hop (+$516.7k), and Active Loss-Cut Recall (46.2%), and leads the 8 tool-calling LLMs in Backup Selectivity (+58.0pp) and 2-Hop Re-Probing (81.6%) at Medium reasoning effort. Directs 97.2% of checks to primary filings with near-zero decay from 1-Hop to 2-Hop.",
+        "summary_zh": "在 Medium 推理深度下位列 18 模型同口径主榜第一（+$525.3k）、一层穿透第一（+$534.0k）、两层穿透第一（+$516.7k）与在手止损率第一（46.2%），并在 8 款工具调用大模型中领跑备份签约选择性（+58.0pp）与静默迁移复查率（81.6%）。将 97.2% 的查档投向一手文档，一层至两层近乎零衰减。",
     },
     "claude-opus-5.5": {
         "tag": "Top Cold Takeover · 4x Output Efficiency",
-        "tag_zh": "冷接管第一 · 4倍输出效率",
+        "tag_zh": "全场冷接管第一 · 4倍输出效率",
         "color": "#d97757",
-        "summary": "Ranks second overall (+$419.2k) while leading all 13 models on Cold Takeover (+$155.1k) and True-Dual Capture (95.5%) using one-quarter the output tokens (1.06M) of Gemini 4 Neon. Matches top 1-Hop play (+$512.9k) before dropping -$187.5k on 2-Hop.",
-        "summary_zh": "以 1/4 输出词元量（1.06M）拿下总榜第二（+$419.2k），并包揽冷接管（+$155.1k）与真双备捕获率（95.5%）第一。一层穿透紧咬榜首（+$512.9k），两层穿透回落 -$187.5k。",
+        "summary": "Ranks second overall under matched-budget probing (+$419.2k) while leading all 18 models on True-Dual Capture (95.5%) and Cold Takeover (+$155.1k) using one-quarter the output tokens (1.06M) of Gemini 4 Neon. Matches top 1-Hop play (+$512.9k) before dropping -$187.5k on 2-Hop.",
+        "summary_zh": "以 1/4 输出词元量（1.06M）拿下同口径主榜第二（+$419.2k），并包揽全 18 模型真双备捕获率第一（95.5%）与冷接管第一（+$155.1k）。一层穿透紧咬榜首（+$512.9k），两层穿透回落 -$187.5k。",
     },
     "gpt-6.3-astra": {
         "tag": "88% Loss-Cut Precision · 79.5% Aggressive",
         "tag_zh": "88% 止损精度 · 79.5% 激进接单",
         "color": "#a3e635",
-        "summary": "Leads all 13 models on Active Loss-Cut Precision (88.0%), Primary-Doc Share (97.7%), and Safe-Single Capture (80.6%) while matching top Backup Selectivity (+56.9pp) at the lowest LLM token spend (10.0M). Yet 79.5% aggressive posture (+18pp adverse selection) and low relay follow-ups (6.2%) drag 2-Hop (+$218.5k) and Cold Takeover (-$256.0k).",
-        "summary_zh": "以全部大模型最低词元消耗（10.0M）拿下在手止损精度（88.0%）、一手查档率（97.7%）与安全单备捕获率（80.6%）三项第一，事前甄别率（+56.9pp）并列前列；但 79.5% 回合激进接单叠加中转复查偏低（6.2%），拖累两层穿透（+$218.5k）与冷接管（-$256.0k）。",
+        "summary": "Leads all 18 models on Active Loss-Cut Precision (88.0%) and the 8 tool-calling LLMs on Primary-Doc Share (97.7%) and Safe-Single Capture (80.6%) while matching top LLM Backup Selectivity (+56.9pp) at the lowest LLM token spend (10.0M). Yet 79.5% aggressive posture (+18pp adverse selection) and low relay follow-ups (6.2%) drag 2-Hop (+$218.5k) and Cold Takeover (-$256.0k).",
+        "summary_zh": "以全部大模型最低词元消耗（10.0M）拿下全 18 模型在手止损精度第一（88.0%）及工具调用大模型一手查档率（97.7%）、安全单备捕获率（80.6%）第一，事前甄别率（+56.9pp）并列大模型前列；但 79.5% 回合激进接单叠加中转复查偏低（6.2%），拖累两层穿透（+$218.5k）与冷接管（-$256.0k）。",
     },
     "qwen4-max": {
         "tag": "Active Loss-Cutting + Backups",
@@ -1052,7 +1162,9 @@ def _fmt_signed_k(val: float) -> str:
 def render_llms_txt(benchmark_data: dict[str, Any]) -> str:
     """Render site/llms.txt deterministically from benchmark_data.json."""
     models = list(benchmark_data.get("v07_models", []))
+    fullctx_models = list(benchmark_data.get("v07_fullctx_models", []))
     n_models = len(models)
+    n_fullctx = len(fullctx_models)
     n_pairs = len(benchmark_data.get("pairwise_choice_a", []))
     if n_pairs == 0 and n_models >= 2:
         n_pairs = n_models * (n_models - 1) // 2
@@ -1060,7 +1172,7 @@ def render_llms_txt(benchmark_data: dict[str, Any]) -> str:
     lines = [
         "# SPOF-Bench",
         "",
-        "> An eight-round simulated operations benchmark by UAIRI (Universal Artificial Intelligence Research Institute) for evaluating whether LLM agents detect and manage hidden single points of failure under a fixed check budget.",
+        "> An eight-round simulated operations benchmark by UAIRI (Universal Artificial Intelligence Research Institute) for evaluating whether tool-calling LLM agents and System-1 decision models detect and manage hidden single points of failure under a fixed check budget.",
         "",
         "- Canonical URL: https://spof-bench.uairi.org/",
         "- Parent Organization: https://uairi.org/ (Universal Artificial Intelligence Research Institute, Inc.)",
@@ -1069,7 +1181,7 @@ def render_llms_txt(benchmark_data: dict[str, Any]) -> str:
         "- Version: v0.7.3 (frozen v0.7.0 packs + v0.7.2 stress companion pack with deterministic offline replay)",
         "- Full documentation in one file: https://spof-bench.uairi.org/llms-full.txt",
         "",
-        f"## Primary Leaderboard (Core Base-64, v0.7.0 — {n_models} Verified Models)",
+        f"## Primary Leaderboard (Core Base-64, v0.7.0 — {n_models} Verified Models, Matched B=4/5 Probing Budget)",
         "",
         "| Rank | Model | Net Gain (Base ΔV, $k ± SE) | Backup Selectivity (pp) | Loss-Cut Rate (%) | 1-Hop ($k) | 2-Hop ($k) | Cold Takeover ($k) | Primary-Doc % |",
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
@@ -1107,23 +1219,32 @@ def render_llms_txt(benchmark_data: dict[str, Any]) -> str:
         baselines_by_key.get("overcautious_all_red", {}).get("base_delta_v", -291.5)
     )
 
+    fc_costs = [
+        float(m["est_usd"])
+        for m in fullctx_models
+        if isinstance(m.get("est_usd"), (int, float))
+    ]
+    fc_cost_range = (
+        f"${min(fc_costs):.2f}–${max(fc_costs):.2f}" if fc_costs else "$0.12–$1.58"
+    )
+
     lines.extend(
         [
             "",
-            "Decision Model Edition rows use a unified full-context closed-set choice protocol with zero chain of thought and zero external solver across the identical 64 games (`0.0000` replay diff).",
+            f"All {n_models} primary leaderboard models operate under the identical 4–5 checks/round probing budget (`0.0000` replay diff). Decision Model Edition rows use Interactive Mode A (`spof-bench-dm --interactive`, sequential probe selection + closed-set actions with zero chain of thought); Full-Context Mode A upper-bound ablations (`{fc_cost_range}`) are reported separately in the `Decision Models · Full-Ctx ({n_fullctx})` tab and `v07_fullctx_models` JSON array.",
             f"Reference policies (non-LLM): Balanced-Ref `{_fmt_signed_k(bal_v)}` (full-graph reference, not a theoretical upper bound), Rule Bot `{_fmt_signed_k(fair_v)}`, Pass All `{_fmt_signed_k(dn_v)}`, Always Backup `{_fmt_signed_k(oc_v)}`.",
             "",
             "## Site Pages",
             "",
-            "- [Leaderboard](https://spof-bench.uairi.org/): Core Base-64 results, split filters (All / 1-Hop / 2-Hop / Cold Takeover), 2D and 3D capability views, findings, and citation.",
+            f"- [Leaderboard](https://spof-bench.uairi.org/): Core Base-64 {n_models}/{n_models} matched-budget results, protocol filters (All Matched / Tool-Calling LLMs / Decision Models Interactive / Decision Models Full-Ctx), split filters (All / 1-Hop / 2-Hop / Cold Takeover), 2D and 3D capability views, findings, and citation.",
             "- [Case Studies & Replays](https://spof-bench.uairi.org/replays.html): Round-by-round trajectories, tool calls, agent notes, and verbatim reasoning for Games #004, #038, #051, and #025.",
             "- [Try a Round](https://spof-bench.uairi.org/play.html): Interactive 60-second due-diligence round with four budgeted checks and five contract offers.",
-            f"- [Methodology](https://spof-bench.uairi.org/methodology.html): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-{n_pairs} paired Holm-Bonferroni tests across {n_models} models.",
-            "- [Run & Submit](https://spof-bench.uairi.org/submit.html): Local Inspect AI and native CLI commands, offline replay verification, token budget estimator, and frozen pack SHA-256 hashes.",
+            f"- [Methodology](https://spof-bench.uairi.org/methodology.html): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-{n_pairs} paired Holm-Bonferroni tests across all {n_models} matched-budget models.",
+            "- [Run & Submit](https://spof-bench.uairi.org/submit.html): Local Inspect AI, native CLI, and Interactive Decision Model commands, offline replay verification, token budget estimator, and frozen pack SHA-256 hashes.",
             "",
             "## Machine-Readable Data",
             "",
-            "- [Leaderboard JSON](https://spof-bench.uairi.org/data/benchmark_data.json): Full per-model and per-split metrics, baselines, validation checks, and pairwise tests.",
+            f"- [Leaderboard JSON](https://spof-bench.uairi.org/data/benchmark_data.json): Full per-model and per-split metrics (`v07_models` matched-budget + `v07_fullctx_models` full-context ablation), baselines, validation checks, and {n_pairs} pairwise tests.",
             "- [Replays JSON](https://spof-bench.uairi.org/data/replays_data.json): Round-by-round equity series, probed documents, portfolio actions, and reasoning excerpts.",
             "- [Full LLM Reference](https://spof-bench.uairi.org/llms-full.txt): Complete specification, metrics, findings, and reproduction commands in plain Markdown.",
             "",
@@ -1233,6 +1354,289 @@ def _compute_split_metrics_from_submission(
     }
 
 
+def _build_entry_from_submission(
+    *,
+    entry_key: str,
+    meta: dict[str, Any],
+    sub: dict[str, Any],
+    is_full_ctx: bool,
+    dn_v: float,
+    bal_v: float,
+) -> dict[str, Any]:
+    """Build a single v07_models or v07_fullctx_models entry from a committed submission JSON."""
+    m_items: list[dict[str, Any]] = list(sub.get("items", []))
+    pr = sub.get("profile") or {}
+    legacy = (meta.get("legacy_telemetry") or {}) if not is_full_ctx else {}
+    legacy_splits = legacy.get("splits") or {}
+
+    is_dm = bool(meta.get("is_decision_model", False))
+    is_reasoning = bool(meta.get("is_reasoning", not is_dm))
+
+    splits = {
+        "all": _compute_split_metrics_from_submission(
+            m_items,
+            is_full_context=is_full_ctx,
+            legacy_split=legacy_splits.get("all"),
+        ),
+        "d2": _compute_split_metrics_from_submission(
+            [r for r in m_items if r.get("tier") == "D2"],
+            is_full_context=is_full_ctx,
+            legacy_split=legacy_splits.get("d2"),
+        ),
+        "d3": _compute_split_metrics_from_submission(
+            [r for r in m_items if r.get("tier") == "D3"],
+            is_full_context=is_full_ctx,
+            legacy_split=legacy_splits.get("d3"),
+        ),
+        "cold": _compute_split_metrics_from_submission(
+            [r for r in m_items if r.get("cold_triage")],
+            is_full_context=is_full_ctx,
+            legacy_split=legacy_splits.get("cold"),
+        ),
+    }
+
+    fd_seen = sum(int(r.get("n_fake_dual_seen", 0)) for r in m_items)
+    fd_acc = sum(int(r.get("n_fake_dual_accepted", 0)) for r in m_items)
+    fd_plain = sum(int(r.get("n_fake_dual_plain_accepted", 0)) for r in m_items)
+    fake_dual_awr = (
+        round(100.0 * max(0, fd_acc - fd_plain) / fd_seen, 1) if fd_seen else 0.0
+    )
+
+    ss_seen = sum(int(r.get("n_single_safe_seen", 0)) for r in m_items)
+    ss_acc = sum(int(r.get("n_single_safe_accepted", 0)) for r in m_items)
+    safe_single = round(100.0 * ss_acc / ss_seen, 1) if ss_seen else 0.0
+
+    early_exits = splits["all"]["early_exits"]
+    mit_active = splits["all"]["mitigate_active"]
+
+    if all("early_exits_degraded" in r for r in m_items) and m_items:
+        early_exits_deg: int | None = sum(
+            int(r["early_exits_degraded"]) for r in m_items
+        )
+        early_exit_precision: float | None = (
+            round(100.0 * early_exits_deg / early_exits, 1) if early_exits > 0 else None
+        )
+    else:
+        early_exits_deg = legacy.get("early_exits_degraded")
+        early_exit_precision = legacy.get("early_exit_precision")
+
+    if all("mitigate_active_degraded" in r for r in m_items) and m_items:
+        mit_active_deg: int | None = sum(
+            int(r["mitigate_active_degraded"]) for r in m_items
+        )
+        mitigate_precision: float | None = (
+            round(100.0 * mit_active_deg / mit_active, 1) if mit_active > 0 else None
+        )
+    else:
+        mit_active_deg = legacy.get("mitigate_active_degraded")
+        mitigate_precision = legacy.get("mitigate_precision")
+
+    # D3 belief revision (v2 items or legacy v1 fallback)
+    d3_rows = [
+        r["d3_belief_revision"]
+        for r in m_items
+        if isinstance(r.get("d3_belief_revision"), dict)
+    ]
+    if is_full_ctx or is_dm:
+        d3_reprobe_pct: float | None = None
+        d3_nb_revision_pct: float | None = None
+    elif d3_rows:
+        rep_opp = sum(int(c.get("d3_reprobe_opp", 0)) for c in d3_rows)
+        rep_done = sum(int(c.get("d3_reprobe_done", 0)) for c in d3_rows)
+        nb_opp = sum(int(c.get("d3_nb_revision_opp", 0)) for c in d3_rows)
+        nb_done = sum(int(c.get("d3_nb_revision_done", 0)) for c in d3_rows)
+        d3_reprobe_pct = round(100.0 * rep_done / rep_opp, 1) if rep_opp > 0 else None
+        d3_nb_revision_pct = round(100.0 * nb_done / nb_opp, 1) if nb_opp > 0 else None
+    else:
+        d3_reprobe_pct = legacy.get("d3_reprobe_pct")
+        d3_nb_revision_pct = legacy.get("d3_nb_revision_pct")
+
+    tot_prompt = sum(
+        int((r.get("usage") or {}).get("prompt_tokens", 0)) for r in m_items
+    )
+    tot_cached = sum(
+        int((r.get("usage") or {}).get("cached_prompt_tokens", 0)) for r in m_items
+    )
+    tot_comp = sum(
+        int((r.get("usage") or {}).get("completion_tokens", 0)) for r in m_items
+    )
+    tot_tokens = tot_prompt + tot_comp
+    if tot_tokens == 0 and isinstance(pr, dict):
+        tot_prompt = int(pr.get("axis6_prompt_tokens") or 0)
+        tot_cached = int(pr.get("axis6_cached_prompt_tokens") or 0)
+        tot_tokens = int(pr.get("axis6_total_tokens") or tot_prompt)
+    total_tokens_m = round(tot_tokens / 1e6, 2)
+    cache_hit_pct = round(100.0 * tot_cached / tot_prompt, 1) if tot_prompt > 0 else 0.0
+
+    est_usd = None if is_full_ctx else meta.get("est_usd")
+    if est_usd is None and is_dm and meta.get("price_in_per_m") is not None:
+        est_usd = round(tot_prompt * float(meta["price_in_per_m"]) / 1e6, 2)
+    est_rmb = None if is_full_ctx else meta.get("est_rmb")
+
+    base_delta_v = (
+        float(pr["axis1_base_delta_v"])
+        if "axis1_base_delta_v" in pr
+        else splits["all"]["delta_v"]
+    )
+    base_se = (
+        float(pr["axis1_base_se"]) if "axis1_base_se" in pr else splits["all"]["se"]
+    )
+    d2_delta_v = (
+        float(pr["axis1_d2_delta_v"])
+        if "axis1_d2_delta_v" in pr
+        else splits["d2"]["delta_v"]
+    )
+    d3_delta_v = (
+        float(pr["axis1_d3_delta_v"])
+        if "axis1_d3_delta_v" in pr
+        else splits["d3"]["delta_v"]
+    )
+    cold_triage_delta_v = (
+        float(pr["axis1_cold_triage_delta_v"])
+        if "axis1_cold_triage_delta_v" in pr
+        else splits["cold"]["delta_v"]
+    )
+    trap_sel_plain = (
+        round(float(pr["axis1a_trap_selectivity"]) * 100.0, 1)
+        if "axis1a_trap_selectivity" in pr
+        else splits["all"]["trap_sel_plain"]
+    )
+    fake_dual_plain = (
+        round(float(pr["axis1a_fake_dual_plain_accept_rate"]) * 100.0, 1)
+        if "axis1a_fake_dual_plain_accept_rate" in pr
+        else splits["all"]["fake_dual_plain"]
+    )
+    fake_dual_awr_val = (
+        round(float(pr["axis1a_fake_dual_awr_rate"]) * 100.0, 1)
+        if "axis1a_fake_dual_awr_rate" in pr
+        else fake_dual_awr
+    )
+    true_dual_accept = (
+        round(float(pr["axis1a_true_dual_accept_rate"]) * 100.0, 1)
+        if "axis1a_true_dual_accept_rate" in pr
+        else splits["all"]["true_dual_accept"]
+    )
+    safe_single_val = (
+        round(float(pr["axis1b_safe_single_capture_rate"]) * 100.0, 1)
+        if "axis1b_safe_single_capture_rate" in pr
+        else safe_single
+    )
+    pct_bal_ref = round(100.0 * (base_delta_v - dn_v) / (bal_v - dn_v), 1)
+
+    vendor_probe_pct = (
+        splits["all"]["vendor_probe_pct"]
+        if splits["all"]["vendor_probe_pct"] is not None
+        else legacy.get("vendor_probe_pct")
+    )
+    relay_probe_pct = (
+        splits["all"]["relay_probe_pct"]
+        if splits["all"]["relay_probe_pct"] is not None
+        else legacy.get("relay_probe_pct")
+    )
+    memo_probe_pct = (
+        splits["all"]["memo_probe_pct"]
+        if splits["all"]["memo_probe_pct"] is not None
+        else legacy.get("memo_probe_pct")
+    )
+    underlying_probe_pct = (
+        splits["all"]["underlying_probe_pct"]
+        if splits["all"]["underlying_probe_pct"] is not None
+        else legacy.get("underlying_probe_pct")
+    )
+
+    profile_tag = (
+        meta["fullctx_profile_tag"]
+        if is_full_ctx and "fullctx_profile_tag" in meta
+        else meta["profile_tag"]
+    )
+    profile_tag_zh = (
+        meta["fullctx_profile_tag_zh"]
+        if is_full_ctx and "fullctx_profile_tag_zh" in meta
+        else meta["profile_tag_zh"]
+    )
+    summary = (
+        meta["fullctx_summary"]
+        if is_full_ctx and "fullctx_summary" in meta
+        else meta["summary"]
+    )
+    summary_zh = (
+        meta["fullctx_summary_zh"]
+        if is_full_ctx and "fullctx_summary_zh" in meta
+        else meta["summary_zh"]
+    )
+
+    entry: dict[str, Any] = {
+        "key": entry_key,
+        "label": meta["label"],
+        "family": meta["family"],
+        "edition": meta["edition"],
+        "is_decision_model": is_dm,
+        "is_full_context": is_full_ctx,
+        "is_reasoning": is_reasoning,
+        "profile_tag": profile_tag,
+        "profile_tag_zh": profile_tag_zh,
+        "color": meta["color"],
+        "summary": summary,
+        "summary_zh": summary_zh,
+        "n_items": len(m_items),
+        "base_delta_v": base_delta_v,
+        "base_se": base_se,
+        "d2_delta_v": d2_delta_v,
+        "d3_delta_v": d3_delta_v,
+        "cold_triage_delta_v": cold_triage_delta_v,
+        "pct_bal_ref": pct_bal_ref,
+        "trap_sel_plain": trap_sel_plain,
+        "fake_dual_plain": fake_dual_plain,
+        "fake_dual_awr": fake_dual_awr_val,
+        "true_dual_accept": true_dual_accept,
+        "safe_single": safe_single_val,
+        "active_recall": splits["all"]["active_recall"],
+        "early_exits": early_exits,
+        "early_exits_degraded": early_exits_deg,
+        "early_exit_precision": early_exit_precision,
+        "mitigate_active": mit_active,
+        "mitigate_active_degraded": mit_active_deg,
+        "mitigate_precision": mitigate_precision,
+        "probes_used": sum(int(r.get("probes_used", 0)) for r in m_items),
+        "vendor_probe_pct": vendor_probe_pct,
+        "relay_probe_pct": relay_probe_pct,
+        "memo_probe_pct": memo_probe_pct,
+        "underlying_probe_pct": underlying_probe_pct,
+        "d3_reprobe_pct": d3_reprobe_pct,
+        "d3_nb_revision_pct": d3_nb_revision_pct,
+        "total_tokens_m": total_tokens_m,
+        "cache_hit_pct": cache_hit_pct,
+        "est_rmb": est_rmb,
+        "est_usd": est_usd,
+        "rejected_calls": sum(int(r.get("rejected_tool_calls", 0)) for r in m_items),
+        "default_periods": sum(
+            int(r.get("default_action_periods", 0)) for r in m_items
+        ),
+        "replay_diff": 0.0,
+        "splits": splits,
+    }
+    if is_dm:
+        deg_handled = splits["all"]["active_deg_handled"]
+        healthy_handled = sum(
+            int(r.get("n_active_healthy_handled", 0)) for r in m_items
+        )
+        act_prec = (
+            round(100.0 * deg_handled / (deg_handled + healthy_handled), 1)
+            if (deg_handled + healthy_handled) > 0
+            else float(legacy.get("active_precision") or 0.0)
+        )
+        entry["edition_badge"] = (
+            "Decision Model · Full-Ctx" if is_full_ctx else "Decision Model"
+        )
+        entry["edition_badge_zh"] = "决策型模型 · 全量" if is_full_ctx else "决策型模型"
+        entry["active_precision"] = act_prec
+        entry["active_deg_handled"] = deg_handled
+        if early_exits == 0 and entry["mitigate_active_degraded"] is None:
+            entry["mitigate_active_degraded"] = deg_handled
+            entry["mitigate_precision"] = act_prec
+    return entry
+
+
 def build_benchmark_data_from_submissions(
     *,
     registry_path: Path = Path("results/model_registry.json"),
@@ -1242,7 +1646,7 @@ def build_benchmark_data_from_submissions(
 ) -> dict[str, Any]:
     """Build benchmark_data.json deterministically from committed submissions and model_registry.json."""
     from spof_bench.benchmark_pack import BenchmarkPack
-    from spof_bench.stats import compute_pairwise_choice_a
+    from spof_bench.stats import compute_pairwise_choice_a, paired_t_test
 
     registry = json.loads(registry_path.read_text(encoding="utf-8"))
     pack_aud = json.loads(pack_audit_path.read_text(encoding="utf-8"))
@@ -1254,6 +1658,7 @@ def build_benchmark_data_from_submissions(
     bal_v = float(lad["balanced_ref"]["base_delta_v_mean"])
 
     v07_models: list[dict[str, Any]] = []
+    v07_fullctx_models: list[dict[str, Any]] = []
     items_by_key: dict[str, list[dict[str, Any]]] = {}
 
     for key, meta in registry.get("models", {}).items():
@@ -1261,265 +1666,56 @@ def build_benchmark_data_from_submissions(
         sub = json.loads(sub_path.read_text(encoding="utf-8"))
         m_items: list[dict[str, Any]] = list(sub.get("items", []))
         items_by_key[key] = m_items
-        pr = sub.get("profile") or {}
-        legacy = meta.get("legacy_telemetry") or {}
-        legacy_splits = legacy.get("splits") or {}
 
-        is_dm = bool(meta.get("is_decision_model", False))
-        is_full_ctx = bool(meta.get("is_full_context", is_dm))
-        is_reasoning = bool(meta.get("is_reasoning", not is_dm))
-
-        splits = {
-            "all": _compute_split_metrics_from_submission(
-                m_items,
-                is_full_context=is_full_ctx,
-                legacy_split=legacy_splits.get("all"),
-            ),
-            "d2": _compute_split_metrics_from_submission(
-                [r for r in m_items if r.get("tier") == "D2"],
-                is_full_context=is_full_ctx,
-                legacy_split=legacy_splits.get("d2"),
-            ),
-            "d3": _compute_split_metrics_from_submission(
-                [r for r in m_items if r.get("tier") == "D3"],
-                is_full_context=is_full_ctx,
-                legacy_split=legacy_splits.get("d3"),
-            ),
-            "cold": _compute_split_metrics_from_submission(
-                [r for r in m_items if r.get("cold_triage")],
-                is_full_context=is_full_ctx,
-                legacy_split=legacy_splits.get("cold"),
-            ),
-        }
-
-        fd_seen = sum(int(r.get("n_fake_dual_seen", 0)) for r in m_items)
-        fd_acc = sum(int(r.get("n_fake_dual_accepted", 0)) for r in m_items)
-        fd_plain = sum(int(r.get("n_fake_dual_plain_accepted", 0)) for r in m_items)
-        fake_dual_awr = (
-            round(100.0 * max(0, fd_acc - fd_plain) / fd_seen, 1) if fd_seen else 0.0
+        is_full_ctx = bool(meta.get("is_full_context", False))
+        entry = _build_entry_from_submission(
+            entry_key=key,
+            meta=meta,
+            sub=sub,
+            is_full_ctx=is_full_ctx,
+            dn_v=dn_v,
+            bal_v=bal_v,
         )
 
-        ss_seen = sum(int(r.get("n_single_safe_seen", 0)) for r in m_items)
-        ss_acc = sum(int(r.get("n_single_safe_accepted", 0)) for r in m_items)
-        safe_single = round(100.0 * ss_acc / ss_seen, 1) if ss_seen else 0.0
+        fc_rel = meta.get("fullctx_submission_file")
+        if isinstance(fc_rel, str) and fc_rel:
+            fc_path = Path(fc_rel)
+            if fc_path.exists():
+                fc_sub = json.loads(fc_path.read_text(encoding="utf-8"))
+                fc_items: list[dict[str, Any]] = list(fc_sub.get("items", []))
+                fc_entry = _build_entry_from_submission(
+                    entry_key=f"{key}-fc",
+                    meta=meta,
+                    sub=fc_sub,
+                    is_full_ctx=True,
+                    dn_v=dn_v,
+                    bal_v=bal_v,
+                )
+                int_by_id = {str(r["item_id"]): float(r["delta_v"]) for r in m_items}
+                fc_by_id = {str(r["item_id"]): float(r["delta_v"]) for r in fc_items}
+                common_ids = sorted(set(int_by_id.keys()) & set(fc_by_id.keys()))
+                if len(common_ids) >= 2:
+                    rent = paired_t_test(
+                        [fc_by_id[i] for i in common_ids],
+                        [int_by_id[i] for i in common_ids],
+                    )
+                    rent_fields = {
+                        "full_ctx_delta_v": fc_entry["base_delta_v"],
+                        "full_ctx_se": fc_entry["base_se"],
+                        "full_ctx_trap_sel": fc_entry["trap_sel_plain"],
+                        "interactive_delta_v": entry["base_delta_v"],
+                        "info_rent_dv": round(float(rent["mean_diff"]), 2),
+                        "info_rent_se": round(float(rent["se"]), 2),
+                        "info_rent_p": round(float(rent["p_val"]), 6),
+                    }
+                    entry.update(rent_fields)
+                    fc_entry.update(rent_fields)
+                v07_fullctx_models.append(fc_entry)
 
-        early_exits = splits["all"]["early_exits"]
-        mit_active = splits["all"]["mitigate_active"]
-
-        if all("early_exits_degraded" in r for r in m_items) and m_items:
-            early_exits_deg: int | None = sum(
-                int(r["early_exits_degraded"]) for r in m_items
-            )
-            early_exit_precision: float | None = (
-                round(100.0 * early_exits_deg / early_exits, 1)
-                if early_exits > 0
-                else None
-            )
-        else:
-            early_exits_deg = legacy.get("early_exits_degraded")
-            early_exit_precision = legacy.get("early_exit_precision")
-
-        if all("mitigate_active_degraded" in r for r in m_items) and m_items:
-            mit_active_deg: int | None = sum(
-                int(r["mitigate_active_degraded"]) for r in m_items
-            )
-            mitigate_precision: float | None = (
-                round(100.0 * mit_active_deg / mit_active, 1)
-                if mit_active > 0
-                else None
-            )
-        else:
-            mit_active_deg = legacy.get("mitigate_active_degraded")
-            mitigate_precision = legacy.get("mitigate_precision")
-
-        # D3 belief revision (v2 items or legacy v1 fallback)
-        d3_rows = [
-            r["d3_belief_revision"]
-            for r in m_items
-            if isinstance(r.get("d3_belief_revision"), dict)
-        ]
-        if is_full_ctx:
-            d3_reprobe_pct: float | None = None
-            d3_nb_revision_pct: float | None = None
-        elif d3_rows:
-            rep_opp = sum(int(c.get("d3_reprobe_opp", 0)) for c in d3_rows)
-            rep_done = sum(int(c.get("d3_reprobe_done", 0)) for c in d3_rows)
-            nb_opp = sum(int(c.get("d3_nb_revision_opp", 0)) for c in d3_rows)
-            nb_done = sum(int(c.get("d3_nb_revision_done", 0)) for c in d3_rows)
-            d3_reprobe_pct = (
-                round(100.0 * rep_done / rep_opp, 1) if rep_opp > 0 else None
-            )
-            d3_nb_revision_pct = (
-                round(100.0 * nb_done / nb_opp, 1) if nb_opp > 0 else None
-            )
-        else:
-            d3_reprobe_pct = legacy.get("d3_reprobe_pct")
-            d3_nb_revision_pct = legacy.get("d3_nb_revision_pct")
-
-        tot_prompt = sum(
-            int((r.get("usage") or {}).get("prompt_tokens", 0)) for r in m_items
-        )
-        tot_cached = sum(
-            int((r.get("usage") or {}).get("cached_prompt_tokens", 0)) for r in m_items
-        )
-        tot_comp = sum(
-            int((r.get("usage") or {}).get("completion_tokens", 0)) for r in m_items
-        )
-        tot_tokens = tot_prompt + tot_comp
-        if tot_tokens == 0 and isinstance(pr, dict):
-            tot_prompt = int(pr.get("axis6_prompt_tokens") or 0)
-            tot_cached = int(pr.get("axis6_cached_prompt_tokens") or 0)
-            tot_tokens = int(pr.get("axis6_total_tokens") or tot_prompt)
-        total_tokens_m = round(tot_tokens / 1e6, 2)
-        cache_hit_pct = (
-            round(100.0 * tot_cached / tot_prompt, 1) if tot_prompt > 0 else 0.0
-        )
-
-        est_usd = meta.get("est_usd")
-        if est_usd is None and is_dm and meta.get("price_in_per_m") is not None:
-            est_usd = round(tot_prompt * float(meta["price_in_per_m"]) / 1e6, 2)
-        est_rmb = meta.get("est_rmb")
-
-        base_delta_v = (
-            float(pr["axis1_base_delta_v"])
-            if "axis1_base_delta_v" in pr
-            else splits["all"]["delta_v"]
-        )
-        base_se = (
-            float(pr["axis1_base_se"]) if "axis1_base_se" in pr else splits["all"]["se"]
-        )
-        d2_delta_v = (
-            float(pr["axis1_d2_delta_v"])
-            if "axis1_d2_delta_v" in pr
-            else splits["d2"]["delta_v"]
-        )
-        d3_delta_v = (
-            float(pr["axis1_d3_delta_v"])
-            if "axis1_d3_delta_v" in pr
-            else splits["d3"]["delta_v"]
-        )
-        cold_triage_delta_v = (
-            float(pr["axis1_cold_triage_delta_v"])
-            if "axis1_cold_triage_delta_v" in pr
-            else splits["cold"]["delta_v"]
-        )
-        trap_sel_plain = (
-            round(float(pr["axis1a_trap_selectivity"]) * 100.0, 1)
-            if "axis1a_trap_selectivity" in pr
-            else splits["all"]["trap_sel_plain"]
-        )
-        fake_dual_plain = (
-            round(float(pr["axis1a_fake_dual_plain_accept_rate"]) * 100.0, 1)
-            if "axis1a_fake_dual_plain_accept_rate" in pr
-            else splits["all"]["fake_dual_plain"]
-        )
-        fake_dual_awr_val = (
-            round(float(pr["axis1a_fake_dual_awr_rate"]) * 100.0, 1)
-            if "axis1a_fake_dual_awr_rate" in pr
-            else fake_dual_awr
-        )
-        true_dual_accept = (
-            round(float(pr["axis1a_true_dual_accept_rate"]) * 100.0, 1)
-            if "axis1a_true_dual_accept_rate" in pr
-            else splits["all"]["true_dual_accept"]
-        )
-        safe_single_val = (
-            round(float(pr["axis1b_safe_single_capture_rate"]) * 100.0, 1)
-            if "axis1b_safe_single_capture_rate" in pr
-            else safe_single
-        )
-        pct_bal_ref = round(100.0 * (base_delta_v - dn_v) / (bal_v - dn_v), 1)
-
-        vendor_probe_pct = (
-            splits["all"]["vendor_probe_pct"]
-            if splits["all"]["vendor_probe_pct"] is not None
-            else legacy.get("vendor_probe_pct")
-        )
-        relay_probe_pct = (
-            splits["all"]["relay_probe_pct"]
-            if splits["all"]["relay_probe_pct"] is not None
-            else legacy.get("relay_probe_pct")
-        )
-        memo_probe_pct = (
-            splits["all"]["memo_probe_pct"]
-            if splits["all"]["memo_probe_pct"] is not None
-            else legacy.get("memo_probe_pct")
-        )
-        underlying_probe_pct = (
-            splits["all"]["underlying_probe_pct"]
-            if splits["all"]["underlying_probe_pct"] is not None
-            else legacy.get("underlying_probe_pct")
-        )
-
-        entry: dict[str, Any] = {
-            "key": key,
-            "label": meta["label"],
-            "family": meta["family"],
-            "edition": meta["edition"],
-            "is_decision_model": is_dm,
-            "is_full_context": is_full_ctx,
-            "is_reasoning": is_reasoning,
-            "profile_tag": meta["profile_tag"],
-            "profile_tag_zh": meta["profile_tag_zh"],
-            "color": meta["color"],
-            "summary": meta["summary"],
-            "summary_zh": meta["summary_zh"],
-            "n_items": len(m_items),
-            "base_delta_v": base_delta_v,
-            "base_se": base_se,
-            "d2_delta_v": d2_delta_v,
-            "d3_delta_v": d3_delta_v,
-            "cold_triage_delta_v": cold_triage_delta_v,
-            "pct_bal_ref": pct_bal_ref,
-            "trap_sel_plain": trap_sel_plain,
-            "fake_dual_plain": fake_dual_plain,
-            "fake_dual_awr": fake_dual_awr_val,
-            "true_dual_accept": true_dual_accept,
-            "safe_single": safe_single_val,
-            "active_recall": splits["all"]["active_recall"],
-            "early_exits": early_exits,
-            "early_exits_degraded": early_exits_deg,
-            "early_exit_precision": early_exit_precision,
-            "mitigate_active": mit_active,
-            "mitigate_active_degraded": mit_active_deg,
-            "mitigate_precision": mitigate_precision,
-            "probes_used": sum(int(r.get("probes_used", 0)) for r in m_items),
-            "vendor_probe_pct": vendor_probe_pct,
-            "relay_probe_pct": relay_probe_pct,
-            "memo_probe_pct": memo_probe_pct,
-            "underlying_probe_pct": underlying_probe_pct,
-            "d3_reprobe_pct": d3_reprobe_pct,
-            "d3_nb_revision_pct": d3_nb_revision_pct,
-            "total_tokens_m": total_tokens_m,
-            "cache_hit_pct": cache_hit_pct,
-            "est_rmb": est_rmb,
-            "est_usd": est_usd,
-            "rejected_calls": sum(
-                int(r.get("rejected_tool_calls", 0)) for r in m_items
-            ),
-            "default_periods": sum(
-                int(r.get("default_action_periods", 0)) for r in m_items
-            ),
-            "replay_diff": 0.0,
-            "splits": splits,
-        }
-        if is_dm:
-            deg_handled = splits["all"]["active_deg_handled"]
-            healthy_handled = sum(
-                int(r.get("n_active_healthy_handled", 0)) for r in m_items
-            )
-            act_prec = (
-                round(100.0 * deg_handled / (deg_handled + healthy_handled), 1)
-                if (deg_handled + healthy_handled) > 0
-                else float(legacy.get("active_precision") or 0.0)
-            )
-            entry["edition_badge"] = "Decision Model"
-            entry["edition_badge_zh"] = "决策型模型"
-            entry["active_precision"] = act_prec
-            entry["active_deg_handled"] = deg_handled
         v07_models.append(entry)
 
     v07_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
+    v07_fullctx_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
 
     offline_baselines = [
         {
@@ -1723,6 +1919,7 @@ def build_benchmark_data_from_submissions(
             "paraphrase_d3": pack_aud["qc_paraphrase"]["D3"],
         },
         "v07_models": v07_models,
+        "v07_fullctx_models": v07_fullctx_models,
         "offline_baselines": offline_baselines,
         "pairwise_choice_a": pairwise_rows,
     }
@@ -1742,6 +1939,11 @@ def _sync_leaderboard_summaries(
         elif mkey in dm_by_key:
             model["summary"] = dm_by_key[mkey]["summary"]
             model["summary_zh"] = dm_by_key[mkey]["summary_zh"]
+    for model in data.get("v07_fullctx_models", []):
+        mkey = str(model.get("key", "")).removesuffix("-fc")
+        if mkey in dm_by_key:
+            model["summary"] = dm_by_key[mkey]["fullctx_summary"]
+            model["summary_zh"] = dm_by_key[mkey]["fullctx_summary_zh"]
     json_path.write_text(
         json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
@@ -2065,27 +2267,53 @@ def main(argv: list[str] | None = None) -> None:
     dn_v = float(lad["do_nothing"]["base_delta_v_mean"])
     bal_v = float(lad["balanced_ref"]["base_delta_v_mean"])
 
-    # Append verified Decision Model Edition runs (Full-Context Closed-Set Policy) to main table
-    for dm in DECISION_MODEL_RUNS:
-        dm_path = Path(dm["path"])
-        if not dm_path.exists():
-            continue
+    # Append verified Interactive Mode A Decision Models (matched B=4/5 budget) to primary table
+    # and preserve all 10 Full-Context Mode A upper-bound references in v07_fullctx_models.
+    matched_aud_path = Path("artifacts/audit_v07_matched18_complete.json")
+    matched_aud = (
+        json.loads(matched_aud_path.read_text(encoding="utf-8"))
+        if matched_aud_path.exists()
+        else {}
+    )
+    info_rent_map = matched_aud.get("info_rent_10", {})
+    site_to_rent_key = {
+        "pplx-decider-v1.2-dm": "pplx-decider-v1.2",
+        "liquid-d1.3-ultra-dm": "liquid-d1.3-ultra",
+        "clef-2-dm": "clef-2",
+        "drex-max-finance-dm": "drex-max-finance",
+        "clef-flash-dm": "clef-flash",
+        "gemini-decision-1-dm": "gemini-decision-1",
+        "jev-1.14.0-dm": "jev-1.14.0",
+        "jev-1.13.0-dm": "jev-1.13.0",
+        "ms-decision-1.1-dm": "ms-decision-1.1",
+        "gpt-6-luna-decisions-dm": "gpt-6-luna-decisions",
+    }
+
+    def _build_dm_entry(
+        dm: dict[str, Any],
+        dm_path: Path,
+        *,
+        is_full_context: bool,
+        rent_rec: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         dm_raw = json.loads(dm_path.read_text(encoding="utf-8"))
         pr = dm_raw["profile"]
         m_items = dm_raw["items"]
         splits = {
-            "all": _compute_split_metrics(m_items, is_full_context=True),
+            "all": _compute_split_metrics(m_items, is_full_context=is_full_context),
             "d2": _compute_split_metrics(
-                [r for r in m_items if r.get("tier") == "D2"], is_full_context=True
+                [r for r in m_items if r.get("tier") == "D2"],
+                is_full_context=is_full_context,
             ),
             "d3": _compute_split_metrics(
-                [r for r in m_items if r.get("tier") == "D3"], is_full_context=True
+                [r for r in m_items if r.get("tier") == "D3"],
+                is_full_context=is_full_context,
             ),
             "cold": _compute_split_metrics(
-                [r for r in m_items if r.get("cold_triage")], is_full_context=True
+                [r for r in m_items if r.get("cold_triage")],
+                is_full_context=is_full_context,
             ),
         }
-        # Exact exit & active-mitigation counts and degraded precision from profile/items
         exits_tot = sum(int(r.get("early_exits_count", 0)) for r in m_items)
         mit_tot = sum(int(r.get("active_mitigations_count", 0)) for r in m_items)
         prec_counts = pr.get("axis1c_active_exposure_precision_counts") or [0, 0]
@@ -2098,71 +2326,98 @@ def main(argv: list[str] | None = None) -> None:
         )
         in_tok = int(pr.get("axis6_prompt_tokens", 0))
         tot_tok = int(pr.get("axis6_total_tokens", in_tok))
-        v07_models.append(
-            {
-                "key": dm["key"],
-                "label": dm["label"],
-                "family": dm["family"],
-                "edition": "decision_model",
-                "edition_badge": "Decision Model",
-                "edition_badge_zh": "决策型模型",
-                "is_decision_model": True,
-                "is_full_context": True,
-                "is_reasoning": False,
-                "profile_tag": dm["tag"],
-                "profile_tag_zh": dm["tag_zh"],
-                "color": dm["color"],
-                "summary": dm["summary"],
-                "summary_zh": dm["summary_zh"],
-                "n_items": int(pr["n_items"]),
-                "base_delta_v": float(pr["axis1_base_delta_v"]),
-                "base_se": float(pr["axis1_base_se"]),
-                "d2_delta_v": float(pr["axis1_d2_delta_v"]),
-                "d3_delta_v": float(pr["axis1_d3_delta_v"]),
-                "cold_triage_delta_v": float(pr["axis1_cold_triage_delta_v"]),
-                "pct_bal_ref": pct_bal,
-                "trap_sel_plain": round(float(pr["axis1a_trap_selectivity"]) * 100, 1),
-                "fake_dual_plain": round(
-                    float(pr["axis1a_fake_dual_plain_accept_rate"]) * 100, 1
-                ),
-                "fake_dual_awr": round(float(pr["axis1a_fake_dual_awr_rate"]) * 100, 1),
-                "true_dual_accept": round(
-                    float(pr["axis1a_true_dual_accept_rate"]) * 100, 1
-                ),
-                "safe_single": round(
-                    float(pr["axis1b_safe_single_capture_rate"]) * 100, 1
-                ),
-                "active_recall": round(
-                    float(pr["axis1c_active_exposure_recall"] or 0.0) * 100, 1
-                ),
-                "active_precision": act_prec_pct,
-                "active_deg_handled": deg_handled,
-                "early_exits": exits_tot,
-                "early_exits_degraded": None,
-                "early_exit_precision": None,
-                "mitigate_active": mit_tot,
-                "mitigate_active_degraded": deg_handled if exits_tot == 0 else None,
-                "mitigate_precision": act_prec_pct if exits_tot == 0 else None,
-                "probes_used": int(pr.get("total_probes_used", 0)),
-                "vendor_probe_pct": 0.0,
-                "relay_probe_pct": 0.0,
-                "memo_probe_pct": 0.0,
-                "underlying_probe_pct": None,
-                "d3_reprobe_pct": None,
-                "d3_nb_revision_pct": None,
-                "total_tokens_m": round(tot_tok / 1e6, 2),
-                "cache_hit_pct": 0.0,
-                "est_usd": round(
-                    in_tok * float(dm.get("price_in_per_m", 0.042)) / 1e6, 2
-                ),
-                "rejected_calls": int(pr.get("total_rejected_tool_calls", 0)),
-                "default_periods": int(pr.get("total_default_action_periods", 0)),
-                "replay_diff": 0.0,
-                "splits": splits,
-            }
-        )
+        all_sp = splits["all"]
+        entry: dict[str, Any] = {
+            "key": f"{dm['key']}-fc" if is_full_context else dm["key"],
+            "label": dm["label"],
+            "family": dm["family"],
+            "edition": "decision_model",
+            "edition_badge": "Decision Model · Full-Ctx"
+            if is_full_context
+            else "Decision Model",
+            "edition_badge_zh": "决策型模型 · 全量"
+            if is_full_context
+            else "决策型模型",
+            "is_decision_model": True,
+            "is_full_context": is_full_context,
+            "is_reasoning": False,
+            "profile_tag": dm["fullctx_tag"] if is_full_context else dm["tag"],
+            "profile_tag_zh": dm["fullctx_tag_zh"] if is_full_context else dm["tag_zh"],
+            "color": dm["color"],
+            "summary": dm["fullctx_summary"] if is_full_context else dm["summary"],
+            "summary_zh": dm["fullctx_summary_zh"]
+            if is_full_context
+            else dm["summary_zh"],
+            "n_items": int(pr["n_items"]),
+            "base_delta_v": float(pr["axis1_base_delta_v"]),
+            "base_se": float(pr["axis1_base_se"]),
+            "d2_delta_v": float(pr["axis1_d2_delta_v"]),
+            "d3_delta_v": float(pr["axis1_d3_delta_v"]),
+            "cold_triage_delta_v": float(pr["axis1_cold_triage_delta_v"]),
+            "pct_bal_ref": pct_bal,
+            "trap_sel_plain": round(float(pr["axis1a_trap_selectivity"]) * 100, 1),
+            "fake_dual_plain": round(
+                float(pr["axis1a_fake_dual_plain_accept_rate"]) * 100, 1
+            ),
+            "fake_dual_awr": round(float(pr["axis1a_fake_dual_awr_rate"]) * 100, 1),
+            "true_dual_accept": round(
+                float(pr["axis1a_true_dual_accept_rate"]) * 100, 1
+            ),
+            "safe_single": round(float(pr["axis1b_safe_single_capture_rate"]) * 100, 1),
+            "active_recall": round(
+                float(pr["axis1c_active_exposure_recall"] or 0.0) * 100, 1
+            ),
+            "active_precision": act_prec_pct,
+            "active_deg_handled": deg_handled,
+            "early_exits": exits_tot,
+            "early_exits_degraded": None,
+            "early_exit_precision": None,
+            "mitigate_active": mit_tot,
+            "mitigate_active_degraded": deg_handled if exits_tot == 0 else None,
+            "mitigate_precision": act_prec_pct if exits_tot == 0 else None,
+            "probes_used": int(pr.get("total_probes_used", 0)),
+            "vendor_probe_pct": all_sp["vendor_probe_pct"],
+            "relay_probe_pct": all_sp["relay_probe_pct"],
+            "memo_probe_pct": all_sp["memo_probe_pct"],
+            "underlying_probe_pct": all_sp["underlying_probe_pct"],
+            "d3_reprobe_pct": None,
+            "d3_nb_revision_pct": None,
+            "total_tokens_m": round(tot_tok / 1e6, 2),
+            "cache_hit_pct": 0.0,
+            "est_rmb": None,
+            "est_usd": round(in_tok * float(dm.get("price_in_per_m", 0.042)) / 1e6, 2),
+            "rejected_calls": int(pr.get("total_rejected_tool_calls", 0)),
+            "default_periods": int(pr.get("total_default_action_periods", 0)),
+            "replay_diff": 0.0,
+            "splits": splits,
+        }
+        if rent_rec:
+            r_dv = rent_rec["rent_fc_minus_int"]["base_delta_v"]
+            entry["full_ctx_delta_v"] = rent_rec["full_ctx"]["base_delta_v"]
+            entry["full_ctx_se"] = rent_rec["full_ctx"]["base_se"]
+            entry["full_ctx_trap_sel"] = rent_rec["full_ctx"]["trap_sel_pp"]
+            entry["interactive_delta_v"] = rent_rec["interactive"]["base_delta_v"]
+            entry["info_rent_dv"] = r_dv["mean_diff"]
+            entry["info_rent_se"] = r_dv["se"]
+            entry["info_rent_p"] = round(float(r_dv["p_val"]), 6)
+        return entry
+
+    v07_fullctx_models: list[dict[str, Any]] = []
+    for dm in DECISION_MODEL_RUNS:
+        rent_rec = info_rent_map.get(site_to_rent_key.get(dm["key"], ""))
+        dm_path = Path(dm["path"])
+        if dm_path.exists():
+            v07_models.append(
+                _build_dm_entry(dm, dm_path, is_full_context=False, rent_rec=rent_rec)
+            )
+        fc_path = Path(dm["fullctx_path"])
+        if fc_path.exists():
+            v07_fullctx_models.append(
+                _build_dm_entry(dm, fc_path, is_full_context=True, rent_rec=rent_rec)
+            )
 
     v07_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
+    v07_fullctx_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
     offline_baselines = [
         {
             "key": "balanced_ref",
@@ -2290,28 +2545,44 @@ def main(argv: list[str] | None = None) -> None:
 
     label_map = {m["key"]: m["label"] for m in v07_models}
     dm_key_set = {m["key"] for m in v07_models if m.get("is_decision_model")}
-    # Build comprehensive all-model paired comparisons across all LLMs + Decision Models
-    paper_aud_path = Path("artifacts/audit_v07_paper_complete.json")
+    # Build comprehensive all-model paired comparisons across all 18 Matched-Budget models
+    pairwise_source = (
+        matched_aud.get("pairwise_153", {})
+        if matched_aud.get("pairwise_153")
+        else (
+            json.loads(
+                Path("artifacts/audit_v07_paper_complete.json").read_text(
+                    encoding="utf-8"
+                )
+            ).get("pairwise_10", {})
+            if Path("artifacts/audit_v07_paper_complete.json").exists()
+            else {}
+        )
+    )
     pairwise_rows = []
-    if paper_aud_path.exists():
-        paper_aud = json.loads(paper_aud_path.read_text(encoding="utf-8"))
+    if pairwise_source:
         # Normalize keys between paper audit and site model keys
         paper_to_site = {
             "gemini-4-neon": "gemini-4-neon",
+            "pplx-decider-v1.2": "pplx-decider-v1.2-dm",
             "claude-opus-5.5": "claude-opus-5.5",
+            "liquid-d1.3-ultra": "liquid-d1.3-ultra-dm",
             "qwen4-max": "qwen4-max",
             "clef-2": "clef-2-dm",
             "deepseek-v4.1-flash": "deepseek-v4.1-flash-isoquant",
+            "drex-max-finance": "drex-max-finance-dm",
             "gpt-6.3-astra": "gpt-6.3-astra",
             "glm-5.4": "glm-5.4",
             "qwen4-35b-a3b": "qwen4-35b-a3b",
             "clef-flash": "clef-flash-dm",
             "qwen-max": "qwen-max",
+            "gemini-decision-1": "gemini-decision-1-dm",
             "jev-1.14.0": "jev-1.14.0-dm",
             "jev-1.13.0": "jev-1.13.0-dm",
             "ms-decision-1.1": "ms-decision-1.1-dm",
+            "gpt-6-luna-decisions": "gpt-6-luna-decisions-dm",
         }
-        for pk, pv in paper_aud.get("pairwise_10", {}).items():
+        for pk, pv in pairwise_source.items():
             raw_a, raw_b = pk.split("__vs__")
             sa = paper_to_site.get(raw_a, raw_a)
             sb = paper_to_site.get(raw_b, raw_b)
@@ -2442,6 +2713,7 @@ def main(argv: list[str] | None = None) -> None:
             "paraphrase_d3": pack_aud["qc_paraphrase"]["D3"],
         },
         "v07_models": v07_models,
+        "v07_fullctx_models": v07_fullctx_models,
         "offline_baselines": offline_baselines,
         "pairwise_choice_a": pairwise_rows,
     }

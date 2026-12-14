@@ -20,9 +20,9 @@ Deux fournisseurs tiers présentés comme redondants peuvent secrètement dépen
 
 ---
 
-## Classement Core v0.7.0 Base-64 (13 modèles vérifiés)
+## Classement Core v0.7.0 Base-64 (18 modèles vérifiés)
 
-Jeu principal : **64 scénarios figés appariés** (`32` à 1 saut D2 + `32` à 2 sauts D3, dont `4` reprises à froid ; `8` périodes par partie ; `30` fournisseurs synthétiques à degré uniforme reliés à `10` cœurs de Markov cachés ; valorisation de liquidation fixe par Monte Carlo apparié sur `1 500` trajectoires). Chaque modèle passe la vérification déterministe hors ligne (`max |ΔV_live − ΔV_replay| == 0.0000`). Sur les `22` perturbations économiques réalistes (±20 %–30 %), le classement des 13 modèles maintient `min Spearman ρ = 0.9945` (`min τ = 0.9744` ; les 8 LLM conservent un ordre strict `ρ = 1.0000`, le n° 1 `Gemini 4 Neon (Med)` et le n° 2 `Claude Opus 5.5 (Med)` restent invariants ; `17/23` ordres exacts incluant le régime purement trésorerie, `min ρ = 0.9780`).
+Jeu principal : **64 scénarios figés appariés** (`32` à 1 saut D2 + `32` à 2 sauts D3, dont `4` reprises à froid ; `8` périodes par partie ; `30` fournisseurs synthétiques à degré uniforme reliés à `10` cœurs de Markov cachés ; valorisation de liquidation fixe par Monte Carlo apparié sur `1 500` trajectoires). Les **18 modèles du classement principal** (`8` agents LLM à appels d'outils + `10` modèles de décision Système-1 en Mode A interactif) opèrent sous le **même budget d'audit de 4–5 vérifications/période (`B = 4/5`)** et passent la vérification déterministe hors ligne (`max |ΔV_live − ΔV_replay| == 0.0000`). Sur les `22` perturbations économiques réalistes (±20 %–30 %), le classement apparié des 18 modèles maintient `min Spearman ρ = 0.9959` (`min τ = 0.9739` ; les 8 LLM conservent un ordre strict `ρ = 1.0000`, les 10 modèles de décision maintiennent `min ρ = 0.9879`, et le duo de tête `n° 1 Gemini 4 Neon (Med)` et `n° 2 Claude Opus 5.5 (Med)` reste invariant sur les 23 régimes incluant le régime purement trésorerie, `min ρ = 0.9835`).
 
 [![Classement SPOF-Bench v0.7.0 Core Base-64](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
@@ -33,19 +33,20 @@ Jeu principal : **64 scénarios figés appariés** (`32` à 1 saut D2 + `32` à 
 
 ## Protocole d'évaluation des modèles de décision (Système-1)
 
-Les **modèles de décision Système-1** non autorégressifs (`Clef 2`, `Clef Flash`, `Jev-1.14.0`, `Jev-1.13.0`, `Microsoft-Decision-1.1`) produisent des distributions de probabilités calibrées sur des schémas fermés en une seule passe avant (~100–800 ms, `$0.20–$1.58` pour 64 parties), sans chaîne de pensée.
+Les **modèles de décision Système-1** non autorégressifs (`Perplexity Decider V1.2`, `Clef 2`, `Drex Max Finance`, `Liquid d1.3-ultra`, `Clef Flash`, `Gemini Decision 1`, `Jev-1.14.0`, `Jev-1.13.0`, `Microsoft-Decision-1.1`, `GPT-6 Luna Decisions`) produisent des distributions de probabilités calibrées sur des schémas fermés en passes uniques (~100–800 ms, `$0.37–$4.44` pour 64 parties en Mode A interactif ; `$0.12–$1.58` en ablation contexte complet), sans chaîne de pensée.
 
 SPOF-Bench fournit un adaptateur agnostique ([src/spof_bench/decision_model.py](src/spof_bench/decision_model.py)) et un lanceur CLI installé (`spof-bench-dm`, avec un wrapper de compatibilité dans [scripts/run_decision_model.py](scripts/run_decision_model.py)) compatibles avec **OpenRouter Decisions API** (`/api/alpha/decisions`) et **TypeSafe Jev** (`/v1/systemone`) :
 
-- **Protocole officiel du classement (`Mode A · Full-Context Direct Action Head`, par défaut) :** À chaque période, le modèle reçoit l'état complet ainsi que toutes les divulgations fournisseurs et spécifications de relais, puis choisit directement parmi les options fermées (`next_posture`, `reject / accept / accept_with_redundancy` par offre, `keep / mitigate / early_exit` par contrat actif) sans aucun solveur externe.
+- **Protocole principal à budget apparié (`Interactive Mode A`, `--interactive`) :** À chaque période, le modèle choisit séquentiellement quels documents vérifier sous le même budget de `4` (1 saut) ou `5` (2 sauts) sondes que les agents LLM, puis décide directement sur les options fermées (`next_posture`, `reject / accept / accept_with_redundancy` par offre, `keep / mitigate / early_exit` par contrat actif) sans chaîne de pensée ni solveur externe.
+- **Ablation borne supérieure en contexte complet (`Mode A · Full-Context`, sans `--interactive`) :** Fournit toutes les divulgations en ligne (`0` sonde) pour mesurer la **rente d'information** (`ΔV_FullCtx − ΔV_Interactive`) et la distraction contextuelle à 2 sauts ; archivée dans `results/submissions_fullctx/` et consultable dans l'onglet `Decision Models · Full-Ctx (10)` du site.
 - **Sonde de calibration diagnostique (`Mode B · Belief Optimizer`, `--mode belief_optimizer`) :** Interroge les probabilités binaires de risque (`p_fake`, `p_deg`) en mode interactif ou contexte complet afin de séparer la perception multi-sauts sans CoT (AUROC) de la calibration économique sur événements rares (ECE).
 
 ### Principaux résultats empiriques
 
-1. **Double dissociation de la trinité frontière (Google vs. Anthropic vs. OpenAI).** Les trois modèles frontière sont statistiquement ex æquo au sommet de la sélectivité avant signature (`Gemini 4 Neon +58.0pp`, `GPT-6.3-Astra +56.9pp`, `Claude Opus 5.5 +56.7pp` ; tous $p \ge 0.60$), mais divergent de `$218.8k` en valeur nette ($p_{\mathrm{Holm}} = 0.0001$). En 1 saut (D2), `Clef 2 (+$548.9k)`, `Gemini 4 Neon (+$534.0k)` et `Claude Opus 5.5 (+$512.9k)` sont ex æquo ($p > 0.37$) ; en 2 sauts (D3), seul `Gemini 4 Neon` maintient une dégradation quasi nulle (`-$17.3k` → `+$516.7k`) pour prendre la 1re place à `+$525.3k ± 61.7k` (`+$106.1k` devant `Claude Opus 5.5`, $p_{\mathrm{Holm}} = 0.0230$, dont `+$191.2k`, $p = 0.0067$ en 2 sauts ; `+$139.0k` devant `Qwen4-Max`, $p_{\mathrm{Holm}} = 0.0013$ ; `+$218.8k` devant `GPT-6.3-Astra`).
-2. **`Claude Opus 5.5 (Med)` (2e, `+$419.2k`) vs. `GPT-6.3-Astra (Med)` (6e, `+$306.5k`) : efficience contre posture agressive.** Avec `1.06M` jetons en sortie (`0.52M` de réflexion, `1/6.8` de `Gemini 4 Neon`), `Claude Opus 5.5` mène les 13 modèles sur la reprise à froid (`+$155.1k`, partie n° 51 `+$727.0k`) et la capture des vrais doublons (`95.5%`), avant de reculer de `-$187.5k` en 2 sauts (`+$325.5k`). `GPT-6.3-Astra` domine les 13 modèles en précision de coupe-pertes actif (`88.0%`, `132/150`), part de documents primaires (`97.7%`) et capture sûre mono-fournisseur (`80.6%`) au coût en jetons le plus bas des LLM (`10.0M`), mais recule à `+$306.5k` car une posture agressive dans `79.5%` des périodes (`407/512`) injecte `+18pp` de sélection adverse (reprise à froid `-$256.0k`) tandis que le regroupement parallèle réduit le suivi de relais à `6.2%` (contre `21.5%–21.7%` pour Gemini/Opus).
-3. **Dissociation entre détection et gestion active sur le reste du plateau.** `DeepSeek-V4.1-Flash-1017 (isoquant)` atteint `+50.1pp` en sélectivité avec seulement `7.4%` de coupe-pertes actif, derrière `Qwen4-Max` (`+$386.3k`, `42.0%` de coupe-pertes actif sur `76` sorties et `186` couvertures). Dans la partie n° 38 (`CORE_V07_038_D3_BASE`), `Qwen4-Max` et `GLM-5.4` identifient tous deux la racine commune (`Fjord-Ledger-Store`) en période 11, mais après sa panne en période 15, `Qwen4-Max` résilie ses contrats exposés (`+$781.5k`) alors que `GLM-5.4` n'effectue aucune intervention (`+$199.1k`). Sur les 4 parties de reprise à froid, seuls `Claude Opus 5.5` (`+$155.1k`), `Gemini 4 Neon` (`+$111.3k`) et `GLM-5.4` (`+$12.5k`) terminent positifs.
-4. **Croisement 1 saut vs. 2 sauts de `Clef 2` (`+$382.0k` pour `$1.58`) et sensibilité intergénérationnelle.** Sans chaîne de pensée, `Clef 2` résout la sur-couverture Système-1 (`76.9%` de précision en coupe-pertes actif, `90/117`), bondissant de `+$286.7k` devant `Clef Flash` ($p = 9.4 \times 10^{-9}$, `55/64` victoires) et prenant la 1re place en 1 saut (`+$548.9k`, `+$120.0k` devant `Qwen4-Max`, $p = 0.024$) en contexte complet, avant de chuter de `-$333.7k` en 2 sauts (`+$215.2k`, rappel actif divisé par 7 : `60.0% → 8.4%`). Le modèle ouvert 9B `Clef Flash` (`+$95.3k`, `$0.20`) devance `Qwen-Max (non-R)` de `+$116.1k` ($p_{\mathrm{Holm}} = 0.0071$), et SPOF-Bench sépare `Jev-1.13.0 → 1.14.0` à `+$115.5 ± 20.2k` ($t = 5.71, p = 3.2 \times 10^{-7}$, `49/64` victoires), où le Mode B isole un AUROC sondé de `0.9996 / 0.9964` (`0.5038` non sondé) face à un `ECE = 0.1572` générant `708` couvertures inutiles.
+1. **Résilience 2 sauts des LLM frontière et 1re place à budget apparié.** Sous le budget identique `B = 4/5`, les LLM raisonnants monopolisent le podium : `Gemini 4 Neon (Med)` maintient une dégradation quasi nulle de 1 saut (`+$534.0k`) à 2 sauts (`+$516.7k`) pour mener les 18 modèles à `+$525.3k ± 61.7k` (`+$106.1k` devant `Claude Opus 5.5`, $p_{\mathrm{Holm}} = 0.0230$ ; `+$139.0k` devant `Qwen4-Max`, $p_{\mathrm{Holm}} = 0.0013$ ; `+$139.6k` devant `Perplexity Decider V1.2` interactif, $p_{\mathrm{Holm}} = 0.0019$ ; `+$218.8k` devant `GPT-6.3-Astra`, $p_{\mathrm{Holm}} = 0.0001$) tout en dominant en rappel de coupe-pertes actif (`46.2%`) et suivi de migrations silencieuses (`81.6%`). En sélectivité avant signature, `Perplexity Decider V1.2` (`+69.8pp`) et `Drex Max Finance` (`+61.2pp`, `100.0%` de documents primaires) occupent néanmoins les deux premières places.
+2. **Compétitivité coût des modèles Système-1, rentes d'information et distraction contextuelle à 2 sauts.** Pour `$0.37` sur 64 parties (`~138×` moins cher que `Gemini 4 Neon`), `Perplexity Decider V1.2` interactif (`+$385.7k ± 67.4k`, `99.8%` de documents primaires) fait quasi jeu égal avec le 3e `Qwen4-Max` (`-$0.6k`, $p = 0.988$), et `Clef 2` interactif (`+$355.0k`, `99.2%` primaires) devance la moitié des LLM sans chaîne de pensée. L'écart entre contexte complet et sondage apparié révèle une forte rente d'information pour `Liquid d1.3-ultra` (`+$144.1k`, $p = 3.7 \times 10^{-5}$) et `Drex Max Finance` (`+$62.7k`, $p = 0.028$), mais **5 modèles de décision sur 10 obtiennent un meilleur score en 2 sauts D3 avec sondage budgété (`B = 5`) qu'en contexte complet (50 documents)** — dont toute la famille Cloudflare Clef (`Clef 2` `+$42.7k` en D3 ; `Clef Flash` `+$41.8k` en D3 et `+$11.3k` au global), `Gemini Decision 1` (`+$50.7k`), `Microsoft-Decision-1.1` (`+$53.4k`) et `GPT-6 Luna Decisions` (`+$126.7k` en D3 et `+$102.4k` au global, $p = 1.6 \times 10^{-7}$, bien qu'encore `-$45.8k` sous Do-Nothing, $p = 0.0061$).
+3. **`Claude Opus 5.5 (Med)` (2e, `+$419.2k`) vs. `GPT-6.3-Astra (Med)` (7e, `+$306.5k`) : efficience contre posture agressive.** Avec `1.06M` jetons en sortie (`0.52M` de réflexion, `1/6.8` de `Gemini 4 Neon`), `Claude Opus 5.5` mène les 18 modèles en capture des vrais doublons (`95.5%`) et en reprise à froid (`+$155.1k`, partie n° 51 `+$727.0k`). `GPT-6.3-Astra` domine les 18 modèles en précision de coupe-pertes actif (`88.0%`, `132/150`) au coût en jetons le plus bas des LLM (`10.0M`), mais recule à `+$306.5k` à cause d'une posture agressive dans `79.5%` des périodes (`-$256.0k` en reprise à froid) et d'un suivi de relais de `6.2%`.
+4. **Écart diagnostic-action, reprise à froid et résolution intergénérationnelle.** `DeepSeek-V4.1-Flash-1017 (isoquant)` atteint `+50.1pp` de sélectivité avec seulement `7.4%` de coupe-pertes actif, derrière `Qwen4-Max` (`+$386.3k`, `42.0%`). Sur les 4 parties de reprise à froid à budget apparié, quatre modèles sur 18 terminent positifs : `Claude Opus 5.5` (`+$155.1k`), `Gemini 4 Neon` (`+$111.3k`), `Perplexity Decider V1.2` (`+$71.0k`) et `GLM-5.4` (`+$12.4k`). Au sein des familles Système-1 à budget apparié, SPOF-Bench sépare nettement `Clef Flash → Clef 2` (`+$248.4k`, $p = 1.6 \times 10^{-8}$, `50/64` victoires) et `Jev-1.13.0 → 1.14.0` (`+$104.1 ± 18.4k`, $p = 4.0 \times 10^{-7}$, `46/64` victoires), tandis que `Gemini Decision 1` (`-$64.1k`, `643` sorties à `7.3%` de précision) cède `-$589.4k` à `Gemini 4 Neon` ($p < 10^{-15}$).
 
 ---
 
@@ -116,22 +117,24 @@ spof-bench \
 
 #### Option C — Protocole Modèle de décision (Système-1)
 
-Exécute tout modèle de décision pris en charge selon le protocole standardisé **Mode A Contexte complet** (`~$0.20` pour 64 parties) :
+Exécute tout modèle de décision pris en charge selon le protocole principal **Interactive Mode A à budget apparié (`--interactive`, `B = 4/5`, `$0.37–$4.44` pour 64 parties)** ; omettez `--interactive` pour l'ablation contexte complet (`$0.12–$1.58`) :
 
 ```bash
-# OpenRouter Decisions API (ex. cloudflare/clef-2, cloudflare/clef-flash, microsoft/microsoft-decision-1.1)
+# OpenRouter Decisions API — Interactive Mode A principal
 export OPENROUTER_API_KEY="sk-or-..."
 spof-bench-dm \
-  --provider openrouter --model cloudflare/clef-2 \
+  --provider openrouter --model perplexity/pplx-decider-v1.2 \
+  --interactive \
   --pack core --groups base --workers 8 \
-  --checkpoint ckpt_clef2.jsonl --save-transcripts --out eval_clef2_core_base64.json
+  --checkpoint ckpt_pplx12_int.jsonl --save-transcripts --out eval_pplx12_interactive.json
 
-# TypeSafe Jev System One API (ex. jev-latest, jev-1.13.0)
+# TypeSafe Jev System One API — Interactive Mode A principal
 export TYPESAFE_API_KEY="..."
 spof-bench-dm \
   --provider jev --model jev-latest \
+  --interactive \
   --pack core --groups base --workers 8 \
-  --checkpoint ckpt_jev.jsonl --save-transcripts --out eval_jev_core_base64.json
+  --checkpoint ckpt_jev_int.jsonl --save-transcripts --out eval_jev_interactive.json
 ```
 
 ### 3. Vérification déterministe hors ligne
@@ -165,7 +168,7 @@ SPOF-Bench/
 ├── .github/                      # CI, modèle de PR classement, modèle d'issue jeu privé
 ├── artifacts/                    # Packs publics figés v0.7.0 et audit automatique d'intégrité
 ├── docs/                         # Protocole d'évaluation et guide de soumission
-├── results/                      # JSON récapitulatif vérifié du classement 13 modèles v0.7.0 + soumissions CI submissions/
+├── results/                      # JSON récapitulatif vérifié du classement 18 modèles v0.7.0 + soumissions CI submissions/
 ├── scripts/                      # Générateur de packs, wrappers CLI de compatibilité (eval_model/run_decision_model/verify_replay), générateur site
 ├── site/                         # Site web bilingue (Cloudflare : spof-bench.uairi.org)
 ├── src/spof_bench/               # Paquet canonique : simulateur, valorisation run-off, moteur texte, adaptateurs Inspect AI et Système-1

@@ -32,6 +32,7 @@ if _impl.HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai pack
         full_context_ablation: bool = False,
         runoff_samples: int = 1500,
         save_transcripts: bool = True,
+        max_tool_rounds: int = 12,
     ) -> Task:
         """Deprecated legacy Inspect AI task alias (delegates to `spof_bench.inspect_adapter.forkbench_task`)."""
         return _impl.forkbench_task(
@@ -42,6 +43,7 @@ if _impl.HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai pack
             full_context_ablation=full_context_ablation,
             runoff_samples=runoff_samples,
             save_transcripts=save_transcripts,
+            max_tool_rounds=max_tool_rounds,
         )
 
     @_inspect_task
@@ -97,9 +99,13 @@ if _impl.HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai pack
     @_inspect_task
     def spofbench_core_v07(
         pack_path: str = DEFAULT_CORE_PACK,
-        groups: str = "base",
+        groups: str | None = "base",
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
+        max_items: int | None = None,
+        runoff_samples: int = 1500,
+        save_transcripts: bool = True,
+        max_tool_rounds: int = 12,
     ) -> Task:
         """Deprecated alias for `spof_bench/spofbench_core_v07`."""
         return _impl.spofbench_core_v07(
@@ -107,14 +113,22 @@ if _impl.HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai pack
             groups=groups,
             eval_framing_mode=eval_framing_mode,
             full_context_ablation=full_context_ablation,
+            max_items=max_items,
+            runoff_samples=runoff_samples,
+            save_transcripts=save_transcripts,
+            max_tool_rounds=max_tool_rounds,
         )
 
     @_inspect_task
     def spofbench_mini_v07(
         pack_path: str = DEFAULT_MINI_PACK,
-        groups: str = "base",
+        groups: str | None = "base",
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
+        max_items: int | None = None,
+        runoff_samples: int = 1500,
+        save_transcripts: bool = True,
+        max_tool_rounds: int = 12,
     ) -> Task:
         """Deprecated alias for `spof_bench/spofbench_mini_v07`."""
         return _impl.spofbench_mini_v07(
@@ -122,6 +136,10 @@ if _impl.HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai pack
             groups=groups,
             eval_framing_mode=eval_framing_mode,
             full_context_ablation=full_context_ablation,
+            max_items=max_items,
+            runoff_samples=runoff_samples,
+            save_transcripts=save_transcripts,
+            max_tool_rounds=max_tool_rounds,
         )
 
     def __getattr__(name: str) -> Any:

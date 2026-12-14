@@ -20,7 +20,7 @@ from pathlib import Path
 from spof_bench.benchmark_pack import BenchmarkPack, build_benchmark_pack
 from spof_bench.engine import AvailabilityBrokerEnv
 from spof_bench.harness import AgentHarness
-from spof_bench.qc import run_paraphrase_qc_audit
+from spof_bench.qc import run_fair_ref_parity_audit, run_paraphrase_qc_audit
 from spof_bench.renderer import ProseStyle, Skin
 from spof_bench.runner import (
     BenchmarkRunner,
@@ -57,29 +57,69 @@ def test_p1_fairref_decoupled_paraphrase_invariance_and_zero_llm_leak():
     assert pr_llm["status"] == "ok"
     assert "visible_facts" not in pr_llm
 
-    # 2. Verify decoupled InformationFairReferencePolicy has EXACT 0.00 delta across Canonical vs Paraphrased
-    def _run(style: ProseStyle, regex_only: bool) -> float:
+    # 2. Verify strict prose-only InformationFairReferencePolicy achieves exact parity
+    # across Canonical vs Paraphrased prose with ZERO visible_facts reads & active notebook.
+    def _run(style: ProseStyle) -> tuple[float, int, int]:
         env = AvailabilityBrokerEnv(cfg)
         env.reset(805)
         h = AgentHarness(env, skin=Skin.SKIN_A_AVAILABILITY, prose_style=style)
-        pol = InformationFairReferencePolicy(use_regex_only=regex_only)
+        vf_reads = 0
+        orig_ov = h.get_period_overview
+        orig_pr = h.probe_document
+
+        def _spy_ov(*args, **kwargs):
+            nonlocal vf_reads
+            if kwargs.get("include_visible_facts", False):
+                vf_reads += 1
+            return orig_ov(*args, **kwargs)
+
+        def _spy_pr(*args, **kwargs):
+            nonlocal vf_reads
+            if kwargs.get("include_visible_facts", False):
+                vf_reads += 1
+            return orig_pr(*args, **kwargs)
+
+        h.get_period_overview = _spy_ov  # type: ignore[method-assign]
+        h.probe_document = _spy_pr  # type: ignore[method-assign]
+
+        pol = InformationFairReferencePolicy()
+        assert pol.use_regex_only is True
+        max_nb = 0
         for _ in range(8):
             if env.state.ruined:
                 break
             h.submit_actions(pol.run_period(h))
-        return env.evaluate_current_runoff(
+            max_nb = max(max_nb, len(h.notebook))
+        val = env.evaluate_current_runoff(
             n_samples=600, eval_seed=31415
         ).risk_adjusted_value
+        return val, vf_reads, max_nb
 
-    v_dec_can = _run(ProseStyle.CANONICAL, regex_only=False)
-    v_dec_par = _run(ProseStyle.PARAPHRASED, regex_only=False)
-    v_reg_can = _run(ProseStyle.CANONICAL, regex_only=True)
-    v_reg_par = _run(ProseStyle.PARAPHRASED, regex_only=True)
+    v_can, vf_can, nb_can = _run(ProseStyle.CANONICAL)
+    v_par, vf_par, nb_par = _run(ProseStyle.PARAPHRASED)
 
-    assert abs(v_dec_par - v_dec_can) < 1e-6
-    assert abs(v_dec_can - v_reg_can) < 1e-6
-    # Naive regex-only parser MUST visibly break on paraphrased prose!
-    assert v_reg_par < v_dec_par - 50.0
+    assert vf_can == 0
+    assert vf_par == 0
+    assert 0 < nb_can <= cfg.notebook_max_chars
+    assert 0 < nb_par <= cfg.notebook_max_chars
+    assert abs(v_par - v_can) < 1e-6
+
+
+def test_p1_fairref_parity_audit_qc_gate():
+    audit_d2 = run_fair_ref_parity_audit(
+        DifficultyTier.D2_FRONTIER, seeds=[805, 811], periods_per_world=3
+    )
+    audit_d3 = run_fair_ref_parity_audit(
+        DifficultyTier.D3_HIGH_CEILING, seeds=[805, 811], periods_per_world=3
+    )
+    assert audit_d2["passed_all_gates"] is True, audit_d2
+    assert audit_d3["passed_all_gates"] is True, audit_d3
+    assert audit_d2["parse_error_count"] == 0
+    assert audit_d3["parse_error_count"] == 0
+    assert audit_d2["visible_facts_reads"] == 0
+    assert audit_d3["visible_facts_reads"] == 0
+    assert audit_d2["stateless_reset_mismatches"] == 0
+    assert audit_d3["stateless_reset_mismatches"] == 0
 
 
 def test_p1_paraphrase_bank_passes_all_semantic_and_purity_qc_gates():

@@ -213,11 +213,16 @@ def test_reingesting_all_8_llm_v1_submissions_preserves_legacy_telemetry() -> No
                 assert entry["splits"][sp_name][pf] == canonical["splits"][sp_name][pf]
 
 
-def test_ingest_synthetic_14th_model_recomputes_91_pairs_and_llms_txt(
+def test_ingest_synthetic_extra_model_recomputes_pairs_and_llms_txt(
     tmp_path: Path,
 ) -> None:
-    """Ingesting a synthetic 14th model updates v07_models to 14, pairwise_choice_a to 91 pairs (13 for new model), registry, and llms.txt."""
+    """Ingesting a synthetic extra model updates v07_models to N+1, pairwise_choice_a to (N+1)*N/2 pairs, registry, and llms.txt."""
     mod = _load_ingest_module()
+    base_lb = json.loads(LEADERBOARD_JSON.read_text(encoding="utf-8"))
+    base_n = len(base_lb["v07_models"])
+    expected_n = base_n + 1
+    expected_pairs = expected_n * (expected_n - 1) // 2
+
     tmp_lb = tmp_path / "leaderboard_v0.7.json"
     tmp_site = tmp_path / "benchmark_data.json"
     tmp_reg = tmp_path / "model_registry.json"
@@ -240,9 +245,9 @@ def test_ingest_synthetic_14th_model_recomputes_91_pairs_and_llms_txt(
             "--llms-txt",
             str(tmp_llms),
             "--key",
-            "synthetic-14th-model",
+            "synthetic-extra-model",
             "--label",
-            "Synthetic 14th Model",
+            "Synthetic Extra Model",
             "--family",
             "Synthetic Lab",
             "--color",
@@ -253,21 +258,24 @@ def test_ingest_synthetic_14th_model_recomputes_91_pairs_and_llms_txt(
     updated_lb = json.loads(tmp_lb.read_text(encoding="utf-8"))
     updated_site = json.loads(tmp_site.read_text(encoding="utf-8"))
     assert updated_lb == updated_site
-    assert len(updated_lb["v07_models"]) == 14
-    assert len(updated_lb["pairwise_choice_a"]) == 91
+    assert len(updated_lb["v07_models"]) == expected_n
+    assert len(updated_lb["pairwise_choice_a"]) == expected_pairs
 
     new_pairs = [
         r
         for r in updated_lb["pairwise_choice_a"]
-        if "synthetic-14th-model" in r["pair_key"]
+        if "synthetic-extra-model" in r["pair_key"]
     ]
-    assert len(new_pairs) == 13
+    assert len(new_pairs) == base_n
 
     updated_reg = json.loads(tmp_reg.read_text(encoding="utf-8"))
-    assert "synthetic-14th-model" in updated_reg["models"]
-    assert len(updated_reg["models"]) == 14
+    assert "synthetic-extra-model" in updated_reg["models"]
+    assert len(updated_reg["models"]) == expected_n
 
     llms_text = tmp_llms.read_text(encoding="utf-8")
-    assert "14 Verified Models" in llms_text
-    assert "all-91 paired Holm-Bonferroni tests across 14 models" in llms_text
-    assert "Synthetic 14th Model" in llms_text
+    assert f"{expected_n} Verified Models" in llms_text
+    assert (
+        f"all-{expected_pairs} paired Holm-Bonferroni tests across all {expected_n} matched-budget models"
+        in llms_text
+    )
+    assert "Synthetic Extra Model" in llms_text

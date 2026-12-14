@@ -298,76 +298,43 @@ def test_cold_takeover_leader_copy_matches_metrics() -> None:
             )
 
 
-def test_active_loss_cut_recall_leadership_is_scoped_to_tool_calling_llms() -> None:
-    """When Decision Models beat LLMs on Active Loss-Cut Recall, LLM leadership claims must be scoped to LLMs."""
+def test_active_loss_cut_recall_leadership_matches_matched_budget_and_fullctx() -> None:
+    """Verify Active Loss-Cut Recall & Selectivity leadership claims match the 18/18 matched-budget primary track and 10-DM Full-Ctx ablation."""
     bench = _load_json(BENCHMARK_DATA_PATH)
     all_models = bench["v07_models"]
     llm_models = [m for m in all_models if not m.get("is_decision_model")]
-    llm_count = len(llm_models)
+    fc_models = bench["v07_fullctx_models"]
 
-    overall_leader = max(all_models, key=lambda m: float(m["active_recall"]))
-    llm_leader = max(llm_models, key=lambda m: float(m["active_recall"]))
-    assert overall_leader["is_decision_model"] is True
-    assert float(overall_leader["active_recall"]) > float(llm_leader["active_recall"])
-    recall_str = f"{float(llm_leader['active_recall']):.1f}%"
+    overall_recall_leader = max(all_models, key=lambda m: float(m["active_recall"]))
+    llm_recall_leader = max(llm_models, key=lambda m: float(m["active_recall"]))
+    assert overall_recall_leader["key"] == llm_recall_leader["key"] == "gemini-4-neon"
+    recall_str = f"{float(llm_recall_leader['active_recall']):.1f}%"
 
-    # benchmark_data.json summary (EN + ZH)
-    assert "tool-calling" in llm_leader["summary"].lower()
-    assert f"{llm_count} tool-calling" in llm_leader["summary"].lower()
-    assert recall_str in llm_leader["summary"]
-    assert "工具调用大模型" in llm_leader["summary_zh"]
-    assert f"{llm_count} 款工具调用大模型" in llm_leader["summary_zh"]
-    assert recall_str in llm_leader["summary_zh"]
-    assert (
-        "同步领先备份签约选择性（+58.0pp）、在手止损率（46.2%）"
-        not in llm_leader["summary_zh"]
-    )
+    # Backup Selectivity is led by an Interactive Decision Model (Perplexity Decider V1.2 +69.8pp)
+    overall_sel_leader = max(all_models, key=lambda m: float(m["trap_sel_plain"]))
+    assert overall_sel_leader["is_decision_model"] is True
+    assert overall_sel_leader["is_full_context"] is False
 
-    # site/llms-full.txt finding #1
+    # Full-Context ablation keeps 10 Full-Context DMs led in active recall by Gemini Decision 1
+    assert len(fc_models) == 10
+    assert all(m.get("is_full_context") is True for m in fc_models)
+    fc_recall_leader = max(fc_models, key=lambda m: float(m["active_recall"]))
+    assert fc_recall_leader["key"] == "gemini-decision-1-dm-fc"
+
+    # Primary leader summary (EN + ZH) reports real 46.2% active recall and does not claim overall selectivity lead
+    assert recall_str in llm_recall_leader["summary"]
+    assert recall_str in llm_recall_leader["summary_zh"]
+    assert "同步领先备份签约选择性（+58.0pp）" not in llm_recall_leader["summary_zh"]
+
+    # site/llms-full.txt finding #1 matches the 18/18 matched-budget primary track
     llms_text = LLMS_FULL_PATH.read_text(encoding="utf-8")
     llms_line = next(
         line for line in llms_text.splitlines() if "Active Loss-Cut Recall" in line
     )
-    assert f"{llm_count} tool-calling" in llms_line.lower(), (
-        f"Active Loss-Cut Recall in llms-full.txt must be scoped to {llm_count} tool-calling LLMs: {llms_line}"
+    assert recall_str in llms_line
+    assert (
+        "Perplexity Decider V1.2 leads all 18 models on Backup Selectivity" in llms_line
     )
-
-    # Multilingual READMEs: if any finding claims the LLM leader leads on Active Loss-Cut Recall, it must be scoped
-    expected_scope_tokens = {
-        "README.md": "tool-calling",
-        "README.zh-CN.md": "工具调用大模型",
-        "README.ja.md": "ツール呼び出し型 LLM",
-        "README.fr.md": "LLM à appels d'outils",
-    }
-    leadership_markers = ("leading", "leads", "首位", "第一", "menant", "domine")
-    for readme_path in README_FILES:
-        text = readme_path.read_text(encoding="utf-8")
-        for line in text.splitlines():
-            if recall_str in line and any(
-                tok in line.lower() for tok in leadership_markers
-            ):
-                # Only require LLM scoping when the line claims leadership on active recall itself
-                if (
-                    any(
-                        kw in line.lower()
-                        for kw in (
-                            "active loss-cut",
-                            "active recall",
-                            "在手主动止损",
-                            "在手止损",
-                            "能動損切り",
-                            "coupe-pertes actif",
-                        )
-                    )
-                    and "vs." not in line.lower()
-                    and "对" not in line
-                    and "対" not in line
-                    and "contre" not in line.lower()
-                ):
-                    token = expected_scope_tokens[readme_path.name]
-                    assert token.lower() in line.lower(), (
-                        f"{readme_path.name}: Active Loss-Cut Recall ({recall_str}) leadership must be scoped with {token!r}: {line}"
-                    )
 
 
 def test_readmes_llms_full_and_builder_have_no_stale_model_or_test_counts() -> None:
@@ -390,8 +357,8 @@ def test_readmes_llms_full_and_builder_have_no_stale_model_or_test_counts() -> N
         r"\b9\s+models\b",
     ]
     stale_43_patterns = [
-        r"43\s*项",
-        r"43\s*件",
+        r"(?<!\d)43\s*项",
+        r"(?<!\d)43\s*件",
         r"\b43\s+tests\b",
     ]
     for readme_path in README_FILES:
@@ -411,7 +378,7 @@ def test_readmes_llms_full_and_builder_have_no_stale_model_or_test_counts() -> N
 
     llms_text = LLMS_FULL_PATH.read_text(encoding="utf-8")
     assert (
-        f"All {total_models} evaluated entries ({llm_count} tool-calling LLM agents + {dm_count} Decision Model"
+        f"All {total_models} primary entries ({llm_count} tool-calling LLM agents + {dm_count} Interactive Mode A Decision Models)"
         in llms_text
     )
     for model in all_models:
@@ -423,7 +390,7 @@ def test_readmes_llms_full_and_builder_have_no_stale_model_or_test_counts() -> N
     llms_short_text = (SITE_DIR / "llms.txt").read_text(encoding="utf-8")
     total_pairs = total_models * (total_models - 1) // 2
     assert (
-        f"all-{total_pairs} paired Holm-Bonferroni tests across {total_models} models"
+        f"all-{total_pairs} paired Holm-Bonferroni tests across all {total_models} matched-budget models"
         in llms_short_text
     )
     for model in all_models:
@@ -574,7 +541,7 @@ def test_pairwise_counts_four_packs_and_protocol_doc_consistency() -> None:
     # docs/protocol.md must match exact model, LLM, DM, and pair counts
     protocol_md = (REPO_ROOT / "docs" / "protocol.md").read_text(encoding="utf-8")
     assert (
-        f"All {total_models} verified models ({llm_count} tool-calling LLMs + {dm_count} System-1 decision models; {expected_all} total pairs)"
+        f"All {total_models} verified primary models ({llm_count} tool-calling LLMs + {dm_count} Interactive Mode A System-1 decision models; {expected_all} total pairs)"
         in protocol_md
     )
 
@@ -587,28 +554,42 @@ def test_pairwise_counts_four_packs_and_protocol_doc_consistency() -> None:
     assert "全部 4 个冻结 v0.7.x 题包" in zh_s1
 
 
-def test_dynamic_protocol_and_pairwise_tab_counts_in_en_and_zh() -> None:
+def test_dynamic_protocol_and_pairwise_tab_counts_in_en_and_zh(
+    tmp_path: Path,
+) -> None:
     """Node runtime check: leaderboard.js and methodology.js compute tab counts dynamically from benchmark_data.json in EN and ZH."""
     if shutil.which("node") is None:
         return
 
     bench = _load_json(BENCHMARK_DATA_PATH)
-    # Build a synthetic 14-model (9 LLM + 5 DM) / 91-pair payload
-    synthetic_models = list(bench["v07_models"])
+    # Build a synthetic +1 LLM payload (N+1 models, L+1 LLMs, D DMs, F full-ctx)
+    base_models = list(bench["v07_models"])
+    base_llm = sum(1 for m in base_models if not m.get("is_decision_model"))
+    base_dm = sum(1 for m in base_models if m.get("is_decision_model"))
+    base_fc = len(bench.get("v07_fullctx_models", []))
+    syn_total = len(base_models) + 1
+    syn_llm = base_llm + 1
+    syn_dm = base_dm
+    syn_llm_pairs = syn_llm * (syn_llm - 1) // 2
+    syn_dm_pairs = syn_dm * (syn_dm - 1) // 2
+    syn_cross_pairs = syn_llm * syn_dm
+    syn_all_pairs = syn_total * (syn_total - 1) // 2
+
+    synthetic_models = list(base_models)
     extra_model = copy.deepcopy(synthetic_models[0])
-    extra_model["key"] = "synthetic-14th-llm"
-    extra_model["label"] = "Synthetic 14th LLM"
+    extra_model["key"] = "synthetic-extra-llm"
+    extra_model["label"] = "Synthetic Extra LLM"
     extra_model["is_decision_model"] = False
     synthetic_models.append(extra_model)
 
     synthetic_pairs = list(bench["pairwise_choice_a"])
-    for m in bench["v07_models"]:
+    for m in base_models:
         pkind = "cross" if m.get("is_decision_model") else "llm"
         synthetic_pairs.append(
             {
-                "pair_key": f"synthetic-14th-llm__vs__{m['key']}",
+                "pair_key": f"synthetic-extra-llm__vs__{m['key']}",
                 "pair_kind": pkind,
-                "model_a": "Synthetic 14th LLM",
+                "model_a": "Synthetic Extra LLM",
                 "model_b": m["label"],
                 "dv_diff": 0.0,
                 "dv_se": 1.0,
@@ -628,6 +609,8 @@ def test_dynamic_protocol_and_pairwise_tab_counts_in_en_and_zh() -> None:
     test_payload = copy.deepcopy(bench)
     test_payload["v07_models"] = synthetic_models
     test_payload["pairwise_choice_a"] = synthetic_pairs
+    payload_path = tmp_path / "synthetic_benchmark_data.json"
+    payload_path.write_text(json.dumps(test_payload), encoding="utf-8")
 
     driver = r"""
 const fs = require("fs");
@@ -637,7 +620,7 @@ const i18nSrc = fs.readFileSync(process.argv[1], "utf8");
 const commonSrc = fs.readFileSync(process.argv[2], "utf8");
 const lbSrc = fs.readFileSync(process.argv[3], "utf8");
 const methSrc = fs.readFileSync(process.argv[4], "utf8");
-const data = JSON.parse(process.argv[5]);
+const data = JSON.parse(fs.readFileSync(process.argv[5], "utf8"));
 
 function makeBtn(attrs) {
   const classes = new Set();
@@ -687,6 +670,7 @@ const protoBtns = [
   makeBtn({ "data-protocol": "all" }),
   makeBtn({ "data-protocol": "llm" }),
   makeBtn({ "data-protocol": "dm" }),
+  makeBtn({ "data-protocol": "dm_fullctx" }),
 ];
 const pairBtns = [
   makeBtn({ "data-pair-filter": "llm" }),
@@ -796,7 +780,7 @@ vm.runInNewContext(methSrc, sandbox);
             str(SITE_DIR / "assets" / "common.js"),
             str(SITE_DIR / "assets" / "leaderboard.js"),
             str(SITE_DIR / "assets" / "methodology.js"),
-            json.dumps(test_payload),
+            str(payload_path),
         ],
         check=True,
         capture_output=True,
@@ -804,28 +788,30 @@ vm.runInNewContext(methSrc, sandbox);
     )
     out = json.loads(proc.stdout)
     assert out["en"]["proto"] == [
-        "All Protocols (14)",
-        "Tool-Calling LLMs · Budgeted (9)",
-        "Decision Models · Full-Ctx (5)",
+        f"All · Matched Budget ({syn_total})",
+        f"Tool-Calling LLMs ({syn_llm})",
+        f"Decision Models · Interactive ({syn_dm})",
+        f"Decision Models · Full-Ctx ({base_fc})",
     ]
     assert out["zh"]["proto"] == [
-        "全部协议 (14)",
-        "工具调用大模型 · 限额查档 (9)",
-        "决策型模型 · 全量披露 (5)",
+        f"全部 · 同口径限额 ({syn_total})",
+        f"工具调用大模型 ({syn_llm})",
+        f"决策型模型 · 交互查档 ({syn_dm})",
+        f"决策型模型 · 全量对照 ({base_fc})",
     ]
     assert out["en"]["pair"] == [
-        "Tool-Calling LLMs (36)",
-        "Decision Models (10)",
-        "Cross-Protocol (45)",
-        "All Pairs (91)",
+        f"Tool-Calling LLMs ({syn_llm_pairs})",
+        f"Decision Models ({syn_dm_pairs})",
+        f"Cross-Protocol ({syn_cross_pairs})",
+        f"All Pairs ({syn_all_pairs})",
     ]
     assert out["zh"]["pair"] == [
-        "工具调用大模型 (36)",
-        "决策型模型 (10)",
-        "跨协议对比 (45)",
-        "全部 91 对",
+        f"工具调用大模型 ({syn_llm_pairs})",
+        f"决策型模型 ({syn_dm_pairs})",
+        f"跨协议对比 ({syn_cross_pairs})",
+        f"全部 {syn_all_pairs} 对",
     ]
-    assert "all-91" in out["en"]["techSummary"]
-    assert "all 14 models" in out["en"]["stTitle"]
-    assert "全 14 模型 91 对" in out["zh"]["techSummary"]
-    assert "全 14 模型" in out["zh"]["stTitle"]
+    assert f"all-{syn_all_pairs}" in out["en"]["techSummary"]
+    assert f"all {syn_total} models" in out["en"]["stTitle"]
+    assert f"全 {syn_total} 模型 {syn_all_pairs} 对" in out["zh"]["techSummary"]
+    assert f"全 {syn_total} 模型" in out["zh"]["stTitle"]

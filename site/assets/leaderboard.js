@@ -76,6 +76,9 @@
     if (!DATA) return [];
     if (state.protocol === "llm") return DATA.v07_models.filter((m) => !m.is_decision_model);
     if (state.protocol === "dm") return DATA.v07_models.filter((m) => Boolean(m.is_decision_model));
+    if (state.protocol === "dm_fullctx") {
+      return Array.isArray(DATA.v07_fullctx_models) ? DATA.v07_fullctx_models : [];
+    }
     return DATA.v07_models;
   }
 
@@ -824,9 +827,9 @@
     const zh = isZh();
 
     if (!plotModels || plotModels.length === 0) {
-      const isDmProbe = state.protocol === "dm" && state.xAxis === "probe";
+      const isDmProbe = (state.protocol === "dm_fullctx" || state.protocol === "dm") && state.xAxis === "probe";
       const msg = isDmProbe
-        ? t("home.pareto.legendEmptyDmProbe", zh ? "决策型模型在一手文档占比维度无可绘制模型" : "No models plotted for Decision Models on Primary-doc %")
+        ? t("home.pareto.legendEmptyDmProbe", zh ? "全量披露决策型模型在一手文档占比维度无可绘制模型" : "No models plotted for Full-Context Decision Models on Primary-doc %")
         : t("home.pareto.legendEmptyGeneric", zh ? "当前筛选条件下无可绘制模型" : "No models plotted for the active filter");
       host.innerHTML = `<span class="legend-empty">${esc(msg)}</span>`;
       return;
@@ -873,10 +876,10 @@
       })
       .filter(Boolean);
 
-    // Exclude models missing a valid X value (e.g. Full-Context / Decision Models on probe, unpriced models on cost)
+    // Exclude models missing a valid X value (e.g. Full-Context models on probe, unpriced models on cost)
     const plotModels = models.filter((m) => {
       if (state.xAxis === "probe") {
-        return Number.isFinite(getSplit(m).underlying_probe_pct) && !m.is_full_context && !m.is_decision_model;
+        return Number.isFinite(getSplit(m).underlying_probe_pct) && !m.is_full_context;
       }
       const xVal = cfg.getX(m);
       if (xVal == null || typeof xVal !== "number" || !Number.isFinite(xVal)) return false;
@@ -982,10 +985,10 @@
           ? `${fmtMoneyK(s.delta_v)} · ${fmtCost(normalizeCost(m))}`
           : state.xAxis === "tokens"
           ? `${fmtMoneyK(s.delta_v)} · ${fmtTokens(m.total_tokens_m)}`
-          : m.is_decision_model
-          ? `${fmtMoneyK(s.delta_v)} · ${zh ? "决策型模型" : "Decision Model"}`
           : m.is_full_context
           ? `${fmtMoneyK(s.delta_v)} · ${zh ? "全量披露" : "Full-Ctx"}`
+          : m.is_decision_model
+          ? `${fmtMoneyK(s.delta_v)} · ${zh ? "决策型模型" : "Decision Model"}`
           : Number.isFinite(s.underlying_probe_pct)
           ? `${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} ${s.underlying_probe_pct}%`
           : `${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} —`;
@@ -1039,9 +1042,9 @@
     svg += `</svg>`;
 
     if (isEmpty) {
-      const isDmProbe = state.protocol === "dm" && state.xAxis === "probe";
+      const isDmProbe = (state.protocol === "dm_fullctx" || state.protocol === "dm") && state.xAxis === "probe";
       const emptyTitle = isDmProbe
-        ? t("home.pareto.emptyDmProbeTitle", zh ? "一手文档占比不适用于决策型模型" : "Primary-doc % does not apply to Decision Models")
+        ? t("home.pareto.emptyDmProbeTitle", zh ? "一手文档占比不适用于全量披露模式" : "Primary-doc % does not apply to Full-Context mode")
         : t("home.pareto.emptyGenericTitle", zh ? "当前视图无可绘制模型" : "No models plotted for this view");
       const emptyBody = isDmProbe
         ? t("home.pareto.emptyDmProbeBody", zh ? "全量披露决策型模型在每期直接接收全部披露信息，不执行限额查档。" : "Full-context Decision Models receive all disclosures inline and perform 0 budgeted checks.")
@@ -1096,7 +1099,7 @@
         if (!m || !tt) return;
         const s = getSplit(m);
         const tag = zh ? m.profile_tag_zh : m.profile_tag;
-        const probeTxt = (m.is_full_context || m.is_decision_model)
+        const probeTxt = m.is_full_context
           ? (zh ? "全量披露" : "Full-Ctx")
           : Number.isFinite(s.underlying_probe_pct)
           ? `${s.underlying_probe_pct}%`
@@ -1227,7 +1230,7 @@
     if (key === "active_recall") return s.active_recall ?? -999;
     if (key === "early_exits") return s.early_exits;
     if (key === "underlying_probe_pct") {
-      return m.is_full_context || m.is_decision_model || !Number.isFinite(s.underlying_probe_pct) ? -1 : s.underlying_probe_pct;
+      return m.is_full_context || !Number.isFinite(s.underlying_probe_pct) ? -1 : s.underlying_probe_pct;
     }
     if (key === "pct_bal_ref") {
       return Number.isFinite(m.pct_bal_ref) ? m.pct_bal_ref : -999;
@@ -1414,7 +1417,7 @@
       const editionBadgeHtml = isDm
         ? `<span class="edition-pill">${esc(zh ? (m.edition_badge_zh || "决策型模型") : (m.edition_badge || "Decision Model"))}</span>`
         : "";
-      const probeCellHtml = (m.is_full_context || isDm)
+      const probeCellHtml = m.is_full_context
         ? `<td class="num" style="color:var(--muted);">${zh ? "全量披露" : "Full-Ctx"}</td>`
         : Number.isFinite(s.underlying_probe_pct)
         ? `<td class="num" style="font-weight:600;color:#ffffff;">${s.underlying_probe_pct.toFixed(1)}%</td>`
@@ -1478,18 +1481,14 @@
       </tr>`;
 
       if (isOpen) {
-        const leftAllocHtml = isDm
-          ? `<div class="mono" style="font-size:11.5px;font-weight:600;color:#ffffff;">${zh ? "评测协议（决策型模型）" : "Protocol (Decision Model)"}</div>
+        const leftAllocHtml = m.is_full_context
+          ? `<div class="mono" style="font-size:11.5px;font-weight:600;color:#ffffff;">${zh ? "评测协议（全量披露对照）" : "Protocol (Full-Context Reference)"}</div>
              <p style="margin:6px 0 0;font-size:12.5px;color:var(--muted);">
                ${zh
-                 ? `全量披露闭合决策模式：单期直接输入所有供应商与中转披露，单次前向并行输出候选、在手与姿态选项；零思维链、零外置求解器，64 局估算成本约 $${(Number.isFinite(m.est_usd) ? m.est_usd : 0.23).toFixed(2)}。`
-                 : `Full-context closed-set policy: all period vendor and relay disclosures are provided inline; actions are chosen in a single parallel pass with zero chain of thought and zero external solver (~$${(Number.isFinite(m.est_usd) ? m.est_usd : 0.23).toFixed(2)} across 64 games).`}
+                 ? `全量披露闭合决策对照模式：当期所有供应商与中转披露一次性输入，0 次查档、零思维链，用于量化决策型模型的信息红利（64 局估算成本约 $${(Number.isFinite(m.est_usd) ? m.est_usd : 0.23).toFixed(2)}）。`
+                 : `Full-context upper-bound reference: all period vendor and relay disclosures are provided inline with 0 checks and zero chain of thought, quantifying full-context information rent (~$${(Number.isFinite(m.est_usd) ? m.est_usd : 0.23).toFixed(2)} across 64 games).`}
              </p>`
           : (() => {
-              if (m.is_full_context) {
-                return `<div class="mono" style="font-size:11.5px;font-weight:600;color:#ffffff;">${zh ? "评测协议（全量披露）" : "Protocol (Full-Ctx)"}</div>
-                <p style="margin:6px 0 0;font-size:12.5px;color:var(--muted);">${zh ? "全量披露模式：所有供应商清单与中转规格书直接提供，无需查档。" : "Full-context mode: all vendor filings and relay specs are provided inline with no document probing."}</p>`;
-              }
               const hasProbeBreakdown =
                 Number.isFinite(s.underlying_probe_pct) &&
                 Number.isFinite(s.vendor_probe_pct) &&
@@ -1532,12 +1531,21 @@
 
         const reprobeTxt = Number.isFinite(m.d3_reprobe_pct) ? `${m.d3_reprobe_pct}%` : "—";
         const nbRevTxt = Number.isFinite(m.d3_nb_revision_pct) ? `${m.d3_nb_revision_pct}%` : "—";
+        const fcValTxt = Number.isFinite(m.full_ctx_delta_v) ? fmtMoneyK(m.full_ctx_delta_v) : "—";
+        const intValTxt = Number.isFinite(m.interactive_delta_v) ? fmtMoneyK(m.interactive_delta_v) : "—";
+        const rentValTxt = Number.isFinite(m.info_rent_dv) ? fmtMoneyK(m.info_rent_dv) : "—";
         const secondBoxHtml = isDm
-          ? `<div class="kpi-label">${zh ? "决策型模型口径" : "Decision Model Spec"}</div>
-             <div class="num" style="font-size:12px;font-weight:600;margin-top:3px;">
-               ${zh ? "输入模式" : "Context"}: ${zh ? "全量披露" : "Full-Ctx"}<br/>
-               ${zh ? "回放核验" : "Replay Diff"}: 0.0000
-             </div>`
+          ? (m.is_full_context
+              ? `<div class="kpi-label">${zh ? "与交互式主榜对照" : "vs. Matched Interactive"}</div>
+                 <div class="num" style="font-size:12px;font-weight:600;margin-top:3px;">
+                   ${zh ? "交互式主榜" : "Interactive"}: ${intValTxt}<br/>
+                   ${zh ? "全量信息红利" : "Info Rent"}: ${rentValTxt}
+                 </div>`
+              : `<div class="kpi-label">${zh ? "信息红利对照（全量 vs 交互）" : "Info Rent (Full-Ctx vs. Inter.)"}</div>
+                 <div class="num" style="font-size:12px;font-weight:600;margin-top:3px;">
+                   ${zh ? "全量对照" : "Full-Ctx"}: ${fcValTxt}<br/>
+                   ${zh ? "信息红利" : "Info Rent"}: ${rentValTxt}
+                 </div>`)
           : `<div class="kpi-label">${zh ? "隐蔽迁移复查 (2-Hop)" : "Silent Switch Checks (2-Hop)"}</div>
              <div class="num" style="font-size:12px;font-weight:600;margin-top:3px;">
                ${zh ? "复查率" : "Re-Checked"}: ${reprobeTxt}<br/>
@@ -1563,7 +1571,7 @@
             <div>
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
                 <span class="pill" style="border-color:${color};color:${color};">${esc(tag)}</span>
-                <span class="mono" style="font-size:11.5px;color:var(--muted);">${isDm || m.is_full_context ? (zh ? "全量披露 · 0 次查档" : "Full-Ctx · 0 checks") : `${probesUsedTxt} ${zh ? "次总查档" : "total checks"}`} · ${zh ? "被拒调用" : "invalid"} ${m.rejected_calls ?? "—"}</span>
+                <span class="mono" style="font-size:11.5px;color:var(--muted);">${m.is_full_context ? (zh ? "全量披露 · 0 次查档" : "Full-Ctx · 0 checks") : `${probesUsedTxt} ${zh ? "次总查档" : "total checks"}`} · ${zh ? "被拒调用" : "invalid"} ${m.rejected_calls ?? "—"}</span>
               </div>
               <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-2);">${esc(sumTxt)}</p>
               ${leftAllocHtml}
@@ -1701,15 +1709,19 @@
     const allCount = DATA.v07_models.length;
     const dmCount = DATA.v07_models.filter((m) => !!m.is_decision_model).length;
     const llmCount = allCount - dmCount;
+    const fullctxCount = Array.isArray(DATA.v07_fullctx_models)
+      ? DATA.v07_fullctx_models.length
+      : 0;
     const zh = isZh();
     const tFn = (k, fb) =>
       window.SPOF_I18N && typeof window.SPOF_I18N.t === "function"
         ? window.SPOF_I18N.t(k, fb)
         : fb;
     const labels = {
-      all: tFn("home.proto.allTpl", zh ? "全部协议 ({n})" : "All Protocols ({n})").replace("{n}", String(allCount)),
-      llm: tFn("home.proto.llmTpl", zh ? "工具调用大模型 · 限额查档 ({n})" : "Tool-Calling LLMs · Budgeted ({n})").replace("{n}", String(llmCount)),
-      dm: tFn("home.proto.dmTpl", zh ? "决策型模型 · 全量披露 ({n})" : "Decision Models · Full-Ctx ({n})").replace("{n}", String(dmCount)),
+      all: tFn("home.proto.allTpl", zh ? "全部 · 同口径限额 ({n})" : "All · Matched Budget ({n})").replace("{n}", String(allCount)),
+      llm: tFn("home.proto.llmTpl", zh ? "工具调用大模型 ({n})" : "Tool-Calling LLMs ({n})").replace("{n}", String(llmCount)),
+      dm: tFn("home.proto.dmTpl", zh ? "决策型模型 · 交互查档 ({n})" : "Decision Models · Interactive ({n})").replace("{n}", String(dmCount)),
+      dm_fullctx: tFn("home.proto.dmFullctxTpl", zh ? "决策型模型 · 全量对照 ({n})" : "Decision Models · Full-Ctx ({n})").replace("{n}", String(fullctxCount)),
     };
     const root = document.getElementById("protocol-tabs");
     if (!root) return;

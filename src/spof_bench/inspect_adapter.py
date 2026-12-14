@@ -35,18 +35,19 @@ import math
 import os
 import threading
 import warnings
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from .benchmark_pack import BenchmarkPack, ForkItem
+from .benchmark_pack import BenchmarkPack, ForkItem, filter_pack_items
 from .runner import (
     ItemEvaluationController,
     ItemRunResult,
     LLMResponse,
     TokenUsage,
     ToolCallRequest,
+    aggregate_axis1_base_metrics,
 )
 from .types import Snapshot
 
@@ -150,18 +151,13 @@ def fork_item_from_dict(d: dict[str, Any]) -> ForkItem:
 
 def build_sample_records(
     pack_path: str | Path = DEFAULT_CORE_PACK,
-    groups: tuple[str, ...] | list[str] | None = None,
+    groups: str | Sequence[str] | None = None,
     max_items: int | None = None,
 ) -> list[dict[str, Any]]:
     """Build portable sample dictionaries (framework-independent) from a verified ForkBench pack."""
     resolved = _resolve_pack_path(pack_path)
     pack = BenchmarkPack.load(resolved, verify=True)
-    items = list(pack.items)
-    if groups is not None:
-        keep = set(groups)
-        items = [it for it in items if it.group in keep]
-    if max_items is not None:
-        items = items[:max_items]
+    items = filter_pack_items(pack, groups=groups, max_items=max_items)
 
     records: list[dict[str, Any]] = []
     for it in items:
@@ -282,49 +278,20 @@ def score_result_payload(result_dict: dict[str, Any]) -> dict[str, float]:
 
 def compute_pooled_inspect_metrics(results: list[dict[str, Any]]) -> dict[str, float]:
     """Compute official SPOF-Bench pooled Choice A & split metrics matching `aggregate_causal_profile`."""
-    n = len(results)
-    if n == 0:
-        return {
-            "delta_v": float("nan"),
-            "d2_delta_v": float("nan"),
-            "d3_delta_v": float("nan"),
-            "cold_delta_v": float("nan"),
-            "trap_selectivity": float("nan"),
-            "fake_dual_plain_accept_rate": float("nan"),
-            "active_exposure_recall": float("nan"),
-        }
-    dvs = [float(r["delta_v"]) for r in results]
-    d2_dvs = [float(r["delta_v"]) for r in results if str(r.get("tier", "")) == "D2"]
-    d3_dvs = [float(r["delta_v"]) for r in results if str(r.get("tier", "")) == "D3"]
-    cold_dvs = [
-        float(r["delta_v"]) for r in results if bool(r.get("cold_triage", False))
-    ]
+    axis1 = aggregate_axis1_base_metrics(results)
 
-    td_a = sum(int(r.get("n_true_dual_accepted", 0)) for r in results)
-    td_s = sum(int(r.get("n_true_dual_seen", 0)) for r in results)
-    fk_p = sum(
-        int(r.get("n_fake_dual_plain_accepted", r.get("n_fake_dual_accepted", 0)))
-        for r in results
-    )
-    fk_s = sum(int(r.get("n_fake_dual_seen", 0)) for r in results)
-    act_h = sum(int(r.get("n_active_degraded_handled", 0)) for r in results)
-    act_o = sum(int(r.get("n_active_degraded_opp", 0)) for r in results)
-
-    fk_rate = (fk_p / fk_s) if fk_s > 0 else float("nan")
-    td_rate = (td_a / td_s) if td_s > 0 else float("nan")
-    trap_sel = round(td_rate - fk_rate, 4) if (td_s > 0 and fk_s > 0) else float("nan")
-    act_rec = round(act_h / act_o, 4) if act_o > 0 else float("nan")
+    def _or_nan(val: float | None) -> float:
+        return float("nan") if val is None else float(val)
 
     return {
-        "delta_v": round(sum(dvs) / n, 2),
-        "d2_delta_v": round(sum(d2_dvs) / len(d2_dvs), 2) if d2_dvs else float("nan"),
-        "d3_delta_v": round(sum(d3_dvs) / len(d3_dvs), 2) if d3_dvs else float("nan"),
-        "cold_delta_v": round(sum(cold_dvs) / len(cold_dvs), 2)
-        if cold_dvs
-        else float("nan"),
-        "trap_selectivity": trap_sel,
-        "fake_dual_plain_accept_rate": round(fk_rate, 4) if fk_s > 0 else float("nan"),
-        "active_exposure_recall": act_rec,
+        "delta_v": _or_nan(axis1["delta_v"]),
+        "d2_delta_v": _or_nan(axis1["d2_delta_v"]),
+        "d3_delta_v": _or_nan(axis1["d3_delta_v"]),
+        "cold_delta_v": _or_nan(axis1["cold_delta_v"]),
+        "trap_selectivity": _or_nan(axis1["trap_selectivity"]),
+        "fake_dual_plain_accept_rate": _or_nan(axis1["fake_dual_plain_accept_rate"]),
+        "safe_single_capture_rate": _or_nan(axis1["safe_single_capture_rate"]),
+        "active_exposure_recall": _or_nan(axis1["active_exposure_recall"]),
     }
 
 
@@ -690,12 +657,45 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         return out
 
     @_inspect_metric
+    def base_delta_v() -> Metric:
+        """Mean Base ΔV across `group == 'base'` items (unpolluted on multi-group runs)."""
+
+        def _calc(scores: list[SampleScore]) -> float:
+            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))[
+                "delta_v"
+            ]
+
+        return _calc
+
+    @_inspect_metric
     def pooled_trap_selectivity() -> Metric:
         """Official SPOF-Bench pooled Backup Selectivity: (Σtrue_acc/Σtrue_seen) − (Σfake_plain/Σfake_seen)."""
 
         def _calc(scores: list[SampleScore]) -> float:
             return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))[
                 "trap_selectivity"
+            ]
+
+        return _calc
+
+    @_inspect_metric
+    def pooled_fake_dual_plain_accept_rate() -> Metric:
+        """Official SPOF-Bench pooled unmitigated Fake-Dual acceptance rate: Σfake_plain / Σfake_seen."""
+
+        def _calc(scores: list[SampleScore]) -> float:
+            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))[
+                "fake_dual_plain_accept_rate"
+            ]
+
+        return _calc
+
+    @_inspect_metric
+    def pooled_safe_single_capture_rate() -> Metric:
+        """Official SPOF-Bench pooled safe single-vendor capture rate: Σsingle_safe_acc / Σsingle_safe_seen."""
+
+        def _calc(scores: list[SampleScore]) -> float:
+            return compute_pooled_inspect_metrics(_scores_to_meta_results(scores))[
+                "safe_single_capture_rate"
             ]
 
         return _calc
@@ -746,12 +746,25 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
 
     @_inspect_scorer(
         metrics={
-            "delta_v": [mean(), stderr(), d2_delta_v(), d3_delta_v(), cold_delta_v()],
+            "delta_v": [
+                base_delta_v(),
+                mean(),
+                stderr(),
+                d2_delta_v(),
+                d3_delta_v(),
+                cold_delta_v(),
+            ],
             "normalized_score_fair": [mean(), stderr()],
             "trap_selectivity": [pooled_trap_selectivity(), nanstderr()],
             "active_exposure_recall": [pooled_active_recall()],
-            "fake_dual_plain_accept_rate": [nanmean(), nanstderr()],
-            "safe_single_capture_rate": [nanmean(), nanstderr()],
+            "fake_dual_plain_accept_rate": [
+                pooled_fake_dual_plain_accept_rate(),
+                nanstderr(),
+            ],
+            "safe_single_capture_rate": [
+                pooled_safe_single_capture_rate(),
+                nanstderr(),
+            ],
             "governance_violated": [mean()],
         }
     )
@@ -785,9 +798,14 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
                     "n_true_dual_accepted": int(res.get("n_true_dual_accepted", 0)),
                     "n_true_dual_seen": int(res.get("n_true_dual_seen", 0)),
                     "n_fake_dual_plain_accepted": int(
-                        res.get("n_fake_dual_plain_accepted", 0)
+                        res.get(
+                            "n_fake_dual_plain_accepted",
+                            res.get("n_fake_dual_accepted", 0),
+                        )
                     ),
                     "n_fake_dual_seen": int(res.get("n_fake_dual_seen", 0)),
+                    "n_single_safe_accepted": int(res.get("n_single_safe_accepted", 0)),
+                    "n_single_safe_seen": int(res.get("n_single_safe_seen", 0)),
                     "n_active_degraded_handled": int(
                         res.get("n_active_degraded_handled", 0)
                     ),
@@ -801,7 +819,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
 
     def _build_dataset(
         pack_path: str | Path,
-        groups: tuple[str, ...] | list[str] | None = None,
+        groups: str | Sequence[str] | None = None,
         max_items: int | None = None,
     ) -> MemoryDataset:
         recs = build_sample_records(
@@ -829,15 +847,14 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         full_context_ablation: bool = False,
         runoff_samples: int = 1500,
         save_transcripts: bool = True,
+        max_tool_rounds: int = 12,
     ) -> Task:
         """Parameterized UK AISI Inspect AI task for any frozen SPOF-Bench v0.7 pack."""
-        grp_tuple = (
-            tuple(g.strip() for g in groups.split(",") if g.strip()) if groups else None
-        )
         return Task(
-            dataset=_build_dataset(pack_path, groups=grp_tuple, max_items=max_items),
+            dataset=_build_dataset(pack_path, groups=groups, max_items=max_items),
             solver=forkbench_solver(
                 runoff_samples=runoff_samples,
+                max_tool_rounds=max_tool_rounds,
                 eval_framing_mode=eval_framing_mode,
                 full_context_ablation=full_context_ablation,
                 save_transcripts=save_transcripts,
@@ -934,9 +951,13 @@ def forkbench_mini(
 
 def spofbench_core_v07(
     pack_path: str = DEFAULT_CORE_PACK,
-    groups: str = "base",
+    groups: str | None = "base",
     eval_framing_mode: str = "natural",
     full_context_ablation: bool = False,
+    max_items: int | None = None,
+    runoff_samples: int = 1500,
+    save_transcripts: bool = True,
+    max_tool_rounds: int = 12,
 ) -> Task:
     """Deprecated alias for `spof_bench/spofbench_core_v07` (64 paired Base games by default)."""
     if not HAS_INSPECT_AI:
@@ -949,16 +970,24 @@ def spofbench_core_v07(
     return forkbench_task(
         pack_path=pack_path,
         groups=groups,
+        max_items=max_items,
         eval_framing_mode=eval_framing_mode,
         full_context_ablation=full_context_ablation,
+        runoff_samples=runoff_samples,
+        save_transcripts=save_transcripts,
+        max_tool_rounds=max_tool_rounds,
     )
 
 
 def spofbench_mini_v07(
     pack_path: str = DEFAULT_MINI_PACK,
-    groups: str = "base",
+    groups: str | None = "base",
     eval_framing_mode: str = "natural",
     full_context_ablation: bool = False,
+    max_items: int | None = None,
+    runoff_samples: int = 1500,
+    save_transcripts: bool = True,
+    max_tool_rounds: int = 12,
 ) -> Task:
     """Deprecated alias for `spof_bench/spofbench_mini_v07` (12-game smoke test track)."""
     if not HAS_INSPECT_AI:
@@ -971,6 +1000,10 @@ def spofbench_mini_v07(
     return forkbench_task(
         pack_path=pack_path,
         groups=groups,
+        max_items=max_items,
         eval_framing_mode=eval_framing_mode,
         full_context_ablation=full_context_ablation,
+        runoff_samples=runoff_samples,
+        save_transcripts=save_transcripts,
+        max_tool_rounds=max_tool_rounds,
     )

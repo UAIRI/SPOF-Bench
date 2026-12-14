@@ -132,10 +132,10 @@ if (typeof globalThis.CustomEvent === "undefined") {
 
 
 def test_benchmark_data_preserves_cost_and_token_fields() -> None:
-    """All 13 v07_models retain expected cost, token, and cache fields without schema changes."""
+    """All 18 v07_models retain expected cost, token, and cache fields without schema changes."""
     data = json.loads(BENCHMARK_DATA.read_text(encoding="utf-8"))
     models = data["v07_models"]
-    assert len(models) == 13
+    assert len(models) == 18
 
     usd_priced = [m for m in models if m.get("est_usd") is not None]
     rmb_priced = [
@@ -145,7 +145,7 @@ def test_benchmark_data_preserves_cost_and_token_fields() -> None:
         m for m in models if m.get("est_usd") is None and m.get("est_rmb") is None
     ]
 
-    assert len(usd_priced) == 8
+    assert len(usd_priced) == 13
     assert len(rmb_priced) == 4
     assert [m["key"] for m in unpriced] == ["deepseek-v4.1-flash-isoquant"]
     for m in models:
@@ -346,7 +346,17 @@ __emit(JSON.stringify(out));
     assert any(t > 500 for t in res["logBounds"]["aboveFiveHundred"]["ticks"])
     assert any(t < 0.05 for t in res["logBounds"]["wideSpan"]["ticks"])
     assert any(t > 500 for t in res["logBounds"]["wideSpan"]["ticks"])
-    assert res["logBounds"]["realData"]["ticks"] == [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100]
+    assert res["logBounds"]["realData"]["ticks"] == [
+        0.2,
+        0.5,
+        1,
+        2,
+        5,
+        10,
+        20,
+        50,
+        100,
+    ]
 
 
 def test_real_leaderboard_dom_cost_sorting_unpriced_and_empty_state(
@@ -477,7 +487,7 @@ function runHarness(dataOverride) {{
     "trapsel"
   );
   const splitGroup = makeTabGroup("split-tabs", "data-split", ["all", "d2", "d3", "cold"], "all");
-  const protocolGroup = makeTabGroup("protocol-tabs", "data-protocol", ["all", "llm", "dm"], "all");
+  const protocolGroup = makeTabGroup("protocol-tabs", "data-protocol", ["all", "llm", "dm", "dm_fullctx"], "all");
   const advListeners = {{}};
   const advCheck = {{
     checked: true,
@@ -601,8 +611,11 @@ function plotNodeKeys(svgHtml) {{
   const tokensNodeKeys = plotNodeKeys(tokensSvg);
   const tokensLegendCount = (env.legendHost.innerHTML.match(/class="legend-item"/g) || []).length;
 
-  // 5. PR #43 empty-state card preserved for dm + probe
+  // 5. PR #43 empty-state card preserved for dm_fullctx + probe (while interactive dm + probe plots 10 models)
   env.protocolGroup.clickValue("dm");
+  env.xaxisGroup.clickValue("probe");
+  const dmInteractiveProbeNodeCount = plotNodeKeys(env.paretoHost.innerHTML).length;
+  env.protocolGroup.clickValue("dm_fullctx");
   env.xaxisGroup.clickValue("probe");
   const dmProbeHtml = env.paretoHost.innerHTML;
 
@@ -671,6 +684,7 @@ function plotNodeKeys(svgHtml) {{
     tokensIncludesDeepseek: tokensNodeKeys.includes("deepseek-v4.1-flash-isoquant"),
     tokensLegendCount,
     tokensHasInvalidNumber: tokensSvg.includes("NaN") || tokensSvg.includes("Infinity"),
+    dmInteractiveProbeNodeCount,
     dmProbeHasEmptyOverlay: dmProbeHtml.includes("pareto-empty-overlay"),
     unpricedCostHasEmptyOverlay: unpricedCostHtml.includes("pareto-empty-overlay"),
     unpricedCostHasTrapselAction: unpricedCostHtml.includes('data-empty-action="trapsel"'),
@@ -697,7 +711,7 @@ function plotNodeKeys(svgHtml) {{
     # Cost sorting keeps unpriced model last in both directions
     assert res["costDescOrder"][0] == "claude-opus-5.5"
     assert res["costDescOrder"][-1] == "deepseek-v4.1-flash-isoquant"
-    assert res["costAscOrder"][0] == "clef-flash-dm"
+    assert res["costAscOrder"][0] == "pplx-decider-v1.2-dm"
     assert res["costAscOrder"][-1] == "deepseek-v4.1-flash-isoquant"
 
     # Row drawers
@@ -706,17 +720,18 @@ function plotNodeKeys(svgHtml) {{
     assert res["dsDrawerHasDash"] is True
 
     # Pareto cost & tokens plots
-    assert res["costNodeCount"] == 12
+    assert res["costNodeCount"] == 17
     assert res["costIncludesDeepseek"] is False
-    assert res["costLegendCount"] == 12
+    assert res["costLegendCount"] == 17
     assert res["costHasInvalidNumber"] is False
 
-    assert res["tokensNodeCount"] == 13
+    assert res["tokensNodeCount"] == 18
     assert res["tokensIncludesDeepseek"] is True
-    assert res["tokensLegendCount"] == 13
+    assert res["tokensLegendCount"] == 18
     assert res["tokensHasInvalidNumber"] is False
 
-    # PR #43 empty-state overlay preserved for dm+probe and all-unpriced cost
+    # PR #43 empty-state overlay preserved for dm_fullctx+probe and all-unpriced cost; interactive dm+probe plots 10
+    assert res["dmInteractiveProbeNodeCount"] == 10
     assert res["dmProbeHasEmptyOverlay"] is True
     assert res["unpricedCostHasEmptyOverlay"] is True
     assert res["unpricedCostHasTrapselAction"] is True

@@ -780,14 +780,13 @@ function computeCapability3DScale(models, baselines, splitKey) {
           underlying_probe_pct: m?.underlying_probe_pct,
         };
 
-  const getBaselineDeltaV = (b) =>
-    splitKey === "d2" && b.d2_delta_v !== undefined
-      ? b.d2_delta_v
-      : splitKey === "d3" && b.d3_delta_v !== undefined
-        ? b.d3_delta_v
-        : splitKey === "cold" && b.cold_delta_v !== undefined
-          ? b.cold_delta_v
-          : b.base_delta_v;
+  const getBaselineDeltaV = (b) => {
+    if (!b) return null;
+    if (splitKey === "d2") return b.d2_delta_v ?? null;
+    if (splitKey === "d3") return b.d3_delta_v ?? null;
+    if (splitKey === "cold") return b.cold_delta_v ?? null;
+    return b.base_delta_v ?? null;
+  };
 
   const xVals = [];
   const absDeltaV = [];
@@ -803,11 +802,21 @@ function computeCapability3DScale(models, baselines, splitKey) {
     if (Number.isFinite(lc)) zVals.push(lc);
   }
 
+  let hasPlottedBaseline = false;
   for (const b of safeBaselines) {
     if (b && (b.key === "do_nothing" || b.key === "overcautious_all_red")) {
-      const dv = Number(getBaselineDeltaV(b));
-      if (Number.isFinite(dv)) absDeltaV.push(Math.abs(dv));
+      const rawDv = getBaselineDeltaV(b);
+      if (rawDv !== null && rawDv !== undefined && rawDv !== "" && typeof rawDv !== "boolean") {
+        const dv = Number(rawDv);
+        if (Number.isFinite(dv)) {
+          absDeltaV.push(Math.abs(dv));
+          hasPlottedBaseline = true;
+        }
+      }
     }
+  }
+  if (hasPlottedBaseline) {
+    xVals.push(0);
   }
 
   // Dynamic X domain (Backup Selectivity, pp) with minimum span and padding
@@ -1009,11 +1018,14 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
     // Add non-AI reference floor markers (Do-Nothing / Pass All & OverCautious / Always Backup)
     if (baselines) {
       const refs = baselines.filter((b) => b.key === "do_nothing" || b.key === "overcautious_all_red");
-      refs.forEach((b, idx) => {
-        const dv = getBaselineDeltaV(b);
+      refs.forEach((b) => {
+        const rawDv = getBaselineDeltaV(b);
+        if (rawDv === null || rawDv === undefined || rawDv === "" || typeof rawDv === "boolean") return;
+        const dv = Number(rawDv);
+        if (!Number.isFinite(dv)) return;
         const y = mapY(dv);
-        const x = idx === 0 ? -2.2 : -1.1;
-        const z = -2.4;
+        const x = mapX(0);
+        const z = mapZ(0);
         const box = new THREE.Mesh(
           new THREE.BoxGeometry(0.22, 0.22, 0.22),
           new THREE.MeshStandardMaterial({ color: 0xf87171, emissive: 0xef4444, emissiveIntensity: 0.35 })
@@ -1069,12 +1081,21 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
     if (hits.length && tooltipEl) {
       const { model, sp } = hits[0].object.userData;
       const zh = isZh();
+      const t = (key, fallback) =>
+        window.SPOF_I18N && typeof window.SPOF_I18N.t === "function" ? window.SPOF_I18N.t(key, fallback) : fallback;
+      const utils = window.SPOF_LEADERBOARD_UTILS || {};
+      const toFinite = (v) => {
+        if (v === "" || v === null || v === undefined || typeof v === "boolean") return null;
+        if (typeof v === "string" && v.trim() === "") return null;
+        const n = Number(v);
+        return Number.isFinite(n) ? n : null;
+      };
       const fmtK = (v) => (
         v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))
           ? `${Number(v) >= 0 ? "+" : "-"}$${Math.abs(Number(v)).toFixed(1)}k`
           : "—"
       );
-      const probeStr = (model.is_full_context || model.is_decision_model)
+      const probeStr = model.is_full_context
         ? (zh ? "全量披露" : "Full-Ctx")
         : Number.isFinite(sp.underlying_probe_pct)
         ? `${Number(sp.underlying_probe_pct).toFixed(1)}%`
@@ -1085,6 +1106,36 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
       const recallStr = Number.isFinite(sp.active_recall)
         ? `${Number(sp.active_recall).toFixed(1)}%`
         : "—";
+      const costInfo = typeof utils.normalizeCost === "function"
+        ? utils.normalizeCost(model)
+        : (() => {
+            const usd = toFinite(model.est_usd);
+            if (usd !== null) return { usd, converted: false, nativeRmb: null };
+            const rmb = toFinite(model.est_rmb);
+            if (rmb !== null) return { usd: rmb / 7.25, converted: true, nativeRmb: rmb };
+            return null;
+          })();
+      const fmtCostFn = typeof utils.fmtCost === "function"
+        ? utils.fmtCost
+        : (ci) => (ci ? `${ci.converted ? "~" : ""}$${ci.usd.toFixed(2)}` : "—");
+      const costStr = costInfo
+        ? `${fmtCostFn(costInfo)}${costInfo.converted ? ` (¥${costInfo.nativeRmb.toFixed(2)})` : ""}`
+        : "—";
+      const tokensStr = typeof utils.fmtTokens === "function"
+        ? utils.fmtTokens(model.total_tokens_m)
+        : (() => {
+            const n = toFinite(model.total_tokens_m);
+            return n === null ? "—" : `${n.toFixed(2)}M`;
+          })();
+      const cacheStr = typeof utils.fmtCacheHit === "function"
+        ? utils.fmtCacheHit(model.cache_hit_pct)
+        : (() => {
+            const n = toFinite(model.cache_hit_pct);
+            return n === null ? "—" : `${n.toFixed(1)}%`;
+          })();
+      const costLabel = t("lb.tt.cost", zh ? "运行成本 (全 64 局)" : "Run Cost (All 64)");
+      const tokensLabel = t("lb.tt.tokens", zh ? "总 Token (全 64 局)" : "Tokens (All 64)");
+      const cacheLabel = t("lb.tt.cache", zh ? "缓存命中率" : "Cache Hit %");
       tooltipEl.innerHTML = `
         <div class="tt-head"><span>${esc(model.label)}</span><span class="dot" style="background:${safeColor(model.color)}"></span></div>
         <div class="tt-grid">
@@ -1092,9 +1143,16 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
           <span class="tt-k">${zh ? "假备份选择性" : "Backup Selectivity"}</span><span class="tt-v">${trapStr}</span>
           <span class="tt-k">${zh ? "主动止损率" : "Loss-Cut Rate"}</span><span class="tt-v">${recallStr}</span>
           <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${esc(probeStr)}</span>
+          <span class="tt-k">${esc(costLabel)}</span><span class="tt-v">${esc(costStr)}</span>
+          <span class="tt-k">${esc(tokensLabel)}</span><span class="tt-v">${esc(tokensStr)}</span>
+          <span class="tt-k">${esc(cacheLabel)}</span><span class="tt-v">${esc(cacheStr)}</span>
         </div>`;
-      tooltipEl.style.left = `${Math.min(rect.width - 250, Math.max(12, e.clientX - rect.left + 14))}px`;
-      tooltipEl.style.top = `${Math.min(rect.height - 120, Math.max(12, e.clientY - rect.top - 12))}px`;
+      const ttW = tooltipEl.offsetWidth || 250;
+      const ttH = tooltipEl.offsetHeight || 180;
+      const maxLeft = Math.max(12, rect.width - ttW - 12);
+      const maxTop = Math.max(12, rect.height - ttH - 12);
+      tooltipEl.style.left = `${Math.min(maxLeft, Math.max(12, e.clientX - rect.left + 14))}px`;
+      tooltipEl.style.top = `${Math.min(maxTop, Math.max(12, e.clientY - rect.top - 12))}px`;
       tooltipEl.classList.add("visible");
       stage.style.cursor = "pointer";
       const nextKey = model.key || model.label;

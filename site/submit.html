@@ -202,25 +202,25 @@ spof-bench --pack core --groups base \
           <div class="kumo-layer-head">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span style="color:var(--text-color-kumo-strong);font-weight:600;" data-i18n="sub.optC.t">Option C · Decision Model Edition</span>
-              <span class="edition-pill" data-i18n="sub.optC.badge">Full-Context Closed-Set Policy</span>
+              <span class="edition-pill" data-i18n="sub.optC.badge">Interactive Matched Budget (B=4/5)</span>
             </div>
             <button class="btn btn-sm" data-copy-target="cmd-dm" data-i18n="copy.btn">Copy</button>
           </div>
           <div class="kumo-layer-primary" style="gap:12px;">
             <p style="margin:0;color:var(--ink-2);" data-i18n="sub.optC.d">
-              Unified protocol for non-autoregressive System-1 decision models via OpenRouter Decisions API (Clef 2, Clef Flash, Microsoft-Decision-1.1) or TypeSafe Jev. Supplies full period disclosures inline and evaluates all closed-set actions in one pass with no chain of thought or external solver.
+              Unified protocol for non-autoregressive System-1 decision models via OpenRouter Decisions API (Perplexity Decider V1.2, Clef 2, Drex Max Finance, Liquid d1.3-ultra, and more) or TypeSafe Jev. Pass --interactive for the official matched 4–5 checks/round leaderboard track (omit --interactive for the optional Full-Context upper-bound ablation).
             </p>
-            <pre id="cmd-dm" class="code-block"># OpenRouter Decisions API (e.g., cloudflare/clef-2, cloudflare/clef-flash)
+            <pre id="cmd-dm" class="code-block"># Official matched-budget (B=4/5) leaderboard run via OpenRouter Decisions API
 export OPENROUTER_API_KEY="sk-or-..."
-spof-bench-dm --provider openrouter --model cloudflare/clef-2 \
-  --pack core --groups base --workers 8 \
-  --checkpoint ckpt_clef2.jsonl --save-transcripts --out eval_clef2_out.json
+spof-bench-dm --provider openrouter --model perplexity/pplx-decider-v1.2 \
+  --interactive --pack core --groups base --workers 8 \
+  --checkpoint ckpt_pplx12_int.jsonl --save-transcripts --out eval_pplx12_int.json
 
-# TypeSafe Jev System One API
+# TypeSafe Jev System One API (matched-budget interactive)
 export TYPESAFE_API_KEY="..."
 spof-bench-dm --provider jev --model jev-latest \
-  --pack core --groups base --workers 8 \
-  --checkpoint ckpt_jev.jsonl --save-transcripts --out eval_jev_out.json</pre>
+  --interactive --pack core --groups base --workers 8 \
+  --checkpoint ckpt_jev_int.jsonl --save-transcripts --out eval_jev_int.json</pre>
           </div>
         </div>
       </div>

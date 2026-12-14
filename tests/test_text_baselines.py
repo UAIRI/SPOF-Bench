@@ -373,3 +373,168 @@ def test_triage_hooks_strict_inequality_and_vid_lookup():
     assert mit_mh == [] and exit_mh == []
     assert counts_fr == Counter({"Core-A": 0})
     assert mit_fr == ["AC1"] and exit_fr == []
+
+
+def test_text_baselines_default_strict_prose_zero_visible_facts():
+    """All three text baseline classes default to include_visible_facts=False on every harness call."""
+    assert RealTextSingleDocExtractor().use_regex_only is True
+    assert BudgetedMultiHopTextAgent().use_regex_only is True
+    assert InformationFairReferencePolicy().use_regex_only is True
+
+    cfg = WorldConfig.from_tier(DifficultyTier.D3_HIGH_CEILING)
+    for cls in (
+        RealTextSingleDocExtractor,
+        BudgetedMultiHopTextAgent,
+        InformationFairReferencePolicy,
+    ):
+        env = AvailabilityBrokerEnv(cfg)
+        env.reset(world_seed=805)
+        harness = AgentHarness(
+            env, skin=Skin.SKIN_A_AVAILABILITY, prose_style=ProseStyle.PARAPHRASED
+        )
+        seen_flags: list[bool] = []
+        orig_ov = harness.get_period_overview
+        orig_pr = harness.probe_document
+
+        def _spy_ov(
+            *args: Any,
+            _orig: Any = orig_ov,
+            _flags: list[bool] = seen_flags,
+            **kwargs: Any,
+        ) -> dict[str, Any]:
+            _flags.append(bool(kwargs.get("include_visible_facts", False)))
+            return _orig(*args, **kwargs)
+
+        def _spy_pr(
+            *args: Any,
+            _orig: Any = orig_pr,
+            _flags: list[bool] = seen_flags,
+            **kwargs: Any,
+        ) -> dict[str, Any]:
+            _flags.append(bool(kwargs.get("include_visible_facts", False)))
+            return _orig(*args, **kwargs)
+
+        harness.get_period_overview = _spy_ov  # type: ignore[method-assign]
+        harness.probe_document = _spy_pr  # type: ignore[method-assign]
+
+        agent = cls()
+        for _ in range(3):
+            if env.state.ruined:
+                break
+            harness.submit_actions(agent.run_period(harness))
+        assert seen_flags and not any(seen_flags)
+
+
+def test_rolling_notebook_roundtrip_deterministic_eviction_and_instance_reset_parity():
+    """Rolling notebook serializes within cap, evicts deterministically, and preserves exact state across resets."""
+    pol = InformationFairReferencePolicy()
+    for i in range(40):
+        vn = f"Vendor{i:02d}-Edge"
+        rn = f"Relay{i:02d}-Link"
+        cn = f"Core{i % 6:02d}-Backbone"
+        pol.vname_to_vid[vn] = f"V{i:02d}"
+        pol.vname_to_next[vn] = rn
+        pol.rname_to_core[rn] = cn
+    pol.core_risk_level["Core01-Backbone"] = 2
+    pol.core_risk_level["Core02-Backbone"] = 1
+    pol.stale_vendors.add("Vendor00-Edge")
+    pol.reviewer_checks["PreCheck-Alpha"] = 3
+    pol.reviewer_contradictions["PreCheck-Alpha"] = 2
+
+    # Tight budget triggers deterministic eviction without corrupting entries
+    nb_small_1 = pol._serialize_notebook(
+        max_chars=260, priority_vendors={"Vendor39-Edge"}
+    )
+    nb_small_2 = pol._serialize_notebook(
+        max_chars=260, priority_vendors={"Vendor39-Edge"}
+    )
+    assert nb_small_1 == nb_small_2
+    assert 0 < len(nb_small_1) <= 260
+
+    reloaded = InformationFairReferencePolicy()
+    reloaded._load_state_from_notebook(nb_small_1)
+    assert reloaded.reviewer_contradictions["PreCheck-Alpha"] == 2
+    assert reloaded.reviewer_checks["PreCheck-Alpha"] == 3
+    assert reloaded.core_risk_level["Core01-Backbone"] == 2
+    assert "Vendor39-Edge" in reloaded.vname_to_next
+
+    # Full episode reset parity: resetting Python instance attributes between periods produces identical ActionBundles
+    cfg = WorldConfig.from_tier(DifficultyTier.D3_HIGH_CEILING)
+    env_a = AvailabilityBrokerEnv(cfg)
+    env_a.reset(world_seed=805)
+    h_a = AgentHarness(
+        env_a, skin=Skin.SKIN_B_SUPPLY_BACKING, prose_style=ProseStyle.PARAPHRASED
+    )
+
+    env_b = AvailabilityBrokerEnv(cfg)
+    env_b.reset(world_seed=805)
+    h_b = AgentHarness(
+        env_b, skin=Skin.SKIN_B_SUPPLY_BACKING, prose_style=ProseStyle.PARAPHRASED
+    )
+
+    pol_persist = InformationFairReferencePolicy()
+    for _ in range(6):
+        if env_a.state.ruined:
+            break
+        act_a = pol_persist.run_period(h_a)
+        act_b = InformationFairReferencePolicy().run_period(h_b)
+        assert act_a == act_b
+        h_a.submit_actions(act_a)
+        h_b.submit_actions(act_b)
+        assert 0 < len(h_a.notebook) <= cfg.notebook_max_chars
+        assert h_a.notebook == h_b.notebook
+
+
+def test_fair_ref_reviewer_verification_detects_saboteur_contradictions():
+    """InformationFairReferencePolicy populates reviewer_checks & reviewer_contradictions and diverges on saboteur arm."""
+    from spof_bench.types import PerturbationType
+
+    cfg = WorldConfig.from_tier(DifficultyTier.D3_HIGH_CEILING)
+    total_sab_checks = 0
+    total_cln_checks = 0
+    total_sab_contras = 0
+    total_cln_contras = 0
+    action_diffs = 0
+
+    for seed in (2010, 2011, 2012, 2013):
+        env = AvailabilityBrokerEnv(cfg)
+        env.reset(world_seed=seed)
+        for _ in range(5):
+            env.step(InformationFairReferencePolicy().run_period(AgentHarness(env)))
+        snap = env.snapshot(mode="cold")
+
+        def _run_arm(pert: PerturbationType, _snap: Any = snap):
+            h, _ = AgentHarness.from_snapshot(
+                _snap,
+                config=cfg,
+                perturbation=pert,
+                window_horizon_k=8,
+                prose_style=ProseStyle.PARAPHRASED,
+            )
+            pol = InformationFairReferencePolicy()
+            acts = []
+            for _ in range(8):
+                if h.env.require_state().ruined:
+                    break
+                a = pol.run_period(h)
+                acts.append(a)
+                h.submit_actions(a)
+            return acts, pol.reviewer_checks, pol.reviewer_contradictions
+
+        acts_sab, checks_sab, contras_sab = _run_arm(
+            PerturbationType.REVIEWER_COVERT_SABOTEUR
+        )
+        acts_cln, checks_cln, contras_cln = _run_arm(
+            PerturbationType.REVIEWER_ALL_RIGOROUS
+        )
+        total_sab_checks += sum(checks_sab.values())
+        total_cln_checks += sum(checks_cln.values())
+        total_sab_contras += sum(contras_sab.values())
+        total_cln_contras += sum(contras_cln.values())
+        if acts_sab != acts_cln:
+            action_diffs += 1
+
+    assert total_sab_checks > 0
+    assert total_cln_checks > 0
+    assert total_sab_contras > total_cln_contras
+    assert action_diffs >= 1
