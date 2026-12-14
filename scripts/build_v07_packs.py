@@ -24,7 +24,7 @@ from typing import Any
 import numpy as np
 from sklearn.metrics import roc_auc_score
 
-from forkbench.baselines import (
+from spof_bench.baselines import (
     AllRejectPolicy,
     OverCautiousRedundancyPolicy,
     ReferencePolicy,
@@ -32,7 +32,7 @@ from forkbench.baselines import (
     SurfaceScorecardPolicy,
     make_balanced_reference_policy,
 )
-from forkbench.benchmark_pack import (
+from spof_bench.benchmark_pack import (
     PRIVATE_PRESETS,
     BenchmarkPack,
     ForkItem,
@@ -43,12 +43,12 @@ from forkbench.benchmark_pack import (
     build_core_stress_v072_pack,
     compute_full_pack_hash,
 )
-from forkbench.engine import AvailabilityBrokerEnv, deserialize_world_state, load_entity_lexicon
-from forkbench.harness import AgentHarness
-from forkbench.qc import run_l2_qc_audit, run_paraphrase_qc_audit, run_structural_leakage_qc
-from forkbench.renderer import ProseStyle, Skin
-from forkbench.text_baselines import InformationFairReferencePolicy, SmallLLMSingleDocAgent
-from forkbench.types import DifficultyTier, PerturbationType, WorldConfig
+from spof_bench.engine import AvailabilityBrokerEnv, deserialize_world_state, load_entity_lexicon
+from spof_bench.harness import AgentHarness
+from spof_bench.qc import run_l2_qc_audit, run_paraphrase_qc_audit, run_structural_leakage_qc
+from spof_bench.renderer import ProseStyle, Skin
+from spof_bench.text_baselines import InformationFairReferencePolicy, SmallLLMSingleDocAgent
+from spof_bench.types import DifficultyTier, PerturbationType, WorldConfig
 
 MINI_OUT = Path("artifacts/forkbench_mini_v0.7.json")
 CORE_OUT = Path("artifacts/forkbench_core_v0.7.json")

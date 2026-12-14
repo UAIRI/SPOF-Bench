@@ -10,18 +10,18 @@ from pathlib import Path
 
 import pytest
 
-from forkbench.benchmark_pack import (
+from spof_bench.benchmark_pack import (
     PRIVATE_SEED_MAX,
     PRIVATE_SEED_MIN,
     audit_pack_design_integrity,
     build_benchmark_pack,
 )
-from forkbench.engine import (
+from spof_bench.engine import (
     DEFAULT_PUBLIC_LEXICON,
     EntityLexicon,
     load_entity_lexicon,
 )
-from forkbench.qc import (
+from spof_bench.qc import (
     run_l2_qc_audit,
     run_paraphrase_qc_audit,
     run_structural_leakage_qc,
@@ -169,7 +169,7 @@ def test_load_entity_lexicon_disjoint_and_validation(tmp_path: Path) -> None:
 
 def test_public_mini_pack_snapshots_and_frozen_hashes_unchanged() -> None:
     """Default lexicon parameterization must preserve frozen pack hashes and world snapshots bit-for-bit."""
-    from forkbench.benchmark_pack import BenchmarkPack
+    from spof_bench.benchmark_pack import BenchmarkPack
 
     frozen_mini = BenchmarkPack.load(REPO_ROOT / "artifacts" / "forkbench_mini_v0.7.json", verify=True)
     assert frozen_mini.pack_hash == FROZEN_MINI_V07_HASH
@@ -238,7 +238,7 @@ def test_private_mini_pack_generation_seed_isolation_and_lexicon_disjointness(tm
 
 
 def test_private_lexicon_passes_offline_qc_gates(tmp_path: Path) -> None:
-    from forkbench.types import DifficultyTier
+    from spof_bench.types import DifficultyTier
 
     lex_path = _write_private_lexicon_file(tmp_path)
     lex = load_entity_lexicon(lex_path, require_disjoint_from_public=True)

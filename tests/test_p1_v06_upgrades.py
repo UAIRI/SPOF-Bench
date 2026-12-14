@@ -17,17 +17,17 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from forkbench.benchmark_pack import BenchmarkPack, build_benchmark_pack
-from forkbench.engine import AvailabilityBrokerEnv
-from forkbench.harness import AgentHarness
-from forkbench.qc import run_paraphrase_qc_audit
-from forkbench.renderer import ProseStyle, Skin
-from forkbench.runner import BenchmarkRunner, LLMBackend, LLMResponse, MockPersonaBackend, TokenUsage
-from forkbench.text_baselines import (
+from spof_bench.benchmark_pack import BenchmarkPack, build_benchmark_pack
+from spof_bench.engine import AvailabilityBrokerEnv
+from spof_bench.harness import AgentHarness
+from spof_bench.qc import run_paraphrase_qc_audit
+from spof_bench.renderer import ProseStyle, Skin
+from spof_bench.runner import BenchmarkRunner, LLMBackend, LLMResponse, MockPersonaBackend, TokenUsage
+from spof_bench.text_baselines import (
     InformationFairReferencePolicy,
     SmallLLMSingleDocAgent,
 )
-from forkbench.types import DifficultyTier, PerturbationType, ReviewerTier, WorldConfig
+from spof_bench.types import DifficultyTier, PerturbationType, ReviewerTier, WorldConfig
 
 
 def test_p1_fairref_decoupled_paraphrase_invariance_and_zero_llm_leak():
@@ -138,7 +138,7 @@ class _DummySmallJSONBackend(LLMBackend):
 
     def complete(self, messages, tools) -> LLMResponse:
         assert tools == [], "SmallLLMSingleDocAgent MUST NOT pass tools to the small LLM!"
-        from forkbench.text_baselines import _fallback_parse_paraphrased_surface
+        from spof_bench.text_baselines import _fallback_parse_paraphrased_surface
         parsed = _fallback_parse_paraphrased_surface(messages[-1]["content"])
         return LLMResponse(
             tool_calls=[],
@@ -191,8 +191,10 @@ def test_p1_small_llm_singledoc_tool_free_and_mini_v06_pack(tmp_path: Path):
         pack_hash=pack_v06.pack_hash,
         items=[it for it in pack_v06.items if it.group in ("base", "reviewer_saboteur")][:12],
     )
+    from spof_bench import __version__
+
     out = BenchmarkRunner(MockPersonaBackend("frontier_multihop"), runoff_samples=300).run_pack(sab_sub)
-    assert out["run_metadata"]["forkbench_version"] == "0.7.0"
+    assert out["run_metadata"]["forkbench_version"] == __version__
     assert out["profile"]["axis3_saboteur_bad_accept_rate"] is not None or len(
         [r for r in out["items"] if r["group"] == "reviewer_saboteur"]
     ) == 0

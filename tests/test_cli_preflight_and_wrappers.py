@@ -13,18 +13,18 @@ from typing import Any
 
 import pytest
 
-import forkbench.cli as cli_mod
-import forkbench.decision_model as dm_mod
-from forkbench.benchmark_pack import BenchmarkPack
-from forkbench.cli_preflight import (
+import spof_bench.cli as cli_mod
+import spof_bench.decision_model as dm_mod
+from spof_bench.benchmark_pack import BenchmarkPack
+from spof_bench.cli_preflight import (
     default_eval_output_path,
     load_and_filter_pack,
     read_api_key_file,
     resolve_dm_api_key,
     resolve_llm_api_key,
 )
-from forkbench.runner import BenchmarkRunner
-from forkbench.verify_replay import verify_eval
+from spof_bench.runner import BenchmarkRunner
+from spof_bench.verify_replay import verify_eval
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 

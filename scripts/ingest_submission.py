@@ -15,12 +15,14 @@ import argparse
 import json
 import math
 import re
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from forkbench.benchmark_pack import BenchmarkPack, resolve_pack_path
-from forkbench.verify_replay import extract_probe_counts, load_eval_payload, verify_eval
+from spof_bench.benchmark_pack import BenchmarkPack, resolve_pack_path
+from spof_bench.privacy import scan_json_file, scan_mapping
+from spof_bench.verify_replay import extract_probe_counts, load_eval_payload, verify_eval
 
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -156,6 +158,31 @@ def main(argv: list[str] | None = None) -> None:
             ap.error(f"--held-out-verified-date must be YYYY-MM-DD (got {args.held_out_verified_date!r}): {exc}")
 
     sub_path = Path(args.submission)
+
+    cli_metadata = {
+        "key": args.key,
+        "label": args.label,
+        "family": args.family,
+        "tag": args.tag,
+        "tag_zh": args.tag_zh,
+        "summary": args.summary,
+        "summary_zh": args.summary_zh,
+    }
+    privacy_findings = scan_mapping(cli_metadata, file_path="cli_args")
+    try:
+        privacy_findings.extend(scan_json_file(sub_path))
+    except (FileNotFoundError, OSError, json.JSONDecodeError, ValueError) as exc:
+        print(f"ERROR: failed to scan submission {sub_path}: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+    if privacy_findings:
+        print(
+            f"ERROR: privacy scan rejected submission/metadata with {len(privacy_findings)} finding(s):",
+            file=sys.stderr,
+        )
+        for finding in privacy_findings:
+            print(f"  - {finding.format_line()}", file=sys.stderr)
+        raise SystemExit(1)
+
     rc = verify_eval(args.pack, sub_path, tol=1e-4)
     if rc != 0:
         raise SystemExit(rc)

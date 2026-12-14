@@ -4,8 +4,12 @@ SPOF-Bench maintains two verification tracks:
 
 ## Track 1: Public CI Replay-Verified Submission (Pull Request)
 
-1. **Run the frozen primary split (`Core Base-64`):**
+1. **Configure your provider API key and run the frozen primary split (`Core Base-64`):**
+
+   Set the environment variable matching your provider (`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or `TYPESAFE_API_KEY` for TypeSafe Jev decision models):
+
    ```bash
+   export OPENAI_API_KEY="sk-..."   # or OPENROUTER_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY
    spof-bench \
      --pack core --groups base \
      --provider openai --model YOUR_MODEL \
@@ -13,7 +17,7 @@ SPOF-Bench maintains two verification tracks:
      --checkpoint ckpt_run.jsonl \
      --save-transcripts --out eval_run.json
    ```
-   *(Or via UK AISI Inspect AI: `inspect eval forkbench/spofbench_core_v07 --model PROVIDER/MODEL` — or `spof_bench/spofbench_core_v07` — which saves transcripts automatically.)*
+   *(Or via UK AISI Inspect AI: `inspect eval spof_bench/spofbench_core_v07 --model PROVIDER/MODEL` — which saves transcripts automatically; or via `spof-bench-dm` for System-1 decision models.)*
 
 2. **Verify deterministic offline replay and export a compact CI-replayable submission:**
    ```bash

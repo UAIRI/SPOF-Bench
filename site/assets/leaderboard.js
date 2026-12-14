@@ -759,6 +759,20 @@
 
       placedLabels.push({ xMin, xMax, ly });
 
+      const labelAnchorY = ly + 4;
+      const dx = lx - cx;
+      const dy = labelAnchorY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (Math.abs(ly - (cy - 4)) > 20 || dist > r + 26) {
+        const ux = dist > 0 ? dx / dist : 0;
+        const uy = dist > 0 ? dy / dist : 0;
+        const x1 = cx + ux * (r + 2);
+        const y1 = cy + uy * (r + 2);
+        const x2 = anchor === "start" ? lx - 3 : lx + 3;
+        const y2 = labelAnchorY;
+        labelsSvg += `<line class="pareto-label-connector" data-key="${esc(m.key)}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${color}" stroke-width="1" stroke-dasharray="2,2" opacity="0.45" />`;
+      }
+
       labelsSvg += `<text class="pareto-label-title" data-key="${esc(m.key)}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="#ffffff">${esc(titleText)}</text>`;
       labelsSvg += `<text class="pareto-label-sub" data-key="${esc(m.key)}" x="${lx.toFixed(1)}" y="${(ly + 14).toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(subMeta)}</text>`;
     }
@@ -1300,7 +1314,7 @@
 
         const ctaHtml = isDm
           ? `<a class="btn btn-sm btn-primary" href="submit.html#decision-model">${zh ? "运行决策型模型协议 →" : "Run Decision Model Protocol →"}</a>`
-          : `<a class="btn btn-sm btn-primary" href="replays.html">${zh ? `查看 ${esc(m.label)} 案例回放 →` : `Inspect ${esc(m.label)} Case Studies →`}</a>`;
+          : `<a class="btn btn-sm btn-primary" href="replays.html?left=${encodeURIComponent(m.key)}">${zh ? `查看 ${esc(m.label)} 案例回放 →` : `Inspect ${esc(m.label)} Case Studies →`}</a>`;
 
         const heldOutStripHtml = isHeldOut
           ? (() => {

@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from forkbench import (
+from spof_bench import (
     ActionBundle,
     AvailabilityBrokerEnv,
     DifficultyTier,
@@ -25,10 +25,10 @@ from forkbench import (
     WorldConfig,
     evaluate_runoff,
 )
-from forkbench.baselines import ReferencePolicy
-from forkbench.benchmark_pack import BenchmarkPack, build_benchmark_pack
-from forkbench.harness import AgentHarness
-from forkbench.runner import (
+from spof_bench.baselines import ReferencePolicy
+from spof_bench.benchmark_pack import BenchmarkPack, build_benchmark_pack
+from spof_bench.harness import AgentHarness
+from spof_bench.runner import (
     BenchmarkRunner,
     LLMBackend,
     LLMResponse,
@@ -264,8 +264,10 @@ def test_v05_axis2_did_zero_for_donothing_and_axis1_splits_metadata():
     dn_out = BenchmarkRunner(_DoNothingBackend(), runoff_samples=400).run_pack(dn_sub)
     assert abs(dn_out["profile"]["axis2_shock_did_vs_dn"]) < 1e-6
     assert "run_metadata" in dn_out
+    from spof_bench import __version__
+
     assert dn_out["run_metadata"]["pack_hash"] == pack.pack_hash
-    assert dn_out["run_metadata"]["forkbench_version"] == "0.7.0"
+    assert dn_out["run_metadata"]["forkbench_version"] == __version__
     assert dn_out["run_metadata"]["eval_framing_mode"] == "natural"
 
     # Check Axis 1 sub-metrics & FairRef ratio-of-means & non_kpi exclusion
@@ -288,7 +290,7 @@ def test_v05_axis2_did_zero_for_donothing_and_axis1_splits_metadata():
 
 
 def test_public_entity_lexicon_zero_real_brands():
-    from forkbench.engine import (
+    from spof_bench.engine import (
         _FICTIONAL_RELAY_NAMES,
         _FICTIONAL_REVIEWER_NAMES,
         _FICTIONAL_UPSTREAM_NAMES,
@@ -313,7 +315,7 @@ def test_pack_load_deduplicates_snapshot_verification_and_rejects_duplicate_tamp
     monkeypatch, tmp_path: Path
 ):
     import json
-    import forkbench.benchmark_pack as bp
+    import spof_bench.benchmark_pack as bp
 
     repo_root = Path(__file__).resolve().parents[1]
     core_path = repo_root / "artifacts" / "forkbench_core_v0.7.json"
