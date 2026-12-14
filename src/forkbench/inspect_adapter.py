@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import sys
-import warnings
 from typing import Any
+import warnings
 
 import spof_bench.inspect_adapter as _impl
 
@@ -16,8 +16,7 @@ warnings.warn(
 )
 
 if _impl.HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
-    from inspect_ai import Task
-    from inspect_ai import task as _inspect_task
+    from inspect_ai import Task, task as _inspect_task
 
     DEFAULT_CORE_PACK = _impl.DEFAULT_CORE_PACK
     DEFAULT_MINI_PACK = _impl.DEFAULT_MINI_PACK

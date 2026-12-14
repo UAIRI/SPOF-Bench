@@ -1,3 +1,0 @@
-# Revisions ignored by `git blame --ignore-revs-file .git-blame-ignore-revs`
-# Bulk Python formatting with `ruff format src scripts tests`
-90255328020d78a3ba3171bc82707850a1313594

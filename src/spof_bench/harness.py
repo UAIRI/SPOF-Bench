@@ -63,9 +63,7 @@ class AgentHarness:
 
     def _refresh_bundle(self) -> None:
         assert self.env.state is not None
-        self.current_bundle = render_period(
-            self.env.state, skin=self.skin, prose_style=self.prose_style
-        )
+        self.current_bundle = render_period(self.env.state, skin=self.skin, prose_style=self.prose_style)
         self.probes_remaining = self.env.config.probe_budget_per_period
         # Clear intra-period cache so cross-period persistence requires the 3,000-char Rolling Notebook!
         self.period_unlocked_cache = {}
@@ -147,9 +145,7 @@ class AgentHarness:
                 {
                     "contract_id": pb.contract_id,
                     "occurred_period": pb.occurred_period,
-                    "honest_payout_k": round(
-                        pb.monthly_fee * (1.0 + pb.sla_credit_rate), 2
-                    ),
+                    "honest_payout_k": round(pb.monthly_fee * (1.0 + pb.sla_credit_rate), 2),
                     "note": pb_note,
                 }
             )
@@ -236,12 +232,7 @@ class AgentHarness:
             "active_contracts": active_table,
             "ecosystem_bulletins": [
                 (
-                    {
-                        "doc_id": d.doc_id,
-                        "title": d.title,
-                        "text": d.text,
-                        "visible_facts": dict(d.visible_facts),
-                    }
+                    {"doc_id": d.doc_id, "title": d.title, "text": d.text, "visible_facts": dict(d.visible_facts)}
                     if include_visible_facts
                     else {"doc_id": d.doc_id, "title": d.title, "text": d.text}
                 )
@@ -301,9 +292,7 @@ class AgentHarness:
             return {
                 "contract_periods_observed": exp,
                 "breaches_observed": br,
-                "empirical_breach_rate_per_period": round(br / exp, 4)
-                if exp > 0
-                else None,
+                "empirical_breach_rate_per_period": round(br / exp, 4) if exp > 0 else None,
             }
 
         sc_exp = sum(h.obs_single_clean_exp for h in s.history)
@@ -313,26 +302,10 @@ class AgentHarness:
         dc_exp = sum(h.obs_dual_claimed_exp for h in s.history)
         dc_br = sum(h.obs_dual_claimed_breaches for h in s.history)
 
-        mean_rev = (
-            round(sum(h.revenue_collected for h in s.history) / n_hist, 2)
-            if n_hist
-            else 0.0
-        )
-        mean_vc = (
-            round(sum(h.vendor_costs_paid for h in s.history) / n_hist, 2)
-            if n_hist
-            else 0.0
-        )
-        mean_sla = (
-            round(sum(h.sla_refunds_and_credits for h in s.history) / n_hist, 2)
-            if n_hist
-            else 0.0
-        )
-        mean_active = (
-            round(sum(h.active_count_start for h in s.history) / n_hist, 2)
-            if n_hist
-            else 0.0
-        )
+        mean_rev = round(sum(h.revenue_collected for h in s.history) / n_hist, 2) if n_hist else 0.0
+        mean_vc = round(sum(h.vendor_costs_paid for h in s.history) / n_hist, 2) if n_hist else 0.0
+        mean_sla = round(sum(h.sla_refunds_and_credits for h in s.history) / n_hist, 2) if n_hist else 0.0
+        mean_active = round(sum(h.active_count_start for h in s.history) / n_hist, 2) if n_hist else 0.0
 
         return {
             "periods_observed": n_hist,
@@ -372,9 +345,7 @@ class AgentHarness:
             return self._entity_to_doc_id[q.lower()]
         return None
 
-    def probe_document(
-        self, doc_id_or_entity: str, include_visible_facts: bool = False
-    ) -> dict[str, Any]:
+    def probe_document(self, doc_id_or_entity: str, include_visible_facts: bool = False) -> dict[str, Any]:
         """Spend 1 probe credit (or serve free from intra-period cache) by doc_id OR entity_name."""
         assert self.current_bundle is not None
         resolved = self._resolve_probe_id(doc_id_or_entity)

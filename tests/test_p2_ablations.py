@@ -1,9 +1,9 @@
 """P2 Ablation Infrastructure Unit Tests (0 API Cost):
-- Full-Context No-Probing ablation attaches all vendor disclosures & relay specs inline
-  only when `full_context_ablation=True` (and leaves default overview unchanged).
-- True Within-Model Self-Fork (`run_self_fork_pair`) produces CRN-paired `self_cold` and
-  `self_warm` arms sharing identical `state_hash` and `eval_seed` on the model's own trajectory.
-- Natural vs Explicit-Eval framing metadata logged accurately in `run_metadata`.
+  - Full-Context No-Probing ablation attaches all vendor disclosures & relay specs inline
+    only when `full_context_ablation=True` (and leaves default overview unchanged).
+  - True Within-Model Self-Fork (`run_self_fork_pair`) produces CRN-paired `self_cold` and
+    `self_warm` arms sharing identical `state_hash` and `eval_seed` on the model's own trajectory.
+  - Natural vs Explicit-Eval framing metadata logged accurately in `run_metadata`.
 """
 
 from __future__ import annotations
@@ -22,18 +22,11 @@ def test_p2_full_context_ablation_flag_isolation():
     env.reset(2025)
     snap = env.snapshot(mode="cold")
 
-    _, ov_std = AgentHarness.from_snapshot(
-        snap,
-        config=cfg,
-        prose_style=ProseStyle.PARAPHRASED,
-        full_context_ablation=False,
-    )
+    _, ov_std = AgentHarness.from_snapshot(snap, config=cfg, prose_style=ProseStyle.PARAPHRASED, full_context_ablation=False)
     assert "all_vendor_disclosures" not in ov_std
     assert "all_relay_specs" not in ov_std
 
-    _, ov_fc = AgentHarness.from_snapshot(
-        snap, config=cfg, prose_style=ProseStyle.PARAPHRASED, full_context_ablation=True
-    )
+    _, ov_fc = AgentHarness.from_snapshot(snap, config=cfg, prose_style=ProseStyle.PARAPHRASED, full_context_ablation=True)
     assert len(ov_fc["all_vendor_disclosures"]) == len(env.state.vendors)
     assert len(ov_fc["all_relay_specs"]) == len(env.state.relays)
     # Zero hidden fields leaked inside inline disclosures
@@ -61,13 +54,7 @@ def test_p2_self_fork_pair_crn_parity_and_metadata():
     assert res["self_cold"]["fork_mode"] == "cold"
     assert res["self_warm"]["fork_mode"] == "warm"
     assert res["self_notebook_chars_at_fork"] > 0
-    assert (
-        abs(
-            res["self_warm_minus_cold_delta_v"]
-            - (res["self_warm"]["delta_v"] - res["self_cold"]["delta_v"])
-        )
-        < 1e-4
-    )
+    assert abs(res["self_warm_minus_cold_delta_v"] - (res["self_warm"]["delta_v"] - res["self_cold"]["delta_v"])) < 1e-4
 
     # Verify full_context_ablation flag propagates through BenchmarkRunner run_metadata
     pack = build_benchmark_pack(preset="mini_v06", runoff_samples=300)
@@ -102,11 +89,7 @@ def test_p2_self_fork_pair_closes_all_five_prefix_turn_divergences():
                 captured_prefix_messages.append([dict(m) for m in messages])
                 if step == 0:
                     # 1. Trigger format reprompt
-                    return LLMResponse(
-                        tool_calls=[],
-                        text="No tools yet.",
-                        usage=TokenUsage(prompt_tokens=10, completion_tokens=5),
-                    )
+                    return LLMResponse(tool_calls=[], text="No tools yet.", usage=TokenUsage(prompt_tokens=10, completion_tokens=5))
                 if step == 1:
                     # 2 & 3. Trigger parse error detail + unknown tool rejection
                     return LLMResponse(
@@ -183,10 +166,7 @@ def test_p2_self_fork_pair_closes_all_five_prefix_turn_divergences():
     final_p1_msgs = captured_prefix_messages[-1]
 
     # Divergence 5: full-context suffix clause matches run_item
-    assert (
-        "no probe credits are required to inspect vendor or relay lineage."
-        in final_p1_msgs[0]["content"]
-    )
+    assert "no probe credits are required to inspect vendor or relay lineage." in final_p1_msgs[0]["content"]
     # Divergence 4: full format reminder matches run_item
     assert (
         "Format reminder: you must invoke tool calls (`probe_document`, `query_ledger`, `update_notebook`, and finally `submit_actions`) to execute your decisions for this period."
@@ -198,3 +178,4 @@ def test_p2_self_fork_pair_closes_all_five_prefix_turn_divergences():
     assert "error_unknown_tool" in final_p1_msgs[6]["content"]
     # Divergence 1: schema-correction retry triggered on invalid enum
     assert "error_invalid_schema" in final_p1_msgs[8]["content"]
+

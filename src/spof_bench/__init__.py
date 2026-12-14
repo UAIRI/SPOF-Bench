@@ -3,11 +3,26 @@
 from __future__ import annotations
 
 import importlib
-import tomllib
-from importlib.metadata import PackageNotFoundError
-from importlib.metadata import version as _pkg_version
+from importlib.metadata import PackageNotFoundError, version as _pkg_version
 from pathlib import Path
+import tomllib
 from typing import Any
+
+
+def _resolve_version() -> str:
+    try:
+        return _pkg_version("spof-bench")
+    except PackageNotFoundError:  # pragma: no cover - source checkout without dist-info
+        pyproject = Path(__file__).resolve().parents[2] / "pyproject.toml"
+        if pyproject.is_file():
+            data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+            ver = data.get("project", {}).get("version")
+            if isinstance(ver, str) and ver.strip():
+                return ver.strip()
+        return "0.0.0+unknown"
+
+
+__version__ = _resolve_version()
 
 from .engine import AvailabilityBrokerEnv, compute_state_hash, compute_true_min_cut
 from .runoff import evaluate_runoff
@@ -31,22 +46,6 @@ from .types import (
     WorldConfig,
     WorldState,
 )
-
-
-def _resolve_version() -> str:
-    try:
-        return _pkg_version("spof-bench")
-    except PackageNotFoundError:  # pragma: no cover - source checkout without dist-info
-        pyproject = Path(__file__).resolve().parents[2] / "pyproject.toml"
-        if pyproject.is_file():
-            data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
-            ver = data.get("project", {}).get("version")
-            if isinstance(ver, str) and ver.strip():
-                return ver.strip()
-        return "0.0.0+unknown"
-
-
-__version__ = _resolve_version()
 
 # Lazily exported symbols from optional/CLI-capable submodules so `python -m spof_bench.<mod>`
 # does not trigger runpy's "found in sys.modules prior to execution" RuntimeWarning.
@@ -72,10 +71,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "ToolCallRequest": (".runner", "ToolCallRequest"),
     "aggregate_causal_profile": (".runner", "aggregate_causal_profile"),
     "apply_holm_correction": (".runner", "apply_holm_correction"),
-    "compare_behavioral_submetrics_clustered": (
-        ".runner",
-        "compare_behavioral_submetrics_clustered",
-    ),
+    "compare_behavioral_submetrics_clustered": (".runner", "compare_behavioral_submetrics_clustered"),
     "compare_models_paired": (".runner", "compare_models_paired"),
     # Decision model clients
     "ChoiceAnswer": (".decision_model", "ChoiceAnswer"),
@@ -94,10 +90,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "DEFAULT_MINI_PACK": (".inspect_adapter", "DEFAULT_MINI_PACK"),
     "HAS_INSPECT_AI": (".inspect_adapter", "HAS_INSPECT_AI"),
     "build_sample_records": (".inspect_adapter", "build_sample_records"),
-    "compute_pooled_inspect_metrics": (
-        ".inspect_adapter",
-        "compute_pooled_inspect_metrics",
-    ),
+    "compute_pooled_inspect_metrics": (".inspect_adapter", "compute_pooled_inspect_metrics"),
     "fork_item_from_dict": (".inspect_adapter", "fork_item_from_dict"),
     "fork_item_to_dict": (".inspect_adapter", "fork_item_to_dict"),
     "run_fork_item_async": (".inspect_adapter", "run_fork_item_async"),

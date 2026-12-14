@@ -63,12 +63,8 @@ def test_replays_html_preloads_replays_index() -> None:
         for link in parser.preloads
         if link.get("href") == "data/replays_index.json" and link.get("as") == "fetch"
     ]
-    assert len(matching) == 1, (
-        f"Expected 1 preload link for data/replays_index.json, found {matching}"
-    )
-    assert "crossorigin" in matching[0], (
-        "Preload link for fetch must include crossorigin attribute"
-    )
+    assert len(matching) == 1, f"Expected 1 preload link for data/replays_index.json, found {matching}"
+    assert "crossorigin" in matching[0], "Preload link for fetch must include crossorigin attribute"
 
 
 def test_split_replays_stay_in_sync_and_omit_duplicated_equity_fields() -> None:
@@ -118,23 +114,15 @@ def test_split_replays_stay_in_sync_and_omit_duplicated_equity_fields() -> None:
             full_model = full_case["models"][mkey]
             assert len(model_run["periods"]) == len(full_model["periods"])
             assert model_run["equity_curve"] == full_model["equity_curve"]
-            for per, full_per in zip(
-                model_run["periods"], full_model["periods"], strict=True
-            ):
+            for per, full_per in zip(model_run["periods"], full_model["periods"], strict=True):
                 for dup_key in DUPLICATED_EQUITY_FIELDS:
-                    assert dup_key not in per, (
-                        f"{item_id} {mkey} period {per['period']} still contains {dup_key}"
-                    )
-                    assert dup_key in full_per, (
-                        f"replays_data.json lost {dup_key} on {item_id} {mkey}"
-                    )
+                    assert dup_key not in per, f"{item_id} {mkey} period {per['period']} still contains {dup_key}"
+                    assert dup_key in full_per, f"replays_data.json lost {dup_key} on {item_id} {mkey}"
             for expected_per in expected_stripped["models"][mkey]["periods"]:
                 for dup_key in DUPLICATED_EQUITY_FIELDS:
                     expected_per.pop(dup_key, None)
 
-        assert case_data == expected_stripped, (
-            f"{case_path.name} drifted out of sync with replays_data.json"
-        )
+        assert case_data == expected_stripped, f"{case_path.name} drifted out of sync with replays_data.json"
 
 
 def test_split_replays_payload_size_reduction() -> None:
@@ -144,9 +132,7 @@ def test_split_replays_payload_size_reduction() -> None:
     index_bytes = REPLAYS_INDEX_PATH.read_bytes()
     index_gz = gzip.compress(index_bytes)
 
-    assert len(index_bytes) < 2_048, (
-        f"replays_index.json should be lightweight (~1.1 KB), got {len(index_bytes)}"
-    )
+    assert len(index_bytes) < 2_048, f"replays_index.json should be lightweight (~1.1 KB), got {len(index_bytes)}"
 
     index_data = json.loads(index_bytes)
     for entry in index_data["cases"]:
@@ -157,12 +143,8 @@ def test_split_replays_payload_size_reduction() -> None:
 
         raw_reduction = 1.0 - (combined_raw / len(full_bytes))
         gz_reduction = 1.0 - (combined_gz / len(full_gz))
-        assert raw_reduction > 0.82, (
-            f"{entry['item_id']} raw reduction {raw_reduction:.3f} <= 0.82"
-        )
-        assert gz_reduction > 0.73, (
-            f"{entry['item_id']} gzip reduction {gz_reduction:.3f} <= 0.73"
-        )
+        assert raw_reduction > 0.82, f"{entry['item_id']} raw reduction {raw_reduction:.3f} <= 0.82"
+        assert gz_reduction > 0.73, f"{entry['item_id']} gzip reduction {gz_reduction:.3f} <= 0.73"
 
 
 def test_build_site_data_write_split_replays_is_non_mutating(tmp_path: Path) -> None:
@@ -172,26 +154,16 @@ def test_build_site_data_write_split_replays_is_non_mutating(tmp_path: Path) -> 
     replays_copy = copy.deepcopy(full_data["replays"])
     replays_before = copy.deepcopy(replays_copy)
 
-    index_path, case_paths = mod.write_split_replays(
-        tmp_path, replays_copy, version=full_data["version"]
-    )
+    index_path, case_paths = mod.write_split_replays(tmp_path, replays_copy, version=full_data["version"])
 
-    assert replays_copy == replays_before, (
-        "write_split_replays must not mutate input replays"
-    )
-    assert index_path.read_text(encoding="utf-8") == REPLAYS_INDEX_PATH.read_text(
-        encoding="utf-8"
-    )
+    assert replays_copy == replays_before, "write_split_replays must not mutate input replays"
+    assert index_path.read_text(encoding="utf-8") == REPLAYS_INDEX_PATH.read_text(encoding="utf-8")
     assert len(case_paths) == len(replays_copy)
     for cp in case_paths:
-        assert cp.read_text(encoding="utf-8") == (REPLAYS_CASE_DIR / cp.name).read_text(
-            encoding="utf-8"
-        )
+        assert cp.read_text(encoding="utf-8") == (REPLAYS_CASE_DIR / cp.name).read_text(encoding="utf-8")
 
 
-@pytest.mark.skipif(
-    shutil.which("node") is None, reason="Node.js runtime not available"
-)
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
 def test_replays_js_lazy_loading_deeplinks_caching_and_race_safety() -> None:
     """Verify replays.js fetches index + active case, supports parallel item_id deep links, caches tabs, and ignores stale responses."""
     driver = r"""
@@ -474,9 +446,7 @@ async function runScenario({ search = "", hash = "", delayMap = {} }) {
         "data/replays/CORE_V07_038_D3_BASE.json",
     ]
     assert out["tab1Rendered"] is True
-    assert out["afterReturnTab0Fetches"] == out["afterTab1Fetches"], (
-        "Returning to cached tab must make 0 requests"
-    )
+    assert out["afterReturnTab0Fetches"] == out["afterTab1Fetches"], "Returning to cached tab must make 0 requests"
     assert out["returnedToTab0"] is True
 
     # 2. Parallel item_id deep link
@@ -484,9 +454,7 @@ async function runScenario({ search = "", hash = "", delayMap = {} }) {
         "data/replays_index.json",
         "data/replays/CORE_V07_038_D3_BASE.json",
     ]
-    assert max(item["concurrent"] for item in out["s2InFlight"]) == 2, (
-        "item_id deep link must fetch index and case in parallel"
-    )
+    assert max(item["concurrent"] for item in out["s2InFlight"]) == 2, "item_id deep link must fetch index and case in parallel"
     assert out["s2Left"] == "qwen4-max"
     assert out["s2Right"] == "glm-5.4"
     assert "case=CORE_V07_038_D3_BASE" in out["s2Url"]

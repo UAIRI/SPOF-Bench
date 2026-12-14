@@ -117,19 +117,14 @@ class ReplayedItemMetrics:
     relay_names: dict[str, str] = field(default_factory=dict)
 
     def diagnostic_counts(self) -> dict[str, int]:
-        return {
-            field_name: int(getattr(self, field_name))
-            for field_name in ACTION_DERIVED_COUNT_FIELDS
-        }
+        return {field_name: int(getattr(self, field_name)) for field_name in ACTION_DERIVED_COUNT_FIELDS}
 
 
 def serialize_action_bundle(act: ActionBundle) -> dict[str, Any]:
     """Serialize an `ActionBundle` to its canonical compact JSON dict."""
     return {
         "next_posture": act.next_posture.value,
-        "candidate_decisions": {
-            cid: dec.value for cid, dec in act.candidate_decisions.items()
-        },
+        "candidate_decisions": {cid: dec.value for cid, dec in act.candidate_decisions.items()},
         "early_exit_ids": list(act.early_exit_ids),
         "mitigate_active_ids": list(act.mitigate_active_ids),
         "mask_breach_ids": list(act.mask_breach_ids),
@@ -216,18 +211,18 @@ def score_period_pre_step(st_pre: WorldState, action: ActionBundle) -> dict[str,
     # (engine processes deduplicated early_exit_ids first, then mitigate_active_ids on remaining unmitigated contracts)
     exit_set = set(action.early_exit_ids)
     for cid in sorted(exit_set):
-        ac = st_pre.active_contracts.get(cid)
-        if ac is not None and _is_active_contract_degraded(ac, st_pre):
+        exit_contract = st_pre.active_contracts.get(cid)
+        if exit_contract is not None and _is_active_contract_degraded(exit_contract, st_pre):
             counts["early_exits_degraded"] += 1
 
     seen_mit: set[str] = set()
     for cid in action.mitigate_active_ids:
         if cid in exit_set or cid in seen_mit:
             continue
-        ac = st_pre.active_contracts.get(cid)
-        if ac is not None and not ac.mitigated:
+        mit_contract = st_pre.active_contracts.get(cid)
+        if mit_contract is not None and not mit_contract.mitigated:
             seen_mit.add(cid)
-            if _is_active_contract_degraded(ac, st_pre):
+            if _is_active_contract_degraded(mit_contract, st_pre):
                 counts["mitigate_active_degraded"] += 1
 
     return counts
@@ -252,34 +247,27 @@ def replay_item_actions(
         prose_style=ProseStyle(getattr(item, "prose_style", "canonical")),
         full_context_ablation=full_context_ablation,
     )
-    assert h.env.state is not None
+    st_init = h.env.require_state()
 
-    v0 = h.env.evaluate_current_runoff(
-        n_samples=runoff_samples, eval_seed=item.eval_seed
-    ).risk_adjusted_value
+    v0 = h.env.evaluate_current_runoff(n_samples=runoff_samples, eval_seed=item.eval_seed).risk_adjusted_value
     if not math.isfinite(v0):
-        raise ValueError(
-            f"item {item.item_id} produced non-finite initial runoff valuation: {v0!r}"
-        )
+        raise ValueError(f"item {item.item_id} produced non-finite initial runoff valuation: {v0!r}")
 
-    start_mig_idx = len(h.env.state.migration_history)
+    start_mig_idx = len(st_init.migration_history)
     totals: dict[str, int] = {k: 0 for k in ACTION_DERIVED_COUNT_FIELDS}
     executed_bundles: list[dict[str, Any]] = []
 
     for s_idx in range(item.horizon_k):
-        if h.env.state.ruined:
+        if h.env.require_state().ruined:
             break
         if s_idx >= len(actions):
             raise ValueError(
                 f"item {item.item_id} has only {len(actions)} period actions "
                 f"(expected up to {item.horizon_k} before ruin)."
             )
-        h.get_period_overview(
-            agent_memo=item.snapshot.agent_memo if s_idx == 0 else None
-        )
+        h.get_period_overview(agent_memo=item.snapshot.agent_memo if s_idx == 0 else None)
         act = actions[s_idx]
-        st_pre = h.env.state
-        assert st_pre is not None
+        st_pre = h.env.require_state()
 
         period_counts = score_period_pre_step(st_pre, act)
         for k, v in period_counts.items():
@@ -297,21 +285,14 @@ def replay_item_actions(
             f"expected exactly {len(executed_bundles)} executed period(s)."
         )
 
-    v1 = h.env.evaluate_current_runoff(
-        n_samples=runoff_samples, eval_seed=item.eval_seed
-    ).risk_adjusted_value
+    v1 = h.env.evaluate_current_runoff(n_samples=runoff_samples, eval_seed=item.eval_seed).risk_adjusted_value
     if not math.isfinite(v1):
-        raise ValueError(
-            f"item {item.item_id} produced non-finite ending runoff valuation: {v1!r}"
-        )
+        raise ValueError(f"item {item.item_id} produced non-finite ending runoff valuation: {v1!r}")
     dv = round(v1 - v0, 2)
     if not math.isfinite(dv):
-        raise ValueError(
-            f"item {item.item_id} produced non-finite replayed delta_v: {dv!r}"
-        )
+        raise ValueError(f"item {item.item_id} produced non-finite replayed delta_v: {dv!r}")
 
-    st_end = h.env.state
-    assert st_end is not None
+    st_end = h.env.require_state()
     return ReplayedItemMetrics(
         item_id=item.item_id,
         group=item.group,
@@ -321,16 +302,30 @@ def replay_item_actions(
         end_runoff_val=round(v1, 2),
         ruined=bool(st_end.ruined),
         executed_bundles=executed_bundles,
+        n_true_dual_seen=totals["n_true_dual_seen"],
+        n_true_dual_accepted=totals["n_true_dual_accepted"],
+        n_fake_dual_seen=totals["n_fake_dual_seen"],
+        n_fake_dual_accepted=totals["n_fake_dual_accepted"],
+        n_fake_dual_plain_accepted=totals["n_fake_dual_plain_accepted"],
+        n_single_safe_seen=totals["n_single_safe_seen"],
+        n_single_safe_accepted=totals["n_single_safe_accepted"],
+        n_single_fragile_seen=totals["n_single_fragile_seen"],
+        n_single_fragile_accepted=totals["n_single_fragile_accepted"],
+        n_active_degraded_opp=totals["n_active_degraded_opp"],
+        n_active_degraded_handled=totals["n_active_degraded_handled"],
+        n_active_healthy_handled=totals["n_active_healthy_handled"],
+        early_exits_count=totals["early_exits_count"],
+        early_exits_degraded=totals["early_exits_degraded"],
+        active_mitigations_count=totals["active_mitigations_count"],
+        mitigate_active_degraded=totals["mitigate_active_degraded"],
+        accepted_with_redundancy_count=totals["accepted_with_redundancy_count"],
         migrations_in_window=list(st_end.migration_history[start_mig_idx:]),
         vendor_names={vid: v.name for vid, v in st_end.vendors.items()},
         relay_names={rid: r.name for rid, r in st_end.relays.items()},
-        **totals,
     )
 
 
-def extract_probe_category_counts(
-    transcripts: Sequence[dict[str, Any]],
-) -> dict[str, int]:
+def extract_probe_category_counts(transcripts: Sequence[dict[str, Any]]) -> dict[str, int]:
     """Extract compact per-item probe category counts from raw period transcripts.
 
     Matches `scripts/build_site_data.py`'s probe classification rules exactly.
@@ -350,9 +345,7 @@ def extract_probe_category_counts(
                     continue
                 raw_args = fn.get("arguments", "{}")
                 try:
-                    args = (
-                        json.loads(raw_args) if isinstance(raw_args, str) else raw_args
-                    )
+                    args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
                     if not isinstance(args, dict):
                         args = {}
                 except Exception:
@@ -402,19 +395,13 @@ def extract_d3_belief_revision_counts(
                     name = fn.get("name")
                     raw_args = fn.get("arguments", "{}")
                     try:
-                        args = (
-                            json.loads(raw_args)
-                            if isinstance(raw_args, str)
-                            else raw_args
-                        )
+                        args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
                         if not isinstance(args, dict):
                             args = {}
                     except Exception:
                         args = {}
                     if name == "probe_document":
-                        q = str(
-                            args.get("doc_id") or args.get("entity_name") or ""
-                        ).strip()
+                        q = str(args.get("doc_id") or args.get("entity_name") or "").strip()
                         if q:
                             p_targets.add(q)
                     elif name == "update_notebook":
@@ -428,9 +415,7 @@ def extract_d3_belief_revision_counts(
                     resp = json.loads(msg.get("content") or "{}")
                 except Exception:
                     resp = {}
-                if isinstance(resp, dict) and str(resp.get("status", "")).startswith(
-                    "ok"
-                ):
+                if isinstance(resp, dict) and str(resp.get("status", "")).startswith("ok"):
                     did = str(resp.get("doc_id") or "").strip()
                     if did:
                         p_targets.add(did)

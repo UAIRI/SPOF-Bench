@@ -90,27 +90,21 @@ def test_site_copy_targets_match_existing_element_ids() -> None:
                 f"{filename}: data-copy-target='{raw_target}' does not match any element id"
             )
             text = "".join(parsed.text_by_id.get(target_id, [])).strip()
-            assert text, (
-                f"{filename}: target element #{target_id} has empty text content"
-            )
+            assert text, f"{filename}: target element #{target_id} has empty text content"
 
 
 def test_common_js_binds_data_copy_target_and_resolves_ids() -> None:
     """site/assets/common.js must bind [data-copy-target] on DOMContentLoaded and resolve bare IDs."""
     js = COMMON_JS.read_text(encoding="utf-8")
     assert "function bindCopyButtons()" in js
-    assert re.search(
-        r'querySelectorAll\(\s*["\']\[data-copy\],\s*\[data-copy-target\]["\']\s*\)', js
-    )
+    assert re.search(r'querySelectorAll\(\s*["\']\[data-copy\],\s*\[data-copy-target\]["\']\s*\)', js)
     assert 'getAttribute("data-copy-target")' in js
     assert "document.getElementById(" in js
     assert 'addEventListener("DOMContentLoaded"' in js
     assert "bindCopyButtons()" in js
 
 
-@pytest.mark.skipif(
-    shutil.which("node") is None, reason="Node.js runtime not available"
-)
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
 def test_common_js_copy_handler_runtime_behavior() -> None:
     """Verify bindCopyButtons runtime behavior for bare IDs, #-IDs, missing targets, data-copy, and fallback."""
     driver = r"""

@@ -138,12 +138,8 @@ def test_benchmark_data_preserves_cost_and_token_fields() -> None:
     assert len(models) == 13
 
     usd_priced = [m for m in models if m.get("est_usd") is not None]
-    rmb_priced = [
-        m for m in models if m.get("est_usd") is None and m.get("est_rmb") is not None
-    ]
-    unpriced = [
-        m for m in models if m.get("est_usd") is None and m.get("est_rmb") is None
-    ]
+    rmb_priced = [m for m in models if m.get("est_usd") is None and m.get("est_rmb") is not None]
+    unpriced = [m for m in models if m.get("est_usd") is None and m.get("est_rmb") is None]
 
     assert len(usd_priced) == 8
     assert len(rmb_priced) == 4
@@ -192,9 +188,7 @@ __emit(JSON.stringify({{ checked: keys.length, missingEn, missingZh }}));
     assert res["missingZh"] == []
 
 
-def test_real_leaderboard_utils_cost_tokens_cache_and_log_bounds(
-    tmp_path: Path,
-) -> None:
+def test_real_leaderboard_utils_cost_tokens_cache_and_log_bounds(tmp_path: Path) -> None:
     """Exercise real SPOF_LEADERBOARD_UTILS from site/assets/leaderboard.js."""
     src = LEADERBOARD_JS.read_text(encoding="utf-8")
     assert "const RMB_PER_USD = 7.25;" in src
@@ -307,16 +301,7 @@ __emit(JSON.stringify(out));
     assert res["zeroUsdCost"] == {"usd": 0, "converted": False, "nativeRmb": None}
     assert res["zeroUsdFmt"] == "$0.00"
 
-    for bad_key in (
-        "empty",
-        "spaces",
-        "nullVal",
-        "undefVal",
-        "inf",
-        "negInf",
-        "nan",
-        "boolVal",
-    ):
+    for bad_key in ("empty", "spaces", "nullVal", "undefVal", "inf", "negInf", "nan", "boolVal"):
         assert res["tokensEdge"][bad_key] == "—", f"fmtTokens({bad_key}) should be —"
     assert res["tokensEdge"]["zero"] == "0.00M"
     assert res["tokensEdge"]["numStr"] == "12.35M"
@@ -332,12 +317,8 @@ __emit(JSON.stringify(out));
         assert isinstance(b["maxLog"], (int, float)), f"{name}: maxLog not numeric"
         assert b["maxLog"] > b["minLog"], f"{name}: maxLog must exceed minLog"
         ticks = b["ticks"]
-        assert isinstance(ticks, list) and len(ticks) >= 1, (
-            f"{name}: ticks must be non-empty"
-        )
-        assert all(isinstance(v, (int, float)) and v > 0 for v in ticks), (
-            f"{name}: ticks must be positive finite"
-        )
+        assert isinstance(ticks, list) and len(ticks) >= 1, f"{name}: ticks must be non-empty"
+        assert all(isinstance(v, (int, float)) and v > 0 for v in ticks), f"{name}: ticks must be positive finite"
 
     assert res["logBounds"]["empty"]["ticks"] == [0.1, 1, 10, 100]
     assert res["logBounds"]["nonPositive"]["ticks"] == [0.1, 1, 10, 100]
@@ -349,9 +330,7 @@ __emit(JSON.stringify(out));
     assert res["logBounds"]["realData"]["ticks"] == [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100]
 
 
-def test_real_leaderboard_dom_cost_sorting_unpriced_and_empty_state(
-    tmp_path: Path,
-) -> None:
+def test_real_leaderboard_dom_cost_sorting_unpriced_and_empty_state(tmp_path: Path) -> None:
     """Mount real leaderboard.js and verify cost/token chart, sorting, drawers, PR #43 empty state, and PR #47 null safety."""
     common_src = COMMON_JS.read_text(encoding="utf-8")
     i18n_src = I18N_JS.read_text(encoding="utf-8")

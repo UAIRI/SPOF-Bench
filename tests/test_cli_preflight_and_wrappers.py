@@ -31,9 +31,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 def _load_script_module(script_name: str) -> Any:
     script_path = REPO_ROOT / "scripts" / script_name
-    spec = importlib.util.spec_from_file_location(
-        f"_wrapper_{script_path.stem}", script_path
-    )
+    spec = importlib.util.spec_from_file_location(f"_wrapper_{script_path.stem}", script_path)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -75,9 +73,7 @@ def test_scripts_are_thin_wrappers_without_duplicated_parsers() -> None:
     assert dm_script_mod.main is dm_mod.cli_main
 
 
-def test_run_decision_model_wrapper_resolves_mini_alias_and_saves_transcripts(
-    tmp_path: Path,
-) -> None:
+def test_run_decision_model_wrapper_resolves_mini_alias_and_saves_transcripts(tmp_path: Path) -> None:
     out_json = tmp_path / "dm.json"
     proc = subprocess.run(
         [
@@ -111,9 +107,7 @@ def test_run_decision_model_wrapper_resolves_mini_alias_and_saves_transcripts(
 # ---------------------------------------------------------------------------
 
 
-def test_spof_bench_saves_transcripts_by_default_and_passes_verify(
-    tmp_path: Path,
-) -> None:
+def test_spof_bench_saves_transcripts_by_default_and_passes_verify(tmp_path: Path) -> None:
     out_default = tmp_path / "eval_default.json"
     cli_mod.main(
         [
@@ -190,14 +184,7 @@ def test_spof_bench_dm_no_save_transcripts_and_compat_flag(tmp_path: Path) -> No
             str(out_compat),
         ]
     )
-    assert (
-        len(
-            json.loads(out_compat.read_text(encoding="utf-8"))["items"][0][
-                "transcripts"
-            ]
-        )
-        >= 1
-    )
+    assert len(json.loads(out_compat.read_text(encoding="utf-8"))["items"][0]["transcripts"]) >= 1
 
     out_no_tr = tmp_path / "dm_no_tr.json"
     dm_mod.cli_main(
@@ -213,10 +200,7 @@ def test_spof_bench_dm_no_save_transcripts_and_compat_flag(tmp_path: Path) -> No
             str(out_no_tr),
         ]
     )
-    assert (
-        json.loads(out_no_tr.read_text(encoding="utf-8"))["items"][0]["transcripts"]
-        == []
-    )
+    assert json.loads(out_no_tr.read_text(encoding="utf-8"))["items"][0]["transcripts"] == []
 
 
 # ---------------------------------------------------------------------------
@@ -231,9 +215,7 @@ def test_paid_provider_omitting_out_writes_deterministic_default_path(
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-key")
 
-    def _fake_run_pack(
-        self: BenchmarkRunner, *args: Any, **kwargs: Any
-    ) -> dict[str, Any]:
+    def _fake_run_pack(self: BenchmarkRunner, *args: Any, **kwargs: Any) -> dict[str, Any]:
         return {"profile": {"model": "gpt-4.1", "ok": True}, "items": []}
 
     monkeypatch.setattr(BenchmarkRunner, "run_pack", _fake_run_pack)
@@ -296,21 +278,14 @@ def test_llm_missing_credentials_fails_upfront_before_pack_load(
     expected_env: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    for var in (
-        "OPENAI_API_KEY",
-        "OPENROUTER_API_KEY",
-        "ANTHROPIC_API_KEY",
-        "GEMINI_API_KEY",
-    ):
+    for var in ("OPENAI_API_KEY", "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"):
         monkeypatch.delenv(var, raising=False)
     # OpenRouter must still fail even when OPENAI_API_KEY is present
     if provider == "openrouter":
         monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-unrelated")
 
     def _boom(*args: Any, **kwargs: Any) -> Any:
-        raise AssertionError(
-            "BenchmarkPack.load must not be called when credentials are missing"
-        )
+        raise AssertionError("BenchmarkPack.load must not be called when credentials are missing")
 
     monkeypatch.setattr(BenchmarkPack, "load", classmethod(_boom))
 
@@ -349,9 +324,7 @@ def test_dm_missing_credentials_fails_upfront_before_pack_load(
         monkeypatch.delenv(var, raising=False)
 
     def _boom(*args: Any, **kwargs: Any) -> Any:
-        raise AssertionError(
-            "BenchmarkPack.load must not be called when DM credentials are missing"
-        )
+        raise AssertionError("BenchmarkPack.load must not be called when DM credentials are missing")
 
     monkeypatch.setattr(BenchmarkPack, "load", classmethod(_boom))
 
@@ -450,9 +423,7 @@ def test_api_key_file_validation_and_keyless_local_openai(
         resolve_llm_api_key("openai", api_key_file=empty_file)
 
     # Keyless local OpenAI-compatible server allowed automatically via loopback base_url
-    key, allow_empty = resolve_llm_api_key(
-        "openai", base_url="http://127.0.0.1:11434/v1"
-    )
+    key, allow_empty = resolve_llm_api_key("openai", base_url="http://127.0.0.1:11434/v1")
     assert key == ""
     assert allow_empty is None
 
@@ -523,9 +494,7 @@ def test_invalid_groups_and_empty_filters_fail_upfront(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_verify_replay_handles_missing_malformed_and_corrupt_files_cleanly(
-    tmp_path: Path,
-) -> None:
+def test_verify_replay_handles_missing_malformed_and_corrupt_files_cleanly(tmp_path: Path) -> None:
     # 1. Missing --eval file
     proc_missing = subprocess.run(
         [

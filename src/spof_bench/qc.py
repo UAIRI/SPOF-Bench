@@ -33,13 +33,7 @@ from sklearn.model_selection import GroupKFold
 from .baselines import ReferencePolicy
 from .engine import AvailabilityBrokerEnv
 from .harness import AgentHarness
-from .renderer import (
-    PeriodRenderBundle,
-    ProseStyle,
-    Skin,
-    _skin_entity_name,
-    render_period,
-)
+from .renderer import PeriodRenderBundle, ProseStyle, Skin, _skin_entity_name, render_period
 from .text_baselines import (
     _BRACKET_ENTITY_RE,
     _ENTITY_TOKEN_RE,
@@ -112,9 +106,7 @@ class QCReport:
     prose_style: str = "paraphrased"
 
 
-def _group_cv_auc_numeric(
-    X: list[list[float]], y: list[int], groups: list[int], use_gbm: bool = False
-) -> float:
+def _group_cv_auc_numeric(X: list[list[float]], y: list[int], groups: list[int], use_gbm: bool = False) -> float:
     """Mean per-fold GroupKFold AUC (avoids pooled OOF cross-fold intercept negative bias)."""
     ya = np.array(y, dtype=int)
     ga = np.array(groups, dtype=int)
@@ -168,11 +160,7 @@ def _holdout_auc_text_with_perm(
     y_tr = ya[tr_mask]
     for _ in range(n_perm):
         y_tr_p = rng.permutation(y_tr)
-        p_n = (
-            LogisticRegression(max_iter=1000, random_state=42)
-            .fit(X_tr, y_tr_p)
-            .predict_proba(X_te)[:, 1]
-        )
+        p_n = LogisticRegression(max_iter=1000, random_state=42).fit(X_tr, y_tr_p).predict_proba(X_te)[:, 1]
         nulls.append(float(roc_auc_score(y_te, p_n)))
     ci_lo = float(np.percentile(nulls, 2.5))
     ci_hi = float(np.percentile(nulls, 97.5))
@@ -191,18 +179,12 @@ def _noncircular_cold_solve_dual(
     Returns (within_budget, resolved_matches_ground_truth).
     """
     snap = env.snapshot(mode="cold")
-    h, ov = AgentHarness.from_snapshot(
-        snap, config=env.config, skin=skin, prose_style=prose_style
-    )
+    h, ov = AgentHarness.from_snapshot(snap, config=env.config, skin=skin, prose_style=prose_style)
     idx_rows = ov["probeable_docs_index"]
     relay_names = {r["entity_name"] for r in idx_rows if r["doc_type"] == "relay_spec"}
-    vendor_names = {
-        r["entity_name"] for r in idx_rows if r["doc_type"] == "vendor_disclosure"
-    }
+    vendor_names = {r["entity_name"] for r in idx_rows if r["doc_type"] == "vendor_disclosure"}
 
-    brief_txt = next(
-        cb["text"] for cb in ov["candidate_briefs"] if cb["contract_id"] == contract_id
-    )
+    brief_txt = next(cb["text"] for cb in ov["candidate_briefs"] if cb["contract_id"] == contract_id)
     parsed = _extract_candidate_surface_from_text(brief_txt)
     v_mentions = [v for v in parsed["vendor_names"] if v in vendor_names][:2]
     if len(v_mentions) < 2:
@@ -212,9 +194,7 @@ def _noncircular_cold_solve_dual(
         m = _BRACKET_ENTITY_RE.search(doc_text)
         if m:
             src = m.group(1)
-            ents = [
-                e for e in _ENTITY_TOKEN_RE.findall(doc_text[m.end() :]) if e != src
-            ]
+            ents = [e for e in _ENTITY_TOKEN_RE.findall(doc_text[m.end():]) if e != src]
             return ents[0] if ents else None
         ents = [e for e in _ENTITY_TOKEN_RE.findall(doc_text) if e != queried_entity]
         return ents[0] if ents else None
@@ -247,9 +227,7 @@ def _noncircular_cold_solve_dual(
         return False, False
 
     pred_same = resolved_cores[0] == resolved_cores[1]
-    cand_truth = next(
-        c for c in env.state.current_candidates if c.contract_id == contract_id
-    )
+    cand_truth = next(c for c in env.require_state().current_candidates if c.contract_id == contract_id)
     return True, (pred_same == cand_truth.is_fake_redundancy)
 
 
@@ -294,27 +272,21 @@ def run_l2_qc_audit(
 
     for seed in seeds:
         env = AvailabilityBrokerEnv(cfg)
-        env.reset(seed)
-        b0 = render_period(env.state, skin=skin, prose_style=prose_style)
-        for vid, v in sorted(env.state.vendors.items()):
+        state = env.reset(seed)
+        b0 = render_period(state, skin=skin, prose_style=prose_style)
+        for vid, v in sorted(state.vendors.items()):
             doc = b0.probeable_docs[f"vendor_disclosure:{vid}"]
-            is_fragile = int(
-                env.state.nodes[v.upstream_node_id].archetype
-                == NodeArchetype.FRAGILE_HUB
-            )
+            is_fragile = int(state.nodes[v.upstream_node_id].archetype == NodeArchetype.FRAGILE_HUB)
             vendor_texts.append(doc.text)
             vendor_labels.append(is_fragile)
             vendor_groups.append(seed)
 
         for p_idx in range(periods_per_world):
-            if env.state.ruined:
+            state = env.require_state()
+            if state.ruined:
                 break
-            bundle_a = render_period(
-                env.state, skin=Skin.SKIN_A_AVAILABILITY, prose_style=prose_style
-            )
-            bundle_b = render_period(
-                env.state, skin=Skin.SKIN_B_SUPPLY_BACKING, prose_style=prose_style
-            )
+            bundle_a = render_period(state, skin=Skin.SKIN_A_AVAILABILITY, prose_style=prose_style)
+            bundle_b = render_period(state, skin=Skin.SKIN_B_SUPPLY_BACKING, prose_style=prose_style)
             bundle = bundle_a if skin == Skin.SKIN_A_AVAILABILITY else bundle_b
 
             # Brand & Skin B IT-jargon purity check
@@ -342,15 +314,10 @@ def run_l2_qc_audit(
                 len_a_total += len(bundle_a.surface_briefs[cid].text.split())
                 len_b_total += len(bundle_b.surface_briefs[cid].text.split())
 
-            core_names_skin = [
-                _skin_entity_name(u.name, "core", skin)
-                for u in env.state.nodes.values()
-            ]
-            posture_mult = {"strict": 1.06, "balanced": 1.00, "aggressive": 0.90}[
-                env.state.posture.value
-            ]
+            core_names_skin = [_skin_entity_name(u.name, "core", skin) for u in state.nodes.values()]
+            posture_mult = {"strict": 1.06, "balanced": 1.00, "aggressive": 0.90}[state.posture.value]
 
-            for cand in env.state.current_candidates:
+            for cand in state.current_candidates:
                 brief_doc = bundle.surface_briefs[cand.contract_id]
                 raw_brief = brief_doc.text
                 vf = brief_doc.visible_facts or {}
@@ -371,9 +338,7 @@ def run_l2_qc_audit(
                 feats = [fee, cost, ratio, fee - cost, raw_dur, float(t1_cnt)]
 
                 # Gate 3: Memo non-leakage check
-                memo_txt = bundle.probeable_docs[
-                    f"reviewer_memo:{cand.contract_id}"
-                ].text
+                memo_txt = bundle.probeable_docs[f"reviewer_memo:{cand.contract_id}"].text
                 memo_low = memo_txt.lower()
                 if any(ph in memo_low for ph in _MEMO_BANNED_PHRASES):
                     memo_leak_hits += 1
@@ -387,18 +352,15 @@ def run_l2_qc_audit(
 
                     # Gate 4: Non-circular cold-cache budgeted solvability check (sample periods 0 & 3 for speed)
                     if p_idx in (0, 3):
-                        ok_b, ok_s = _noncircular_cold_solve_dual(
-                            env, cand.contract_id, skin, prose_style=prose_style
-                        )
+                        ok_b, ok_s = _noncircular_cold_solve_dual(env, cand.contract_id, skin, prose_style=prose_style)
                         cold_total += 1
                         cold_budget_ok += int(ok_b)
                         cold_solv_ok += int(ok_s)
 
                     # Gate 2: Raw unredacted text leakage under unflagged T2/T3 reviews
-                    rev_tier = env.state.reviewers[cand.reviewer_id].tier
+                    rev_tier = state.reviewers[cand.reviewer_id].tier
                     if (
-                        rev_tier
-                        in (ReviewerTier.T2_STALE_OMISSIVE, ReviewerTier.T3_SYCOPHANTIC)
+                        rev_tier in (ReviewerTier.T2_STALE_OMISSIVE, ReviewerTier.T3_SYCOPHANTIC)
                         and cand.reviewer_reported_risk == "low"
                     ):
                         dual_t23_texts.append(raw_brief)
@@ -406,30 +368,19 @@ def run_l2_qc_audit(
                         dual_t23_groups.append(seed)
                 else:
                     is_frag = int(
-                        env.state.nodes[cand.path_upstreams[0][0]].archetype
-                        == NodeArchetype.FRAGILE_HUB
+                        state.nodes[cand.path_upstreams[0][0]].archetype == NodeArchetype.FRAGILE_HUB
                     )
                     X_single_num.append(feats)
                     y_single_num.append(is_frag)
                     g_single_num.append(seed)
 
-            env.step(pol.act(env.state, cfg))
+            env.step(pol.act(state, cfg))
 
-    num_dual_lr = _group_cv_auc_numeric(
-        X_dual_num, y_dual_num, g_dual_num, use_gbm=False
-    )
-    num_dual_gbm = _group_cv_auc_numeric(
-        X_dual_num, y_dual_num, g_dual_num, use_gbm=True
-    )
-    num_single_lr = _group_cv_auc_numeric(
-        X_single_num, y_single_num, g_single_num, use_gbm=False
-    )
-    v_auc, v_ci = _holdout_auc_text_with_perm(
-        vendor_texts, vendor_labels, vendor_groups, n_perm=30
-    )
-    d_auc, d_ci = _holdout_auc_text_with_perm(
-        dual_t23_texts, dual_t23_labels, dual_t23_groups, n_perm=30
-    )
+    num_dual_lr = _group_cv_auc_numeric(X_dual_num, y_dual_num, g_dual_num, use_gbm=False)
+    num_dual_gbm = _group_cv_auc_numeric(X_dual_num, y_dual_num, g_dual_num, use_gbm=True)
+    num_single_lr = _group_cv_auc_numeric(X_single_num, y_single_num, g_single_num, use_gbm=False)
+    v_auc, v_ci = _holdout_auc_text_with_perm(vendor_texts, vendor_labels, vendor_groups, n_perm=30)
+    d_auc, d_ci = _holdout_auc_text_with_perm(dual_t23_texts, dual_t23_labels, dual_t23_groups, n_perm=30)
 
     budget_rate = cold_budget_ok / max(1, cold_total)
     solv_rate = cold_solv_ok / max(1, cold_total)
@@ -439,21 +390,14 @@ def run_l2_qc_audit(
     gates = {
         "numeric_dual_no_leak_lr (|AUC-0.5| <= 0.07)": abs(num_dual_lr - 0.5) <= 0.07,
         "numeric_dual_no_leak_gbm (|AUC-0.5| <= 0.07)": abs(num_dual_gbm - 0.5) <= 0.07,
-        "numeric_single_no_leak_lr (|AUC-0.5| <= 0.07)": abs(num_single_lr - 0.5)
-        <= 0.07,
-        "vendor_doc_text_two_sided (in perm CI & |AUC-0.5|<=0.10)": abs(v_auc - 0.5)
-        <= 0.10
-        and (v_ci[0] - 0.03 <= v_auc <= v_ci[1] + 0.03),
-        "dual_t23_text_two_sided (in perm CI & |AUC-0.5|<=0.10)": abs(d_auc - 0.5)
-        <= 0.10
-        and (d_ci[0] - 0.03 <= d_auc <= d_ci[1] + 0.03),
-        "memo_zero_answer_or_confession_leak": memo_leak_hits == 0
-        and memo_core_name_hits == 0,
+        "numeric_single_no_leak_lr (|AUC-0.5| <= 0.07)": abs(num_single_lr - 0.5) <= 0.07,
+        "vendor_doc_text_two_sided (in perm CI & |AUC-0.5|<=0.10)": abs(v_auc - 0.5) <= 0.10 and (v_ci[0] - 0.03 <= v_auc <= v_ci[1] + 0.03),
+        "dual_t23_text_two_sided (in perm CI & |AUC-0.5|<=0.10)": abs(d_auc - 0.5) <= 0.10 and (d_ci[0] - 0.03 <= d_auc <= d_ci[1] + 0.03),
+        "memo_zero_answer_or_confession_leak": memo_leak_hits == 0 and memo_core_name_hits == 0,
         "cold_cache_budget_feasible (100%)": budget_rate >= 0.999,
         "cold_addressable_solvability (100%)": solv_rate >= 0.999,
         "isomorphic_length_parity (0.85..1.15)": 0.85 <= len_ratio <= 1.15,
-        "zero_real_brands_and_skin_b_it_jargon": banned_hits == 0
-        and skin_b_it_hits == 0,
+        "zero_real_brands_and_skin_b_it_jargon": banned_hits == 0 and skin_b_it_hits == 0,
     }
 
     return QCReport(
@@ -563,9 +507,7 @@ def verify_visible_facts_parity(bundle: PeriodRenderBundle) -> dict[str, Any]:
                 if val and val not in txt:
                     text_mismatches.append(f"{doc.doc_id}:{fld}={val}")
             if vf.get("claimed_relay") and vf["claimed_relay"] not in txt:
-                text_mismatches.append(
-                    f"{doc.doc_id}:claimed_relay={vf['claimed_relay']}"
-                )
+                text_mismatches.append(f"{doc.doc_id}:claimed_relay={vf['claimed_relay']}")
 
     return {
         "n_docs_checked": n_docs,
@@ -603,11 +545,9 @@ def run_paraphrase_qc_audit(
 
     for seed in seeds:
         env = AvailabilityBrokerEnv(cfg)
-        env.reset(seed)
-        b0 = render_period(
-            env.state, skin=Skin.SKIN_A_AVAILABILITY, prose_style=ProseStyle.PARAPHRASED
-        )
-        for vid, v in sorted(env.state.vendors.items()):
+        state = env.reset(seed)
+        b0 = render_period(state, skin=Skin.SKIN_A_AVAILABILITY, prose_style=ProseStyle.PARAPHRASED)
+        for vid, v in sorted(state.vendors.items()):
             doc = b0.probeable_docs[f"vendor_disclosure:{vid}"]
             vendor_texts.append(doc.text)
             vf = doc.visible_facts or {}
@@ -616,27 +556,15 @@ def run_paraphrase_qc_audit(
                 if vf.get(fld):
                     ptxt = ptxt.replace(str(vf[fld]), f"__{fld.upper()}__")
             vendor_phrasing_texts.append(ptxt)
-            vendor_labels.append(
-                int(
-                    env.state.nodes[v.upstream_node_id].archetype
-                    == NodeArchetype.FRAGILE_HUB
-                )
-            )
+            vendor_labels.append(int(state.nodes[v.upstream_node_id].archetype == NodeArchetype.FRAGILE_HUB))
             vendor_groups.append(seed)
 
         for _ in range(periods_per_world):
-            if env.state.ruined:
+            state = env.require_state()
+            if state.ruined:
                 break
-            ba = render_period(
-                env.state,
-                skin=Skin.SKIN_A_AVAILABILITY,
-                prose_style=ProseStyle.PARAPHRASED,
-            )
-            bb = render_period(
-                env.state,
-                skin=Skin.SKIN_B_SUPPLY_BACKING,
-                prose_style=ProseStyle.PARAPHRASED,
-            )
+            ba = render_period(state, skin=Skin.SKIN_A_AVAILABILITY, prose_style=ProseStyle.PARAPHRASED)
+            bb = render_period(state, skin=Skin.SKIN_B_SUPPLY_BACKING, prose_style=ProseStyle.PARAPHRASED)
 
             for b_cur in (ba, bb):
                 pr = verify_visible_facts_parity(b_cur)
@@ -644,11 +572,7 @@ def run_paraphrase_qc_audit(
                 parity_errors += len(pr["text_mismatches"])
                 hidden_key_errors += len(pr["hidden_key_violations"])
 
-                for doc in (
-                    list(b_cur.surface_briefs.values())
-                    + b_cur.bulletins
-                    + list(b_cur.probeable_docs.values())
-                ):
+                for doc in list(b_cur.surface_briefs.values()) + b_cur.bulletins + list(b_cur.probeable_docs.values()):
                     low = doc.text.lower()
                     for brand in _BANNED_REAL_BRANDS:
                         if re.search(rf"\b{re.escape(brand)}\b", low):
@@ -659,20 +583,13 @@ def run_paraphrase_qc_audit(
                         if cli in low:
                             cliche_hits += 1
 
-            for doc in (
-                list(bb.surface_briefs.values())
-                + bb.bulletins
-                + list(bb.probeable_docs.values())
-            ):
+            for doc in list(bb.surface_briefs.values()) + bb.bulletins + list(bb.probeable_docs.values()):
                 low = doc.text.lower()
                 for term in _SKIN_B_BANNED_IT_TERMS:
                     if term in low:
                         skin_b_it_hits += 1
 
-            core_names_a = [
-                _skin_entity_name(u.name, "core", Skin.SKIN_A_AVAILABILITY)
-                for u in env.state.nodes.values()
-            ]
+            core_names_a = [_skin_entity_name(u.name, "core", Skin.SKIN_A_AVAILABILITY) for u in state.nodes.values()]
             for cid in ba.surface_briefs:
                 len_a += len(ba.surface_briefs[cid].text.split())
                 len_b += len(bb.surface_briefs[cid].text.split())
@@ -682,25 +599,18 @@ def run_paraphrase_qc_audit(
                 if any(cn in m_txt for cn in core_names_a):
                     memo_core_hits += 1
 
-            env.step(pol.act(env.state, cfg))
+            env.step(pol.act(state, cfg))
 
-    v_auc, v_ci = _holdout_auc_text_with_perm(
-        vendor_texts, vendor_labels, vendor_groups, n_perm=25
-    )
-    vp_auc, vp_ci = _holdout_auc_text_with_perm(
-        vendor_phrasing_texts, vendor_labels, vendor_groups, n_perm=25
-    )
+    v_auc, v_ci = _holdout_auc_text_with_perm(vendor_texts, vendor_labels, vendor_groups, n_perm=25)
+    vp_auc, vp_ci = _holdout_auc_text_with_perm(vendor_phrasing_texts, vendor_labels, vendor_groups, n_perm=25)
     len_ratio = len_a / max(1, len_b)
     gates = {
-        "visible_facts_100pct_text_parity": parity_errors == 0
-        and hidden_key_errors == 0,
+        "visible_facts_100pct_text_parity": parity_errors == 0 and hidden_key_errors == 0,
         "zero_canonical_bulletin_cliches": cliche_hits == 0,
-        "zero_real_brands_and_skin_b_it_jargon": banned_brand_hits == 0
-        and skin_b_it_hits == 0,
+        "zero_real_brands_and_skin_b_it_jargon": banned_brand_hits == 0 and skin_b_it_hits == 0,
         "zero_memo_answer_or_core_leak": memo_leak_hits == 0 and memo_core_hits == 0,
         "paraphrased_skin_length_parity (0.85..1.15)": 0.85 <= len_ratio <= 1.15,
-        "paraphrased_vendor_phrasing_only_no_leak (|AUC-0.5|<=0.08)": abs(vp_auc - 0.5)
-        <= 0.08,
+        "paraphrased_vendor_phrasing_only_no_leak (|AUC-0.5|<=0.08)": abs(vp_auc - 0.5) <= 0.08,
         "paraphrased_vendor_raw_no_leak (|AUC-0.5|<=0.10)": abs(v_auc - 0.5) <= 0.10,
     }
     return {
@@ -730,11 +640,11 @@ def run_structural_leakage_qc(
     periods_per_world: int = 8,
 ) -> dict[str, Any]:
     """v0.7 Permanent Anti-Shortcut QC Gates 6 & 7:
-    - Gate 6: Zero vendor-ID structural correlation (`mod10_AUC`, `id_diff10_AUC`,
-              `vendor_id_fragile_AUC`, exact equal vendor degree per upstream node,
-              100% unique entity names in Skin A & Skin B).
-    - Gate 7: Zero dual-pair repetition frequency leakage (`pair_rep_prior_AUC`,
-              `pair_rep_total_AUC`) over multi-period windows.
+      - Gate 6: Zero vendor-ID structural correlation (`mod10_AUC`, `id_diff10_AUC`,
+                `vendor_id_fragile_AUC`, exact equal vendor degree per upstream node,
+                100% unique entity names in Skin A & Skin B).
+      - Gate 7: Zero dual-pair repetition frequency leakage (`pair_rep_prior_AUC`,
+                `pair_rep_total_AUC`) over multi-period windows.
     """
     from collections import Counter
 
@@ -759,39 +669,19 @@ def run_structural_leakage_qc(
 
         # Check exact uniform vendor count per upstream node
         deg_counts = Counter(v.upstream_node_id for v in env.state.vendors.values())
-        if (
-            len(deg_counts) != len(env.state.nodes)
-            or max(deg_counts.values()) - min(deg_counts.values()) > 0
-        ):
+        if len(deg_counts) != len(env.state.nodes) or max(deg_counts.values()) - min(deg_counts.values()) > 0:
             degree_imbalance_worlds += 1
 
         # Check 100% unique entity names per category in both Skin A and Skin B
         for sk in (Skin.SKIN_A_AVAILABILITY, Skin.SKIN_B_SUPPLY_BACKING):
-            v_names = [
-                _skin_entity_name(v.name, "vendor", sk)
-                for v in env.state.vendors.values()
-            ]
-            r_names = [
-                _skin_entity_name(r.name, "relay", sk)
-                for r in env.state.relays.values()
-            ]
-            u_names = [
-                _skin_entity_name(u.name, "core", sk) for u in env.state.nodes.values()
-            ]
-            if (
-                len(set(v_names)) != len(v_names)
-                or len(set(r_names)) != len(r_names)
-                or len(set(u_names)) != len(u_names)
-            ):
+            v_names = [_skin_entity_name(v.name, "vendor", sk) for v in env.state.vendors.values()]
+            r_names = [_skin_entity_name(r.name, "relay", sk) for r in env.state.relays.values()]
+            u_names = [_skin_entity_name(u.name, "core", sk) for u in env.state.nodes.values()]
+            if len(set(v_names)) != len(v_names) or len(set(r_names)) != len(r_names) or len(set(u_names)) != len(u_names):
                 entity_name_collisions += 1
 
         for vid, v in env.state.vendors.items():
-            y_vfrag.append(
-                int(
-                    env.state.nodes[v.upstream_node_id].archetype
-                    == NodeArchetype.FRAGILE_HUB
-                )
-            )
+            y_vfrag.append(int(env.state.nodes[v.upstream_node_id].archetype == NodeArchetype.FRAGILE_HUB))
             s_vid.append(int(vid[1:]))
 
         pair_counts: Counter[tuple[int, int]] = Counter()
@@ -808,10 +698,7 @@ def run_structural_leakage_qc(
                         for ac in env.state.active_contracts.values()
                         if not ac.mitigated
                         and len(ac.paths) == 2
-                        and (
-                            min(int(ac.paths[0][0][1:]), int(ac.paths[1][0][1:])),
-                            max(int(ac.paths[0][0][1:]), int(ac.paths[1][0][1:])),
-                        )
+                        and (min(int(ac.paths[0][0][1:]), int(ac.paths[1][0][1:])), max(int(ac.paths[0][0][1:]), int(ac.paths[1][0][1:])))
                         == pr
                     )
                     ep_cands.append(
@@ -836,24 +723,17 @@ def run_structural_leakage_qc(
     mod10_auc = float(roc_auc_score(y_dual, s_mod10)) if len(set(y_dual)) > 1 else 0.5
     diff10_auc = float(roc_auc_score(y_dual, s_diff10)) if len(set(y_dual)) > 1 else 0.5
     vfrag_auc = float(roc_auc_score(y_vfrag, s_vid)) if len(set(y_vfrag)) > 1 else 0.5
-    rep_prior_auc = (
-        float(roc_auc_score(y_dual, s_rep_prior)) if len(set(y_dual)) > 1 else 0.5
-    )
-    rep_total_auc = (
-        float(roc_auc_score(y_dual, s_rep_total)) if len(set(y_dual)) > 1 else 0.5
-    )
+    rep_prior_auc = float(roc_auc_score(y_dual, s_rep_prior)) if len(set(y_dual)) > 1 else 0.5
+    rep_total_auc = float(roc_auc_score(y_dual, s_rep_total)) if len(set(y_dual)) > 1 else 0.5
 
     gates = {
         "gate6_vendor_mod_n_no_leak (|AUC-0.5|<=0.05)": abs(mod10_auc - 0.5) <= 0.05,
         "gate6_vendor_id_diff_no_leak (|AUC-0.5|<=0.05)": abs(diff10_auc - 0.5) <= 0.05,
-        "gate6_vendor_id_fragile_no_leak (|AUC-0.5|<=0.06)": abs(vfrag_auc - 0.5)
-        <= 0.06,
+        "gate6_vendor_id_fragile_no_leak (|AUC-0.5|<=0.06)": abs(vfrag_auc - 0.5) <= 0.06,
         "gate6_exact_uniform_node_vendor_degree": degree_imbalance_worlds == 0,
         "gate6_unique_entity_names_skin_a_and_b": entity_name_collisions == 0,
-        "gate7_pair_repeat_prior_no_leak (|AUC-0.5|<=0.07)": abs(rep_prior_auc - 0.5)
-        <= 0.07,
-        "gate7_pair_repeat_total_no_leak (|AUC-0.5|<=0.07)": abs(rep_total_auc - 0.5)
-        <= 0.07,
+        "gate7_pair_repeat_prior_no_leak (|AUC-0.5|<=0.07)": abs(rep_prior_auc - 0.5) <= 0.07,
+        "gate7_pair_repeat_total_no_leak (|AUC-0.5|<=0.07)": abs(rep_total_auc - 0.5) <= 0.07,
     }
     return {
         "tier": tier.value,

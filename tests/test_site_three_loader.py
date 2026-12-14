@@ -59,11 +59,7 @@ def _run_js_module(script_source: str, tmp_path: Path) -> dict:
     kind, binary = runtime
     driver_path = tmp_path / "driver.mjs"
     driver_path.write_text(script_source, encoding="utf-8")
-    cmd = (
-        [binary, str(driver_path)]
-        if kind == "node"
-        else [binary, "-m", str(driver_path)]
-    )
+    cmd = [binary, str(driver_path)] if kind == "node" else [binary, "-m", str(driver_path)]
     proc = subprocess.run(cmd, check=True, capture_output=True, text=True)
     lines = [line for line in proc.stdout.splitlines() if line.strip()]
     assert lines, f"JS driver produced no output (stderr={proc.stderr!r})"
@@ -109,9 +105,7 @@ class _PageCSPAndStructureParser(HTMLParser):
             self._in_script = True
             script_type = (attr_map.get("type") or "").strip().lower()
             is_data_block = script_type in {"application/ld+json", "application/json"}
-            self._script_is_executable_inline = (
-                not bool(attr_map.get("src")) and not is_data_block
-            )
+            self._script_is_executable_inline = not bool(attr_map.get("src")) and not is_data_block
             self.scripts.append(attr_map)
 
     def handle_endtag(self, tag: str) -> None:
@@ -136,9 +130,7 @@ def test_html_pages_load_spof_three_loader_with_strict_csp_and_a11y() -> None:
         parsed = _parse_page(page_path)
         srcs = [s.get("src") or "" for s in parsed.scripts]
 
-        assert not parsed.inline_script_bodies, (
-            f"{page_path.name} must not contain inline scripts"
-        )
+        assert not parsed.inline_script_bodies, f"{page_path.name} must not contain inline scripts"
         assert not parsed.inline_event_handlers, (
             f"{page_path.name} must not contain inline event handlers: {parsed.inline_event_handlers}"
         )
@@ -182,13 +174,9 @@ def test_spof_three_loader_source_is_readable_and_well_structured() -> None:
     lines = src.splitlines()
     non_empty = [line for line in lines if line.strip()]
 
-    assert len(lines) >= 200, (
-        "spof-three-loader.js should be clean multi-line source, not minified"
-    )
+    assert len(lines) >= 200, "spof-three-loader.js should be clean multi-line source, not minified"
     max_line_len = max(len(line) for line in non_empty)
-    assert max_line_len < 180, (
-        f"Detected minified/overlong line of length {max_line_len}"
-    )
+    assert max_line_len < 180, f"Detected minified/overlong line of length {max_line_len}"
 
     # Must cache matchMedia once and subscribe to change events
     assert len(re.findall(r"matchMedia\(", src)) == 1
@@ -264,25 +252,15 @@ def test_js_modules_pass_syntax_check(tmp_path: Path) -> None:
 
     for js_file in (loader_copy, three_copy):
         if kind == "node":
-            proc = subprocess.run(
-                [binary, "--check", str(js_file)], capture_output=True, text=True
-            )
-            assert proc.returncode == 0, (
-                f"node --check failed on {js_file.name}: {proc.stderr}"
-            )
+            proc = subprocess.run([binary, "--check", str(js_file)], capture_output=True, text=True)
+            assert proc.returncode == 0, f"node --check failed on {js_file.name}: {proc.stderr}"
         else:
             check_expr = f"checkModuleSyntax(readFile({json.dumps(str(js_file))}));"
-            proc = subprocess.run(
-                [binary, "-e", check_expr], capture_output=True, text=True
-            )
-            assert proc.returncode == 0, (
-                f"jsc syntax check failed on {js_file.name}: {proc.stderr}"
-            )
+            proc = subprocess.run([binary, "-e", check_expr], capture_output=True, text=True)
+            assert proc.returncode == 0, f"jsc syntax check failed on {js_file.name}: {proc.stderr}"
 
 
-def test_hero_near_plane_clipping_renders_all_longitudinal_z_lines(
-    tmp_path: Path,
-) -> None:
+def test_hero_near_plane_clipping_renders_all_longitudinal_z_lines(tmp_path: Path) -> None:
     """Near-plane clipping must render all 27/27 longitudinal Z floor-grid lines with finite coordinates."""
     loader_copy, _ = _stage_esm_assets(tmp_path)
     loader_uri = loader_copy.resolve().as_uri()
@@ -369,9 +347,7 @@ const out = {{
 
     for key in ("resting", "rotated"):
         frame = res[key]
-        assert frame["longitudinalDrawn"] == 27, (
-            f"{key}: expected 27 longitudinal Z lines, got {frame}"
-        )
+        assert frame["longitudinalDrawn"] == 27, f"{key}: expected 27 longitudinal Z lines, got {frame}"
         assert frame["projectedLongitudinal"] == 27
         assert frame["transverseDrawn"] >= 24
         assert frame["nonFiniteCoords"] == 0
@@ -569,9 +545,7 @@ const out = {{
     assert res["rafCancelledCount"] >= 3
 
 
-def test_lazy_three_switcher_a11y_error_handling_and_retry_runtime(
-    tmp_path: Path,
-) -> None:
+def test_lazy_three_switcher_a11y_error_handling_and_retry_runtime(tmp_path: Path) -> None:
     """Verify lazy import, initSegmentedControl aria-pressed, cap3d.setActive/data sync, and import retry."""
     loader_copy, _ = _stage_esm_assets(tmp_path)
     loader_uri = loader_copy.resolve().as_uri()
@@ -875,9 +849,7 @@ emit(JSON.stringify(out));
     assert res["consoleErrorCount"] == 2
 
 
-def test_spof_three_js_has_webgl_memoization_and_exports_runtime(
-    tmp_path: Path,
-) -> None:
+def test_spof_three_js_has_webgl_memoization_and_exports_runtime(tmp_path: Path) -> None:
     """spof-three.js must memoize hasWebGL(), call WEBGL_lose_context, and omit hero/DOMContentLoaded boot."""
     _, three_copy = _stage_esm_assets(tmp_path)
     three_uri = three_copy.resolve().as_uri()
@@ -941,3 +913,4 @@ const out = {{
     assert res["getContextCalls"] == 1
     assert res["loseContextCalls"] == 1
     assert res["domContentLoadedListeners"] == 0
+

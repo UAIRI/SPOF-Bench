@@ -37,18 +37,14 @@ def test_replays_html_contains_required_controls() -> None:
         "btn-share-moment",
         "dual-pane",
     ):
-        assert f'id="{elem_id}"' in html, (
-            f"Missing expected control #{elem_id} in site/replays.html"
-        )
+        assert f'id="{elem_id}"' in html, f"Missing expected control #{elem_id} in site/replays.html"
 
 
 def test_replays_i18n_keys_exist_in_en_and_zh() -> None:
     html = REPLAYS_HTML.read_text(encoding="utf-8")
     i18n_src = I18N_JS.read_text(encoding="utf-8")
     keys = set(
-        re.findall(
-            r'data-i18n(?:-(?:html|aria-label|placeholder|title))?="([^"]+)"', html
-        )
+        re.findall(r'data-i18n(?:-(?:html|aria-label|placeholder|title))?="([^"]+)"', html)
     )
     assert keys, "Expected data-i18n attributes in site/replays.html"
 
@@ -79,34 +75,21 @@ def test_replays_js_static_invariants_for_split_data_and_a11y() -> None:
         "ITEM_ID_RE",
         "data/replays_index.json",
     ):
-        assert symbol in src, (
-            f"Missing preserved PR #35/#52 symbol {symbol} in replays.js"
-        )
-    assert not re.search(r"\bREPLAYS\b", src), (
-        "Stale legacy REPLAYS variable reference found in replays.js"
-    )
+        assert symbol in src, f"Missing preserved PR #35/#52 symbol {symbol} in replays.js"
+    assert not re.search(r"\bREPLAYS\b", src), "Stale legacy REPLAYS variable reference found in replays.js"
 
     # Verify portfolio strip reads from equity_curve (with fallback), not bare per.cash/active_count/reputation
     assert "getEquityPoint" in src and "getPeriodMetric" in src
-    for bad in (
-        "Number(per.cash)",
-        "Number(per.active_count)",
-        "Number(per.reputation)",
-        "Number(oppPer.cash)",
-    ):
+    for bad in ("Number(per.cash)", "Number(per.active_count)", "Number(per.reputation)", "Number(oppPer.cash)"):
         assert bad not in src, f"Direct stripped-field read {bad} found in replays.js"
 
     # Verify Space shortcut skips interactive controls
     assert "isInteractiveControl" in src
     for token in ('"BUTTON"', '"A"', '"SUMMARY"', '"button"', '"tab"', '"switch"'):
-        assert token in src, (
-            f"Missing interactive control guard token {token} in replays.js"
-        )
+        assert token in src, f"Missing interactive control guard token {token} in replays.js"
 
 
-@pytest.mark.skipif(
-    shutil.which("node") is None, reason="Node.js runtime not available"
-)
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
 def test_replays_js_diff_search_swap_keyboard_history_and_focus() -> None:
     """Exercise replays.js end-to-end in a lightweight DOM harness against split replay JSON files."""
     driver = r"""

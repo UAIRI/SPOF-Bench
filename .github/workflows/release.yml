@@ -1,0 +1,233 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]*.[0-9]*.[0-9]*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-and-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Install package, Inspect AI extra, dev, and build tooling
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[inspect,dev]" build twine
+
+      - name: Verify release version sync against Git tag
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python scripts/check_release_version.py --tag "$RELEASE_TAG"
+
+      - name: Run test suite
+        run: pytest -q
+
+      - name: Privacy scan published datasets and submissions
+        run: |
+          shopt -s nullglob globstar
+          spof-bench-privacy-check site/data/**/*.json results/submissions/*.submission.json results/leaderboard_v0.7.json
+
+      - name: Verify frozen v0.7.x pack SHA-256 hashes
+        run: |
+          PYTHONPATH=src python - <<'PY'
+          from spof_bench.benchmark_pack import BenchmarkPack
+
+          expected = {
+              "artifacts/forkbench_core_v0.7.json": "bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07",
+              "artifacts/forkbench_core_stress_v0.7.2.json": "9d67d3c646548a5862c68d4958ae2d6962eee2fdaf90fb1efc6e78968abc7187",
+              "artifacts/forkbench_mini_v0.7.json": "b9cf9a011101c9d0a79c98b1d5e4423daadf5f4e89a42f465b12789d2109312f",
+              "artifacts/forkbench_core_clean4t0_32_v0.7.json": "20c0e1844ea3557e9a0e95abba055951204af60351c39cd4cd04d6fb18777c18",
+          }
+          for path, sha in expected.items():
+              pack = BenchmarkPack.load(path, verify=True)
+              assert pack.pack_hash == sha, f"Hash mismatch for {path}: {pack.pack_hash} != {sha}"
+              print(f"[OK] {path} ({len(pack.items)} items, sha256={sha[:12]}...)")
+          PY
+
+      - name: Replay-verify submitted leaderboard runs (0.0000 parity gate)
+        run: |
+          shopt -s nullglob
+          subs=(results/submissions/*.submission.json)
+          if [ ${#subs[@]} -eq 0 ]; then
+            echo "No submission files found under results/submissions/"
+            exit 0
+          fi
+          for f in "${subs[@]}"; do
+            echo "Verifying $f ..."
+            spof-bench-verify --pack core --eval "$f" --tol 1e-4 --require-group base --expected-runoff-samples 1500
+          done
+
+      - name: Build wheel/sdist, validate metadata, and verify bundled frozen packs
+        run: |
+          rm -rf dist
+          python -m build
+          twine check --strict dist/*
+          python - <<'PY'
+          import glob
+          import zipfile
+
+          wheels = glob.glob("dist/*.whl")
+          sdists = glob.glob("dist/*.tar.gz")
+          assert len(wheels) == 1, f"Expected 1 wheel, found {wheels}"
+          assert len(sdists) == 1, f"Expected 1 sdist, found {sdists}"
+          expected_packs = {
+              "spof_bench/packs/forkbench_core_v0.7.json",
+              "spof_bench/packs/forkbench_core_stress_v0.7.2.json",
+              "spof_bench/packs/forkbench_mini_v0.7.json",
+              "spof_bench/packs/forkbench_core_clean4t0_32_v0.7.json",
+          }
+          with zipfile.ZipFile(wheels[0]) as zf:
+              names = set(zf.namelist())
+          missing = expected_packs - names
+          assert not missing, f"Missing bundled packs in wheel: {missing}"
+          print(f"[OK] Wheel {wheels[0]} bundles all {len(expected_packs)} frozen packs")
+          PY
+
+      - name: Generate and verify SHA256SUMS.txt
+        run: |
+          (cd dist && sha256sum *.whl *.tar.gz) > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          (cd dist && sha256sum -c ../SHA256SUMS.txt)
+
+      - name: Upload built distributions
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: spof-bench-dist-${{ github.ref_name }}-${{ github.run_id }}
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+
+      - name: Upload checksum manifest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: spof-bench-checksums-${{ github.ref_name }}-${{ github.run_id }}
+          path: SHA256SUMS.txt
+          if-no-files-found: error
+
+  attest-build-provenance:
+    needs: validate-and-build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Download built distributions
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: spof-bench-dist-${{ github.ref_name }}-${{ github.run_id }}
+          path: dist
+
+      - name: Attest SLSA build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: "dist/*"
+
+  publish-pypi:
+    needs: attest-build-provenance
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/spof-bench
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Download built distributions
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: spof-bench-dist-${{ github.ref_name }}-${{ github.run_id }}
+          path: dist
+
+      - name: Publish distributions to PyPI via OIDC
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/
+
+  github-release:
+    needs: publish-pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download built distributions
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: spof-bench-dist-${{ github.ref_name }}-${{ github.run_id }}
+          path: dist
+
+      - name: Download checksum manifest
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: spof-bench-checksums-${{ github.ref_name }}-${{ github.run_id }}
+          path: .
+
+      - name: Create GitHub Release with artifacts and verification notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          prerelease_args=()
+          if [[ "$RELEASE_TAG" =~ (-|[0-9](a|b|rc)[0-9]|\.dev[0-9]) ]]; then
+            prerelease_args+=(--prerelease)
+          fi
+
+          cat <<EOF > release_notes.md
+          ## SPOF-Bench ${RELEASE_TAG}
+
+          Published to PyPI via OIDC Trusted Publishing with SLSA build provenance attestations.
+
+          ### Attached Artifacts
+          - Python wheel (\`.whl\`) bundling all 4 frozen benchmark packs
+          - Source distribution (\`.tar.gz\`)
+          - \`SHA256SUMS.txt\` checksum manifest
+
+          ### Artifact Verification
+
+          Verify file digests against \`SHA256SUMS.txt\`:
+          \`\`\`bash
+          sha256sum -c SHA256SUMS.txt
+          \`\`\`
+
+          Verify SLSA build provenance attestations with the GitHub CLI:
+          \`\`\`bash
+          gh attestation verify spof_bench-*.whl --repo "${GITHUB_REPOSITORY}"
+          gh attestation verify spof_bench-*.tar.gz --repo "${GITHUB_REPOSITORY}"
+          \`\`\`
+          EOF
+
+          gh release create "$RELEASE_TAG" \
+            dist/*.whl \
+            dist/*.tar.gz \
+            SHA256SUMS.txt \
+            --verify-tag \
+            --title "SPOF-Bench ${RELEASE_TAG}" \
+            --notes-file release_notes.md \
+            "${prerelease_args[@]}"

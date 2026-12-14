@@ -118,9 +118,7 @@ if (typeof globalThis.CustomEvent === "undefined") {
 def test_index_html_has_pareto_legend_items_id() -> None:
     """Footer legend container in site/index.html must expose id='pareto-legend-items'."""
     html = INDEX_HTML.read_text(encoding="utf-8")
-    assert re.search(
-        r'<div[^>]*class="[^"]*legend-items[^"]*"[^>]*id="pareto-legend-items"', html
-    ) or re.search(
+    assert re.search(r'<div[^>]*class="[^"]*legend-items[^"]*"[^>]*id="pareto-legend-items"', html) or re.search(
         r'<div[^>]*id="pareto-legend-items"[^>]*class="[^"]*legend-items[^"]*"', html
     )
 
@@ -158,12 +156,8 @@ __emit(JSON.stringify(results));
         assert isinstance(bounds["max"], (int, float)), f"{name}: max is not numeric"
         assert bounds["max"] > bounds["min"], f"{name}: max must exceed min"
         ticks = bounds["ticks"]
-        assert isinstance(ticks, list) and len(ticks) >= 2, (
-            f"{name}: ticks must be non-empty"
-        )
-        assert all(isinstance(v, (int, float)) for v in ticks), (
-            f"{name}: all ticks must be finite"
-        )
+        assert isinstance(ticks, list) and len(ticks) >= 2, f"{name}: ticks must be non-empty"
+        assert all(isinstance(v, (int, float)) for v in ticks), f"{name}: all ticks must be finite"
 
     assert res["probeEmpty"]["min"] == 0
     assert res["probeEmpty"]["max"] == 100
@@ -171,9 +165,7 @@ __emit(JSON.stringify(results));
     assert res["nanOnly"]["ticks"] == [0, 20, 40, 60, 80, 100]
 
 
-def test_pareto_empty_state_legend_sync_lang_and_label_non_overlap(
-    tmp_path: Path,
-) -> None:
+def test_pareto_empty_state_legend_sync_lang_and_label_non_overlap(tmp_path: Path) -> None:
     """Verify empty state, legend sync, marker sizing, CJK width, and 0 overlaps across all 144 EN/ZH chart views."""
     common_src = COMMON_JS.read_text(encoding="utf-8")
     i18n_src = I18N_JS.read_text(encoding="utf-8")
@@ -603,31 +595,18 @@ function segHitsBox(x1, y1, x2, y2, box) {{
     # Exhaustive 144-combo sweep (2 langs x 3 protocols x 4 splits x 6 X-axes): zero overlaps & clean radii
     assert res["combosChecked"] == 144
     assert res["boundFailures"] == [], f"Chart bound failures: {res['boundFailures']}"
-    assert res["radiusFailures"] == [], (
-        f"Marker radius failures: {res['radiusFailures']}"
-    )
-    assert res["overlapFailures"] == [], (
-        f"Label-vs-label overlap failures: {res['overlapFailures']}"
-    )
-    assert res["markerOverlapFailures"] == [], (
-        f"Label-vs-marker overlap failures: {res['markerOverlapFailures']}"
-    )
-    assert res["refOverlapFailures"] == [], (
-        f"Label-vs-ref overlap failures: {res['refOverlapFailures']}"
-    )
-    assert res["connectorSelfFailures"] == [], (
-        f"Connector self-crossing failures: {res['connectorSelfFailures']}"
-    )
+    assert res["radiusFailures"] == [], f"Marker radius failures: {res['radiusFailures']}"
+    assert res["overlapFailures"] == [], f"Label-vs-label overlap failures: {res['overlapFailures']}"
+    assert res["markerOverlapFailures"] == [], f"Label-vs-marker overlap failures: {res['markerOverlapFailures']}"
+    assert res["refOverlapFailures"] == [], f"Label-vs-ref overlap failures: {res['refOverlapFailures']}"
+    assert res["connectorSelfFailures"] == [], f"Connector self-crossing failures: {res['connectorSelfFailures']}"
 
     # dm + probe empty state in EN
     assert "pareto-empty-overlay" in res["dmProbeEnHtml"]
     assert "Primary-doc % does not apply to Decision Models" in res["dmProbeEnHtml"]
     assert "0%" in res["dmProbeEnHtml"] and "100%" in res["dmProbeEnHtml"]
     assert res["dmProbeEnLegendItems"] == 0
-    assert (
-        "No models plotted for Decision Models on Primary-doc %"
-        in res["dmProbeEnLegend"]
-    )
+    assert "No models plotted for Decision Models on Primary-doc %" in res["dmProbeEnLegend"]
 
     # spof:langchange updates empty state and legend to ZH
     assert "一手文档占比不适用于决策型模型" in res["dmProbeZhHtml"]
@@ -654,12 +633,8 @@ function segHitsBox(x1, y1, x2, y2, box) {{
     assert res["allNoProbeLegendItems"] == 0
 
 
-@pytest.mark.skipif(
-    shutil.which("node") is None, reason="Node.js runtime not available"
-)
-def test_capability_3d_dynamic_scaling_across_splits_and_protocols(
-    tmp_path: Path,
-) -> None:
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
+def test_capability_3d_dynamic_scaling_across_splits_and_protocols(tmp_path: Path) -> None:
     """3D capability space scaling must remain unclipped and anchored at y=0 across all splits & protocols."""
     assets_dir = tmp_path / "assets"
     assets_dir.mkdir(parents=True, exist_ok=True)
@@ -762,9 +737,7 @@ console.log(JSON.stringify({ failures, snapshots, synOut, emptyOut }));
         text=True,
     )
     if proc.returncode != 0:
-        raise AssertionError(
-            f"3D scale verification failed (rc={proc.returncode}):\n{proc.stderr}\n{proc.stdout}"
-        )
+        raise AssertionError(f"3D scale verification failed (rc={proc.returncode}):\n{proc.stderr}\n{proc.stdout}")
     res = json.loads(proc.stdout)
 
     assert res["failures"] == [], f"3D scaling failures: {res['failures']}"
@@ -790,9 +763,7 @@ console.log(JSON.stringify({ failures, snapshots, synOut, emptyOut }));
     assert all(isinstance(v, (int, float)) for v in res["emptyOut"].values())
 
 
-def test_drawer_replay_links_pass_left_param_and_match_replay_data(
-    tmp_path: Path,
-) -> None:
+def test_drawer_replay_links_pass_left_param_and_match_replay_data(tmp_path: Path) -> None:
     """Every Tool-Calling LLM row drawer must link to replays.html?left=<key> with valid replay keys."""
     common_src = COMMON_JS.read_text(encoding="utf-8")
     i18n_src = I18N_JS.read_text(encoding="utf-8")
@@ -914,11 +885,7 @@ runCode();
     assert case_ids, "Expected at least one replay case in replays_index.json"
 
     per_case_model_keys = [
-        set(
-            json.loads((REPLAYS_DIR / f"{cid}.json").read_text(encoding="utf-8"))[
-                "models"
-            ].keys()
-        )
+        set(json.loads((REPLAYS_DIR / f"{cid}.json").read_text(encoding="utf-8"))["models"].keys())
         for cid in case_ids
     ]
     replays_data = json.loads(REPLAYS_DATA_JSON.read_text(encoding="utf-8"))
@@ -928,17 +895,12 @@ runCode();
 
     for key, info in links.items():
         if info["is_decision_model"]:
-            assert info["href"] == "submit.html#decision-model", (
-                f"{key}: unexpected DM href {info['href']}"
-            )
+            assert info["href"] == "submit.html#decision-model", f"{key}: unexpected DM href {info['href']}"
         else:
             expected_href = f"replays.html?left={key}"
-            assert info["href"] == expected_href, (
-                f"{key}: expected {expected_href}, got {info['href']}"
-            )
-            for cid, model_keys in zip(case_ids, per_case_model_keys, strict=True):
+            assert info["href"] == expected_href, f"{key}: expected {expected_href}, got {info['href']}"
+            for cid, model_keys in zip(case_ids, per_case_model_keys):
                 assert key in model_keys, f"{key} missing from split replay case {cid}"
             for idx, model_keys in enumerate(monolithic_model_keys):
-                assert key in model_keys, (
-                    f"{key} missing from replays_data.json case[{idx}]"
-                )
+                assert key in model_keys, f"{key} missing from replays_data.json case[{idx}]"
+

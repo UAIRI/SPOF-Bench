@@ -58,9 +58,7 @@ _ZH_COUNT_WORDS = {
 
 
 def _load_build_module() -> Any:
-    spec = importlib.util.spec_from_file_location(
-        "build_site_data_parity", BUILD_SCRIPT
-    )
+    spec = importlib.util.spec_from_file_location("build_site_data_parity", BUILD_SCRIPT)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -90,9 +88,7 @@ def test_benchmark_data_and_results_leaderboard_match_builder_constants() -> Non
     mod = _load_build_module()
     bench_raw = BENCHMARK_DATA_PATH.read_text(encoding="utf-8")
     lb_raw = LEADERBOARD_JSON_PATH.read_text(encoding="utf-8")
-    assert bench_raw == lb_raw, (
-        "site/data/benchmark_data.json drifted from results/leaderboard_v0.7.json"
-    )
+    assert bench_raw == lb_raw, "site/data/benchmark_data.json drifted from results/leaderboard_v0.7.json"
 
     bench = json.loads(bench_raw)
     dm_by_key = {dm["key"]: dm for dm in mod.DECISION_MODEL_RUNS}
@@ -112,12 +108,8 @@ def test_benchmark_data_and_results_leaderboard_match_builder_constants() -> Non
             expected = dm_by_key[mkey]
         else:
             raise AssertionError(f"Unexpected model key in benchmark_data.json: {mkey}")
-        assert model["summary"] == expected["summary"], (
-            f"{mkey} summary drifted from build_site_data.py"
-        )
-        assert model["summary_zh"] == expected["summary_zh"], (
-            f"{mkey} summary_zh drifted from build_site_data.py"
-        )
+        assert model["summary"] == expected["summary"], f"{mkey} summary drifted from build_site_data.py"
+        assert model["summary_zh"] == expected["summary_zh"], f"{mkey} summary_zh drifted from build_site_data.py"
 
 
 def test_replays_editorial_matches_builder_constants() -> None:
@@ -131,53 +123,36 @@ def test_replays_editorial_matches_builder_constants() -> None:
         iid = case["item_id"]
         editorial = mod.REPLAY_EDITORIAL[iid]
         assert case["headline"] == editorial["headline"], f"{iid} headline drifted"
-        assert case["headline_zh"] == editorial["headline_zh"], (
-            f"{iid} headline_zh drifted"
-        )
+        assert case["headline_zh"] == editorial["headline_zh"], f"{iid} headline_zh drifted"
 
         split_case = _load_json(REPLAYS_DIR / f"{iid}.json")
-        assert split_case["headline"] == editorial["headline"], (
-            f"split {iid} headline drifted"
-        )
-        assert split_case["headline_zh"] == editorial["headline_zh"], (
-            f"split {iid} headline_zh drifted"
-        )
+        assert split_case["headline"] == editorial["headline"], f"split {iid} headline drifted"
+        assert split_case["headline_zh"] == editorial["headline_zh"], f"split {iid} headline_zh drifted"
 
         for mkey, ann_by_period in editorial.get("annotations", {}).items():
             periods = {p["period"]: p for p in case["models"][mkey]["periods"]}
-            split_periods = {
-                p["period"]: p for p in split_case["models"][mkey]["periods"]
-            }
+            split_periods = {p["period"]: p for p in split_case["models"][mkey]["periods"]}
             for pnum, ann_expected in ann_by_period.items():
                 assert periods[pnum]["annotation"]["note"] == ann_expected["note"], (
                     f"{iid} {mkey} P{pnum} annotation.note drifted"
                 )
-                assert (
-                    periods[pnum]["annotation"]["note_zh"] == ann_expected["note_zh"]
-                ), f"{iid} {mkey} P{pnum} annotation.note_zh drifted"
-                assert split_periods[pnum]["annotation"]["note"] == ann_expected["note"]
-                assert (
-                    split_periods[pnum]["annotation"]["note_zh"]
-                    == ann_expected["note_zh"]
+                assert periods[pnum]["annotation"]["note_zh"] == ann_expected["note_zh"], (
+                    f"{iid} {mkey} P{pnum} annotation.note_zh drifted"
                 )
+                assert split_periods[pnum]["annotation"]["note"] == ann_expected["note"]
+                assert split_periods[pnum]["annotation"]["note_zh"] == ann_expected["note_zh"]
 
 
 def test_replay_025_copy_matches_actual_episode_scores() -> None:
     """CORE_V07_025_D2_BASE copy must match the actual reasoning-model count and episode leader."""
     bench = _load_json(BENCHMARK_DATA_PATH)
-    is_reasoning_by_key = {
-        m["key"]: bool(m.get("is_reasoning")) for m in bench["v07_models"]
-    }
+    is_reasoning_by_key = {m["key"]: bool(m.get("is_reasoning")) for m in bench["v07_models"]}
 
     replays_bundle = _load_json(REPLAYS_DATA_PATH)
-    case = next(
-        r for r in replays_bundle["replays"] if r["item_id"] == "CORE_V07_025_D2_BASE"
-    )
+    case = next(r for r in replays_bundle["replays"] if r["item_id"] == "CORE_V07_025_D2_BASE")
     models = case["models"]
 
-    ranked = sorted(
-        models.items(), key=lambda kv: float(kv[1]["delta_v"]), reverse=True
-    )
+    ranked = sorted(models.items(), key=lambda kv: float(kv[1]["delta_v"]), reverse=True)
     leader_key, leader_data = ranked[0]
     leader_score_str = f"{float(leader_data['delta_v']):,.2f}"
     leader_short = leader_data["label"].split(" (")[0]
@@ -218,9 +193,7 @@ def test_silent_switch_reprobing_leader_copy_matches_metrics() -> None:
     """GLM-5.4 re-probing copy must accurately reflect its rank in benchmark_data.json."""
     bench = _load_json(BENCHMARK_DATA_PATH)
     llm_models = [m for m in bench["v07_models"] if not m.get("is_decision_model")]
-    reprobe_ranked = sorted(
-        llm_models, key=lambda m: float(m["d3_reprobe_pct"]), reverse=True
-    )
+    reprobe_ranked = sorted(llm_models, key=lambda m: float(m["d3_reprobe_pct"]), reverse=True)
 
     leader = reprobe_ranked[0]
     second = reprobe_ranked[1]
@@ -238,14 +211,9 @@ def test_silent_switch_reprobing_leader_copy_matches_metrics() -> None:
     assert glm_pct in glm["summary_zh"] and leader_pct in glm["summary_zh"]
 
     i18n_a3 = _extract_i18n_values("rep.a3.body")
-    assert len(i18n_a3) == 2, (
-        f"Expected EN and ZH rep.a3.body entries, found {len(i18n_a3)}"
-    )
+    assert len(i18n_a3) == 2, f"Expected EN and ZH rep.a3.body entries, found {len(i18n_a3)}"
     en_a3, zh_a3 = i18n_a3
-    assert (
-        "highest rate" not in en_a3.lower()
-        and "leads on re-checking" not in en_a3.lower()
-    )
+    assert "highest rate" not in en_a3.lower() and "leads on re-checking" not in en_a3.lower()
     assert glm_pct in en_a3 and leader_pct in en_a3
     assert "复查率最高" not in zh_a3
     assert glm_pct in zh_a3 and leader_pct in zh_a3
@@ -257,16 +225,10 @@ def test_silent_switch_reprobing_leader_copy_matches_metrics() -> None:
 
     if glm_rank > 2:
         for text in (glm["summary"], en_a3, html_a3):
-            assert "second behind" not in text.lower(), (
-                f"GLM-5.4 ranks #{glm_rank}, not #2: {text}"
-            )
-            assert second_pct in text, (
-                f"Expected #2 re-probe rate ({second_pct}) alongside GLM-5.4: {text}"
-            )
+            assert "second behind" not in text.lower(), f"GLM-5.4 ranks #{glm_rank}, not #2: {text}"
+            assert second_pct in text, f"Expected #2 re-probe rate ({second_pct}) alongside GLM-5.4: {text}"
         for text in (glm["summary_zh"], zh_a3):
-            assert second_pct in text, (
-                f"Expected #2 re-probe rate ({second_pct}) in ZH copy: {text}"
-            )
+            assert second_pct in text, f"Expected #2 re-probe rate ({second_pct}) in ZH copy: {text}"
 
 
 def test_cold_takeover_leader_copy_matches_metrics() -> None:
@@ -293,9 +255,7 @@ def test_cold_takeover_leader_copy_matches_metrics() -> None:
     for pos_model in positive_cold:
         short_name = pos_model["label"].split(" (")[0]
         for text in (en_f3, zh_f3, html_f3):
-            assert short_name in text, (
-                f"Cold Takeover summary missing positive model {short_name}: {text}"
-            )
+            assert short_name in text, f"Cold Takeover summary missing positive model {short_name}: {text}"
 
 
 def test_active_loss_cut_recall_leadership_is_scoped_to_tool_calling_llms() -> None:
@@ -318,16 +278,11 @@ def test_active_loss_cut_recall_leadership_is_scoped_to_tool_calling_llms() -> N
     assert "工具调用大模型" in llm_leader["summary_zh"]
     assert f"{llm_count} 款工具调用大模型" in llm_leader["summary_zh"]
     assert recall_str in llm_leader["summary_zh"]
-    assert (
-        "同步领先备份签约选择性（+58.0pp）、在手止损率（46.2%）"
-        not in llm_leader["summary_zh"]
-    )
+    assert "同步领先备份签约选择性（+58.0pp）、在手止损率（46.2%）" not in llm_leader["summary_zh"]
 
     # site/llms-full.txt finding #1
     llms_text = LLMS_FULL_PATH.read_text(encoding="utf-8")
-    llms_line = next(
-        line for line in llms_text.splitlines() if "Active Loss-Cut Recall" in line
-    )
+    llms_line = next(line for line in llms_text.splitlines() if "Active Loss-Cut Recall" in line)
     assert f"{llm_count} tool-calling" in llms_line.lower(), (
         f"Active Loss-Cut Recall in llms-full.txt must be scoped to {llm_count} tool-calling LLMs: {llms_line}"
     )
@@ -343,27 +298,12 @@ def test_active_loss_cut_recall_leadership_is_scoped_to_tool_calling_llms() -> N
     for readme_path in README_FILES:
         text = readme_path.read_text(encoding="utf-8")
         for line in text.splitlines():
-            if recall_str in line and any(
-                tok in line.lower() for tok in leadership_markers
-            ):
+            if recall_str in line and any(tok in line.lower() for tok in leadership_markers):
                 # Only require LLM scoping when the line claims leadership on active recall itself
-                if (
-                    any(
-                        kw in line.lower()
-                        for kw in (
-                            "active loss-cut",
-                            "active recall",
-                            "在手主动止损",
-                            "在手止损",
-                            "能動損切り",
-                            "coupe-pertes actif",
-                        )
-                    )
-                    and "vs." not in line.lower()
-                    and "对" not in line
-                    and "対" not in line
-                    and "contre" not in line.lower()
-                ):
+                if any(
+                    kw in line.lower()
+                    for kw in ("active loss-cut", "active recall", "在手主动止损", "在手止损", "能動損切り", "coupe-pertes actif")
+                ) and "vs." not in line.lower() and "对" not in line and "対" not in line and "contre" not in line.lower():
                     token = expected_scope_tokens[readme_path.name]
                     assert token.lower() in line.lower(), (
                         f"{readme_path.name}: Active Loss-Cut Recall ({recall_str}) leadership must be scoped with {token!r}: {line}"
@@ -410,15 +350,10 @@ def test_readmes_llms_full_and_builder_have_no_stale_model_or_test_counts() -> N
         )
 
     llms_text = LLMS_FULL_PATH.read_text(encoding="utf-8")
-    assert (
-        f"All {total_models} evaluated entries ({llm_count} tool-calling LLM agents + {dm_count} Decision Model"
-        in llms_text
-    )
+    assert f"All {total_models} evaluated entries ({llm_count} tool-calling LLM agents + {dm_count} Decision Model" in llms_text
     for model in all_models:
         short_label = model["label"].split(" (")[0]
-        assert short_label in llms_text, (
-            f"site/llms-full.txt missing verified model {model['label']}"
-        )
+        assert short_label in llms_text, f"site/llms-full.txt missing verified model {model['label']}"
 
 
 def test_sync_editorial_cli_patches_only_editorial_strings(tmp_path: Path) -> None:
@@ -442,14 +377,10 @@ def test_sync_editorial_cli_patches_only_editorial_strings(tmp_path: Path) -> No
     lb_path.write_text(drifted_bench_text, encoding="utf-8")
 
     drifted_replays = copy.deepcopy(orig_replays)
-    case_025 = next(
-        r for r in drifted_replays["replays"] if r["item_id"] == "CORE_V07_025_D2_BASE"
-    )
+    case_025 = next(r for r in drifted_replays["replays"] if r["item_id"] == "CORE_V07_025_D2_BASE")
     case_025["headline"] = "DRIFTED HEADLINE"
     case_025["headline_zh"] = "漂移标题"
-    glm_p6 = next(
-        p for p in case_025["models"]["glm-5.4"]["periods"] if p["period"] == 6
-    )
+    glm_p6 = next(p for p in case_025["models"]["glm-5.4"]["periods"] if p["period"] == 6)
     glm_p6["annotation"]["note"] = "DRIFTED NOTE"
     glm_p6["annotation"]["note_zh"] = "漂移注释"
     (out_dir / "replays_data.json").write_text(
@@ -481,6 +412,6 @@ def test_sync_editorial_cli_patches_only_editorial_strings(tmp_path: Path) -> No
     assert (out_dir / "replays_index.json").read_text(encoding="utf-8") == (
         DATA_DIR / "replays_index.json"
     ).read_text(encoding="utf-8")
-    assert (out_dir / "replays" / "CORE_V07_025_D2_BASE.json").read_text(
-        encoding="utf-8"
-    ) == (REPLAYS_DIR / "CORE_V07_025_D2_BASE.json").read_text(encoding="utf-8")
+    assert (out_dir / "replays" / "CORE_V07_025_D2_BASE.json").read_text(encoding="utf-8") == (
+        REPLAYS_DIR / "CORE_V07_025_D2_BASE.json"
+    ).read_text(encoding="utf-8")
