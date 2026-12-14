@@ -17,7 +17,7 @@ SPOF-Bench maintains two verification tracks:
      --checkpoint ckpt_run.jsonl \
      --save-transcripts --out eval_run.json
    ```
-   *(Or via UK AISI Inspect AI: `inspect eval spof_bench/spofbench_core_v07 --model PROVIDER/MODEL` — which saves transcripts automatically; or via `spof-bench-dm` for System-1 decision models.)*
+   *(Or via UK AISI Inspect AI: `inspect eval spof_bench/spofbench_core_v07 --model PROVIDER/MODEL` — or wheel compatibility alias `forkbench/spofbench_core_v07` — which saves transcripts automatically; or via `spof-bench-dm` for System-1 decision models.)*
 
 2. **Verify deterministic offline replay and export a compact CI-replayable submission:**
    ```bash

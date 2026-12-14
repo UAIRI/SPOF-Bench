@@ -10,7 +10,7 @@ Install the package in editable mode with development dependencies (`pytest` and
 pip install -e ".[dev]"
 ```
 
-If modifying or testing the Inspect AI adapter (`src/forkbench/inspect_adapter.py` or `src/spof_bench/`), install the `inspect` extra as well:
+If modifying or testing the Inspect AI adapter (`src/spof_bench/inspect_adapter.py` or `src/spof_bench/_registry.py`), install the `inspect` extra as well:
 
 ```bash
 pip install -e ".[inspect,dev]"
@@ -39,7 +39,7 @@ Before pushing changes or opening a pull request, run the same checks enforced i
 4. **Deterministic offline replay verification (`0.0000` parity gate):**
    ```bash
    for f in results/submissions/*.submission.json; do
-     spof-bench-verify --pack core --eval "$f" --tol 1e-4 --groups base --expected-runoff-samples 1500
+     spof-bench-verify --pack core --eval "$f" --tol 1e-4 --require-group base --expected-runoff-samples 1500
    done
    ```
 
@@ -47,4 +47,4 @@ Before pushing changes or opening a pull request, run the same checks enforced i
 
 - Preserve deterministic `0.0000` replay parity on all frozen v0.7.x benchmark packs (`artifacts/forkbench_*.json`).
 - Never commit API keys, `.env` files, raw `.ckpt.jsonl` files, or full verbose transcripts.
-- Keep `src/forkbench/` and `src/spof_bench/` clean under `mypy src`.
+- Keep canonical `src/spof_bench/` and deprecated `src/forkbench/` shims clean under `mypy src`.

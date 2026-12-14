@@ -1,29 +1,18 @@
-"""SPOF-Bench / ForkSLA Core Engine."""
+"""Deprecated compatibility shim for the canonical `spof_bench` package.
 
-from importlib.metadata import PackageNotFoundError, version as _pkg_version
-from pathlib import Path
-import tomllib
+Import from `spof_bench` instead. Legacy `forkbench` aliases remain supported
+through v0.7.x.
+"""
 
+from __future__ import annotations
 
-def _resolve_version() -> str:
-    try:
-        return _pkg_version("spof-bench")
-    except PackageNotFoundError:  # pragma: no cover - source checkout without dist-info
-        pyproject = Path(__file__).resolve().parents[2] / "pyproject.toml"
-        if pyproject.is_file():
-            data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
-            ver = data.get("project", {}).get("version")
-            if isinstance(ver, str) and ver.strip():
-                return ver.strip()
-        return "0.0.0+unknown"
+from typing import Any
+import warnings
 
-
-__version__ = _resolve_version()
-
-from .engine import AvailabilityBrokerEnv, compute_state_hash, compute_true_min_cut
-from .runoff import evaluate_runoff
-from .types import (
+import spof_bench as _spof_bench
+from spof_bench import (
     ActionBundle,
+    AvailabilityBrokerEnv,
     CandidateApplication,
     CandidateDecision,
     Contract,
@@ -41,6 +30,17 @@ from .types import (
     Snapshot,
     WorldConfig,
     WorldState,
+    __version__,
+    compute_state_hash,
+    compute_true_min_cut,
+    evaluate_runoff,
+)
+
+warnings.warn(
+    "The `forkbench` package is deprecated; import from `spof_bench` instead. "
+    "Legacy aliases remain supported through v0.7.x.",
+    DeprecationWarning,
+    stacklevel=2,
 )
 
 __all__ = [
@@ -68,3 +68,11 @@ __all__ = [
     "compute_true_min_cut",
     "evaluate_runoff",
 ]
+
+
+def __getattr__(name: str) -> Any:
+    return getattr(_spof_bench, name)
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(dir(_spof_bench)))
