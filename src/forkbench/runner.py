@@ -40,6 +40,13 @@ from scipy import stats as scipy_stats
 from .benchmark_pack import BenchmarkPack, ForkItem
 from .engine import AvailabilityBrokerEnv
 from .harness import AgentHarness
+from .http_security import (
+    is_local_host,
+    read_http_error_detail,
+    redact_url,
+    safe_urlopen,
+    validate_url,
+)
 from .renderer import ProseStyle, Skin
 from .text_baselines import (
     BudgetedMultiHopTextAgent,
@@ -237,21 +244,8 @@ def _approx_toks(obj: Any) -> int:
 
 
 def _redact_url(url: str) -> str:
-    """Strip sensitive query params (key, api_key, token) from URLs before logging/raising."""
-    try:
-        parts = urllib.parse.urlsplit(url)
-        if not parts.query:
-            return url
-        q = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
-        redacted = [
-            (k, "REDACTED" if k.lower() in ("key", "api_key", "apikey", "token", "access_token") else v)
-            for k, v in q
-        ]
-        return urllib.parse.urlunsplit(
-            (parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(redacted), parts.fragment)
-        )
-    except Exception:
-        return re.sub(r"([?&](?:key|api_key|apikey|token)=)[^&]+", r"\1REDACTED", url, flags=re.I)
+    """Strip URL userinfo and sensitive query params from URLs before logging/raising."""
+    return redact_url(url)
 
 
 def _retry_delay_s(attempt: int, base: float, cap: float, retry_after: str | None = None) -> float:
@@ -284,26 +278,33 @@ def _post_json_with_retry(
     headers: dict[str, str],
     timeout_s: int = 120,
     max_retries: int = 5,
+    allow_insecure_http: bool = False,
 ) -> dict[str, Any]:
+    validate_url(url, allow_insecure_http=allow_insecure_http)
     data = json.dumps(payload).encode("utf-8")
     safe_url = _redact_url(url)
     last_err: Exception | None = None
     for attempt in range(max_retries):
         req = urllib.request.Request(url, data=data, headers=headers, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            with safe_urlopen(
+                req,
+                timeout=timeout_s,
+                allow_insecure_http=allow_insecure_http,
+            ) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             last_err = e
             if e.code in (429, 500, 502, 503, 504) and attempt < max_retries - 1:
                 ra = e.headers.get("Retry-After") if e.headers else None
+                try:
+                    e.close()
+                except Exception:
+                    pass
                 time.sleep(_retry_delay_s(attempt, 1.5, 25.0, retry_after=ra))
                 continue
-            try:
-                err_body = e.read().decode("utf-8", errors="replace")[:500]
-            except Exception:
-                err_body = ""
-            raise RuntimeError(f"HTTP {e.code} from {safe_url}: {err_body}") from e
+            err_detail = read_http_error_detail(e, max_chars=500)
+            raise RuntimeError(f"HTTP {e.code} from {safe_url}: {err_detail}") from e
         except (_RETRYABLE_NET_ERRORS + (json.JSONDecodeError,)) as e:
             last_err = e
             if attempt < max_retries - 1:
@@ -321,8 +322,10 @@ def _post_sse_openai_with_retry(
     timeout_s: int = 180,
     max_retries: int = 5,
     include_usage: bool = True,
+    allow_insecure_http: bool = False,
 ) -> tuple[str, str | None, list[dict[str, Any]], dict[str, Any]]:
     """Stream OpenAI-compatible Chat Completions over SSE to prevent proxy idle timeouts."""
+    validate_url(url, allow_insecure_http=allow_insecure_http)
     stream_payload = dict(payload)
     stream_payload["stream"] = True
     if include_usage:
@@ -341,7 +344,11 @@ def _post_sse_openai_with_retry(
             tc_map: dict[int, dict[str, Any]] = {}
             usage: dict[str, Any] = {}
             resolved_model: str | None = None
-            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            with safe_urlopen(
+                req,
+                timeout=timeout_s,
+                allow_insecure_http=allow_insecure_http,
+            ) as resp:
                 for raw_line in resp:
                     line = raw_line.decode("utf-8", errors="replace").strip()
                     if not line.startswith("data:"):
@@ -407,12 +414,13 @@ def _post_sse_openai_with_retry(
             last_err = e
             if e.code in (429, 500, 502, 503, 504) and attempt < max_retries - 1:
                 ra = e.headers.get("Retry-After") if e.headers else None
+                try:
+                    e.close()
+                except Exception:
+                    pass
                 time.sleep(_retry_delay_s(attempt, 2.0, 30.0, retry_after=ra))
                 continue
-            try:
-                err_body = e.read().decode("utf-8", errors="replace")[:500]
-            except Exception:
-                err_body = ""
+            err_body = read_http_error_detail(e, max_chars=500)
             if (
                 e.code in (400, 422)
                 and not dropped_stream_opts
@@ -468,10 +476,9 @@ def _sanitize_gemini_schema(obj: Any) -> Any:
 def _is_local_base_url(base_url: str) -> bool:
     """Return True if base_url targets a loopback / local OpenAI-compatible inference server."""
     try:
-        host = (urllib.parse.urlparse(base_url).hostname or "").lower()
+        return is_local_host(urllib.parse.urlsplit(base_url).hostname)
     except Exception:
         return False
-    return host in {"localhost", "127.0.0.1", "::1", "0.0.0.0", "host.docker.internal"} or host.endswith(".local")
 
 
 def _is_openai_reasoning_model_name(model_name: str) -> bool:
@@ -498,8 +505,11 @@ class OpenAICompatibleBackend(LLMBackend):
         allow_empty_api_key: bool | None = None,
         api_mode: str = "auto",
         stream_include_usage: bool = True,
+        allow_insecure_http: bool = False,
     ):
         self.model_name = model_name
+        self.allow_insecure_http = bool(allow_insecure_http)
+        validate_url(base_url, allow_insecure_http=self.allow_insecure_http)
         self.base_url = base_url.rstrip("/")
         is_openrouter = "openrouter.ai" in self.base_url.lower()
         is_local = _is_local_base_url(self.base_url)
@@ -539,7 +549,7 @@ class OpenAICompatibleBackend(LLMBackend):
             "provider_class": type(self).__name__,
             "model": self.model_name,
             "resolved_model_id": self.resolved_model_id,
-            "base_url": self.base_url,
+            "base_url": _redact_url(self.base_url),
             "temperature": self.temperature,
             "reasoning_effort": self.reasoning_effort,
             "enable_thinking": self.enable_thinking,
@@ -614,8 +624,12 @@ class OpenAICompatibleBackend(LLMBackend):
 
         headers = self._build_auth_headers()
         url = f"{self.base_url}/responses"
+        validate_url(url, allow_insecure_http=self.allow_insecure_http)
+        post_kwargs: dict[str, Any] = {}
+        if self.allow_insecure_http:
+            post_kwargs["allow_insecure_http"] = True
         body = _post_json_with_retry(
-            url, payload, headers=headers, timeout_s=max(240, self.timeout_s)
+            url, payload, headers=headers, timeout_s=max(240, self.timeout_s), **post_kwargs
         )
 
         text_parts: list[str] = []
@@ -676,7 +690,7 @@ class OpenAICompatibleBackend(LLMBackend):
         if not self.api_key and not self.allow_empty_api_key:
             env_hint = "OPENROUTER_API_KEY" if is_openrouter else "OPENAI_API_KEY"
             raise RuntimeError(
-                f"Missing API key for OpenAICompatibleBackend ({self.base_url}). "
+                f"Missing API key for OpenAICompatibleBackend ({_redact_url(self.base_url)}). "
                 f"Set {env_hint}, pass --api-key-file, or pass --allow-empty-api-key for keyless servers."
             )
         is_openrouter_anthropic = is_openrouter and self.model_name.startswith("anthropic/")
@@ -764,22 +778,31 @@ class OpenAICompatibleBackend(LLMBackend):
 
         headers = self._build_auth_headers()
         url = f"{self.base_url}/chat/completions"
+        validate_url(url, allow_insecure_http=self.allow_insecure_http)
 
         reas_details: Any = None
         if self.use_streaming:
+            sse_kwargs: dict[str, Any] = {"include_usage": self.stream_include_usage}
+            if self.allow_insecure_http:
+                sse_kwargs["allow_insecure_http"] = True
             text, reas_content, raw_tool_calls, u = _post_sse_openai_with_retry(
                 url,
                 payload,
                 headers=headers,
                 timeout_s=self.timeout_s,
-                include_usage=self.stream_include_usage,
+                **sse_kwargs,
             )
             rm = u.pop("__resolved_model__", None)
             if rm and not self.resolved_model_id:
                 self.resolved_model_id = str(rm)
             reas_details = u.pop("__reasoning_details__", None)
         else:
-            body = _post_json_with_retry(url, payload, headers=headers, timeout_s=self.timeout_s)
+            post_kwargs: dict[str, Any] = {}
+            if self.allow_insecure_http:
+                post_kwargs["allow_insecure_http"] = True
+            body = _post_json_with_retry(
+                url, payload, headers=headers, timeout_s=self.timeout_s, **post_kwargs
+            )
             if body.get("model") and not self.resolved_model_id:
                 self.resolved_model_id = str(body["model"])
             choices = body.get("choices") or []
@@ -840,9 +863,12 @@ class AnthropicBackend(LLMBackend):
         temperature: float = 0.0,
         thinking_budget_tokens: int | None = None,
         timeout_s: int = 120,
+        allow_insecure_http: bool = False,
     ):
         self.model_name = model_name
         self.api_key = api_key or os.environ.get("ANTHROPIC_API_KEY", "")
+        self.allow_insecure_http = bool(allow_insecure_http)
+        validate_url(base_url, allow_insecure_http=self.allow_insecure_http)
         self.base_url = base_url.rstrip("/")
         self.max_tokens = max_tokens
         self.temperature = temperature
@@ -855,7 +881,7 @@ class AnthropicBackend(LLMBackend):
             "provider_class": type(self).__name__,
             "model": self.model_name,
             "resolved_model_id": self.resolved_model_id,
-            "base_url": self.base_url,
+            "base_url": _redact_url(self.base_url),
             "max_tokens": self.max_tokens,
             "temperature": self.temperature,
             "thinking_budget_tokens": self.thinking_budget_tokens,
@@ -962,8 +988,13 @@ class AnthropicBackend(LLMBackend):
         else:
             payload["temperature"] = self.temperature
 
+        url = f"{self.base_url}/messages"
+        validate_url(url, allow_insecure_http=self.allow_insecure_http)
+        post_kwargs: dict[str, Any] = {}
+        if self.allow_insecure_http:
+            post_kwargs["allow_insecure_http"] = True
         body = _post_json_with_retry(
-            f"{self.base_url}/messages",
+            url,
             payload,
             headers={
                 "Content-Type": "application/json",
@@ -971,6 +1002,7 @@ class AnthropicBackend(LLMBackend):
                 "anthropic-version": "2023-06-01",
             },
             timeout_s=self.timeout_s,
+            **post_kwargs,
         )
 
         if body.get("model") and not self.resolved_model_id:
@@ -1051,9 +1083,12 @@ class GeminiBackend(LLMBackend):
         include_thoughts: bool = True,
         service_tier: str | None = None,
         timeout_s: int = 240,
+        allow_insecure_http: bool = False,
     ):
         self.model_name = self._validate_model_name(model_name)
         self.api_key = api_key or os.environ.get("GEMINI_API_KEY", "")
+        self.allow_insecure_http = bool(allow_insecure_http)
+        validate_url(base_url, allow_insecure_http=self.allow_insecure_http)
         self.base_url = base_url.rstrip("/")
         norm_level = (
             self._LEVEL_MAP.get(thinking_level.strip().lower(), thinking_level.strip().upper())
@@ -1079,7 +1114,7 @@ class GeminiBackend(LLMBackend):
             "provider_class": type(self).__name__,
             "model": self.model_name,
             "resolved_model_id": self.resolved_model_id,
-            "base_url": self.base_url,
+            "base_url": _redact_url(self.base_url),
             "temperature": self.temperature,
             "thinking_budget": self.thinking_budget,
             "thinking_level": self.thinking_level,
@@ -1193,6 +1228,10 @@ class GeminiBackend(LLMBackend):
         # Pass Gemini API key via x-goog-api-key header (NEVER in URL query string -> prevents key leakage!)
         encoded_model = urllib.parse.quote(self.model_name, safe="")
         url = f"{self.base_url}/models/{encoded_model}:generateContent"
+        validate_url(url, allow_insecure_http=self.allow_insecure_http)
+        post_kwargs: dict[str, Any] = {}
+        if self.allow_insecure_http:
+            post_kwargs["allow_insecure_http"] = True
         body = _post_json_with_retry(
             url,
             payload,
@@ -1202,6 +1241,7 @@ class GeminiBackend(LLMBackend):
             },
             timeout_s=self.timeout_s,
             max_retries=8 if self.service_tier == "flex" else 5,
+            **post_kwargs,
         )
         if body.get("modelVersion") and not self.resolved_model_id:
             self.resolved_model_id = str(body["modelVersion"])

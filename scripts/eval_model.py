@@ -30,7 +30,7 @@ from forkbench.text_baselines import SmallLLMSingleDocAgent
 from forkbench.types import DifficultyTier, PerturbationType, WorldConfig
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Evaluate an LLM on a frozen SPOF-Bench v0.7.0 pack.")
     ap.add_argument("--provider", choices=["openrouter", "openai", "anthropic", "gemini", "mock"], required=True)
     ap.add_argument("--model", required=True)
@@ -43,6 +43,11 @@ def main() -> None:
     ap.add_argument("--no-stream", action="store_true", help="Disable SSE streaming (recommended for local OpenAI-compatible servers).")
     ap.add_argument("--api-mode", default="auto", choices=["auto", "chat", "responses"], help="OpenAI-compatible endpoint mode (auto, chat, or responses).")
     ap.add_argument("--allow-empty-api-key", action="store_true", help="Allow keyless requests to local/self-hosted servers.")
+    ap.add_argument(
+        "--allow-insecure-http",
+        action="store_true",
+        help="Allow plaintext http:// base URLs for non-local hosts (unsafe; credentials sent unencrypted).",
+    )
     ap.add_argument("--eval-framing", default="natural", choices=["natural", "explicit_eval"])
     ap.add_argument(
         "--full-context-ablation",
@@ -67,7 +72,7 @@ def main() -> None:
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--save-transcripts", action="store_true")
     ap.add_argument("--out", default=None)
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     api_key = Path(args.api_key_file).read_text(encoding="utf-8").strip() if args.api_key_file else None
 
@@ -102,6 +107,7 @@ def main() -> None:
             echo_reasoning_content=not args.no_echo_reasoning,
             allow_empty_api_key=args.allow_empty_api_key,
             api_mode=args.api_mode,
+            allow_insecure_http=args.allow_insecure_http,
         )
     elif args.provider == "openai":
         base_url = args.base_url or "https://api.openai.com/v1"
@@ -118,6 +124,7 @@ def main() -> None:
             enable_thinking=True if args.enable_thinking else None,
             allow_empty_api_key=allow_empty,
             api_mode=args.api_mode,
+            allow_insecure_http=args.allow_insecure_http,
         )
     elif args.provider == "anthropic":
         backend = AnthropicBackend(
@@ -127,6 +134,7 @@ def main() -> None:
             max_tokens=args.max_tokens or 4096,
             temperature=args.temperature if args.temperature is not None else 0.0,
             thinking_budget_tokens=args.thinking_budget,
+            allow_insecure_http=args.allow_insecure_http,
         )
     else:
         backend = GeminiBackend(
@@ -138,6 +146,7 @@ def main() -> None:
             thinking_level=args.reasoning_effort,
             max_output_tokens=args.max_tokens,
             service_tier=args.service_tier,
+            allow_insecure_http=args.allow_insecure_http,
         )
 
     if args.baseline_mode == "small_llm_singledoc":
