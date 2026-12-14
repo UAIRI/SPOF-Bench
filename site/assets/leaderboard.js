@@ -463,10 +463,10 @@
       })
       .filter(Boolean);
 
-    // Exclude models missing a valid X value (e.g. Full-Context on probe, unpriced models on cost)
+    // Exclude models missing a valid X value (e.g. Full-Context/Decision Models on probe, unpriced models on cost)
     const plotModels = models.filter((m) => {
       if (state.xAxis === "probe") {
-        return getSplit(m).underlying_probe_pct !== null && !m.is_full_context;
+        return getSplit(m).underlying_probe_pct != null && !m.is_full_context && !m.is_decision_model;
       }
       const xVal = cfg.getX(m);
       if (xVal === null || xVal === undefined || Number.isNaN(xVal)) return false;
@@ -646,9 +646,13 @@
           ? `${fmtMoneyK(s.delta_v)} · ${fmtCost(normalizeCost(m))}`
           : state.xAxis === "tokens"
           ? `${fmtMoneyK(s.delta_v)} · ${fmtTokens(m.total_tokens_m)}`
-          : m.is_full_context || s.underlying_probe_pct === null
+          : m.is_decision_model
           ? `${fmtMoneyK(s.delta_v)} · ${zh ? "决策型模型" : "Decision Model"}`
-          : `${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} ${s.underlying_probe_pct}%`;
+          : m.is_full_context
+          ? `${fmtMoneyK(s.delta_v)} · ${zh ? "全量披露" : "Full-Ctx"}`
+          : s.underlying_probe_pct != null
+          ? `${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} ${s.underlying_probe_pct}%`
+          : `${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} —`;
 
       // Bounding-box aware nearest-slot collision avoidance within [minLy, maxLy]
       const estW = estimateLabelWidth(titleText, subMeta);
@@ -793,9 +797,14 @@
         if (!m || !tt) return;
         const s = getSplit(m);
         const tag = zh ? m.profile_tag_zh : m.profile_tag;
-        const probeTxt = (m.is_full_context || s.underlying_probe_pct === null)
+        const probeTxt = (m.is_full_context || m.is_decision_model)
           ? (zh ? "全量披露" : "Full-Ctx")
-          : `${s.underlying_probe_pct}%`;
+          : s.underlying_probe_pct != null
+          ? `${s.underlying_probe_pct}%`
+          : "—";
+        const trapSelTxt = s.trap_sel_plain != null
+          ? `${s.trap_sel_plain >= 0 ? "+" : ""}${s.trap_sel_plain.toFixed(1)}pp`
+          : "—";
         const costInfo = normalizeCost(m);
         const costTooltipVal = costInfo
           ? `${fmtCost(costInfo)}${costInfo.converted ? ` (¥${costInfo.nativeRmb.toFixed(2)})` : ""}`
@@ -806,9 +815,9 @@
             <span class="pill" style="font-size:10px;padding:1px 6px;">${esc(tag)}</span>
           </div>
           <div class="tt-grid">
-            <span class="tt-k">${zh ? `净收益 (n=${s.n_items})` : `Net Gain (n=${s.n_items})`}</span><span class="tt-v ${fmtValClass(s.delta_v)}">${fmtMoneyK(s.delta_v)} ± ${s.se.toFixed(0)}k</span>
-            <span class="tt-k">${zh ? "备份签约选择性" : "Backup Selectivity"}</span><span class="tt-v">${s.trap_sel_plain >= 0 ? "+" : ""}${s.trap_sel_plain.toFixed(1)}pp</span>
-            <span class="tt-k">${zh ? "主动止损率" : "Loss-Cut Rate"}</span><span class="tt-v">${s.active_recall}% (${s.early_exits} / ${s.mitigate_active})</span>
+            <span class="tt-k">${zh ? `净收益 (n=${s.n_items})` : `Net Gain (n=${s.n_items})`}</span><span class="tt-v ${fmtValClass(s.delta_v)}">${fmtMoneyK(s.delta_v)} ± ${(s.se ?? 0).toFixed(0)}k</span>
+            <span class="tt-k">${zh ? "备份签约选择性" : "Backup Selectivity"}</span><span class="tt-v">${trapSelTxt}</span>
+            <span class="tt-k">${zh ? "主动止损率" : "Loss-Cut Rate"}</span><span class="tt-v">${s.active_recall != null ? `${s.active_recall}%` : "—"} (${s.early_exits} / ${s.mitigate_active})</span>
             <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${esc(probeTxt)}</span>
             <span class="tt-k">${esc(t("lb.tt.cost", "Run Cost (All 64)"))}</span><span class="tt-v">${esc(costTooltipVal)}</span>
             <span class="tt-k">${esc(t("lb.tt.tokens", "Tokens (All 64)"))}</span><span class="tt-v">${esc(fmtTokens(m.total_tokens_m))}</span>
@@ -916,7 +925,8 @@
     if (key === "trap_sel_plain") return s.trap_sel_plain ?? -999;
     if (key === "active_recall") return s.active_recall ?? -999;
     if (key === "early_exits") return s.early_exits;
-    if (key === "underlying_probe_pct") return s.underlying_probe_pct === null || m.is_full_context ? -1 : s.underlying_probe_pct;
+    if (key === "underlying_probe_pct") return s.underlying_probe_pct == null || m.is_full_context || m.is_decision_model ? -1 : s.underlying_probe_pct;
+    if (key === "pct_bal_ref") return typeof m.pct_bal_ref === "number" && Number.isFinite(m.pct_bal_ref) ? m.pct_bal_ref : -999;
     if (key === "run_cost_usd") {
       const c = normalizeCost(m);
       return c ? c.usd : null;
@@ -1097,15 +1107,20 @@
       const tag = zh ? m.profile_tag_zh : m.profile_tag;
       const sumTxt = zh ? (m.summary_zh || m.summary) : m.summary;
       const pVal = s.delta_v;
-      const seTxt = `<span class="se-muted">±${s.se.toFixed(0)}k</span>`;
+      const seTxt = `<span class="se-muted">±${(s.se ?? 0).toFixed(0)}k</span>`;
 
       const isDm = Boolean(m.is_decision_model);
       const editionBadgeHtml = isDm
         ? `<span class="edition-pill">${esc(zh ? (m.edition_badge_zh || "决策型模型") : (m.edition_badge || "Decision Model"))}</span>`
         : "";
-      const probeCellHtml = (m.is_full_context || s.underlying_probe_pct === null)
+      const probeCellHtml = (m.is_full_context || isDm)
         ? `<td class="num" style="color:var(--muted);">${zh ? "全量披露" : "Full-Ctx"}</td>`
-        : `<td class="num" style="font-weight:600;color:#ffffff;">${s.underlying_probe_pct.toFixed(1)}%</td>`;
+        : s.underlying_probe_pct != null
+        ? `<td class="num" style="font-weight:600;color:#ffffff;">${s.underlying_probe_pct.toFixed(1)}%</td>`
+        : `<td class="num" style="color:var(--muted);">—</td>`;
+      const pctBalRefHtml = (typeof m.pct_bal_ref === "number" && Number.isFinite(m.pct_bal_ref))
+        ? `${m.pct_bal_ref.toFixed(1)}%`
+        : "—";
 
       const costInfo = normalizeCost(m);
       const costTxt = fmtCost(costInfo);
@@ -1123,7 +1138,7 @@
            <td class="num ${fmtValClass(m.cold_triage_delta_v)}">${fmtSigned(m.cold_triage_delta_v, 0, "k")}</td>
            <td class="num">${s.early_exits} / ${s.mitigate_active}</td>
            ${probeCellHtml}
-           <td class="num">${m.pct_bal_ref.toFixed(1)}%</td>
+           <td class="num">${pctBalRefHtml}</td>
            <td class="num">${esc(fmtTokens(m.total_tokens_m))}</td>
            <td class="num ${cacheCls}">${esc(fmtCacheHit(m.cache_hit_pct))}</td>`
         : "";
@@ -1146,11 +1161,11 @@
             <span class="score-bar-track"><span class="score-bar-fill ${pVal < 0 ? "neg" : ""}" style="width:${scoreBarPct(pVal)}%;"></span></span>
           </span>
         </td>
-        <td class="num">${s.trap_sel_plain !== null ? `${s.trap_sel_plain >= 0 ? "+" : ""}${s.trap_sel_plain.toFixed(1)}pp` : "—"}</td>
+        <td class="num">${s.trap_sel_plain != null ? `${s.trap_sel_plain >= 0 ? "+" : ""}${s.trap_sel_plain.toFixed(1)}pp` : "—"}</td>
         <td class="num">
           <span class="mini-bar-wrap">
-            <span class="mini-bar"><span style="width:${Math.min(100, s.active_recall * 2)}%;background:${color};"></span></span>
-            ${s.active_recall.toFixed(1)}%
+            <span class="mini-bar"><span style="width:${Math.min(100, (s.active_recall ?? 0) * 2)}%;background:${color};"></span></span>
+            ${s.active_recall != null ? `${s.active_recall.toFixed(1)}%` : "—"}
           </span>
         </td>
         ${costCellHtml}
@@ -1166,6 +1181,19 @@
                  : `Full-context closed-set policy: all period vendor and relay disclosures are provided inline; actions are chosen in a single parallel pass with zero chain of thought and zero external solver (~$${(m.est_usd ?? 0.23).toFixed(2)} across 64 games).`}
              </p>`
           : (() => {
+              if (m.is_full_context) {
+                return `<div class="mono" style="font-size:11.5px;font-weight:600;color:#ffffff;">${zh ? "评测协议（全量披露）" : "Protocol (Full-Ctx)"}</div>
+                <p style="margin:6px 0 0;font-size:12.5px;color:var(--muted);">${zh ? "全量披露模式：所有供应商清单与中转规格书直接提供，无需查档。" : "Full-context mode: all vendor filings and relay specs are provided inline with no document probing."}</p>`;
+              }
+              if (
+                s.underlying_probe_pct == null ||
+                s.vendor_probe_pct == null ||
+                s.relay_probe_pct == null ||
+                s.memo_probe_pct == null
+              ) {
+                return `<div class="mono" style="font-size:11.5px;font-weight:600;color:#ffffff;">${zh ? `查档来源分布（当前子集 n=${s.n_items}）` : `Check Allocation (Active Split, n=${s.n_items})`}</div>
+                <p style="margin:6px 0 0;font-size:12.5px;color:var(--muted);">${zh ? "该精简提交未包含逐文档查档明细（—）。" : "Per-document check breakdown unavailable for this compact submission (—)."}</p>`;
+              }
               const otherPct = Math.max(0, +(100 - s.vendor_probe_pct - s.relay_probe_pct - s.memo_probe_pct).toFixed(1));
               return `<div class="mono" style="font-size:11.5px;font-weight:600;color:#ffffff;">${zh ? `查档来源分布（当前子集 n=${s.n_items}）` : `Check Allocation (Active Split, n=${s.n_items})`}</div>
               <div class="stacked-bar">
@@ -1182,10 +1210,10 @@
             })();
 
         const precisionBoxHtml = isDm
-          ? `${zh ? "综合止损精度" : "Combined"}: ${m.active_precision !== undefined ? `${m.active_precision}% (${m.active_deg_handled}/${m.early_exits + m.mitigate_active})` : "—"}<br/>
+          ? `${zh ? "综合止损精度" : "Combined"}: ${m.active_precision != null ? `${m.active_precision}% (${m.active_deg_handled}/${m.early_exits + m.mitigate_active})` : "—"}<br/>
              ${zh ? "退单 / 补备份" : "Exit / Backup"}: ${m.early_exits} / ${m.mitigate_active}`
-          : `${zh ? "退单命中" : "Exits"}: ${m.early_exit_precision !== null ? `${m.early_exit_precision}% (${m.early_exits_degraded}/${m.early_exits})` : "0"}<br/>
-             ${zh ? "补备份命中" : "Backups"}: ${m.mitigate_precision !== null ? `${m.mitigate_precision}% (${m.mitigate_active_degraded}/${m.mitigate_active})` : "0"}`;
+          : `${zh ? "退单命中" : "Exits"}: ${m.early_exit_precision != null ? `${m.early_exit_precision}% (${m.early_exits_degraded}/${m.early_exits})` : (m.early_exits === 0 ? "0" : "—")}<br/>
+             ${zh ? "补备份命中" : "Backups"}: ${m.mitigate_precision != null ? `${m.mitigate_precision}% (${m.mitigate_active_degraded}/${m.mitigate_active})` : (m.mitigate_active === 0 ? "0" : "—")}`;
 
         const secondBoxHtml = isDm
           ? `<div class="kpi-label">${zh ? "决策型模型口径" : "Decision Model Spec"}</div>
@@ -1195,8 +1223,8 @@
              </div>`
           : `<div class="kpi-label">${zh ? "隐蔽迁移复查 (2-Hop)" : "Silent Switch Checks (2-Hop)"}</div>
              <div class="num" style="font-size:12px;font-weight:600;margin-top:3px;">
-               ${zh ? "复查率" : "Re-Checked"}: ${m.d3_reprobe_pct}%<br/>
-               ${zh ? "笔记更新" : "Notes Updated"}: ${m.d3_nb_revision_pct}%
+               ${zh ? "复查率" : "Re-Checked"}: ${m.d3_reprobe_pct != null ? `${m.d3_reprobe_pct}%` : "—"}<br/>
+               ${zh ? "笔记更新" : "Notes Updated"}: ${m.d3_nb_revision_pct != null ? `${m.d3_nb_revision_pct}%` : "—"}
              </div>`;
 
         const ctaHtml = isDm
@@ -1215,7 +1243,7 @@
             <div>
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
                 <span class="pill" style="border-color:${color};color:${color};">${esc(tag)}</span>
-                <span class="mono" style="font-size:11.5px;color:var(--muted);">${isDm ? (zh ? "全量披露 · 0 次查档" : "Full-Ctx · 0 checks") : `${m.probes_used.toLocaleString()} ${zh ? "次总查档" : "total checks"}`} · ${zh ? "被拒调用" : "invalid"} ${m.rejected_calls}</span>
+                <span class="mono" style="font-size:11.5px;color:var(--muted);">${isDm || m.is_full_context ? (zh ? "全量披露 · 0 次查档" : "Full-Ctx · 0 checks") : `${(m.probes_used ?? 0).toLocaleString()} ${zh ? "次总查档" : "total checks"}`} · ${zh ? "被拒调用" : "invalid"} ${m.rejected_calls ?? 0}</span>
               </div>
               <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-2);">${esc(sumTxt)}</p>
               ${leftAllocHtml}
