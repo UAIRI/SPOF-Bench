@@ -11,7 +11,6 @@ from typing import Any
 
 from .prng import (
     keyed_choice,
-    keyed_int,
     keyed_u01,
     keyed_uniform,
     keyed_weighted_index,

@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 import time
 from collections import Counter
 from dataclasses import replace
@@ -48,7 +47,7 @@ from forkbench.harness import AgentHarness
 from forkbench.qc import run_l2_qc_audit, run_paraphrase_qc_audit, run_structural_leakage_qc
 from forkbench.renderer import ProseStyle, Skin
 from forkbench.text_baselines import InformationFairReferencePolicy, SmallLLMSingleDocAgent
-from forkbench.types import DifficultyTier, PerturbationType, ReviewerTier, WorldConfig
+from forkbench.types import DifficultyTier, PerturbationType, WorldConfig
 
 MINI_OUT = Path("artifacts/forkbench_mini_v0.7.json")
 CORE_OUT = Path("artifacts/forkbench_core_v0.7.json")
