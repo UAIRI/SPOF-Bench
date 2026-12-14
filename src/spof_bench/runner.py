@@ -1748,6 +1748,26 @@ class MockPersonaBackend(LLMBackend):
         relay_names = {r["entity_name"] for r in idx_rows if r["doc_type"] == "relay_spec"}
         vendor_names = {r["entity_name"] for r in idx_rows if r["doc_type"] == "vendor_disclosure"}
 
+        # Ingest inline full-context disclosures when full_context_ablation=True
+        for doc in list(ov.get("all_vendor_disclosures") or []) + list(ov.get("all_relay_specs") or []):
+            if not isinstance(doc, dict):
+                continue
+            did = str(doc.get("doc_id") or "")
+            dtext = str(doc.get("text") or "")
+            src, tgt = mh._parse_disclosure(dtext)
+            if not (src and tgt):
+                src = doc.get("entity_name")
+                if src:
+                    from .text_baselines import _ENTITY_TOKEN_RE
+                    cands_t = [e for e in _ENTITY_TOKEN_RE.findall(dtext) if e != src]
+                    tgt = cands_t[0] if cands_t else None
+            if did.startswith("vendor_disclosure:") and src and tgt:
+                mh.vname_to_vid[src] = did.split(":")[1]
+                mh.vname_to_next[src] = tgt
+                mh.stale_vendors.discard(src)
+            elif did.startswith("relay_spec:") and src and tgt:
+                mh.rname_to_core[src] = tgt
+
         for tm in tool_msgs:
             res = json.loads(tm["content"])
             if res.get("status", "").startswith("ok") and "doc_id" in res and "text" in res:
