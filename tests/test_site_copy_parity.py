@@ -420,6 +420,29 @@ def test_readmes_llms_full_and_builder_have_no_stale_model_or_test_counts() -> N
             f"site/llms-full.txt missing verified model {model['label']}"
         )
 
+    llms_short_text = (SITE_DIR / "llms.txt").read_text(encoding="utf-8")
+    total_pairs = total_models * (total_models - 1) // 2
+    assert (
+        f"all-{total_pairs} paired Holm-Bonferroni tests across {total_models} models"
+        in llms_short_text
+    )
+    for model in all_models:
+        short_label = model["label"].split(" (")[0]
+        assert short_label in llms_short_text, (
+            f"site/llms.txt missing verified model {model['label']}"
+        )
+
+    replays_html = REPLAYS_HTML_PATH.read_text(encoding="utf-8")
+    assert f"{llm_count} tool-calling LLMs" in replays_html
+    assert f"{total_models} verified models" in replays_html
+    assert "6 tool-calling LLMs" not in replays_html
+    assert "11-model" not in replays_html
+    assert "11 verified models" not in replays_html
+
+    methodology_html = (SITE_DIR / "methodology.html").read_text(encoding="utf-8")
+    assert f"{total_pairs}-pair Holm-Bonferroni" in methodology_html
+    assert "15-pair Holm-Bonferroni" not in methodology_html
+
 
 def test_sync_editorial_cli_patches_only_editorial_strings(tmp_path: Path) -> None:
     """scripts/build_site_data.py --sync-editorial must restore editorial strings in benchmark, leaderboard, and replay JSONs."""

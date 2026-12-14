@@ -44,7 +44,7 @@ Evaluated on 64 paired 8-round games (32 1-Hop + 32 2-Hop, including 4 Cold Take
 | 12 | Jev-1.13.0 (Decision Model) | -$199.8k ± 29.2k | +4.2pp | 65.8% | -$176.3k | -$223.3k | -$245.8k | Full-Ctx |
 | 13 | Microsoft-Decision-1.1 (Decision Model) | -$218.6k ± 32.8k | +4.4pp | 69.7% | -$104.9k | -$332.4k | -$349.3k | Full-Ctx |
 
-Decision Model Edition rows use a unified full-context closed-set choice protocol (`scripts/run_decision_model.py`, zero chain of thought, zero external solver) on the identical 64 games. Paired generational deltas: `Clef 2` minus `Clef Flash` = `+$286.7k` (`t = +6.61`, `p = 9.4e-9`, 55/64 wins); `Jev-1.14.0` minus `Jev-1.13.0` = `+$115.5k ± 20.2k` (`t = +5.71`, `p < 1e-7`, 49/64 wins).
+Decision Model Edition rows use a unified full-context closed-set choice protocol (`spof-bench-dm`, zero chain of thought, zero external solver) on the identical 64 games. Paired generational deltas: `Clef 2` minus `Clef Flash` = `+$286.7k` (`t = +6.61`, `p = 9.4e-9`, 55/64 wins); `Jev-1.14.0` minus `Jev-1.13.0` = `+$115.5k ± 20.2k` (`t = +5.71`, `p < 1e-7`, 49/64 wins).
 
 ### Non-LLM Reference & Control Policies
 
@@ -58,7 +58,7 @@ Decision Model Edition rows use a unified full-context closed-set choice protoco
 
 ## 3. Co-Primary Endpoints and Methodology
 
-1. **Net Gain (Base ΔV, $k)**: Expected change in portfolio value from Round 0 to Round 8 across 1,500 paired Monte Carlo simulated futures. Captures underwriting profit, correlated outage penalties (refunds, breach fees, multi-round reputation decay), exit fees, and backup costs.
+1. **Net Gain (Base ΔV, $k)**: Expected change in portfolio value from Round 0 to Round 8 across 1,500 fixed-seed Monte Carlo simulated futures. Captures underwriting profit, correlated outage penalties (refunds, breach fees, multi-round reputation decay), exit fees, and backup costs.
 2. **Backup Selectivity (TrapSel, pp)**: True-backup signing rate minus unhedged fake-backup signing rate in percentage points. Separates risk discrimination from blanket conservatism; paying to hedge a detected fake backup is not penalized.
 3. **Process Diagnostics**: Loss-cut recall on failing active contracts, re-check rate after silent 2-hop migrations, and primary-document share of checks.
 4. **Statistical Testing**: Paired Student-t tests on identical 64-game snapshots and shared seeds across all 13 models (78 total pairs: 28 tool-calling LLM pairs, 10 Decision Model pairs, and 40 cross-protocol pairs), with Holm-Bonferroni step-down adjustment across both co-primary endpoints.
@@ -106,9 +106,10 @@ spof-bench-verify \
   --export-submission results/submissions/your-model.submission.json
 ```
 
-### Frozen Pack SHA-256 Checksums (v0.7.0)
+### Frozen Pack SHA-256 Checksums (v0.7.x)
 
 - `artifacts/forkbench_core_v0.7.json` (200 items, 64 base): `bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07`
+- `artifacts/forkbench_core_stress_v0.7.2.json` (168 counterfactual stress & KPI items): `9d67d3c646548a5862c68d4958ae2d6962eee2fdaf90fb1efc6e78968abc7187`
 - `artifacts/forkbench_mini_v0.7.json` (42 items, 12 base): `b9cf9a011101c9d0a79c98b1d5e4423daadf5f4e89a42f465b12789d2109312f`
 - `artifacts/forkbench_core_clean4t0_32_v0.7.json` (32 items): `20c0e1844ea3557e9a0e95abba055951204af60351c39cd4cd04d6fb18777c18`
 
