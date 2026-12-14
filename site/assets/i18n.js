@@ -268,6 +268,14 @@ window.SPOF_I18N = (function () {
       "rep.compare": "Compare:",
       "rep.compare.left": "Left model",
       "rep.compare.right": "Right model",
+      "rep.swap.aria": "Swap left and right models (s)",
+      "rep.swap.title": "Swap left and right models (s)",
+      "rep.search.placeholder": "Search vendors, contracts, reasoning (/)",
+      "rep.search.aria": "Search across all rounds",
+      "rep.search.prev": "Previous match (p)",
+      "rep.search.next": "Next match (n)",
+      "rep.diffsOnly": "Diffs only",
+      "rep.diffsOnly.title": "Dim matching chips to focus on differences (d)",
       "rep.prev": "← Prev",
       "rep.next": "Next →",
       "rep.play": "▶ Auto-step",
@@ -716,6 +724,14 @@ window.SPOF_I18N = (function () {
       "rep.compare": "并排对比：",
       "rep.compare.left": "左侧模型",
       "rep.compare.right": "右侧模型",
+      "rep.swap.aria": "交换左右模型 (s)",
+      "rep.swap.title": "交换左右模型 (s)",
+      "rep.search.placeholder": "搜索供应商、合同号、推理 (/)",
+      "rep.search.aria": "跨回合搜索",
+      "rep.search.prev": "上一个命中 (p)",
+      "rep.search.next": "下一个命中 (n)",
+      "rep.diffsOnly": "仅看差异",
+      "rep.diffsOnly.title": "淡化相同项以聚焦差异 (d)",
       "rep.prev": "← 上一期",
       "rep.next": "下一期 →",
       "rep.play": "▶ 自动播放",
@@ -942,6 +958,16 @@ window.SPOF_I18N = (function () {
       const k = el.getAttribute("data-i18n-aria-label");
       const val = t(k, null);
       if (val !== null && val !== k) el.setAttribute("aria-label", val);
+    });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+      const k = el.getAttribute("data-i18n-placeholder");
+      const val = t(k, null);
+      if (val !== null && val !== k) el.setAttribute("placeholder", val);
+    });
+    document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+      const k = el.getAttribute("data-i18n-title");
+      const val = t(k, null);
+      if (val !== null && val !== k) el.setAttribute("title", val);
     });
 
     document.querySelectorAll(".lang-btn").forEach((btn) => {

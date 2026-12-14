@@ -124,25 +124,94 @@
 
       <!-- Sticky Timeline & Model Selector Bar -->
       <div class="timeline-bar">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%;min-width:0;">
+        <div class="timeline-row timeline-row-models">
           <span class="timeline-select-group">
             <label for="sel-left" class="timeline-label" data-i18n="rep.compare.left">Left model</label>
             <select id="sel-left" class="btn btn-sm" style="font-family:var(--mono);font-size:12px;"></select>
           </span>
-          <span style="color:var(--text-color-kumo-subtle);font-weight:500;" aria-hidden="true">vs</span>
+          <button
+            id="btn-swap-models"
+            type="button"
+            class="btn btn-sm btn-swap"
+            aria-label="Swap left and right models (s)"
+            title="Swap left and right models (s)"
+            data-i18n-aria-label="rep.swap.aria"
+            data-i18n-title="rep.swap.title"
+          >⇄</button>
           <span class="timeline-select-group">
             <label for="sel-right" class="timeline-label" data-i18n="rep.compare.right">Right model</label>
             <select id="sel-right" class="btn btn-sm" style="font-family:var(--mono);font-size:12px;"></select>
           </span>
         </div>
 
-        <div id="period-pills" class="period-pills"></div>
+        <div class="timeline-row timeline-row-controls">
+          <div id="period-pills" class="period-pills"></div>
 
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button id="btn-prev" class="btn btn-sm" data-i18n="rep.prev">← Prev</button>
-          <button id="btn-play" class="btn btn-sm btn-primary" data-i18n="rep.play">▶ Auto-step</button>
-          <button id="btn-next" class="btn btn-sm" data-i18n="rep.next">Next →</button>
-          <button id="btn-share-moment" class="btn btn-sm" data-i18n="rep.share">Copy moment link</button>
+          <div class="replay-search-group">
+            <div class="replay-search-wrap">
+              <svg class="replay-search-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <input
+                id="replay-search"
+                type="text"
+                class="replay-search-input"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="Search vendors, contracts, reasoning (/)"
+                aria-label="Search across all rounds"
+                data-i18n-placeholder="rep.search.placeholder"
+                data-i18n-aria-label="rep.search.aria"
+              />
+              <span id="search-status" class="search-status" aria-live="polite"></span>
+            </div>
+            <div class="search-nav-group">
+              <button
+                id="btn-search-prev"
+                type="button"
+                class="btn btn-sm btn-search-nav"
+                aria-label="Previous match (p)"
+                title="Previous match (p)"
+                data-i18n-aria-label="rep.search.prev"
+                data-i18n-title="rep.search.prev"
+                disabled
+              >‹</button>
+              <button
+                id="btn-search-next"
+                type="button"
+                class="btn btn-sm btn-search-nav"
+                aria-label="Next match (n)"
+                title="Next match (n)"
+                data-i18n-aria-label="rep.search.next"
+                data-i18n-title="rep.search.next"
+                disabled
+              >›</button>
+            </div>
+          </div>
+
+          <div class="timeline-actions">
+            <button
+              id="btn-diffs-only"
+              type="button"
+              class="btn btn-sm btn-diffs-toggle"
+              aria-pressed="false"
+              title="Dim matching chips to focus on differences (d)"
+              data-i18n-title="rep.diffsOnly.title"
+            >
+              <span class="diffs-dot" aria-hidden="true"></span>
+              <span data-i18n="rep.diffsOnly">Diffs only</span>
+            </button>
+            <span class="btn-kbd-group">
+              <button id="btn-prev" type="button" class="btn btn-sm" data-i18n="rep.prev">← Prev</button>
+              <kbd class="kbd-hint" aria-hidden="true">← →</kbd>
+            </span>
+            <span class="btn-kbd-group">
+              <button id="btn-play" type="button" class="btn btn-sm btn-primary" data-i18n="rep.play">▶ Auto-step</button>
+              <kbd class="kbd-hint" aria-hidden="true">Space</kbd>
+            </span>
+            <button id="btn-next" type="button" class="btn btn-sm" data-i18n="rep.next">Next →</button>
+            <button id="btn-share-moment" type="button" class="btn btn-sm" data-i18n="rep.share">Copy moment link</button>
+          </div>
         </div>
       </div>
 

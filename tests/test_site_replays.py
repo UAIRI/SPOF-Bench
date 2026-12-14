@@ -1,0 +1,439 @@
+"""Regression tests for the SPOF-Bench case replay viewer (diff, search, portfolio, keyboard, history)."""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SITE_DIR = REPO_ROOT / "site"
+REPLAYS_HTML = SITE_DIR / "replays.html"
+REPLAYS_JS = SITE_DIR / "assets" / "replays.js"
+COMMON_JS = SITE_DIR / "assets" / "common.js"
+I18N_JS = SITE_DIR / "assets" / "i18n.js"
+REPLAYS_DATA = SITE_DIR / "data" / "replays_data.json"
+
+
+def test_replays_html_contains_required_controls() -> None:
+    html = REPLAYS_HTML.read_text(encoding="utf-8")
+    for elem_id in (
+        "sel-left",
+        "sel-right",
+        "btn-swap-models",
+        "period-pills",
+        "replay-search",
+        "search-status",
+        "btn-search-prev",
+        "btn-search-next",
+        "btn-diffs-only",
+        "btn-prev",
+        "btn-play",
+        "btn-next",
+        "btn-share-moment",
+        "dual-pane",
+    ):
+        assert f'id="{elem_id}"' in html, f"Missing expected control #{elem_id} in site/replays.html"
+
+
+def test_replays_i18n_keys_exist_in_en_and_zh() -> None:
+    html = REPLAYS_HTML.read_text(encoding="utf-8")
+    i18n_src = I18N_JS.read_text(encoding="utf-8")
+    keys = set(
+        re.findall(r'data-i18n(?:-(?:html|aria-label|placeholder|title))?="([^"]+)"', html)
+    )
+    assert keys, "Expected data-i18n attributes in site/replays.html"
+
+    en_start = i18n_src.index("en: {")
+    zh_start = i18n_src.index("zh: {")
+    en_block = i18n_src[en_start:zh_start]
+    zh_block = i18n_src[zh_start:]
+
+    for key in sorted(keys):
+        if key == "page.title.replays":
+            continue
+        assert f'"{key}":' in en_block, f"Missing EN i18n key: {key}"
+        assert f'"{key}":' in zh_block, f"Missing ZH i18n key: {key}"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
+def test_replays_js_diff_search_swap_keyboard_history_and_focus() -> None:
+    """Exercise replays.js end-to-end in a lightweight DOM harness against real replays_data.json."""
+    driver = r"""
+const fs = require("fs");
+const vm = require("vm");
+
+const [commonPath, i18nPath, replaysPath, dataPath] = process.argv.slice(1);
+const commonSrc = fs.readFileSync(commonPath, "utf8");
+const i18nSrc = fs.readFileSync(i18nPath, "utf8");
+const replaysSrc = fs.readFileSync(replaysPath, "utf8");
+const replaysData = JSON.parse(fs.readFileSync(dataPath, "utf8"));
+
+function createClassList(initial = "") {
+  const set = new Set(String(initial).split(/\s+/).filter(Boolean));
+  return {
+    add(...cls) { cls.forEach((c) => c && set.add(c)); },
+    remove(...cls) { cls.forEach((c) => set.delete(c)); },
+    toggle(c, force) {
+      if (force === undefined) {
+        if (set.has(c)) { set.delete(c); return false; }
+        set.add(c); return true;
+      }
+      if (force) set.add(c); else set.delete(c);
+      return Boolean(force);
+    },
+    contains(c) { return set.has(c); },
+    toString() { return Array.from(set).join(" "); },
+  };
+}
+
+function makeEl(tag, id = "") {
+  const attrs = {};
+  const listeners = {};
+  const children = [];
+  let innerHtml = "";
+  let textContent = "";
+  const el = {
+    tagName: tag.toUpperCase(),
+    id,
+    type: "",
+    value: "",
+    title: "",
+    hidden: false,
+    disabled: false,
+    isContentEditable: false,
+    dataset: {},
+    style: {},
+    children,
+    options: [],
+    classList: createClassList(),
+    get className() { return this.classList.toString(); },
+    set className(v) { this.classList = createClassList(v); },
+    get innerHTML() { return innerHtml; },
+    set innerHTML(v) {
+      innerHtml = String(v);
+      children.length = 0;
+      if (this.tagName === "SELECT") {
+        const matches = Array.from(innerHtml.matchAll(/<option value="([^"]*)">/g));
+        this.options = matches.map((m) => ({ value: m[1] }));
+      }
+    },
+    get textContent() { return textContent; },
+    set textContent(v) { textContent = String(v); },
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+    removeAttribute(k) { delete attrs[k]; },
+    appendChild(child) { children.push(child); return child; },
+    append(...nodes) { nodes.forEach((n) => children.push(n)); },
+    addEventListener(evt, fn) {
+      listeners[evt] = listeners[evt] || [];
+      listeners[evt].push(fn);
+    },
+    dispatchEvent(evt) {
+      for (const fn of listeners[evt.type] || []) fn(evt);
+    },
+    click() {
+      for (const fn of listeners.click || []) fn({ target: this, preventDefault() {} });
+    },
+    focus() { documentMock.activeElement = this; },
+    blur() { if (documentMock.activeElement === this) documentMock.activeElement = documentMock.body; },
+    select() {},
+    querySelector(sel) {
+      return this.querySelectorAll(sel)[0] || null;
+    },
+    querySelectorAll(sel) {
+      const cls = sel.startsWith(".") ? sel.slice(1) : null;
+      const out = [];
+      function walk(node) {
+        for (const ch of node.children || []) {
+          if (cls && ch.classList && ch.classList.contains(cls)) out.push(ch);
+          walk(ch);
+        }
+      }
+      walk(this);
+      return out;
+    },
+  };
+  return el;
+}
+
+const byId = {};
+for (const [id, tag] of [
+  ["case-selector", "div"],
+  ["case-briefing", "div"],
+  ["replay-kline-chart", "div"],
+  ["replay-kline-tooltip", "div"],
+  ["sel-left", "select"],
+  ["sel-right", "select"],
+  ["btn-swap-models", "button"],
+  ["period-pills", "div"],
+  ["replay-search", "input"],
+  ["search-status", "span"],
+  ["btn-search-prev", "button"],
+  ["btn-search-next", "button"],
+  ["btn-diffs-only", "button"],
+  ["btn-prev", "button"],
+  ["btn-play", "button"],
+  ["btn-next", "button"],
+  ["btn-share-moment", "button"],
+  ["dual-pane", "div"],
+  ["kline-mode-tabs", "div"],
+]) {
+  byId[id] = makeEl(tag, id);
+}
+
+const docListeners = {};
+const winListeners = {};
+const documentMock = {
+  documentElement: { lang: "en" },
+  body: makeEl("body"),
+  activeElement: null,
+  createElement(tag) { return makeEl(tag); },
+  getElementById(id) { return byId[id] || null; },
+  querySelector(sel) {
+    if (sel.startsWith("#")) return byId[sel.slice(1)] || null;
+    return null;
+  },
+  querySelectorAll() { return []; },
+  addEventListener(evt, fn) {
+    docListeners[evt] = docListeners[evt] || [];
+    docListeners[evt].push(fn);
+  },
+};
+documentMock.activeElement = documentMock.body;
+
+const historyStack = [{ state: null, url: "/replays.html" }];
+let historyIdx = 0;
+let pushCount = 0;
+let replaceCount = 0;
+
+const locationMock = {
+  href: "https://spof-bench.uairi.org/replays.html",
+  pathname: "/replays.html",
+  search: "",
+  hash: "",
+};
+
+function setLoc(urlStr) {
+  const u = new URL(urlStr, "https://spof-bench.uairi.org");
+  locationMock.href = u.href;
+  locationMock.pathname = u.pathname;
+  locationMock.search = u.search;
+  locationMock.hash = u.hash;
+}
+
+const historyMock = {
+  pushState(st, _title, urlStr) {
+    pushCount++;
+    historyStack.splice(historyIdx + 1);
+    historyStack.push({ state: st, url: urlStr });
+    historyIdx = historyStack.length - 1;
+    setLoc(urlStr);
+  },
+  replaceState(st, _title, urlStr) {
+    replaceCount++;
+    historyStack[historyIdx] = { state: st, url: urlStr };
+    setLoc(urlStr);
+  },
+  back() {
+    if (historyIdx > 0) {
+      historyIdx--;
+      const entry = historyStack[historyIdx];
+      setLoc(entry.url);
+      for (const fn of winListeners.popstate || []) fn({ state: entry.state });
+    }
+  },
+};
+
+let activeTimer = null;
+const sandbox = {
+  window: null,
+  document: documentMock,
+  location: locationMock,
+  history: historyMock,
+  localStorage: {
+    _m: {},
+    getItem(k) { return this._m[k] || null; },
+    setItem(k, v) { this._m[k] = String(v); },
+  },
+  URL,
+  URLSearchParams,
+  CustomEvent: class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
+  fetch: async () => ({ ok: true, json: async () => replaysData }),
+  navigator: { clipboard: { writeText: async () => {} } },
+  setTimeout,
+  clearTimeout,
+  setInterval(fn) { activeTimer = fn; return 42; },
+  clearInterval() { activeTimer = null; },
+  console,
+};
+sandbox.window = {
+  location: locationMock,
+  history: historyMock,
+  addEventListener(evt, fn) {
+    winListeners[evt] = winListeners[evt] || [];
+    winListeners[evt].push(fn);
+  },
+  dispatchEvent(evt) {
+    for (const fn of winListeners[evt.type] || []) fn(evt);
+  },
+};
+sandbox.globalThis = sandbox;
+
+vm.runInNewContext(commonSrc, sandbox);
+vm.runInNewContext(i18nSrc, sandbox);
+vm.runInNewContext(replaysSrc, sandbox);
+
+function fireKey(key, extra = {}) {
+  let prevented = false;
+  const evt = {
+    key,
+    code: key === " " ? "Space" : key,
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    preventDefault() { prevented = true; },
+    ...extra,
+  };
+  for (const fn of docListeners.keydown || []) fn(evt);
+  return prevented;
+}
+
+(async () => {
+  for (const fn of docListeners.DOMContentLoaded || []) fn();
+  await new Promise((r) => setTimeout(r, 20));
+
+  const results = {};
+
+  // 1. Initial render: diff badges, chip-diff, profile_tag, portfolio strip
+  const initialHtml = byId["dual-pane"].innerHTML;
+  results.hasDiffBadge = initialHtml.includes("diff-badge");
+  results.hasChipDiff = initialHtml.includes("chip-diff");
+  results.hasProfileTag = initialHtml.includes("pane-profile-tag");
+  results.hasPortfolioStrip = initialHtml.includes("portfolio-strip") && initialHtml.includes("Cash:") && initialHtml.includes("Reputation:");
+  results.initialLeft = byId["sel-left"].value;
+  results.initialRight = byId["sel-right"].value;
+
+  // 2. Focus preservation: store button references before interaction
+  const pillRefsBefore = byId["period-pills"].querySelectorAll(".period-pill");
+  const caseRefsBefore = byId["case-selector"].querySelectorAll(".case-tab");
+  pillRefsBefore[0].focus();
+  pillRefsBefore[0].click();
+  const pillRefsAfter = byId["period-pills"].querySelectorAll(".period-pill");
+  results.pillFocusPreserved = documentMock.activeElement === pillRefsBefore[0] && pillRefsBefore[0] === pillRefsAfter[0];
+  results.pushCountAfterPillClick = pushCount;
+  results.urlAfterPillClick = locationMock.search;
+
+  // 3. Browser Back restores previous round
+  historyMock.back();
+  results.urlAfterBack = locationMock.search;
+
+  // 4. Case tab in-place update preserves button identity
+  caseRefsBefore[1].focus();
+  caseRefsBefore[1].click();
+  const caseRefsAfter = byId["case-selector"].querySelectorAll(".case-tab");
+  results.caseTabFocusPreserved = documentMock.activeElement === caseRefsBefore[1] && caseRefsBefore[1] === caseRefsAfter[1];
+
+  // Return to case 0 for search & diff tests
+  caseRefsBefore[0].click();
+
+  // 5. Diffs-only toggle via click & keyboard 'd'
+  byId["btn-diffs-only"].click();
+  results.diffsOnlyAfterClick = byId["dual-pane"].classList.contains("diffs-only") && byId["btn-diffs-only"].getAttribute("aria-pressed") === "true";
+  fireKey("d");
+  results.diffsOnlyAfterKeyD = byId["dual-pane"].classList.contains("diffs-only");
+
+  // 6. Swap button & opposing model auto-swap
+  const beforeSwapL = byId["sel-left"].value;
+  const beforeSwapR = byId["sel-right"].value;
+  byId["btn-swap-models"].click();
+  results.swappedByButton = byId["sel-left"].value === beforeSwapR && byId["sel-right"].value === beforeSwapL;
+  // Selecting opposing model in #sel-left should auto-swap
+  byId["sel-left"].value = byId["sel-right"].value;
+  byId["sel-left"].dispatchEvent({ type: "change", target: byId["sel-left"] });
+  results.autoSwapped = byId["sel-left"].value !== byId["sel-right"].value && byId["sel-left"].value === beforeSwapL;
+
+  // 7. Cross-round search + XSS escaping + prev/next jump
+  byId["replay-search"].value = "Halcyon";
+  byId["replay-search"].dispatchEvent({ type: "input", target: byId["replay-search"] });
+  const hitPills = byId["period-pills"].querySelectorAll(".period-pill").filter((b) => b.classList.contains("has-search-hit"));
+  results.halcyonHitRounds = hitPills.length;
+  results.halcyonStatus = byId["search-status"].textContent;
+  results.hasSearchMark = byId["dual-pane"].innerHTML.includes('<mark class="search-hit">');
+  const roundBeforeNext = locationMock.search;
+  byId["btn-search-next"].click();
+  results.jumpedOnSearchNext = locationMock.search !== roundBeforeNext;
+
+  // XSS safety check
+  byId["replay-search"].value = "<script>alert(1)</script>";
+  byId["replay-search"].dispatchEvent({ type: "input", target: byId["replay-search"] });
+  results.xssSafe = !byId["dual-pane"].innerHTML.includes("<script>");
+
+  // Clear search
+  byId["replay-search"].value = "";
+  byId["replay-search"].dispatchEvent({ type: "input", target: byId["replay-search"] });
+
+  // 8. Keyboard shortcuts & input guard
+  documentMock.activeElement = byId["replay-search"];
+  const urlWhileTyping = locationMock.search;
+  fireKey("ArrowLeft");
+  fireKey(" ");
+  results.inputGuardWorked = locationMock.search === urlWhileTyping && activeTimer === null;
+
+  documentMock.activeElement = documentMock.body;
+  fireKey("ArrowLeft");
+  results.arrowLeftMoved = locationMock.search !== urlWhileTyping;
+  fireKey(" ");
+  results.spaceStartedPlay = activeTimer !== null;
+  fireKey(" ");
+  results.spaceStoppedPlay = activeTimer === null;
+  fireKey("/");
+  results.slashFocusedSearch = documentMock.activeElement === byId["replay-search"];
+
+  process.stdout.write(JSON.stringify(results));
+})();
+"""
+    proc = subprocess.run(
+        [
+            "node",
+            "-e",
+            driver,
+            str(COMMON_JS),
+            str(I18N_JS),
+            str(REPLAYS_JS),
+            str(REPLAYS_DATA),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    out = json.loads(proc.stdout)
+
+    assert out["hasDiffBadge"] is True
+    assert out["hasChipDiff"] is True
+    assert out["hasProfileTag"] is True
+    assert out["hasPortfolioStrip"] is True
+    assert out["pillFocusPreserved"] is True
+    assert out["pushCountAfterPillClick"] >= 1
+    assert "round=11" in out["urlAfterPillClick"]
+    assert "round=15" in out["urlAfterBack"]
+    assert out["caseTabFocusPreserved"] is True
+    assert out["diffsOnlyAfterClick"] is True
+    assert out["diffsOnlyAfterKeyD"] is False
+    assert out["swappedByButton"] is True
+    assert out["autoSwapped"] is True
+    assert out["halcyonHitRounds"] >= 2
+    assert "round" in out["halcyonStatus"]
+    assert out["hasSearchMark"] is True
+    assert out["jumpedOnSearchNext"] is True
+    assert out["xssSafe"] is True
+    assert out["inputGuardWorked"] is True
+    assert out["arrowLeftMoved"] is True
+    assert out["spaceStartedPlay"] is True
+    assert out["spaceStoppedPlay"] is True
+    assert out["slashFocusedSearch"] is True
