@@ -1,4 +1,4 @@
-"""Unit tests for the Unified Decision Model protocol & adapter (`forkbench.decision_model`)."""
+"""Unit tests for the Unified Decision Model protocol & adapter (`spof_bench.decision_model`)."""
 
 from __future__ import annotations
 
@@ -14,9 +14,9 @@ from typing import Any
 
 import pytest
 
-import forkbench.decision_model as dm_mod
-from forkbench.benchmark_pack import BenchmarkPack
-from forkbench.decision_model import (
+import spof_bench.decision_model as dm_mod
+from spof_bench.benchmark_pack import BenchmarkPack
+from spof_bench.decision_model import (
     DecisionClient,
     DecisionModelBackend,
     MockDecisionClient,
@@ -27,10 +27,10 @@ from forkbench.decision_model import (
     _build_verbatim_raw_notebook,
     _parse_candidate_surface,
 )
-from forkbench.harness import AgentHarness
-from forkbench.renderer import ProseStyle, Skin
-from forkbench.runner import BenchmarkRunner
-from forkbench.types import DifficultyTier, PerturbationType, WorldConfig
+from spof_bench.harness import AgentHarness
+from spof_bench.renderer import ProseStyle, Skin
+from spof_bench.runner import BenchmarkRunner
+from spof_bench.types import DifficultyTier, PerturbationType, WorldConfig
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MINI_PACK = REPO_ROOT / "artifacts" / "forkbench_mini_v0.7.json"
@@ -609,3 +609,106 @@ def test_openrouter_headers_qkey_roundtrip_fallbacks_and_cost(
         "X-Request-Id": "or-req-1",
         "x-openrouter-cost": "0.00123",
     }
+
+
+@pytest.mark.parametrize("client_kind", ["jev", "openrouter"])
+@pytest.mark.parametrize("status_code", [401, 500])
+def test_http_decision_client_redacts_http_error_echoes_and_suppresses_cause(
+    client_kind: str,
+    status_code: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(dm_mod.time, "sleep", lambda _s: None)
+    api_key = f"dm-secret-{client_kind}-8899"
+
+    def _raise_http_error(req: urllib.request.Request, timeout: float | None = None) -> Any:
+        body = (
+            f'{{"error": "invalid Bearer {api_key} at '
+            f'https://api.example.test/v1?token=DMQUERYSECRET77&ok=1 '
+            f'with sk-or-v1-abcdef1234567890"}}'
+        )
+        raise _make_http_error(
+            status_code,
+            body=body,
+            reason="Unauthorized" if status_code == 401 else "Internal Server Error",
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", _raise_http_error)
+    client = _make_client(client_kind, api_key=api_key, max_retries=2)
+
+    with pytest.raises(RuntimeError) as exc_info:
+        client.ask({"period": 1}, {"q1": {"type": "noul"}})
+
+    msg = str(exc_info.value)
+    assert f"HTTP {status_code}" in msg
+    for leaked in (api_key, "DMQUERYSECRET77", "sk-or-v1-abcdef1234567890"):
+        assert leaked not in msg
+    assert "REDACTED" in msg
+    assert exc_info.value.__cause__ is None
+    assert exc_info.value.__suppress_context__ is True
+
+
+@pytest.mark.parametrize("client_kind", ["jev", "openrouter"])
+def test_http_decision_client_redacts_urlerror_query_secrets_and_suppresses_cause(
+    client_kind: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(dm_mod.time, "sleep", lambda _s: None)
+    api_key = f"dm-net-secret-{client_kind}-4455"
+
+    def _raise_url_error(req: urllib.request.Request, timeout: float | None = None) -> Any:
+        raise urllib.error.URLError(
+            f"connection failed for {req.full_url}?api_key=URLERRSECRET66 using {api_key}"
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", _raise_url_error)
+    client = _make_client(client_kind, api_key=api_key, max_retries=2)
+
+    with pytest.raises(RuntimeError) as exc_info:
+        client.ask({"period": 1}, {"q1": {"type": "noul"}})
+
+    msg = str(exc_info.value)
+    assert api_key not in msg
+    assert "URLERRSECRET66" not in msg
+    assert "REDACTED" in msg
+    assert exc_info.value.__cause__ is None
+    assert exc_info.value.__suppress_context__ is True
+
+
+@pytest.mark.parametrize("client_kind", ["jev", "openrouter"])
+def test_http_decision_client_filters_sensitive_response_headers_while_keeping_request_id(
+    client_kind: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _fake_urlopen(req: urllib.request.Request, timeout: float | None = None) -> _FakeHTTPResponse:
+        return _FakeHTTPResponse(
+            json.dumps(
+                {
+                    "model": "test-dm-v1",
+                    "answers": {"q1": {"type": "noul", "noul": 0.5}},
+                    "usage": {"input_tokens": 5, "output_tokens": 2},
+                }
+            ),
+            status=200,
+            headers={
+                "X-Request-Id": "req-keep-123",
+                "X-Api-Key": "leaked-api-key",
+                "X-Session-Token": "leaked-token",
+                "X-Auth-User": "leaked-auth",
+                "X-Client-Secret": "leaked-secret",
+                "X-Set-Cookie": "session=leaked-cookie",
+                "TypeSafe-Api-Key": "leaked-ts-key",
+                "Request-Auth": "leaked-req-auth",
+                "Retry-After": "0",
+            },
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen)
+    client = _make_client(client_kind, api_key="safe-test-key-1234")
+    res = client.ask({"period": 1}, {"q1": {"type": "noul"}})
+
+    assert res.raw_headers == {
+        "X-Request-Id": "req-keep-123",
+        "Retry-After": "0",
+    }
+

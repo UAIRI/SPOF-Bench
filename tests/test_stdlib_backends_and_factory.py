@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import urllib.error
 from collections.abc import Iterator
@@ -11,12 +12,12 @@ from typing import Any
 
 import pytest
 
-import forkbench.cli as cli_mod
-import forkbench.runner as runner_mod
-from forkbench.benchmark_pack import BenchmarkPack
-from forkbench.cli_preflight import build_llm_backend
-from forkbench.harness import AgentHarness
-from forkbench.runner import (
+import spof_bench.cli as cli_mod
+import spof_bench.runner as runner_mod
+from spof_bench.benchmark_pack import BenchmarkPack
+from spof_bench.cli_preflight import build_llm_backend
+from spof_bench.harness import AgentHarness
+from spof_bench.runner import (
     AnthropicBackend,
     BenchmarkRunner,
     GeminiBackend,
@@ -27,6 +28,7 @@ from forkbench.runner import (
     _post_sse_anthropic_with_retry,
     _post_sse_openai_responses_with_retry,
 )
+from spof_bench.verify_replay import verify_eval
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -486,7 +488,7 @@ def test_openai_responses_sse_redacts_url_on_error(monkeypatch: pytest.MonkeyPat
 
 
 # ---------------------------------------------------------------------------
-# 3. Shared CLI backend factory across forkbench.cli and scripts/eval_model.py
+# 3. Shared CLI backend factory across spof_bench.cli and scripts/eval_model.py
 # ---------------------------------------------------------------------------
 
 
@@ -651,3 +653,286 @@ def test_openai_responses_end_to_end_runner_tool_loop_replays_encrypted_reasonin
     in_types = [x.get("type") or x.get("role") for x in turn2_input]
     assert in_types == ["user", "reasoning", "function_call", "function_call_output"]
     assert turn2_input[1] == reasoning_item
+
+
+# ---------------------------------------------------------------------------
+# 4. Regression tests for audit blockers, #59 SSE redaction, and SSE edge cases
+# ---------------------------------------------------------------------------
+
+
+def test_empty_text_reprompt_passes_strict_verify_replay_with_saved_transcripts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Blocker #1: empty-text reprompts must preserve assistant turn in transcripts for strict verify_eval parity."""
+    captured_payloads: list[dict[str, Any]] = []
+    call_idx = {"n": 0}
+
+    def _fake_post_json(
+        url: str,
+        payload: dict[str, Any],
+        headers: dict[str, str],
+        timeout_s: int = 120,
+        max_retries: int = 5,
+        allow_insecure_http: bool = False,
+    ) -> dict[str, Any]:
+        captured_payloads.append(payload)
+        call_idx["n"] += 1
+        if call_idx["n"] == 1:
+            return {
+                "model": "claude-sonnet-4-6",
+                "content": [],
+                "usage": {"input_tokens": 50, "output_tokens": 2},
+            }
+        return {
+            "model": "claude-sonnet-4-6",
+            "content": [
+                {
+                    "type": "tool_use",
+                    "id": f"tu_{call_idx['n']}",
+                    "name": "submit_actions",
+                    "input": {"next_posture": "balanced", "candidate_decisions": {}},
+                }
+            ],
+            "usage": {"input_tokens": 60, "output_tokens": 20},
+        }
+
+    monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_post_json)
+
+    pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    pack.items = [next(x for x in pack.items if x.group == "base")]
+    be = AnthropicBackend("claude-sonnet-4-6", api_key="sk-ant-test", use_streaming=False)
+    report = BenchmarkRunner(be, runoff_samples=200, save_transcripts=True).run_pack(pack, max_workers=1)
+
+    item_rec = report["items"][0]
+    assert item_rec["format_reprompts"] == 1
+    assert item_rec["default_action_periods"] == 0
+    # Transcript must preserve the empty assistant turn before the user format reminder
+    p0_msgs = item_rec["transcripts"][0]["messages"]
+    assert [m["role"] for m in p0_msgs[:4]] == ["system", "user", "assistant", "user"]
+    assert p0_msgs[2]["content"] == ""
+
+    # Anthropic serializer still sanitized the empty assistant turn out of the HTTP payload
+    reprompt_roles = [m["role"] for m in captured_payloads[1]["messages"]]
+    for i in range(1, len(reprompt_roles)):
+        assert reprompt_roles[i] != reprompt_roles[i - 1]
+    for m in captured_payloads[1]["messages"]:
+        for blk in m["content"]:
+            if blk.get("type") == "text":
+                assert blk.get("text", "").strip() != ""
+
+    eval_path = tmp_path / "empty_reprompt_eval.json"
+    eval_path.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
+    assert verify_eval("mini", eval_path, strict_transcripts=True) == 0
+
+
+@pytest.mark.parametrize("model_name", ["gpt-4o", "gpt-4.1"])
+def test_openai_responses_non_reasoning_model_omits_include_and_skips_unencrypted_reasoning(
+    model_name: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Blocker #2: non-reasoning models on --api-mode responses must NOT send include=[reasoning.encrypted_content],
+    and reasoning items without encrypted_content must never be replayed."""
+    captured_payloads: list[dict[str, Any]] = []
+
+    def _fake_post_json(
+        url: str,
+        payload: dict[str, Any],
+        headers: dict[str, str],
+        timeout_s: int = 120,
+        max_retries: int = 5,
+        allow_insecure_http: bool = False,
+    ) -> dict[str, Any]:
+        captured_payloads.append(payload)
+        return {
+            "model": model_name,
+            "output": [
+                {
+                    "id": "rs_no_enc",
+                    "type": "reasoning",
+                    "summary": [{"type": "summary_text", "text": "Brief thought"}],
+                },
+                {"type": "message", "content": [{"type": "output_text", "text": "hello"}]},
+            ],
+            "usage": {"input_tokens": 10, "output_tokens": 5},
+        }
+
+    monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_post_json)
+
+    be = OpenAICompatibleBackend(
+        model_name,
+        api_key="sk-test",
+        api_mode="responses",
+        use_streaming=False,
+    )
+    r1 = be.complete([{"role": "user", "content": "hi"}], [])
+    assert "include" not in captured_payloads[0]
+    assert r1.reasoning_content == "Brief thought"
+    # Reasoning item lacking encrypted_content must NOT be stored for replay
+    assert r1.openai_reasoning_items is None
+
+    # Even if a message manually carries mixed reasoning items, only encrypted ones are replayed
+    unencrypted_item = {"id": "rs_plain", "type": "reasoning", "summary": []}
+    encrypted_item = {"id": "rs_enc", "type": "reasoning", "summary": [], "encrypted_content": "cipher_blob"}
+    be.complete(
+        [
+            {"role": "user", "content": "hi"},
+            {
+                "role": "assistant",
+                "content": "thinking",
+                "openai_reasoning_items": [unencrypted_item, encrypted_item],
+            },
+            {"role": "user", "content": "continue"},
+        ],
+        [],
+    )
+    replayed_reasoning = [it for it in captured_payloads[1]["input"] if it.get("type") == "reasoning"]
+    assert replayed_reasoning == [encrypted_item]
+
+
+def test_sse_helpers_redact_header_secrets_url_errors_sse_errors_and_suppress_cause(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """PR #59 coordination: new SSE helpers must redact header secrets in HTTPError, URLError, and SSE error payloads with `from None`."""
+    oai_secret = "oai_custom_secret_token_98765"
+    anth_secret = "anth_custom_secret_token_54321"
+    oai_headers = {"Authorization": f"Bearer {oai_secret}", "Content-Type": "application/json"}
+    anth_headers = {"x-api-key": anth_secret, "Content-Type": "application/json"}
+
+    # 1. HTTPError echoing header secret
+    def _raise_http_oai(req: Any, timeout: float = 120, allow_insecure_http: bool = False) -> Any:
+        raise urllib.error.HTTPError(
+            req.full_url,
+            401,
+            "Unauthorized",
+            hdrs=None,
+            fp=io.BytesIO(f"Invalid credentials: {oai_secret}".encode("utf-8")),
+        )
+
+    monkeypatch.setattr(runner_mod, "safe_urlopen", _raise_http_oai)
+    with pytest.raises(RuntimeError) as exc_info:
+        _post_sse_openai_responses_with_retry("https://api.openai.com/v1/responses", {}, oai_headers, max_retries=1)
+    assert oai_secret not in str(exc_info.value)
+    assert "REDACTED" in str(exc_info.value)
+    assert exc_info.value.__cause__ is None
+
+    def _raise_http_anth(req: Any, timeout: float = 120, allow_insecure_http: bool = False) -> Any:
+        raise urllib.error.HTTPError(
+            req.full_url,
+            401,
+            "Unauthorized",
+            hdrs=None,
+            fp=io.BytesIO(f"Bad key: {anth_secret}".encode("utf-8")),
+        )
+
+    monkeypatch.setattr(runner_mod, "safe_urlopen", _raise_http_anth)
+    with pytest.raises(RuntimeError) as exc_info:
+        _post_sse_anthropic_with_retry("https://api.anthropic.com/v1/messages", {}, anth_headers, max_retries=1)
+    assert anth_secret not in str(exc_info.value)
+    assert "REDACTED" in str(exc_info.value)
+    assert exc_info.value.__cause__ is None
+
+    # 2. URLError echoing secret
+    def _raise_url_oai(req: Any, timeout: float = 120, allow_insecure_http: bool = False) -> Any:
+        raise urllib.error.URLError(f"proxy rejected {oai_secret}")
+
+    monkeypatch.setattr(runner_mod, "safe_urlopen", _raise_url_oai)
+    with pytest.raises(RuntimeError) as exc_info:
+        _post_sse_openai_responses_with_retry("https://api.openai.com/v1/responses", {}, oai_headers, max_retries=1)
+    assert oai_secret not in str(exc_info.value)
+    assert "REDACTED" in str(exc_info.value)
+    assert exc_info.value.__cause__ is None
+
+    def _raise_url_anth(req: Any, timeout: float = 120, allow_insecure_http: bool = False) -> Any:
+        raise urllib.error.URLError(f"proxy rejected {anth_secret}")
+
+    monkeypatch.setattr(runner_mod, "safe_urlopen", _raise_url_anth)
+    with pytest.raises(RuntimeError) as exc_info:
+        _post_sse_anthropic_with_retry("https://api.anthropic.com/v1/messages", {}, anth_headers, max_retries=1)
+    assert anth_secret not in str(exc_info.value)
+    assert "REDACTED" in str(exc_info.value)
+    assert exc_info.value.__cause__ is None
+
+    # 3. SSE error payload echoing secret
+    def _sse_err_oai(req: Any, timeout: float = 120, allow_insecure_http: bool = False) -> _FakeSSEResp:
+        return _FakeSSEResp(
+            [
+                f'data: {json.dumps({"type": "response.failed", "response": {"error": {"code": "invalid_request", "message": f"bad token {oai_secret}"}}})}\n'.encode("utf-8")
+            ]
+        )
+
+    monkeypatch.setattr(runner_mod, "safe_urlopen", _sse_err_oai)
+    with pytest.raises(RuntimeError) as exc_info:
+        _post_sse_openai_responses_with_retry("https://api.openai.com/v1/responses", {}, oai_headers, max_retries=1)
+    assert oai_secret not in str(exc_info.value)
+    assert "REDACTED" in str(exc_info.value)
+    assert exc_info.value.__cause__ is None
+
+    def _sse_err_anth(req: Any, timeout: float = 120, allow_insecure_http: bool = False) -> _FakeSSEResp:
+        return _FakeSSEResp(
+            [
+                f'data: {json.dumps({"type": "error", "error": {"type": "authentication_error", "message": f"bad key {anth_secret}"}})}\n'.encode("utf-8")
+            ]
+        )
+
+    monkeypatch.setattr(runner_mod, "safe_urlopen", _sse_err_anth)
+    with pytest.raises(RuntimeError) as exc_info:
+        _post_sse_anthropic_with_retry("https://api.anthropic.com/v1/messages", {}, anth_headers, max_retries=1)
+    assert anth_secret not in str(exc_info.value)
+    assert "REDACTED" in str(exc_info.value)
+    assert exc_info.value.__cause__ is None
+
+
+def test_sse_edge_cases_null_fields_message_delta_null_usage_and_response_incomplete(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify SSE edge-case fixes: null signature/arguments, null message_delta usage fields, and response.incomplete."""
+    # 1. Anthropic SSE: null thinking/signature in content_block_start + null input_tokens in message_delta
+    anth_sse = [
+        b'data: {"type":"message_start","message":{"model":"claude-sonnet-4-6","usage":{"input_tokens":120,"cache_read_input_tokens":30}}}\n',
+        b'data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":null,"signature":null}}\n',
+        b'data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"deep thought"}}\n',
+        b'data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig_clean"}}\n',
+        b'data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":null}}\n',
+        b'data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"final answer"}}\n',
+        b'data: {"type":"message_delta","usage":{"input_tokens":null,"output_tokens":45}}\n',
+        b'data: {"type":"message_stop"}\n',
+    ]
+    monkeypatch.setattr(runner_mod, "safe_urlopen", lambda req, timeout=120, allow_insecure_http=False: _FakeSSEResp(anth_sse))
+    abe = AnthropicBackend("claude-sonnet-4-6", api_key="sk-ant-test", use_streaming=True)
+    aresp = abe.complete([{"role": "user", "content": "go"}], [])
+    assert aresp.reasoning_content == "deep thought"
+    assert aresp.raw_thinking_blocks == [{"type": "thinking", "thinking": "deep thought", "signature": "sig_clean"}]
+    assert aresp.text == "final answer"
+    assert aresp.usage.prompt_tokens == 150
+    assert aresp.usage.cached_prompt_tokens == 30
+    assert aresp.usage.completion_tokens == 45
+
+    # 2. OpenAI Responses SSE: null arguments in output_item.added + response.incomplete usage preservation
+    oai_sse = [
+        b'data: {"type":"response.created","response":{"id":"resp_inc","model":"gpt-5.4-2026-06-01"}}\n',
+        b'data: {"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","call_id":"call_null","name":"query_ledger","arguments":null}}\n',
+        b'data: {"type":"response.function_call_arguments.delta","output_index":0,"delta":"{}"}\n',
+        b'data: {"type":"response.incomplete","response":{"id":"resp_inc","status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":210,"output_tokens":128,"output_tokens_details":{"reasoning_tokens":96}}}}\n',
+    ]
+    monkeypatch.setattr(runner_mod, "safe_urlopen", lambda req, timeout=120, allow_insecure_http=False: _FakeSSEResp(oai_sse))
+    obe = OpenAICompatibleBackend("gpt-5.4", api_key="sk-oai-test", reasoning_effort="medium", use_streaming=True)
+    oresp = obe.complete([{"role": "user", "content": "go"}], AgentHarness.tool_schemas())
+    assert len(oresp.tool_calls) == 1
+    assert oresp.tool_calls[0].arguments == {}
+    assert oresp.usage.prompt_tokens == 210
+    assert oresp.usage.completion_tokens == 128
+    assert oresp.usage.reasoning_tokens == 96
+
+
+def test_build_llm_backend_normalizes_api_mode_whitespace_and_case() -> None:
+    """build_llm_backend must normalize api_mode with .strip().lower() before validation and backend construction."""
+    anth = build_llm_backend("anthropic", "claude-sonnet-4-6", api_key="sk-ant-test", api_mode="  AUTO  ")
+    assert isinstance(anth, AnthropicBackend)
+
+    oai = build_llm_backend("openai", "gpt-4.1", api_key="sk-oai-test", api_mode="  Responses ")
+    assert isinstance(oai, OpenAICompatibleBackend)
+    assert oai.api_mode == "responses"
+
+    with pytest.raises(ValueError, match="--api-mode"):
+        build_llm_backend("anthropic", "claude-sonnet-4-6", api_key="sk-ant-test", api_mode="  Responses ")

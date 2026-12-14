@@ -1,4 +1,4 @@
-"""Comprehensive unit & CLI regression tests for hardened `forkbench.verify_replay` (`spof-bench-verify`)."""
+"""Comprehensive unit & CLI regression tests for hardened `spof_bench.verify_replay` (`spof-bench-verify`)."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
-from forkbench.benchmark_pack import BenchmarkPack, resolve_pack_path
-from forkbench.runner import (
+from spof_bench.benchmark_pack import BenchmarkPack, resolve_pack_path
+from spof_bench.runner import (
     BenchmarkRunner,
     LLMBackend,
     LLMResponse,
@@ -23,8 +23,8 @@ from forkbench.runner import (
     TokenUsage,
     ToolCallRequest,
 )
-from forkbench.types import DifficultyTier, WorldConfig
-from forkbench.verify_replay import load_eval_payload, main as verify_main, verify_eval
+from spof_bench.types import DifficultyTier, WorldConfig
+from spof_bench.verify_replay import load_eval_payload, main as verify_main, verify_eval
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MINI_PACK_PATH = resolve_pack_path("mini")
@@ -307,8 +307,8 @@ def test_rejects_non_finite_replayed_valuation(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    from forkbench.engine import AvailabilityBrokerEnv
-    from forkbench.types import RunoffResult
+    from spof_bench.engine import AvailabilityBrokerEnv
+    from spof_bench.types import RunoffResult
 
     p_valid = _write_json(tmp_path / "valid.json", mini_d2_base_report)
 
@@ -928,7 +928,7 @@ def test_cli_and_script_delegation(
 ) -> None:
     p = _write_json(tmp_path / "cli_base.json", mini_full_base_report)
 
-    # Direct `forkbench.verify_replay.main` CLI entry point
+    # Direct `spof_bench.verify_replay.main` CLI entry point
     with pytest.raises(SystemExit) as exc_ok:
         verify_main(
             [
@@ -1007,11 +1007,13 @@ def test_real_compact_submissions_verify_cleanly_and_reject_strict_transcripts(
     """Real compact CI submissions pass default + `--groups base --expected-runoff-samples 1500`
     at 0.0000 replay diff, and are cleanly rejected by `--strict-transcripts`."""
     all_subs = sorted(SUBMISSIONS_DIR.glob("*.submission.json"))
-    assert len(all_subs) == 11
+    assert len(all_subs) == 13
 
-    # Verify representative LLM + Decision Model (including ruined 7-period item in ms-decision-1.1)
+    # Verify representative LLMs + Decision Model (including ruined 7-period item in ms-decision-1.1)
     representative = [
         SUBMISSIONS_DIR / "gemini-4-neon.submission.json",
+        SUBMISSIONS_DIR / "claude-opus-5.5.submission.json",
+        SUBMISSIONS_DIR / "gpt-6.3-astra.submission.json",
         SUBMISSIONS_DIR / "ms-decision-1.1.submission.json",
     ]
     for sub_path in representative:
@@ -1034,3 +1036,47 @@ def test_real_compact_submissions_verify_cleanly_and_reject_strict_transcripts(
         assert rc == 1
         assert "[PASS]" not in captured.out
         assert "no raw transcripts" in captured.err
+
+
+def test_export_submission_sanitizes_raw_credentialed_base_url(
+    mini_pack: BenchmarkPack,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """verify_eval(..., export_submission=...) must strip userinfo, query strings, and fragments
+    from run_metadata.backend.base_url even when the input evaluation JSON contains a raw URL."""
+    d2_item = next(it for it in mini_pack.items if it.tier == "D2" and it.group == "base")
+    sub_pack = replace(mini_pack, items=[d2_item])
+    report = BenchmarkRunner(
+        _FullToolSuiteBackend(),
+        runoff_samples=200,
+        save_transcripts=True,
+    ).run_pack(sub_pack, max_workers=1)
+
+    # Simulate an older runner or custom script that wrote a raw credentialed proxy URL
+    report["run_metadata"]["backend"]["base_url"] = (
+        "https://alice:s3cr3t@proxy.internal:8443/v1?api_key=sk-123&auth=tok-456&foo=bar#frag"
+    )
+    in_path = _write_json(tmp_path / "legacy_eval.json", report)
+    out_path = tmp_path / "exported.submission.json"
+
+    rc = verify_eval(
+        "mini",
+        in_path,
+        strict_transcripts=True,
+        expected_runoff_samples=200,
+        export_submission=out_path,
+    )
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "max |ΔV_live - ΔV_replay| = 0.0000" in out
+
+    exported_text = out_path.read_text(encoding="utf-8")
+    for leaked in ("alice", "s3cr3t", "sk-123", "tok-456", "foo=bar", "#frag"):
+        assert leaked not in exported_text
+
+    exported = json.loads(exported_text)
+    assert exported["run_metadata"]["backend"]["base_url"] == "https://proxy.internal:8443/v1"
+    # Exported submission must still replay cleanly at 0.0000 diff
+    assert verify_eval("mini", out_path, strict_transcripts=False) == 0
+

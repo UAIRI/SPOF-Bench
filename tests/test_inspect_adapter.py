@@ -12,8 +12,8 @@ from dataclasses import asdict, fields
 from pathlib import Path
 from types import SimpleNamespace
 
-from forkbench.benchmark_pack import BenchmarkPack
-from forkbench.inspect_adapter import (
+from spof_bench.benchmark_pack import BenchmarkPack
+from spof_bench.inspect_adapter import (
     DEFAULT_CORE_PACK,
     DEFAULT_MINI_PACK,
     _from_inspect_output,
@@ -25,7 +25,7 @@ from forkbench.inspect_adapter import (
     run_fork_item_async,
     score_result_payload,
 )
-from forkbench.runner import (
+from spof_bench.runner import (
     BenchmarkRunner,
     ItemRunResult,
     LLMBackend,
@@ -43,10 +43,11 @@ def test_pyproject_v06_metadata_and_inspect_entrypoint():
     assert data["project"]["name"] == "spof-bench"
     assert data["project"]["version"].startswith("0.7.")
     assert "inspect-ai" in data["project"]["optional-dependencies"]["inspect"][0]
-    assert data["project"]["scripts"]["spof-bench"] == "forkbench.cli:main"
-    assert data["project"]["scripts"]["spof-bench-dm"] == "forkbench.decision_model:cli_main"
-    assert data["project"]["scripts"]["spof-bench-verify"] == "forkbench.verify_replay:main"
-    assert data["project"]["scripts"]["forkbench-eval"] == "forkbench.cli:main"
+    assert data["project"]["scripts"]["spof-bench"] == "spof_bench.cli:main"
+    assert data["project"]["scripts"]["spof-bench-dm"] == "spof_bench.decision_model:cli_main"
+    assert data["project"]["scripts"]["spof-bench-verify"] == "spof_bench.verify_replay:main"
+    assert data["project"]["scripts"]["spof-bench-privacy-check"] == "spof_bench.privacy:main"
+    assert data["project"]["scripts"]["forkbench-eval"] == "spof_bench.cli:main"
     assert data["project"]["entry-points"]["inspect_ai"]["spof_bench"] == "spof_bench._registry"
     assert data["project"]["entry-points"]["inspect_ai"]["forkbench"] == "forkbench.inspect_adapter"
 
@@ -311,13 +312,13 @@ def test_run_fork_item_async_custom_executor_and_pool_lifecycle():
     pool1 = _get_sim_executor()
     assert pool1 is _get_sim_executor()
     assert pool1._max_workers == min(os.cpu_count() or 4, 8)
-    assert pool1._thread_name_prefix == "forkbench-sim"
+    assert pool1._thread_name_prefix == "spof-bench-sim"
 
     # Trigger worker creation, then shut down cleanly
-    assert pool1.submit(lambda: threading.current_thread().name).result(timeout=5).startswith("forkbench-sim")
+    assert pool1.submit(lambda: threading.current_thread().name).result(timeout=5).startswith("spof-bench-sim")
     _shutdown_sim_executor()
     assert getattr(pool1, "_shutdown", False) is True
-    assert not any(t.name.startswith("forkbench-sim") and t.is_alive() for t in threading.enumerate())
+    assert not any(t.name.startswith("spof-bench-sim") and t.is_alive() for t in threading.enumerate())
 
     # Lazily recreates a fresh pool after _shutdown_sim_executor()
     pool2 = _get_sim_executor()
