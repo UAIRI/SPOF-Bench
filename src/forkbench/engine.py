@@ -1359,7 +1359,7 @@ class AvailabilityBrokerEnv:
         config: WorldConfig | None = None,
         perturbation: PerturbationType = PerturbationType.NONE,
         perturbation_target: str | None = None,
-    ) -> "AvailabilityBrokerEnv":
+    ) -> AvailabilityBrokerEnv:
         """Fork a fresh environment from a Snapshot with optional controlled perturbation."""
         env = cls(config=config)
         state = deserialize_world_state(snap.world_state_json)

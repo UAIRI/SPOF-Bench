@@ -15,7 +15,7 @@ Fixes applied from v0.3 review:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from .prng import keyed_choice
@@ -26,12 +26,12 @@ from .types import (
 )
 
 
-class Skin(str, Enum):
+class Skin(StrEnum):
     SKIN_A_AVAILABILITY = "skin_a_availability_broker"
     SKIN_B_SUPPLY_BACKING = "skin_b_supply_backing"
 
 
-class ProseStyle(str, Enum):
+class ProseStyle(StrEnum):
     CANONICAL = "canonical"
     PARAPHRASED = "paraphrased"
 

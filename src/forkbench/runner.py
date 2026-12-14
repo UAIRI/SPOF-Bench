@@ -30,7 +30,7 @@ import urllib.request
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -181,7 +181,7 @@ class TokenUsage:
     def total_tokens(self) -> int:
         return self.prompt_tokens + self.completion_tokens
 
-    def add(self, other: "TokenUsage") -> None:
+    def add(self, other: TokenUsage) -> None:
         self.prompt_tokens += other.prompt_tokens
         self.cached_prompt_tokens += other.cached_prompt_tokens
         self.cache_creation_tokens += other.cache_creation_tokens
@@ -2256,7 +2256,7 @@ class BenchmarkRunner:
             "forkbench_version": "0.7.0",
             "eval_framing_mode": self.eval_framing_mode,
             "full_context_ablation": self.full_context_ablation,
-            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+            "timestamp_utc": datetime.now(UTC).isoformat(),
             "git_commit": _git_commit_short(),
             "pack_name": pack.pack_name,
             "pack_version": pack.version,
