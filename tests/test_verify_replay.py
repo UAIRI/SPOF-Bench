@@ -1098,3 +1098,46 @@ def test_inspect_json_tolerates_outer_score_nan_but_rejects_forkbench_result_nan
     assert "[PASS]" not in cap_bad.out
     assert "ERROR:" in cap_bad.err
 
+
+def test_export_submission_sanitizes_raw_credentialed_base_url(
+    mini_pack: BenchmarkPack,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """verify_eval(..., export_submission=...) must strip userinfo, query strings, and fragments
+    from run_metadata.backend.base_url even when the input evaluation JSON contains a raw URL."""
+    d2_item = next(it for it in mini_pack.items if it.tier == "D2" and it.group == "base")
+    sub_pack = replace(mini_pack, items=[d2_item])
+    report = BenchmarkRunner(
+        _FullToolSuiteBackend(),
+        runoff_samples=200,
+        save_transcripts=True,
+    ).run_pack(sub_pack, max_workers=1)
+
+    # Simulate an older runner or custom script that wrote a raw credentialed proxy URL
+    report["run_metadata"]["backend"]["base_url"] = (
+        "https://alice:s3cr3t@proxy.internal:8443/v1?api_key=sk-123&auth=tok-456&foo=bar#frag"
+    )
+    in_path = _write_json(tmp_path / "legacy_eval.json", report)
+    out_path = tmp_path / "exported.submission.json"
+
+    rc = verify_eval(
+        "mini",
+        in_path,
+        strict_transcripts=True,
+        expected_runoff_samples=200,
+        export_submission=out_path,
+    )
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "max |ΔV_live - ΔV_replay| = 0.0000" in out
+
+    exported_text = out_path.read_text(encoding="utf-8")
+    for leaked in ("alice", "s3cr3t", "sk-123", "tok-456", "foo=bar", "#frag"):
+        assert leaked not in exported_text
+
+    exported = json.loads(exported_text)
+    assert exported["run_metadata"]["backend"]["base_url"] == "https://proxy.internal:8443/v1"
+    # Exported submission must still replay cleanly at 0.0000 diff
+    assert verify_eval("mini", out_path, strict_transcripts=False) == 0
+
