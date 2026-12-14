@@ -16,7 +16,7 @@ from typing import Any
 from forkbench.benchmark_pack import BenchmarkPack
 from forkbench.harness import AgentHarness
 from forkbench.renderer import ProseStyle, Skin
-from forkbench.runner import BenchmarkRunner
+from forkbench.runner import parse_action_bundle
 from forkbench.types import ActionBundle, DifficultyTier, PerturbationType, Posture, WorldConfig
 
 COMPLETE_MODELS = ["gemini-4-neon", "qwen4-max", "deepseek-v4.1-flash-isoquant", "glm-5.4", "qwen4-35b-a3b", "qwen-max"]
@@ -366,7 +366,7 @@ def _compute_equity_curve(it: Any, rec: dict[str, Any], runoff_n: int = 1500) ->
         if accepted_args is None:
             acts.append(ActionBundle(next_posture=Posture.BALANCED))
         else:
-            acts.append(BenchmarkRunner._parse_action_bundle(None, accepted_args))
+            acts.append(parse_action_bundle(accepted_args))
 
     cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
     h, _ = AgentHarness.from_snapshot(
