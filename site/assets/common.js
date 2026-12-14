@@ -9,7 +9,7 @@ window.SPOF = (function () {
       .replace(/'/g, "&#39;");
   }
 
-  const HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
+  const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
   function safeColor(value, fallback = "#60a5fa") {
     if (typeof value !== "string") return fallback;
     const trimmed = value.trim();
