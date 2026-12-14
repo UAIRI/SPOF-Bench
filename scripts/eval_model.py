@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Thin compatibility wrapper for `spof-bench` (`forkbench.cli:main`).
+"""Thin compatibility wrapper for `spof-bench` (`spof_bench.cli:main`).
 
-Delegates directly to the packaged `forkbench.cli` CLI entrypoint so installed
+Delegates directly to the packaged `spof_bench.cli` CLI entrypoint so installed
 commands (`spof-bench`, `forkbench-eval`) and `scripts/eval_model.py` share
 identical flags, defaults, and preflight checks.
 """
@@ -15,7 +15,7 @@ _SRC = str(Path(__file__).resolve().parents[1] / "src")
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
-from forkbench.cli import main
+from spof_bench.cli import main
 
 __all__ = ["main"]
 

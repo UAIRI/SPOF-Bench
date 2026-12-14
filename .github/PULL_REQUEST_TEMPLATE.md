@@ -7,7 +7,7 @@
 - **Exact API Model ID & Provider:**
 - **Date Evaluated (UTC):**
 - **Decoding Settings:** `temperature=`, `max_tokens=`, `reasoning_effort / thinking=`, `max_tool_rounds=12`
-- **Pack Verified:** `artifacts/forkbench_core_v0.7.json` (`--groups base`, 64 games)
+- **Pack & Runner Verified:** `core` (`artifacts/forkbench_core_v0.7.json`, `--groups base`, 64 games) via `spof-bench`, `spof-bench-dm`, or `inspect eval spof_bench/spofbench_core_v07`
 
 ## Headline Results
 - **Net Gain (`Base ΔV`):** `± SE`
@@ -16,7 +16,7 @@
 - **Splits (`1-Hop` / `2-Hop` / `Cold`):**
 
 ## Verification Checklist
-- [ ] Ran `PYTHONPATH=src python scripts/verify_replay.py --pack artifacts/forkbench_core_v0.7.json --eval <file> --tol 1e-4`
+- [ ] Ran `spof-bench-verify --pack core --eval <file> --tol 1e-4 --export-submission results/submissions/<model-slug>.submission.json`
 - [ ] Confirmed `max |ΔV_live - ΔV_replay| == 0.0000`
-- [ ] Confirmed zero API keys, secrets, or multi-megabyte raw checkpoint files are committed
-- [ ] Attached link to full transcript archive for maintainer audit
+- [ ] Committed **only** `results/submissions/<model-slug>.submission.json` — zero API keys (`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `TYPESAFE_API_KEY`), secrets, raw transcripts, or `.ckpt.jsonl` files committed
+- [ ] Attached optional external link to full transcript archive for maintainer audit

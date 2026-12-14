@@ -11,12 +11,12 @@ from typing import Any
 
 import pytest
 
-import forkbench.cli as cli_mod
-import forkbench.runner as runner_mod
-from forkbench.benchmark_pack import BenchmarkPack
-from forkbench.cli_preflight import build_llm_backend
-from forkbench.harness import AgentHarness
-from forkbench.runner import (
+import spof_bench.cli as cli_mod
+import spof_bench.runner as runner_mod
+from spof_bench.benchmark_pack import BenchmarkPack
+from spof_bench.cli_preflight import build_llm_backend
+from spof_bench.harness import AgentHarness
+from spof_bench.runner import (
     AnthropicBackend,
     BenchmarkRunner,
     GeminiBackend,

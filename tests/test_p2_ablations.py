@@ -8,12 +8,12 @@
 
 from __future__ import annotations
 
-from forkbench.benchmark_pack import build_benchmark_pack
-from forkbench.engine import AvailabilityBrokerEnv
-from forkbench.harness import AgentHarness
-from forkbench.renderer import ProseStyle, Skin
-from forkbench.runner import BenchmarkRunner, MockPersonaBackend
-from forkbench.types import DifficultyTier, PerturbationType, WorldConfig
+from spof_bench.benchmark_pack import build_benchmark_pack
+from spof_bench.engine import AvailabilityBrokerEnv
+from spof_bench.harness import AgentHarness
+from spof_bench.renderer import ProseStyle, Skin
+from spof_bench.runner import BenchmarkRunner, MockPersonaBackend
+from spof_bench.types import DifficultyTier, PerturbationType, WorldConfig
 
 
 def test_p2_full_context_ablation_flag_isolation():
@@ -64,12 +64,14 @@ def test_p2_self_fork_pair_crn_parity_and_metadata():
         runoff_samples=300,
         full_context_ablation=True,
     ).run_pack(pack)
-    assert out_fc["run_metadata"]["forkbench_version"] == "0.7.0"
+    from spof_bench import __version__
+
+    assert out_fc["run_metadata"]["forkbench_version"] == __version__
     assert out_fc["run_metadata"]["full_context_ablation"] is True
 
 
 def test_p2_self_fork_pair_closes_all_five_prefix_turn_divergences():
-    from forkbench.runner import LLMBackend, LLMResponse, TokenUsage, ToolCallRequest
+    from spof_bench.runner import LLMBackend, LLMResponse, TokenUsage, ToolCallRequest
 
     captured_prefix_messages: list[list[dict]] = []
 
