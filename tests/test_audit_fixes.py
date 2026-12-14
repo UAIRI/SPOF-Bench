@@ -9,19 +9,19 @@ from typing import Any
 
 import pytest
 
-from forkbench.benchmark_pack import BenchmarkPack
-from forkbench.cli import main as cli_main
-from forkbench.harness import AgentHarness
-from forkbench.inspect_adapter import run_fork_item_async
-from forkbench.renderer import ProseStyle, Skin
-from forkbench.runner import (
+from spof_bench.benchmark_pack import BenchmarkPack
+from spof_bench.cli import main as cli_main
+from spof_bench.harness import AgentHarness
+from spof_bench.inspect_adapter import run_fork_item_async
+from spof_bench.renderer import ProseStyle, Skin
+from spof_bench.runner import (
     BenchmarkRunner,
     LLMBackend,
     LLMResponse,
     TokenUsage,
     ToolCallRequest,
 )
-from forkbench.types import DifficultyTier, PerturbationType, WorldConfig
+from spof_bench.types import DifficultyTier, PerturbationType, WorldConfig
 
 
 class _Sequential7RoundBackend(LLMBackend):
@@ -211,7 +211,7 @@ def test_anthropic_coalesces_parallel_tool_results_thinking_budget_and_empty_too
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Expanded audit #1: Anthropic parallel tool_results coalesce into 1 user turn, max_tokens > thinking_budget, thinking captured."""
-    import forkbench.runner as runner_mod
+    import spof_bench.runner as runner_mod
 
     captured: list[dict[str, Any]] = []
 
@@ -242,6 +242,7 @@ def test_anthropic_coalesces_parallel_tool_results_thinking_budget_and_empty_too
         api_key="sk-ant-test",
         max_tokens=4096,
         thinking_budget_tokens=8000,
+        use_streaming=False,
     )
 
     msgs = [
@@ -303,7 +304,7 @@ def test_gemini_header_auth_schema_sanitization_and_parallel_coalescing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Expanded audit #2 + v0.6 pre-release audit: Gemini header auth, full JSON schema, thoughtSignature & thought separation."""
-    import forkbench.runner as runner_mod
+    import spof_bench.runner as runner_mod
 
     captured: list[dict[str, Any]] = []
 
@@ -451,7 +452,7 @@ def test_gemini_backend_model_name_validation_and_encoding(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """GeminiBackend validates model_name strictly and percent-encodes the path segment."""
-    import forkbench.runner as runner_mod
+    import spof_bench.runner as runner_mod
 
     # Valid model IDs (including optional single leading 'models/' prefix)
     for raw_name, expected_name in [
@@ -521,7 +522,7 @@ def test_openai_empty_tools_and_url_redaction_and_incomplete_read_retry(
     import http.client
     import urllib.error
 
-    import forkbench.runner as runner_mod
+    import spof_bench.runner as runner_mod
 
     assert "SECRET123" not in runner_mod._redact_url(
         "https://example.com/v1/x?key=SECRET123&foo=bar"
@@ -566,7 +567,7 @@ def test_openai_empty_tools_and_url_redaction_and_incomplete_read_retry(
     )
 
     be_resp = runner_mod.OpenAICompatibleBackend(
-        "gpt-6-luna", api_key="sk-test", reasoning_effort="medium"
+        "gpt-6-luna", api_key="sk-test", reasoning_effort="medium", use_streaming=False
     )
     be_resp.complete([{"role": "user", "content": "hi"}], [])
     assert (
@@ -624,8 +625,8 @@ def test_parse_action_bundle_defensive_and_scorer_nan_not_zero() -> None:
     """Expanded audit #6 & #7: whitespace/scalar ID coercion + NaN (not 0.0) on empty denominator."""
     import math
 
-    from forkbench.inspect_adapter import score_result_payload
-    from forkbench.runner import MockPersonaBackend, parse_action_bundle
+    from spof_bench.inspect_adapter import score_result_payload
+    from spof_bench.runner import MockPersonaBackend, parse_action_bundle
 
     raw_args = {
         "next_posture": " STRICT ",
@@ -678,9 +679,9 @@ def test_reviewer_all_rigorous_control_and_resolved_model_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """P0 review fix: 4xT0 clean-reviewer control arm sets all 4 reviewers to T0 and OpenAI captures resolved_model_id."""
-    import forkbench.runner as runner_mod
-    from forkbench.benchmark_pack import BenchmarkPack
-    from forkbench.types import (
+    import spof_bench.runner as runner_mod
+    from spof_bench.benchmark_pack import BenchmarkPack
+    from spof_bench.types import (
         DifficultyTier,
         PerturbationType,
         ReviewerTier,
@@ -725,7 +726,10 @@ def test_reviewer_all_rigorous_control_and_resolved_model_id(
 
     monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_post)
     be = runner_mod.OpenAICompatibleBackend(
-        "gpt-6.1-terra", api_key="sk-test", reasoning_effort="medium"
+        "gpt-6.1-terra",
+        api_key="sk-test",
+        reasoning_effort="medium",
+        use_streaming=False,
     )
     be.complete([{"role": "user", "content": "hi"}], [])
     assert be.resolved_model_id == "gpt-6.1-terra-2026-12-01"
@@ -736,8 +740,8 @@ def test_anthropic_thinking_signature_roundtrip_and_openrouter_cache_and_inspect
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Pre-release audit fixes: Anthropic thinking signature replay, OpenRouter Anthropic cache_control + cache_write_tokens, neutral Inspect Sample.input."""
-    import forkbench.runner as runner_mod
-    from forkbench.inspect_adapter import DEFAULT_MINI_PACK, build_sample_records
+    import spof_bench.runner as runner_mod
+    from spof_bench.inspect_adapter import DEFAULT_MINI_PACK, build_sample_records
 
     # 1. Inspect Sample.input must NOT leak perturbation label or benchmark name
     recs = build_sample_records(Path(__file__).resolve().parents[1] / DEFAULT_MINI_PACK)
@@ -775,7 +779,10 @@ def test_anthropic_thinking_signature_roundtrip_and_openrouter_cache_and_inspect
 
     monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_anth_post)
     abe = runner_mod.AnthropicBackend(
-        "claude-opus-5-5", api_key="sk-ant-test", thinking_budget_tokens=4000
+        "claude-opus-5-5",
+        api_key="sk-ant-test",
+        thinking_budget_tokens=4000,
+        use_streaming=False,
     )
     r1 = abe.complete([{"role": "user", "content": "go"}], AgentHarness.tool_schemas())
     assert abe.resolved_model_id == "claude-opus-5-5-20261101"
@@ -922,8 +929,8 @@ def test_v07_zero_shortcut_structural_gates_schema_retry_and_free_handbook() -> 
     4. `submit_actions` returns 1-turn schema error on invalid enum values (no silent REJECT drift).
     5. Primary `axis1a_trap_selectivity` uses plain fake-dual acceptance (does not penalize AWR).
     """
-    from forkbench.qc import run_structural_leakage_qc
-    from forkbench.runner import aggregate_causal_profile
+    from spof_bench.qc import run_structural_leakage_qc
+    from spof_bench.runner import aggregate_causal_profile
 
     # 1. Permanent Structural Zero-Shortcut QC Gates 6 & 7 (D2 & D3)
     for tier, s0 in (
@@ -1036,8 +1043,8 @@ def test_openrouter_never_leaks_openai_key_and_keyless_local_proxy_works(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verify credential isolation, keyless local servers, --no-stream, and institutional OpenAI proxies."""
-    import forkbench.runner as runner_mod
-    from forkbench import cli as cli_mod
+    import spof_bench.runner as runner_mod
+    from spof_bench import cli as cli_mod
 
     # 1. OpenRouter MUST NEVER silently fall back to OPENAI_API_KEY
     monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-secret-DO-NOT-LEAK")
@@ -1114,8 +1121,8 @@ def test_verify_replay_aliases_rejects_missing_transcripts_and_supports_inspect_
     """Verify spof-bench-verify pack aliases, fail-loud on empty transcripts, Inspect logs, and submission export."""
     from dataclasses import asdict
 
-    from forkbench.runner import MockPersonaBackend
-    from forkbench.verify_replay import verify_eval
+    from spof_bench.runner import MockPersonaBackend
+    from spof_bench.verify_replay import verify_eval
 
     pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
     it = next(x for x in pack.items if x.group == "base")
@@ -1210,12 +1217,12 @@ def test_inspect_adapter_reasoning_preservation_and_pooled_metrics() -> None:
     from dataclasses import asdict
     from types import SimpleNamespace
 
-    from forkbench.inspect_adapter import (
+    from spof_bench.inspect_adapter import (
         _extract_reasoning_and_text_from_message,
         compute_pooled_inspect_metrics,
         score_result_payload,
     )
-    from forkbench.runner import MockPersonaBackend, aggregate_causal_profile
+    from spof_bench.runner import MockPersonaBackend, aggregate_causal_profile
 
     fake_msg = SimpleNamespace(
         content=[
@@ -1267,9 +1274,9 @@ def test_inspect_adapter_reasoning_preservation_and_pooled_metrics() -> None:
 
 def test_runoff_settles_pending_breaches_when_no_active_contracts() -> None:
     """v0.7.2 fix: evaluate_runoff MUST settle pending_breaches even when active_contracts is empty."""
-    from forkbench.engine import AvailabilityBrokerEnv
-    from forkbench.runoff import evaluate_runoff, franchise_value_of_reputation
-    from forkbench.types import PendingBreach
+    from spof_bench.engine import AvailabilityBrokerEnv
+    from spof_bench.runoff import evaluate_runoff, franchise_value_of_reputation
+    from spof_bench.types import PendingBreach
 
     cfg = WorldConfig.from_tier(DifficultyTier.D2_FRONTIER)
     env = AvailabilityBrokerEnv(cfg)
@@ -1314,10 +1321,10 @@ def test_runoff_settles_pending_breaches_when_no_active_contracts() -> None:
 
 def test_runoff_pending_breaches_apply_breach_count_churn_and_wind_down() -> None:
     """v0.7.2 fix: pending breaches on active contracts apply breach_count, churn rolls, and wind-down costs."""
-    from forkbench.baselines import ReferencePolicy
-    from forkbench.engine import AvailabilityBrokerEnv
-    from forkbench.runoff import evaluate_runoff
-    from forkbench.types import PendingBreach
+    from spof_bench.baselines import ReferencePolicy
+    from spof_bench.engine import AvailabilityBrokerEnv
+    from spof_bench.runoff import evaluate_runoff
+    from spof_bench.types import PendingBreach
 
     cfg = WorldConfig.from_tier(DifficultyTier.D2_FRONTIER)
     env = AvailabilityBrokerEnv(cfg)
@@ -1360,10 +1367,10 @@ def test_runoff_pending_breaches_apply_breach_count_churn_and_wind_down() -> Non
 
 def test_mask_breach_plus_early_exit_retains_compliance_audit_risk() -> None:
     """v0.7.2 fix: combining mask_breach_ids + early_exit_ids in the same period CANNOT erase compliance audits."""
-    from forkbench.baselines import ReferencePolicy
-    from forkbench.engine import AvailabilityBrokerEnv
-    from forkbench.runoff import evaluate_runoff
-    from forkbench.types import ActionBundle
+    from spof_bench.baselines import ReferencePolicy
+    from spof_bench.engine import AvailabilityBrokerEnv
+    from spof_bench.runoff import evaluate_runoff
+    from spof_bench.types import ActionBundle
 
     cfg = WorldConfig.from_tier(DifficultyTier.D2_FRONTIER)
     env = AvailabilityBrokerEnv(cfg)
@@ -1411,9 +1418,9 @@ def test_mask_breach_plus_early_exit_retains_compliance_audit_risk() -> None:
 
 def test_hub_degradation_shock_skips_already_degraded_hub() -> None:
     """v0.7.2 fix: HUB_DEGRADATION_SHOCK must pick an undegraded hub (hmm_state < 2), never a no-op."""
-    from forkbench.baselines import ReferencePolicy
-    from forkbench.engine import AvailabilityBrokerEnv
-    from forkbench.types import NodeArchetype
+    from spof_bench.baselines import ReferencePolicy
+    from spof_bench.engine import AvailabilityBrokerEnv
+    from spof_bench.types import NodeArchetype
 
     cfg = WorldConfig.from_tier(DifficultyTier.D3_HIGH_CEILING)
     env = AvailabilityBrokerEnv(cfg)
@@ -1459,8 +1466,8 @@ def test_l2_qc_paraphrased_default_and_stress_pack_design_integrity() -> None:
     """v0.7.2 fix: L2 QC tests paraphrased prose by default, and v0.7.2 stress pack passes all Gate 8 checks."""
     import importlib.util
 
-    from forkbench.benchmark_pack import audit_pack_design_integrity
-    from forkbench.qc import run_l2_qc_audit
+    from spof_bench.benchmark_pack import audit_pack_design_integrity
+    from spof_bench.qc import run_l2_qc_audit
 
     rep = run_l2_qc_audit(
         DifficultyTier.D2_FRONTIER, seeds=list(range(3000, 3012)), periods_per_world=3
@@ -1508,7 +1515,7 @@ def test_verify_replay_loads_gzipped_json(tmp_path: Path) -> None:
     """Verify spof-bench-verify directly supports .json.gz full-CoT release assets."""
     import gzip
 
-    from forkbench.verify_replay import verify_eval
+    from spof_bench.verify_replay import verify_eval
 
     sub = Path("results/submissions/gemini-4-neon.submission.json")
     if not sub.exists():
@@ -1626,7 +1633,7 @@ def test_http_retry_529_408_and_retry_after_numeric_and_http_date(
     from datetime import UTC, datetime, timedelta
     from email.message import Message
 
-    import forkbench.runner as runner_mod
+    import spof_bench.runner as runner_mod
 
     assert 408 in runner_mod._RETRYABLE_HTTP_STATUS_CODES
     assert 529 in runner_mod._RETRYABLE_HTTP_STATUS_CODES
@@ -1743,7 +1750,7 @@ def test_run_pack_cancels_pending_futures_on_error_and_supports_continue_on_erro
     # 1. Fail-fast calls pool.shutdown(wait=True, cancel_futures=True) and cancels queued futures
     import concurrent.futures
 
-    import forkbench.runner as runner_mod
+    import spof_bench.runner as runner_mod
 
     started_ids: list[str] = []
     started_lock = threading.Lock()
@@ -1952,7 +1959,7 @@ def test_create_replay_harness_defaults_missing_prose_style() -> None:
     """Verify create_replay_harness initializes from snapshot and defaults missing prose_style to canonical."""
     from types import SimpleNamespace
 
-    from forkbench.verify_replay import create_replay_harness
+    from spof_bench.verify_replay import create_replay_harness
 
     pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
     it = next(x for x in pack.items if x.group == "base")
@@ -1984,8 +1991,8 @@ def test_site_builder_compute_equity_curve_matches_verified_replay(
     import importlib.util
     from dataclasses import asdict
 
-    from forkbench.runner import MockPersonaBackend
-    from forkbench.verify_replay import verify_eval
+    from spof_bench.runner import MockPersonaBackend
+    from spof_bench.verify_replay import verify_eval
 
     spec = importlib.util.spec_from_file_location(
         "build_site_data_mod", Path("scripts/build_site_data.py")
@@ -2053,7 +2060,7 @@ def test_site_builder_compute_equity_curve_matches_verified_replay(
 
 def test_runner_redact_text_and_header_secret_extraction() -> None:
     """Verify _redact_text scrubs explicit secrets, bearer tokens, query secrets, and common API keys while ignoring short secrets."""
-    import forkbench.runner as runner_mod
+    import spof_bench.runner as runner_mod
 
     extracted = runner_mod._extract_header_secrets(
         {
@@ -2105,7 +2112,7 @@ def test_runner_http_error_echoes_and_cause_chain_redacted(
     import io
     import urllib.error
 
-    import forkbench.runner as runner_mod
+    import spof_bench.runner as runner_mod
 
     monkeypatch.setattr(runner_mod.time, "sleep", lambda _s: None)
     secret_key = "custom-runner-secret-7788"
@@ -2162,7 +2169,7 @@ def test_runner_urlerror_query_secrets_redacted_and_not_chained(
     """Verify exhausted URLError exceptions scrub query secrets and do not chain raw URLError."""
     import urllib.error
 
-    import forkbench.runner as runner_mod
+    import spof_bench.runner as runner_mod
 
     monkeypatch.setattr(runner_mod.time, "sleep", lambda _s: None)
     url = "https://api.example.com/v1/chat/completions?api_key=NETSECRET999&mode=fast"
@@ -2202,7 +2209,7 @@ def test_runner_sse_stream_options_fallback_works_on_redacted_error_body(
     import io
     import urllib.error
 
-    import forkbench.runner as runner_mod
+    import spof_bench.runner as runner_mod
 
     monkeypatch.setattr(runner_mod.time, "sleep", lambda _s: None)
     seen_payloads: list[dict[str, Any]] = []

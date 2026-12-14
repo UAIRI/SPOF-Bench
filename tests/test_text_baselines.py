@@ -5,17 +5,17 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
-from forkbench import AvailabilityBrokerEnv, DifficultyTier, WorldConfig
-from forkbench.harness import AgentHarness
-from forkbench.renderer import ProseStyle, Skin
-from forkbench.text_baselines import (
+from spof_bench import AvailabilityBrokerEnv, DifficultyTier, WorldConfig
+from spof_bench.harness import AgentHarness
+from spof_bench.renderer import ProseStyle, Skin
+from spof_bench.text_baselines import (
     BudgetedMultiHopTextAgent,
     InformationFairReferencePolicy,
     RealTextSingleDocExtractor,
     SmallLLMSingleDocAgent,
     _build_single_doc_action_bundle,
 )
-from forkbench.types import ActionBundle, CandidateDecision, Posture
+from spof_bench.types import ActionBundle, CandidateDecision, Posture
 
 
 def _run_episode(

@@ -1,4 +1,4 @@
-"""Unit tests for the Unified Decision Model protocol & adapter (`forkbench.decision_model`)."""
+"""Unit tests for the Unified Decision Model protocol & adapter (`spof_bench.decision_model`)."""
 
 from __future__ import annotations
 
@@ -14,9 +14,9 @@ from typing import Any
 
 import pytest
 
-import forkbench.decision_model as dm_mod
-from forkbench.benchmark_pack import BenchmarkPack
-from forkbench.decision_model import (
+import spof_bench.decision_model as dm_mod
+from spof_bench.benchmark_pack import BenchmarkPack
+from spof_bench.decision_model import (
     DecisionClient,
     DecisionModelBackend,
     MockDecisionClient,
@@ -27,10 +27,10 @@ from forkbench.decision_model import (
     _HTTPDecisionClient,
     _parse_candidate_surface,
 )
-from forkbench.harness import AgentHarness
-from forkbench.renderer import ProseStyle, Skin
-from forkbench.runner import BenchmarkRunner
-from forkbench.types import DifficultyTier, PerturbationType, WorldConfig
+from spof_bench.harness import AgentHarness
+from spof_bench.renderer import ProseStyle, Skin
+from spof_bench.runner import BenchmarkRunner
+from spof_bench.types import DifficultyTier, PerturbationType, WorldConfig
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MINI_PACK = REPO_ROOT / "artifacts" / "forkbench_mini_v0.7.json"

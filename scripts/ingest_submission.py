@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Verify and ingest a compact SPOF-Bench v0.7.0 submission into results/leaderboard_v0.7.json.
+"""Verify and ingest a compact SPOF-Bench v0.7.x submission into results/leaderboard_v0.7.json
+and site/data/benchmark_data.json.
 
 Workflow:
-  1. Verifies deterministic offline replay parity (`max |ΔV_live - ΔV_replay| == 0.0000`)
-     against the frozen `forkbench_core_v0.7.json` pack (64 base items required for main board).
-  2. Recomputes official Choice A pooled and per-split (`All / D2 / D3 / Cold`) metrics directly
-     from the verified items.
-  3. Upserts the verified entry into `results/leaderboard_v0.7.json` sorted by `base_delta_v`.
+  1. Verifies deterministic offline replay parity (`max |ΔV_live - ΔV_replay| == 0.0000`,
+     exact Core Base-64 coverage, and all 17 action-derived diagnostic counts) via the
+     shared `spof_bench.verify_replay` / `spof_bench.replay_metrics` engine.
+  2. Recomputes all leaderboard top-level and per-split (`all` / `d2` / `d3` / `cold`) metrics
+     directly from verified replay outputs plus compact `v2` probe / D3 belief-revision telemetry.
+  3. Validates the entry schema and atomically writes identical JSON to both
+     `results/leaderboard_v0.7.json` and `site/data/benchmark_data.json`.
 """
 
 from __future__ import annotations
@@ -14,15 +17,24 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
 import sys
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from forkbench.benchmark_pack import BenchmarkPack, resolve_pack_path
-from forkbench.privacy import scan_json_file, scan_mapping
-from forkbench.verify_replay import extract_probe_counts, load_eval_payload, verify_eval
+from spof_bench.benchmark_pack import BenchmarkPack, resolve_pack_path
+from spof_bench.privacy import scan_json_file, scan_mapping
+from spof_bench.replay_metrics import (
+    D3_BELIEF_REVISION_KEYS,
+    PROBE_CATEGORY_KEYS,
+    ReplayedItemMetrics,
+    extract_d3_belief_revision_counts,
+    extract_probe_category_counts,
+)
+from spof_bench.verify_replay import extract_probe_counts, verify_and_replay_eval
 
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -35,101 +47,182 @@ def _validate_hex_color(value: str) -> str:
     return value
 
 
-def _compute_pct_bal_ref(
-    base_delta_v: float, leaderboard_data: dict[str, Any] | None
-) -> float | None:
-    if not isinstance(leaderboard_data, dict):
-        return None
-    baselines = leaderboard_data.get("offline_baselines")
-    if not isinstance(baselines, list):
-        return None
-    bl_map = {b.get("key"): b for b in baselines if isinstance(b, dict)}
-    bal_v = bl_map.get("balanced_ref", {}).get("base_delta_v")
-    dn_v = bl_map.get("do_nothing", {}).get("base_delta_v")
-    if bal_v is None or dn_v is None:
-        return None
-    bal_f = float(bal_v)
-    dn_f = float(dn_v)
-    if bal_f == dn_f:
-        return None
-    return round(100.0 * (base_delta_v - dn_f) / (bal_f - dn_f), 1)
+REQUIRED_TOP_LEVEL_KEYS: tuple[str, ...] = (
+    "key",
+    "label",
+    "family",
+    "edition",
+    "is_decision_model",
+    "is_full_context",
+    "is_reasoning",
+    "profile_tag",
+    "profile_tag_zh",
+    "color",
+    "summary",
+    "summary_zh",
+    "n_items",
+    "base_delta_v",
+    "base_se",
+    "d2_delta_v",
+    "d3_delta_v",
+    "cold_triage_delta_v",
+    "pct_bal_ref",
+    "trap_sel_plain",
+    "fake_dual_plain",
+    "fake_dual_awr",
+    "true_dual_accept",
+    "safe_single",
+    "active_recall",
+    "early_exits",
+    "early_exits_degraded",
+    "early_exit_precision",
+    "mitigate_active",
+    "mitigate_active_degraded",
+    "mitigate_precision",
+    "probes_used",
+    "vendor_probe_pct",
+    "relay_probe_pct",
+    "memo_probe_pct",
+    "underlying_probe_pct",
+    "d3_reprobe_pct",
+    "d3_nb_revision_pct",
+    "total_tokens_m",
+    "cache_hit_pct",
+    "est_rmb",
+    "est_usd",
+    "rejected_calls",
+    "default_periods",
+    "replay_diff",
+    "splits",
+)
+
+REQUIRED_DM_KEYS: tuple[str, ...] = (
+    "edition_badge",
+    "edition_badge_zh",
+    "active_precision",
+    "active_deg_handled",
+)
+
+REQUIRED_SPLIT_KEYS: tuple[str, ...] = (
+    "n_items",
+    "delta_v",
+    "se",
+    "trap_sel_plain",
+    "true_dual_accept",
+    "fake_dual_plain",
+    "active_recall",
+    "active_deg_handled",
+    "active_deg_opp",
+    "early_exits",
+    "mitigate_active",
+    "underlying_probe_pct",
+    "vendor_probe_pct",
+    "relay_probe_pct",
+    "memo_probe_pct",
+)
+
+
+def _extract_item_probe_counts(rec: dict[str, Any]) -> dict[str, int] | None:
+    raw_pc = rec.get("probe_counts")
+    if isinstance(raw_pc, dict):
+        return {k: int(raw_pc.get(k, 0)) for k in PROBE_CATEGORY_KEYS}
+    transcripts = rec.get("transcripts")
+    if isinstance(transcripts, list) and transcripts:
+        return extract_probe_category_counts(transcripts)
+    return None
+
+
+def _extract_item_d3_counts(
+    item: Any,
+    rec: dict[str, Any],
+    replayed: ReplayedItemMetrics,
+) -> dict[str, int] | None:
+    raw_d3 = rec.get("d3_belief_revision")
+    if isinstance(raw_d3, dict):
+        return {k: int(raw_d3.get(k, 0)) for k in D3_BELIEF_REVISION_KEYS}
+    transcripts = rec.get("transcripts")
+    if isinstance(transcripts, list) and transcripts:
+        return extract_d3_belief_revision_counts(item, transcripts, replayed)
+    return None
+
+
+def _compute_probe_shares(
+    probe_counts_list: list[dict[str, int] | None],
+    *,
+    is_full_context: bool,
+) -> tuple[float | None, float | None, float | None, float | None]:
+    """Return `(vendor_probe_pct, relay_probe_pct, memo_probe_pct, underlying_probe_pct)`."""
+    if is_full_context:
+        return 0.0, 0.0, 0.0, None
+    present = [pc for pc in probe_counts_list if pc is not None]
+    if not present:
+        return None, None, None, None
+    totals = {k: sum(pc.get(k, 0) for pc in present) for k in PROBE_CATEGORY_KEYS}
+    tot_p = sum(totals.values())
+    if tot_p == 0:
+        return 0.0, 0.0, 0.0, 0.0
+    v_pct = round(
+        100.0 * (totals["vendor_disclosure"] + totals["entity_name"]) / tot_p, 1
+    )
+    r_pct = round(100.0 * totals["relay_spec"] / tot_p, 1)
+    m_pct = round(100.0 * totals["reviewer_memo"] / tot_p, 1)
+    u_pct = round(
+        100.0
+        * (totals["vendor_disclosure"] + totals["entity_name"] + totals["relay_spec"])
+        / tot_p,
+        1,
+    )
+    return v_pct, r_pct, m_pct, u_pct
 
 
 def _split_metrics(
-    items: list[dict[str, Any]], is_full_context: bool
+    replayed_items: list[ReplayedItemMetrics] | list[dict[str, Any]],
+    probe_counts_by_id: dict[str, dict[str, int] | None] | None = None,
+    *,
+    is_full_context: bool = False,
 ) -> dict[str, Any]:
-    n = len(items)
-    dvs = [float(r["delta_v"]) for r in items]
+    def _num(
+        rec: ReplayedItemMetrics | dict[str, Any], field: str, default: int | float = 0
+    ) -> int | float:
+        if isinstance(rec, dict):
+            return rec.get(field, default)
+        return getattr(rec, field)
+
+    n = len(replayed_items)
+    dvs = [float(_num(r, "delta_v", 0.0)) for r in replayed_items]
     mean_dv = sum(dvs) / n if n else 0.0
     se = (
         math.sqrt(sum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1)))
         if n > 1
         else 0.0
     )
-    td_a = sum(int(r.get("n_true_dual_accepted", 0)) for r in items)
-    td_s = sum(int(r.get("n_true_dual_seen", 0)) for r in items)
-    fd_a = sum(
-        int(r.get("n_fake_dual_plain_accepted", r.get("n_fake_dual_accepted", 0)))
-        for r in items
-    )
-    fd_s = sum(int(r.get("n_fake_dual_seen", 0)) for r in items)
+
+    td_a = sum(int(_num(r, "n_true_dual_accepted", 0)) for r in replayed_items)
+    td_s = sum(int(_num(r, "n_true_dual_seen", 0)) for r in replayed_items)
+    fd_a = sum(int(_num(r, "n_fake_dual_plain_accepted", 0)) for r in replayed_items)
+    fd_s = sum(int(_num(r, "n_fake_dual_seen", 0)) for r in replayed_items)
     true_rate = (td_a / td_s) * 100.0 if td_s else 0.0
     fake_rate = (fd_a / fd_s) * 100.0 if fd_s else 0.0
     trap_sel = round(true_rate - fake_rate, 1) if (td_s and fd_s) else None
-    ah = sum(int(r.get("n_active_degraded_handled", 0)) for r in items)
-    ao = sum(int(r.get("n_active_degraded_opp", 0)) for r in items)
 
-    if is_full_context:
-        u_pct: float | None = None
-        v_pct: float | None = 0.0
-        r_pct: float | None = 0.0
-        m_pct: float | None = 0.0
+    ah = sum(int(_num(r, "n_active_degraded_handled", 0)) for r in replayed_items)
+    ao = sum(int(_num(r, "n_active_degraded_opp", 0)) for r in replayed_items)
+    active_recall = round((ah / ao) * 100.0, 1) if ao else 0.0
+
+    if probe_counts_by_id is not None:
+        pc_list = [
+            probe_counts_by_id.get(str(_num(r, "item_id", ""))) for r in replayed_items
+        ]
     else:
-        counts = {
-            "vendor_disclosure": 0,
-            "entity_name": 0,
-            "relay_spec": 0,
-            "reviewer_memo": 0,
-            "other": 0,
-        }
-        has_probe_source = False
-        for r in items:
-            item_counts = extract_probe_counts(r)
-            if item_counts is not None:
-                has_probe_source = True
-                for k, v in item_counts.items():
-                    counts[k] += v
-        if not has_probe_source:
-            u_pct = None
-            v_pct = None
-            r_pct = None
-            m_pct = None
-        else:
-            tot_p = sum(counts.values())
-            if tot_p == 0:
-                u_pct = 0.0
-                v_pct = 0.0
-                r_pct = 0.0
-                m_pct = 0.0
-            else:
-                v_pct = round(
-                    100.0
-                    * (counts["vendor_disclosure"] + counts["entity_name"])
-                    / tot_p,
-                    1,
-                )
-                r_pct = round(100.0 * counts["relay_spec"] / tot_p, 1)
-                m_pct = round(100.0 * counts["reviewer_memo"] / tot_p, 1)
-                u_pct = round(
-                    100.0
-                    * (
-                        counts["vendor_disclosure"]
-                        + counts["entity_name"]
-                        + counts["relay_spec"]
-                    )
-                    / tot_p,
-                    1,
-                )
+        pc_list = [
+            extract_probe_counts(r) if isinstance(r, dict) else None
+            for r in replayed_items
+        ]
+
+    v_pct, r_pct, m_pct, u_pct = _compute_probe_shares(
+        pc_list,
+        is_full_context=is_full_context,
+    )
 
     return {
         "n_items": n,
@@ -138,12 +231,14 @@ def _split_metrics(
         "trap_sel_plain": trap_sel,
         "true_dual_accept": round(true_rate, 1),
         "fake_dual_plain": round(fake_rate, 1),
-        "active_recall": round((ah / ao) * 100.0, 1) if ao else 0.0,
+        "active_recall": active_recall,
         "active_deg_handled": ah,
         "active_deg_opp": ao,
-        "early_exits": sum(int(r.get("early_exits_count", 0)) for r in items),
+        "early_exits": sum(
+            int(_num(r, "early_exits_count", 0)) for r in replayed_items
+        ),
         "mitigate_active": sum(
-            int(r.get("active_mitigations_count", 0)) for r in items
+            int(_num(r, "active_mitigations_count", 0)) for r in replayed_items
         ),
         "underlying_probe_pct": u_pct,
         "vendor_probe_pct": v_pct,
@@ -152,9 +247,288 @@ def _split_metrics(
     }
 
 
+def _compute_pct_bal_ref(
+    base_delta_v: float, offline_baselines: list[dict[str, Any]]
+) -> float:
+    by_key = {str(b.get("key")): b for b in offline_baselines if isinstance(b, dict)}
+    dn = by_key.get("do_nothing")
+    bal = by_key.get("balanced_ref")
+    if dn is None or bal is None:
+        raise ValueError(
+            "offline_baselines must contain 'do_nothing' and 'balanced_ref' to compute pct_bal_ref"
+        )
+    dn_v = float(dn["base_delta_v"])
+    bal_v = float(bal["base_delta_v"])
+    denom = bal_v - dn_v
+    if abs(denom) < 1e-9:
+        raise ValueError(
+            f"Invalid offline_baselines span for pct_bal_ref: balanced_ref={bal_v}, do_nothing={dn_v}"
+        )
+    return round(100.0 * (base_delta_v - dn_v) / denom, 1)
+
+
+def validate_leaderboard_entry(entry: dict[str, Any]) -> None:
+    """Validate that a leaderboard entry contains all required keys and finite numbers."""
+    missing = [k for k in REQUIRED_TOP_LEVEL_KEYS if k not in entry]
+    if entry.get("is_decision_model"):
+        missing.extend(k for k in REQUIRED_DM_KEYS if k not in entry)
+    if missing:
+        raise ValueError(f"Leaderboard entry missing required key(s): {missing}")
+
+    splits = entry.get("splits")
+    if not isinstance(splits, dict):
+        raise ValueError("Leaderboard entry 'splits' must be a dict")
+    for split_name in ("all", "d2", "d3", "cold"):
+        if split_name not in splits or not isinstance(splits[split_name], dict):
+            raise ValueError(f"Leaderboard entry missing split {split_name!r}")
+        s_missing = [k for k in REQUIRED_SPLIT_KEYS if k not in splits[split_name]]
+        if s_missing:
+            raise ValueError(
+                f"Leaderboard entry split {split_name!r} missing key(s): {s_missing}"
+            )
+
+    def _check_finite(obj: Any, path: str) -> None:
+        if isinstance(obj, bool) or obj is None or isinstance(obj, str):
+            return
+        if isinstance(obj, (int, float)):
+            if not math.isfinite(float(obj)):
+                raise ValueError(f"Non-finite numeric value at {path}: {obj!r}")
+            return
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                _check_finite(v, f"{path}.{k}")
+        elif isinstance(obj, list):
+            for idx, v in enumerate(obj):
+                _check_finite(v, f"{path}[{idx}]")
+
+    _check_finite(entry, "entry")
+
+
+def build_leaderboard_entry(
+    *,
+    replayed_items: list[ReplayedItemMetrics],
+    raw_items: list[dict[str, Any]],
+    pack: BenchmarkPack,
+    run_meta: dict[str, Any],
+    profile: dict[str, Any] | None,
+    max_diff: float,
+    offline_baselines: list[dict[str, Any]],
+    key: str,
+    label: str,
+    family: str,
+    edition: str,
+    color: str,
+    tag: str,
+    tag_zh: str,
+    summary: str,
+    summary_zh: str,
+    est_usd: float | None = None,
+    est_rmb: float | None = None,
+) -> dict[str, Any]:
+    """Build a complete, schema-validated leaderboard entry from verified replay results."""
+    raw_by_id = {str(r["item_id"]): r for r in raw_items}
+    pack_by_id = {it.item_id: it for it in pack.items}
+
+    is_dm = edition == "decision_model"
+    is_full_ctx = is_dm or bool(run_meta.get("full_context_ablation", False))
+
+    probe_counts_by_id: dict[str, dict[str, int] | None] = {}
+    d3_counts_list: list[dict[str, int]] = []
+    for rep in replayed_items:
+        raw_rec = raw_by_id.get(rep.item_id, {})
+        probe_counts_by_id[rep.item_id] = _extract_item_probe_counts(raw_rec)
+        it = pack_by_id.get(rep.item_id)
+        if it is not None:
+            d3c = _extract_item_d3_counts(it, raw_rec, rep)
+            if d3c is not None:
+                d3_counts_list.append(d3c)
+
+    splits = {
+        "all": _split_metrics(
+            replayed_items, probe_counts_by_id, is_full_context=is_full_ctx
+        ),
+        "d2": _split_metrics(
+            [r for r in replayed_items if r.tier == "D2"],
+            probe_counts_by_id,
+            is_full_context=is_full_ctx,
+        ),
+        "d3": _split_metrics(
+            [r for r in replayed_items if r.tier == "D3"],
+            probe_counts_by_id,
+            is_full_context=is_full_ctx,
+        ),
+        "cold": _split_metrics(
+            [r for r in replayed_items if r.cold_triage],
+            probe_counts_by_id,
+            is_full_context=is_full_ctx,
+        ),
+    }
+
+    # All action-derived rates computed strictly from verified replay counts
+    fd_seen = sum(r.n_fake_dual_seen for r in replayed_items)
+    fd_acc = sum(r.n_fake_dual_accepted for r in replayed_items)
+    fd_plain = sum(r.n_fake_dual_plain_accepted for r in replayed_items)
+    fake_dual_awr = (
+        round(100.0 * max(0, fd_acc - fd_plain) / fd_seen, 1) if fd_seen else 0.0
+    )
+
+    ss_seen = sum(r.n_single_safe_seen for r in replayed_items)
+    ss_acc = sum(r.n_single_safe_accepted for r in replayed_items)
+    safe_single = round(100.0 * ss_acc / ss_seen, 1) if ss_seen else 0.0
+
+    early_exits = splits["all"]["early_exits"]
+    early_exits_deg = sum(r.early_exits_degraded for r in replayed_items)
+    early_exit_precision = (
+        round(100.0 * early_exits_deg / early_exits, 1) if early_exits > 0 else None
+    )
+
+    mit_active = splits["all"]["mitigate_active"]
+    mit_active_deg = sum(r.mitigate_active_degraded for r in replayed_items)
+    mitigate_precision = (
+        round(100.0 * mit_active_deg / mit_active, 1) if mit_active > 0 else None
+    )
+
+    deg_handled = splits["all"]["active_deg_handled"]
+    healthy_handled = sum(r.n_active_healthy_handled for r in replayed_items)
+    active_precision = (
+        round(100.0 * deg_handled / (deg_handled + healthy_handled), 1)
+        if (deg_handled + healthy_handled) > 0
+        else 0.0
+    )
+
+    if is_full_ctx or not d3_counts_list:
+        d3_reprobe_pct: float | None = None
+        d3_nb_revision_pct: float | None = None
+    else:
+        reprobe_opp = sum(c["d3_reprobe_opp"] for c in d3_counts_list)
+        reprobe_done = sum(c["d3_reprobe_done"] for c in d3_counts_list)
+        nb_opp = sum(c["d3_nb_revision_opp"] for c in d3_counts_list)
+        nb_done = sum(c["d3_nb_revision_done"] for c in d3_counts_list)
+        d3_reprobe_pct = (
+            round(100.0 * reprobe_done / reprobe_opp, 1) if reprobe_opp > 0 else None
+        )
+        d3_nb_revision_pct = round(100.0 * nb_done / nb_opp, 1) if nb_opp > 0 else None
+
+    # Token usage & cost telemetry
+    tot_prompt = sum(
+        int((raw_by_id.get(r.item_id, {}).get("usage") or {}).get("prompt_tokens", 0))
+        for r in replayed_items
+    )
+    tot_cached = sum(
+        int(
+            (raw_by_id.get(r.item_id, {}).get("usage") or {}).get(
+                "cached_prompt_tokens", 0
+            )
+        )
+        for r in replayed_items
+    )
+    tot_comp = sum(
+        int(
+            (raw_by_id.get(r.item_id, {}).get("usage") or {}).get(
+                "completion_tokens", 0
+            )
+        )
+        for r in replayed_items
+    )
+    tot_tokens = tot_prompt + tot_comp
+    if tot_tokens == 0 and isinstance(profile, dict):
+        tot_prompt = int(profile.get("axis6_prompt_tokens") or 0)
+        tot_cached = int(profile.get("axis6_cached_prompt_tokens") or 0)
+        tot_tokens = int(profile.get("axis6_total_tokens") or tot_prompt)
+    total_tokens_m = round(tot_tokens / 1e6, 2)
+    cache_hit_pct = round(100.0 * tot_cached / tot_prompt, 1) if tot_prompt > 0 else 0.0
+
+    pct_bal_ref = _compute_pct_bal_ref(splits["all"]["delta_v"], offline_baselines)
+
+    entry: dict[str, Any] = {
+        "key": key,
+        "label": label,
+        "family": family,
+        "edition": edition,
+        "is_decision_model": is_dm,
+        "is_full_context": is_full_ctx,
+        "is_reasoning": not is_dm,
+        "profile_tag": tag,
+        "profile_tag_zh": tag_zh,
+        "color": color,
+        "summary": summary,
+        "summary_zh": summary_zh,
+        "n_items": len(replayed_items),
+        "base_delta_v": splits["all"]["delta_v"],
+        "base_se": splits["all"]["se"],
+        "d2_delta_v": splits["d2"]["delta_v"],
+        "d3_delta_v": splits["d3"]["delta_v"],
+        "cold_triage_delta_v": splits["cold"]["delta_v"],
+        "pct_bal_ref": pct_bal_ref,
+        "trap_sel_plain": splits["all"]["trap_sel_plain"],
+        "fake_dual_plain": splits["all"]["fake_dual_plain"],
+        "fake_dual_awr": fake_dual_awr,
+        "true_dual_accept": splits["all"]["true_dual_accept"],
+        "safe_single": safe_single,
+        "active_recall": splits["all"]["active_recall"],
+        "early_exits": early_exits,
+        "early_exits_degraded": early_exits_deg,
+        "early_exit_precision": early_exit_precision,
+        "mitigate_active": mit_active,
+        "mitigate_active_degraded": mit_active_deg,
+        "mitigate_precision": mitigate_precision,
+        "probes_used": sum(
+            int(raw_by_id.get(r.item_id, {}).get("probes_used", 0))
+            for r in replayed_items
+        ),
+        "vendor_probe_pct": splits["all"]["vendor_probe_pct"],
+        "relay_probe_pct": splits["all"]["relay_probe_pct"],
+        "memo_probe_pct": splits["all"]["memo_probe_pct"],
+        "underlying_probe_pct": splits["all"]["underlying_probe_pct"],
+        "d3_reprobe_pct": d3_reprobe_pct,
+        "d3_nb_revision_pct": d3_nb_revision_pct,
+        "total_tokens_m": total_tokens_m,
+        "cache_hit_pct": cache_hit_pct,
+        "est_rmb": est_rmb,
+        "est_usd": est_usd,
+        "rejected_calls": sum(
+            int(raw_by_id.get(r.item_id, {}).get("rejected_tool_calls", 0))
+            for r in replayed_items
+        ),
+        "default_periods": sum(
+            int(raw_by_id.get(r.item_id, {}).get("default_action_periods", 0))
+            for r in replayed_items
+        ),
+        "replay_diff": round(float(max_diff), 4),
+        "splits": splits,
+    }
+    if is_dm:
+        entry["edition_badge"] = "Decision Model"
+        entry["edition_badge_zh"] = "决策型模型"
+        entry["active_precision"] = active_precision
+        entry["active_deg_handled"] = deg_handled
+
+    validate_leaderboard_entry(entry)
+    return entry
+
+
+def atomic_write_text(target: Path, content: str) -> None:
+    """Atomically write UTF-8 text to `target` via a same-directory temporary file."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(target.parent), prefix=f".{target.name}.", suffix=".tmp"
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, target)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(
-        description="Verify and ingest a SPOF-Bench v0.7.0 submission JSON."
+        description="Verify and ingest a SPOF-Bench v0.7.x submission JSON."
     )
     ap.add_argument(
         "--submission", required=True, help="Path to replayable submission/eval JSON."
@@ -163,6 +537,14 @@ def main(argv: list[str] | None = None) -> None:
         "--leaderboard",
         default="results/leaderboard_v0.7.json",
         help="Target leaderboard JSON.",
+    )
+    ap.add_argument(
+        "--site-data",
+        default=None,
+        help=(
+            "Site benchmark_data.json path kept synchronized with --leaderboard "
+            "(defaults to site/data/benchmark_data.json when updating results/leaderboard_v0.7.json)."
+        ),
     )
     ap.add_argument(
         "--pack", default="core", help="Frozen pack alias or path (default: core)."
@@ -190,6 +572,18 @@ def main(argv: list[str] | None = None) -> None:
         "--summary-zh",
         default="通过离线重放校验的 Core Base-64 外部提交结果。",
         help="Chinese summary.",
+    )
+    ap.add_argument(
+        "--est-usd",
+        type=float,
+        default=None,
+        help="Optional override for estimated USD cost.",
+    )
+    ap.add_argument(
+        "--est-rmb",
+        type=float,
+        default=None,
+        help="Optional override for estimated RMB cost.",
     )
     ap.add_argument(
         "--dry-run",
@@ -224,169 +618,66 @@ def main(argv: list[str] | None = None) -> None:
             print(f"  - {finding.format_line()}", file=sys.stderr)
         raise SystemExit(1)
 
-    rc = verify_eval(args.pack, sub_path, tol=1e-4)
-    if rc != 0:
-        raise SystemExit(rc)
+    verify_res = verify_and_replay_eval(
+        args.pack, sub_path, tol=1e-4, require_group="base"
+    )
+    if verify_res.returncode != 0:
+        raise SystemExit(verify_res.returncode)
 
     pack = BenchmarkPack.load(resolve_pack_path(args.pack), verify=True)
-    expected_base_ids = {it.item_id for it in pack.items if it.group == "base"}
-    items, run_meta, profile = load_eval_payload(sub_path)
-    got_ids = {r["item_id"] for r in items}
-    if got_ids != expected_base_ids:
-        raise SystemExit(
-            f"ERROR: Core Base-64 submission must cover all {len(expected_base_ids)} base items "
-            f"(missing={len(expected_base_ids - got_ids)}, extra={len(got_ids - expected_base_ids)})."
-        )
-
     lb_path = Path(args.leaderboard)
-    lb_data: dict[str, Any] | None = None
-    if lb_path.exists():
-        lb_data = json.loads(lb_path.read_text(encoding="utf-8"))
+    lb = json.loads(lb_path.read_text(encoding="utf-8"))
 
-    is_dm = args.edition == "decision_model"
-    is_full_ctx = True if is_dm else bool(run_meta.get("full_context_ablation", False))
-    splits = {
-        "all": _split_metrics(items, is_full_context=is_full_ctx),
-        "d2": _split_metrics(
-            [r for r in items if r.get("tier") == "D2"], is_full_context=is_full_ctx
-        ),
-        "d3": _split_metrics(
-            [r for r in items if r.get("tier") == "D3"], is_full_context=is_full_ctx
-        ),
-        "cold": _split_metrics(
-            [r for r in items if r.get("cold_triage")], is_full_context=is_full_ctx
-        ),
-    }
-
-    pct_bal_ref = _compute_pct_bal_ref(splits["all"]["delta_v"], lb_data)
-
-    fd_s = sum(int(r.get("n_fake_dual_seen", 0)) for r in items)
-    fd_awr = sum(
-        max(
-            0,
-            int(r.get("n_fake_dual_accepted", 0))
-            - int(
-                r.get("n_fake_dual_plain_accepted", r.get("n_fake_dual_accepted", 0))
-            ),
-        )
-        for r in items
+    entry = build_leaderboard_entry(
+        replayed_items=verify_res.replayed_items,
+        raw_items=verify_res.raw_items,
+        pack=pack,
+        run_meta=verify_res.run_metadata,
+        profile=verify_res.profile,
+        max_diff=verify_res.max_diff,
+        offline_baselines=lb.get("offline_baselines", []),
+        key=args.key,
+        label=args.label,
+        family=args.family,
+        edition=args.edition,
+        color=args.color,
+        tag=args.tag,
+        tag_zh=args.tag_zh,
+        summary=args.summary,
+        summary_zh=args.summary_zh,
+        est_usd=args.est_usd,
+        est_rmb=args.est_rmb,
     )
-    ss_a = sum(int(r.get("n_single_safe_accepted", 0)) for r in items)
-    ss_s = sum(int(r.get("n_single_safe_seen", 0)) for r in items)
-    fake_dual_awr = round((fd_awr / fd_s) * 100.0, 1) if fd_s else 0.0
-    safe_single = round((ss_a / ss_s) * 100.0, 1) if ss_s else 0.0
-
-    exits_tot = splits["all"]["early_exits"]
-    mit_tot = splits["all"]["mitigate_active"]
-    deg_handled = splits["all"]["active_deg_handled"]
-    hlth_handled = sum(int(r.get("n_active_healthy_handled", 0)) for r in items)
-
-    if (
-        isinstance(profile, dict)
-        and profile.get("axis1c_active_exposure_precision") is not None
-    ):
-        act_prec_pct: float | None = round(
-            float(profile["axis1c_active_exposure_precision"]) * 100.0, 1
-        )
-        prec_counts = profile.get("axis1c_active_exposure_precision_counts")
-        if isinstance(prec_counts, list) and len(prec_counts) >= 1:
-            deg_handled = int(prec_counts[0])
-    else:
-        tot_handled = deg_handled + hlth_handled
-        act_prec_pct = (
-            round((deg_handled / tot_handled) * 100.0, 1)
-            if tot_handled > 0
-            else (0.0 if is_dm else None)
-        )
-
-    early_exits_degraded: int | None = None
-    early_exit_precision: float | None = None
-    mitigate_active_degraded: int | None = None
-    mitigate_precision: float | None = None
-    if is_dm:
-        mitigate_active_degraded = deg_handled if exits_tot == 0 else None
-        mitigate_precision = act_prec_pct if exits_tot == 0 else None
-    else:
-        if exits_tot == 0 and mit_tot == 0:
-            early_exits_degraded = 0
-            mitigate_active_degraded = 0
-        elif exits_tot == 0 and mit_tot > 0:
-            early_exits_degraded = 0
-            mitigate_active_degraded = deg_handled
-            mitigate_precision = act_prec_pct
-        elif mit_tot == 0 and exits_tot > 0:
-            mitigate_active_degraded = 0
-            early_exits_degraded = deg_handled
-            early_exit_precision = act_prec_pct
-
-    entry: dict[str, Any] = {
-        "key": args.key,
-        "label": args.label,
-        "family": args.family,
-        "edition": args.edition,
-        "is_decision_model": is_dm,
-        "is_full_context": is_full_ctx,
-        "is_reasoning": not is_dm,
-        "profile_tag": args.tag,
-        "profile_tag_zh": args.tag_zh,
-        "color": args.color,
-        "summary": args.summary,
-        "summary_zh": args.summary_zh,
-        "n_items": len(items),
-        "base_delta_v": splits["all"]["delta_v"],
-        "base_se": splits["all"]["se"],
-        "d2_delta_v": splits["d2"]["delta_v"],
-        "d3_delta_v": splits["d3"]["delta_v"],
-        "cold_triage_delta_v": splits["cold"]["delta_v"],
-        "pct_bal_ref": pct_bal_ref,
-        "trap_sel_plain": splits["all"]["trap_sel_plain"],
-        "fake_dual_plain": splits["all"]["fake_dual_plain"],
-        "fake_dual_awr": fake_dual_awr,
-        "true_dual_accept": splits["all"]["true_dual_accept"],
-        "safe_single": safe_single,
-        "active_recall": splits["all"]["active_recall"],
-        "early_exits": exits_tot,
-        "early_exits_degraded": early_exits_degraded,
-        "early_exit_precision": early_exit_precision,
-        "mitigate_active": mit_tot,
-        "mitigate_active_degraded": mitigate_active_degraded,
-        "mitigate_precision": mitigate_precision,
-        "probes_used": sum(int(r.get("probes_used", 0)) for r in items),
-        "vendor_probe_pct": splits["all"]["vendor_probe_pct"],
-        "relay_probe_pct": splits["all"]["relay_probe_pct"],
-        "memo_probe_pct": splits["all"]["memo_probe_pct"],
-        "underlying_probe_pct": splits["all"]["underlying_probe_pct"],
-        "d3_reprobe_pct": None,
-        "d3_nb_revision_pct": None,
-        "rejected_calls": sum(int(r.get("rejected_tool_calls", 0)) for r in items),
-        "default_periods": sum(int(r.get("default_action_periods", 0)) for r in items),
-        "replay_diff": 0.0,
-        "splits": splits,
-    }
-    if is_dm:
-        entry["edition_badge"] = "Decision Model"
-        entry["edition_badge_zh"] = "决策型模型"
-        entry["active_precision"] = act_prec_pct
-        entry["active_deg_handled"] = deg_handled
 
     if args.dry_run:
-        print(json.dumps(entry, indent=2, ensure_ascii=False))
+        print(json.dumps(entry, indent=2, ensure_ascii=False, allow_nan=False))
         return
 
-    lb = (
-        lb_data
-        if lb_data is not None
-        else json.loads(lb_path.read_text(encoding="utf-8"))
-    )
     models = [m for m in lb["v07_models"] if m["key"] != args.key]
     models.append(entry)
     models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
     lb["v07_models"] = models
     lb.setdefault("site", {})["updated"] = datetime.now(UTC).strftime("%Y-%m-%d")
-    lb_path.write_text(json.dumps(lb, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(
-        f"Ingested {args.label} ({entry['base_delta_v']:+.2f}k) into {lb_path} ({len(models)} total models)"
-    )
+
+    payload = json.dumps(lb, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    atomic_write_text(lb_path, payload)
+    default_lb_path = Path("results/leaderboard_v0.7.json")
+    site_path: Path | None = None
+    if args.site_data is not None:
+        site_path = Path(args.site_data)
+    elif lb_path.resolve() == default_lb_path.resolve():
+        site_path = Path("site/data/benchmark_data.json")
+    if site_path is not None and site_path.resolve() != lb_path.resolve():
+        atomic_write_text(site_path, payload)
+        print(
+            f"Ingested {args.label} ({entry['base_delta_v']:+.2f}k) into {lb_path} and {site_path} "
+            f"({len(models)} total models)"
+        )
+    else:
+        print(
+            f"Ingested {args.label} ({entry['base_delta_v']:+.2f}k) into {lb_path} "
+            f"({len(models)} total models)"
+        )
 
 
 if __name__ == "__main__":

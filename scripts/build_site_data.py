@@ -429,8 +429,8 @@ def _compute_equity_curve(
     it: Any, rec: dict[str, Any], runoff_n: int = 1500
 ) -> list[dict[str, Any]]:
     """Deterministically replay a model's transcript to extract per-period cumulative ΔV (K-line / equity curve)."""
-    from forkbench.types import ActionBundle, Posture
-    from forkbench.verify_replay import create_replay_harness, extract_actions
+    from spof_bench.types import ActionBundle, Posture
+    from spof_bench.verify_replay import create_replay_harness, extract_actions
 
     acts = extract_actions(rec)
     h = create_replay_harness(it)
@@ -476,7 +476,7 @@ def _compute_equity_curve(
 
 
 def _extract_replay_periods(rec: dict[str, Any]) -> list[dict[str, Any]]:
-    from forkbench.privacy import sanitize_text
+    from spof_bench.privacy import sanitize_text
 
     periods: list[dict[str, Any]] = []
     for tr in rec.get("transcripts", []):
@@ -605,8 +605,8 @@ def build_play_challenge(
     label_map: dict[str, str],
 ) -> dict[str, Any]:
     """Extract real 1-turn interactive browser challenge from CORE_V07_006_D2_BASE P11."""
-    from forkbench.privacy import sanitize_text
-    from forkbench.verify_replay import create_replay_harness
+    from spof_bench.privacy import sanitize_text
+    from spof_bench.verify_replay import create_replay_harness
 
     iid = "CORE_V07_006_D2_BASE"
     it = pack_by_id[iid]
@@ -1169,8 +1169,8 @@ def main(argv: list[str] | None = None) -> None:
             print(f"Wrote {cp} ({cp.stat().st_size:,} bytes)")
         return
 
-    from forkbench.benchmark_pack import BenchmarkPack
-    from forkbench.verify_replay import create_replay_harness
+    from spof_bench.benchmark_pack import BenchmarkPack
+    from spof_bench.verify_replay import create_replay_harness
 
     aud = json.loads(
         Path("artifacts/audit_v07_5model_core_base64.json").read_text(encoding="utf-8")

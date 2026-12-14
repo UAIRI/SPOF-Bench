@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
+import os
 import re
+import subprocess
 import sys
 import tomllib
 import warnings
@@ -12,16 +15,15 @@ from pathlib import Path
 
 import pytest
 
-import forkbench
 import spof_bench
-from forkbench.benchmark_pack import BenchmarkPack, resolve_pack_path
-from forkbench.cli import build_parser as build_spof_bench_parser
-from forkbench.cli import main as spof_bench_main
-from forkbench.decision_model import build_cli_parser as build_spof_bench_dm_parser
-from forkbench.decision_model import cli_main as spof_bench_dm_main
-from forkbench.runner import BenchmarkRunner, MockPersonaBackend
-from forkbench.verify_replay import build_parser as build_spof_bench_verify_parser
-from forkbench.verify_replay import main as spof_bench_verify_main
+from spof_bench.benchmark_pack import BenchmarkPack, resolve_pack_path
+from spof_bench.cli import build_parser as build_spof_bench_parser
+from spof_bench.cli import main as spof_bench_main
+from spof_bench.decision_model import build_cli_parser as build_spof_bench_dm_parser
+from spof_bench.decision_model import cli_main as spof_bench_dm_main
+from spof_bench.runner import BenchmarkRunner, MockPersonaBackend
+from spof_bench.verify_replay import build_parser as build_spof_bench_verify_parser
+from spof_bench.verify_replay import main as spof_bench_verify_main
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -104,6 +106,10 @@ def test_spof_bench_exports_full_public_sdk_surface() -> None:
     assert not missing_all, f"Missing symbols in spof_bench.__all__: {missing_all}"
 
     # Verify every core forkbench.__all__ symbol is also exported from spof_bench
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        import forkbench
+
     missing_core = sorted(set(forkbench.__all__) - exported)
     assert not missing_core, (
         f"forkbench.__all__ symbols missing from spof_bench.__all__: {missing_core}"
@@ -116,6 +122,10 @@ def test_unified_version_matches_pyproject_and_run_metadata() -> None:
         (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     )
     expected_version = pyproject["project"]["version"]
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        import forkbench
 
     assert forkbench.__version__ == expected_version
     assert spof_bench.__version__ == expected_version
@@ -266,3 +276,101 @@ def test_runner_user_agent_uses_spof_bench_version() -> None:
     )
     headers = backend._build_auth_headers()
     assert headers["User-Agent"] == f"spof-bench/{spof_bench.__version__}"
+
+
+def test_legacy_forkbench_shim_emits_deprecation_and_preserves_identity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Legacy `forkbench` & submodule imports must emit DeprecationWarning and share exact identity with `spof_bench`."""
+    import spof_bench.engine as spof_engine
+    import spof_bench.inspect_adapter as spof_inspect
+    import spof_bench.runner as spof_runner
+    import spof_bench.verify_replay as spof_verify
+
+    # Evict cached legacy shim modules so fresh imports re-trigger deprecation warnings cleanly
+    saved_modules = {
+        name: sys.modules.pop(name)
+        for name in list(sys.modules)
+        if name == "forkbench" or name.startswith("forkbench.")
+    }
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", DeprecationWarning)
+            fb_pkg = importlib.import_module("forkbench")
+            fb_engine = importlib.import_module("forkbench.engine")
+            fb_runner = importlib.import_module("forkbench.runner")
+            fb_verify = importlib.import_module("forkbench.verify_replay")
+            fb_inspect = importlib.import_module("forkbench.inspect_adapter")
+
+        dep_msgs = [
+            str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)
+        ]
+        assert any("forkbench" in m and "spof_bench" in m for m in dep_msgs), (
+            f"Expected package warning: {dep_msgs}"
+        )
+        assert any(
+            "forkbench.engine" in m and "spof_bench.engine" in m for m in dep_msgs
+        )
+        assert any(
+            "forkbench.runner" in m and "spof_bench.runner" in m for m in dep_msgs
+        )
+        assert any(
+            "forkbench.verify_replay" in m and "spof_bench.verify_replay" in m
+            for m in dep_msgs
+        )
+        assert any(
+            "forkbench.inspect_adapter" in m and "spof_bench.inspect_adapter" in m
+            for m in dep_msgs
+        )
+
+        # Exact module & class identity across canonical and legacy namespaces
+        assert fb_engine is spof_engine
+        assert fb_engine.AvailabilityBrokerEnv is spof_engine.AvailabilityBrokerEnv
+        assert fb_runner is spof_runner
+        assert fb_runner.BenchmarkRunner is spof_runner.BenchmarkRunner
+        assert fb_verify is spof_verify
+        assert fb_inspect.run_fork_item_async is spof_inspect.run_fork_item_async
+        assert fb_pkg.AvailabilityBrokerEnv is spof_bench.AvailabilityBrokerEnv
+        assert fb_pkg.BenchmarkRunner is spof_bench.BenchmarkRunner
+
+        # Patching via legacy `forkbench.runner.*` string target must patch `spof_bench.runner.*`
+        sentinel = lambda url: True  # noqa: E731
+        monkeypatch.setattr("forkbench.runner._is_local_base_url", sentinel)
+        assert spof_runner._is_local_base_url is sentinel
+    finally:
+        monkeypatch.undo()
+        for name in list(sys.modules):
+            if name == "forkbench" or name.startswith("forkbench."):
+                sys.modules.pop(name, None)
+        sys.modules.update(saved_modules)
+
+
+@pytest.mark.parametrize(
+    "module_name",
+    [
+        "forkbench.verify_replay",
+        "forkbench.cli",
+        "forkbench.privacy",
+        "forkbench.decision_model",
+    ],
+)
+def test_legacy_forkbench_python_m_cli_entrypoints_work(module_name: str) -> None:
+    """`python -m forkbench.<cli_mod> --help` must exit 0 cleanly for backward compatibility."""
+    env = dict(os.environ)
+    src_dir = str(REPO_ROOT / "src")
+    env["PYTHONPATH"] = (
+        f"{src_dir}{os.pathsep}{env['PYTHONPATH']}"
+        if env.get("PYTHONPATH")
+        else src_dir
+    )
+    proc = subprocess.run(
+        [sys.executable, "-m", module_name, "--help"],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert proc.returncode == 0, (
+        f"{module_name} --help failed:\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+    )
+    assert "usage:" in proc.stdout.lower()

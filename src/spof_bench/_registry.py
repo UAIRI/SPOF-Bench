@@ -5,7 +5,7 @@ Primary Inspect AI entry points:
     inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 """
 
-from forkbench.inspect_adapter import (
+from .inspect_adapter import (
     DEFAULT_CORE_PACK,
     DEFAULT_MINI_PACK,
     HAS_INSPECT_AI,

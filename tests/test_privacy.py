@@ -9,17 +9,17 @@ from typing import Any
 
 import pytest
 
-from forkbench.benchmark_pack import BenchmarkPack, resolve_pack_path
-from forkbench.privacy import (
-    main as privacy_cli_main,
-)
 from forkbench.privacy import (
     sanitize_mapping,
     sanitize_text,
     scan_json_file,
     scan_mapping,
 )
-from forkbench.verify_replay import verify_eval
+from spof_bench.benchmark_pack import BenchmarkPack, resolve_pack_path
+from spof_bench.privacy import (
+    main as privacy_cli_main,
+)
+from spof_bench.verify_replay import verify_eval
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 

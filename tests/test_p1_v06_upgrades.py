@@ -17,23 +17,23 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from forkbench.benchmark_pack import BenchmarkPack, build_benchmark_pack
-from forkbench.engine import AvailabilityBrokerEnv
-from forkbench.harness import AgentHarness
-from forkbench.qc import run_paraphrase_qc_audit
-from forkbench.renderer import ProseStyle, Skin
-from forkbench.runner import (
+from spof_bench.benchmark_pack import BenchmarkPack, build_benchmark_pack
+from spof_bench.engine import AvailabilityBrokerEnv
+from spof_bench.harness import AgentHarness
+from spof_bench.qc import run_paraphrase_qc_audit
+from spof_bench.renderer import ProseStyle, Skin
+from spof_bench.runner import (
     BenchmarkRunner,
     LLMBackend,
     LLMResponse,
     MockPersonaBackend,
     TokenUsage,
 )
-from forkbench.text_baselines import (
+from spof_bench.text_baselines import (
     InformationFairReferencePolicy,
     SmallLLMSingleDocAgent,
 )
-from forkbench.types import DifficultyTier, PerturbationType, ReviewerTier, WorldConfig
+from spof_bench.types import DifficultyTier, PerturbationType, ReviewerTier, WorldConfig
 
 
 def test_p1_fairref_decoupled_paraphrase_invariance_and_zero_llm_leak():
@@ -158,7 +158,7 @@ class _DummySmallJSONBackend(LLMBackend):
         assert tools == [], (
             "SmallLLMSingleDocAgent MUST NOT pass tools to the small LLM!"
         )
-        from forkbench.text_baselines import _fallback_parse_paraphrased_surface
+        from spof_bench.text_baselines import _fallback_parse_paraphrased_surface
 
         parsed = _fallback_parse_paraphrased_surface(messages[-1]["content"])
         return LLMResponse(
@@ -216,7 +216,7 @@ def test_p1_small_llm_singledoc_tool_free_and_mini_v06_pack(tmp_path: Path):
             it for it in pack_v06.items if it.group in ("base", "reviewer_saboteur")
         ][:12],
     )
-    from forkbench import __version__
+    from spof_bench import __version__
 
     out = BenchmarkRunner(
         MockPersonaBackend("frontier_multihop"), runoff_samples=300
