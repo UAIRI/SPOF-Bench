@@ -16,7 +16,11 @@ INDEX_HTML = SITE_DIR / "index.html"
 COMMON_JS = SITE_DIR / "assets" / "common.js"
 I18N_JS = SITE_DIR / "assets" / "i18n.js"
 LEADERBOARD_JS = SITE_DIR / "assets" / "leaderboard.js"
+THREE_JS = SITE_DIR / "assets" / "spof-three.js"
 BENCHMARK_DATA_JSON = SITE_DIR / "data" / "benchmark_data.json"
+REPLAYS_INDEX_JSON = SITE_DIR / "data" / "replays_index.json"
+REPLAYS_DATA_JSON = SITE_DIR / "data" / "replays_data.json"
+REPLAYS_DIR = SITE_DIR / "data" / "replays"
 
 
 def test_index_html_has_pareto_legend_items_id() -> None:
@@ -313,7 +317,7 @@ function findOverlaps(labels) {
   const env = await runSuite(rawData);
   const { estimateLabelWidth } = env.ctx.window.SPOF_LEADERBOARD_UTILS;
 
-  // 1. Default All Protocols + trapsel: 11 legend items, 0 overlaps
+  // 1. Default All Protocols + trapsel: 12 legend items, 0 overlaps
   const defaultLegendCount = (env.legendHost.innerHTML.match(/class="legend-item"/g) || []).length;
   const defaultDiamondCount = (env.legendHost.innerHTML.match(/model-dot-diamond/g) || []).length;
 
@@ -461,3 +465,279 @@ function findOverlaps(labels) {
     assert res["allNoProbeHasTrapselBtn"] is True
     assert res["allNoProbeHasAllBtn"] is False
     assert res["allNoProbeLegendItems"] == 0
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
+def test_capability_3d_dynamic_scaling_across_splits_and_protocols(tmp_path: Path) -> None:
+    """3D capability space scaling must remain unclipped and anchored at y=0 across all splits & protocols."""
+    assets_dir = tmp_path / "assets"
+    assets_dir.mkdir(parents=True, exist_ok=True)
+    (assets_dir / "package.json").write_text('{"type": "module"}\n', encoding="utf-8")
+    three_copy = assets_dir / "spof-three.js"
+    three_copy.write_text(THREE_JS.read_text(encoding="utf-8"), encoding="utf-8")
+    vendor_src = SITE_DIR / "assets" / "vendor"
+    vendor_dst = assets_dir / "vendor"
+    if vendor_src.is_dir() and not vendor_dst.exists():
+        vendor_dst.symlink_to(vendor_src)
+
+    driver_path = tmp_path / "verify_3d.mjs"
+    driver_path.write_text(
+        """
+import fs from "node:fs";
+import { initCapabilitySpace3D } from "./assets/spof-three.js";
+const computeCapability3DScale = initCapabilitySpace3D.computeScale;
+
+const data = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const splits = ["all", "d2", "d3", "cold"];
+const protocols = ["all", "llm", "dm"];
+
+const failures = [];
+const snapshots = {};
+
+for (const proto of protocols) {
+  const models = proto === "llm"
+    ? data.v07_models.filter((m) => !m.is_decision_model)
+    : proto === "dm"
+      ? data.v07_models.filter((m) => Boolean(m.is_decision_model))
+      : data.v07_models;
+
+  for (const split of splits) {
+    const scale = computeCapability3DScale(models, data.offline_baselines, split);
+    if (scale.mapY(0) !== 0) {
+      failures.push(`${proto}/${split}: mapY(0) !== 0 (${scale.mapY(0)})`);
+    }
+
+    const mapped = {};
+    for (const m of models) {
+      const sp = scale.getSplit(m);
+      const x = scale.mapX(sp.trap_sel_plain);
+      const y = scale.mapY(sp.delta_v);
+      const z = scale.mapZ(sp.active_recall);
+      if (![x, y, z].every(Number.isFinite)) {
+        failures.push(`${proto}/${split}/${m.key}: non-finite coords (${x}, ${y}, ${z})`);
+      }
+      if (Math.abs(x) >= 3.0) {
+        failures.push(`${proto}/${split}/${m.key}: X clipped or at boundary (${x})`);
+      }
+      if (y <= -2.0 || y >= 2.0) {
+        failures.push(`${proto}/${split}/${m.key}: Y clipped or out of (-2.0, 2.0) (${y})`);
+      }
+      if (z < -2.9 - 1e-9 || z > 2.9 + 1e-9) {
+        failures.push(`${proto}/${split}/${m.key}: Z out of [-2.9, 2.9] (${z})`);
+      }
+      mapped[m.key] = { x, y, z, dv: sp.delta_v, sel: sp.trap_sel_plain };
+    }
+
+    for (const b of data.offline_baselines) {
+      if (b.key === "do_nothing" || b.key === "overcautious_all_red") {
+        const y = scale.mapY(scale.getBaselineDeltaV(b));
+        if (!Number.isFinite(y) || y <= -2.0 || y >= 2.0) {
+          failures.push(`${proto}/${split}/baseline:${b.key}: Y out of bounds (${y})`);
+        }
+      }
+    }
+
+    snapshots[`${proto}/${split}`] = mapped;
+  }
+}
+
+// Verify synthetic extreme models (> +60pp, > +$512.79k) remain distinct & unclipped
+const synthetic = [
+  { key: "m1", base_delta_v: 600, trap_sel_plain: 62, active_recall: 50 },
+  { key: "m2", base_delta_v: 900, trap_sel_plain: 85, active_recall: 110 },
+];
+const synScale = computeCapability3DScale(synthetic, [], "all");
+const synOut = {
+  m1: { x: synScale.mapX(62), y: synScale.mapY(600), z: synScale.mapZ(50) },
+  m2: { x: synScale.mapX(85), y: synScale.mapY(900), z: synScale.mapZ(110) },
+};
+
+// Verify empty models fallback returns finite values
+const emptyScale = computeCapability3DScale([], [], "all");
+const emptyOut = {
+  x: emptyScale.mapX(0),
+  y: emptyScale.mapY(0),
+  z: emptyScale.mapZ(50),
+};
+
+console.log(JSON.stringify({ failures, snapshots, synOut, emptyOut }));
+""",
+        encoding="utf-8",
+    )
+
+    proc = subprocess.run(
+        ["node", str(driver_path), str(BENCHMARK_DATA_JSON)],
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        raise AssertionError(f"3D scale verification failed (rc={proc.returncode}):\n{proc.stderr}\n{proc.stdout}")
+    res = json.loads(proc.stdout)
+
+    assert res["failures"] == [], f"3D scaling failures: {res['failures']}"
+
+    # On d2, Clef 2 (+$548.88k) and Gemini 4 Neon (+$533.99k) must remain strictly distinct (unflattened)
+    d2 = res["snapshots"]["all/d2"]
+    assert d2["clef-2-dm"]["y"] > d2["gemini-4-neon"]["y"]
+    assert d2["gemini-4-neon"]["x"] < 3.0
+
+    # On cold split, Qwen-Max (-$421.13k) stays strictly above the -2.0 floor
+    cold = res["snapshots"]["all/cold"]
+    assert -2.0 < cold["qwen-max"]["y"] < 0
+
+    # Synthetic extreme models above +60pp / +$512.79k remain strictly ordered and unclipped
+    assert res["synOut"]["m2"]["x"] > res["synOut"]["m1"]["x"]
+    assert res["synOut"]["m2"]["x"] < 3.0
+    assert res["synOut"]["m2"]["y"] > res["synOut"]["m1"]["y"]
+    assert res["synOut"]["m2"]["y"] < 2.0
+    assert res["synOut"]["m2"]["z"] <= 2.9 + 1e-9
+
+    # Empty fallback is finite and anchored at y=0
+    assert res["emptyOut"]["y"] == 0
+    assert all(isinstance(v, (int, float)) for v in res["emptyOut"].values())
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
+def test_drawer_replay_links_pass_left_param_and_match_replay_data() -> None:
+    """Every Tool-Calling LLM row drawer must link to replays.html?left=<key> with valid replay keys."""
+    driver = r"""
+const fs = require("fs");
+const vm = require("vm");
+
+const commonSrc = fs.readFileSync(process.argv[1], "utf8");
+const i18nSrc = fs.readFileSync(process.argv[2], "utf8");
+const lbSrc = fs.readFileSync(process.argv[3], "utf8");
+const rawData = JSON.parse(fs.readFileSync(process.argv[4], "utf8"));
+
+function makeClassList(initial = []) {
+  const set = new Set(initial);
+  return {
+    add(c) { set.add(c); },
+    remove(c) { set.delete(c); },
+    contains(c) { return set.has(c); },
+    toggle(c, force) {
+      if (force === undefined) {
+        if (set.has(c)) { set.delete(c); return false; }
+        set.add(c); return true;
+      }
+      if (force) set.add(c); else set.delete(c);
+      return Boolean(force);
+    },
+  };
+}
+
+let rowListeners = {};
+const tbodyEl = {
+  _html: "",
+  get innerHTML() { return this._html; },
+  set innerHTML(val) {
+    this._html = String(val);
+    rowListeners = {};
+  },
+  querySelectorAll(sel) {
+    if (sel === "tr[data-model-row]") {
+      const matches = [...this._html.matchAll(/data-model-row="([^"]+)"/g)];
+      return matches.map((m) => {
+        const key = m[1];
+        return {
+          getAttribute(a) { return a === "data-model-row" ? key : null; },
+          addEventListener(evt, fn) { rowListeners[key] = fn; },
+        };
+      });
+    }
+    return [];
+  },
+};
+
+const theadEl = { innerHTML: "", querySelectorAll() { return []; }, querySelector() { return null; } };
+const paretoHost = { innerHTML: "", querySelector() { return null; }, querySelectorAll() { return []; } };
+const legendHost = { innerHTML: "" };
+const tooltipEl = { classList: makeClassList(["chart-tooltip"]), style: {}, innerHTML: "" };
+const refStripEl = { innerHTML: "" };
+
+const byId = {
+  "pareto-chart-container": paretoHost,
+  "pareto-legend-items": legendHost,
+  "pareto-tooltip": tooltipEl,
+  "lb-thead": theadEl,
+  "lb-tbody": tbodyEl,
+  "lb-ref-strip": refStripEl,
+};
+
+const docListeners = {};
+const doc = {
+  documentElement: { lang: "en" },
+  body: { getAttribute() { return null; } },
+  title: "",
+  activeElement: null,
+  addEventListener(evt, fn) { (docListeners[evt] = docListeners[evt] || []).push(fn); },
+  getElementById(id) { return byId[id] || null; },
+  querySelector(sel) { return sel.startsWith("#") ? byId[sel.slice(1)] || null : null; },
+  querySelectorAll() { return []; },
+};
+
+const win = {
+  document: doc,
+  location: { href: "http://localhost/", search: "" },
+  history: { replaceState() {} },
+  localStorage: { getItem() { return null; }, setItem() {} },
+  addEventListener() {},
+  dispatchEvent() {},
+};
+
+const ctx = {
+  console, Math, Number, Array, Object, String, Boolean, Set, Promise,
+  URL, URLSearchParams, encodeURIComponent, setTimeout, clearTimeout,
+  document: doc, window: win, localStorage: win.localStorage,
+  fetch: async () => ({ ok: true, status: 200, json: async () => rawData }),
+};
+
+vm.createContext(ctx);
+vm.runInContext(commonSrc, ctx);
+vm.runInContext(i18nSrc, ctx);
+vm.runInContext(lbSrc, ctx);
+
+(async () => {
+  for (const fn of docListeners.DOMContentLoaded || []) fn();
+  await new Promise((r) => setTimeout(r, 20));
+
+  const links = {};
+  for (const m of rawData.v07_models) {
+    if (!rowListeners[m.key]) throw new Error(`Missing row listener for ${m.key}`);
+    rowListeners[m.key]();
+    const hrefMatch = tbodyEl.innerHTML.match(/<a class="btn btn-sm btn-primary" href="([^"]+)">/);
+    links[m.key] = {
+      is_decision_model: Boolean(m.is_decision_model),
+      href: hrefMatch ? hrefMatch[1] : null,
+    };
+  }
+  console.log(JSON.stringify(links));
+})();
+"""
+    links = _run_node(driver, str(COMMON_JS), str(I18N_JS), str(LEADERBOARD_JS), str(BENCHMARK_DATA_JSON))
+
+    # Load replay case models from split replay files and monolithic replays_data.json
+    replays_index = json.loads(REPLAYS_INDEX_JSON.read_text(encoding="utf-8"))
+    case_ids = [c["item_id"] for c in replays_index["cases"]]
+    assert case_ids, "Expected at least one replay case in replays_index.json"
+
+    per_case_model_keys = [
+        set(json.loads((REPLAYS_DIR / f"{cid}.json").read_text(encoding="utf-8"))["models"].keys())
+        for cid in case_ids
+    ]
+    replays_data = json.loads(REPLAYS_DATA_JSON.read_text(encoding="utf-8"))
+    monolithic_cases = replays_data.get("cases") or replays_data.get("replays") or []
+    assert monolithic_cases, "Expected at least one replay case in replays_data.json"
+    monolithic_model_keys = [set(c["models"].keys()) for c in monolithic_cases]
+
+    for key, info in links.items():
+        if info["is_decision_model"]:
+            assert info["href"] == "submit.html#decision-model", f"{key}: unexpected DM href {info['href']}"
+        else:
+            expected_href = f"replays.html?left={key}"
+            assert info["href"] == expected_href, f"{key}: expected {expected_href}, got {info['href']}"
+            for cid, model_keys in zip(case_ids, per_case_model_keys):
+                assert key in model_keys, f"{key} missing from split replay case {cid}"
+            for idx, model_keys in enumerate(monolithic_model_keys):
+                assert key in model_keys, f"{key} missing from replays_data.json case[{idx}]"
+

@@ -15,6 +15,7 @@ Fixes applied from v0.3 review:
 
 from __future__ import annotations
 
+import email.utils
 import http.client
 import json
 import math
@@ -22,6 +23,7 @@ import os
 import re
 import ssl
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.error
@@ -45,6 +47,7 @@ from .http_security import (
     read_http_error_detail,
     redact_url,
     safe_urlopen,
+    sanitize_endpoint_url,
     validate_url,
 )
 from .renderer import ProseStyle, Skin
@@ -225,6 +228,10 @@ class LLMResponse:
 class LLMBackend(ABC):
     model_name: str = "abstract"
 
+    def validate_credentials(self) -> None:
+        """Validate required provider credentials before running a pack."""
+        return None
+
     def get_backend_metadata(self) -> dict[str, Any]:
         return {"provider_class": type(self).__name__, "model": self.model_name}
 
@@ -247,15 +254,31 @@ def _redact_url(url: str) -> str:
     return redact_url(url)
 
 
+_MAX_RETRY_AFTER_S = 300.0
+_RETRYABLE_HTTP_STATUS_CODES = (408, 429, 500, 502, 503, 504, 529)
+
+
 def _retry_delay_s(attempt: int, base: float, cap: float, retry_after: str | None = None) -> float:
-    """Compute bounded exponential backoff with ±15% jitter, honoring numeric Retry-After."""
+    """Compute bounded exponential backoff with ±15% jitter, honoring numeric and HTTP-date Retry-After."""
     if retry_after:
-        try:
-            ra = float(retry_after.strip())
-            if 0.0 < ra <= 60.0:
-                return ra
-        except ValueError:
-            pass
+        ra_str = retry_after.strip()
+        if ra_str:
+            try:
+                ra = float(ra_str)
+                if math.isfinite(ra) and ra > 0.0:
+                    return min(ra, _MAX_RETRY_AFTER_S)
+            except ValueError:
+                pass
+            try:
+                dt = email.utils.parsedate_to_datetime(ra_str)
+                if dt is not None:
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=UTC)
+                    delta = (dt.astimezone(UTC) - datetime.now(UTC)).total_seconds()
+                    if delta > 0.0:
+                        return min(delta, _MAX_RETRY_AFTER_S)
+            except (TypeError, ValueError, OverflowError):
+                pass
     raw = min(cap, base * (2 ** attempt))
     jitter = 0.85 + 0.30 * (int.from_bytes(os.urandom(2), "big") / 65535.0)
     return raw * jitter
@@ -294,7 +317,7 @@ def _post_json_with_retry(
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             last_err = e
-            if e.code in (429, 500, 502, 503, 504) and attempt < max_retries - 1:
+            if e.code in _RETRYABLE_HTTP_STATUS_CODES and attempt < max_retries - 1:
                 ra = e.headers.get("Retry-After") if e.headers else None
                 try:
                     e.close()
@@ -411,7 +434,7 @@ def _post_sse_openai_with_retry(
             return "".join(content_parts), reas_str, raw_calls, usage
         except urllib.error.HTTPError as e:
             last_err = e
-            if e.code in (429, 500, 502, 503, 504) and attempt < max_retries - 1:
+            if e.code in _RETRYABLE_HTTP_STATUS_CODES and attempt < max_retries - 1:
                 ra = e.headers.get("Retry-After") if e.headers else None
                 try:
                     e.close()
@@ -517,7 +540,7 @@ class OpenAICompatibleBackend(LLMBackend):
             "provider_class": type(self).__name__,
             "model": self.model_name,
             "resolved_model_id": self.resolved_model_id,
-            "base_url": _redact_url(self.base_url),
+            "base_url": sanitize_endpoint_url(self.base_url),
             "temperature": self.temperature,
             "reasoning_effort": self.reasoning_effort,
             "enable_thinking": self.enable_thinking,
@@ -650,17 +673,21 @@ class OpenAICompatibleBackend(LLMBackend):
             reasoning_content="\n\n".join(reas_parts) if reas_parts else None,
         )
 
-    def complete(
-        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
-    ) -> LLMResponse:
-        is_official_oai = "api.openai.com" in self.base_url.lower()
-        is_openrouter = "openrouter.ai" in self.base_url.lower()
+    def validate_credentials(self) -> None:
         if not self.api_key and not self.allow_empty_api_key:
+            is_openrouter = "openrouter.ai" in self.base_url.lower()
             env_hint = "OPENROUTER_API_KEY" if is_openrouter else "OPENAI_API_KEY"
             raise RuntimeError(
                 f"Missing API key for OpenAICompatibleBackend ({_redact_url(self.base_url)}). "
                 f"Set {env_hint}, pass --api-key-file, or pass --allow-empty-api-key for keyless servers."
             )
+
+    def complete(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> LLMResponse:
+        self.validate_credentials()
+        is_official_oai = "api.openai.com" in self.base_url.lower()
+        is_openrouter = "openrouter.ai" in self.base_url.lower()
         is_openrouter_anthropic = is_openrouter and self.model_name.startswith("anthropic/")
         is_oai_reasoning_model = (not is_openrouter) and _is_openai_reasoning_model_name(self.model_name)
         use_responses = (
@@ -849,17 +876,20 @@ class AnthropicBackend(LLMBackend):
             "provider_class": type(self).__name__,
             "model": self.model_name,
             "resolved_model_id": self.resolved_model_id,
-            "base_url": _redact_url(self.base_url),
+            "base_url": sanitize_endpoint_url(self.base_url),
             "max_tokens": self.max_tokens,
             "temperature": self.temperature,
             "thinking_budget_tokens": self.thinking_budget_tokens,
         }
 
+    def validate_credentials(self) -> None:
+        if not self.api_key or not self.api_key.strip():
+            raise RuntimeError("Missing ANTHROPIC_API_KEY")
+
     def complete(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
     ) -> LLMResponse:
-        if not self.api_key:
-            raise RuntimeError("Missing ANTHROPIC_API_KEY")
+        self.validate_credentials()
         sys_txt = ""
         anth_msgs: list[dict[str, Any]] = []
 
@@ -1082,7 +1112,7 @@ class GeminiBackend(LLMBackend):
             "provider_class": type(self).__name__,
             "model": self.model_name,
             "resolved_model_id": self.resolved_model_id,
-            "base_url": _redact_url(self.base_url),
+            "base_url": sanitize_endpoint_url(self.base_url),
             "temperature": self.temperature,
             "thinking_budget": self.thinking_budget,
             "thinking_level": self.thinking_level,
@@ -1095,11 +1125,14 @@ class GeminiBackend(LLMBackend):
             meta["observed_traffic_type"] = self.observed_traffic_type
         return meta
 
+    def validate_credentials(self) -> None:
+        if not self.api_key or not self.api_key.strip():
+            raise RuntimeError("Missing GEMINI_API_KEY")
+
     def complete(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
     ) -> LLMResponse:
-        if not self.api_key:
-            raise RuntimeError("Missing GEMINI_API_KEY")
+        self.validate_credentials()
         sys_txt = ""
         contents: list[dict[str, Any]] = []
 
@@ -2329,8 +2362,10 @@ class BenchmarkRunner:
         max_workers: int = 1,
         checkpoint_path: str | Path | None = None,
         verbose: bool = False,
+        continue_on_error: bool = False,
     ) -> dict[str, Any]:
         done_by_id: dict[str, ItemRunResult] = {}
+        failed_by_id: dict[str, dict[str, Any]] = {}
         ckpt_p = Path(checkpoint_path) if checkpoint_path else None
         if ckpt_p and ckpt_p.exists():
             raw_lines = [ln for ln in ckpt_p.read_text(encoding="utf-8").splitlines() if ln.strip()]
@@ -2357,11 +2392,47 @@ class BenchmarkRunner:
                         f"Checkpoint {ckpt_p} model mismatch ({rec_model!r} != {self.backend.model_name!r}). "
                         "Refusing to mix items from different models."
                     )
+                if "_ckpt_save_transcripts" in rec and rec["_ckpt_save_transcripts"] is not None:
+                    rec_st = bool(rec["_ckpt_save_transcripts"])
+                    if rec_st != self.save_transcripts:
+                        raise ValueError(
+                            f"Checkpoint {ckpt_p} save_transcripts mismatch ({rec_st!r} != {self.save_transcripts!r}). "
+                            "Refusing to mix items from incompatible runner configurations."
+                        )
+                if "_ckpt_max_tool_rounds" in rec and rec["_ckpt_max_tool_rounds"] is not None:
+                    rec_mtr = int(rec["_ckpt_max_tool_rounds"])
+                    if rec_mtr != self.max_tool_rounds:
+                        raise ValueError(
+                            f"Checkpoint {ckpt_p} max_tool_rounds mismatch ({rec_mtr!r} != {self.max_tool_rounds!r}). "
+                            "Refusing to mix items from incompatible runner configurations."
+                        )
                 done_by_id[rec["item_id"]] = self._result_from_dict(rec)
                 valid_lines.append(line)
             if truncated_tail:
-                # Rewrite clean valid lines with trailing newline so subsequent appends never concatenate onto garbage
-                ckpt_p.write_text(("\n".join(valid_lines) + "\n") if valid_lines else "", encoding="utf-8")
+                # Atomically rewrite clean valid lines with trailing newline so subsequent appends never concatenate onto garbage
+                repaired_content = ("\n".join(valid_lines) + "\n") if valid_lines else ""
+                tmp_path: str | None = None
+                try:
+                    with tempfile.NamedTemporaryFile(
+                        mode="w",
+                        encoding="utf-8",
+                        dir=ckpt_p.parent,
+                        prefix=f".{ckpt_p.name}.",
+                        suffix=".tmp",
+                        delete=False,
+                    ) as tmp_f:
+                        tmp_path = tmp_f.name
+                        tmp_f.write(repaired_content)
+                        tmp_f.flush()
+                        os.fsync(tmp_f.fileno())
+                    os.replace(tmp_path, ckpt_p)
+                    tmp_path = None
+                finally:
+                    if tmp_path is not None:
+                        try:
+                            os.unlink(tmp_path)
+                        except OSError:
+                            pass
             if verbose and done_by_id:
                 print(f"[resume] loaded {len(done_by_id)} completed items from {ckpt_p}", flush=True)
 
@@ -2381,6 +2452,8 @@ class BenchmarkRunner:
                     rec_out = asdict(res)
                     rec_out["_ckpt_pack_hash"] = pack.pack_hash
                     rec_out["_ckpt_model"] = self.backend.model_name
+                    rec_out["_ckpt_save_transcripts"] = self.save_transcripts
+                    rec_out["_ckpt_max_tool_rounds"] = self.max_tool_rounds
                     with ckpt_p.open("a", encoding="utf-8") as f:
                         f.write(json.dumps(rec_out, ensure_ascii=False) + "\n")
                 if verbose:
@@ -2394,18 +2467,55 @@ class BenchmarkRunner:
                     )
             return res
 
+        def _record_failure(it: ForkItem, exc: Exception) -> None:
+            with lock:
+                failed_by_id[it.item_id] = {
+                    "item_id": it.item_id,
+                    "tier": it.tier,
+                    "group": it.group,
+                    "error_type": type(exc).__name__,
+                    "error": str(exc),
+                }
+            if verbose:
+                print(
+                    f"[error] {it.item_id} ({it.tier}/{it.group}): {type(exc).__name__}: {exc}",
+                    flush=True,
+                )
+
         eff_workers = 1 if isinstance(self.backend, MockPersonaBackend) else max(1, max_workers)
         if eff_workers == 1:
             for it in todo:
-                _exec(it)
+                try:
+                    _exec(it)
+                except Exception as exc:
+                    if not continue_on_error:
+                        raise
+                    _record_failure(it, exc)
         else:
-            with ThreadPoolExecutor(max_workers=eff_workers) as pool:
-                futs = [pool.submit(_exec, it) for it in todo]
-                for fut in as_completed(futs):
-                    fut.result()
+            pool = ThreadPoolExecutor(max_workers=eff_workers)
+            try:
+                fut_to_item = {pool.submit(_exec, it): it for it in todo}
+                for fut in as_completed(fut_to_item):
+                    it = fut_to_item[fut]
+                    try:
+                        fut.result()
+                    except Exception as exc:
+                        if not continue_on_error:
+                            raise
+                        _record_failure(it, exc)
+            finally:
+                pool.shutdown(wait=True, cancel_futures=True)
 
-        ordered_results = [done_by_id[it.item_id] for it in pack.items]
-        profile = aggregate_causal_profile(self.backend.model_name, pack.pack_name, ordered_results)
+        ordered_results = [done_by_id[it.item_id] for it in pack.items if it.item_id in done_by_id]
+        ordered_failed = [failed_by_id[it.item_id] for it in pack.items if it.item_id in failed_by_id]
+        if ordered_results or not ordered_failed:
+            profile = aggregate_causal_profile(self.backend.model_name, pack.pack_name, ordered_results)
+        else:
+            profile = {
+                "model": self.backend.model_name,
+                "pack": pack.pack_name,
+                "n_items": 0,
+            }
         run_metadata = {
             "forkbench_version": "0.7.0",
             "eval_framing_mode": self.eval_framing_mode,
@@ -2422,11 +2532,14 @@ class BenchmarkRunner:
             "save_transcripts": self.save_transcripts,
             "backend": self.backend.get_backend_metadata(),
         }
-        return {
+        report: dict[str, Any] = {
             "run_metadata": run_metadata,
             "profile": profile,
             "items": [asdict(r) for r in ordered_results],
         }
+        if continue_on_error or ordered_failed:
+            report["failed_items"] = ordered_failed
+        return report
 
     def run_self_fork_pair(
         self,
