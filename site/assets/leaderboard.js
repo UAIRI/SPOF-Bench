@@ -1,6 +1,6 @@
 /* Capability-First Leaderboard (Per-Split Filtering + Dynamic Scatter Domains + Formal Reference Policies) */
 (function () {
-  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, initSegmentedControl } = window.SPOF;
+  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, withDataLoader, initSegmentedControl } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let DATA = null;
@@ -923,9 +923,11 @@
     });
   }
 
-  async function init() {
-    DATA = await loadJSON("data/benchmark_data.json");
-    hydrateHeroKpis();
+  let controlsBound = false;
+
+  function bindControlsOnce() {
+    if (controlsBound) return;
+    controlsBound = true;
 
     initSegmentedControl("#xaxis-tabs", {
       valueAttr: "data-xaxis",
@@ -976,6 +978,7 @@
     }
 
     window.addEventListener("spof:langchange", () => {
+      if (!DATA) return;
       renderPareto();
       renderTable();
       syncCap3D();
@@ -992,16 +995,45 @@
         closeAllTooltips();
       }
     });
+  }
 
-    renderPareto();
-    renderTable();
-    syncCap3D();
+  function init() {
+    const loader = withDataLoader({
+      fetcher: () => loadJSON("data/benchmark_data.json"),
+      targets: [
+        {
+          target: "#lb-ref-strip",
+          variant: "compact",
+          loadingKey: "load.loadingLeaderboard",
+          loadingFallback: "Loading leaderboard data...",
+          descKey: "load.lbStaticNotice",
+          descFallback: "Static leaderboard rows remain readable, but interactive filtering, sorting, and row expansion are unavailable until data loads.",
+        },
+        {
+          target: "#pareto-chart-container",
+          variant: "inline",
+          loadingKey: "load.loadingLeaderboard",
+          loadingFallback: "Loading leaderboard data...",
+          titleKey: "load.errorLeaderboard",
+          titleFallback: "Could not load interactive leaderboard data",
+        },
+      ],
+      onSuccess: (data) => {
+        DATA = data;
+        hydrateHeroKpis();
+        bindControlsOnce();
+        renderPareto();
+        renderTable();
+        syncCap3D();
+      },
+    });
+    return loader.run();
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     initHeroXrayShutter();
     if (document.getElementById("pareto-chart-container")) {
-      init().catch((err) => console.error(err));
+      init();
     }
   });
 })();

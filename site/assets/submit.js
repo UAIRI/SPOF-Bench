@@ -1,6 +1,6 @@
 /* Pre-Run API Cost Estimator & Pack Checksum Registry for SPOF-Bench v0.7.0 */
 (function () {
-  const { esc, loadJSON } = window.SPOF;
+  const { esc, loadJSON, withDataLoader } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let PACK_DATA = null;
@@ -119,7 +119,12 @@
       .join("");
   }
 
-  async function init() {
+  let estimatorBound = false;
+
+  function bindEstimatorOnce() {
+    if (estimatorBound) return;
+    estimatorBound = true;
+
     const ids = ["est-pack", "est-profile", "est-currency", "est-in", "est-cache", "est-out", "est-hit"];
     ids.forEach((id) => {
       document.getElementById(id)?.addEventListener("input", calc);
@@ -145,16 +150,38 @@
       calc();
       renderPackTable();
     });
+  }
 
+  function init() {
+    bindEstimatorOnce();
     syncSelectLabels();
     calc();
-    PACK_DATA = await loadJSON("data/benchmark_data.json");
-    renderPackTable();
+
+    const loader = withDataLoader({
+      fetcher: () => loadJSON("data/benchmark_data.json"),
+      targets: [
+        {
+          target: "#pack-sha-tbody",
+          variant: "inline",
+          colspan: 4,
+          loadingKey: "load.loadingChecksums",
+          loadingFallback: "Loading frozen pack checksums...",
+          titleKey: "load.errorChecksums",
+          titleFallback: "Could not load frozen pack checksums",
+        },
+      ],
+      openDetailsOnError: ["details.tech-drawer"],
+      onSuccess: (data) => {
+        PACK_DATA = data;
+        renderPackTable();
+      },
+    });
+    return loader.run();
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     if (document.getElementById("est-pack")) {
-      init().catch((err) => console.error(err));
+      init();
     }
   });
 })();
