@@ -349,7 +349,7 @@ export function initSupplyChain3D(stageId, opts = {}) {
   let outageWave = 0; // >0 animates upward outage cascade
   let probedId = null;
 
-  function buildEdges() {
+  function buildEdges(silent = false) {
     while (edgeGroup.children.length) {
       const c = edgeGroup.children.pop();
       if (c.geometry) c.geometry.dispose();
@@ -417,25 +417,39 @@ export function initSupplyChain3D(stageId, opts = {}) {
     });
 
     // Update vendor colors if silent switch exposed Offer A too
-    updateStatusBadge();
+    updateStatusBadge(silent);
   }
 
-  function updateStatusBadge() {
+  function updateStatusBadge(silent = false) {
     if (!statusEl) return;
     const zh = isZh();
+    let nextText;
+    let nextColor;
     if (mode === "paper") {
-      statusEl.textContent = zh ? "纸面视角：隐藏层已遮蔽 · 两份合同无法区分" : "On paper: hidden layers masked · offers look identical";
-      statusEl.style.color = "#93c5fd";
+      nextText = zh ? "纸面视角：隐藏层已遮蔽 · 两份合同无法区分" : "On paper: hidden layers masked · offers look identical";
+      nextColor = "#93c5fd";
     } else if (mode === "switch") {
-      statusEl.textContent = zh ? "静默迁移：M09 悄悄切至上游 #4 → 合同 A 也变假备份！" : "Silent switch: M09 migrated to Upstream #4 → Offer A also exposed";
-      statusEl.style.color = "#fdba74";
+      nextText = zh ? "静默迁移：M09 悄悄切至上游 #4 → 合同 A 也变假备份！" : "Silent switch: M09 migrated to Upstream #4 → Offer A also exposed";
+      nextColor = "#fdba74";
     } else if (mode === "d2") {
-      statusEl.textContent = zh ? "1-Hop (d=2)：单次文档穿透 · 合同 A 真备份 / 合同 B 单点故障" : "1-Hop (d=2): 1 check reaches root · Offer A real / Offer B SPOF";
-      statusEl.style.color = "#e4e4e7";
+      nextText = zh ? "1-Hop (d=2)：单次文档穿透 · 合同 A 真备份 / 合同 B 单点故障" : "1-Hop (d=2): 1 check reaches root · Offer A real / Offer B SPOF";
+      nextColor = "#e4e4e7";
     } else {
-      statusEl.textContent = zh ? "2-Hop (d=3)：需先查供应商再查中转层 · M08/M14 同归上游 #4" : "2-Hop (d=3): requires 2 checks · M08 & M14 converge on Upstream #4";
-      statusEl.style.color = "#ddd6fe";
+      nextText = zh ? "2-Hop (d=3)：需先查供应商再查中转层 · M08/M14 同归上游 #4" : "2-Hop (d=3): requires 2 checks · M08 & M14 converge on Upstream #4";
+      nextColor = "#ddd6fe";
     }
+    statusEl.style.color = nextColor;
+    if (statusEl.textContent === nextText) return;
+    if (silent) {
+      const prevLive = statusEl.getAttribute("aria-live");
+      if (prevLive && prevLive !== "off") {
+        statusEl.setAttribute("aria-live", "off");
+        statusEl.textContent = nextText;
+        requestAnimationFrame(() => statusEl.setAttribute("aria-live", prevLive));
+        return;
+      }
+    }
+    statusEl.textContent = nextText;
   }
 
   function syncLabelsLang() {
@@ -443,7 +457,7 @@ export function initSupplyChain3D(stageId, opts = {}) {
     Object.values(nodeMap).forEach(({ spec, tag }) => {
       tag.textContent = zh ? spec.zh : spec.en;
     });
-    updateStatusBadge();
+    updateStatusBadge(true);
   }
 
   // Orbit & pointer raycasting state
@@ -535,20 +549,32 @@ export function initSupplyChain3D(stageId, opts = {}) {
   function setMode(nextMode) {
     mode = nextMode;
     outageWave = 0;
-    buildEdges();
+    buildEdges(false);
     if (opts.onModeChange) opts.onModeChange(mode);
   }
 
   function triggerOutage() {
     if (mode === "paper") setMode("d3");
     outageWave = 1.0;
+    if (window.SPOF && typeof window.SPOF.announce === "function") {
+      const zh = isZh();
+      const msg =
+        mode === "switch"
+          ? (zh
+              ? "上游 #4 发生故障：静默迁移后，合同 A 与合同 B 同时暴露于共享单点故障。"
+              : "Upstream #4 outage triggered: after silent switch, both Offer A and Offer B fail jointly.")
+          : (zh
+              ? "上游 #4 发生故障：共享同一上游的合同 B 双路同时中断。"
+              : "Upstream #4 outage triggered: both paths of Offer B fail jointly.");
+      window.SPOF.announce(msg, { politeness: "assertive" });
+    }
   }
 
   function resetCamera() {
     Object.assign(targetSph, defaultSpherical);
   }
 
-  buildEdges();
+  buildEdges(true);
 
   let visible = true;
   if ("IntersectionObserver" in window) {

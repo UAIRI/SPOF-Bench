@@ -35,6 +35,56 @@ window.SPOF = (function () {
     return n.toFixed(4);
   }
 
+  const liveRaf = { polite: null, assertive: null };
+
+  function ensureLiveRegions() {
+    if (!document.body) return null;
+    let polite = document.getElementById("spof-live-polite");
+    if (!polite) {
+      polite = document.createElement("div");
+      polite.id = "spof-live-polite";
+      polite.className = "sr-only";
+      polite.setAttribute("role", "status");
+      polite.setAttribute("aria-live", "polite");
+      polite.setAttribute("aria-atomic", "true");
+      document.body.appendChild(polite);
+    }
+    let assertive = document.getElementById("spof-live-assertive");
+    if (!assertive) {
+      assertive = document.createElement("div");
+      assertive.id = "spof-live-assertive";
+      assertive.className = "sr-only";
+      assertive.setAttribute("role", "alert");
+      assertive.setAttribute("aria-live", "assertive");
+      assertive.setAttribute("aria-atomic", "true");
+      document.body.appendChild(assertive);
+    }
+    return { polite, assertive };
+  }
+
+  function announce(message, options = {}) {
+    const text = String(message ?? "").trim();
+    if (!text) return;
+    const regions = ensureLiveRegions();
+    if (!regions) return;
+    const politeness =
+      options && (options.politeness === "assertive" || options.assertive === true)
+        ? "assertive"
+        : "polite";
+    const target = regions[politeness];
+    const schedule = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
+    const cancel = typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : clearTimeout;
+    if (liveRaf[politeness] !== null) {
+      cancel(liveRaf[politeness]);
+      liveRaf[politeness] = null;
+    }
+    target.textContent = "";
+    liveRaf[politeness] = schedule(() => {
+      liveRaf[politeness] = null;
+      target.textContent = text;
+    });
+  }
+
   let toastTimer = null;
   function showToast(msg) {
     let el = document.getElementById("spof-toast");
@@ -44,16 +94,25 @@ window.SPOF = (function () {
       el.className = "toast";
       document.body.appendChild(el);
     }
+    el.setAttribute("aria-hidden", "true");
     el.textContent = msg;
     el.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+    announce(msg);
   }
 
-  async function copyText(text, label = "Copied to clipboard") {
+  function defaultCopyLabel() {
+    return window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh"
+      ? "已复制到剪贴板"
+      : "Copied to clipboard";
+  }
+
+  async function copyText(text, label) {
+    const msg = label || defaultCopyLabel();
     try {
       await navigator.clipboard.writeText(text);
-      showToast(label);
+      showToast(msg);
     } catch {
       const ta = document.createElement("textarea");
       ta.value = text;
@@ -61,7 +120,7 @@ window.SPOF = (function () {
       ta.select();
       document.execCommand("copy");
       document.body.removeChild(ta);
-      showToast(label);
+      showToast(msg);
     }
   }
 
@@ -83,7 +142,7 @@ window.SPOF = (function () {
           txt = el ? el.textContent.trim() : copySpec;
         }
         if (txt) {
-          copyText(txt, btn.getAttribute("data-copy-msg") || "Copied to clipboard");
+          copyText(txt, btn.getAttribute("data-copy-msg") || undefined);
         }
       });
     });
@@ -96,8 +155,9 @@ window.SPOF = (function () {
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    ensureLiveRegions();
     bindCopyButtons();
   });
 
-  return { esc, safeColor, fmtSigned, fmtValClass, fmtP, showToast, copyText, loadJSON };
+  return { esc, safeColor, fmtSigned, fmtValClass, fmtP, announce, showToast, copyText, loadJSON };
 })();

@@ -232,7 +232,7 @@
         <!-- OPTION 3: Kumo LayerCard Interactive X-Ray Shutter -->
         <div class="kumo-layer-card" id="hero-xray-card">
           <div class="kumo-layer-head">
-            <span class="mono" style="font-size:12px;color:var(--text-color-kumo-default);" id="xray-status-label" data-i18n="home.xray.statusXray">X-ray view · True dependency graph</span>
+            <span class="mono" style="font-size:12px;color:var(--text-color-kumo-default);" id="xray-status-label" role="status" aria-live="polite" aria-atomic="true" data-i18n="home.xray.statusXray">X-ray view · Underlying dependency graph</span>
             <div class="tabs" role="tablist" aria-label="Toggle contract view vs after probing">
               <button class="tab-btn" type="button" data-shutter="paper" data-i18n="home.xray.tabPaper">On paper</button>
               <button class="tab-btn active" type="button" data-shutter="xray" data-i18n="home.xray.tabXray">After probing</button>

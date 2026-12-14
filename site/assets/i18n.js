@@ -921,7 +921,16 @@ window.SPOF_I18N = (function () {
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       const k = el.getAttribute("data-i18n");
       const val = t(k, null);
-      if (val !== null && val !== k) el.textContent = val;
+      if (val !== null && val !== k && el.textContent !== val) {
+        const prevLive = el.getAttribute("aria-live");
+        if (prevLive && prevLive !== "off") {
+          el.setAttribute("aria-live", "off");
+          el.textContent = val;
+          requestAnimationFrame(() => el.setAttribute("aria-live", prevLive));
+        } else {
+          el.textContent = val;
+        }
+      }
     });
     document.querySelectorAll("[data-i18n-html]").forEach((el) => {
       const k = el.getAttribute("data-i18n-html");

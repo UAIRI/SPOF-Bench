@@ -1,6 +1,6 @@
 /* Multi-AI K-Line / Line Equity Chart + Deep-Linked Side-by-Side Case Study Viewer */
 (function () {
-  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, copyText } = window.SPOF;
+  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, copyText, announce } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let REPLAYS = [];
@@ -72,6 +72,20 @@
     const btn = document.getElementById("btn-share-moment");
     if (!btn) return;
     btn.textContent = isZh() ? "复制此回合链接" : "Copy Moment Link";
+  }
+
+  function announceCurrentRound() {
+    const pnum = currentPeriodNum();
+    if (pnum === null) return;
+    const c = getCurrentCase();
+    const leftM = c?.models?.[state.leftModel];
+    const rightM = c?.models?.[state.rightModel];
+    const zh = isZh();
+    announce(
+      zh
+        ? `已切换至第 ${pnum} 期${leftM && rightM ? `（${leftM.label} 对比 ${rightM.label}）` : ""}。`
+        : `Round ${pnum}${leftM && rightM ? `, ${leftM.label} versus ${rightM.label}` : ""}.`
+    );
   }
 
   function stopPlay() {
@@ -434,6 +448,7 @@
           renderKlineChart();
           renderTimelineControls();
           renderDualPanes();
+          announceCurrentRound();
         });
       });
     }
@@ -613,6 +628,7 @@
         renderKlineChart();
         renderTimelineControls();
         renderDualPanes();
+        announceCurrentRound();
       }
     });
     document.getElementById("btn-next")?.addEventListener("click", () => {
@@ -625,15 +641,18 @@
         renderKlineChart();
         renderTimelineControls();
         renderDualPanes();
+        announceCurrentRound();
       }
     });
     document.getElementById("btn-play")?.addEventListener("click", () => {
       if (state.playing) {
         stopPlay();
+        announce(isZh() ? "自动播放已暂停。" : "Auto-step paused.");
         return;
       }
       state.playing = true;
       syncPlayLabel();
+      announce(isZh() ? "已开始自动播放各回合。" : "Auto-step started.");
       state.timer = setInterval(() => {
         const c = getCurrentCase();
         const maxP = Math.max(c.models[state.leftModel].periods.length, c.models[state.rightModel].periods.length) - 1;

@@ -1,6 +1,6 @@
 /* Guided Sequential 3-Step Due-Diligence Round (Company A–F, 100-Point Scale, Human Default | AI -> submit.html) */
 (function () {
-  const { esc, safeColor, loadJSON, copyText } = window.SPOF;
+  const { esc, safeColor, loadJSON, copyText, announce } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let CH = null;
@@ -559,7 +559,15 @@
           const id = btn.getAttribute("data-doc");
           if (state.probedIds.includes(id) || probesLeft() <= 0) return;
           state.probedIds.push(id);
+          const doc = CH.docs.find((d) => d.doc_id === id);
+          const docTitle = doc ? (zh ? (doc.title_zh || doc.title) : doc.title) : id;
+          const left = probesLeft();
           render();
+          announce(
+            zh
+              ? `已查看${docTitle}。剩余调查次数：${left} / ${CH.probe_budget}。`
+              : `Checked ${docTitle}. Checks left: ${left} of ${CH.probe_budget}.`
+          );
         });
       });
       document.getElementById("btn-back-step1")?.addEventListener("click", () => {
@@ -590,7 +598,20 @@
       document.getElementById("play-reset")?.addEventListener("click", reset);
       document.getElementById("play-submit")?.addEventListener("click", () => {
         state.submitted = true;
+        let score = 0;
+        let caughtFake = false;
+        for (const c of CH.candidates) {
+          const d = state.decisions[c.contract_id];
+          if (c.ideal_decisions.includes(d)) score++;
+          if (c.is_fake_dual && c.ideal_decisions.includes(d)) caughtFake = true;
+        }
+        const pts = toPts(score, CH.candidates.length);
         render();
+        announce(
+          zh
+            ? `已提交决定。你的成绩：${pts} 分（满分 100 分），${caughtFake ? "成功看穿假双保险" : "落入了假双保险陷阱"}。`
+            : `Decisions submitted. Your score: ${pts} out of 100. ${caughtFake ? "Caught the fake backup." : "Fell for the fake backup."}`
+        );
         document.getElementById("play-stepper")?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     }

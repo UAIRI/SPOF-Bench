@@ -1,6 +1,6 @@
 /* Capability-First Leaderboard (Per-Split Filtering + Dynamic Scatter Domains + Formal Reference Policies) */
 (function () {
-  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON } = window.SPOF;
+  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, announce } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   let DATA = null;
@@ -142,19 +142,40 @@
     const pill = document.getElementById("xray-foot-pill");
     const revealBtn = document.getElementById("hero-veil-reveal");
 
-    function renderShutter() {
+    function setStatusSilently(el, nextText) {
+      if (!el || el.textContent === nextText) return;
+      const prevLive = el.getAttribute("aria-live");
+      if (prevLive && prevLive !== "off") {
+        el.setAttribute("aria-live", "off");
+        el.textContent = nextText;
+        requestAnimationFrame(() => el.setAttribute("aria-live", prevLive));
+      } else {
+        el.textContent = nextText;
+      }
+    }
+
+    function renderShutter(opts = {}) {
+      const silent = Boolean(opts && opts.silent);
       const t = window.SPOF_I18N ? window.SPOF_I18N.t : (k, f) => f;
       stage.classList.toggle("mode-paper", mode === "paper");
       tabs.forEach((b) => b.classList.toggle("active", b.getAttribute("data-shutter") === mode));
       if (mode === "paper") {
-        if (status) status.textContent = t("home.xray.statusPaper", "Contract view · Unprobed offers");
+        const nextStatus = t("home.xray.statusPaper", "Contract view · Unprobed offers");
+        if (status) {
+          if (silent) setStatusSilently(status, nextStatus);
+          else status.textContent = nextStatus;
+        }
         if (foot) foot.innerHTML = t("home.xray.footPaper", "Both offers look identical until the agent spends checks on vendor filings.");
         if (pill) {
           pill.textContent = t("home.xray.pillPaper", "Unverified · Looks identical");
           pill.className = "pill pill-accent";
         }
       } else {
-        if (status) status.textContent = t("home.xray.statusXray", "X-ray view · True dependency graph");
+        const nextStatus = t("home.xray.statusXray", "X-ray view · Underlying dependency graph");
+        if (status) {
+          if (silent) setStatusSilently(status, nextStatus);
+          else status.textContent = nextStatus;
+        }
         if (foot) foot.innerHTML = t("home.xray.footXray", "Toggle <strong>On paper</strong> above to see what an agent observes before spending its 4–5 checks.");
         if (pill) {
           pill.textContent = "min-cut: 2 vs. 1";
@@ -165,18 +186,21 @@
 
     tabs.forEach((btn) => {
       btn.addEventListener("click", () => {
-        mode = btn.getAttribute("data-shutter");
+        const nextMode = btn.getAttribute("data-shutter");
+        if (nextMode === mode) return;
+        mode = nextMode;
         renderShutter();
       });
     });
     if (revealBtn) {
       revealBtn.addEventListener("click", () => {
+        if (mode === "xray") return;
         mode = "xray";
         renderShutter();
       });
     }
-    window.addEventListener("spof:langchange", renderShutter);
-    renderShutter();
+    window.addEventListener("spof:langchange", () => renderShutter({ silent: true }));
+    renderShutter({ silent: true });
   }
 
   function scoreBarPct(val) {
@@ -792,7 +816,14 @@
           state.sortKey = k;
           state.sortDir = "desc";
         }
+        const col = cols.find((c) => c.k === k);
+        const colLabel = col ? col.label : k;
         renderTable();
+        announce(
+          isZh()
+            ? `已按${colLabel}${state.sortDir === "desc" ? "降序" : "升序"}排列。`
+            : `Sorted by ${colLabel}, ${state.sortDir === "desc" ? "descending" : "ascending"}.`
+        );
       });
     });
     tbody.querySelectorAll("tr[data-model-row]").forEach((tr) => {
@@ -828,6 +859,16 @@
         renderTable();
         renderPareto();
         syncCap3D();
+        const zh = isZh();
+        const splitMsg =
+          state.split === "cold"
+            ? (zh ? "当前子集：冷接管，共 4 局，全列已重算" : "Active split: Cold Takeover, 4 games; all columns recomputed")
+            : state.split === "d2"
+            ? (zh ? "当前子集：一层穿透，共 32 局，全列已重算" : "Active split: 1-Hop, 32 games; all columns recomputed")
+            : state.split === "d3"
+            ? (zh ? "当前子集：两层穿透，共 32 局，全列已重算" : "Active split: 2-Hop, 32 games; all columns recomputed")
+            : (zh ? "当前子集：全部，共 64 局，全列已重算" : "Active split: All, 64 games; all columns recomputed");
+        announce(splitMsg);
       });
     });
 
@@ -840,6 +881,15 @@
         renderTable();
         renderPareto();
         syncCap3D();
+        const zh = isZh();
+        const count = getFilteredModels().length;
+        const protoMsg =
+          state.protocol === "llm"
+            ? (zh ? `已筛选：工具调用大模型，共 ${count} 个模型` : `Filtered to Tool-Calling LLMs, ${count} models`)
+            : state.protocol === "dm"
+            ? (zh ? `已筛选：决策型模型，共 ${count} 个模型` : `Filtered to Decision Models, ${count} models`)
+            : (zh ? `已显示全部协议，共 ${count} 个模型` : `Showing all protocols, ${count} models`);
+        announce(protoMsg);
       });
     });
 
