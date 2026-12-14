@@ -2,8 +2,11 @@
 (function () {
   const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, initSegmentedControl } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
+  const t = (key, fallback) => (window.SPOF_I18N ? window.SPOF_I18N.t(key, fallback) : fallback);
 
   let DATA = null;
+  let xaxisControl = null;
+  let protocolControl = null;
   let state = {
     xAxis: "trapsel",    // capability-first default: Backup Selectivity
     split: "all",        // all | d2 | d3 | cold
@@ -42,16 +45,45 @@
   }
 
   function niceBounds(values, padRatio, minSpan, clampMin, clampMax) {
-    let lo = Math.min(...values);
-    let hi = Math.max(...values);
-    const span = Math.max(minSpan, hi - lo);
-    lo -= span * padRatio;
-    hi += span * padRatio;
-    if (clampMin !== undefined) lo = Math.max(clampMin, lo);
-    if (clampMax !== undefined) hi = Math.min(clampMax, hi);
-    const rawStep = (hi - lo) / 5;
-    const mag = Math.pow(10, Math.floor(Math.log10(Math.max(1e-6, rawStep))));
-    const step = [1, 2, 2.5, 5, 10].find((k) => k * mag >= rawStep) * mag;
+    const finite = Array.isArray(values)
+      ? values.filter((v) => typeof v === "number" && Number.isFinite(v))
+      : [];
+    const safeMinSpan = Number.isFinite(minSpan) && minSpan > 0 ? minSpan : 100;
+    const safePad = Number.isFinite(padRatio) && padRatio >= 0 ? padRatio : 0.1;
+
+    let lo;
+    let hi;
+    if (finite.length === 0) {
+      if (clampMin !== undefined && clampMax !== undefined && clampMax > clampMin) {
+        lo = clampMin;
+        hi = clampMax;
+      } else if (clampMin !== undefined) {
+        lo = clampMin;
+        hi = clampMin + safeMinSpan;
+      } else if (clampMax !== undefined) {
+        hi = clampMax;
+        lo = clampMax - safeMinSpan;
+      } else {
+        lo = -safeMinSpan / 2;
+        hi = safeMinSpan / 2;
+      }
+    } else {
+      lo = Math.min(...finite);
+      hi = Math.max(...finite);
+      const span = Math.max(safeMinSpan, hi - lo);
+      lo -= span * safePad;
+      hi += span * safePad;
+      if (clampMin !== undefined) lo = Math.max(clampMin, lo);
+      if (clampMax !== undefined) hi = Math.min(clampMax, hi);
+      if (hi <= lo) {
+        hi = lo + safeMinSpan;
+        if (clampMax !== undefined) hi = Math.min(clampMax, hi);
+      }
+    }
+
+    const rawStep = Math.max(1e-6, (hi - lo) / 5);
+    const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+    const step = ([1, 2, 2.5, 5, 10].find((k) => k * mag >= rawStep) || 10) * mag;
     const dMin = Math.floor(lo / step) * step;
     const dMax = Math.ceil(hi / step) * step;
     const ticks = [];
@@ -264,10 +296,61 @@
     return label.slice(0, 20) + "…";
   }
 
+  function estimateTextWidth(text, asciiPx, widePx) {
+    let width = 0;
+    for (const ch of String(text ?? "")) {
+      width += ch.charCodeAt(0) > 0x7f ? widePx : asciiPx;
+    }
+    return width;
+  }
+
+  function estimateLabelWidth(title, subMeta) {
+    const titleW = estimateTextWidth(title, 7.2, 12);
+    const subW = estimateTextWidth(subMeta, 6.6, 11);
+    return Math.ceil(Math.max(titleW, subW)) + 10;
+  }
+
+  function formatLegendLabel(m, zh) {
+    if (m.is_decision_model) {
+      return zh
+        ? `${m.label}（${m.edition_badge_zh || "决策型模型"}）`
+        : `${m.label} (${m.edition_badge || "Decision Model"})`;
+    }
+    if (m.key === "qwen-max") {
+      return zh ? "Qwen-Max（非推理）" : "Qwen-Max (non-reasoning)";
+    }
+    return m.label;
+  }
+
+  function renderLegend(plotModels) {
+    const host = document.getElementById("pareto-legend-items");
+    if (!host) return;
+    const zh = isZh();
+
+    if (!plotModels || plotModels.length === 0) {
+      const isDmProbe = state.protocol === "dm" && state.xAxis === "probe";
+      const msg = isDmProbe
+        ? t("home.pareto.legendEmptyDmProbe", zh ? "决策型模型在一手文档占比维度无可绘制模型" : "No models plotted for Decision Models on Primary-doc %")
+        : t("home.pareto.legendEmptyGeneric", zh ? "当前筛选条件下无可绘制模型" : "No models plotted for the active filter");
+      host.innerHTML = `<span class="legend-empty">${esc(msg)}</span>`;
+      return;
+    }
+
+    host.innerHTML = plotModels
+      .map((m) => {
+        const isDm = Boolean(m.is_decision_model);
+        const color = safeColor(m.color);
+        const label = formatLegendLabel(m, zh);
+        return `<span class="legend-item"><span class="dot${isDm ? " model-dot-diamond" : ""}" style="background:${color}"></span> <span>${esc(label)}</span></span>`;
+      })
+      .join("");
+  }
+
   function renderPareto() {
     const host = document.getElementById("pareto-chart-container");
     const tt = document.getElementById("pareto-tooltip");
     if (!host || !DATA) return;
+    if (tt) tt.classList.remove("visible");
 
     const zh = isZh();
     const cfg = X_AXES[state.xAxis];
@@ -299,6 +382,10 @@
       ? models.filter((m) => getSplit(m).underlying_probe_pct !== null && !m.is_full_context)
       : models;
 
+    renderLegend(plotModels);
+
+    const isEmpty = plotModels.length === 0;
+
     // Dynamic Y domain from models (with SE) + visible reference lines
     const yVals = [];
     for (const m of plotModels) {
@@ -315,19 +402,17 @@
     const yScale = (y) => pad.top + ((yB.max - y) / (yB.max - yB.min)) * ph;
     const xScale = (x) => pad.left + ((x - xB.min) / (xB.max - xB.min)) * pw;
 
-    let svg = `<svg class="pareto-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="SPOF-Bench Capability Profile Plot">`;
+    let svg = `<svg class="pareto-svg${isEmpty ? " pareto-svg-empty" : ""}" viewBox="0 0 ${W} ${H}" role="img" aria-label="SPOF-Bench Capability Profile Plot">`;
 
+    svg += `<g class="pareto-dimmable">`;
     for (const yt of yB.ticks) {
       const py = yScale(yt);
       const isZero = Math.abs(yt) < 0.01;
       svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${py.toFixed(1)}" y2="${py.toFixed(1)}" stroke="var(--border)" stroke-width="${isZero ? 1.5 : 1}" />`;
-      svg += `<text x="${pad.left - 10}" y="${(py + 4).toFixed(1)}" text-anchor="end" font-family="var(--mono)" font-size="11" fill="var(--muted)">${yt > 0 ? "+$" + Math.round(yt) + "k" : yt < 0 ? "-$" + Math.abs(Math.round(yt)) + "k" : "$0"}</text>`;
     }
-
     for (const xt of xB.ticks) {
       const px = xScale(xt);
       svg += `<line x1="${px.toFixed(1)}" x2="${px.toFixed(1)}" y1="${pad.top}" y2="${H - pad.bottom}" stroke="var(--border)" stroke-width="1" stroke-dasharray="2,4" />`;
-      svg += `<text x="${px.toFixed(1)}" y="${H - pad.bottom + 18}" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--muted)">${cfg.fmt(xt)}</text>`;
     }
 
     // De-overlap right-hand reference line labels
@@ -342,8 +427,24 @@
       svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${rl.py.toFixed(1)}" y2="${rl.py.toFixed(1)}" stroke="${rl.color}" stroke-width="1.2" stroke-dasharray="${rl.dash}" opacity="0.65" />`;
       svg += `<text x="${W - pad.right + 8}" y="${(rl.ly + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="10.5" font-weight="600" fill="${rl.color}">${esc(lbl)}</text>`;
     }
+    svg += `</g>`;
+
+    for (const yt of yB.ticks) {
+      const py = yScale(yt);
+      svg += `<text x="${pad.left - 10}" y="${(py + 4).toFixed(1)}" text-anchor="end" font-family="var(--mono)" font-size="11" fill="var(--muted)">${yt > 0 ? "+$" + Math.round(yt) + "k" : yt < 0 ? "-$" + Math.abs(Math.round(yt)) + "k" : "$0"}</text>`;
+    }
+
+    for (const xt of xB.ticks) {
+      const px = xScale(xt);
+      svg += `<text x="${px.toFixed(1)}" y="${H - pad.bottom + 18}" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--muted)">${cfg.fmt(xt)}</text>`;
+    }
 
     const placedLabels = [];
+    const minLy = pad.top + 14;
+    const maxLy = H - pad.bottom - 16;
+    const minGap = 29;
+    let labelsSvg = "";
+
     for (const m of plotModels) {
       const s = getSplit(m);
       const cx = xScale(cfg.getX(m));
@@ -413,27 +514,78 @@
         ly = cy + 16;
       }
 
-      // Bounding-box aware collision nudge for nearby labels
-      const estW = 148;
-      const xMin = anchor === "start" ? lx : lx - estW;
-      const xMax = anchor === "start" ? lx + estW : lx;
-      for (let pass = 0; pass < 3; pass++) {
-        for (const prev of placedLabels) {
-          const xOverlap = xMin < prev.xMax && xMax > prev.xMin;
-          if (xOverlap && Math.abs(prev.ly - ly) < 30) {
-            ly = ly >= prev.ly ? prev.ly + 31 : prev.ly - 31;
-          }
-        }
-      }
-      ly = Math.max(pad.top + 14, Math.min(H - pad.bottom - 20, ly));
-      placedLabels.push({ xMin, xMax, ly });
-
+      const titleText = shortChartLabel(m.label);
       const subMeta = (m.is_full_context || s.underlying_probe_pct === null)
         ? `${fmtMoneyK(s.delta_v)} · ${zh ? "决策型模型" : "Decision Model"}`
         : `${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} ${s.underlying_probe_pct}%`;
-      svg += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="#ffffff">${esc(shortChartLabel(m.label))}</text>`;
-      svg += `<text x="${lx.toFixed(1)}" y="${(ly + 14).toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(subMeta)}</text>`;
+
+      // Bounding-box aware nearest-slot collision avoidance within [minLy, maxLy]
+      const estW = estimateLabelWidth(titleText, subMeta);
+      let xMin = anchor === "start" ? lx : lx - estW;
+      let xMax = anchor === "start" ? lx + estW : lx;
+      ly = Math.max(minLy, Math.min(maxLy, ly));
+      const initialLy = ly;
+
+      const collidesBox = (candXMin, candXMax, candY) =>
+        placedLabels.some((prev) => candXMin < prev.xMax && candXMax > prev.xMin && Math.abs(prev.ly - candY) < minGap);
+
+      const findFreeY = (candXMin, candXMax) => {
+        let bestY = null;
+        let bestDist = Infinity;
+        for (let cand = minLy; cand <= maxLy; cand += 1) {
+          if (!collidesBox(candXMin, candXMax, cand)) {
+            const dist = Math.abs(cand - initialLy);
+            if (dist < bestDist) {
+              bestDist = dist;
+              bestY = cand;
+            }
+          }
+        }
+        return bestY;
+      };
+
+      if (collidesBox(xMin, xMax, ly)) {
+        const sameSideY = findFreeY(xMin, xMax);
+        const sameSideDist = sameSideY !== null ? Math.abs(sameSideY - initialLy) : Infinity;
+
+        if (sameSideY !== null && sameSideDist <= 55) {
+          ly = sameSideY;
+        } else {
+          const altAnchor = anchor === "start" ? "end" : "start";
+          const altLx = altAnchor === "start" ? cx + r + 10 : cx - r - 10;
+          const altXMin = altAnchor === "start" ? altLx : altLx - estW;
+          const altXMax = altAnchor === "start" ? altLx + estW : altLx;
+          const altInBounds = altXMin >= pad.left - 8 && altXMax <= W - pad.right + 8;
+          const altY = altInBounds ? findFreeY(altXMin, altXMax) : null;
+          const altDist = altY !== null ? Math.abs(altY - initialLy) : Infinity;
+
+          if (altY !== null && altDist < sameSideDist) {
+            anchor = altAnchor;
+            lx = altLx;
+            xMin = altXMin;
+            xMax = altXMax;
+            ly = altY;
+          } else if (sameSideY !== null) {
+            ly = sameSideY;
+          } else {
+            const fallbackAltY = findFreeY(altXMin, altXMax);
+            if (fallbackAltY !== null) {
+              anchor = altAnchor;
+              lx = altLx;
+              xMin = altXMin;
+              xMax = altXMax;
+              ly = fallbackAltY;
+            }
+          }
+        }
+      }
+
+      placedLabels.push({ xMin, xMax, ly });
+
+      labelsSvg += `<text class="pareto-label-title" data-key="${esc(m.key)}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="#ffffff">${esc(titleText)}</text>`;
+      labelsSvg += `<text class="pareto-label-sub" data-key="${esc(m.key)}" x="${lx.toFixed(1)}" y="${(ly + 14).toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(subMeta)}</text>`;
     }
+    svg += labelsSvg;
 
     const splitTitleTag =
       state.split === "d2"
@@ -448,8 +600,57 @@
     svg += `<line x1="${pad.left}" x2="${pad.left}" y1="${pad.top}" y2="${H - pad.bottom}" stroke="var(--border-strong)" stroke-width="1.2" />`;
     svg += `<text x="${pad.left + pw / 2}" y="${H - 12}" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">${esc(zh ? cfg.label_zh : cfg.label)}</text>`;
     svg += `<text x="18" y="${pad.top + ph / 2}" text-anchor="middle" transform="rotate(-90 18 ${pad.top + ph / 2})" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">${zh ? "平均净收益 ($k)" : "Mean Net Gain ($k)"}</text>`;
-    svg += `<text x="${pad.left + 8}" y="${pad.top + 13}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(splitTitleTag)}</text>`;
+    svg += `<g class="pareto-dimmable"><text x="${pad.left + 8}" y="${pad.top + 13}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(splitTitleTag)}</text></g>`;
     svg += `</svg>`;
+
+    if (isEmpty) {
+      const isDmProbe = state.protocol === "dm" && state.xAxis === "probe";
+      const emptyTitle = isDmProbe
+        ? t("home.pareto.emptyDmProbeTitle", zh ? "一手文档占比不适用于决策型模型" : "Primary-doc % does not apply to Decision Models")
+        : t("home.pareto.emptyGenericTitle", zh ? "当前视图无可绘制模型" : "No models plotted for this view");
+      const emptyBody = isDmProbe
+        ? t("home.pareto.emptyDmProbeBody", zh ? "全量披露决策型模型在每期直接接收全部披露信息，不执行限额查档。" : "Full-context Decision Models receive all disclosures inline and perform 0 budgeted checks.")
+        : t("home.pareto.emptyGenericBody", zh ? "当前协议、子集与横轴指标组合下暂无可绘制的模型数据。" : "No models match the active protocol, split, and X-axis metric.");
+      const btnTrapsel = state.xAxis !== "trapsel"
+        ? `<button type="button" class="btn btn-sm pareto-empty-btn-primary" data-empty-action="trapsel">${esc(t("home.pareto.emptyActionTrapsel", zh ? "切换至备份签约选择性" : "Switch to Backup selectivity"))}</button>`
+        : "";
+      const btnAll = state.protocol !== "all"
+        ? `<button type="button" class="btn btn-sm" data-empty-action="all">${esc(t("home.pareto.emptyActionAll", zh ? "显示全部协议" : "Show All Protocols"))}</button>`
+        : "";
+      const actionsHtml = (btnTrapsel || btnAll)
+        ? `<div class="pareto-empty-actions">${btnTrapsel}${btnAll}</div>`
+        : "";
+
+      host.innerHTML = `${svg}<div class="pareto-empty-overlay" role="status" aria-live="polite"><div class="pareto-empty-card"><h3 class="pareto-empty-title">${esc(emptyTitle)}</h3><p class="pareto-empty-desc">${esc(emptyBody)}</p>${actionsHtml}</div></div>`;
+
+      const switchTrapselBtn = host.querySelector('[data-empty-action="trapsel"]');
+      if (switchTrapselBtn) {
+        switchTrapselBtn.addEventListener("click", () => {
+          if (xaxisControl) {
+            xaxisControl.setActive("trapsel");
+          } else {
+            state.xAxis = "trapsel";
+            renderPareto();
+          }
+        });
+      }
+      const switchAllBtn = host.querySelector('[data-empty-action="all"]');
+      if (switchAllBtn) {
+        switchAllBtn.addEventListener("click", () => {
+          if (protocolControl) {
+            protocolControl.setActive("all");
+          } else {
+            state.protocol = "all";
+            state.expandedKey = null;
+            state.highlightedKey = null;
+            renderTable();
+            renderPareto();
+            syncCap3D();
+          }
+        });
+      }
+      return;
+    }
 
     host.innerHTML = svg;
 
@@ -927,7 +1128,7 @@
     DATA = await loadJSON("data/benchmark_data.json");
     hydrateHeroKpis();
 
-    initSegmentedControl("#xaxis-tabs", {
+    xaxisControl = initSegmentedControl("#xaxis-tabs", {
       valueAttr: "data-xaxis",
       initialValue: state.xAxis,
       onChange: (val) => {
@@ -949,7 +1150,7 @@
       },
     });
 
-    initSegmentedControl("#protocol-tabs", {
+    protocolControl = initSegmentedControl("#protocol-tabs", {
       valueAttr: "data-protocol",
       initialValue: state.protocol,
       onChange: (val) => {
@@ -997,6 +1198,12 @@
     renderTable();
     syncCap3D();
   }
+
+  window.SPOF_LEADERBOARD_UTILS = {
+    niceBounds,
+    shortChartLabel,
+    estimateLabelWidth,
+  };
 
   document.addEventListener("DOMContentLoaded", () => {
     initHeroXrayShutter();
