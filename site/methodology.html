@@ -289,6 +289,9 @@
                   </table>
                 </div>
               </div>
+              <p class="validation-footnote" style="margin:10px 0 0;font-size:12.5px;line-height:1.55;color:var(--muted);" data-i18n-html="meth.aud.footnote">
+                <strong>Note on 2-Hop (D3) L2 GBM check:</strong> In the frozen v0.7.0 45-world audit (678 dual candidates), the 2-Hop dual-path HistGradientBoosting numeric probe measured <code>AUC = 0.5770</code>, exceeding the <code>|AUC &minus; 0.5| &le; 0.07</code> bound by <code>+0.0070</code> due to small-sample variance (all other L2, paraphrase, and structural gates pass). On an expanded 200-world diagnostic check (3,081 dual candidates), the same probe drops to <code>AUC = 0.5179</code> (PASS). Frozen v0.7.0 pack hashes remain unchanged.
+              </p>
             </div>
 
             <!-- Paired Student-t & All-Model Holm-Bonferroni Table -->

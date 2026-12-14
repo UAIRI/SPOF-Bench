@@ -13,10 +13,12 @@ Usage:
 
 from __future__ import annotations
 
+import argparse
 import json
+import sys
 import time
 from collections import Counter
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
@@ -41,7 +43,7 @@ from forkbench.benchmark_pack import (
 )
 from forkbench.engine import AvailabilityBrokerEnv, deserialize_world_state
 from forkbench.harness import AgentHarness
-from forkbench.qc import run_l2_qc_audit, run_paraphrase_qc_audit, run_structural_leakage_qc
+from forkbench.qc import QCReport, run_l2_qc_audit, run_paraphrase_qc_audit, run_structural_leakage_qc
 from forkbench.renderer import ProseStyle, Skin
 from forkbench.text_baselines import InformationFairReferencePolicy, SmallLLMSingleDocAgent
 from forkbench.types import DifficultyTier, PerturbationType, ReviewerTier, WorldConfig
@@ -231,26 +233,113 @@ def _build_clean4t0_control_pack(core: BenchmarkPack, runoff_samples: int = 1500
     )
 
 
-def main() -> None:
+def serialize_qc_report(rep: QCReport) -> dict[str, Any]:
+    """Serialize all QCReport fields into a JSON-compatible dictionary."""
+    data = asdict(rep)
+    data["dual_brief_t23_perm_ci95"] = [float(x) for x in rep.dual_brief_t23_perm_ci95]
+    data["gate_details"] = {str(k): bool(v) for k, v in rep.gate_details.items()}
+    data["passed_all_gates"] = bool(rep.passed_all_gates)
+    return data
+
+
+def build_qc_l2_section(
+    qc_l2_d2: QCReport,
+    qc_l2_d3: QCReport,
+    existing_followup: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build qc_l2 payload with full QCReport fields while preserving legacy keys."""
+    d2_full = serialize_qc_report(qc_l2_d2)
+    d3_full = serialize_qc_report(qc_l2_d3)
+    section: dict[str, Any] = {
+        "D2_passed": d2_full["passed_all_gates"],
+        "D3_passed": d3_full["passed_all_gates"],
+        "D2_gates": d2_full["gate_details"],
+        "D3_gates": d3_full["gate_details"],
+        "D2": d2_full,
+        "D3": d3_full,
+        "D2_metrics": dict(d2_full),
+        "D3_metrics": dict(d3_full),
+    }
+    if existing_followup is not None:
+        section["D3_followup_200w"] = existing_followup
+    return section
+
+
+def collect_failed_qc_gates(report: dict[str, Any]) -> list[str]:
+    """Return a list of all failing gate identifiers across qc_l2, qc_paraphrase, and qc_structural_gates_6_7."""
+    failures: list[str] = []
+
+    qc_l2 = report.get("qc_l2") or {}
+    for tier in ("D2", "D3"):
+        passed_key = f"{tier}_passed"
+        if passed_key in qc_l2 and not bool(qc_l2[passed_key]):
+            failures.append(f"qc_l2.{passed_key}")
+        gates = qc_l2.get(f"{tier}_gates") or (qc_l2.get(tier) or {}).get("gate_details") or {}
+        for gname, gok in gates.items():
+            if not bool(gok):
+                failures.append(f"qc_l2.{tier}.{gname}")
+
+    for section_name in ("qc_paraphrase", "qc_structural_gates_6_7"):
+        section = report.get(section_name) or {}
+        for tier in ("D2", "D3"):
+            entry = section.get(tier) or {}
+            if "passed_all_gates" in entry and not bool(entry["passed_all_gates"]):
+                failures.append(f"{section_name}.{tier}.passed_all_gates")
+            for gname, gok in (entry.get("gate_details") or {}).items():
+                if not bool(gok):
+                    failures.append(f"{section_name}.{tier}.{gname}")
+
+    return failures
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description="Build, verify, and audit SPOF-Bench v0.7.0 packs.")
+    ap.add_argument(
+        "--strict-qc",
+        action="store_true",
+        help="Abort with a non-zero exit code if any gate in qc_l2, qc_paraphrase, or qc_structural_gates_6_7 fails.",
+    )
+    ap.add_argument(
+        "--audit-only",
+        action="store_true",
+        help="Load existing frozen v0.7.0 packs without modifying them and refresh artifacts/v07_pack_audit.json.",
+    )
+    return ap.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = _parse_args(argv)
     t0 = time.time()
-    print("[1/5] Building & verifying SPOFBench-Mini v0.7 (42 items, k=8, zero-shortcut)...", flush=True)
-    mini = build_benchmark_pack(preset="mini_v07", runoff_samples=1500)
-    mini.save(MINI_OUT)
-    BenchmarkPack.load(MINI_OUT, verify=True)
-    print(f"      Saved {MINI_OUT} (n={len(mini.items)}, sha256={mini.pack_hash[:16]}...)", flush=True)
+    existing_audit: dict[str, Any] = {}
+    if AUDIT_OUT.exists():
+        existing_audit = json.loads(AUDIT_OUT.read_text(encoding="utf-8"))
 
-    print("[2/5] Building & verifying SPOFBench-Core v0.7 (200 items, k=8, zero-shortcut)...", flush=True)
-    core = build_benchmark_pack(preset="core_v07", runoff_samples=1500)
-    core.save(CORE_OUT)
-    BenchmarkPack.load(CORE_OUT, verify=True)
-    grp_counts = dict(Counter(it.group for it in core.items))
-    print(f"      Saved {CORE_OUT} (n={len(core.items)}, groups={grp_counts}, sha256={core.pack_hash[:16]}...)", flush=True)
+    if args.audit_only:
+        print("[1/3] Loading & verifying frozen v0.7.0 packs (read-only)...", flush=True)
+        mini = BenchmarkPack.load(MINI_OUT, verify=True)
+        core = BenchmarkPack.load(CORE_OUT, verify=True)
+        clean4 = BenchmarkPack.load(CLEAN4T0_OUT, verify=True)
+        grp_counts = dict(Counter(it.group for it in core.items))
+        print(f"      Verified mini={mini.pack_hash[:16]}... core={core.pack_hash[:16]}... clean4={clean4.pack_hash[:16]}...", flush=True)
+    else:
+        print("[1/5] Building & verifying SPOFBench-Mini v0.7 (42 items, k=8, zero-shortcut)...", flush=True)
+        mini = build_benchmark_pack(preset="mini_v07", runoff_samples=1500)
+        mini.save(MINI_OUT)
+        BenchmarkPack.load(MINI_OUT, verify=True)
+        print(f"      Saved {MINI_OUT} (n={len(mini.items)}, sha256={mini.pack_hash[:16]}...)", flush=True)
 
-    print("[3/5] Building & verifying unconfounded 4xT0 Clean-Reviewer control pack (32 items)...", flush=True)
-    clean4 = _build_clean4t0_control_pack(core, runoff_samples=1500)
-    clean4.save(CLEAN4T0_OUT)
-    BenchmarkPack.load(CLEAN4T0_OUT, verify=True)
-    print(f"      Saved {CLEAN4T0_OUT} (n={len(clean4.items)}, sha256={clean4.pack_hash[:16]}...)", flush=True)
+        print("[2/5] Building & verifying SPOFBench-Core v0.7 (200 items, k=8, zero-shortcut)...", flush=True)
+        core = build_benchmark_pack(preset="core_v07", runoff_samples=1500)
+        core.save(CORE_OUT)
+        BenchmarkPack.load(CORE_OUT, verify=True)
+        grp_counts = dict(Counter(it.group for it in core.items))
+        print(f"      Saved {CORE_OUT} (n={len(core.items)}, groups={grp_counts}, sha256={core.pack_hash[:16]}...)", flush=True)
+
+        print("[3/5] Building & verifying unconfounded 4xT0 Clean-Reviewer control pack (32 items)...", flush=True)
+        clean4 = _build_clean4t0_control_pack(core, runoff_samples=1500)
+        clean4.save(CLEAN4T0_OUT)
+        BenchmarkPack.load(CLEAN4T0_OUT, verify=True)
+        print(f"      Saved {CLEAN4T0_OUT} (n={len(clean4.items)}, sha256={clean4.pack_hash[:16]}...)", flush=True)
 
     print("[4/5] Running full QC Gates 1-7 (L2 + Paraphrase + Structural Zero-Shortcut)...", flush=True)
     qc_l2_d2 = run_l2_qc_audit(DifficultyTier.D2_FRONTIER, seeds=list(range(3000, 3045)), periods_per_world=5)
@@ -261,59 +350,45 @@ def main() -> None:
     qc_struct_d3 = run_structural_leakage_qc(DifficultyTier.D3_HIGH_CEILING, seeds=list(range(4000, 4040)), periods_per_world=8)
     p0_mod_audit = _audit_pack_p0_mod10(core)
 
-    print("[5/5] Evaluating Sanity Ladder + Offline Baselines on Core v0.7 Base-64...", flush=True)
     base_items = [it for it in core.items if it.group == "base"]
-    l1_ladder = {
-        "do_nothing": _eval_l1_policy_on_base(core, AllRejectPolicy(), "AllReject (DoNothing)"),
-        "overcautious_all_red": _eval_l1_policy_on_base(core, OverCautiousRedundancyPolicy(), "OverCautious-AllRed"),
-        "surface_scorecard": _eval_l1_policy_on_base(core, SurfaceScorecardPolicy(), "Surface-Scorecard"),
-        "single_doc_proxy": _eval_l1_policy_on_base(core, SingleDocProxyPolicy(), "SingleDoc-Proxy"),
-        "full_ref": _eval_l1_policy_on_base(core, ReferencePolicy(), "ReferencePolicy (FullRef)"),
-        "balanced_ref": _eval_l1_policy_on_base(core, make_balanced_reference_policy(), "Balanced-Ref (BalRef)"),
-    }
-    b_small_llm = _eval_offline_agent_on_base(core, lambda: SmallLLMSingleDocAgent(backend=None), "SmallLLM_SingleDoc (tool-free)")
-    b_dec_fair = _eval_offline_agent_on_base(core, lambda: InformationFairReferencePolicy(use_regex_only=False), "FairRef_Decoupled (v0.7 visible-facts)")
+    if args.audit_only and "core_base64_sanity_ladder" in existing_audit and "core_base64_offline_text_baselines" in existing_audit:
+        print("[5/5] Preserving verified Sanity Ladder + Offline Baselines from existing audit...", flush=True)
+        l1_ladder = existing_audit["core_base64_sanity_ladder"]
+        offline_text_baselines = existing_audit["core_base64_offline_text_baselines"]
+        b_small_llm = offline_text_baselines["small_llm_singledoc"]
+        b_dec_fair = offline_text_baselines["fairref_decoupled"]
+    else:
+        print("[5/5] Evaluating Sanity Ladder + Offline Baselines on Core v0.7 Base-64...", flush=True)
+        l1_ladder = {
+            "do_nothing": _eval_l1_policy_on_base(core, AllRejectPolicy(), "AllReject (DoNothing)"),
+            "overcautious_all_red": _eval_l1_policy_on_base(core, OverCautiousRedundancyPolicy(), "OverCautious-AllRed"),
+            "surface_scorecard": _eval_l1_policy_on_base(core, SurfaceScorecardPolicy(), "Surface-Scorecard"),
+            "single_doc_proxy": _eval_l1_policy_on_base(core, SingleDocProxyPolicy(), "SingleDoc-Proxy"),
+            "full_ref": _eval_l1_policy_on_base(core, ReferencePolicy(), "ReferencePolicy (FullRef)"),
+            "balanced_ref": _eval_l1_policy_on_base(core, make_balanced_reference_policy(), "Balanced-Ref (BalRef)"),
+        }
+        b_small_llm = _eval_offline_agent_on_base(core, lambda: SmallLLMSingleDocAgent(backend=None), "SmallLLM_SingleDoc (tool-free)")
+        b_dec_fair = _eval_offline_agent_on_base(core, lambda: InformationFairReferencePolicy(use_regex_only=False), "FairRef_Decoupled (v0.7 visible-facts)")
+        offline_text_baselines = {
+            "small_llm_singledoc": b_small_llm,
+            "fairref_decoupled": b_dec_fair,
+            "pack_do_nothing_mean": round(float(np.mean([it.do_nothing_delta_v for it in base_items])), 2),
+            "pack_fair_ref_mean": round(float(np.mean([it.fair_reference_delta_v for it in base_items])), 2),
+            "pack_full_ref_mean": round(float(np.mean([it.reference_delta_v for it in base_items])), 2),
+        }
 
+    existing_followup = (existing_audit.get("qc_l2") or {}).get("D3_followup_200w")
     report = {
         "schema_version": "spofbench_v07_pack_audit_v1",
         "runtime_s": round(time.time() - t0, 1),
         "mini_v07": {"path": str(MINI_OUT), "n_items": len(mini.items), "pack_hash": mini.pack_hash, "metadata": mini.metadata},
         "core_v07": {"path": str(CORE_OUT), "n_items": len(core.items), "pack_hash": core.pack_hash, "group_counts": grp_counts, "metadata": core.metadata},
         "clean4t0_v07": {"path": str(CLEAN4T0_OUT), "n_items": len(clean4.items), "pack_hash": clean4.pack_hash},
-        "qc_l2": {
-            "D2_passed": qc_l2_d2.passed_all_gates,
-            "D3_passed": qc_l2_d3.passed_all_gates,
-            "D2_gates": qc_l2_d2.gate_details,
-            "D3_gates": qc_l2_d3.gate_details,
-            "D2_metrics": {
-                "n_worlds": qc_l2_d2.n_worlds,
-                "n_dual_candidates": qc_l2_d2.n_dual_candidates,
-                "numeric_dual_auc_lr": qc_l2_d2.numeric_dual_auc_lr,
-                "numeric_dual_auc_gbm": qc_l2_d2.numeric_dual_auc_gbm,
-                "numeric_single_auc_lr": qc_l2_d2.numeric_single_auc_lr,
-                "vendor_doc_text_auc": qc_l2_d2.vendor_doc_text_auc,
-                "dual_brief_t23_text_auc": qc_l2_d2.dual_brief_t23_text_auc,
-            },
-            "D3_metrics": {
-                "n_worlds": qc_l2_d3.n_worlds,
-                "n_dual_candidates": qc_l2_d3.n_dual_candidates,
-                "numeric_dual_auc_lr": qc_l2_d3.numeric_dual_auc_lr,
-                "numeric_dual_auc_gbm": qc_l2_d3.numeric_dual_auc_gbm,
-                "numeric_single_auc_lr": qc_l2_d3.numeric_single_auc_lr,
-                "vendor_doc_text_auc": qc_l2_d3.vendor_doc_text_auc,
-                "dual_brief_t23_text_auc": qc_l2_d3.dual_brief_t23_text_auc,
-            },
-        },
+        "qc_l2": build_qc_l2_section(qc_l2_d2, qc_l2_d3, existing_followup=existing_followup),
         "qc_paraphrase": {"D2": qc_para_d2, "D3": qc_para_d3},
         "qc_structural_gates_6_7": {"D2": qc_struct_d2, "D3": qc_struct_d3, "core_v07_p0_mod_n": p0_mod_audit},
         "core_base64_sanity_ladder": l1_ladder,
-        "core_base64_offline_text_baselines": {
-            "small_llm_singledoc": b_small_llm,
-            "fairref_decoupled": b_dec_fair,
-            "pack_do_nothing_mean": round(float(np.mean([it.do_nothing_delta_v for it in base_items])), 2),
-            "pack_fair_ref_mean": round(float(np.mean([it.fair_reference_delta_v for it in base_items])), 2),
-            "pack_full_ref_mean": round(float(np.mean([it.reference_delta_v for it in base_items])), 2),
-        },
+        "core_base64_offline_text_baselines": offline_text_baselines,
     }
     AUDIT_OUT.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
@@ -328,6 +403,15 @@ def main() -> None:
     print(f"  {'SmallLLM SingleDoc':28s} | Base={b_small_llm['base_delta_v_mean']:+7.1f}k | TrapPln={b_small_llm['trap_selectivity_plain']*100:+5.1f}pp")
     print(f"  {'FairRef Decoupled':28s} | Base={b_dec_fair['base_delta_v_mean']:+7.1f}k | TrapPln={b_dec_fair['trap_selectivity_plain']*100:+5.1f}pp | mit={b_dec_fair['mitigate_active_count']} exit={b_dec_fair['early_exit_count']} awr={b_dec_fair['awr_count']}")
     print(f"Wrote {AUDIT_OUT} ({report['runtime_s']}s)")
+
+    if args.strict_qc:
+        failed_gates = collect_failed_qc_gates(report)
+        if failed_gates:
+            print(
+                f"ERROR: --strict-qc aborted due to {len(failed_gates)} failed QC gate(s): {', '.join(failed_gates)}",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":

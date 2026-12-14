@@ -8,6 +8,7 @@ Outputs (strictly complete public Core Base-64 runs only):
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 from pathlib import Path
@@ -881,7 +882,92 @@ def _compute_split_metrics(items: list[dict[str, Any]], is_full_context: bool = 
     }
 
 
-def main() -> None:
+LEADERBOARD_OUT = Path("results/leaderboard_v0.7.json")
+
+
+def _extract_l2_tier_summary(qc_l2: dict[str, Any], tier: str) -> dict[str, Any]:
+    """Extract normalized L2 QC summary for a tier ('D2' or 'D3') from qc_l2."""
+    raw = qc_l2.get(tier) or qc_l2.get(f"{tier}_metrics")
+    if not isinstance(raw, dict):
+        raise ValueError(f"Missing required 'qc_l2.{tier}' metrics in pack audit")
+    summary = dict(raw)
+    summary.setdefault("tier", tier)
+    if "passed_all_gates" not in summary:
+        passed_key = f"{tier}_passed"
+        if passed_key not in qc_l2:
+            raise ValueError(f"Missing required 'qc_l2.{passed_key}' flag in pack audit")
+        summary["passed_all_gates"] = bool(qc_l2[passed_key])
+    if "gate_details" not in summary:
+        gates_key = f"{tier}_gates"
+        if gates_key not in qc_l2 or not isinstance(qc_l2[gates_key], dict):
+            raise ValueError(f"Missing required 'qc_l2.{gates_key}' map in pack audit")
+        summary["gate_details"] = dict(qc_l2[gates_key])
+    return summary
+
+
+def build_validation_checks(pack_aud: dict[str, Any]) -> dict[str, Any]:
+    """Build validation_checks payload from pack audit, failing fast if qc_l2 is missing."""
+    qc_l2 = pack_aud.get("qc_l2")
+    if not isinstance(qc_l2, dict) or not qc_l2:
+        raise ValueError("Missing required 'qc_l2' section in artifacts/v07_pack_audit.json")
+    l2_d2 = _extract_l2_tier_summary(qc_l2, "D2")
+    l2_d3 = _extract_l2_tier_summary(qc_l2, "D3")
+    return {
+        "qc_l2": qc_l2,
+        "l2_d2": l2_d2,
+        "l2_d3": l2_d3,
+        "structural_d2": pack_aud["qc_structural_gates_6_7"]["D2"],
+        "structural_d3": pack_aud["qc_structural_gates_6_7"]["D3"],
+        "core_p0_mod10": pack_aud["qc_structural_gates_6_7"]["core_v07_p0_mod_n"],
+        "paraphrase_d2": pack_aud["qc_paraphrase"]["D2"],
+        "paraphrase_d3": pack_aud["qc_paraphrase"]["D3"],
+    }
+
+
+def write_benchmark_and_leaderboard(
+    benchmark_data: dict[str, Any],
+    out_dir: Path,
+    leaderboard_path: Path = LEADERBOARD_OUT,
+) -> str:
+    """Serialize benchmark_data once and write identical bytes to site data and leaderboard JSON."""
+    payload = json.dumps(benchmark_data, indent=2, ensure_ascii=False)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    leaderboard_path.parent.mkdir(parents=True, exist_ok=True)
+    (out_dir / "benchmark_data.json").write_text(payload, encoding="utf-8")
+    leaderboard_path.write_text(payload, encoding="utf-8")
+    return payload
+
+
+def sync_validation_checks(
+    audit_path: Path = Path("artifacts/v07_pack_audit.json"),
+    out_dir: Path = Path("site/data"),
+    leaderboard_path: Path = LEADERBOARD_OUT,
+) -> dict[str, Any]:
+    """Refresh validation_checks in existing benchmark_data.json and sync leaderboard_v0.7.json."""
+    pack_aud = json.loads(audit_path.read_text(encoding="utf-8"))
+    bench_path = out_dir / "benchmark_data.json"
+    benchmark_data = json.loads(bench_path.read_text(encoding="utf-8"))
+    benchmark_data["validation_checks"] = build_validation_checks(pack_aud)
+    write_benchmark_and_leaderboard(benchmark_data, out_dir, leaderboard_path)
+    return benchmark_data
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description="Build deterministic JSON bundles for the SPOF-Bench static site.")
+    ap.add_argument(
+        "--sync-validation",
+        action="store_true",
+        help="Refresh validation_checks from artifacts/v07_pack_audit.json and sync results/leaderboard_v0.7.json.",
+    )
+    return ap.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = _parse_args(argv)
+    if args.sync_validation:
+        sync_validation_checks()
+        print("Synced validation_checks into site/data/benchmark_data.json and results/leaderboard_v0.7.json")
+        return
     out_dir = Path("site/data")
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1271,21 +1357,12 @@ def main() -> None:
                 "sha256": pack_aud["clean4t0_v07"]["pack_hash"],
             },
         },
-        "validation_checks": {
-            "qc_l2": pack_aud["qc_l2"],
-            "structural_d2": pack_aud["qc_structural_gates_6_7"]["D2"],
-            "structural_d3": pack_aud["qc_structural_gates_6_7"]["D3"],
-            "core_p0_mod10": pack_aud["qc_structural_gates_6_7"]["core_v07_p0_mod_n"],
-            "paraphrase_d2": pack_aud["qc_paraphrase"]["D2"],
-            "paraphrase_d3": pack_aud["qc_paraphrase"]["D3"],
-        },
+        "validation_checks": build_validation_checks(pack_aud),
         "v07_models": v07_models,
         "offline_baselines": offline_baselines,
         "pairwise_choice_a": pairwise_rows,
     }
-    (out_dir / "benchmark_data.json").write_text(
-        json.dumps(benchmark_data, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    write_benchmark_and_leaderboard(benchmark_data, out_dir, LEADERBOARD_OUT)
 
     replays_out: list[dict[str, Any]] = []
     for iid, meta in REPLAY_EDITORIAL.items():
@@ -1383,6 +1460,7 @@ def main() -> None:
     )
 
     print(f"Wrote {out_dir / 'benchmark_data.json'} ({(out_dir / 'benchmark_data.json').stat().st_size:,} bytes)")
+    print(f"Synced {LEADERBOARD_OUT} ({LEADERBOARD_OUT.stat().st_size:,} bytes)")
     print(f"Wrote {out_dir / 'replays_data.json'} ({(out_dir / 'replays_data.json').stat().st_size:,} bytes)")
     print(f"Wrote {out_dir / 'play_challenge.json'} ({(out_dir / 'play_challenge.json').stat().st_size:,} bytes)")
 

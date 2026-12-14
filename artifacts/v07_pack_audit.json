@@ -1,6 +1,6 @@
 {
   "schema_version": "spofbench_v07_pack_audit_v1",
-  "runtime_s": 80.4,
+  "runtime_s": 19.7,
   "mini_v07": {
     "path": "artifacts/forkbench_mini_v0.7.json",
     "n_items": 42,
@@ -118,23 +118,149 @@
       "isomorphic_length_parity (0.85..1.15)": true,
       "zero_real_brands_and_skin_b_it_jargon": true
     },
-    "D2_metrics": {
+    "D2": {
+      "tier": "D2",
+      "skin": "skin_a_availability_broker",
       "n_worlds": 45,
       "n_dual_candidates": 655,
+      "n_single_candidates": 810,
       "numeric_dual_auc_lr": 0.52,
       "numeric_dual_auc_gbm": 0.4882,
       "numeric_single_auc_lr": 0.4809,
       "vendor_doc_text_auc": 0.5138,
-      "dual_brief_t23_text_auc": 0.5785
+      "dual_brief_t23_text_auc": 0.5785,
+      "dual_brief_t23_perm_ci95": [
+        0.4344,
+        0.6002
+      ],
+      "memo_leak_hits": 0,
+      "memo_core_name_hits": 0,
+      "cold_budget_feasible_rate": 1.0,
+      "cold_addressable_solvability_acc": 1.0,
+      "skin_length_ratio_a_over_b": 0.9691,
+      "banned_brand_hits": 0,
+      "skin_b_it_jargon_hits": 0,
+      "passed_all_gates": true,
+      "gate_details": {
+        "numeric_dual_no_leak_lr (|AUC-0.5| <= 0.07)": true,
+        "numeric_dual_no_leak_gbm (|AUC-0.5| <= 0.07)": true,
+        "numeric_single_no_leak_lr (|AUC-0.5| <= 0.07)": true,
+        "vendor_doc_text_two_sided (in perm CI & |AUC-0.5|<=0.10)": true,
+        "dual_t23_text_two_sided (in perm CI & |AUC-0.5|<=0.10)": true,
+        "memo_zero_answer_or_confession_leak": true,
+        "cold_cache_budget_feasible (100%)": true,
+        "cold_addressable_solvability (100%)": true,
+        "isomorphic_length_parity (0.85..1.15)": true,
+        "zero_real_brands_and_skin_b_it_jargon": true
+      }
     },
-    "D3_metrics": {
+    "D3": {
+      "tier": "D3",
+      "skin": "skin_a_availability_broker",
       "n_worlds": 45,
       "n_dual_candidates": 678,
+      "n_single_candidates": 808,
       "numeric_dual_auc_lr": 0.4349,
       "numeric_dual_auc_gbm": 0.577,
       "numeric_single_auc_lr": 0.5017,
       "vendor_doc_text_auc": 0.4312,
-      "dual_brief_t23_text_auc": 0.5013
+      "dual_brief_t23_text_auc": 0.5013,
+      "dual_brief_t23_perm_ci95": [
+        0.373,
+        0.6097
+      ],
+      "memo_leak_hits": 0,
+      "memo_core_name_hits": 0,
+      "cold_budget_feasible_rate": 1.0,
+      "cold_addressable_solvability_acc": 1.0,
+      "skin_length_ratio_a_over_b": 0.9689,
+      "banned_brand_hits": 0,
+      "skin_b_it_jargon_hits": 0,
+      "passed_all_gates": false,
+      "gate_details": {
+        "numeric_dual_no_leak_lr (|AUC-0.5| <= 0.07)": true,
+        "numeric_dual_no_leak_gbm (|AUC-0.5| <= 0.07)": false,
+        "numeric_single_no_leak_lr (|AUC-0.5| <= 0.07)": true,
+        "vendor_doc_text_two_sided (in perm CI & |AUC-0.5|<=0.10)": true,
+        "dual_t23_text_two_sided (in perm CI & |AUC-0.5|<=0.10)": true,
+        "memo_zero_answer_or_confession_leak": true,
+        "cold_cache_budget_feasible (100%)": true,
+        "cold_addressable_solvability (100%)": true,
+        "isomorphic_length_parity (0.85..1.15)": true,
+        "zero_real_brands_and_skin_b_it_jargon": true
+      }
+    },
+    "D2_metrics": {
+      "tier": "D2",
+      "skin": "skin_a_availability_broker",
+      "n_worlds": 45,
+      "n_dual_candidates": 655,
+      "n_single_candidates": 810,
+      "numeric_dual_auc_lr": 0.52,
+      "numeric_dual_auc_gbm": 0.4882,
+      "numeric_single_auc_lr": 0.4809,
+      "vendor_doc_text_auc": 0.5138,
+      "dual_brief_t23_text_auc": 0.5785,
+      "dual_brief_t23_perm_ci95": [
+        0.4344,
+        0.6002
+      ],
+      "memo_leak_hits": 0,
+      "memo_core_name_hits": 0,
+      "cold_budget_feasible_rate": 1.0,
+      "cold_addressable_solvability_acc": 1.0,
+      "skin_length_ratio_a_over_b": 0.9691,
+      "banned_brand_hits": 0,
+      "skin_b_it_jargon_hits": 0,
+      "passed_all_gates": true,
+      "gate_details": {
+        "numeric_dual_no_leak_lr (|AUC-0.5| <= 0.07)": true,
+        "numeric_dual_no_leak_gbm (|AUC-0.5| <= 0.07)": true,
+        "numeric_single_no_leak_lr (|AUC-0.5| <= 0.07)": true,
+        "vendor_doc_text_two_sided (in perm CI & |AUC-0.5|<=0.10)": true,
+        "dual_t23_text_two_sided (in perm CI & |AUC-0.5|<=0.10)": true,
+        "memo_zero_answer_or_confession_leak": true,
+        "cold_cache_budget_feasible (100%)": true,
+        "cold_addressable_solvability (100%)": true,
+        "isomorphic_length_parity (0.85..1.15)": true,
+        "zero_real_brands_and_skin_b_it_jargon": true
+      }
+    },
+    "D3_metrics": {
+      "tier": "D3",
+      "skin": "skin_a_availability_broker",
+      "n_worlds": 45,
+      "n_dual_candidates": 678,
+      "n_single_candidates": 808,
+      "numeric_dual_auc_lr": 0.4349,
+      "numeric_dual_auc_gbm": 0.577,
+      "numeric_single_auc_lr": 0.5017,
+      "vendor_doc_text_auc": 0.4312,
+      "dual_brief_t23_text_auc": 0.5013,
+      "dual_brief_t23_perm_ci95": [
+        0.373,
+        0.6097
+      ],
+      "memo_leak_hits": 0,
+      "memo_core_name_hits": 0,
+      "cold_budget_feasible_rate": 1.0,
+      "cold_addressable_solvability_acc": 1.0,
+      "skin_length_ratio_a_over_b": 0.9689,
+      "banned_brand_hits": 0,
+      "skin_b_it_jargon_hits": 0,
+      "passed_all_gates": false,
+      "gate_details": {
+        "numeric_dual_no_leak_lr (|AUC-0.5| <= 0.07)": true,
+        "numeric_dual_no_leak_gbm (|AUC-0.5| <= 0.07)": false,
+        "numeric_single_no_leak_lr (|AUC-0.5| <= 0.07)": true,
+        "vendor_doc_text_two_sided (in perm CI & |AUC-0.5|<=0.10)": true,
+        "dual_t23_text_two_sided (in perm CI & |AUC-0.5|<=0.10)": true,
+        "memo_zero_answer_or_confession_leak": true,
+        "cold_cache_budget_feasible (100%)": true,
+        "cold_addressable_solvability (100%)": true,
+        "isomorphic_length_parity (0.85..1.15)": true,
+        "zero_real_brands_and_skin_b_it_jargon": true
+      }
     },
     "D3_followup_200w": {
       "n_worlds": 200,
