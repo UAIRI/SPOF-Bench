@@ -885,7 +885,10 @@ p code, li code, td code, .mono-inline {
 }
 .three-node-tag {
   position: absolute;
+  top: 0;
+  left: 0;
   transform: translate(-50%, -50%);
+  will-change: transform;
   padding: 2px 7px;
   border-radius: var(--radius-xs);
   background: rgba(14, 14, 18, 0.84);
@@ -973,6 +976,20 @@ p code, li code, td code, .mono-inline {
   opacity: 0;
 }
 .three-tooltip.visible { opacity: 1; }
+.three-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  text-align: center;
+  color: var(--text-color-kumo-subtle);
+  font-size: 13px;
+  line-height: 1.5;
+  pointer-events: none;
+}
 
 /* ==========================================================================
    Sections & Headings (Kumo related-text-spacing: tight head group, larger block gap)
