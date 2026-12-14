@@ -177,48 +177,75 @@ const dataDir = process.argv[3];
 
 function makeEl(id, tag = "DIV") {
   let html = "";
+  let text = "";
   const classes = new Set();
+  const attrs = {};
   const listeners = {};
-  let buttons = [];
+  const children = [];
   return {
     id,
-    tagName: tag,
+    tagName: tag.toUpperCase(),
+    type: "",
     value: "",
-    textContent: "",
+    title: "",
+    hidden: false,
+    disabled: false,
+    isContentEditable: false,
+    dataset: {},
+    style: {},
+    children,
+    options: [],
     classList: {
-      add(c) { classes.add(c); },
-      remove(c) { classes.delete(c); },
+      add(...cs) { cs.forEach((c) => c && classes.add(c)); },
+      remove(...cs) { cs.forEach((c) => classes.delete(c)); },
       contains(c) { return classes.has(c); },
       toggle(c, f) {
         const on = f === undefined ? !classes.has(c) : Boolean(f);
         if (on) classes.add(c); else classes.delete(c);
         return on;
       },
+      toString() { return Array.from(classes).join(" "); },
+    },
+    get className() { return Array.from(classes).join(" "); },
+    set className(v) {
+      classes.clear();
+      String(v || "").split(/\s+/).filter(Boolean).forEach((c) => classes.add(c));
     },
     get innerHTML() { return html; },
     set innerHTML(v) {
       html = String(v);
-      buttons = [];
-      const re = /data-case="(\d+)"/g;
-      let m;
-      while ((m = re.exec(html)) !== null) {
-        const caseIdx = m[1];
-        const btnListeners = [];
-        buttons.push({
-          getAttribute(attr) { return attr === "data-case" ? caseIdx : null; },
-          addEventListener(evt, fn) { if (evt === "click") btnListeners.push(fn); },
-          click() { btnListeners.forEach((fn) => fn()); },
-        });
+      children.length = 0;
+      if (this.tagName === "SELECT") {
+        const matches = Array.from(html.matchAll(/<option value="([^"]*)">/g));
+        this.options = matches.map((m) => ({ value: m[1] }));
       }
     },
-    querySelector() { return null; },
+    get textContent() { return text; },
+    set textContent(v) { text = String(v); },
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+    removeAttribute(k) { delete attrs[k]; },
+    appendChild(child) { children.push(child); return child; },
+    append(...nodes) { nodes.forEach((n) => children.push(n)); },
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
     querySelectorAll(sel) {
-      if (sel === ".case-tab") return buttons;
-      return [];
+      const cls = sel.startsWith(".") ? sel.slice(1) : null;
+      const out = [];
+      function walk(node) {
+        for (const ch of node.children || []) {
+          if (cls && ch.classList && ch.classList.contains(cls)) out.push(ch);
+          walk(ch);
+        }
+      }
+      walk(this);
+      return out;
     },
     addEventListener(evt, fn) {
       listeners[evt] = listeners[evt] || [];
       listeners[evt].push(fn);
+    },
+    click() {
+      (listeners.click || []).forEach((fn) => fn({ target: this, preventDefault() {} }));
     },
   };
 }
@@ -250,14 +277,18 @@ async function runScenario({ search = "", hash = "", delayMap = {} }) {
   };
   let lastUrl = locationObj.pathname + locationObj.search;
 
+  const bodyEl = makeEl("body", "BODY");
   const sandbox = {
     window: {
       addEventListener() {},
       SPOF_I18N: { getLang: () => "en", t: (_k, fb) => fb },
     },
     document: {
+      body: bodyEl,
+      activeElement: bodyEl,
+      createElement(tag) { return makeEl("", tag); },
       getElementById(id) { return elements[id] || null; },
-      querySelector() { return null; },
+      querySelector(sel) { return sel.startsWith("#") ? (elements[sel.slice(1)] || null) : null; },
       querySelectorAll() { return []; },
       addEventListener(evt, fn) {
         docListeners[evt] = docListeners[evt] || [];
@@ -267,6 +298,7 @@ async function runScenario({ search = "", hash = "", delayMap = {} }) {
     location: locationObj,
     history: {
       replaceState(_s, _t, u) { lastUrl = u; },
+      pushState(_s, _t, u) { lastUrl = u; },
     },
     URL,
     URLSearchParams,
@@ -365,6 +397,11 @@ async function runScenario({ search = "", hash = "", delayMap = {} }) {
     defaultFetches,
     defaultHasCase0,
     defaultHasImpactMetric: defaultDualPane.includes("3. Impact"),
+    defaultPortfolioHasNumericCash: defaultDualPane.includes("$1,579k") && defaultDualPane.includes("$1,500k"),
+    defaultPortfolioHasNumericActive: defaultDualPane.includes("19 deals") && defaultDualPane.includes("24 deals"),
+    defaultPortfolioHasNumericRep: defaultDualPane.includes("0.78") && defaultDualPane.includes("0.45"),
+    defaultPortfolioHasDeltaTag: defaultDualPane.includes("pm-delta"),
+    defaultNoNaNOrUndefined: !defaultDualPane.includes("NaN") && !defaultDualPane.includes("undefined"),
     afterTab1Fetches,
     tab1Rendered,
     afterReturnTab0Fetches,
@@ -398,6 +435,11 @@ async function runScenario({ search = "", hash = "", delayMap = {} }) {
     ]
     assert out["defaultHasCase0"] is True
     assert out["defaultHasImpactMetric"] is True
+    assert out["defaultPortfolioHasNumericCash"] is True
+    assert out["defaultPortfolioHasNumericActive"] is True
+    assert out["defaultPortfolioHasNumericRep"] is True
+    assert out["defaultPortfolioHasDeltaTag"] is True
+    assert out["defaultNoNaNOrUndefined"] is True
     assert out["afterTab1Fetches"] == [
         "data/replays_index.json",
         "data/replays/CORE_V07_004_D2_BASE.json",

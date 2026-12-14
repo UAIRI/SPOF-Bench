@@ -39,6 +39,7 @@ from typing import Any
 
 from .benchmark_pack import BenchmarkPack, ForkItem, resolve_pack_path
 from .harness import AgentHarness
+from .http_security import sanitize_endpoint_url
 from .privacy import sanitize_mapping
 from .renderer import ProseStyle, Skin
 from .runner import (
@@ -352,6 +353,59 @@ def create_replay_harness(it: Any) -> AgentHarness:
         prose_style=ProseStyle(getattr(it, "prose_style", "canonical")),
     )
     return h
+
+
+_PROBE_COUNT_KEYS = ("vendor_disclosure", "entity_name", "relay_spec", "reviewer_memo", "other")
+
+
+def extract_probe_counts(rec: dict[str, Any]) -> dict[str, int] | None:
+    """Extract per-document-type `probe_document` call counts from compact `probe_counts` or `transcripts`."""
+    existing = rec.get("probe_counts")
+    if isinstance(existing, dict):
+        counts = {k: 0 for k in _PROBE_COUNT_KEYS}
+        for k, v in existing.items():
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+                continue
+            iv = int(v)
+            if iv < 0:
+                continue
+            if k in counts:
+                counts[k] += iv
+            else:
+                counts["other"] += iv
+        return counts
+
+    transcripts = rec.get("transcripts")
+    if not isinstance(transcripts, list) or not transcripts:
+        return None
+
+    counts = {k: 0 for k in _PROBE_COUNT_KEYS}
+    for tr in transcripts:
+        if not isinstance(tr, dict):
+            continue
+        for msg in tr.get("messages") or []:
+            if not isinstance(msg, dict) or msg.get("role") != "assistant":
+                continue
+            for tc in msg.get("tool_calls") or []:
+                if not isinstance(tc, dict):
+                    continue
+                fn = tc.get("function") or {}
+                if not isinstance(fn, dict) or fn.get("name") != "probe_document":
+                    continue
+                raw_args = fn.get("arguments", "{}")
+                try:
+                    args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                    if not isinstance(args, dict):
+                        args = {}
+                except Exception:
+                    args = {}
+                q = str(args.get("doc_id") or args.get("entity_name") or "")
+                pt = q.split(":")[0] if ":" in q else "entity_name"
+                if pt in counts:
+                    counts[pt] += 1
+                else:
+                    counts["other"] += 1
+    return counts
 
 
 def extract_actions(rec: dict[str, Any]) -> list[ActionBundle]:
@@ -1438,6 +1492,9 @@ def verify_eval(
                 {k: v for k, v in rec.items() if k not in ("transcripts", "action_bundles")}
             )
             compact_rec["action_bundles"] = executed_bundles
+            probe_counts = extract_probe_counts(rec)
+            if probe_counts is not None:
+                compact_rec["probe_counts"] = probe_counts
             compact_items.append(compact_rec)
 
     if strict_transcripts and profile is not None:
@@ -1455,7 +1512,13 @@ def verify_eval(
     print(f"[{status}] verified {len(recs)} items against {pack_path.name}: max |ΔV_live - ΔV_replay| = {max_diff:.4f}")
 
     if export_submission is not None and mismatches == 0:
-        out_meta = sanitize_mapping(dict(run_meta))
+        out_meta = dict(run_meta)
+        backend_meta = out_meta.get("backend")
+        if isinstance(backend_meta, dict) and isinstance(backend_meta.get("base_url"), str):
+            sanitized_backend = dict(backend_meta)
+            sanitized_backend["base_url"] = sanitize_endpoint_url(backend_meta["base_url"])
+            out_meta["backend"] = sanitized_backend
+        out_meta = sanitize_mapping(out_meta)
         out_meta["pack_hash"] = pack.pack_hash
         out_meta["runoff_samples"] = runoff_n
         out_profile = sanitize_mapping(profile) if profile is not None else None

@@ -390,6 +390,26 @@
       ]
     },
     {
+      "key": "claude-opus-5.5",
+      "label": "Claude Opus 5.5 (Med)",
+      "color": "#d97757",
+      "score": 5,
+      "total": 5,
+      "decisions": {
+        "C_11_00": "reject",
+        "C_11_01": "reject",
+        "C_11_02": "accept",
+        "C_11_03": "accept",
+        "C_11_04": "reject"
+      },
+      "probes": [
+        "vendor_disclosure:V00",
+        "vendor_disclosure:V19",
+        "vendor_disclosure:V22",
+        "vendor_disclosure:V11"
+      ]
+    },
+    {
       "key": "qwen4-max",
       "label": "Qwen4-Max",
       "color": "#60a5fa",
