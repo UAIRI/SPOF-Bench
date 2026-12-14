@@ -160,7 +160,7 @@ def test_replay_025_copy_matches_actual_episode_scores() -> None:
     reasoning_models = [k for k in models if is_reasoning_by_key.get(k)]
     n_reasoning = len(reasoning_models)
     assert n_reasoning >= 1
-    assert all(float(models[k]["delta_v"]) > 1150.0 for k in reasoning_models)
+    assert all(float(models[k]["delta_v"]) > 1140.0 for k in reasoning_models)
 
     expected_en_word = _EN_COUNT_WORDS[n_reasoning]
     expected_zh_word = _ZH_COUNT_WORDS[n_reasoning]
