@@ -1,12 +1,12 @@
-"""Packaged deterministic offline replay verifier (`spof-bench-verify`) for SPOF-Bench v0.7.1.
+"""Packaged deterministic offline replay verifier (`spof-bench-verify`) for SPOF-Bench v0.7.2.
 
 Supports:
-  1. Native `spof-bench` / `spof-bench-dm` evaluation JSONs (with saved `transcripts`).
+  1. Native `spof-bench` / `spof-bench-dm` evaluation JSONs (`.json` or `.json.gz`, with saved `transcripts`).
   2. Compact CI-replayable submission JSONs (`action_bundles` per period, ~100 KB).
   3. UK AISI Inspect AI logs (`.json` or `.eval` zip archives containing `forkbench_result`).
 
 Safety & audit guarantees:
-  - Resolves bundled pack aliases (`core`, `mini`, `clean4t0`) via `resolve_pack_path()`.
+  - Resolves bundled pack aliases (`core`, `core_stress`, `mini`, `clean4t0`) via `resolve_pack_path()`.
   - Strict finite JSON & numeric validation: rejects `NaN`/`Infinity`/`-Infinity` constants,
     non-finite or non-numeric valuation fields (including string `"NaN"`), and invalid tolerances.
   - Item-set integrity: rejects duplicate `item_id`s, unknown `item_id`s, invalid `runoff_samples`
@@ -32,6 +32,7 @@ import json
 import math
 import sys
 import zipfile
+import zlib
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -1194,7 +1195,7 @@ def verify_eval(
 
     try:
         recs, run_meta, profile = load_eval_payload(eval_path)
-    except (ValueError, zipfile.BadZipFile, OSError) as exc:
+    except (ValueError, zipfile.BadZipFile, OSError, EOFError, zlib.error) as exc:
         print(f"ERROR: failed to load {eval_path}: {exc}", file=sys.stderr)
         return 1
 
@@ -1460,12 +1461,12 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument(
         "--pack",
         default="core",
-        help="Pack alias (core, mini, clean4t0) or frozen benchmark pack JSON path (default: core).",
+        help="Pack alias (core, core_stress, mini, clean4t0) or frozen benchmark pack JSON path (default: core).",
     )
     ap.add_argument(
         "--eval",
         required=True,
-        help="Evaluation JSON, compact submission JSON, or Inspect AI (.eval/.json) log to verify.",
+        help="Evaluation JSON (.json/.json.gz), compact submission JSON, or Inspect AI (.eval/.json) log to verify.",
     )
     ap.add_argument("--tol", type=float, default=1e-4, help="Maximum allowed valuation difference.")
     ap.add_argument(

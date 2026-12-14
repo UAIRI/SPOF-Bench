@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import gzip
 import json
 import subprocess
 import sys
@@ -202,6 +203,59 @@ def test_rejects_overflow_float_in_profile_and_export_submission_without_pass(
     assert rc2 == 1
     assert "[PASS]" not in captured2.out
     assert "ERROR:" in captured2.err
+
+
+def test_gzipped_json_passes_valid_and_rejects_nan_overflow_and_corrupt(
+    tmp_path: Path,
+    mini_d2_base_report: dict[str, Any],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """PR #27 `.json.gz` support must route through strict finite JSON decoding and reject NaN/1e309/corrupt gz."""
+    raw_valid = json.dumps(mini_d2_base_report)
+    gz_valid = tmp_path / "valid.full_cot.json.gz"
+    with gzip.open(gz_valid, "wt", encoding="utf-8") as fh:
+        fh.write(raw_valid)
+
+    # Valid .json.gz passes both default and --strict-transcripts
+    assert verify_eval("mini", gz_valid, expected_runoff_samples=200) == 0
+    assert "[PASS] verified 1 items" in capsys.readouterr().out
+
+    assert verify_eval("mini", gz_valid, strict_transcripts=True, expected_runoff_samples=200) == 0
+    assert "[PASS] verified 1 items" in capsys.readouterr().out
+
+    # Non-finite JSON constants and overflowing float literals inside .json.gz must be rejected
+    dv_target = f'"delta_v": {mini_d2_base_report["items"][0]["delta_v"]}'
+    assert dv_target in raw_valid
+    for bad_token in ("NaN", "Infinity", "-Infinity", "1e309", '"NaN"'):
+        gz_bad = tmp_path / f"bad_{bad_token.strip(chr(34))}.json.gz"
+        with gzip.open(gz_bad, "wt", encoding="utf-8") as fh:
+            fh.write(raw_valid.replace(dv_target, f'"delta_v": {bad_token}', 1))
+        rc = verify_eval("mini", gz_bad)
+        captured = capsys.readouterr()
+        assert rc == 1
+        assert "[PASS]" not in captured.out
+        assert "ERROR:" in captured.err
+
+    # Overflow float literal in profile inside .json.gz must also fail at parse time
+    prof_target = f'"axis1_base_delta_v": {mini_d2_base_report["profile"]["axis1_base_delta_v"]}'
+    assert prof_target in raw_valid
+    gz_bad_prof = tmp_path / "bad_prof_1e309.json.gz"
+    with gzip.open(gz_bad_prof, "wt", encoding="utf-8") as fh:
+        fh.write(raw_valid.replace(prof_target, '"axis1_base_delta_v": 1e309', 1))
+    rc_prof = verify_eval("mini", gz_bad_prof)
+    captured_prof = capsys.readouterr()
+    assert rc_prof == 1
+    assert "[PASS]" not in captured_prof.out
+    assert "ERROR:" in captured_prof.err
+
+    # Truncated/corrupted .json.gz must fail cleanly with exit 1 and no uncaught EOFError/zlib.error
+    gz_trunc = tmp_path / "truncated.json.gz"
+    gz_trunc.write_bytes(gz_valid.read_bytes()[:40])
+    rc_trunc = verify_eval("mini", gz_trunc)
+    captured_trunc = capsys.readouterr()
+    assert rc_trunc == 1
+    assert "[PASS]" not in captured_trunc.out
+    assert "ERROR:" in captured_trunc.err
 
 
 @pytest.mark.parametrize("bad_delta_v", ["NaN", "Infinity", "-Infinity", "inf", "123.45", True, False, None])
