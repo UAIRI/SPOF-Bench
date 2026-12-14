@@ -951,6 +951,7 @@ runCode();
       is_decision_model: Boolean(m.is_decision_model),
       href: hrefMatch ? hrefMatch[1] : null,
     }};
+    rowListeners[m.key]();
   }}
   __emit(JSON.stringify(links));
 }})();

@@ -1,6 +1,6 @@
 /* Capability-First Leaderboard (Per-Split Filtering + Dynamic Scatter Domains + Formal Reference Policies) */
 (function () {
-  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, withDataLoader, initSegmentedControl } = window.SPOF;
+  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, withDataLoader, initSegmentedControl, copyText, showToast } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
   const t = (key, fallback) =>
     window.SPOF_I18N && typeof window.SPOF_I18N.t === "function" ? window.SPOF_I18N.t(key, fallback) : fallback;
@@ -58,32 +58,219 @@
     return `${n.toFixed(1)}%`;
   }
 
+  const MAX_COMPARE = 4;
+  const VALID_SPLITS = new Set(["all", "d2", "d3", "cold"]);
+  const VALID_PROTOCOLS = new Set(["all", "llm", "dm", "dm_fullctx"]);
+  const VALID_REASONING = new Set(["all", "yes", "no"]);
+  const VALID_XAXES = new Set(["trapsel", "actrec", "probe", "d3", "cost", "tokens"]);
+  const VALID_SORT_DIRS = new Set(["asc", "desc"]);
+  const BASE_SORT_KEYS = new Set(["label", "delta_v", "trap_sel_plain", "active_recall", "run_cost_usd"]);
+  const ADV_SORT_KEYS = new Set([
+    "d2_delta_v",
+    "d3_delta_v",
+    "cold_triage_delta_v",
+    "early_exits",
+    "underlying_probe_pct",
+    "pct_bal_ref",
+    "total_tokens_m",
+    "cache_hit_pct",
+  ]);
+  const VALID_SORT_KEYS = new Set([...BASE_SORT_KEYS, ...ADV_SORT_KEYS]);
+
   let DATA = null;
   let xaxisControl = null;
+  let splitControl = null;
   let protocolControl = null;
+  let reasoningControl = null;
   let state = {
-    xAxis: "trapsel",    // capability-first default: Backup Selectivity
-    split: "all",        // all | d2 | d3 | cold
-    protocol: "all",     // all | llm | dm
-    showAdvanced: true,  // expanded capability metrics by default
+    xAxis: "trapsel",       // capability-first default: Backup Selectivity
+    split: "all",           // all | d2 | d3 | cold
+    protocol: "all",        // all | llm | dm | dm_fullctx
+    search: "",
+    family: "",
+    reasoning: "all",       // all | yes | no
+    showAdvanced: true,     // expanded capability metrics by default
     sortKey: "delta_v",
     sortDir: "desc",
-    expandedKey: null,   // collapsed by default for fast table scanning
+    expandedKeys: new Set(),
+    compareKeys: [],        // ordered unique keys, capped at MAX_COMPARE
     highlightedKey: null,
   };
 
-  function getFilteredModels() {
-    if (!DATA) return [];
-    if (state.protocol === "llm") return DATA.v07_models.filter((m) => !m.is_decision_model);
-    if (state.protocol === "dm") return DATA.v07_models.filter((m) => Boolean(m.is_decision_model));
-    if (state.protocol === "dm_fullctx") {
-      return Array.isArray(DATA.v07_fullctx_models) ? DATA.v07_fullctx_models : [];
-    }
-    return DATA.v07_models;
+  function getAllDatasetModels(data) {
+    if (!data) return [];
+    const primary = Array.isArray(data.v07_models) ? data.v07_models : [];
+    const fullctx = Array.isArray(data.v07_fullctx_models) ? data.v07_fullctx_models : [];
+    return [...primary, ...fullctx];
   }
 
-  function getSplit(m) {
-    if (m.splits && m.splits[state.split]) return m.splits[state.split];
+  function getUniqueFamilies(data) {
+    const seen = new Set();
+    for (const m of getAllDatasetModels(data)) {
+      if (m && typeof m.family === "string" && m.family.trim()) {
+        seen.add(m.family.trim());
+      }
+    }
+    return [...seen].sort((a, b) => a.localeCompare(b));
+  }
+
+  function filterModels(data, st) {
+    if (!data) return [];
+    const primary = Array.isArray(data.v07_models) ? data.v07_models : [];
+    let pool;
+    if (st.protocol === "llm") {
+      pool = primary.filter((m) => !m.is_decision_model);
+    } else if (st.protocol === "dm") {
+      pool = primary.filter((m) => Boolean(m.is_decision_model));
+    } else if (st.protocol === "dm_fullctx") {
+      pool = Array.isArray(data.v07_fullctx_models) ? data.v07_fullctx_models : [];
+    } else {
+      pool = primary;
+    }
+
+    const q = typeof st.search === "string" ? st.search.trim().toLowerCase() : "";
+    const fam = typeof st.family === "string" ? st.family.trim() : "";
+    const reasoning = st.reasoning || "all";
+
+    return pool.filter((m) => {
+      if (q) {
+        const label = String(m.label || "").toLowerCase();
+        const family = String(m.family || "").toLowerCase();
+        if (!label.includes(q) && !family.includes(q)) return false;
+      }
+      if (fam && m.family !== fam) return false;
+      if (reasoning === "yes" && !m.is_reasoning) return false;
+      if (reasoning === "no" && Boolean(m.is_reasoning)) return false;
+      return true;
+    });
+  }
+
+  function getFilteredModels() {
+    return filterModels(DATA, state);
+  }
+
+  function parseUrlState(searchStr, data) {
+    const params = new URLSearchParams(searchStr || "");
+    const allModels = getAllDatasetModels(data);
+    const validKeys = new Set(allModels.map((m) => m.key));
+    const validFamilies = new Set(getUniqueFamilies(data));
+
+    const rawSplit = (params.get("split") || "").trim();
+    const split = VALID_SPLITS.has(rawSplit) ? rawSplit : "all";
+
+    const rawProto = (params.get("protocol") || "").trim();
+    const protocol = VALID_PROTOCOLS.has(rawProto) ? rawProto : "all";
+
+    const search = (params.get("q") || "").trim();
+
+    const rawFamily = (params.get("family") || "").trim();
+    const family = validFamilies.has(rawFamily) ? rawFamily : "";
+
+    const rawReasoning = (params.get("reasoning") || "").trim();
+    const reasoning = VALID_REASONING.has(rawReasoning) ? rawReasoning : "all";
+
+    const rawAdv = params.get("adv");
+    const showAdvanced = rawAdv === "0" || rawAdv === "false" ? false : true;
+
+    const rawSort = (params.get("sort") || "").trim();
+    let sortKey = VALID_SORT_KEYS.has(rawSort) ? rawSort : "delta_v";
+    if (!showAdvanced && ADV_SORT_KEYS.has(sortKey)) {
+      sortKey = "delta_v";
+    }
+
+    const rawDir = (params.get("dir") || "").trim();
+    const sortDir = VALID_SORT_DIRS.has(rawDir) ? rawDir : "desc";
+
+    const rawXaxis = (params.get("xaxis") || "").trim();
+    const xAxis = VALID_XAXES.has(rawXaxis) ? rawXaxis : "trapsel";
+
+    const rawCompare = (params.get("compare") || "").trim();
+    const compareKeys = [];
+    if (rawCompare) {
+      for (const part of rawCompare.split(",")) {
+        const key = part.trim();
+        if (key && validKeys.has(key) && !compareKeys.includes(key)) {
+          compareKeys.push(key);
+          if (compareKeys.length >= MAX_COMPARE) break;
+        }
+      }
+    }
+
+    return {
+      split,
+      protocol,
+      search,
+      family,
+      reasoning,
+      showAdvanced,
+      sortKey,
+      sortDir,
+      xAxis,
+      compareKeys,
+    };
+  }
+
+  function serializeUrlState(st, currentSearch = "") {
+    const params = new URLSearchParams(currentSearch || "");
+    const setOrDel = (k, val, isDefault) => {
+      if (isDefault || val === "" || val === null || val === undefined) {
+        params.delete(k);
+      } else {
+        params.set(k, String(val));
+      }
+    };
+
+    setOrDel("split", st.split, !st.split || st.split === "all");
+    setOrDel("protocol", st.protocol, !st.protocol || st.protocol === "all");
+    const trimmedQ = typeof st.search === "string" ? st.search.trim() : "";
+    setOrDel("q", trimmedQ, trimmedQ === "");
+    setOrDel("family", st.family, !st.family);
+    setOrDel("reasoning", st.reasoning, !st.reasoning || st.reasoning === "all");
+    setOrDel("sort", st.sortKey, !st.sortKey || st.sortKey === "delta_v");
+    setOrDel("dir", st.sortDir, !st.sortDir || st.sortDir === "desc");
+    setOrDel("adv", st.showAdvanced === false ? "0" : "", st.showAdvanced !== false);
+    setOrDel("xaxis", st.xAxis, !st.xAxis || st.xAxis === "trapsel");
+    const cmp = Array.isArray(st.compareKeys) ? st.compareKeys.slice(0, MAX_COMPARE) : [];
+    setOrDel("compare", cmp.join(","), cmp.length === 0);
+
+    return params.toString();
+  }
+
+  function syncUrlState() {
+    if (typeof window === "undefined" || !window.location || typeof history === "undefined" || typeof history.replaceState !== "function") {
+      return;
+    }
+    try {
+      const qs = serializeUrlState(state, window.location.search);
+      const pathname = window.location.pathname || "/";
+      const hash = window.location.hash || "";
+      const next = `${pathname}${qs ? `?${qs}` : ""}${hash}`;
+      const current = `${pathname}${window.location.search || ""}${hash}`;
+      if (next !== current) {
+        history.replaceState(null, "", next);
+      }
+    } catch (_) {
+      // Ignore history errors in restricted sandboxes
+    }
+  }
+
+  function hydrateStateFromUrl() {
+    if (!DATA || typeof window === "undefined" || !window.location) return;
+    const parsed = parseUrlState(window.location.search || "", DATA);
+    Object.assign(state, parsed);
+  }
+
+  function csvEscape(val) {
+    if (val === null || val === undefined) return "";
+    const str = String(val);
+    if (/[",\r\n]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  }
+
+  function getSplitFor(m, splitKey) {
+    if (m.splits && m.splits[splitKey]) return m.splits[splitKey];
     return {
       n_items: m.n_items,
       delta_v: m.base_delta_v,
@@ -99,6 +286,61 @@
       relay_probe_pct: m.relay_probe_pct,
       memo_probe_pct: m.memo_probe_pct,
     };
+  }
+
+  function getSplit(m) {
+    return getSplitFor(m, state.split);
+  }
+
+  function buildLeaderboardCsv(modelsSorted, rankOrder, cols, splitKey, zh) {
+    const dataCols = cols.filter((c) => c.k !== "compare");
+    const lines = [dataCols.map((c) => csvEscape(c.label)).join(",")];
+
+    for (const m of modelsSorted) {
+      const s = getSplitFor(m, splitKey);
+      const rk = rankOrder.indexOf(m.key) + 1;
+      const costInfo = normalizeCost(m);
+      const row = dataCols.map((c) => {
+        switch (c.k) {
+          case "rank":
+            return rk;
+          case "label":
+            return m.label || "";
+          case "delta_v":
+            return Number.isFinite(s.delta_v) ? fmtMoneyK(s.delta_v) : "—";
+          case "trap_sel_plain":
+            return Number.isFinite(s.trap_sel_plain)
+              ? `${s.trap_sel_plain >= 0 ? "+" : ""}${s.trap_sel_plain.toFixed(1)}pp`
+              : "—";
+          case "active_recall":
+            return Number.isFinite(s.active_recall) ? `${s.active_recall.toFixed(1)}%` : "—";
+          case "run_cost_usd":
+            return fmtCost(costInfo);
+          case "d2_delta_v":
+            return fmtSigned(m.d2_delta_v, 0, "k");
+          case "d3_delta_v":
+            return fmtSigned(m.d3_delta_v, 0, "k");
+          case "cold_triage_delta_v":
+            return fmtSigned(m.cold_triage_delta_v, 0, "k");
+          case "early_exits":
+            return `${s.early_exits ?? "—"} / ${s.mitigate_active ?? "—"}`;
+          case "underlying_probe_pct":
+            if (m.is_full_context) return zh ? "全量披露" : "Full-Ctx";
+            return Number.isFinite(s.underlying_probe_pct) ? `${s.underlying_probe_pct.toFixed(1)}%` : "—";
+          case "pct_bal_ref":
+            return Number.isFinite(m.pct_bal_ref) ? `${m.pct_bal_ref.toFixed(1)}%` : "—";
+          case "total_tokens_m":
+            return fmtTokens(m.total_tokens_m);
+          case "cache_hit_pct":
+            return fmtCacheHit(m.cache_hit_pct);
+          default:
+            return m[c.k] ?? "";
+        }
+      });
+      lines.push(row.map(csvEscape).join(","));
+    }
+
+    return lines.join("\r\n");
   }
 
   function niceBounds(values, padRatio, minSpan, clampMin, clampMax) {
@@ -977,7 +1219,7 @@
       const yBot = yScale(s.delta_v - (s.se || 0));
       const isDm = Boolean(m.is_decision_model);
       const r = computeMarkerRadius(m, s, state.xAxis);
-      const isHi = state.highlightedKey === m.key || state.expandedKey === m.key;
+      const isHi = state.highlightedKey === m.key || state.expandedKeys.has(m.key);
       const color = safeColor(m.color);
       const titleText = shortChartLabel(m.label);
       const subMeta =
@@ -1049,18 +1291,28 @@
       const emptyBody = isDmProbe
         ? t("home.pareto.emptyDmProbeBody", zh ? "全量披露决策型模型在每期直接接收全部披露信息，不执行限额查档。" : "Full-context Decision Models receive all disclosures inline and perform 0 budgeted checks.")
         : t("home.pareto.emptyGenericBody", zh ? "当前协议、子集与横轴指标组合下暂无可绘制的模型数据。" : "No models match the active protocol, split, and X-axis metric.");
-      const btnTrapsel = state.xAxis !== "trapsel"
+      const hasActiveFilters = Boolean(state.search.trim() || state.family || state.reasoning !== "all");
+      const btnTrapsel = state.xAxis !== "trapsel" && !hasActiveFilters
         ? `<button type="button" class="btn btn-sm pareto-empty-btn-primary" data-empty-action="trapsel">${esc(t("home.pareto.emptyActionTrapsel", zh ? "切换至备份签约选择性" : "Switch to Backup selectivity"))}</button>`
+        : "";
+      const btnReset = hasActiveFilters
+        ? `<button type="button" class="btn btn-sm pareto-empty-btn-primary" data-empty-action="reset-filters">${esc(t("lb.filter.reset", zh ? "重置筛选" : "Reset filters"))}</button>`
         : "";
       const btnAll = state.protocol !== "all"
         ? `<button type="button" class="btn btn-sm" data-empty-action="all">${esc(t("home.pareto.emptyActionAll", zh ? "显示全部协议" : "Show All Protocols"))}</button>`
         : "";
-      const actionsHtml = (btnTrapsel || btnAll)
-        ? `<div class="pareto-empty-actions">${btnTrapsel}${btnAll}</div>`
+      const actionsHtml = (btnReset || btnTrapsel || btnAll)
+        ? `<div class="pareto-empty-actions">${btnReset}${btnTrapsel}${btnAll}</div>`
         : "";
 
       host.innerHTML = `${svg}<div class="pareto-empty-overlay" role="status" aria-live="polite"><div class="pareto-empty-card"><h3 class="pareto-empty-title">${esc(emptyTitle)}</h3><p class="pareto-empty-desc">${esc(emptyBody)}</p>${actionsHtml}</div></div>`;
 
+      const resetFiltersBtn = host.querySelector('[data-empty-action="reset-filters"]');
+      if (resetFiltersBtn) {
+        resetFiltersBtn.addEventListener("click", () => {
+          resetFilters();
+        });
+      }
       const switchTrapselBtn = host.querySelector('[data-empty-action="trapsel"]');
       if (switchTrapselBtn) {
         switchTrapselBtn.addEventListener("click", () => {
@@ -1068,6 +1320,7 @@
             xaxisControl.setActive("trapsel");
           } else {
             state.xAxis = "trapsel";
+            syncUrlState();
             renderPareto();
           }
         });
@@ -1079,8 +1332,9 @@
             protocolControl.setActive("all");
           } else {
             state.protocol = "all";
-            state.expandedKey = null;
+            state.expandedKeys.clear();
             state.highlightedKey = null;
+            syncUrlState();
             renderTable();
             renderPareto();
             syncCap3D();
@@ -1145,8 +1399,13 @@
       });
       node.addEventListener("click", () => {
         const key = node.getAttribute("data-key");
-        state.expandedKey = state.expandedKey === key ? null : key;
-        state.highlightedKey = state.expandedKey;
+        if (state.expandedKeys.has(key)) {
+          state.expandedKeys.delete(key);
+          state.highlightedKey = null;
+        } else {
+          state.expandedKeys.add(key);
+          state.highlightedKey = key;
+        }
         renderTable();
         renderPareto();
         const tr = document.querySelector(`tr[data-model-row="${key}"]`);
@@ -1244,20 +1503,7 @@
     return m[key] ?? 0;
   }
 
-  function renderTable(opts = {}) {
-    const thead = document.getElementById("lb-thead");
-    const tbody = document.getElementById("lb-tbody");
-    if (!thead || !tbody || !DATA) return;
-    const zh = isZh();
-
-    const activeEl = document.activeElement;
-    const prevSortKey =
-      opts.restoreSortFocus ||
-      (activeEl && activeEl.closest && activeEl.closest("#lb-thead button.sort-btn")
-        ? activeEl.closest("#lb-thead button.sort-btn").getAttribute("data-sort")
-        : null);
-    closeAllTooltips();
-
+  function getTableColumns(zh) {
     const splitNetLabel =
       state.split === "d2"
         ? (zh ? "1-Hop 净收益" : "1-Hop Net Gain")
@@ -1268,6 +1514,7 @@
         : (zh ? "净收益" : "Net Gain");
 
     const baseCols = [
+      { k: "compare", label: t("lb.compare.colAria", zh ? "对比" : "Compare"), align: "center", sortable: false },
       { k: "rank", label: "#", align: "left", sortable: false },
       { k: "label", label: zh ? "模型" : "Model", align: "left", sortable: true },
       {
@@ -1370,10 +1617,288 @@
       },
     ];
 
-    const cols = state.showAdvanced ? [...baseCols, ...advCols] : baseCols;
+    return state.showAdvanced ? [...baseCols, ...advCols] : baseCols;
+  }
+
+  function getSortedFilteredModels() {
+    const filteredModels = getFilteredModels();
+    const modelsSorted = [...filteredModels].sort((a, b) => {
+      const av = sortValue(a, state.sortKey);
+      const bv = sortValue(b, state.sortKey);
+      if (av === null && bv === null) return 0;
+      if (av === null) return 1;
+      if (bv === null) return -1;
+      if (typeof av === "string") return state.sortDir === "asc" ? av.localeCompare(bv) : bv.localeCompare(av);
+      return state.sortDir === "asc" ? av - bv : bv - av;
+    });
+    const rankOrder = [...filteredModels].sort((a, b) => getSplit(b).delta_v - getSplit(a).delta_v).map((m) => m.key);
+    return { filteredModels, modelsSorted, rankOrder };
+  }
+
+  function toggleCompareModel(key) {
+    const idx = state.compareKeys.indexOf(key);
+    if (idx >= 0) {
+      state.compareKeys.splice(idx, 1);
+    } else if (state.compareKeys.length < MAX_COMPARE) {
+      state.compareKeys.push(key);
+    } else {
+      return;
+    }
+    syncUrlState();
+    renderTable();
+    renderCompareDrawer();
+  }
+
+  function getSplitDisplayLabel(zh) {
+    if (state.split === "d2") return t("home.split.d2", zh ? "一层穿透 (32)" : "1-Hop (32)");
+    if (state.split === "d3") return t("home.split.d3", zh ? "两层穿透 (32)" : "2-Hop (32)");
+    if (state.split === "cold") return t("home.split.cold", zh ? "冷接管 (4)" : "Cold Takeover (4)");
+    return t("home.split.all", zh ? "全部 (64)" : "All (64)");
+  }
+
+  function renderCompareDrawer() {
+    const drawer = document.getElementById("lb-compare-drawer");
+    if (!drawer || !DATA) return;
+    const zh = isZh();
+
+    const byKey = new Map(getAllDatasetModels(DATA).map((m) => [m.key, m]));
+    const selectedModels = state.compareKeys.map((k) => byKey.get(k)).filter(Boolean);
+
+    if (selectedModels.length === 0) {
+      drawer.hidden = true;
+      drawer.innerHTML = "";
+      if (document.body && document.body.classList) {
+        document.body.classList.remove("has-compare-drawer");
+      }
+      return;
+    }
+
+    drawer.hidden = false;
+    if (document.body && document.body.classList) {
+      document.body.classList.add("has-compare-drawer");
+    }
+
+    const splitLabel = getSplitDisplayLabel(zh);
+    const titleTpl =
+      selectedModels.length === 1
+        ? t("lb.compare.comparingOne", zh ? "已选 1 款模型 · {split}（最多选 4 款）" : "1 model selected · {split} (select up to 4)")
+        : t("lb.compare.comparing", zh ? "正在对比 {count} 款模型 · {split}" : "Comparing {count} models · {split}");
+    const titleTxt = titleTpl.replace("{count}", String(selectedModels.length)).replace("{split}", splitLabel);
+
+    const selectedLlms = selectedModels.filter((m) => !m.is_decision_model);
+    const replayLinkHtml =
+      selectedLlms.length >= 2
+        ? `<a class="btn btn-sm btn-primary lb-compare-replay-link" href="replays.html?left=${encodeURIComponent(selectedLlms[0].key)}&amp;right=${encodeURIComponent(selectedLlms[1].key)}">${esc(t("lb.compare.caseStudies", zh ? "在案例回放中对比 →" : "Compare in Case Studies →"))}</a>`
+        : "";
+
+    const lblNet = t("lb.compare.netGain", zh ? "净收益" : "Net Gain");
+    const lblSel = t("lb.compare.selectivity", zh ? "备份选择性" : "Backup Selectivity");
+    const lblLoss = t("lb.compare.lossCut", zh ? "主动止损率" : "Loss-Cut Rate");
+    const lblCost = t("lb.compare.runCost", zh ? "运行成本" : "Run Cost");
+    const lblPrim = t("lb.compare.primaryDoc", zh ? "一手文档" : "Primary-Doc");
+    const removeTpl = t("lb.compare.remove", zh ? "移除 {model}" : "Remove {model} from comparison");
+
+    const cardsHtml = selectedModels
+      .map((m) => {
+        const s = getSplit(m);
+        const isDm = Boolean(m.is_decision_model);
+        const color = safeColor(m.color);
+        const netTxt = fmtMoneyK(s.delta_v);
+        const selTxt = Number.isFinite(s.trap_sel_plain)
+          ? `${s.trap_sel_plain >= 0 ? "+" : ""}${s.trap_sel_plain.toFixed(1)}pp`
+          : "—";
+        const lossTxt = Number.isFinite(s.active_recall) ? `${s.active_recall.toFixed(1)}%` : "—";
+        const costTxt = fmtCost(normalizeCost(m));
+        const primTxt = m.is_full_context
+          ? (zh ? "全量披露" : "Full-Ctx")
+          : Number.isFinite(s.underlying_probe_pct)
+          ? `${s.underlying_probe_pct.toFixed(1)}%`
+          : "—";
+        const removeLabel = removeTpl.replace("{model}", m.label);
+
+        return `<div class="lb-compare-card" data-compare-card="${esc(m.key)}">
+          <div class="lb-compare-card-head">
+            <span class="lb-compare-model">
+              <span class="model-dot ${isDm ? "model-dot-diamond" : ""}" style="background:${color}"></span>
+              <span class="lb-compare-name" title="${esc(m.label)}">${esc(m.label)}</span>
+            </span>
+            <button type="button" class="lb-compare-remove" data-compare-remove="${esc(m.key)}" aria-label="${esc(removeLabel)}" title="${esc(removeLabel)}">×</button>
+          </div>
+          <div class="lb-compare-metrics">
+            <div class="lb-compare-metric">
+              <span class="lb-compare-metric-k">${esc(lblNet)}</span>
+              <span class="lb-compare-metric-v ${fmtValClass(s.delta_v)}">${esc(netTxt)}</span>
+            </div>
+            <div class="lb-compare-metric">
+              <span class="lb-compare-metric-k">${esc(lblSel)}</span>
+              <span class="lb-compare-metric-v">${esc(selTxt)}</span>
+            </div>
+            <div class="lb-compare-metric">
+              <span class="lb-compare-metric-k">${esc(lblLoss)}</span>
+              <span class="lb-compare-metric-v">${esc(lossTxt)}</span>
+            </div>
+            <div class="lb-compare-metric">
+              <span class="lb-compare-metric-k">${esc(lblCost)}</span>
+              <span class="lb-compare-metric-v">${esc(costTxt)}</span>
+            </div>
+            <div class="lb-compare-metric">
+              <span class="lb-compare-metric-k">${esc(lblPrim)}</span>
+              <span class="lb-compare-metric-v">${esc(primTxt)}</span>
+            </div>
+          </div>
+        </div>`;
+      })
+      .join("");
+
+    drawer.innerHTML = `<div class="lb-compare-inner">
+      <div class="lb-compare-top">
+        <div class="lb-compare-meta">
+          <span class="lb-compare-title">${esc(titleTxt)}</span>
+          <button type="button" class="lb-compare-clear" id="lb-compare-clear">${esc(t("lb.compare.clear", zh ? "清空" : "Clear"))}</button>
+        </div>
+        ${replayLinkHtml}
+      </div>
+      <div class="lb-compare-grid cols-${selectedModels.length}">
+        ${cardsHtml}
+      </div>
+    </div>`;
+
+    const clearBtn = drawer.querySelector("#lb-compare-clear");
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => {
+        state.compareKeys = [];
+        syncUrlState();
+        renderTable();
+        renderCompareDrawer();
+      });
+    }
+    drawer.querySelectorAll("[data-compare-remove]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-compare-remove");
+        if (key) toggleCompareModel(key);
+      });
+    });
+  }
+
+  function updateProtocolTabCounts() {
+    if (!DATA) return;
+    const primary = Array.isArray(DATA.v07_models) ? DATA.v07_models : [];
+    const fullctx = Array.isArray(DATA.v07_fullctx_models) ? DATA.v07_fullctx_models : [];
+    const counts = {
+      all: primary.length,
+      llm: primary.filter((m) => !m.is_decision_model).length,
+      dm: primary.filter((m) => Boolean(m.is_decision_model)).length,
+      dm_fullctx: fullctx.length,
+    };
+    const keyByProto = {
+      all: ["home.proto.all", "All · Matched Budget"],
+      llm: ["home.proto.llm", "Tool-Calling LLMs"],
+      dm: ["home.proto.dm", "Decision Models · Interactive"],
+      dm_fullctx: ["home.proto.dmFullctx", "Decision Models · Full-Ctx"],
+    };
+    document.querySelectorAll("#protocol-tabs [data-protocol]").forEach((btn) => {
+      const proto = btn.getAttribute("data-protocol");
+      const spec = keyByProto[proto];
+      if (!spec) return;
+      const base = t(spec[0], spec[1]);
+      btn.textContent = `${base} (${counts[proto] ?? 0})`;
+    });
+  }
+
+  function populateFamilyOptions() {
+    const sel = document.getElementById("lb-family-select");
+    if (!sel || !DATA) return;
+    const zh = isZh();
+    const families = getUniqueFamilies(DATA);
+    const allLabel = t("lb.filter.allFamilies", zh ? "系列：全部系列" : "Family: All families");
+    const optsHtml = [
+      `<option value="">${esc(allLabel)}</option>`,
+      ...families.map((f) => `<option value="${esc(f)}">${esc(f)}</option>`),
+    ].join("");
+    sel.innerHTML = optsHtml;
+    sel.value = families.includes(state.family) ? state.family : "";
+  }
+
+  function syncControlsFromState() {
+    if (protocolControl) protocolControl.setActive(state.protocol, { silent: true });
+    if (splitControl) splitControl.setActive(state.split, { silent: true });
+    if (xaxisControl) xaxisControl.setActive(state.xAxis, { silent: true });
+    if (reasoningControl) reasoningControl.setActive(state.reasoning, { silent: true });
+
+    const searchInput = document.getElementById("lb-search");
+    if (searchInput && searchInput.value !== state.search) {
+      searchInput.value = state.search;
+    }
+    const familySelect = document.getElementById("lb-family-select");
+    if (familySelect && familySelect.value !== state.family) {
+      familySelect.value = state.family;
+    }
+    const advCheck = document.getElementById("show-advanced");
+    if (advCheck) {
+      advCheck.checked = state.showAdvanced;
+    }
+  }
+
+  function resetFilters() {
+    state.search = "";
+    state.family = "";
+    state.reasoning = "all";
+    state.protocol = "all";
+    syncControlsFromState();
+    syncUrlState();
+    renderTable();
+    renderPareto();
+    syncCap3D();
+    renderCompareDrawer();
+  }
+
+  function exportActiveCsv() {
+    if (!DATA) return;
+    const zh = isZh();
+    const cols = getTableColumns(zh);
+    const { modelsSorted, rankOrder } = getSortedFilteredModels();
+    const csv = buildLeaderboardCsv(modelsSorted, rankOrder, cols, state.split, zh);
+    const filename = `spof-bench-leaderboard-${state.protocol}-${state.split}.csv`;
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    if (typeof showToast === "function") {
+      showToast(
+        t("lb.filter.exportedCsv", zh ? "已导出 CSV（{count} 款模型）" : "Exported CSV ({count} models)").replace(
+          "{count}",
+          String(modelsSorted.length)
+        )
+      );
+    }
+  }
+
+  function renderTable(opts = {}) {
+    const thead = document.getElementById("lb-thead");
+    const tbody = document.getElementById("lb-tbody");
+    if (!thead || !tbody || !DATA) return;
+    const zh = isZh();
+
+    const activeEl = document.activeElement;
+    const prevSortKey =
+      opts.restoreSortFocus ||
+      (activeEl && activeEl.closest && activeEl.closest("#lb-thead button.sort-btn")
+        ? activeEl.closest("#lb-thead button.sort-btn").getAttribute("data-sort")
+        : null);
+    closeAllTooltips();
+
+    const cols = getTableColumns(zh);
 
     thead.innerHTML = `<tr>${cols
       .map((c) => {
+        if (c.k === "compare") {
+          return `<th scope="col" class="lb-compare-th"><span class="sr-only">${esc(c.label)}</span></th>`;
+        }
         const isSorted = c.sortable && state.sortKey === c.k;
         const ariaSortAttr = c.sortable
           ? ` aria-sort="${isSorted ? (state.sortDir === "asc" ? "ascending" : "descending") : "none"}"`
@@ -1390,24 +1915,27 @@
       })
       .join("")}</tr>`;
 
-    const filteredModels = getFilteredModels();
-    const modelsSorted = [...filteredModels].sort((a, b) => {
-      const av = sortValue(a, state.sortKey);
-      const bv = sortValue(b, state.sortKey);
-      if (av === null && bv === null) return 0;
-      if (av === null) return 1;
-      if (bv === null) return -1;
-      if (typeof av === "string") return state.sortDir === "asc" ? av.localeCompare(bv) : bv.localeCompare(av);
-      return state.sortDir === "asc" ? av - bv : bv - av;
-    });
-
-    const rankOrder = [...filteredModels].sort((a, b) => getSplit(b).delta_v - getSplit(a).delta_v).map((m) => m.key);
+    const { modelsSorted, rankOrder } = getSortedFilteredModels();
+    const compareAtMax = state.compareKeys.length >= MAX_COMPARE;
+    const compareSelectTpl = t("lb.compare.selectModel", zh ? "对比 {model}" : "Compare {model}");
+    const compareMaxHint = t("lb.compare.maxHint", zh ? "最多同时对比 4 款模型" : "Up to 4 models can be compared at once");
 
     let html = "";
+    if (modelsSorted.length === 0) {
+      html = `<tr class="lb-empty-row"><td colspan="${cols.length}">
+        <div class="lb-empty-box">
+          <span>${esc(t("lb.filter.noMatches", zh ? "当前搜索与筛选条件下无匹配模型。" : "No models match the active search and filters."))}</span>
+          <button type="button" class="btn btn-sm" id="lb-empty-reset">${esc(t("lb.filter.reset", zh ? "重置筛选" : "Reset filters"))}</button>
+        </div>
+      </td></tr>`;
+    }
     for (const m of modelsSorted) {
       const s = getSplit(m);
       const rk = rankOrder.indexOf(m.key) + 1;
-      const isOpen = state.expandedKey === m.key;
+      const isOpen = state.expandedKeys.has(m.key);
+      const isCompared = state.compareKeys.includes(m.key);
+      const isCompareDisabled = !isCompared && compareAtMax;
+      const compareAria = compareSelectTpl.replace("{model}", m.label);
       const tag = zh ? m.profile_tag_zh : m.profile_tag;
       const sumTxt = zh ? (m.summary_zh || m.summary) : m.summary;
       const pVal = s.delta_v;
@@ -1452,7 +1980,20 @@
         : "—";
       const recallCellTxt = Number.isFinite(s.active_recall) ? `${s.active_recall.toFixed(1)}%` : "—";
       const recallBarW = Number.isFinite(s.active_recall) ? Math.min(100, s.active_recall * 2) : 0;
-      html += `<tr class="lb-row ${isOpen ? "selected-row" : ""}" data-model-row="${esc(m.key)}">
+      const rowClasses = ["lb-row", isOpen ? "selected-row" : "", isCompared ? "compared-row" : ""]
+        .filter(Boolean)
+        .join(" ");
+      html += `<tr class="${rowClasses}" data-model-row="${esc(m.key)}">
+        <td class="lb-compare-cell">
+          <input
+            type="checkbox"
+            class="lb-compare-cb"
+            data-compare-key="${esc(m.key)}"
+            aria-label="${esc(compareAria)}"
+            ${isCompared ? "checked" : ""}
+            ${isCompareDisabled ? `disabled title="${esc(compareMaxHint)}"` : ""}
+          />
+        </td>
         <td class="left"><span class="rank-badge rank-${rk}">${rk}</span></td>
         <td class="left">
           <div class="model-cell">
@@ -1641,6 +2182,7 @@
           state.sortKey = k;
           state.sortDir = "desc";
         }
+        syncUrlState();
         renderTable({ restoreSortFocus: k });
       });
     });
@@ -1690,11 +2232,34 @@
         nextSortBtn.focus({ preventScroll: true });
       }
     }
+    tbody.querySelectorAll("#lb-empty-reset").forEach((btn) => {
+      btn.addEventListener("click", () => resetFilters());
+    });
+    tbody.querySelectorAll(".lb-compare-cell").forEach((cell) => {
+      cell.addEventListener("click", (e) => {
+        e.stopPropagation();
+      });
+    });
+    tbody.querySelectorAll("input.lb-compare-cb").forEach((cb) => {
+      cb.addEventListener("click", (e) => {
+        e.stopPropagation();
+      });
+      cb.addEventListener("change", (e) => {
+        e.stopPropagation();
+        const key = cb.getAttribute("data-compare-key");
+        if (key) toggleCompareModel(key);
+      });
+    });
     tbody.querySelectorAll("tr[data-model-row]").forEach((tr) => {
       tr.addEventListener("click", () => {
         const k = tr.getAttribute("data-model-row");
-        state.expandedKey = state.expandedKey === k ? null : k;
-        state.highlightedKey = state.expandedKey;
+        if (state.expandedKeys.has(k)) {
+          state.expandedKeys.delete(k);
+          state.highlightedKey = null;
+        } else {
+          state.expandedKeys.add(k);
+          state.highlightedKey = k;
+        }
         renderTable();
         renderPareto();
         syncCap3D();
@@ -1713,20 +2278,21 @@
       initialValue: state.xAxis,
       onChange: (val) => {
         state.xAxis = val;
+        syncUrlState();
         renderPareto();
       },
     });
 
-    initSegmentedControl("#split-tabs", {
+    splitControl = initSegmentedControl("#split-tabs", {
       valueAttr: "data-split",
       initialValue: state.split,
       onChange: (val) => {
         state.split = val;
-        state.sortKey = "delta_v";
-        state.sortDir = "desc";
+        syncUrlState();
         renderTable();
         renderPareto();
         syncCap3D();
+        renderCompareDrawer();
       },
     });
 
@@ -1735,32 +2301,101 @@
       initialValue: state.protocol,
       onChange: (val) => {
         state.protocol = val;
-        state.expandedKey = null;
+        state.expandedKeys.clear();
         state.highlightedKey = null;
+        syncUrlState();
         renderTable();
         renderPareto();
         syncCap3D();
       },
     });
 
+    reasoningControl = initSegmentedControl("#reasoning-tabs", {
+      valueAttr: "data-reasoning",
+      initialValue: state.reasoning,
+      onChange: (val) => {
+        state.reasoning = val;
+        syncUrlState();
+        renderTable();
+        renderPareto();
+        syncCap3D();
+      },
+    });
+
+    const searchInput = document.getElementById("lb-search");
+    if (searchInput) {
+      searchInput.value = state.search;
+      searchInput.addEventListener("input", () => {
+        state.search = searchInput.value;
+        syncUrlState();
+        renderTable();
+        renderPareto();
+        syncCap3D();
+      });
+    }
+
+    const familySelect = document.getElementById("lb-family-select");
+    if (familySelect) {
+      familySelect.value = state.family;
+      familySelect.addEventListener("change", () => {
+        state.family = familySelect.value;
+        syncUrlState();
+        renderTable();
+        renderPareto();
+        syncCap3D();
+      });
+    }
+
+    const copyLinkBtn = document.getElementById("lb-copy-link");
+    if (copyLinkBtn) {
+      copyLinkBtn.addEventListener("click", () => {
+        syncUrlState();
+        const url = typeof window !== "undefined" && window.location ? window.location.href : "";
+        if (url && typeof copyText === "function") {
+          copyText(url, t("lb.filter.copiedLink", isZh() ? "已复制榜单链接" : "Leaderboard link copied"));
+        }
+      });
+    }
+
+    const exportCsvBtn = document.getElementById("lb-export-csv");
+    if (exportCsvBtn) {
+      exportCsvBtn.addEventListener("click", () => {
+        exportActiveCsv();
+      });
+    }
+
     const advCheck = document.getElementById("show-advanced");
     if (advCheck) {
-      advCheck.checked = true;
+      advCheck.checked = state.showAdvanced;
       advCheck.addEventListener("change", () => {
         state.showAdvanced = advCheck.checked;
-        if (!state.showAdvanced && ["d2_delta_v", "d3_delta_v", "cold_triage_delta_v", "pct_bal_ref", "early_exits", "underlying_probe_pct", "total_tokens_m", "cache_hit_pct"].includes(state.sortKey)) {
+        if (!state.showAdvanced && ADV_SORT_KEYS.has(state.sortKey)) {
           state.sortKey = "delta_v";
           state.sortDir = "desc";
         }
+        syncUrlState();
         renderTable();
       });
     }
 
+    window.addEventListener("popstate", () => {
+      if (!DATA) return;
+      hydrateStateFromUrl();
+      syncControlsFromState();
+      renderTable();
+      renderPareto();
+      syncCap3D();
+      renderCompareDrawer();
+    });
+
     window.addEventListener("spof:langchange", () => {
       if (!DATA) return;
+      updateProtocolTabCounts();
+      populateFamilyOptions();
       renderPareto();
       renderTable();
       syncCap3D();
+      renderCompareDrawer();
     });
 
     document.addEventListener("keydown", (e) => {
@@ -1800,10 +2435,15 @@
       onSuccess: (data) => {
         DATA = data;
         hydrateHeroKpis();
+        updateProtocolTabCounts();
+        populateFamilyOptions();
+        hydrateStateFromUrl();
         bindControlsOnce();
+        syncControlsFromState();
         renderPareto();
         renderTable();
         syncCap3D();
+        renderCompareDrawer();
       },
     });
     return loader.run();
@@ -1811,6 +2451,7 @@
 
   window.SPOF_LEADERBOARD_UTILS = {
     RMB_PER_USD,
+    MAX_COMPARE,
     LABEL_BOX_H,
     LABEL_TITLE_OFFSET_Y,
     MARKER_OBSTACLE_PAD,
@@ -1825,6 +2466,12 @@
     estimateLabelWidth,
     computeMarkerRadius,
     placeParetoLabels,
+    getUniqueFamilies,
+    filterModels,
+    parseUrlState,
+    serializeUrlState,
+    csvEscape,
+    buildLeaderboardCsv,
   };
 
   document.addEventListener("DOMContentLoaded", () => {

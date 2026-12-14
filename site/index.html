@@ -392,10 +392,10 @@
           </div>
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
             <div class="tab-group" id="protocol-tabs" role="group" aria-label="Evaluation protocol">
-              <button class="tab-btn active" type="button" data-protocol="all" aria-pressed="true" data-i18n="home.proto.all">All · Matched Budget (18)</button>
-              <button class="tab-btn" type="button" data-protocol="llm" aria-pressed="false" data-i18n="home.proto.llm">Tool-Calling LLMs (8)</button>
-              <button class="tab-btn" type="button" data-protocol="dm" aria-pressed="false" data-i18n="home.proto.dm">Decision Models · Interactive (10)</button>
-              <button class="tab-btn" type="button" data-protocol="dm_fullctx" aria-pressed="false" data-i18n="home.proto.dmFullctx">Decision Models · Full-Ctx (10)</button>
+              <button class="tab-btn active" type="button" data-protocol="all" aria-pressed="true" data-i18n="home.proto.all">All · Matched Budget</button>
+              <button class="tab-btn" type="button" data-protocol="llm" aria-pressed="false" data-i18n="home.proto.llm">Tool-Calling LLMs</button>
+              <button class="tab-btn" type="button" data-protocol="dm" aria-pressed="false" data-i18n="home.proto.dm">Decision Models · Interactive</button>
+              <button class="tab-btn" type="button" data-protocol="dm_fullctx" aria-pressed="false" data-i18n="home.proto.dmFullctx">Decision Models · Full-Ctx</button>
             </div>
             <div class="tab-group" id="split-tabs" role="group" aria-label="Evaluation split">
               <button class="tab-btn active" type="button" data-split="all" aria-pressed="true" data-i18n="home.split.all">All (64)</button>
@@ -407,6 +407,63 @@
               <input type="checkbox" id="show-advanced" checked />
               <span data-i18n="home.showAdvanced">Show full capability metrics</span>
             </label>
+          </div>
+        </div>
+
+        <div class="lb-filter-bar" id="lb-filter-bar" role="region" aria-label="Leaderboard filters" data-i18n-aria-label="lb.filter.ariaRegion">
+          <div class="lb-filter-left">
+            <div class="lb-search-wrap">
+              <svg class="lb-search-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <path d="m21 21-4.3-4.3"></path>
+              </svg>
+              <input
+                type="search"
+                id="lb-search"
+                class="lb-search-input"
+                placeholder="Search models or family..."
+                data-i18n-placeholder="lb.filter.searchPlaceholder"
+                aria-label="Search models or family"
+                data-i18n-aria-label="lb.filter.searchAria"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+            <div class="lb-family-wrap">
+              <select
+                id="lb-family-select"
+                class="lb-family-select"
+                aria-label="Filter by family"
+                data-i18n-aria-label="lb.filter.familyAria"
+              >
+                <option value="" data-i18n="lb.filter.allFamilies">Family: All families</option>
+              </select>
+              <svg class="lb-family-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="m6 9 6 6 6-6"></path>
+              </svg>
+            </div>
+            <div class="tab-group lb-reasoning-tabs" id="reasoning-tabs" role="group" aria-label="Reasoning mode" data-i18n-aria-label="lb.filter.reasoningAria">
+              <button class="tab-btn active" type="button" data-reasoning="all" aria-pressed="true" data-i18n="lb.filter.reasonAll">All</button>
+              <button class="tab-btn" type="button" data-reasoning="yes" aria-pressed="false" data-i18n="lb.filter.reasonYes">Reasoning</button>
+              <button class="tab-btn" type="button" data-reasoning="no" aria-pressed="false" data-i18n="lb.filter.reasonNo">Non-R</button>
+            </div>
+          </div>
+          <div class="lb-filter-right">
+            <button type="button" class="btn btn-sm lb-action-btn" id="lb-copy-link">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+              </svg>
+              <span data-i18n="lb.filter.copyLink">Copy link</span>
+            </button>
+            <button type="button" class="btn btn-sm lb-action-btn" id="lb-export-csv">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" x2="12" y1="15" y2="3"></line>
+              </svg>
+              <span data-i18n="lb.filter.exportCsv">Export CSV</span>
+            </button>
           </div>
         </div>
 
@@ -874,6 +931,15 @@
       </div>
     </div>
   </footer>
+
+  <aside
+    id="lb-compare-drawer"
+    class="lb-compare-drawer"
+    role="region"
+    aria-label="Model comparison"
+    data-i18n-aria-label="lb.compare.ariaRegion"
+    hidden
+  ></aside>
 
   <script src="assets/common.js"></script>
   <script src="assets/i18n.js"></script>
