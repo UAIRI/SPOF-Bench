@@ -240,7 +240,7 @@ def _json_equal_strict(a: Any, b: Any) -> bool:
     if isinstance(a, list):
         if len(a) != len(b):
             return False
-        return all(_json_equal_strict(x, y) for x, y in zip(a, b))
+        return all(_json_equal_strict(x, y) for x, y in zip(a, b, strict=True))
     return a == b
 
 
@@ -265,7 +265,7 @@ def _profile_values_match(reported: Any, expected: Any, *, tol: float) -> bool:
         return (
             isinstance(reported, list)
             and len(reported) == len(expected)
-            and all(_profile_values_match(r, e, tol=tol) for r, e in zip(reported, expected))
+            and all(_profile_values_match(r, e, tol=tol) for r, e in zip(reported, expected, strict=True))
         )
     if isinstance(expected, dict):
         return (

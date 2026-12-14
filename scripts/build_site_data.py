@@ -15,13 +15,7 @@ import copy
 import json
 import math
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    from forkbench.benchmark_pack import BenchmarkPack
-    from forkbench.privacy import sanitize_text
-    from forkbench.types import ActionBundle, Posture
-    from forkbench.verify_replay import create_replay_harness, extract_actions
+from typing import Any
 
 COMPLETE_MODELS = [
     "gemini-4-neon",

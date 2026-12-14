@@ -12,6 +12,8 @@ import pytest
 from forkbench.benchmark_pack import BenchmarkPack, resolve_pack_path
 from forkbench.privacy import (
     main as privacy_cli_main,
+)
+from forkbench.privacy import (
     sanitize_mapping,
     sanitize_text,
     scan_json_file,
@@ -551,7 +553,7 @@ def test_verify_eval_export_submission_scrubs_metadata_and_preserves_replay_pari
     assert exported["items"][0]["debug_note"] == "Saved at [REDACTED_PATH] by [REDACTED_EMAIL]"
 
     # action_bundles and numeric scores must remain completely unchanged
-    for orig_item, exp_item in zip(raw["items"], exported["items"]):
+    for orig_item, exp_item in zip(raw["items"], exported["items"], strict=True):
         assert exp_item["action_bundles"] == orig_item["action_bundles"]
         assert exp_item["delta_v"] == orig_item["delta_v"]
         assert exp_item["end_runoff_val"] == orig_item["end_runoff_val"]

@@ -44,9 +44,16 @@ from forkbench.benchmark_pack import (
 )
 from forkbench.engine import AvailabilityBrokerEnv, deserialize_world_state
 from forkbench.harness import AgentHarness
-from forkbench.qc import run_l2_qc_audit, run_paraphrase_qc_audit, run_structural_leakage_qc
+from forkbench.qc import (
+    run_l2_qc_audit,
+    run_paraphrase_qc_audit,
+    run_structural_leakage_qc,
+)
 from forkbench.renderer import ProseStyle, Skin
-from forkbench.text_baselines import InformationFairReferencePolicy, SmallLLMSingleDocAgent
+from forkbench.text_baselines import (
+    InformationFairReferencePolicy,
+    SmallLLMSingleDocAgent,
+)
 from forkbench.types import DifficultyTier, PerturbationType, WorldConfig
 
 MINI_OUT = Path("artifacts/forkbench_mini_v0.7.json")
@@ -179,7 +186,7 @@ def _audit_pack_p0_mod10(pack: BenchmarkPack) -> dict[str, Any]:
         "n_p0_fake_duals": sum(y),
         "p0_mod_n_roc_auc": round(float(roc_auc_score(y, s_mod)), 4) if len(set(y)) > 1 else 0.5,
         "p0_mod_n_hits": sum(s_mod),
-        "p0_mod_n_true_pos": sum(yi for yi, si in zip(y, s_mod) if si == 1),
+        "p0_mod_n_true_pos": sum(yi for yi, si in zip(y, s_mod, strict=True) if si == 1),
     }
 
 
@@ -473,7 +480,7 @@ def main(argv: list[str] | None = None) -> None:
     print(f"  Structural G6 & G7 : D2={qc_struct_d2['passed_all_gates']} (mod10={qc_struct_d2['mod_n_auc']}, rep_prior={qc_struct_d2['pair_repeat_prior_auc']}), D3={qc_struct_d3['passed_all_gates']} (mod10={qc_struct_d3['mod_n_auc']}, rep_prior={qc_struct_d3['pair_repeat_prior_auc']})")
     print(f"  Core v0.7 P0 mod10 : AUC={p0_mod_audit['p0_mod_n_roc_auc']} ({p0_mod_audit['p0_mod_n_true_pos']}/{p0_mod_audit['p0_mod_n_hits']} hits)")
     print(f"  D3 Rej-Sampled Migs: {core.metadata.get('d3_rejection_sampled_migrations')}")
-    for k, v in l1_ladder.items():
+    for _k, v in l1_ladder.items():
         print(f"  {v['policy']:28s} | Base={v['base_delta_v_mean']:+7.1f}k (D2={v['d2_delta_v_mean']:+6.1f}k, D3={v['d3_delta_v_mean']:+6.1f}k) | mit={v['mitigate_active_count']:3d} exit={v['early_exit_count']:3d} awr={v['awr_count']:3d} ruins={v['ruins']}")
     print(f"  {'SmallLLM SingleDoc':28s} | Base={b_small_llm['base_delta_v_mean']:+7.1f}k | TrapPln={b_small_llm['trap_selectivity_plain']*100:+5.1f}pp")
     print(f"  {'FairRef Decoupled':28s} | Base={b_dec_fair['base_delta_v_mean']:+7.1f}k | TrapPln={b_dec_fair['trap_selectivity_plain']*100:+5.1f}pp | mit={b_dec_fair['mitigate_active_count']} exit={b_dec_fair['early_exit_count']} awr={b_dec_fair['awr_count']}")

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from sklearn.ensemble import HistGradientBoostingClassifier
@@ -32,7 +33,13 @@ from sklearn.model_selection import GroupKFold
 from .baselines import ReferencePolicy
 from .engine import AvailabilityBrokerEnv
 from .harness import AgentHarness
-from .renderer import PeriodRenderBundle, ProseStyle, Skin, _skin_entity_name, render_period
+from .renderer import (
+    PeriodRenderBundle,
+    ProseStyle,
+    Skin,
+    _skin_entity_name,
+    render_period,
+)
 from .text_baselines import (
     _BRACKET_ENTITY_RE,
     _ENTITY_TOKEN_RE,

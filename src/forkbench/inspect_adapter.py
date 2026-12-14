@@ -41,7 +41,6 @@ from pathlib import Path
 from typing import Any
 
 from .benchmark_pack import BenchmarkPack, ForkItem
-from .harness import AgentHarness
 from .runner import (
     ItemEvaluationController,
     ItemRunResult,
@@ -52,7 +51,8 @@ from .runner import (
 from .types import Snapshot
 
 try:
-    from inspect_ai import Task, task as _inspect_task
+    from inspect_ai import Task
+    from inspect_ai import task as _inspect_task
     from inspect_ai.dataset import MemoryDataset, Sample
     from inspect_ai.model import (
         ChatMessageAssistant,
@@ -72,11 +72,16 @@ try:
         Score,
         Target,
         mean,
-        metric as _inspect_metric,
-        scorer as _inspect_scorer,
         stderr,
     )
-    from inspect_ai.solver import Generate, TaskState, solver as _inspect_solver
+    from inspect_ai.scorer import (
+        metric as _inspect_metric,
+    )
+    from inspect_ai.scorer import (
+        scorer as _inspect_scorer,
+    )
+    from inspect_ai.solver import Generate, TaskState
+    from inspect_ai.solver import solver as _inspect_solver
     from inspect_ai.tool import ToolInfo, ToolParams
 
     HAS_INSPECT_AI = True

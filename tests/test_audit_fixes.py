@@ -14,7 +14,13 @@ from forkbench.cli import main as cli_main
 from forkbench.harness import AgentHarness
 from forkbench.inspect_adapter import run_fork_item_async
 from forkbench.renderer import ProseStyle, Skin
-from forkbench.runner import BenchmarkRunner, LLMBackend, LLMResponse, TokenUsage, ToolCallRequest
+from forkbench.runner import (
+    BenchmarkRunner,
+    LLMBackend,
+    LLMResponse,
+    TokenUsage,
+    ToolCallRequest,
+)
 from forkbench.types import DifficultyTier, PerturbationType, WorldConfig
 
 
@@ -372,6 +378,7 @@ def test_openai_empty_tools_and_url_redaction_and_incomplete_read_retry(monkeypa
     """Expanded audit #3 & #4: empty tools omitted on OpenAI/Responses; URL secrets redacted; IncompleteRead retried."""
     import http.client
     import urllib.error
+
     import forkbench.runner as runner_mod
 
     assert "SECRET123" not in runner_mod._redact_url("https://example.com/v1/x?key=SECRET123&foo=bar")
@@ -429,6 +436,7 @@ def test_openai_empty_tools_and_url_redaction_and_incomplete_read_retry(monkeypa
 def test_parse_action_bundle_defensive_and_scorer_nan_not_zero() -> None:
     """Expanded audit #6 & #7: whitespace/scalar ID coercion + NaN (not 0.0) on empty denominator."""
     import math
+
     from forkbench.inspect_adapter import score_result_payload
     from forkbench.runner import MockPersonaBackend, parse_action_bundle
 
@@ -471,7 +479,12 @@ def test_reviewer_all_rigorous_control_and_resolved_model_id(monkeypatch: pytest
     """P0 review fix: 4xT0 clean-reviewer control arm sets all 4 reviewers to T0 and OpenAI captures resolved_model_id."""
     import forkbench.runner as runner_mod
     from forkbench.benchmark_pack import BenchmarkPack
-    from forkbench.types import DifficultyTier, PerturbationType, ReviewerTier, WorldConfig
+    from forkbench.types import (
+        DifficultyTier,
+        PerturbationType,
+        ReviewerTier,
+        WorldConfig,
+    )
 
     clean_pack = Path(__file__).resolve().parents[1] / "artifacts" / "forkbench_core_clean4t0_32_v0.7.json"
     if clean_pack.exists():
@@ -781,6 +794,7 @@ def test_openrouter_never_leaks_openai_key_and_keyless_local_proxy_works(monkeyp
 def test_verify_replay_aliases_rejects_missing_transcripts_and_supports_inspect_logs(tmp_path: Path) -> None:
     """Verify spof-bench-verify pack aliases, fail-loud on empty transcripts, Inspect logs, and submission export."""
     from dataclasses import asdict
+
     from forkbench.runner import MockPersonaBackend
     from forkbench.verify_replay import verify_eval
 
@@ -855,6 +869,7 @@ def test_inspect_adapter_reasoning_preservation_and_pooled_metrics() -> None:
     """Verify Inspect AI adapter preserves multi-turn reasoning blocks and matches official pooled metrics."""
     from dataclasses import asdict
     from types import SimpleNamespace
+
     from forkbench.inspect_adapter import (
         _extract_reasoning_and_text_from_message,
         compute_pooled_inspect_metrics,
@@ -1059,9 +1074,10 @@ def test_hub_degradation_shock_skips_already_degraded_hub() -> None:
 
 def test_l2_qc_paraphrased_default_and_stress_pack_design_integrity() -> None:
     """v0.7.2 fix: L2 QC tests paraphrased prose by default, and v0.7.2 stress pack passes all Gate 8 checks."""
+    import importlib.util
+
     from forkbench.benchmark_pack import audit_pack_design_integrity
     from forkbench.qc import run_l2_qc_audit
-    import importlib.util
 
     rep = run_l2_qc_audit(DifficultyTier.D2_FRONTIER, seeds=list(range(3000, 3012)), periods_per_world=3)
     assert rep.prose_style == "paraphrased"
@@ -1094,6 +1110,7 @@ def test_l2_qc_paraphrased_default_and_stress_pack_design_integrity() -> None:
 def test_verify_replay_loads_gzipped_json(tmp_path: Path) -> None:
     """Verify spof-bench-verify directly supports .json.gz full-CoT release assets."""
     import gzip
+
     from forkbench.verify_replay import verify_eval
 
     sub = Path("results/submissions/gemini-4-neon.submission.json")
@@ -1155,6 +1172,7 @@ def test_http_retry_529_408_and_retry_after_numeric_and_http_date(monkeypatch: p
     import urllib.error
     from datetime import UTC, datetime, timedelta
     from email.message import Message
+
     import forkbench.runner as runner_mod
 
     assert 408 in runner_mod._RETRYABLE_HTTP_STATUS_CODES
@@ -1250,6 +1268,7 @@ def test_run_pack_cancels_pending_futures_on_error_and_supports_continue_on_erro
 
     # 1. Fail-fast calls pool.shutdown(wait=True, cancel_futures=True) and cancels queued futures
     import concurrent.futures
+
     import forkbench.runner as runner_mod
 
     started_ids: list[str] = []
@@ -1431,6 +1450,7 @@ def test_checkpoint_atomic_repair_and_config_mismatch_validation(
 def test_create_replay_harness_defaults_missing_prose_style() -> None:
     """Verify create_replay_harness initializes from snapshot and defaults missing prose_style to canonical."""
     from types import SimpleNamespace
+
     from forkbench.verify_replay import create_replay_harness
 
     pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
@@ -1460,6 +1480,7 @@ def test_site_builder_compute_equity_curve_matches_verified_replay(tmp_path: Pat
     import copy
     import importlib.util
     from dataclasses import asdict
+
     from forkbench.runner import MockPersonaBackend
     from forkbench.verify_replay import verify_eval
 
@@ -1567,6 +1588,7 @@ def test_runner_http_error_echoes_and_cause_chain_redacted(
     """Verify 401 and 500 error echoes redact credentials and suppress raw HTTPError causes."""
     import io
     import urllib.error
+
     import forkbench.runner as runner_mod
 
     monkeypatch.setattr(runner_mod.time, "sleep", lambda _s: None)
@@ -1581,7 +1603,7 @@ def test_runner_http_error_echoes_and_cause_chain_redacted(
         body = (
             f'{{"error": "rejected Bearer {secret_key} and anth-key-556677 '
             f'for {req.full_url} with sk-live-9876543210abcdef"}}'
-        ).encode("utf-8")
+        ).encode()
         raise urllib.error.HTTPError(
             req.full_url,
             status_code,
@@ -1614,6 +1636,7 @@ def test_runner_urlerror_query_secrets_redacted_and_not_chained(
 ) -> None:
     """Verify exhausted URLError exceptions scrub query secrets and do not chain raw URLError."""
     import urllib.error
+
     import forkbench.runner as runner_mod
 
     monkeypatch.setattr(runner_mod.time, "sleep", lambda _s: None)
@@ -1649,6 +1672,7 @@ def test_runner_sse_stream_options_fallback_works_on_redacted_error_body(
     """Verify _post_sse_openai_with_retry still drops stream_options on 400/422 bodies after redaction."""
     import io
     import urllib.error
+
     import forkbench.runner as runner_mod
 
     monkeypatch.setattr(runner_mod.time, "sleep", lambda _s: None)

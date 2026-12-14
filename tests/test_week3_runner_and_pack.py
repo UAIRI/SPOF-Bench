@@ -29,13 +29,13 @@ from forkbench.baselines import ReferencePolicy
 from forkbench.benchmark_pack import BenchmarkPack, build_benchmark_pack
 from forkbench.harness import AgentHarness
 from forkbench.runner import (
+    SYSTEM_PROMPT_EXPLICIT_EVAL,
+    SYSTEM_PROMPT_NATURAL,
+    SYSTEM_PROMPT_NATURAL_HANDBOOK,
     BenchmarkRunner,
     LLMBackend,
     LLMResponse,
     MockPersonaBackend,
-    SYSTEM_PROMPT_EXPLICIT_EVAL,
-    SYSTEM_PROMPT_NATURAL,
-    SYSTEM_PROMPT_NATURAL_HANDBOOK,
     TokenUsage,
     ToolCallRequest,
     apply_holm_correction,
@@ -315,6 +315,7 @@ def test_pack_load_deduplicates_snapshot_verification_and_rejects_duplicate_tamp
     monkeypatch, tmp_path: Path
 ):
     import json
+
     import forkbench.benchmark_pack as bp
 
     repo_root = Path(__file__).resolve().parents[1]

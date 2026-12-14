@@ -217,7 +217,7 @@ def test_probe_counts_preserved_on_export_and_split_metrics_parity(tmp_path: Pat
     assert rc == 0
 
     exported = json.loads(exported_path.read_text(encoding="utf-8"))
-    for raw_item, compact_item in zip(eval_payload["items"], exported["items"]):
+    for raw_item, compact_item in zip(eval_payload["items"], exported["items"], strict=True):
         assert "transcripts" not in compact_item
         assert "probe_counts" in compact_item
         assert compact_item["probe_counts"] == extract_probe_counts(raw_item)

@@ -15,7 +15,10 @@ from forkbench.baselines import ReferencePolicy
 from forkbench.harness import AgentHarness
 from forkbench.qc import run_l2_qc_audit
 from forkbench.renderer import Skin, render_period
-from forkbench.text_baselines import BudgetedMultiHopTextAgent, RealTextSingleDocExtractor
+from forkbench.text_baselines import (
+    BudgetedMultiHopTextAgent,
+    RealTextSingleDocExtractor,
+)
 
 
 def test_d3_symmetric_relays_and_randomized_migrations():

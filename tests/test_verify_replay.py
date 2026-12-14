@@ -24,7 +24,8 @@ from forkbench.runner import (
     ToolCallRequest,
 )
 from forkbench.types import DifficultyTier, WorldConfig
-from forkbench.verify_replay import load_eval_payload, main as verify_main, verify_eval
+from forkbench.verify_replay import load_eval_payload, verify_eval
+from forkbench.verify_replay import main as verify_main
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MINI_PACK_PATH = resolve_pack_path("mini")

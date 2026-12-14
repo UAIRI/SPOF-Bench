@@ -51,6 +51,7 @@ inspect = [
 ]
 dev = [
     "pytest>=8.0",
+    "ruff>=0.11",
 ]
 
 [project.scripts]
@@ -94,3 +95,10 @@ include = [
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W", "I", "B", "UP"]

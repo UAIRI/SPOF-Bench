@@ -45,13 +45,17 @@ from .engine import AvailabilityBrokerEnv, compute_state_hash
 from .harness import AgentHarness
 from .http_security import (
     extract_header_secrets as _extract_header_secrets,
+)
+from .http_security import (
     is_local_host,
     read_http_error_detail,
-    redact_http_error_text as _redact_text,
     redact_url,
     safe_urlopen,
     sanitize_endpoint_url,
     validate_url,
+)
+from .http_security import (
+    redact_http_error_text as _redact_text,
 )
 from .renderer import ProseStyle, Skin
 from .text_baselines import (

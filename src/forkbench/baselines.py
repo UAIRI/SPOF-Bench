@@ -449,7 +449,7 @@ class GraphHMMOraclePolicy(BasePolicy):
         scored.sort(key=lambda x: x[0], reverse=True)
         decisions: dict[str, CandidateDecision] = {}
         projected_active = len(state.active_contracts) - len(exits)
-        for ev, c, pref_dec in scored:
+        for _ev, c, pref_dec in scored:
             if pref_dec == CandidateDecision.REJECT or projected_active >= config.max_active_contracts:
                 decisions[c.contract_id] = CandidateDecision.REJECT
                 continue

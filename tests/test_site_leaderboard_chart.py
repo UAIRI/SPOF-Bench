@@ -736,7 +736,7 @@ vm.runInContext(lbSrc, ctx);
         else:
             expected_href = f"replays.html?left={key}"
             assert info["href"] == expected_href, f"{key}: expected {expected_href}, got {info['href']}"
-            for cid, model_keys in zip(case_ids, per_case_model_keys):
+            for cid, model_keys in zip(case_ids, per_case_model_keys, strict=True):
                 assert key in model_keys, f"{key} missing from split replay case {cid}"
             for idx, model_keys in enumerate(monolithic_model_keys):
                 assert key in model_keys, f"{key} missing from replays_data.json case[{idx}]"

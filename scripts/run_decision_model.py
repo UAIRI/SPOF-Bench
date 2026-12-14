@@ -11,11 +11,17 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-_SRC = str(Path(__file__).resolve().parents[1] / "src")
-if _SRC not in sys.path:
-    sys.path.insert(0, _SRC)
 
-from forkbench.decision_model import cli_main as main
+def _load_main():
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    from forkbench.decision_model import cli_main
+
+    return cli_main
+
+
+main = _load_main()
 
 __all__ = ["main"]
 

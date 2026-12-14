@@ -82,7 +82,7 @@ def test_inspect_async_runner_exact_zero_diff_parity_with_benchmark_runner():
         async_backend = MockPersonaBackend("frontier_multihop")
         async_backend.reset_episode()
 
-        async def _completer(messages, tools):
+        async def _completer(messages, tools, async_backend=async_backend):
             return async_backend.complete(messages, tools)
 
         async_res, end_hash = asyncio.run(
@@ -247,7 +247,7 @@ def test_run_fork_item_async_concurrency_low_event_loop_lag_and_parity():
             usage=TokenUsage(),
         )
 
-    for it, (async_res, async_hash) in zip(items[:4], concurrent_outputs[:4]):
+    for it, (async_res, async_hash) in zip(items[:4], concurrent_outputs[:4], strict=True):
         sync_res = sync_runner.run_item(it)
         seq_res, seq_hash = asyncio.run(
             run_fork_item_async(it, _seq_completer, runoff_samples=1500, eval_framing_mode="natural")

@@ -182,6 +182,7 @@ def test_fork_perturbation_shock_and_reviewer_shift():
 def _reference_evaluate_runoff(state, config: WorldConfig, n_samples: int, eval_seed: int):
     """Straightforward dense reference implementation of evaluate_runoff for parity testing."""
     import numpy as np
+
     from forkbench.runoff import (
         SAFE_BACKUP_FAIL_PROB,
         SAFE_BACKUP_VENDOR,
@@ -703,6 +704,7 @@ def test_evaluate_runoff_parity_with_reference_across_edge_cases():
 def test_evaluate_runoff_parity_on_core_pack_sample():
     """Verify exact parity on real snapshots from artifacts/forkbench_core_v0.7.json."""
     from pathlib import Path
+
     from forkbench.benchmark_pack import BenchmarkPack
 
     pack_path = Path(__file__).resolve().parents[1] / "artifacts" / "forkbench_core_v0.7.json"
@@ -718,6 +720,7 @@ def test_evaluate_runoff_parity_on_core_pack_sample():
 def test_snapshot_calls_to_canonical_dict_once_and_matches_asdict(monkeypatch):
     import dataclasses
     import json
+
     from forkbench.types import MaskedAuditRecord, WorldState
 
     # Use D3 to exercise relays, migration_history, scheduled_migration_periods, pending_breaches, etc.

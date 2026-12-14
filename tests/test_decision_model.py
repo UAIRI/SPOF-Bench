@@ -22,9 +22,9 @@ from forkbench.decision_model import (
     MockDecisionClient,
     OpenRouterDecisionsClient,
     TypeSafeJevClient,
-    _HTTPDecisionClient,
     _analytic_contract_ev,
     _build_verbatim_raw_notebook,
+    _HTTPDecisionClient,
     _parse_candidate_surface,
 )
 from forkbench.harness import AgentHarness

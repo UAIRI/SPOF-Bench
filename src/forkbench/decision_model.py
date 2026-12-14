@@ -25,6 +25,7 @@ Fairness & Protocol Guarantees (identical for every Decision Model evaluated):
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
@@ -38,11 +39,17 @@ from typing import Any
 
 from .http_security import (
     extract_header_secrets as _extract_header_secrets,
+)
+from .http_security import (
     filter_response_headers as _filter_response_headers,
+)
+from .http_security import (
     read_http_error_detail,
-    redact_http_error_text as _redact_text,
     safe_urlopen,
     validate_url,
+)
+from .http_security import (
+    redact_http_error_text as _redact_text,
 )
 from .runner import LLMBackend, LLMResponse, TokenUsage, ToolCallRequest, _retry_delay_s
 
@@ -1450,10 +1457,8 @@ class DecisionModelBackend(LLMBackend):
         )
 
 
-def build_cli_parser() -> "argparse.ArgumentParser":
+def build_cli_parser() -> argparse.ArgumentParser:
     """Build the argument parser for the `spof-bench-dm` CLI."""
-    import argparse
-
     from . import __version__
     from .cli_preflight import add_transcript_args
 

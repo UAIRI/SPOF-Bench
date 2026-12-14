@@ -25,9 +25,22 @@ To request evaluation on our contamination-free held-out split (disjoint fiction
 
 ## Development & Tests
 
+Install the package with development dependencies (`pytest` and `ruff`):
+
 ```bash
+pip install -e ".[dev]"
+# Optional: include UK AISI Inspect AI integration
 pip install -e ".[inspect,dev]"
+```
+
+Run the required lint, format, and test checks locally before opening a PR:
+
+```bash
+ruff check src scripts tests
+ruff format --check src scripts tests
 pytest -q
 ```
 
-All PRs modifying simulator, harness, scoring, or adapter code must keep the full `pytest` suite passing and preserve `0.0000` replay parity on frozen v0.7.0 packs.
+You can also enable the optional pre-commit hooks defined in `.pre-commit-config.yaml` (`pre-commit install`) to run `ruff-check` and `ruff-format` automatically before committing.
+
+All PRs modifying simulator, harness, scoring, or adapter code must pass `ruff check`, `ruff format --check`, and the full `pytest` suite, and preserve `0.0000` replay parity on frozen v0.7.0 packs.
