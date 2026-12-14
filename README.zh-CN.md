@@ -22,7 +22,7 @@
 
 ## Core v0.7.0 Base-64 主榜概览（18 个已验证模型）
 
-主评测集包含 **64 局冻结配对考题**（`32` 局一层穿透 D2 + `32` 局两层穿透 D3，其中含 `4` 局冷接管考题；每局 `8` 个经营周期；`30` 家均匀度合成供应商映射至 `10` 个隐马尔可夫上游核心；固定清算 `1,500` 路径配对蒙特卡洛 Run-off 估值）。所有上榜模型均通过确定性离线重放核验（`max |ΔV_live − ΔV_replay| == 0.0000`）。在全部 `22` 组常规 ±20%–30% 估值与赔付参数扰动下，18 模型榜单保持 `min Spearman ρ = 0.9856`（`min τ = 0.9346`；8 款工具调用大模型严格保持 `ρ = 1.0000` 同序，前 3 名 `#1 Gemini 4 Neon (Med)`、`#2 Perplexity Decider V1.2` 与 `#3 Claude Opus 5.5 (Med)` 在全部 22 组扰动下严格不变；计入极端纯现金机制后共 `12/23` 组保持完整 18 模型同序，`min ρ = 0.9422`）。
+主评测集包含 **64 局冻结配对考题**（`32` 局一层穿透 D2 + `32` 局两层穿透 D3，其中含 `4` 局冷接管考题；每局 `8` 个经营周期；`30` 家均匀度合成供应商映射至 `10` 个隐马尔可夫上游核心；固定清算 `1,500` 路径配对蒙特卡洛 Run-off 估值）。全部 **18 个主榜模型**（`8` 款工具调用大模型 + `10` 款交互式查档 Mode A 决策型模型）均在完全相同的 **4–5 次/期固定查档预算（`B = 4/5`）** 下同口径评测，且全部通过确定性离线重放核验（`max |ΔV_live − ΔV_replay| == 0.0000`）。在全部 `22` 组常规 ±20%–30% 估值与赔付参数扰动下，18 模型同预算榜单保持 `min Spearman ρ = 0.9959`（`min τ = 0.9739`；8 款工具调用大模型严格保持 `ρ = 1.0000` 同序，10 款交互式决策型模型 `min ρ = 0.9879`，前 2 名 `#1 Gemini 4 Neon (Med)` 与 `#2 Claude Opus 5.5 (Med)` 在包括极端纯现金机制在内的全部 23 组扰动下严格不变，`min ρ = 0.9835`）。
 
 [![SPOF-Bench v0.7.0 Core Base-64 主榜](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
@@ -33,19 +33,20 @@
 
 ## 决策型模型评测协议（System-1 Decision Model）
 
-非自回归的**决策型模型**（`Perplexity Decider V1.2`、`Liquid d1.3-ultra`、`Clef 2`、`Drex Max Finance`、`Clef Flash`、`Gemini Decision 1`、`Jev-1.14.0`、`Jev-1.13.0`、`Microsoft-Decision-1.1`、`GPT-6 Luna Decisions`）不输出自然语言思维链，而是在单次前向推理中（中位延迟约 100–800 ms，跑满 64 局约 `$0.12–$1.58`）直接对闭合选项集合输出校准概率分布。
+非自回归的**决策型模型**（`Perplexity Decider V1.2`、`Clef 2`、`Drex Max Finance`、`Liquid d1.3-ultra`、`Clef Flash`、`Gemini Decision 1`、`Jev-1.14.0`、`Jev-1.13.0`、`Microsoft-Decision-1.1`、`GPT-6 Luna Decisions`）不输出自然语言思维链，而是在单次前向推理中（中位延迟约 100–800 ms，64 局交互式查档主榜约 `$0.37–$4.44`，全上下文上界消融约 `$0.12–$1.58`）直接对闭合选项集合输出校准概率分布。
 
-本仓库内置厂商无关的统一适配层（[src/spof_bench/decision_model.py](src/spof_bench/decision_model.py)）与已安装的命令行评测器（`spof-bench-dm`，仓库内的 [scripts/run_decision_model.py](scripts/run_decision_model.py) 为轻量兼容封装），同时支持 **OpenRouter Decisions API**（`/api/alpha/decisions`）与 **TypeSafe Jev**（`/v1/systemone`），提供两种模式：
+本仓库内置厂商无关的统一适配层（[src/spof_bench/decision_model.py](src/spof_bench/decision_model.py)）与已安装的命令行评测器（`spof-bench-dm`，仓库内的 [scripts/run_decision_model.py](scripts/run_decision_model.py) 为轻量兼容封装），同时支持 **OpenRouter Decisions API**（`/api/alpha/decisions`）与 **TypeSafe Jev**（`/v1/systemone`），提供三种模式：
 
-- **官方榜单协议（`Mode A · 全量披露闭合决策`，默认）：** 每期一次性提供当前状态与当期全部供应商披露及中转规格书，模型直接输出闭合动作选择（`next_posture`、逐个候选合同 `reject / accept / accept_with_redundancy`、逐个在手合同 `keep / mitigate / early_exit`），禁用一切外置求解器与手工规则。
+- **主榜同预算协议（`Interactive Mode A`，`--interactive`）：** 每期在完全相同的 `4` 次（一层）或 `5` 次（两层）固定查档预算内逐次决定查哪份文档，随后直接输出闭合动作选择（`next_posture`、逐个候选合同 `reject / accept / accept_with_redundancy`、逐个在手合同 `keep / mitigate / early_exit`），禁用思维链与一切外置求解器。
+- **全上下文上界消融（`Mode A · Full-Context`，省略 `--interactive`）：** 每期一次性提供当期全部供应商披露与中转规格书（0 次查档），用于精准测量各模型的**信息租金**（`ΔV_FullCtx − ΔV_Interactive`）与两层上下文干扰效应；归档于 `results/submissions_fullctx/` 并在官网「决策型模型 · 全上下文（10）」标签页展示。
 - **校准诊断探针（`Mode B · 信念优化器`，`--mode belief_optimizer`）：** 查询二元风险概率（`p_fake`、`p_deg`），用于剥离无思维链多跳图谱感知力（AUROC）与低基率经济校准误差（ECE）。
 
 ### 核心实证发现
 
-1. **前沿大模型两层抗衰减与 18 模型总榜领跑。** 三大西方前沿大模型在工具调用大模型事前备份签约选择性上统计学并列首位（`Gemini 4 Neon +58.0pp`、`GPT-6.3-Astra +56.9pp`、`Claude Opus 5.5 +56.7pp`，两两 $p \ge 0.60$），但在净收益上拉开 `$218.8k` 差距（$p_{\mathrm{Holm}} = 0.0001$）。即便在每期 4–5 次固定查档预算下，`Gemini 4 Neon (Med)` 从一层（`+$534.0k`）进入两层（`+$516.7k`）仍几乎零衰减，以 `+$525.3k ± 61.7k` 位列 18 模型总榜第一（领先全上下文 `Perplexity Decider V1.2` `+$79.5k` [$p = 0.0222$]，领先 `Claude Opus 5.5` `+$106.1k` [$p_{\mathrm{Holm}} = 0.0230$]，领先 `Qwen4-Max` `+$139.0k` [$p_{\mathrm{Holm}} = 0.0013$]），并在 8 款工具调用大模型中领先在手止损率（`46.2%`）与静默迁移复查率（`81.6%`）。
-2. **`Claude Opus 5.5 (Med)`（第 3 名 `+$419.2k`）与 `GPT-6.3-Astra (Med)`（第 9 名 `+$306.5k`）：效率优势 vs. 激进接单陷阱。** `Claude Opus 5.5` 仅耗 `1.06M` 输出词元（思考词元 `0.52M`，仅为 `Gemini 4 Neon` 的 `1/6.8`），拿下全 18 模型真双备捕获率第 1（`95.5%`）与工具调用大模型冷接管第 1（`+$155.1k`，第 51 局 `+$727.0k`），但在两层穿透局回落 `-$187.5k`（`+$325.5k`）。`GPT-6.3-Astra` 以大模型最低词元消耗（`10.0M`）拿下全 18 模型在手止损精度第 1（`88.0%`, `132/150`）与工具调用大模型一手查档率（`97.7%`）、安全单备捕获率（`80.6%`）第 1，却因 `79.5%` 回合激进接单（逆向选择 `+18pp`，冷接管 `-$256.0k`）叠加二层中转复查偏低（`6.2%`），拖累总收益至 `+$306.5k`。
-3. **10 款 System-1 决策型模型呈现 `$845.4k` 巨大分化（`+$445.8k` 至 `-$399.6k`）。** 在全量披露上下文下，开源 27B 模型 `Perplexity Decider V1.2` 全程 64 局仅耗 `$0.12`（比 `Gemini 4 Neon` 低 `425×`），以 `+$445.8k ± 58.6k` 拿下总榜第 2，并包揽全 18 模型备份签约选择性（`+83.8pp`）、冷接管（`+$285.0k`）与安全单备捕获率（`84.9%`）三项第 1，两层穿透仍稳守 `+$416.6k`。`Liquid d1.3-ultra`（`+$388.5k`，`$0.26`）拿下总榜第 4、冷接管第 2（`+$174.8k`）且两层衰减仅 `-$30.7k`；金融精调 `Drex Max Finance`（`+$312.1k`，`$0.33`）以 `+80.8pp` 拿下选择性第 2（假备份裸签率仅 `7.0%`）并实现正冷接管（`+$88.3k`）。相比之下，`Clef 2`（`+$382.0k`，`$1.58`）虽以 `+$548.9k` 夺得一层第 1（止损精度 `76.9%`），但在两层局暴跌 `-$333.7k`；而通用旗舰厂商的决策分支则因极端厌恶风险崩盘：`Gemini Decision 1`（`-$40.9k`，`$0.47`，93.2% 最高召回但 609 次退单精度仅 9.9%）落后同门 `Gemini 4 Neon` 达 `-$566.3k`（$p < 10^{-10}$），`GPT-6 Luna Decisions`（`-$399.6k`，`$0.38`，拒单率 97.5%、止损精度 7.2%）甚至低于全拒基线 `-$148.1k`。
-4. **诊断与执行分化、冷接管重排与代际标尺。** `DeepSeek-V4.1-Flash-1017 (isoquant)` 拿下 `+50.1pp` 备份签约选择性但主动止损仅 `7.4%`，净收益落后于 `Qwen4-Max`（`+$386.3k`，主动止损率 `42.0%`）。第 38 局中，`Qwen4-Max` 与 `GLM-5.4` 第 11 期均查清 `Fjord-Ledger-Store`，但第 15 期故障后前者退单收于 `+$781.5k`，后者零干预收于 `+$199.1k`。4 局冷接管中，全 18 模型共有 6 款收正：`Perplexity Decider V1.2`（`+$285.0k`）、`Liquid d1.3-ultra`（`+$174.8k`）、`Claude Opus 5.5`（`+$155.1k`）、`Gemini 4 Neon`（`+$111.3k`）、`Drex Max Finance`（`+$88.3k`）与 `GLM-5.4`（`+$12.4k`）。同家族内，该基准以 `+$286.7k`（$p = 9.4 \times 10^{-9}$）清晰区分 `Clef Flash → Clef 2`，并以 `+$115.5 ± 20.2k`（$p = 3.2 \times 10^{-7}$，`49/64` 胜）分辨 `Jev-1.13.0 → 1.14.0` 小版本迭代。
+1. **前沿大模型两层抗衰减与同预算 18 模型领跑。** 在完全相同的 4–5 次/期查档预算下，前沿推理大模型包揽净收益前三：`Gemini 4 Neon (Med)` 从一层（`+$534.0k`）进入两层（`+$516.7k`）几乎零衰减，以 `+$525.3k ± 61.7k` 位列 18 模型总榜第一（领先 `Claude Opus 5.5` `+$106.1k` [$p_{\mathrm{Holm}} = 0.0230$]，领先 `Qwen4-Max` `+$139.0k` [$p_{\mathrm{Holm}} = 0.0013$]，领先交互式 `Perplexity Decider V1.2` `+$139.6k` [$p_{\mathrm{Holm}} = 0.0019$]，领先 `GPT-6.3-Astra` `+$218.8k` [$p_{\mathrm{Holm}} = 0.0001$]），并在全 18 模型中领先在手止损率（`46.2%`）与静默迁移复查率（`81.6%`）。但交互式 `Perplexity Decider V1.2`（`+69.8pp`，$p_{\mathrm{boot}} = 0.0002$ 领先 `Gemini 4 Neon`）与 `Drex Max Finance`（`+61.2pp`，一手查档率 `100.0%`）包揽备份签约选择性前二，凸显事前甄别与跨期净收益的结构性分化。
+2. **快思考决策型模型以约 `1/138` 成本逼近主流推理大模型，同时揭示信息租金与两层上下文干扰。** 同预算交互模式下，开源 27B 模型 `Perplexity Decider V1.2` 全程 64 局仅耗 `$0.37`（约为 `Gemini 4 Neon` 的 `1/138`、`Qwen4-Max` 的 `1/78`），以 `+$385.7k ± 67.4k`（一手查档率 `99.8%`）几乎追平第 3 名 `Qwen4-Max`（`-$0.6k`, $p = 0.988$）；交互式 `Clef 2`（`+$355.0k`，一手查档率 `99.2%`）无思维链即击败半数工具调用大模型。全上下文与同预算对照测出显著正信息租金：`Liquid d1.3-ultra` 为 `+$144.1k`（$p = 3.7 \times 10^{-5}$），`Drex Max Finance` 为 `+$62.7k`（$p = 0.028$），`Perplexity Decider V1.2` 为 `+$60.1k`（$p = 0.057$）。出人意料的是，**10 款决策型模型中有 5 款在两层穿透 D3 上自主限次查档反而高于 50 份全量披露**——包括整个 Cloudflare Clef 系列（`Clef 2` D3 `+$42.7k`；`Clef Flash` D3 `+$41.8k` 且总榜反超 `+$11.3k`）、`Gemini Decision 1`（D3 `+$50.7k`）、`Microsoft-Decision-1.1`（D3 `+$53.4k`）与 `GPT-6 Luna Decisions`（D3 `+$126.7k`、总榜提升 `+$102.4k` [$p = 1.6 \times 10^{-7}$]，但仍低于全拒基线 `-$45.8k`, $p = 0.0061$）——揭示全量塞入上下文带来的注意力干扰与过度对冲放大效应。
+3. **`Claude Opus 5.5 (Med)`（第 2 名 `+$419.2k`）与 `GPT-6.3-Astra (Med)`（第 7 名 `+$306.5k`）：效率优势 vs. 激进接单陷阱。** `Claude Opus 5.5` 仅耗 `1.06M` 输出词元（思考词元 `0.52M`，仅为 `Gemini 4 Neon` 的 `1/6.8`），拿下全 18 模型真双备捕获率第 1（`95.5%`）与冷接管第 1（`+$155.1k`，第 51 局 `+$727.0k`），在两层局回落 `-$187.5k`（`+$325.5k`）。`GPT-6.3-Astra` 以大模型最低词元消耗（`10.0M`）拿下全 18 模型在手止损精度第 1（`88.0%`, `132/150`），却因 `79.5%` 回合激进接单（逆向选择 `+18pp`，冷接管 `-$256.0k`）叠加二层中转复查偏低（`6.2%`），拖累总收益至 `+$306.5k`。
+4. **诊断与执行分化、冷接管重排与代际标尺。** `DeepSeek-V4.1-Flash-1017 (isoquant)` 拿下 `+50.1pp` 备份签约选择性但主动止损仅 `7.4%`，净收益落后于 `Qwen4-Max`（`+$386.3k`，主动止损率 `42.0%`）。4 局冷接管同预算评测下，全 18 模型仅 4 款收正：`Claude Opus 5.5`（`+$155.1k`）、`Gemini 4 Neon`（`+$111.3k`）、`Perplexity Decider V1.2`（`+$71.0k`）与 `GLM-5.4`（`+$12.4k`），全上下文下的冷接管红利在需自行查档后大幅缩水。同家族内，同预算评测以 `+$248.4k`（$p = 1.6 \times 10^{-8}$，`50/64` 胜）清晰区分 `Clef Flash → Clef 2`，以 `+$104.1 ± 18.4k`（$p = 4.0 \times 10^{-7}$，`46/64` 胜）分辨 `Jev-1.13.0 → 1.14.0` 小版本迭代；`Gemini Decision 1`（`-$64.1k`，643 次退单精度 `7.3%`）则落后同门 `Gemini 4 Neon` 达 `-$589.4k`（$p < 10^{-15}$）。
 
 ---
 
@@ -116,22 +117,24 @@ spof-bench \
 
 #### 方式 C — 决策型模型统一协议（System-1 Decision Model）
 
-使用官方默认 **Mode A 全量披露闭合决策协议** 评测任意受支持的决策型模型（64 局全量约 `$0.12–$1.58`）：
+使用主榜**同预算交互查档 Mode A 协议（`--interactive`，`B = 4/5` 次/期，64 局约 `$0.37–$4.44`）**评测任意受支持的决策型模型；省略 `--interactive` 可运行全上下文上界消融（`$0.12–$1.58`）：
 
 ```bash
-# OpenRouter Decisions API（例如 perplexity/pplx-decider-v1.2, liquid/d1.3-ultra, cloudflare/clef-2, nace-ai/drex-max-finance）
+# OpenRouter Decisions API — 主榜同预算交互查档 Mode A
 export OPENROUTER_API_KEY="sk-or-..."
 spof-bench-dm \
   --provider openrouter --model perplexity/pplx-decider-v1.2 \
+  --interactive \
   --pack core --groups base --workers 8 \
-  --checkpoint ckpt_pplx12.jsonl --save-transcripts --out eval_pplx12_core_base64.json
+  --checkpoint ckpt_pplx12_int.jsonl --save-transcripts --out eval_pplx12_interactive.json
 
-# TypeSafe Jev System One API（例如 jev-latest, jev-1.13.0）
+# TypeSafe Jev System One API — 主榜同预算交互查档 Mode A
 export TYPESAFE_API_KEY="..."
 spof-bench-dm \
   --provider jev --model jev-latest \
+  --interactive \
   --pack core --groups base --workers 8 \
-  --checkpoint ckpt_jev.jsonl --save-transcripts --out eval_jev_core_base64.json
+  --checkpoint ckpt_jev_int.jsonl --save-transcripts --out eval_jev_interactive.json
 ```
 
 ### 3. 确定性离线重放核验

@@ -267,7 +267,7 @@ async function runSuite(dataOverride) {{
     "trapsel"
   );
   const splitGroup = makeTabGroup("split-tabs", "data-split", ["all", "d2", "d3", "cold"], "all");
-  const protocolGroup = makeTabGroup("protocol-tabs", "data-protocol", ["all", "llm", "dm"], "all");
+  const protocolGroup = makeTabGroup("protocol-tabs", "data-protocol", ["all", "llm", "dm", "dm_fullctx"], "all");
 
   const paretoHost = makeHost();
   const legendHost = makeHost();
@@ -432,7 +432,7 @@ function segHitsBox(x1, y1, x2, y2, box) {{
   const cjkWidth = utils.estimateLabelWidth("Model", "+$382k · 决策型模型");
   const asciiWidth = utils.estimateLabelWidth("Model", "+$382k · 12345");
 
-  // 2. Exhaustive geometric sweep: 2 langs x 3 protocols x 4 splits x 6 X-axes = 144 combos
+  // 2. Exhaustive geometric sweep: 2 langs x 4 protocols x 4 splits x 6 X-axes = 192 combos
   let combosChecked = 0;
   const overlapFailures = [];
   const markerOverlapFailures = [];
@@ -443,7 +443,7 @@ function segHitsBox(x1, y1, x2, y2, box) {{
 
   for (const lang of ["en", "zh"]) {{
     env.win.SPOF_I18N.setLang(lang);
-    for (const proto of ["all", "llm", "dm"]) {{
+    for (const proto of ["all", "llm", "dm", "dm_fullctx"]) {{
       env.protocolGroup.clickValue(proto);
       for (const split of ["all", "d2", "d3", "cold"]) {{
         env.splitGroup.clickValue(split);
@@ -510,10 +510,10 @@ function segHitsBox(x1, y1, x2, y2, box) {{
     }}
   }}
 
-  // 3. Test dm + probe empty state in EN & ZH
+  // 3. Test dm_fullctx + probe empty state in EN & ZH
   env.win.SPOF_I18N.setLang("en");
   env.splitGroup.clickValue("all");
-  env.protocolGroup.clickValue("dm");
+  env.protocolGroup.clickValue("dm_fullctx");
   env.xaxisGroup.clickValue("probe");
   const dmProbeEnHtml = env.paretoHost.innerHTML;
   const dmProbeEnLegend = env.legendHost.innerHTML;
@@ -533,7 +533,7 @@ function segHitsBox(x1, y1, x2, y2, box) {{
   const afterTrapselDiamonds = (env.legendHost.innerHTML.match(/model-dot-diamond/g) || []).length;
   const afterTrapselHasEmpty = env.paretoHost.innerHTML.includes("pareto-empty-overlay");
 
-  // Go back to dm + probe and click "Show All Protocols"
+  // Go back to dm_fullctx + probe and click "Show All Matched Models"
   env.xaxisGroup.clickValue("probe");
   env.paretoHost.querySelector('[data-empty-action="all"]').click();
   const afterAllAxis = env.xaxisGroup.activeValue();
@@ -600,8 +600,8 @@ function segHitsBox(x1, y1, x2, y2, box) {{
     # CJK text width accounts for wide glyphs (>= 1.7x ASCII per CJK char: 5 wide chars add >= 25px)
     assert res["cjkWidth"] - res["asciiWidth"] >= 25
 
-    # Exhaustive 144-combo sweep (2 langs x 3 protocols x 4 splits x 6 X-axes): zero overlaps & clean radii
-    assert res["combosChecked"] == 144
+    # Exhaustive 192-combo sweep (2 langs x 4 protocols x 4 splits x 6 X-axes): zero overlaps & clean radii
+    assert res["combosChecked"] == 192
     assert res["boundFailures"] == [], f"Chart bound failures: {res['boundFailures']}"
     assert res["radiusFailures"] == [], (
         f"Marker radius failures: {res['radiusFailures']}"
@@ -619,33 +619,33 @@ function segHitsBox(x1, y1, x2, y2, box) {{
         f"Connector self-crossing failures: {res['connectorSelfFailures']}"
     )
 
-    # dm + probe empty state in EN
+    # dm_fullctx + probe empty state in EN
     assert "pareto-empty-overlay" in res["dmProbeEnHtml"]
-    assert "Primary-doc % does not apply to Decision Models" in res["dmProbeEnHtml"]
+    assert "Primary-doc % does not apply to Full-Context mode" in res["dmProbeEnHtml"]
     assert "0%" in res["dmProbeEnHtml"] and "100%" in res["dmProbeEnHtml"]
     assert res["dmProbeEnLegendItems"] == 0
     assert (
-        "No models plotted for Decision Models on Primary-doc %"
+        "No models plotted for Full-Context Decision Models on Primary-doc %"
         in res["dmProbeEnLegend"]
     )
 
     # spof:langchange updates empty state and legend to ZH
-    assert "一手文档占比不适用于决策型模型" in res["dmProbeZhHtml"]
-    assert "决策型模型在一手文档占比维度无可绘制模型" in res["dmProbeZhLegend"]
+    assert "一手文档占比不适用于全量披露模式" in res["dmProbeZhHtml"]
+    assert "全量披露决策型模型在一手文档占比维度无可绘制模型" in res["dmProbeZhLegend"]
 
     # Clicking "Switch to Backup selectivity" activates trapsel and syncs 10 diamond legend items
     assert res["afterTrapselAxis"] == "trapsel"
-    assert res["afterTrapselProto"] == "dm"
+    assert res["afterTrapselProto"] == "dm_fullctx"
     assert res["afterTrapselHasEmpty"] is False
     assert res["afterTrapselLegendItems"] == 10
     assert res["afterTrapselDiamonds"] == 10
 
-    # Clicking "Show All Protocols" activates all and syncs 8 LLM circle legend items on probe
+    # Clicking "Show All Matched Models" activates all and syncs all 18 matched models (10 diamond Interactive DMs + 8 LLMs) on probe
     assert res["afterAllAxis"] == "probe"
     assert res["afterAllProto"] == "all"
     assert res["afterAllHasEmpty"] is False
-    assert res["afterAllLegendItems"] == 8
-    assert res["afterAllDiamonds"] == 0
+    assert res["afterAllLegendItems"] == 18
+    assert res["afterAllDiamonds"] == 10
 
     # Generic empty state on All Protocols when all models lack probe metrics
     assert res["allNoProbeHasEmpty"] is True
@@ -792,9 +792,9 @@ console.log(JSON.stringify({ failures, snapshots, synOut, emptyOut }));
 
     assert res["failures"] == [], f"3D scaling failures: {res['failures']}"
 
-    # On d2, Clef 2 (+$548.88k) and Gemini 4 Neon (+$533.99k) must remain strictly distinct (unflattened)
+    # On d2 under matched probing, Gemini 4 Neon (+$533.99k) leads Claude Opus 5.5 (+$512.94k) and Clef 2 (+$452.06k), all strictly distinct
     d2 = res["snapshots"]["all/d2"]
-    assert d2["clef-2-dm"]["y"] > d2["gemini-4-neon"]["y"]
+    assert d2["gemini-4-neon"]["y"] > d2["claude-opus-5.5"]["y"] > d2["clef-2-dm"]["y"]
     assert d2["gemini-4-neon"]["x"] < 3.0
 
     # On cold split, Qwen-Max (-$421.13k) stays strictly above the -2.0 floor

@@ -1095,7 +1095,7 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
           ? `${Number(v) >= 0 ? "+" : "-"}$${Math.abs(Number(v)).toFixed(1)}k`
           : "—"
       );
-      const probeStr = (model.is_full_context || model.is_decision_model)
+      const probeStr = model.is_full_context
         ? (zh ? "全量披露" : "Full-Ctx")
         : Number.isFinite(sp.underlying_probe_pct)
         ? `${Number(sp.underlying_probe_pct).toFixed(1)}%`

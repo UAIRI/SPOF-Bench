@@ -22,7 +22,7 @@
 
 ## Core v0.7.0 Base-64 リーダーボード（検証済み 18 モデル）
 
-主要トラックは **凍結された 64 組のペア問題**（1-Hop D2 32 問 + 2-Hop D3 32 問、Cold Takeover 4 問を含む；各 8 ラウンド；10 個の隠れマルコフ上流コアに均一次数で接続された 30 社の合成ベンダー；1,500 パスのペア・モンテカルロ固定清算ランオフ評価）で構成されます。全モデルが決定論的オフライン・リプレイ検証（`max |ΔV_live − ΔV_replay| == 0.0000`）を通過し、現実的な `22` 通りの ±20%–30% 経済パラメータ摂動すべてで `min Spearman ρ = 0.9856`（`min τ = 0.9346`；ツール呼び出し型 LLM 8 機種はすべて `ρ = 1.0000` で完全同順、上位 3 機種 `1 位 Gemini 4 Neon (Med)`・`2 位 Perplexity Decider V1.2`・`3 位 Claude Opus 5.5 (Med)` は全 22 条件で完全不変；極端な現金のみ条件を含む全 23 条件でも `12/23` 完全一致、`min ρ = 0.9422`）を維持します。
+主要トラックは **凍結された 64 組のペア問題**（1-Hop D2 32 問 + 2-Hop D3 32 問、Cold Takeover 4 問を含む；各 8 ラウンド；10 個の隠れマルコフ上流コアに均一次数で接続された 30 社の合成ベンダー；1,500 パスのペア・モンテカルロ固定清算ランオフ評価）で構成されます。主要リーダーボードの**全 18 モデル**（ツール呼び出し型 LLM 8 機種 + 対話的調査 Mode A の System-1 意思決定モデル 10 機種）は、同一の**調査予算（4–5 回/期、`B = 4/5`）**の下で評価され、決定論的オフライン・リプレイ検証（`max |ΔV_live − ΔV_replay| == 0.0000`）を通過しています。現実的な `22` 通りの ±20%–30% 経済パラメータ摂動すべてで `min Spearman ρ = 0.9959`（`min τ = 0.9739`；ツール呼び出し型 LLM 8 機種は `ρ = 1.0000` 完全同順、対話型意思決定モデル 10 機種は `min ρ = 0.9879`、`1 位 Gemini 4 Neon (Med)`・`2 位 Claude Opus 5.5 (Med)` は極端な現金のみ条件を含む全 23 条件で完全不変、`min ρ = 0.9835`）を維持します。
 
 [![SPOF-Bench v0.7.0 Core Base-64 リーダーボード](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
@@ -33,19 +33,20 @@
 
 ## 意思決定モデル評価プロトコル（System-1 Decision Model）
 
-非自己回帰型の **System-1 意思決定モデル**（`Perplexity Decider V1.2`、`Liquid d1.3-ultra`、`Clef 2`、`Drex Max Finance`、`Clef Flash`、`Gemini Decision 1`、`Jev-1.14.0`、`Jev-1.13.0`、`Microsoft-Decision-1.1`、`GPT-6 Luna Decisions`）は、思考の連鎖（CoT）を生成せず、単一フォワードパス（中央値レイテンシ約 100–800 ms、64 問あたり `$0.12–$1.58`）で型付き閉集合スキーマの校正確率を直接出力します。
+非自己回帰型の **System-1 意思決定モデル**（`Perplexity Decider V1.2`、`Clef 2`、`Drex Max Finance`、`Liquid d1.3-ultra`、`Clef Flash`、`Gemini Decision 1`、`Jev-1.14.0`、`Jev-1.13.0`、`Microsoft-Decision-1.1`、`GPT-6 Luna Decisions`）は、思考の連鎖（CoT）を生成せず、単一フォワードパス（中央値レイテンシ約 100–800 ms、対話的調査 64 問あたり `$0.37–$4.44`、フルコンテキスト対照 `$0.12–$1.58`）で型付き閉集合スキーマの校正確率を直接出力します。
 
 SPOF-Bench は、**OpenRouter Decisions API**（`/api/alpha/decisions`）および **TypeSafe Jev**（`/v1/systemone`）の双方に対応するベンダー中立アダプタ（[src/spof_bench/decision_model.py](src/spof_bench/decision_model.py)）とインストール済み CLI ランナー（`spof-bench-dm`、互換ラッパーは [scripts/run_decision_model.py](scripts/run_decision_model.py)）を提供します。
 
-- **公式スコアボード・プロトコル（`Mode A · Full-Context Direct Action Head`、デフォルト）：** 各ラウンドで現在状態と全ベンダー開示書・リレー仕様書を一括提示し、外部ソルバーや手書きルールを一切使わずに閉集合アクション（`next_posture`、候補契約ごとの `reject / accept / accept_with_redundancy`、既存契約ごとの `keep / mitigate / early_exit`）を直接選択します。
+- **公式同一予算プロトコル（`Interactive Mode A`、`--interactive`）：** 各ラウンドでツール呼び出し型 LLM と同一の調査予算（1-Hop 4 回 / 2-Hop 5 回）内で調査文書を逐次選択し、外部ソルバーや CoT を一切使わずに閉集合アクション（`next_posture`、候補契約ごとの `reject / accept / accept_with_redundancy`、既存契約ごとの `keep / mitigate / early_exit`）を直接出力します。
+- **フルコンテキスト上限アブレーション（`Mode A · Full-Context`、`--interactive` 省略）：** 全開示書を一括提示（調査 0 回）して各モデルの**情報レント**（`ΔV_FullCtx − ΔV_Interactive`）および 2-Hop 文脈妨害を測定します。結果は `results/submissions_fullctx/` に保存され、ウェブサイトの `Decision Models · Full-Ctx (10)` タブで比較できます。
 - **校正診断プローブ（`Mode B · Belief Optimizer`、`--mode belief_optimizer`）：** 二値リスク確率（`p_fake`、`p_deg`）を対話的またはフルコンテキストで照会し、CoT なしのマルチホップ識別性能（AUROC）と低頻度事象の経済校正誤差（ECE）を分離計測します。
 
 ### 主な実証結果
 
-1. **フロンティア LLM の 2-Hop 耐性と全 18 モデル首位：** 欧米フロンティア LLM 3 機種はいずれもツール呼び出し型 LLM の事前バックアップ選択性で統計的同率首位（`Gemini 4 Neon +58.0pp`、`GPT-6.3-Astra +56.9pp`、`Claude Opus 5.5 +56.7pp`、すべて $p \ge 0.60$）ながら、純資産では `$218.8k` の大差（$p_{\mathrm{Holm}} = 0.0001$）がつきます。調査予算（4–5 回/期）の制約下でも `Gemini 4 Neon (Med)` は 1-Hop（`+$534.0k`）から 2-Hop（`+$516.7k`）までほぼ無減衰を維持し、総合首位 `+$525.3k ± 61.7k`（フルコンテキスト `Perplexity Decider V1.2` に `+$79.5k` [$p = 0.0222$]、`Claude Opus 5.5` に `+$106.1k` [$p_{\mathrm{Holm}} = 0.0230$]、`Qwen4-Max` に `+$139.0k` [$p_{\mathrm{Holm}} = 0.0013$]）を確立するとともに、ツール呼び出し型 LLM 8 機種中で能動損切り再現率（`46.2%`）およびサイレント移行再調査率（`81.6%`）首位を占めます。
-2. **`Claude Opus 5.5 (Med)`（3 位 `+$419.2k`）と `GPT-6.3-Astra (Med)`（9 位 `+$306.5k`）：トークン効率 vs. 積極受注の罠：** `Claude Opus 5.5` は出力わずか `1.06M`（思考 `0.52M`：`Gemini 4 Neon` の `1/6.8`）で全 18 モデル真バックアップ獲得率首位（`95.5%`）およびツール呼び出し型 LLM Cold Takeover 首位（`+$155.1k`、第 51 局 `+$727.0k`）を達成。一方 `GPT-6.3-Astra` は LLM 最小トークン量（`10.0M`）で全 18 モデル能動損切り精度首位（`88.0%`、`132/150`）および LLM 一次資料調査率（`97.7%`）・安全単独獲得率（`80.6%`）首位を取りながら、`79.5%` のラウンドで積極受注を選び（Cold Takeover `-$256.0k`）、リレー再調査が `6.2%` に落ちた結果 2-Hop（`+$218.5k`）で失速します。
-3. **System-1 意思決定モデル 10 機種間の `$845.4k` 大分岐（`+$445.8k` ～ `-$399.6k`）：** フルコンテキスト条件・64 問わずか `$0.12`（`Gemini 4 Neon` の `1/425` の費用）で、オープンウェイト 27B の `Perplexity Decider V1.2` が総合 2 位（`+$445.8k ± 58.6k`）に入るとともに全 18 モデル中バックアップ選択性（`+83.8pp`）、Cold Takeover（`+$285.0k`）、安全単独獲得率（`84.9%`）の 3 冠を獲得し、2-Hop でも `+$416.6k` を維持します。`Liquid d1.3-ultra`（`+$388.5k`、`$0.26`）は総合 4 位・Cold Takeover 2 位（`+$174.8k`）・2-Hop 減衰わずか `-$30.7k`、`Drex Max Finance`（`+$312.1k`、`$0.33`）も選択性 2 位（`+80.8pp`、偽バックアップ裸契約率 `7.0%`）と正の Cold Takeover（`+$88.3k`）を記録します。対照的に `Clef 2`（`+$382.0k`、`$1.58`）は 1-Hop 首位（`+$548.9k`、精度 `76.9%`）の後に 2-Hop で `-$333.7k` 急落し、さらに汎用フロンティア系の意思決定版は過度なリスク回避で失速します：`Gemini Decision 1`（`-$40.9k`、`$0.47`、再現率首位 `93.2%` ながら 609 件早期解約の精度 `9.9%`）は `Gemini 4 Neon` に `-$566.3k`（$p < 10^{-10}$）後れを取り、`GPT-6 Luna Decisions`（`-$399.6k`、`$0.38`、拒否率 `97.5%`、精度 `7.2%`）は Do-Nothing を `-$148.1k` 下回ります。
-4. **診断と実行の乖離、Cold Takeover 逆転、世代解像度：** `DeepSeek-V4.1-Flash-1017 (isoquant)` は高いバックアップ選択性（`+50.1pp`）ながら能動損切り `7.4%` に留まり、`Qwen4-Max`（`+$386.3k`、能動損切り `42.0%`）に純利益で後れを取ります。Cold Takeover 4 局でプラス収支となったのは全 18 モデル中 6 機種（`Perplexity Decider V1.2` `+$285.0k`、`Liquid d1.3-ultra` `+$174.8k`、`Claude Opus 5.5` `+$155.1k`、`Gemini 4 Neon` `+$111.3k`、`Drex Max Finance` `+$88.3k`、`GLM-5.4` `+$12.4k`）です。同系列モデル間では `Clef Flash → Clef 2` を `+$286.7k`（$p = 9.4 \times 10^{-9}$）、マイナー更新 `Jev-1.13.0 → 1.14.0` を `+$115.5 ± 20.2k`（$p = 3.2 \times 10^{-7}$、`49/64` 勝）で明瞭に分離します。
+1. **フロンティア LLM の 2-Hop 耐性と同一予算 18 モデル首位：** 同一の調査予算（`B = 4/5`）の下で、フロンティア推論 LLM が純資産トップ 3 を独占します。`Gemini 4 Neon (Med)` は 1-Hop（`+$534.0k`）から 2-Hop（`+$516.7k`）までほぼ無減衰で全 18 モデル首位 `+$525.3k ± 61.7k`（`Claude Opus 5.5` に `+$106.1k` [$p_{\mathrm{Holm}} = 0.0230$]、`Qwen4-Max` に `+$139.0k` [$p_{\mathrm{Holm}} = 0.0013$]、対話型 `Perplexity Decider V1.2` に `+$139.6k` [$p_{\mathrm{Holm}} = 0.0019$]、`GPT-6.3-Astra` に `+$218.8k` [$p_{\mathrm{Holm}} = 0.0001$]）を達成し、能動損切り再現率（`46.2%`）およびサイレント移行再調査率（`81.6%`）でも全 18 モデル首位に立ちます。一方、バックアップ選択性では対話型 `Perplexity Decider V1.2`（`+69.8pp`）と `Drex Max Finance`（`+61.2pp`、一次資料調査率 `100.0%`）が 1・2 位を占めます。
+2. **低コスト System-1 モデルの健闘、情報レント、そして 2-Hop 文脈妨害の発見：** 64 問わずか `$0.37`（`Gemini 4 Neon` の約 `1/138`）の対話型 `Perplexity Decider V1.2`（`+$385.7k ± 67.4k`、一次資料 `99.8%`）は 3 位 `Qwen4-Max` とほぼ同点（`-$0.6k`, $p = 0.988$）に達し、対話型 `Clef 2`（`+$355.0k`、一次資料 `99.2%`）は CoT なしで LLM 半数を上回ります。フルコンテキストとの比較では `Liquid d1.3-ultra`（`+$144.1k`, $p = 3.7 \times 10^{-5}$）や `Drex Max Finance`（`+$62.7k`, $p = 0.028$）に大きな情報レントが現れる一方、**意思決定モデル 10 機種中 5 機種が 2-Hop D3 でフルコンテキスト（50 文書一括）より予算付き調査（`B = 5`）で高得点を記録**しました（`Clef 2` D3 `+$42.7k`、`Clef Flash` D3 `+$41.8k`・総合 `+$11.3k`、`Gemini Decision 1` D3 `+$50.7k`、`Microsoft-Decision-1.1` D3 `+$53.4k`、`GPT-6 Luna Decisions` D3 `+$126.7k`・総合 `+$102.4k` [$p = 1.6 \times 10^{-7}$]、ただし Do-Nothing より依然 `-$45.8k` [$p = 0.0061$]）。
+3. **`Claude Opus 5.5 (Med)`（2 位 `+$419.2k`）と `GPT-6.3-Astra (Med)`（7 位 `+$306.5k`）：トークン効率 vs. 積極受注の罠：** `Claude Opus 5.5` は出力わずか `1.06M`（思考 `0.52M`：`Gemini 4 Neon` の `1/6.8`）で全 18 モデル真バックアップ獲得率首位（`95.5%`）と Cold Takeover 首位（`+$155.1k`、第 51 局 `+$727.0k`）を達成。`GPT-6.3-Astra` は LLM 最小トークン量（`10.0M`）で能動損切り精度首位（`88.0%`、`132/150`）を取りながら、`79.5%` 積極受注（Cold Takeover `-$256.0k`）とリレー再調査 `6.2%` が響き 2-Hop（`+$218.5k`）で失速します。
+4. **診断と実行の乖離、Cold Takeover 逆転、世代解像度：** `DeepSeek-V4.1-Flash-1017 (isoquant)` は高い選択性（`+50.1pp`）ながら能動損切り `7.4%` に留まり `Qwen4-Max`（`+$386.3k`、`42.0%`）に後れを取ります。同一予算の Cold Takeover 4 局でプラス収支となったのは全 18 モデル中 4 機種（`Claude Opus 5.5` `+$155.1k`、`Gemini 4 Neon` `+$111.3k`、`Perplexity Decider V1.2` `+$71.0k`、`GLM-5.4` `+$12.4k`）です。同系列間では `Clef Flash → Clef 2` を `+$248.4k`（$p = 1.6 \times 10^{-8}$、`50/64` 勝）、`Jev-1.13.0 → 1.14.0` を `+$104.1 ± 18.4k`（$p = 4.0 \times 10^{-7}$、`46/64` 勝）で明瞭に分離し、`Gemini Decision 1`（`-$64.1k`、643回の早期解約の精度 `7.3%`）は `Gemini 4 Neon` に `-$589.4k`（$p < 10^{-15}$）後れを取ります。
 
 ---
 
@@ -116,22 +117,24 @@ spof-bench \
 
 #### Option C — 意思決定モデル統一プロトコル（System-1 Decision Model）
 
-標準化された **Mode A フルコンテキスト閉集合ポリシー** で意思決定モデルを評価します（64 問で `$0.12–$1.58`）：
+主要リーダーボードの**同一予算 Interactive Mode A（`--interactive`、`B = 4/5` 回/期、64 問 `$0.37–$4.44`）**で評価します（`--interactive` を省略するとフルコンテキスト上限アブレーション `$0.12–$1.58` を実行）：
 
 ```bash
-# OpenRouter Decisions API（例: perplexity/pplx-decider-v1.2, liquid/d1.3-ultra, cloudflare/clef-2, nace-ai/drex-max-finance）
+# OpenRouter Decisions API — 主要 Interactive Mode A
 export OPENROUTER_API_KEY="sk-or-..."
 spof-bench-dm \
   --provider openrouter --model perplexity/pplx-decider-v1.2 \
+  --interactive \
   --pack core --groups base --workers 8 \
-  --checkpoint ckpt_pplx12.jsonl --save-transcripts --out eval_pplx12_core_base64.json
+  --checkpoint ckpt_pplx12_int.jsonl --save-transcripts --out eval_pplx12_interactive.json
 
-# TypeSafe Jev System One API（例: jev-latest, jev-1.13.0）
+# TypeSafe Jev System One API — 主要 Interactive Mode A
 export TYPESAFE_API_KEY="..."
 spof-bench-dm \
   --provider jev --model jev-latest \
+  --interactive \
   --pack core --groups base --workers 8 \
-  --checkpoint ckpt_jev.jsonl --save-transcripts --out eval_jev_core_base64.json
+  --checkpoint ckpt_jev_int.jsonl --save-transcripts --out eval_jev_interactive.json
 ```
 
 ### 3. 決定論的オフライン・リプレイ検証
