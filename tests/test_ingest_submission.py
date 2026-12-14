@@ -723,3 +723,125 @@ def test_build_leaderboard_entry_rejects_unchecked_raw_telemetry() -> None:
             summary="Test",
             summary_zh="测试",
         )
+
+
+def test_ingest_rejects_non_1500_runoff_samples_and_null_profile(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """scripts/ingest_submission.py enforces strict_submission=True (runoff_samples==1500 and non-null profile)."""
+    mod = _load_ingest_module()
+    base_payload = json.loads(GEMINI_SUBMISSION.read_text(encoding="utf-8"))
+
+    # 1. Wrong runoff_samples (500 != 1500)
+    bad_runoff = json.loads(json.dumps(base_payload))
+    bad_runoff["run_metadata"]["runoff_samples"] = 500
+    bad_runoff_path = tmp_path / "bad_runoff.submission.json"
+    bad_runoff_path.write_text(json.dumps(bad_runoff), encoding="utf-8")
+    with pytest.raises(SystemExit) as exc_runoff:
+        mod.main(
+            [
+                "--submission",
+                str(bad_runoff_path),
+                "--leaderboard",
+                str(LEADERBOARD_JSON),
+                "--key",
+                "bad-runoff-model",
+                "--label",
+                "Bad Runoff",
+                "--family",
+                "Test",
+                "--dry-run",
+            ]
+        )
+    assert exc_runoff.value.code != 0
+    assert "runoff_samples mismatch" in capsys.readouterr().err
+
+    # 2. Null profile
+    null_profile = json.loads(json.dumps(base_payload))
+    null_profile["profile"] = None
+    null_profile_path = tmp_path / "null_profile.submission.json"
+    null_profile_path.write_text(json.dumps(null_profile), encoding="utf-8")
+    with pytest.raises(SystemExit) as exc_prof:
+        mod.main(
+            [
+                "--submission",
+                str(null_profile_path),
+                "--leaderboard",
+                str(LEADERBOARD_JSON),
+                "--key",
+                "null-profile-model",
+                "--label",
+                "Null Profile",
+                "--family",
+                "Test",
+                "--dry-run",
+            ]
+        )
+    assert exc_prof.value.code != 0
+    assert "profile is null or missing" in capsys.readouterr().err
+
+
+def test_ingest_non_reasoning_llm_and_rebuilds_pairwise_choice_a_153_to_171(
+    tmp_path: Path,
+) -> None:
+    """Ingesting a 19th model with --edition llm --non-reasoning sets is_reasoning=False and
+    updates pairwise_choice_a from 153 to 171 rows identically in leaderboard and site JSONs."""
+    qwen_sub = REPO_ROOT / "results" / "submissions" / "qwen-max.submission.json"
+    tmp_lb = tmp_path / "leaderboard_v0.7.json"
+    tmp_site = tmp_path / "benchmark_data.json"
+    shutil.copy2(LEADERBOARD_JSON, tmp_lb)
+    shutil.copy2(LEADERBOARD_JSON, tmp_site)
+
+    initial_lb = json.loads(tmp_lb.read_text(encoding="utf-8"))
+    assert len(initial_lb["v07_models"]) == 18
+    assert len(initial_lb["pairwise_choice_a"]) == 153
+
+    mod = _load_ingest_module()
+    mod.main(
+        [
+            "--submission",
+            str(qwen_sub),
+            "--leaderboard",
+            str(tmp_lb),
+            "--site-data",
+            str(tmp_site),
+            "--key",
+            "qwen-max-ext",
+            "--label",
+            "Qwen-Max External (non-R)",
+            "--family",
+            "Alibaba Qwen",
+            "--edition",
+            "llm",
+            "--non-reasoning",
+            "--color",
+            "#a78bfa",
+        ]
+    )
+
+    lb_text = tmp_lb.read_text(encoding="utf-8")
+    site_text = tmp_site.read_text(encoding="utf-8")
+    assert lb_text == site_text, (
+        "Leaderboard and site JSON must remain byte-for-byte identical"
+    )
+
+    updated = json.loads(lb_text)
+    assert len(updated["v07_models"]) == 19
+    ingested = next(m for m in updated["v07_models"] if m["key"] == "qwen-max-ext")
+    qwen_canonical = next(m for m in updated["v07_models"] if m["key"] == "qwen-max")
+    assert ingested["is_decision_model"] is False
+    assert ingested["is_reasoning"] is False
+    assert ingested["is_reasoning"] == qwen_canonical["is_reasoning"]
+
+    rows = updated["pairwise_choice_a"]
+    assert len(rows) == 171, f"Expected 19*18/2=171 pairwise rows, got {len(rows)}"
+    ext_pairs = [r for r in rows if "qwen-max-ext" in r["pair_key"].split("__vs__")]
+    assert len(ext_pairs) == 18
+    for row in rows:
+        assert 0.0 <= row["dv_p"] <= 1.0
+        assert 0.0 <= row["trapsel_p"] <= 1.0
+        assert row["dv_p"] - 1e-5 <= row["dv_p_holm_all_pairs"] <= 1.0
+        assert row["dv_p"] - 1e-5 <= row["dv_p_holm_family"] <= 1.0
+        assert row["trapsel_p"] - 1e-5 <= row["trapsel_p_holm_all_pairs"] <= 1.0
+        assert row["trapsel_p"] - 1e-5 <= row["trapsel_p_holm_family"] <= 1.0

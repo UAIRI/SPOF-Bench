@@ -147,7 +147,7 @@ Before submitting any LLM, Inspect AI, or Decision Model result to the leaderboa
 spof-bench-verify \
   --pack core \
   --eval eval_out.json \
-  --tol 1e-4 \
+  --strict-submission \
   --export-submission results/submissions/your-model.submission.json
 ```
 
@@ -199,7 +199,7 @@ SPOF-Bench/
 
 See [docs/submission_guide.md](docs/submission_guide.md) and [CONTRIBUTING.md](CONTRIBUTING.md):
 
-1. **Public Track (CI Replay-Verified PR):** Run `core` (`--groups base`, 64 games) using `spof-bench`, `spof-bench-dm`, or Inspect AI, run `spof-bench-verify --pack core --eval eval_out.json --export-submission results/submissions/<model>.submission.json` to confirm `0.0000` parity, and open a Pull Request committing that compact submission file (CI replays it automatically).
+1. **Public Track (CI Replay-Verified PR):** Run `core` (`--groups base`, 64 games) using `spof-bench`, `spof-bench-dm`, or Inspect AI, run `spof-bench-verify --pack core --eval eval_out.json --strict-submission --export-submission results/submissions/<model>.submission.json` to confirm `0.0000` parity and privacy cleanliness, and open a Pull Request committing that compact submission file (CI replays it automatically).
 2. **Held-Out Private Split:** Open an issue using the [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) template for contamination-free server-side verification on undisclosed vendor vocabularies and seeds (`50,000–59,999`).
 
 ---

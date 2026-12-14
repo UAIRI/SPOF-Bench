@@ -10,7 +10,7 @@ We welcome leaderboard submissions, bug reports, adapter improvements, and docum
    spof-bench-verify \
      --pack core \
      --eval path/to/your_eval.json \
-     --tol 1e-4 \
+     --strict-submission \
      --export-submission results/submissions/your-model-slug.submission.json
    ```
    Submissions must report `max |ΔV_live - ΔV_replay| == 0.0000`.

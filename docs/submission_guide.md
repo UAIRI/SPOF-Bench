@@ -19,10 +19,12 @@ SPOF-Bench maintains two verification tracks:
    ```
    *(Or via UK AISI Inspect AI: `inspect eval spof_bench/spofbench_core_v07 --model PROVIDER/MODEL` — or wheel compatibility alias `forkbench/spofbench_core_v07` — which saves transcripts automatically; or via `spof-bench-dm` for System-1 decision models.)*
 
-2. **Verify deterministic offline replay and export a compact CI-replayable submission:**
+2. **Verify deterministic offline replay, privacy cleanliness, and export a compact CI-replayable submission:**
    ```bash
    spof-bench-verify --pack core --eval <file> --strict-submission --export-submission results/submissions/<slug>.submission.json
    ```
+   `--strict-submission` enforces exact `base` group coverage (64 games), `runoff_samples == 1500`, tolerance `<= 1e-4`, non-empty model metadata, non-null `profile`, and privacy scanning (credentials, PII, and local user paths) on the exported submission.
+
    Confirm the output ends with:
    `[PASS] verified 64 items against forkbench_core_v0.7.json: max |ΔV_live - ΔV_replay| = 0.0000`
 

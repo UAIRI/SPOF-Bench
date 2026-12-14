@@ -15,6 +15,7 @@ Workflow:
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import math
 import os
@@ -26,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from spof_bench.benchmark_pack import BenchmarkPack, resolve_pack_path
+from spof_bench.pairwise_stats import rebuild_pairwise_choice_a_from_submissions
 from spof_bench.privacy import scan_json_file, scan_mapping
 from spof_bench.replay_metrics import (
     D3_BELIEF_REVISION_KEYS,
@@ -347,6 +349,7 @@ def build_leaderboard_entry(
     summary_zh: str,
     est_usd: float | None = None,
     est_rmb: float | None = None,
+    non_reasoning: bool = False,
 ) -> dict[str, Any]:
     """Build a complete, schema-validated leaderboard entry from verified replay results."""
     raw_by_id = {str(r["item_id"]): r for r in raw_items}
@@ -503,7 +506,7 @@ def build_leaderboard_entry(
         "edition": edition,
         "is_decision_model": is_dm,
         "is_full_context": is_full_ctx,
-        "is_reasoning": not is_dm,
+        "is_reasoning": not is_dm and not non_reasoning,
         "profile_tag": tag,
         "profile_tag_zh": tag_zh,
         "color": color,
@@ -611,6 +614,20 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--family", required=True, help="Model organization / family name.")
     ap.add_argument("--edition", default="llm", choices=["llm", "decision_model"])
     ap.add_argument(
+        "--non-reasoning",
+        action="store_true",
+        help="Mark an LLM submission as non-reasoning (is_reasoning=false).",
+    )
+    ap.add_argument(
+        "--submissions-dir",
+        default=None,
+        help=(
+            "Directory containing verified *.submission.json files used to recompute "
+            "pairwise_choice_a (defaults to <leaderboard_dir>/submissions if present, "
+            "else results/submissions)."
+        ),
+    )
+    ap.add_argument(
         "--color",
         default="#38bdf8",
         type=_validate_hex_color,
@@ -674,7 +691,11 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(1)
 
     verify_res = verify_and_replay_eval(
-        args.pack, sub_path, tol=1e-4, require_group="base"
+        args.pack,
+        sub_path,
+        tol=1e-4,
+        require_group="base",
+        strict_submission=True,
     )
     if verify_res.returncode != 0:
         raise SystemExit(verify_res.returncode)
@@ -703,6 +724,7 @@ def main(argv: list[str] | None = None) -> None:
             summary_zh=args.summary_zh,
             est_usd=args.est_usd,
             est_rmb=args.est_rmb,
+            non_reasoning=args.non_reasoning,
         )
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
@@ -716,6 +738,21 @@ def main(argv: list[str] | None = None) -> None:
     models.append(entry)
     models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
     lb["v07_models"] = models
+    if pack.pack_name == "SPOFBench-core_v07" or args.submissions_dir is not None:
+        if args.submissions_dir is not None:
+            subs_dir = Path(args.submissions_dir)
+        elif (lb_path.parent / "submissions").is_dir():
+            subs_dir = lb_path.parent / "submissions"
+        else:
+            subs_dir = Path("results/submissions")
+        verified_item_dicts = [
+            dataclasses.asdict(rep) for rep in verify_res.replayed_items
+        ]
+        lb["pairwise_choice_a"] = rebuild_pairwise_choice_a_from_submissions(
+            models,
+            submissions_dir=subs_dir,
+            extra_items_by_key={args.key: verified_item_dicts},
+        )
     lb.setdefault("site", {})["updated"] = datetime.now(UTC).strftime("%Y-%m-%d")
 
     payload = json.dumps(lb, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
