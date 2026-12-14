@@ -20,6 +20,12 @@ SPOF-Bench maintains two verification tracks:
    *(Or via UK AISI Inspect AI: `inspect eval spof_bench/spofbench_core_v07 --model PROVIDER/MODEL` — or wheel compatibility alias `forkbench/spofbench_core_v07` — which saves transcripts automatically; or via `spof-bench-dm` for System-1 decision models.)*
 
 2. **Verify deterministic offline replay and export a compact CI-replayable submission:**
+
+   > **Minimum version:** `--strict-submission` requires `spof-bench>=0.7.4`. If you have a cached `0.7.3` (or earlier) PyPI installation, upgrade first:
+   > ```bash
+   > pip install -U "spof-bench>=0.7.4"
+   > ```
+
    ```bash
    spof-bench-verify --pack core --eval <file> --strict-submission --export-submission results/submissions/<slug>.submission.json
    ```

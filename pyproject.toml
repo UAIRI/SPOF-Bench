@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "spof-bench"
-version = "0.7.3"
+version = "0.7.4"
 description = "SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure Across LLM Agents and Decision Models"
 readme = "README.md"
 requires-python = ">=3.11"
