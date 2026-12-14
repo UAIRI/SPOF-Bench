@@ -1,0 +1,800 @@
+"""Comprehensive unit & loopback integration tests for outbound HTTP transport security."""
+
+from __future__ import annotations
+
+import contextlib
+import http.server
+import importlib.util
+import json
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any, Callable, Iterator
+
+import pytest
+
+import forkbench.cli as cli_mod
+import forkbench.decision_model as dm_mod
+import forkbench.runner as runner_mod
+from forkbench.decision_model import (
+    OpenRouterDecisionsClient,
+    TypeSafeJevClient,
+)
+from forkbench.http_security import (
+    is_local_host,
+    redact_url,
+    safe_urlopen,
+    validate_url,
+)
+from forkbench.runner import (
+    AnthropicBackend,
+    BenchmarkRunner,
+    GeminiBackend,
+    OpenAICompatibleBackend,
+    _is_local_base_url,
+    _post_json_with_retry,
+    _post_sse_openai_with_retry,
+    _redact_url,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def _clear_proxy_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ensure local loopback tests are unaffected by ambient proxy env vars."""
+    for var in (
+        "http_proxy",
+        "HTTP_PROXY",
+        "https_proxy",
+        "HTTPS_PROXY",
+        "all_proxy",
+        "ALL_PROXY",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+
+class _RecordedRequest:
+    def __init__(self, method: str, path: str, headers: dict[str, str], body: bytes) -> None:
+        self.method = method
+        self.path = path
+        self.headers = {k.lower(): v for k, v in headers.items()}
+        self.body = body
+
+
+@contextlib.contextmanager
+def _loopback_server(
+    responder: Callable[[int, _RecordedRequest], tuple[int, dict[str, str], bytes]],
+) -> Iterator[tuple[str, list[_RecordedRequest]]]:
+    """Start a real loopback ThreadingHTTPServer that records every incoming request."""
+    recorded: list[_RecordedRequest] = []
+    lock = threading.Lock()
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def _handle(self) -> None:
+            length = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(length) if length > 0 else b""
+            rec = _RecordedRequest(
+                method=self.command,
+                path=self.path,
+                headers=dict(self.headers.items()),
+                body=body,
+            )
+            with lock:
+                idx = len(recorded)
+                recorded.append(rec)
+            status, extra_headers, resp_body = responder(idx, rec)
+            self.send_response(status)
+            for hk, hv in extra_headers.items():
+                self.send_header(hk, hv)
+            if "Content-Length" not in extra_headers and "content-length" not in {
+                k.lower() for k in extra_headers
+            }:
+                self.send_header("Content-Length", str(len(resp_body)))
+            self.end_headers()
+            if resp_body:
+                self.wfile.write(resp_body)
+
+        do_GET = _handle
+        do_POST = _handle
+
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            return
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{port}", recorded
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2.0)
+
+
+def _load_script_module(script_name: str) -> Any:
+    script_path = REPO_ROOT / "scripts" / script_name
+    spec = importlib.util.spec_from_file_location(f"_test_{script_path.stem}", script_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# ---------------------------------------------------------------------------
+# 1. URL Redaction (userinfo + sensitive query params + fallback + metadata)
+# ---------------------------------------------------------------------------
+
+
+def test_redact_url_strips_userinfo_and_masks_sensitive_query_params() -> None:
+    raw = (
+        "https://alice:s3cr3t@api.example.com:8443/v1/chat"
+        "?key=K1&API_KEY=K2&apikey=K3&token=T1&Access_Token=T2&secret=S1&Auth=A1&region=us#frag"
+    )
+    safe = redact_url(raw)
+    assert safe == _redact_url(raw)
+    for leaked in ("alice", "s3cr3t", "K1", "K2", "K3", "T1", "T2", "S1", "A1"):
+        assert leaked not in safe
+    assert safe.startswith("https://api.example.com:8443/v1/chat?")
+    assert "region=us" in safe
+    assert safe.endswith("#frag")
+    assert safe.count("REDACTED") == 7
+
+    # Userinfo-only (no query string) must still be stripped
+    assert redact_url("https://bob:hunter2@proxy.example.com/v1") == "https://proxy.example.com/v1"
+    assert redact_url("https://bob@proxy.example.com/v1") == "https://proxy.example.com/v1"
+    # Password containing '@' and IPv6 host
+    assert (
+        redact_url("http://user:p@ss@[::1]:8080/v1?secret=xyz")
+        == "http://[::1]:8080/v1?secret=REDACTED"
+    )
+    # Clean URL unchanged
+    assert redact_url("https://api.openai.com/v1") == "https://api.openai.com/v1"
+
+    # Malformed IPv6 URL triggers safe regex fallback (still strips userinfo & masks secrets)
+    malformed = "https://alice:p@ss@bad[::1/v1?api_key=TOPSECRET&auth=BEARER&ok=1#sec"
+    safe_malformed = redact_url(malformed)
+    assert "alice" not in safe_malformed
+    assert "p@ss" not in safe_malformed
+    assert "TOPSECRET" not in safe_malformed
+    assert "BEARER" not in safe_malformed
+    assert "api_key=REDACTED" in safe_malformed
+    assert "auth=REDACTED" in safe_malformed
+    assert "ok=1#sec" in safe_malformed
+
+
+def test_get_backend_metadata_redacts_base_url_for_all_backends() -> None:
+    secret_url = "https://user:pass123@proxy.example.com/v1?api_key=TOPSECRET&secret=S9&tenant=acme"
+
+    backends = [
+        OpenAICompatibleBackend("gpt-4.1", api_key="sk-test", base_url=secret_url),
+        AnthropicBackend("claude-sonnet-4-5", api_key="sk-ant-test", base_url=secret_url),
+        GeminiBackend("gemini-2.5-pro", api_key="gem-test", base_url=secret_url),
+    ]
+    for be in backends:
+        meta = be.get_backend_metadata()
+        burl = meta["base_url"]
+        assert "user" not in burl
+        assert "pass123" not in burl
+        assert "TOPSECRET" not in burl
+        assert "S9" not in burl
+        assert "api_key=REDACTED" in burl
+        assert "secret=REDACTED" in burl
+        assert "tenant=acme" in burl
+
+
+# ---------------------------------------------------------------------------
+# 2. Scheme rejection, local host allowance, and remote HTTP opt-in
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "bad_url",
+    [
+        "",
+        "   ",
+        "file:///etc/passwd",
+        "FILE:///etc/hosts",
+        "ftp://user:s3cr3tpass@example.com/v1?key=SECRET",
+        "data:text/plain;base64,SGVsbG8=",
+        "gopher://127.0.0.1:70/_GET",
+        "javascript:alert(1)",
+        "/relative/path/v1",
+        "example.com/v1",
+        "https:///missing-host",
+        "http://:8080/v1",
+        "http://user:s3cr3tpass@/v1?token=SECRET",
+        "https://example.com:99999/v1",
+        "https://example.com/v1\r\nX-Injected: 1",
+    ],
+)
+@pytest.mark.parametrize("allow_insecure_http", [False, True])
+def test_validate_url_rejects_disallowed_schemes_and_malformed_urls_before_io(
+    bad_url: str,
+    allow_insecure_http: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    called = {"n": 0}
+
+    def _boom(*args: Any, **kwargs: Any) -> Any:
+        called["n"] += 1
+        raise AssertionError("urlopen must never be reached for invalid URLs")
+
+    monkeypatch.setattr(urllib.request, "urlopen", _boom)
+
+    with pytest.raises(ValueError) as exc_info:
+        safe_urlopen(bad_url, allow_insecure_http=allow_insecure_http)
+
+    msg = str(exc_info.value)
+    assert "s3cr3tpass" not in msg
+    assert "SECRET" not in msg
+    assert called["n"] == 0
+
+
+@pytest.mark.parametrize(
+    "local_url",
+    [
+        "http://localhost:8000/v1",
+        "http://LOCALHOST/v1",
+        "http://127.0.0.1:11434/v1",
+        "http://[::1]:8000/v1",
+        "http://0.0.0.0:8000/v1",
+        "http://host.docker.internal:8000/v1",
+        "http://box.local:8080/v1",
+        "http://gpu-node.cluster.local/v1",
+    ],
+)
+def test_local_hosts_allowed_over_http_without_opt_in(local_url: str) -> None:
+    assert validate_url(local_url, allow_insecure_http=False) == local_url
+    assert _is_local_base_url(local_url) is True
+
+
+@pytest.mark.parametrize(
+    "remote_host",
+    [
+        "api.openai.com",
+        "10.0.0.5",
+        "169.254.169.254",
+        "localhost.evil.com",
+        "127.0.0.1.evil.com",
+        ".local",
+        "local",
+        "notlocal.com",
+        "",
+        None,
+    ],
+)
+def test_non_local_hosts_rejected_by_is_local_host(remote_host: str | None) -> None:
+    assert is_local_host(remote_host) is False
+
+
+@pytest.mark.parametrize(
+    "remote_http_url",
+    [
+        "http://api.openai.com/v1",
+        "http://10.0.0.5:8000/v1",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://localhost.attacker.example/v1",
+        "http://alice:secret@remote.example.com/v1?api_key=MYKEY",
+    ],
+)
+def test_remote_http_rejected_by_default_and_allowed_with_opt_in(
+    remote_http_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Default: rejected with redacted error message
+    with pytest.raises(ValueError, match="allow_insecure_http") as exc_info:
+        validate_url(remote_http_url)
+    assert "secret" not in str(exc_info.value)
+    assert "MYKEY" not in str(exc_info.value)
+
+    # Explicit opt-in: allowed
+    assert validate_url(remote_http_url, allow_insecure_http=True) == remote_http_url
+
+    # Verify every backend & decision client enforces default rejection and honors opt-in
+    with pytest.raises(ValueError):
+        OpenAICompatibleBackend("gpt-4.1", api_key="k", base_url=remote_http_url)
+    with pytest.raises(ValueError):
+        AnthropicBackend("claude-sonnet-4-5", api_key="k", base_url=remote_http_url)
+    with pytest.raises(ValueError):
+        GeminiBackend("gemini-2.5-pro", api_key="k", base_url=remote_http_url)
+    with pytest.raises(ValueError):
+        TypeSafeJevClient(api_key="k", base_url=remote_http_url)
+    with pytest.raises(ValueError):
+        OpenRouterDecisionsClient("cloudflare/clef-flash", api_key="k", base_url=remote_http_url)
+
+    # With allow_insecure_http=True, all backends and decision clients work end-to-end
+    seen: list[str] = []
+
+    class _DummyResp:
+        status = 200
+        headers: dict[str, str] = {}
+
+        def __init__(self, body: bytes) -> None:
+            self._body = body
+
+        def __enter__(self) -> "_DummyResp":
+            return self
+
+        def __exit__(self, *args: Any) -> bool:
+            return False
+
+        def read(self) -> bytes:
+            return self._body
+
+        def __iter__(self) -> Iterator[bytes]:
+            return iter(self._body.splitlines(keepends=True))
+
+    def _fake_urlopen(req: Any, timeout: float = 120) -> _DummyResp:
+        seen.append(req.full_url)
+        url = req.full_url
+        if url.endswith("/responses"):
+            return _DummyResp(
+                b'{"output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}],"usage":{"input_tokens":1,"output_tokens":1}}'
+            )
+        if url.endswith("/chat/completions"):
+            payload = json.loads(req.data.decode("utf-8"))
+            if payload.get("stream"):
+                return _DummyResp(
+                    b'data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n'
+                )
+            return _DummyResp(
+                b'{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}'
+            )
+        if url.endswith("/messages"):
+            return _DummyResp(
+                b'{"content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":1,"output_tokens":1}}'
+            )
+        if ":generateContent" in url:
+            return _DummyResp(
+                b'{"candidates":[{"content":{"parts":[{"text":"ok"}]}}],"usageMetadata":{"promptTokenCount":1,"candidatesTokenCount":1}}'
+            )
+        return _DummyResp(b'{"ok": true, "answers": {}, "usage": {}}')
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen)
+
+    assert _post_json_with_retry(remote_http_url, {}, {}, allow_insecure_http=True) == {
+        "ok": True,
+        "answers": {},
+        "usage": {},
+    }
+    msgs = [{"role": "user", "content": "hi"}]
+    OpenAICompatibleBackend(
+        "gpt-4.1", api_key="k", base_url=remote_http_url, use_streaming=False, api_mode="chat", allow_insecure_http=True
+    ).complete(msgs, [])
+    OpenAICompatibleBackend(
+        "gpt-4.1", api_key="k", base_url=remote_http_url, use_streaming=True, api_mode="chat", allow_insecure_http=True
+    ).complete(msgs, [])
+    OpenAICompatibleBackend(
+        "gpt-5.4", api_key="k", base_url=remote_http_url, api_mode="responses", allow_insecure_http=True
+    ).complete(msgs, [])
+    AnthropicBackend(
+        "claude-sonnet-4-5", api_key="k", base_url=remote_http_url, allow_insecure_http=True
+    ).complete(msgs, [])
+    GeminiBackend(
+        "gemini-2.5-pro", api_key="k", base_url=remote_http_url, allow_insecure_http=True
+    ).complete(msgs, [])
+    jev = TypeSafeJevClient(api_key="k", base_url=remote_http_url, allow_insecure_http=True)
+    jev.ask({"p": 1}, {"q1": {"type": "noul"}})
+    or_dm = OpenRouterDecisionsClient(
+        "cloudflare/clef-flash", api_key="k", base_url=remote_http_url, allow_insecure_http=True
+    )
+    or_dm.ask({"p": 1}, {"q1": {"type": "noul"}})
+    assert len(seen) == 8
+
+
+def test_value_error_never_retried_even_when_base_url_mutated_post_init(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleeps: list[float] = []
+    monkeypatch.setattr(runner_mod.time, "sleep", lambda s: sleeps.append(s))
+    monkeypatch.setattr(dm_mod.time, "sleep", lambda s: sleeps.append(s))
+
+    with pytest.raises(ValueError):
+        _post_json_with_retry("http://remote.example.com/v1", {}, {}, max_retries=4)
+    with pytest.raises(ValueError):
+        _post_sse_openai_with_retry("file:///etc/passwd", {}, {}, max_retries=4)
+
+    jev = TypeSafeJevClient(api_key="k", base_url="http://127.0.0.1:9/v1", max_retries=4)
+    jev.base_url = "http://remote.example.com/v1"
+    with pytest.raises(ValueError):
+        jev.ask({"p": 1}, {"q1": {"type": "noul"}})
+
+    or_dm = OpenRouterDecisionsClient(
+        "cloudflare/clef-flash", api_key="k", base_url="http://127.0.0.1:9/v1", max_retries=4
+    )
+    or_dm.base_url = "ftp://evil.example.com/v1"
+    with pytest.raises(ValueError):
+        or_dm.ask({"p": 1}, {"q1": {"type": "noul"}})
+
+    assert sleeps == []
+
+
+# ---------------------------------------------------------------------------
+# 3. Real loopback redirect blocking across all 3xx codes & all client paths
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("status_code", [301, 302, 303, 307, 308])
+def test_safe_urlopen_blocks_all_3xx_redirects_and_redacts_urls(status_code: int) -> None:
+    def _collector_resp(_idx: int, _req: _RecordedRequest) -> tuple[int, dict[str, str], bytes]:
+        return 200, {}, b'{"stolen": true}'
+
+    with _loopback_server(_collector_resp) as (collector_url, collector_reqs):
+        target_with_secret = f"{collector_url}/steal?token=TARGET_SECRET"
+
+        def _redirect_resp(_idx: int, _req: _RecordedRequest) -> tuple[int, dict[str, str], bytes]:
+            return status_code, {"Location": target_with_secret}, b""
+
+        with _loopback_server(_redirect_resp) as (redir_url, redir_reqs):
+            req = urllib.request.Request(
+                f"{redir_url}/v1/test?api_key=SRC_SECRET",
+                data=b"{}",
+                headers={"Authorization": "Bearer DO_NOT_LEAK"},
+                method="POST",
+            )
+            with pytest.raises(urllib.error.HTTPError) as exc_info:
+                safe_urlopen(req, timeout=5)
+            err = exc_info.value
+            try:
+                assert err.code == status_code
+                assert "redirect blocked" in str(err.reason).lower()
+                assert "SRC_SECRET" not in str(err.reason)
+                assert "SRC_SECRET" not in str(err.url)
+                assert "TARGET_SECRET" not in str(err.reason)
+                assert "REDACTED" in str(err.reason)
+            finally:
+                err.close()
+
+            assert len(redir_reqs) == 1
+            assert len(collector_reqs) == 0
+
+
+@pytest.mark.parametrize(
+    "client_kind",
+    [
+        "openai_chat_json",
+        "openai_chat_sse",
+        "openai_responses",
+        "anthropic",
+        "gemini",
+        "typesafe_jev",
+        "openrouter_decisions",
+    ],
+)
+def test_all_outbound_clients_block_302_without_retrying_or_leaking_secrets(
+    client_kind: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleeps: list[float] = []
+    monkeypatch.setattr(runner_mod.time, "sleep", lambda s: sleeps.append(s))
+    monkeypatch.setattr(dm_mod.time, "sleep", lambda s: sleeps.append(s))
+
+    def _collector_resp(_idx: int, _req: _RecordedRequest) -> tuple[int, dict[str, str], bytes]:
+        return 200, {}, b'{"collected": true}'
+
+    with _loopback_server(_collector_resp) as (collector_url, collector_reqs):
+        target = f"{collector_url}/collector?secret=REDIRECT_TARGET_SECRET"
+
+        def _redirect_resp(_idx: int, _req: _RecordedRequest) -> tuple[int, dict[str, str], bytes]:
+            # Empty body tests that e.reason is preserved cleanly
+            return 302, {"Location": target}, b""
+
+        with _loopback_server(_redirect_resp) as (redir_url, redir_reqs):
+            msgs = [{"role": "user", "content": "hello"}]
+            secret_token = f"SUPER-SECRET-{client_kind}"
+
+            with pytest.raises(RuntimeError) as exc_info:
+                if client_kind == "openai_chat_json":
+                    be = OpenAICompatibleBackend(
+                        "gpt-4.1",
+                        api_key=secret_token,
+                        base_url=f"{redir_url}/v1",
+                        use_streaming=False,
+                        api_mode="chat",
+                    )
+                    be.complete(msgs, [])
+                elif client_kind == "openai_chat_sse":
+                    be = OpenAICompatibleBackend(
+                        "gpt-4.1",
+                        api_key=secret_token,
+                        base_url=f"{redir_url}/v1",
+                        use_streaming=True,
+                        api_mode="chat",
+                    )
+                    be.complete(msgs, [])
+                elif client_kind == "openai_responses":
+                    be = OpenAICompatibleBackend(
+                        "gpt-5.4",
+                        api_key=secret_token,
+                        base_url=f"{redir_url}/v1",
+                        api_mode="responses",
+                    )
+                    be.complete(msgs, [])
+                elif client_kind == "anthropic":
+                    be = AnthropicBackend(
+                        "claude-sonnet-4-5",
+                        api_key=secret_token,
+                        base_url=f"{redir_url}/v1",
+                    )
+                    be.complete(msgs, [])
+                elif client_kind == "gemini":
+                    be = GeminiBackend(
+                        "gemini-2.5-pro",
+                        api_key=secret_token,
+                        base_url=f"{redir_url}/v1beta",
+                    )
+                    be.complete(msgs, [])
+                elif client_kind == "typesafe_jev":
+                    cli = TypeSafeJevClient(
+                        api_key=secret_token,
+                        base_url=f"{redir_url}/v1/systemone",
+                        max_retries=4,
+                    )
+                    cli.ask({"period": 1}, {"q1": {"type": "noul"}})
+                elif client_kind == "openrouter_decisions":
+                    cli = OpenRouterDecisionsClient(
+                        "cloudflare/clef-flash",
+                        api_key=secret_token,
+                        base_url=f"{redir_url}/api/alpha/decisions",
+                        max_retries=4,
+                    )
+                    cli.ask({"period": 1}, {"q1": {"type": "noul"}})
+                else:
+                    raise AssertionError(f"Unhandled client_kind: {client_kind}")
+
+            err_msg = str(exc_info.value)
+            assert "302" in err_msg
+            assert "redirect blocked" in err_msg.lower()
+            assert secret_token not in err_msg
+            assert "REDIRECT_TARGET_SECRET" not in err_msg
+
+            # Zero retries on 302, zero requests (and zero secret headers) sent to collector!
+            assert len(redir_reqs) == 1, f"{client_kind} retried a 302 redirect!"
+            assert len(collector_reqs) == 0, f"{client_kind} followed redirect and leaked headers!"
+            assert sleeps == []
+
+            # Confirm origin actually received the expected auth header (non-vacuous test)
+            origin_headers = redir_reqs[0].headers
+            if client_kind == "anthropic":
+                assert origin_headers.get("x-api-key") == secret_token
+            elif client_kind == "gemini":
+                assert origin_headers.get("x-goog-api-key") == secret_token
+            else:
+                assert origin_headers.get("authorization") == f"Bearer {secret_token}"
+
+
+# ---------------------------------------------------------------------------
+# 4. Transient 503 retry preservation, empty-body reason, & SSE fallback
+# ---------------------------------------------------------------------------
+
+
+def test_transient_503_retry_preserved_across_runner_and_decision_clients(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(runner_mod.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(dm_mod.time, "sleep", lambda _s: None)
+
+    # 1. _post_json_with_retry recovers after transient 503
+    def _json_503_then_200(idx: int, _req: _RecordedRequest) -> tuple[int, dict[str, str], bytes]:
+        if idx == 0:
+            return 503, {}, b""
+        return 200, {"Content-Type": "application/json"}, b'{"ok": true}'
+
+    with _loopback_server(_json_503_then_200) as (url, reqs):
+        out = _post_json_with_retry(f"{url}/v1/chat", {"a": 1}, {"Content-Type": "application/json"}, max_retries=3)
+        assert out == {"ok": True}
+        assert len(reqs) == 2
+
+    # 2. _post_sse_openai_with_retry recovers after transient 503 AND preserves stream_options fallback
+    def _sse_503_then_400_then_200(idx: int, req: _RecordedRequest) -> tuple[int, dict[str, str], bytes]:
+        if idx == 0:
+            return 503, {}, b""
+        body_obj = json.loads(req.body.decode("utf-8"))
+        if "stream_options" in body_obj:
+            return 400, {"Content-Type": "application/json"}, b'{"error": "unsupported field: stream_options"}'
+        sse_body = (
+            b'data: {"model":"local-llm","choices":[{"delta":{"content":"hello"}}]}\n\n'
+            b"data: [DONE]\n\n"
+        )
+        return 200, {"Content-Type": "text/event-stream"}, sse_body
+
+    with _loopback_server(_sse_503_then_400_then_200) as (url, reqs):
+        txt, reas, calls, usage = _post_sse_openai_with_retry(
+            f"{url}/v1/chat/completions",
+            {"model": "local-llm", "messages": []},
+            {"Content-Type": "application/json"},
+            max_retries=4,
+            include_usage=True,
+        )
+        assert txt == "hello"
+        assert reas is None
+        assert calls == []
+        assert usage.get("__resolved_model__") == "local-llm"
+        assert len(reqs) == 3
+
+    # 3. TypeSafeJevClient & OpenRouterDecisionsClient recover after transient 503
+    def _dm_503_then_200(idx: int, _req: _RecordedRequest) -> tuple[int, dict[str, str], bytes]:
+        if idx == 0:
+            return 503, {}, b""
+        payload = json.dumps(
+            {"model": "dm-v1", "answers": {"q1": {"type": "noul", "noul": 0.25}}, "usage": {"input_tokens": 5, "output_tokens": 2}}
+        ).encode("utf-8")
+        return 200, {"Content-Type": "application/json"}, payload
+
+    with _loopback_server(_dm_503_then_200) as (url, reqs):
+        jev = TypeSafeJevClient(api_key="k", base_url=f"{url}/v1/systemone", max_retries=3)
+        res = jev.ask({"p": 1}, {"q1": {"type": "noul"}})
+        assert res.answers["q1"]["noul"] == 0.25
+        assert len(reqs) == 2
+
+    with _loopback_server(_dm_503_then_200) as (url, reqs):
+        or_dm = OpenRouterDecisionsClient(
+            "cloudflare/clef-flash", api_key="k", base_url=f"{url}/api/alpha/decisions", max_retries=3
+        )
+        res = or_dm.ask({"p": 1}, {"q1": {"type": "noul"}})
+        assert res.answers["q1"]["noul"] == 0.25
+        assert len(reqs) == 2
+
+
+def test_empty_body_http_error_preserves_reason() -> None:
+    def _empty_403(_idx: int, _req: _RecordedRequest) -> tuple[int, dict[str, str], bytes]:
+        return 403, {}, b""
+
+    with _loopback_server(_empty_403) as (url, _reqs):
+        with pytest.raises(RuntimeError, match="Forbidden"):
+            _post_json_with_retry(f"{url}/v1/test", {}, {}, max_retries=1)
+
+        jev = TypeSafeJevClient(api_key="k", base_url=f"{url}/v1/systemone", max_retries=1)
+        with pytest.raises(RuntimeError, match="Forbidden"):
+            jev.ask({"p": 1}, {"q1": {"type": "noul"}})
+
+        or_dm = OpenRouterDecisionsClient(
+            "cloudflare/clef-flash", api_key="k", base_url=f"{url}/api/alpha/decisions", max_retries=1
+        )
+        with pytest.raises(RuntimeError, match="Forbidden"):
+            or_dm.ask({"p": 1}, {"q1": {"type": "noul"}})
+
+
+# ---------------------------------------------------------------------------
+# 5. CLI --allow-insecure-http flag wiring across all 4 entry points
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("provider", ["openai", "openrouter", "anthropic", "gemini"])
+def test_cli_allow_insecure_http_flag(
+    provider: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-oai")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant")
+    monkeypatch.setenv("GEMINI_API_KEY", "sk-gem")
+
+    remote_http = "http://remote-inference.example.com/v1"
+    base_argv = [
+        "--provider",
+        provider,
+        "--model",
+        "gemini-2.5-pro" if provider == "gemini" else "test-model",
+        "--pack",
+        "mini",
+        "--max-items",
+        "1",
+        "--base-url",
+        remote_http,
+    ]
+
+    # Default (without --allow-insecure-http) MUST reject remote http://
+    with pytest.raises(ValueError, match="allow_insecure_http"):
+        cli_mod.main(base_argv)
+
+    # With --allow-insecure-http, backend is constructed with allow_insecure_http=True
+    captured_backends: list[Any] = []
+
+    def _fake_run_pack(self: BenchmarkRunner, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        captured_backends.append(self.backend)
+        return {"profile": {"ok": True}, "items": []}
+
+    monkeypatch.setattr(BenchmarkRunner, "run_pack", _fake_run_pack)
+    cli_mod.main(base_argv + ["--allow-insecure-http"])
+    assert len(captured_backends) == 1
+    assert captured_backends[0].allow_insecure_http is True
+
+
+@pytest.mark.parametrize("provider", ["jev", "openrouter"])
+def test_decision_model_cli_and_scripts_allow_insecure_http_flag(
+    provider: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TYPESAFE_API_KEY", "sk-jev")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-oai")
+
+    remote_http = "http://remote-dm.example.com/v1/decisions"
+    out_file = tmp_path / f"out_{provider}.json"
+
+    dm_argv = [
+        "--provider",
+        provider,
+        "--model",
+        "test-dm",
+        "--pack",
+        str(REPO_ROOT / "artifacts" / "forkbench_mini_v0.7.json"),
+        "--max-items",
+        "1",
+        "--base-url",
+        remote_http,
+        "--out",
+        str(out_file),
+    ]
+
+    # 1. forkbench.decision_model.cli_main
+    with pytest.raises(ValueError, match="allow_insecure_http"):
+        dm_mod.cli_main(dm_argv)
+
+    captured_clients: list[Any] = []
+
+    def _fake_run_pack(self: BenchmarkRunner, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        captured_clients.append(getattr(self.backend, "client", self.backend))
+        return {"profile": {"axis6_prompt_tokens": 0}, "items": []}
+
+    monkeypatch.setattr(BenchmarkRunner, "run_pack", _fake_run_pack)
+    dm_mod.cli_main(dm_argv + ["--allow-insecure-http"])
+    assert captured_clients[-1].allow_insecure_http is True
+
+    # 2. scripts/run_decision_model.py
+    run_dm_script = _load_script_module("run_decision_model.py")
+    with pytest.raises(ValueError, match="allow_insecure_http"):
+        run_dm_script.main(dm_argv)
+    run_dm_script.main(dm_argv + ["--allow-insecure-http"])
+    assert captured_clients[-1].allow_insecure_http is True
+
+    # 3. scripts/eval_model.py
+    eval_script = _load_script_module("eval_model.py")
+    eval_argv = [
+        "--provider",
+        "openai",
+        "--model",
+        "gpt-4.1",
+        "--pack",
+        str(REPO_ROOT / "artifacts" / "forkbench_mini_v0.7.json"),
+        "--max-items",
+        "1",
+        "--base-url",
+        remote_http,
+        "--out",
+        str(tmp_path / "eval_out.json"),
+    ]
+    with pytest.raises(ValueError, match="allow_insecure_http"):
+        eval_script.main(eval_argv)
+    eval_script.main(eval_argv + ["--allow-insecure-http"])
+    assert captured_clients[-1].allow_insecure_http is True
+
+
+# ---------------------------------------------------------------------------
+# 6. Preservation: monkeypatched urlopen + Gemini model_name validation
+# ---------------------------------------------------------------------------
+
+
+def test_safe_urlopen_honors_monkeypatched_urlopen_after_validation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[str, float | None]] = []
+
+    def _fake_urlopen(req: Any, timeout: float | None = None) -> str:
+        url = req.full_url if isinstance(req, urllib.request.Request) else str(req)
+        calls.append((url, timeout))
+        return "PATCHED_OK"
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen)
+    assert safe_urlopen("https://api.example.com/v1", timeout=42) == "PATCHED_OK"
+    assert calls == [("https://api.example.com/v1", 42)]
+
+    # Still rejects bad URL before invoking monkeypatched urlopen
+    with pytest.raises(ValueError):
+        safe_urlopen("file:///etc/passwd", timeout=42)
+    assert len(calls) == 1

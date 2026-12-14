@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .http_security import read_http_error_detail, safe_urlopen, validate_url
 from .runner import LLMBackend, LLMResponse, TokenUsage, ToolCallRequest, _retry_delay_s
 
 # Strictly observable surface regexes covering canonical + paraphrased prose (Skin A & B).
@@ -128,9 +129,11 @@ class TypeSafeJevClient(DecisionClient):
         max_retries: int = 6,
         long_context_char_threshold: int = 90000,
         max_questions_per_batch: int = 120,
+        allow_insecure_http: bool = False,
     ) -> None:
         self.model_name = model_name
-        self.base_url = base_url
+        self.allow_insecure_http = bool(allow_insecure_http)
+        self.base_url = validate_url(base_url, allow_insecure_http=self.allow_insecure_http)
         self.timeout_s = timeout_s
         self.max_retries = max_retries
         self.long_context_char_threshold = long_context_char_threshold
@@ -154,6 +157,7 @@ class TypeSafeJevClient(DecisionClient):
         state: str | dict[str, Any],
         questions: dict[str, dict[str, Any]],
     ) -> DecisionBatchResponse:
+        validate_url(self.base_url, allow_insecure_http=self.allow_insecure_http)
         payload = {
             "model": self.model_name,
             "state": state,
@@ -173,7 +177,11 @@ class TypeSafeJevClient(DecisionClient):
             req = urllib.request.Request(self.base_url, data=body, headers=headers, method="POST")
             t0 = time.monotonic()
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+                with safe_urlopen(
+                    req,
+                    timeout=self.timeout_s,
+                    allow_insecure_http=self.allow_insecure_http,
+                ) as resp:
                     raw = resp.read().decode("utf-8")
                     elapsed_ms = int(round((time.monotonic() - t0) * 1000))
                     data = json.loads(raw)
@@ -193,13 +201,21 @@ class TypeSafeJevClient(DecisionClient):
                         raw_headers=hdr,
                     )
             except urllib.error.HTTPError as e:
-                raw_err = e.read().decode("utf-8", errors="replace")
                 retry_after = e.headers.get("Retry-After") if e.headers else None
+                err_detail = read_http_error_detail(e, max_chars=600)
                 if e.code in (408, 429, 500, 502, 503, 504) and attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=25.0, retry_after=retry_after))
-                    last_err = RuntimeError(f"Jev HTTP {e.code}: {raw_err[:400]}")
+                    last_err = RuntimeError(f"Jev HTTP {e.code}: {err_detail[:400]}")
                     continue
-                raise RuntimeError(f"Jev API error HTTP {e.code}: {raw_err[:600]}") from e
+                raise RuntimeError(f"Jev API error HTTP {e.code}: {err_detail}") from e
+            except ValueError as e:
+                if not isinstance(e, json.JSONDecodeError):
+                    raise
+                if attempt < self.max_retries - 1:
+                    time.sleep(_retry_delay_s(attempt, base=1.0, cap=20.0))
+                    last_err = e
+                    continue
+                raise RuntimeError(f"Jev request failed after {self.max_retries} attempts: {e}") from e
             except Exception as e:
                 if attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=20.0))
@@ -261,9 +277,11 @@ class OpenRouterDecisionsClient(DecisionClient):
         timeout_s: float = 120.0,
         max_retries: int = 6,
         max_questions_per_batch: int = 120,
+        allow_insecure_http: bool = False,
     ) -> None:
         self.model_name = model_name
-        self.base_url = base_url
+        self.allow_insecure_http = bool(allow_insecure_http)
+        self.base_url = validate_url(base_url, allow_insecure_http=self.allow_insecure_http)
         self.timeout_s = timeout_s
         self.max_retries = max_retries
         self.max_questions_per_batch = max_questions_per_batch
@@ -288,6 +306,7 @@ class OpenRouterDecisionsClient(DecisionClient):
         state: str | dict[str, Any],
         questions: dict[str, dict[str, Any]],
     ) -> DecisionBatchResponse:
+        validate_url(self.base_url, allow_insecure_http=self.allow_insecure_http)
         enc_to_orig: dict[str, str] = {}
         sanitized_qs: dict[str, dict[str, Any]] = {}
         for orig_k, qspec in questions.items():
@@ -314,7 +333,11 @@ class OpenRouterDecisionsClient(DecisionClient):
             req = urllib.request.Request(self.base_url, data=body, headers=headers, method="POST")
             t0 = time.monotonic()
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+                with safe_urlopen(
+                    req,
+                    timeout=self.timeout_s,
+                    allow_insecure_http=self.allow_insecure_http,
+                ) as resp:
                     raw = resp.read().decode("utf-8")
                     elapsed_ms = int(round((time.monotonic() - t0) * 1000))
                     data = json.loads(raw)
@@ -342,13 +365,21 @@ class OpenRouterDecisionsClient(DecisionClient):
                         raw_headers=hdr,
                     )
             except urllib.error.HTTPError as e:
-                raw_err = e.read().decode("utf-8", errors="replace")
                 retry_after = e.headers.get("Retry-After") if e.headers else None
+                err_detail = read_http_error_detail(e, max_chars=600)
                 if e.code in (408, 429, 500, 502, 503, 504) and attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=25.0, retry_after=retry_after))
-                    last_err = RuntimeError(f"OpenRouter HTTP {e.code}: {raw_err[:400]}")
+                    last_err = RuntimeError(f"OpenRouter HTTP {e.code}: {err_detail[:400]}")
                     continue
-                raise RuntimeError(f"OpenRouter Decisions error HTTP {e.code}: {raw_err[:600]}") from e
+                raise RuntimeError(f"OpenRouter Decisions error HTTP {e.code}: {err_detail}") from e
+            except ValueError as e:
+                if not isinstance(e, json.JSONDecodeError):
+                    raise
+                if attempt < self.max_retries - 1:
+                    time.sleep(_retry_delay_s(attempt, base=1.0, cap=20.0))
+                    last_err = e
+                    continue
+                raise RuntimeError(f"OpenRouter Decisions request failed after {self.max_retries} attempts: {e}") from e
             except Exception as e:
                 if attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=20.0))
@@ -1429,6 +1460,11 @@ def cli_main(argv: list[str] | None = None) -> None:
     ap.add_argument("--model", default="cloudflare/clef-flash")
     ap.add_argument("--api-key-file", default=None)
     ap.add_argument("--base-url", default=None)
+    ap.add_argument(
+        "--allow-insecure-http",
+        action="store_true",
+        help="Allow plaintext http:// base URLs for non-local hosts (unsafe; credentials sent unencrypted).",
+    )
     ap.add_argument("--mode", choices=["action_head", "belief_optimizer"], default="action_head")
     ap.add_argument("--interactive", action="store_true", help="Use budgeted probing instead of default Full-Context.")
     ap.add_argument("--full-context-ablation", action="store_true")
@@ -1451,12 +1487,14 @@ def cli_main(argv: list[str] | None = None) -> None:
             model_name=args.model,
             api_key=api_key,
             base_url=args.base_url or "https://api.typesafe.ai/v1/systemone",
+            allow_insecure_http=args.allow_insecure_http,
         )
     elif args.provider == "openrouter":
         client = OpenRouterDecisionsClient(
             model_name=args.model,
             api_key=api_key,
             base_url=args.base_url or "https://openrouter.ai/api/alpha/decisions",
+            allow_insecure_http=args.allow_insecure_http,
         )
     else:
         client = MockDecisionClient(model_name=args.model)

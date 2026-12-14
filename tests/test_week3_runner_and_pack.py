@@ -309,6 +309,69 @@ def test_public_entity_lexicon_zero_real_brands():
             assert brand not in low, f"Forbidden real brand {brand!r} in {name!r}"
 
 
+def test_pack_load_deduplicates_snapshot_verification_and_rejects_duplicate_tampering(
+    monkeypatch, tmp_path: Path
+):
+    import json
+    import forkbench.benchmark_pack as bp
+
+    repo_root = Path(__file__).resolve().parents[1]
+    core_path = repo_root / "artifacts" / "forkbench_core_v0.7.json"
+    mini_path = repo_root / "artifacts" / "forkbench_mini_v0.7.json"
+
+    orig_deser = bp.deserialize_world_state
+    orig_hash = bp.compute_state_hash
+    deser_calls = 0
+    hash_calls = 0
+
+    def counting_deser(raw: str):
+        nonlocal deser_calls
+        deser_calls += 1
+        return orig_deser(raw)
+
+    def counting_hash(state):
+        nonlocal hash_calls
+        hash_calls += 1
+        return orig_hash(state)
+
+    monkeypatch.setattr(bp, "deserialize_world_state", counting_deser)
+    monkeypatch.setattr(bp, "compute_state_hash", counting_hash)
+
+    core_pack = BenchmarkPack.load(core_path, verify=True)
+    unique_core_states = len({it.snapshot.world_state_json for it in core_pack.items})
+    assert len(core_pack.items) == 200
+    assert unique_core_states == 64
+    assert deser_calls == unique_core_states
+    assert hash_calls == unique_core_states
+    assert core_pack.pack_hash == "bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07"
+
+    deser_calls = 0
+    hash_calls = 0
+    mini_pack = BenchmarkPack.load(mini_path, verify=True)
+    unique_mini_states = len({it.snapshot.world_state_json for it in mini_pack.items})
+    assert deser_calls == unique_mini_states
+    assert hash_calls == unique_mini_states
+    assert mini_pack.pack_hash == "b9cf9a011101c9d0a79c98b1d5e4423daadf5f4e89a42f465b12789d2109312f"
+
+    # Tampering state_hash on a LATER item that shares an already-verified world_state_json must still fail!
+    raw_mini = json.loads(mini_path.read_text(encoding="utf-8"))
+    seen_json: set[str] = set()
+    tampered_idx: int | None = None
+    for idx, item in enumerate(raw_mini["items"]):
+        ws_json = item["snapshot"]["world_state_json"]
+        if ws_json in seen_json:
+            item["snapshot"]["state_hash"] = "0" * 64
+            tampered_idx = idx
+            break
+        seen_json.add(ws_json)
+    assert tampered_idx is not None
+
+    tampered_path = tmp_path / "mini_dup_tampered.json"
+    tampered_path.write_text(json.dumps(raw_mini), encoding="utf-8")
+    with pytest.raises(ValueError, match="Corrupted snapshot hash"):
+        BenchmarkPack.load(tampered_path, verify=True)
+
+
 def _scalar_reference_behavioral_submetrics_clustered(
     items_a: list[dict],
     items_b: list[dict],

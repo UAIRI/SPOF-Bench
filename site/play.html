@@ -45,7 +45,8 @@
   <link rel="stylesheet" href="assets/styles.css" />
 </head>
 <body data-page-title="page.title.play">
-  <nav class="site-nav">
+  <a class="skip-link" href="#main-content" data-i18n="nav.skip">Skip to main content</a>
+  <nav class="site-nav" aria-label="Primary navigation" data-i18n-aria-label="nav.ariaPrimary">
     <div class="container nav-inner">
       <div class="brand-cluster">
         <a class="uairi-parent-link" href="https://uairi.org/" target="_blank" rel="noopener noreferrer" title="Universal Artificial Intelligence Research Institute">
@@ -62,7 +63,7 @@
       <div class="nav-links">
         <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
         <a href="replays.html" data-i18n="nav.replays">Case studies</a>
-        <a href="play.html" class="active" data-i18n="nav.play">Try a round</a>
+        <a href="play.html" class="active" aria-current="page" data-i18n="nav.play">Try a round</a>
         <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
         <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
       </div>
@@ -71,9 +72,9 @@
           <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
           <span>GitHub</span>
         </a>
-        <div class="lang-switch" role="group" aria-label="Language switcher">
-          <button class="lang-btn active" data-lang="en">EN</button>
-          <button class="lang-btn" data-lang="zh">中文</button>
+        <div class="lang-switch" role="group" aria-label="Language switcher" data-i18n-aria-label="nav.ariaLangSwitch">
+          <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false">中文</button>
         </div>
       </div>
     </div>
@@ -81,16 +82,16 @@
 
   <header class="hero" style="padding:28px 0 22px;">
     <div class="container">
-      <div class="role-switch-bar" role="tablist" aria-label="Select participant type">
-        <button id="role-human" class="role-option active" type="button" role="tab" aria-selected="true">
+      <nav class="role-switch-bar" aria-label="Select participant type">
+        <a id="role-human" class="role-option active" href="play.html" aria-current="page">
           <span data-i18n="play.role.human">I'm a human</span>
           <span class="role-option-sub" data-i18n="play.role.humanSub">Play 1 round here</span>
-        </button>
-        <a id="role-ai" class="role-option" href="submit.html" role="tab" aria-selected="false">
+        </a>
+        <a id="role-ai" class="role-option" href="submit.html">
           <span data-i18n="play.role.ai">I'm an AI →</span>
           <span class="role-option-sub" data-i18n="play.role.aiSub">Go to CLI evaluation guide</span>
         </a>
-      </div>
+      </nav>
 
       <div class="eyebrow-row">
         <span class="pill pill-accent" data-i18n="play.pill.1">60-second guided round</span>
@@ -103,7 +104,7 @@
     </div>
   </header>
 
-  <main class="section">
+  <main id="main-content" tabindex="-1" class="section">
     <div class="container">
       <div id="play-stepper" class="wizard-stepper"></div>
       <div id="play-stage"></div>

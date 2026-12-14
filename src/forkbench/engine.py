@@ -172,10 +172,21 @@ _POSTURE_PARAMS = {
 }
 
 
+def _hash_canonical_dict(canonical: dict[str, Any]) -> str:
+    payload = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _serialize_and_hash_world_state(state: WorldState) -> tuple[str, str]:
+    """Serialize WorldState and compute its SHA-256 hash using a single canonical dict conversion."""
+    canonical = state.to_canonical_dict()
+    raw = json.dumps(canonical, sort_keys=True)
+    return raw, _hash_canonical_dict(canonical)
+
+
 def compute_state_hash(state: WorldState) -> str:
     """Compute a canonical SHA-256 hash of WorldState for 100% replay fidelity checks."""
-    payload = json.dumps(state.to_canonical_dict(), sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    return _hash_canonical_dict(state.to_canonical_dict())
 
 
 def serialize_world_state(state: WorldState) -> str:
@@ -1331,8 +1342,7 @@ class AvailabilityBrokerEnv:
         assert self.state is not None
         if mode not in ("warm", "cold"):
             raise ValueError(f"Unsupported snapshot mode: {mode}")
-        raw = serialize_world_state(self.state)
-        h = compute_state_hash(self.state)
+        raw, h = _serialize_and_hash_world_state(self.state)
         return Snapshot(
             world_state_json=raw,
             state_hash=h,

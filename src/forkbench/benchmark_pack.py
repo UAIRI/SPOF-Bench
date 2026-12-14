@@ -86,6 +86,7 @@ class BenchmarkPack:
     def load(cls, path: str | Path, verify: bool = True) -> "BenchmarkPack":
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
         items: list[ForkItem] = []
+        verified_hashes: dict[str, str] = {}
         for d in raw["items"]:
             sd = d["snapshot"]
             snap = Snapshot(
@@ -97,8 +98,12 @@ class BenchmarkPack:
                 metadata=sd.get("metadata", {}),
             )
             if verify:
-                st = deserialize_world_state(snap.world_state_json)
-                if compute_state_hash(st) != snap.state_hash:
+                computed_hash = verified_hashes.get(snap.world_state_json)
+                if computed_hash is None:
+                    st = deserialize_world_state(snap.world_state_json)
+                    computed_hash = compute_state_hash(st)
+                    verified_hashes[snap.world_state_json] = computed_hash
+                if computed_hash != snap.state_hash:
                     raise ValueError(f"Corrupted snapshot hash in item {d['item_id']}")
             ref_dv = float(d.get("reference_delta_v", d["oracle_delta_v"]))
             fair_dv = float(d.get("fair_reference_delta_v", ref_dv))

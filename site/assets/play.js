@@ -33,9 +33,15 @@
   }
 
   function syncAiLink() {
+    const zh = isZh();
+    const humanLink = document.getElementById("role-human");
+    if (humanLink) {
+      humanLink.setAttribute("href", zh ? "play.html?lang=zh" : "play.html");
+    }
     const aiLink = document.getElementById("role-ai");
-    if (!aiLink) return;
-    aiLink.setAttribute("href", isZh() ? "submit.html?lang=zh" : "submit.html");
+    if (aiLink) {
+      aiLink.setAttribute("href", zh ? "submit.html?lang=zh" : "submit.html");
+    }
   }
 
   function fmtAction(dec, zh) {
