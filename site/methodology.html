@@ -295,16 +295,16 @@
             <!-- Paired Student-t & All-Model Holm-Bonferroni Table -->
             <div id="pairwise-stats">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
-                <h3 style="font-size:16px;margin:0;" data-i18n="meth.st.title">Paired Student-t and Holm-Bonferroni tests across all 12 models (n = 64)</h3>
+                <h3 style="font-size:16px;margin:0;" data-i18n="meth.st.title">Paired Student-t and Holm-Bonferroni tests across all 13 models (n = 64)</h3>
                 <div class="tab-group" id="pair-filter-tabs" role="group" aria-label="Model pair filter">
-                  <button class="tab-btn active" type="button" data-pair-filter="llm" aria-pressed="true" data-i18n="meth.pf.llm">Tool-Calling LLMs (21)</button>
+                  <button class="tab-btn active" type="button" data-pair-filter="llm" aria-pressed="true" data-i18n="meth.pf.llm">Tool-Calling LLMs (28)</button>
                   <button class="tab-btn" type="button" data-pair-filter="dm" aria-pressed="false" data-i18n="meth.pf.dm">Decision Models (10)</button>
-                  <button class="tab-btn" type="button" data-pair-filter="cross" aria-pressed="false" data-i18n="meth.pf.cross">Cross-Protocol (35)</button>
-                  <button class="tab-btn" type="button" data-pair-filter="all" aria-pressed="false" data-i18n="meth.pf.all">All Pairs (66)</button>
+                  <button class="tab-btn" type="button" data-pair-filter="cross" aria-pressed="false" data-i18n="meth.pf.cross">Cross-Protocol (40)</button>
+                  <button class="tab-btn" type="button" data-pair-filter="all" aria-pressed="false" data-i18n="meth.pf.all">All Pairs (78)</button>
                 </div>
               </div>
               <p style="margin:0 0 12px;color:var(--ink-2);" data-i18n="meth.st.desc">
-                Models are compared pairwise on identical snapshots and shared seeds across all 64 games. Both co-primary endpoints apply step-down Holm-Bonferroni adjustment within the active pair family (or across all 66 pairs when viewing All Pairs). Cross-protocol pairs compare probe-budgeted LLMs against full-context Decision Models.
+                Models are compared pairwise on identical snapshots and shared seeds across all 64 games. Both co-primary endpoints apply step-down Holm-Bonferroni adjustment within the active pair family (or across all 78 pairs when viewing All Pairs). Cross-protocol pairs compare probe-budgeted LLMs against full-context Decision Models.
               </p>
               <div class="table-wrap">
                 <div class="table-scroll">

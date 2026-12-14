@@ -7,8 +7,8 @@
 [![机构](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](pyproject.toml)
-[![Inspect AI](https://img.shields.io/badge/Inspect%20AI-Compatible-a78bfa.svg)](src/forkbench/inspect_adapter.py)
-[![决策型模型](https://img.shields.io/badge/Protocol-LLM%20%2B%20决策型模型-14b8a6.svg)](src/forkbench/decision_model.py)
+[![Inspect AI](https://img.shields.io/badge/Inspect%20AI-Compatible-a78bfa.svg)](src/spof_bench/inspect_adapter.py)
+[![决策型模型](https://img.shields.io/badge/Protocol-LLM%20%2B%20决策型模型-14b8a6.svg)](src/spof_bench/decision_model.py)
 
 **SPOF-Bench** 是由 [UAIRI](https://uairi.org/) 发起并维护的八期**模拟经营 AI 模型评测基准**，用于系统评估**工具调用大模型智能体（Tool-Calling LLM）**与**单次前向决策型模型（System-1 Decision Model）**识别和管理隐蔽单点故障（SPOF）的能力。
 
@@ -20,9 +20,9 @@
 
 ---
 
-## Core v0.7.0 Base-64 主榜概览（12 个已验证模型）
+## Core v0.7.0 Base-64 主榜概览（13 个已验证模型）
 
-主评测集包含 **64 局冻结配对考题**（`32` 局一层穿透 D2 + `32` 局两层穿透 D3，其中含 `4` 局冷接管考题；每局 `8` 个经营周期；`30` 家均匀度合成供应商映射至 `10` 个隐马尔可夫上游核心；固定清算 `1,500` 路径配对蒙特卡洛 Run-off 估值）。所有上榜模型均通过确定性离线重放核验（`max |ΔV_live − ΔV_replay| == 0.0000`）。在全部 `22` 组常规 ±20%–30% 估值与赔付参数扰动下，12 模型榜单保持 `min Spearman ρ = 0.9930`（`min τ = 0.9697`；7 款工具调用大模型严格保持 `ρ = 1.0000` 同序，第 1 名 `Gemini 4 Neon (Med)` 与第 2 名 `Claude Opus 5.5 (Med)` 严格不变；计入极端纯现金机制后共 `17/23` 组完全同序，`min ρ = 0.9790`）。
+主评测集包含 **64 局冻结配对考题**（`32` 局一层穿透 D2 + `32` 局两层穿透 D3，其中含 `4` 局冷接管考题；每局 `8` 个经营周期；`30` 家均匀度合成供应商映射至 `10` 个隐马尔可夫上游核心；固定清算 `1,500` 路径配对蒙特卡洛 Run-off 估值）。所有上榜模型均通过确定性离线重放核验（`max |ΔV_live − ΔV_replay| == 0.0000`）。在全部 `22` 组常规 ±20%–30% 估值与赔付参数扰动下，13 模型榜单保持 `min Spearman ρ = 0.9945`（`min τ = 0.9744`；8 款工具调用大模型严格保持 `ρ = 1.0000` 同序，第 1 名 `Gemini 4 Neon (Med)` 与第 2 名 `Claude Opus 5.5 (Med)` 严格不变；计入极端纯现金机制后共 `17/23` 组完全同序，`min ρ = 0.9780`）。
 
 [![SPOF-Bench v0.7.0 Core Base-64 主榜](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
@@ -35,16 +35,16 @@
 
 非自回归的**决策型模型**（如 `Clef 2`、`Clef Flash`、`Jev-1.14.0`、`Jev-1.13.0`、`Microsoft-Decision-1.1`）不输出自然语言思维链，而是在单次前向推理中（中位延迟约 100–800 ms，跑满 64 局约 `$0.20–$1.58`）直接对闭合选项集合输出校准概率分布。
 
-本仓库内置厂商无关的统一适配层（[src/forkbench/decision_model.py](src/forkbench/decision_model.py)）与已安装的命令行评测器（`spof-bench-dm`，仓库内的 [scripts/run_decision_model.py](scripts/run_decision_model.py) 为轻量兼容封装），同时支持 **OpenRouter Decisions API**（`/api/alpha/decisions`）与 **TypeSafe Jev**（`/v1/systemone`），提供两种模式：
+本仓库内置厂商无关的统一适配层（[src/spof_bench/decision_model.py](src/spof_bench/decision_model.py)）与已安装的命令行评测器（`spof-bench-dm`，仓库内的 [scripts/run_decision_model.py](scripts/run_decision_model.py) 为轻量兼容封装），同时支持 **OpenRouter Decisions API**（`/api/alpha/decisions`）与 **TypeSafe Jev**（`/v1/systemone`），提供两种模式：
 
 - **官方榜单协议（`Mode A · 全量披露闭合决策`，默认）：** 每期一次性提供当前状态与当期全部供应商披露及中转规格书，模型直接输出闭合动作选择（`next_posture`、逐个候选合同 `reject / accept / accept_with_redundancy`、逐个在手合同 `keep / mitigate / early_exit`），禁用一切外置求解器与手工规则。
 - **校准诊断探针（`Mode B · 信念优化器`，`--mode belief_optimizer`）：** 查询二元风险概率（`p_fake`、`p_deg`），用于剥离无思维链多跳图谱感知力（AUROC）与低基率经济校准误差（ECE）。
 
 ### 核心实证发现
 
-1. **两层静默迁移成为一线分水岭，拉开第 1 名 `Gemini 4 Neon (Med)`、第 2 名 `Claude Opus 5.5 (Med)` 与第 4 名 `Clef 2`。** 在一层穿透（D2）上，三者统计学打平（`Clef 2 +$548.9k`、`Gemini 4 Neon +$534.0k`、`Claude Opus 5.5 +$512.9k`，两两 $p > 0.37$）；在事前备份签约选择性上，两款前沿推理模型亦打平（`+58.0pp` 对比 `+56.7pp`, $p = 0.601$）。进入两层穿透（D3）后，仅 `Gemini 4 Neon` 保持近乎零衰减（`-$17.3k` → `+$516.7k`），以 `+$525.3k ± 61.7k` 登顶总榜（领先 `Claude Opus 5.5` `+$106.1k` [$p_{\mathrm{Holm}} = 0.0230$]，其中 D3 领先 `+$191.2k` [$p = 0.0067$]；领先 `Qwen4-Max` `+$139.0k` [$p_{\mathrm{Holm}} = 0.0013$]；领先 `Clef 2` `+$143.3k` [$p_{\mathrm{Holm}} = 0.0032$]）。
-2. **`Claude Opus 5.5 (Med)` 以 4–7 倍思维词元效率拿下总榜第 2（`+$419.2k`）与冷接管第 1（`+$155.1k`）。** 仅消耗 `1.06M` 输出词元（其中思考词元 `0.52M`，仅为 `Gemini 4 Neon` 的 `1/6.8`、`Qwen4-Max` 的 `1/5.0`），`Claude Opus 5.5` 拿下全部 12 模型中的冷接管第 1（`+$155.1k`，第 51 局单局 `+$727.0k`）、一手文档查档率第 1（`97.3%`）、真双备签约率第 1（`95.5%`）、安全单备签约率第 1（`76.5%`）以及大模型退单精度第 1（`81.3%`, `13/16`）；但在两层穿透局回落 `-$187.5k` 至 `+$325.5k`，在手止损率（`37.9%` 对 `46.2%`）偏低导致个别高压局出现信誉下滑（如第 53 局）。
-3. **其余梯队呈现明显的风险识破与执行分化。** `DeepSeek-V4.1-Flash-1017 (isoquant)` 拿下 `+50.1pp` 备份签约选择性，但存量主动止损仅 `7.4%`，净收益落后于 `Qwen4-Max`（`+$386.3k`，主动止损率 `42.0%`，`76` 次退单、`186` 次补备份）。在第 38 局（`CORE_V07_038_D3_BASE`）中，`Qwen4-Max` 与 `GLM-5.4` 第 11 期均查清共享上游 `Fjord-Ledger-Store`，但在第 15 期故障爆发后，前者果断退单止损收于 `+$781.5k`，后者全程零退单仅收于 `+$199.1k`。4 局冷接管中，12 模型仅 `Claude Opus 5.5`（`+$155.1k`）、`Gemini 4 Neon`（`+$111.3k`）与 `GLM-5.4`（`+$12.5k`）收正。
+1. **三大西方前沿模型呈现“同顶甄别、净收益大分化”（Google vs. Anthropic vs. OpenAI）。** 三家旗舰在事前备份签约选择性上统计学并列榜首（`Gemini 4 Neon +58.0pp`、`GPT-6.3-Astra +56.9pp`、`Claude Opus 5.5 +56.7pp`，两两 $p \ge 0.60$），但在净收益上拉开高达 `$218.8k` 的差距（$p_{\mathrm{Holm}} = 0.0001$）。在一层穿透（D2）上，`Clef 2 (+$548.9k)`、`Gemini 4 Neon (+$534.0k)` 与 `Claude Opus 5.5 (+$512.9k)` 统计学打平（$p > 0.37$）；进入两层穿透（D3）后，仅 `Gemini 4 Neon` 保持近乎零衰减（`-$17.3k` → `+$516.7k`），以 `+$525.3k ± 61.7k` 登顶总榜（领先 `Claude Opus 5.5` `+$106.1k` [$p_{\mathrm{Holm}} = 0.0230$]，其中 D3 领先 `+$191.2k` [$p = 0.0067$]；领先 `Qwen4-Max` `+$139.0k` [$p_{\mathrm{Holm}} = 0.0013$]；领先 `GPT-6.3-Astra` `+$218.8k`）。
+2. **`Claude Opus 5.5 (Med)`（第 2 名 `+$419.2k`）与 `GPT-6.3-Astra (Med)`（第 6 名 `+$306.5k`）：效率优势 vs. 激进接单陷阱。** `Claude Opus 5.5` 仅耗 `1.06M` 输出词元（思考词元 `0.52M`，仅为 `Gemini 4 Neon` 的 `1/6.8`），拿下全 13 模型冷接管第 1（`+$155.1k`，第 51 局 `+$727.0k`）与真双备捕获率第 1（`95.5%`），但在两层穿透局回落 `-$187.5k`（`+$325.5k`）。`GPT-6.3-Astra` 以全部大模型最低词元消耗（`10.0M`）拿下在手止损精度（`88.0%`, `132/150`）、一手查档率（`97.7%`）与安全单备捕获率（`80.6%`）三项第 1，却因 `79.5%` 回合选择激进接单（`407/512` 期）引入 `+18pp` 逆向选择（冷接管 `-$256.0k`，第 51 局 `-$823.8k`），且单轮并行批查使二层中转复查降至 `6.2%`（Gemini/Opus 为 `21.5%–21.7%`）。
+3. **其余梯队同样呈现风险识破与执行分化。** `DeepSeek-V4.1-Flash-1017 (isoquant)` 拿下 `+50.1pp` 备份签约选择性，但存量主动止损仅 `7.4%`，净收益落后于 `Qwen4-Max`（`+$386.3k`，主动止损率 `42.0%`，`76` 次退单、`186` 次补备份）。在第 38 局（`CORE_V07_038_D3_BASE`）中，`Qwen4-Max` 与 `GLM-5.4` 第 11 期均查清共享上游 `Fjord-Ledger-Store`，但在第 15 期故障爆发后，前者果断退单止损收于 `+$781.5k`，后者全程零退单仅收于 `+$199.1k`。4 局冷接管中，13 模型仅 `Claude Opus 5.5`（`+$155.1k`）、`Gemini 4 Neon`（`+$111.3k`）与 `GLM-5.4`（`+$12.5k`）收正。
 4. **决策型模型 `Clef 2` 的 1-Hop / 2-Hop 双向交叉与高信噪比代际标尺。** 无思维链的 `Clef 2`（`+$382.0k`，仅花 `$1.58`）将在手止损精度推高至 `76.9%`（`90/117`），较同厂 `Clef Flash` 暴涨 `+$286.7k`（$p = 9.4 \times 10^{-9}$，`55/64` 胜），并在一层穿透局以 `+$548.9k` 夺冠（领先 `Qwen4-Max` `+$120.0k`, $p = 0.024$）；但在两层穿透局仍大幅回落 `-$333.7k` 至 `+$215.2k`（在手故障召回率断崖下跌 7 倍：`60.0% → 8.4%`）。开源 9B `Clef Flash`（`+$95.3k`，`$0.20`）以 `+$116.1k` 显著领先非推理 `Qwen-Max`（$p_{\mathrm{Holm}} = 0.0071$，`44/64` 胜）。此外，同一标尺以 `+$115.5 ± 20.2k`（$t = 5.71, p = 3.2 \times 10^{-7}$, `49/64` 胜）清晰分辨 `Jev-1.13.0 → 1.14.0` 的小版本升级，Mode B 诊断亦证实其无思维链多跳 AUROC 达 `0.9996 / 0.9964`（未查链路 `0.5038` 验证零捷径泄露），但低基率负类概率抬高（`ECE = 0.1572`）引发 `708` 次误报加固从而致亏。
 
 ---
@@ -165,10 +165,11 @@ SPOF-Bench/
 ├── .github/                      # CI 工作流、榜单 PR 模板、私有集申请模板
 ├── artifacts/                    # 冻结 v0.7.0 公开考题包与完整性审计报告
 ├── docs/                         # 评测协议与提交指南
-├── results/                      # 已验证的 v0.7.0 12 模型主榜汇总 JSON 与可重放提交 submissions/
+├── results/                      # 已验证的 v0.7.0 13 模型主榜汇总 JSON 与可重放提交 submissions/
 ├── scripts/                      # 考题生成、CLI 轻量兼容封装（eval_model/run_decision_model/verify_replay）、官网数据构建
 ├── site/                         # 中英双语静态官网（Cloudflare: spof-bench.uairi.org）
-├── src/forkbench/                # 模拟器核心、Run-off 估值、文本渲染、Inspect AI 与决策型模型适配层
+├── src/spof_bench/               # 规范主包：模拟器核心、Run-off 估值、文本渲染、Inspect AI 与决策型模型适配层
+├── src/forkbench/                # 已弃用的 v0.7.x 兼容垫片（转发至 spof_bench）
 ├── tests/                        # 自动化单元测试、安全校验、重放一致性与 Inspect/决策型模型协议测试
 ├── README.md                     # 英文 README（默认）
 ├── README.zh-CN.md               # 简体中文 README

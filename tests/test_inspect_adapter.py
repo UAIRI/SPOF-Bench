@@ -18,8 +18,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from forkbench.benchmark_pack import BenchmarkPack
-from forkbench.inspect_adapter import (
+from spof_bench.benchmark_pack import BenchmarkPack
+from spof_bench.inspect_adapter import (
     DEFAULT_CORE_PACK,
     DEFAULT_MINI_PACK,
     HAS_INSPECT_AI,
@@ -33,7 +33,7 @@ from forkbench.inspect_adapter import (
     run_fork_item_async,
     score_result_payload,
 )
-from forkbench.runner import (
+from spof_bench.runner import (
     BenchmarkRunner,
     ItemRunResult,
     LLMBackend,
@@ -51,10 +51,11 @@ def test_pyproject_v06_metadata_and_inspect_entrypoint():
     assert data["project"]["name"] == "spof-bench"
     assert data["project"]["version"].startswith("0.7.")
     assert "inspect-ai" in data["project"]["optional-dependencies"]["inspect"][0]
-    assert data["project"]["scripts"]["spof-bench"] == "forkbench.cli:main"
-    assert data["project"]["scripts"]["spof-bench-dm"] == "forkbench.decision_model:cli_main"
-    assert data["project"]["scripts"]["spof-bench-verify"] == "forkbench.verify_replay:main"
-    assert data["project"]["scripts"]["forkbench-eval"] == "forkbench.cli:main"
+    assert data["project"]["scripts"]["spof-bench"] == "spof_bench.cli:main"
+    assert data["project"]["scripts"]["spof-bench-dm"] == "spof_bench.decision_model:cli_main"
+    assert data["project"]["scripts"]["spof-bench-verify"] == "spof_bench.verify_replay:main"
+    assert data["project"]["scripts"]["spof-bench-privacy-check"] == "spof_bench.privacy:main"
+    assert data["project"]["scripts"]["forkbench-eval"] == "spof_bench.cli:main"
     assert data["project"]["entry-points"]["inspect_ai"]["spof_bench"] == "spof_bench._registry"
     assert data["project"]["entry-points"]["inspect_ai"]["forkbench"] == "forkbench.inspect_adapter"
 
@@ -590,7 +591,7 @@ def test_inspect_eval_syncs_messages_reasoning_tools_pooled_metrics_and_verify_r
     )
     from inspect_ai.tool import ToolCall
 
-    from forkbench.verify_replay import verify_eval
+    from spof_bench.verify_replay import verify_eval
     from spof_bench._registry import spofbench_mini_v07
 
     probe_out = ModelOutput.from_message(
@@ -760,7 +761,4 @@ def test_inspect_cli_spof_bench_namespace_and_verify_replay(tmp_path: Path):
     )
     assert "[PASS]" in verify_proc.stdout
     assert "max |ΔV_live - ΔV_replay| = 0.0000" in verify_proc.stdout
-
-
-
 
