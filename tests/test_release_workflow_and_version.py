@@ -316,6 +316,7 @@ def test_release_workflow_security_and_structure() -> None:
     assert "id-token: write" not in release_block
     assert "attestations: write" not in release_block
     assert "gh release create" in release_block
+    assert '--repo "$GITHUB_REPOSITORY"' in release_block
     assert "SHA256SUMS.txt" in release_block
     assert "gh attestation verify" in release_block
 
