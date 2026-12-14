@@ -387,6 +387,28 @@ p code, li code, td code, .mono-inline {
   color: #ffffff;
 }
 
+.btn-accent {
+  background: var(--color-kumo-info-tint);
+  color: var(--text-color-kumo-strong);
+  box-shadow: 0 0 0 1px var(--color-kumo-brand), 0 1px 2px var(--color-kumo-shadow-drop);
+}
+.btn-accent:hover:not(:disabled) {
+  background: var(--color-kumo-brand);
+  color: #ffffff;
+  box-shadow: 0 0 0 1px var(--color-kumo-brand), 0 1px 2px var(--color-kumo-shadow-drop);
+}
+
+.btn-reset-confirm {
+  background: var(--color-kumo-danger-tint);
+  color: var(--text-color-kumo-danger);
+  box-shadow: 0 0 0 1px var(--red-border), 0 1px 2px var(--color-kumo-shadow-drop);
+}
+.btn-reset-confirm:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.24);
+  color: #ffffff;
+  box-shadow: 0 0 0 1px var(--color-kumo-danger), 0 1px 2px var(--color-kumo-shadow-drop);
+}
+
 /* High-Contrast Inverted Kumo Button */
 .btn-contrast {
   background: var(--color-kumo-contrast);
@@ -2024,7 +2046,8 @@ mark.search-hit {
   color: var(--text-color-kumo-subtle);
   cursor: pointer;
 }
-.wizard-step:hover { background: var(--color-kumo-tint); color: var(--text-color-kumo-default); }
+.wizard-step:hover:not(:disabled) { background: var(--color-kumo-tint); color: var(--text-color-kumo-default); }
+.wizard-step:disabled { opacity: 0.65; cursor: default; }
 .wizard-step.active {
   box-shadow: 0 0 0 1.5px var(--color-kumo-brand);
   background: var(--color-kumo-info-tint);
@@ -2089,6 +2112,7 @@ mark.search-hit {
 .doc-btn.opened { background: var(--color-kumo-info-tint); box-shadow: 0 0 0 1px var(--color-kumo-brand); color: var(--text-color-kumo-info); font-weight: 500; }
 .doc-btn.memo-btn { border: 1px dashed var(--color-kumo-line); box-shadow: none; }
 .doc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.doc-btn.opened:disabled { opacity: 1; cursor: default; }
 .doc-readout { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .doc-item { padding: 10px 12px; border-radius: var(--radius-sm); box-shadow: 0 0 0 1px var(--color-kumo-hairline); background: var(--color-kumo-elevated); font-size: 13px; }
 .cand-card { box-shadow: 0 0 0 1px var(--color-kumo-hairline); border-radius: var(--radius-md); padding: 14px 16px; background: var(--color-kumo-elevated); margin-bottom: 10px; }
@@ -2129,6 +2153,16 @@ mark.search-hit {
   border-radius: var(--radius-md);
   box-shadow: 0 0 0 1px var(--color-kumo-line);
   background: var(--color-kumo-elevated);
+}
+.reveal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.reveal-grid svg {
+  width: 100%;
+  height: auto;
+  display: block;
 }
 
 /* ==========================================================================
@@ -2624,7 +2658,7 @@ details.tech-drawer[open] > summary::after { content: "−"; }
     font-size: 13px;
     border-radius: var(--radius-md);
   }
-  .kpi-strip, .grid-4, .grid-3, .case-selector, .form-grid, .steps-grid, .wizard-stepper, .ref-policy-grid, .turn-flow { grid-template-columns: 1fr; }
+  .kpi-strip, .grid-4, .grid-3, .case-selector, .form-grid, .steps-grid, .wizard-stepper, .ref-policy-grid, .turn-flow, .reveal-grid { grid-template-columns: 1fr; }
   .timeline-bar { position: static; padding: 10px; }
   .timeline-row-models .timeline-select-group { flex: 1 1 100%; }
   .replay-search-group { flex: 1 1 100%; max-width: 100%; }
