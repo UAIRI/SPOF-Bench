@@ -26,10 +26,15 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
       - name: Install package, Inspect AI extra, dev, and build tooling
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[inspect,dev]" build
+          pip install -e ".[inspect,dev]" build twine
 
       - name: Verify release version sync against Git tag
         env:
@@ -40,10 +45,15 @@ jobs:
       - name: Run test suite
         run: pytest -q
 
+      - name: Privacy scan published datasets and submissions
+        run: |
+          shopt -s nullglob globstar
+          spof-bench-privacy-check site/data/**/*.json results/submissions/*.submission.json results/leaderboard_v0.7.json
+
       - name: Verify frozen v0.7.x pack SHA-256 hashes
         run: |
           PYTHONPATH=src python - <<'PY'
-          from forkbench.benchmark_pack import BenchmarkPack
+          from spof_bench.benchmark_pack import BenchmarkPack
 
           expected = {
               "artifacts/forkbench_core_v0.7.json": "bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07",
@@ -67,13 +77,14 @@ jobs:
           fi
           for f in "${subs[@]}"; do
             echo "Verifying $f ..."
-            spof-bench-verify --pack core --eval "$f" --tol 1e-4 --groups base --expected-runoff-samples 1500
+            spof-bench-verify --pack core --eval "$f" --tol 1e-4 --require-group base --expected-runoff-samples 1500
           done
 
-      - name: Build wheel/sdist and verify bundled frozen packs
+      - name: Build wheel/sdist, validate metadata, and verify bundled frozen packs
         run: |
           rm -rf dist
           python -m build
+          twine check --strict dist/*
           python - <<'PY'
           import glob
           import zipfile
@@ -83,10 +94,10 @@ jobs:
           assert len(wheels) == 1, f"Expected 1 wheel, found {wheels}"
           assert len(sdists) == 1, f"Expected 1 sdist, found {sdists}"
           expected_packs = {
-              "forkbench/packs/forkbench_core_v0.7.json",
-              "forkbench/packs/forkbench_core_stress_v0.7.2.json",
-              "forkbench/packs/forkbench_mini_v0.7.json",
-              "forkbench/packs/forkbench_core_clean4t0_32_v0.7.json",
+              "spof_bench/packs/forkbench_core_v0.7.json",
+              "spof_bench/packs/forkbench_core_stress_v0.7.2.json",
+              "spof_bench/packs/forkbench_mini_v0.7.json",
+              "spof_bench/packs/forkbench_core_clean4t0_32_v0.7.json",
           }
           with zipfile.ZipFile(wheels[0]) as zf:
               names = set(zf.namelist())
@@ -184,7 +195,7 @@ jobs:
         run: |
           set -euo pipefail
           prerelease_args=()
-          if [[ "$RELEASE_TAG" == *-* ]]; then
+          if [[ "$RELEASE_TAG" =~ (-|[0-9](a|b|rc)[0-9]|\.dev[0-9]) ]]; then
             prerelease_args+=(--prerelease)
           fi
 

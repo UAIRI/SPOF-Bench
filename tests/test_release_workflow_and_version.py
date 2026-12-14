@@ -31,8 +31,10 @@ def _write_mock_repo(
     *,
     pyproject_version: str = "0.7.2",
     citation_version: str = "0.7.2",
-    init_content: str | None = None,
+    spof_init_content: str | None = None,
+    forkbench_init_content: str | None = "from spof_bench import __version__\n",
 ) -> Path:
+    tmp_path.mkdir(parents=True, exist_ok=True)
     (tmp_path / "pyproject.toml").write_text(
         f'[project]\nname = "spof-bench"\nversion = "{pyproject_version}"\n',
         encoding="utf-8",
@@ -41,11 +43,16 @@ def _write_mock_repo(
         f'cff-version: 1.2.0\ntitle: "SPOF-Bench"\nversion: "{citation_version}"\n',
         encoding="utf-8",
     )
-    init_dir = tmp_path / "src" / "forkbench"
-    init_dir.mkdir(parents=True, exist_ok=True)
-    if init_content is None:
-        init_content = f'__version__ = "{pyproject_version}"\n'
-    (init_dir / "__init__.py").write_text(init_content, encoding="utf-8")
+    spof_dir = tmp_path / "src" / "spof_bench"
+    spof_dir.mkdir(parents=True, exist_ok=True)
+    if spof_init_content is None:
+        spof_init_content = f'__version__ = "{pyproject_version}"\n'
+    (spof_dir / "__init__.py").write_text(spof_init_content, encoding="utf-8")
+
+    if forkbench_init_content is not None:
+        fb_dir = tmp_path / "src" / "forkbench"
+        fb_dir.mkdir(parents=True, exist_ok=True)
+        (fb_dir / "__init__.py").write_text(forkbench_init_content, encoding="utf-8")
     return tmp_path
 
 
@@ -75,15 +82,56 @@ def test_check_release_version_fails_on_citation_mismatch(tmp_path: Path) -> Non
     assert any("CITATION.cff" in err for err in errors), errors
 
 
-def test_check_release_version_fails_on_forkbench_literal_mismatch(tmp_path: Path) -> None:
+def test_check_release_version_fails_on_spof_bench_init_issues(tmp_path: Path) -> None:
     checker = _load_version_checker()
-    repo = _write_mock_repo(
-        tmp_path,
+
+    repo_mismatch = _write_mock_repo(
+        tmp_path / "mismatch",
         pyproject_version="0.7.2",
         citation_version="0.7.2",
-        init_content='__version__ = "0.7.1"\n',
+        spof_init_content='__version__ = "0.7.1"\n',
     )
-    errors = checker.check_release_versions(root=repo, tag="v0.7.2", check_runtime_import=False)
+    errors = checker.check_release_versions(root=repo_mismatch, tag="v0.7.2", check_runtime_import=False)
+    assert any("src/spof_bench/__init__.py" in err for err in errors), errors
+
+    repo_missing_attr = _write_mock_repo(
+        tmp_path / "missing_attr",
+        pyproject_version="0.7.2",
+        citation_version="0.7.2",
+        spof_init_content="x = 1\n",
+    )
+    errors = checker.check_release_versions(root=repo_missing_attr, tag="v0.7.2", check_runtime_import=False)
+    assert any("src/spof_bench/__init__.py" in err for err in errors), errors
+
+    repo_missing_file = _write_mock_repo(
+        tmp_path / "missing_file",
+        pyproject_version="0.7.2",
+        citation_version="0.7.2",
+    )
+    (repo_missing_file / "src" / "spof_bench" / "__init__.py").unlink()
+    errors = checker.check_release_versions(root=repo_missing_file, tag="v0.7.2", check_runtime_import=False)
+    assert any("src/spof_bench/__init__.py" in err for err in errors), errors
+
+
+def test_check_release_version_fails_on_forkbench_shim_mismatch_or_missing_reexport(tmp_path: Path) -> None:
+    checker = _load_version_checker()
+
+    repo_mismatch = _write_mock_repo(
+        tmp_path / "fb_mismatch",
+        pyproject_version="0.7.2",
+        citation_version="0.7.2",
+        forkbench_init_content='__version__ = "0.7.1"\n',
+    )
+    errors = checker.check_release_versions(root=repo_mismatch, tag="v0.7.2", check_runtime_import=False)
+    assert any("src/forkbench/__init__.py" in err for err in errors), errors
+
+    repo_broken = _write_mock_repo(
+        tmp_path / "fb_broken",
+        pyproject_version="0.7.2",
+        citation_version="0.7.2",
+        forkbench_init_content="import spof_bench\n",
+    )
+    errors = checker.check_release_versions(root=repo_broken, tag="v0.7.2", check_runtime_import=False)
     assert any("src/forkbench/__init__.py" in err for err in errors), errors
 
 
@@ -107,10 +155,21 @@ def test_check_release_version_fails_on_tag_mismatch_and_invalid_tag(tmp_path: P
     assert proc.returncode != 0
 
 
-def test_check_release_version_supports_semver_prerelease(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "version",
+    [
+        "0.7.3-rc.1",
+        "0.7.3rc1",
+        "0.7.3a1",
+        "0.7.3b2",
+        "0.7.3.dev1",
+        "0.7.3rc1.dev0",
+    ],
+)
+def test_check_release_version_supports_semver_and_pep440_prerelease(tmp_path: Path, version: str) -> None:
     checker = _load_version_checker()
-    repo = _write_mock_repo(tmp_path, pyproject_version="0.7.3-rc.1", citation_version="0.7.3-rc.1")
-    errors = checker.check_release_versions(root=repo, tag="v0.7.3-rc.1", check_runtime_import=False)
+    repo = _write_mock_repo(tmp_path, pyproject_version=version, citation_version=version)
+    errors = checker.check_release_versions(root=repo, tag=f"v{version}", check_runtime_import=False)
     assert errors == []
 
 
@@ -176,9 +235,20 @@ def test_release_workflow_security_and_structure() -> None:
     release_block = _extract_job_block("github-release")
 
     assert "permissions:" not in validate_block, "validate-and-build should inherit read-only workflow permissions"
+    assert "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020" in validate_block
+    assert 'node-version: "22"' in validate_block
     assert "scripts/check_release_version.py" in validate_block
     assert "pytest -q" in validate_block
+    assert "spof-bench-privacy-check" in validate_block
+    assert "site/data/**/*.json" in validate_block
+    assert "results/submissions/*.submission.json" in validate_block
+    assert "results/leaderboard_v0.7.json" in validate_block
+    assert "from spof_bench.benchmark_pack import BenchmarkPack" in validate_block
+    assert "from forkbench.benchmark_pack" not in validate_block
+    assert "spof_bench/packs/forkbench_core_v0.7.json" in validate_block
+    assert "forkbench/packs/forkbench_" not in validate_block
     assert "python -m build" in validate_block
+    assert "twine check --strict dist/*" in validate_block
     assert "SHA256SUMS.txt" in validate_block
     assert "spof-bench-dist-${{ github.ref_name }}-${{ github.run_id }}" in validate_block
 
@@ -204,6 +274,46 @@ def test_release_workflow_security_and_structure() -> None:
     assert "gh attestation verify" in release_block
 
 
+@pytest.mark.parametrize(
+    ("tag", "expected_prerelease"),
+    [
+        ("v0.7.2", False),
+        ("v1.0.0", False),
+        ("v0.7.2.post1", False),
+        ("v0.7.3-rc.1", True),
+        ("v0.7.3-alpha.1", True),
+        ("v0.7.3rc1", True),
+        ("v0.7.3a1", True),
+        ("v0.7.3b2", True),
+        ("v0.7.3.dev1", True),
+        ("v0.7.3rc1.dev0", True),
+    ],
+)
+def test_release_workflow_prerelease_tag_detection_pep440(tag: str, expected_prerelease: bool) -> None:
+    """Verify the exact bash prerelease check in release.yml detects PEP-440 and SemVer pre-releases."""
+    text = RELEASE_WORKFLOW_PATH.read_text(encoding="utf-8")
+    match = re.search(r'if \[\[ "\$RELEASE_TAG" =~ .+ \]\]; then', text)
+    assert match is not None, "release.yml must use bash regex matching for PEP-440 pre-release tag detection"
+    condition_line = match.group(0)
+
+    bash_script = (
+        f'RELEASE_TAG="{tag}"\n'
+        f"{condition_line}\n"
+        "  echo prerelease\n"
+        "else\n"
+        "  echo stable\n"
+        "fi\n"
+    )
+    proc = subprocess.run(
+        ["bash", "-c", bash_script],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    actual = proc.stdout.strip() == "prerelease"
+    assert actual is expected_prerelease, f"Tag {tag!r}: expected prerelease={expected_prerelease}, got {actual}"
+
+
 def test_agents_md_documents_local_release_checks() -> None:
     """AGENTS.md must exist and document all local commands mirroring release validation."""
     assert AGENTS_MD_PATH.is_file(), "AGENTS.md must exist at repository root"
@@ -211,11 +321,17 @@ def test_agents_md_documents_local_release_checks() -> None:
     for required in (
         "scripts/check_release_version.py",
         "pytest -q",
+        "spof-bench-privacy-check",
+        "from spof_bench.benchmark_pack import BenchmarkPack",
         "BenchmarkPack.load",
         "spof-bench-verify",
         "python -m build",
+        "twine check --strict dist/*",
+        "spof_bench/packs/forkbench_core_v0.7.json",
         "SHA256SUMS.txt",
         "sha256sum -c",
         "gh attestation verify",
     ):
         assert required in content, f"AGENTS.md must document {required!r}"
+    assert "from forkbench.benchmark_pack" not in content
+    assert "forkbench/packs/forkbench_" not in content
