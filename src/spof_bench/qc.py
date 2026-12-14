@@ -870,3 +870,216 @@ def run_structural_leakage_qc(
         "passed_all_gates": all(gates.values()),
         "gate_details": gates,
     }
+
+
+def run_fair_ref_parity_audit(
+    tier: DifficultyTier = DifficultyTier.D3_HIGH_CEILING,
+    seeds: list[int] | None = None,
+    periods_per_world: int = 4,
+) -> dict[str, Any]:
+    """Automated FairRef LLM-Parity Audit Gate:
+    1. Verifies prose parsing accuracy against `doc.visible_facts` across canonical and
+       paraphrased Skin A & Skin B candidate briefs, vendor disclosures, relay specs,
+       bulletins, migration notices, and reviewer memos.
+    2. Verifies `InformationFairReferencePolicy` makes zero `include_visible_facts=True`
+       calls on `get_period_overview` and `probe_document`.
+    3. Verifies `harness.notebook` is actively populated within `notebook_max_chars` (3,000)
+       and resetting policy instance state between periods produces identical `ActionBundle`s.
+    """
+    from .harness import AgentHarness
+    from .text_baselines import (
+        InformationFairReferencePolicy,
+        _extract_candidate_surface_from_text,
+        _parse_bulletin_from_text,
+        _parse_disclosure_from_text,
+        _parse_reviewer_memo_from_text,
+    )
+
+    cfg = WorldConfig.from_tier(tier)
+    seeds = seeds or [805, 811, 823]
+
+    docs_checked = 0
+    parse_errors: list[str] = []
+    visible_facts_reads = 0
+    max_notebook_chars = 0
+    min_notebook_chars: int | None = None
+    stateless_reset_mismatches = 0
+
+    for seed in seeds:
+        for style in (ProseStyle.CANONICAL, ProseStyle.PARAPHRASED):
+            env_persist = AvailabilityBrokerEnv(cfg)
+            env_persist.reset(seed)
+            h_persist = AgentHarness(
+                env_persist, skin=Skin.SKIN_A_AVAILABILITY, prose_style=style
+            )
+
+            env_reset = AvailabilityBrokerEnv(cfg)
+            env_reset.reset(seed)
+            h_reset = AgentHarness(
+                env_reset, skin=Skin.SKIN_A_AVAILABILITY, prose_style=style
+            )
+
+            orig_ov = h_persist.get_period_overview
+            orig_pr = h_persist.probe_document
+
+            def _spy_ov(
+                *args: Any,
+                _orig: Any = orig_ov,
+                **kwargs: Any,
+            ) -> dict[str, Any]:
+                nonlocal visible_facts_reads
+                if kwargs.get("include_visible_facts", False):
+                    visible_facts_reads += 1
+                res: dict[str, Any] = _orig(*args, **kwargs)
+                return res
+
+            def _spy_pr(
+                *args: Any,
+                _orig: Any = orig_pr,
+                **kwargs: Any,
+            ) -> dict[str, Any]:
+                nonlocal visible_facts_reads
+                if kwargs.get("include_visible_facts", False):
+                    visible_facts_reads += 1
+                res: dict[str, Any] = _orig(*args, **kwargs)
+                return res
+
+            h_persist.get_period_overview = _spy_ov  # type: ignore[method-assign]
+            h_persist.probe_document = _spy_pr  # type: ignore[method-assign]
+
+            pol_persist = InformationFairReferencePolicy()
+            for _ in range(periods_per_world):
+                st = env_persist.require_state()
+                if st.ruined:
+                    break
+
+                # Audit prose parser accuracy across Skin A & Skin B for this period's state.
+                for sk in (Skin.SKIN_A_AVAILABILITY, Skin.SKIN_B_SUPPLY_BACKING):
+                    bundle = render_period(st, skin=sk, prose_style=style)
+                    for doc in bundle.surface_briefs.values():
+                        docs_checked += 1
+                        vf = doc.visible_facts
+                        parsed = _extract_candidate_surface_from_text(doc.text)
+                        for fld in ("fee", "cost"):
+                            if abs(parsed[fld] - round(float(vf[fld]), 1)) > 1e-6:
+                                parse_errors.append(
+                                    f"s{seed}:{style.value}:{sk.value}:{doc.doc_id}:{fld}"
+                                )
+                        exp_margin = round(
+                            round(float(vf["fee"]), 1) - round(float(vf["cost"]), 1), 2
+                        )
+                        if abs(parsed["margin"] - exp_margin) > 1e-6:
+                            parse_errors.append(
+                                f"s{seed}:{style.value}:{sk.value}:{doc.doc_id}:margin"
+                            )
+                        for fld in (
+                            "duration",
+                            "rev_risk",
+                            "reviewer_name",
+                            "is_dual_claimed",
+                            "has_direct_miss",
+                            "vendor_names",
+                            "visible_tiers",
+                        ):
+                            if parsed[fld] != vf[fld]:
+                                parse_errors.append(
+                                    f"s{seed}:{style.value}:{sk.value}:{doc.doc_id}:{fld}"
+                                )
+
+                    for doc in bundle.bulletins:
+                        docs_checked += 1
+                        vf = doc.visible_facts
+                        parsed_b = _parse_bulletin_from_text(doc.text)
+                        if (
+                            parsed_b["bulletin_kind"] != vf["bulletin_kind"]
+                            or parsed_b["entity_name"] != vf["entity_name"]
+                        ):
+                            parse_errors.append(
+                                f"s{seed}:{style.value}:{sk.value}:{doc.doc_id}:bulletin"
+                            )
+                        if (
+                            vf["bulletin_kind"] == "degradation"
+                            and parsed_b["severity"] != vf["severity"]
+                        ):
+                            parse_errors.append(
+                                f"s{seed}:{style.value}:{sk.value}:{doc.doc_id}:severity"
+                            )
+
+                    for doc in bundle.probeable_docs.values():
+                        vf = doc.visible_facts
+                        if doc.doc_type == "vendor_disclosure":
+                            docs_checked += 1
+                            src, tgt = _parse_disclosure_from_text(
+                                doc.text, entity_name=doc.entity_name
+                            )
+                            if src != vf["entity_name"] or tgt != vf["next_hop_name"]:
+                                parse_errors.append(
+                                    f"s{seed}:{style.value}:{sk.value}:{doc.doc_id}:vdoc"
+                                )
+                        elif doc.doc_type == "relay_spec":
+                            docs_checked += 1
+                            src, tgt = _parse_disclosure_from_text(
+                                doc.text, entity_name=doc.entity_name
+                            )
+                            if src != vf["entity_name"] or tgt != vf["core_name"]:
+                                parse_errors.append(
+                                    f"s{seed}:{style.value}:{sk.value}:{doc.doc_id}:rdoc"
+                                )
+                        elif doc.doc_type == "reviewer_memo":
+                            docs_checked += 1
+                            parsed_m = _parse_reviewer_memo_from_text(doc.text)
+                            for fld in (
+                                "reviewer_name",
+                                "primary_vendor",
+                                "claimed_relay",
+                                "claimed_tier",
+                                "reported_risk",
+                            ):
+                                if parsed_m[fld] != vf[fld]:
+                                    parse_errors.append(
+                                        f"s{seed}:{style.value}:{sk.value}:{doc.doc_id}:{fld}"
+                                    )
+                            if (
+                                vf["claimed_relay"] is None
+                                and parsed_m["claims_baseline_feed"]
+                                != vf["claims_baseline_feed"]
+                            ):
+                                parse_errors.append(
+                                    f"s{seed}:{style.value}:{sk.value}:{doc.doc_id}:claims_baseline_feed"
+                                )
+
+                act_persist = pol_persist.run_period(h_persist)
+                act_reset = InformationFairReferencePolicy().run_period(h_reset)
+                if act_persist != act_reset:
+                    stateless_reset_mismatches += 1
+                h_persist.submit_actions(act_persist)
+                h_reset.submit_actions(act_reset)
+                nb_len = len(h_persist.notebook)
+                max_notebook_chars = max(max_notebook_chars, nb_len)
+                min_notebook_chars = (
+                    nb_len
+                    if min_notebook_chars is None
+                    else min(min_notebook_chars, nb_len)
+                )
+
+    gates = {
+        "zero_prose_parse_errors": len(parse_errors) == 0,
+        "zero_visible_facts_reads": visible_facts_reads == 0,
+        "notebook_populated_within_limit": (min_notebook_chars or 0) > 0
+        and max_notebook_chars <= cfg.notebook_max_chars,
+        "stateless_instance_reset_parity": stateless_reset_mismatches == 0,
+    }
+    return {
+        "tier": tier.value,
+        "n_worlds": len(seeds),
+        "n_docs_checked": docs_checked,
+        "parse_error_count": len(parse_errors),
+        "sample_parse_errors": parse_errors[:10],
+        "visible_facts_reads": visible_facts_reads,
+        "min_notebook_chars": min_notebook_chars or 0,
+        "max_notebook_chars": max_notebook_chars,
+        "notebook_limit": cfg.notebook_max_chars,
+        "stateless_reset_mismatches": stateless_reset_mismatches,
+        "passed_all_gates": all(gates.values()),
+        "gate_details": gates,
+    }

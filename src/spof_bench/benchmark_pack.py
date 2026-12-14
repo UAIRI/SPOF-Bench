@@ -794,6 +794,7 @@ def build_benchmark_pack(
         "tiers": ["D2", "D3"],
         "shared_eval_seed_per_checkpoint": True,
         "fair_reference_policy": InformationFairReferencePolicy.name,
+        "fair_reference_policy_version": "0.7.3-strict-prose-notebook",
         "compliance_salience_tiers": list(salience_levels),
     }
     if d3_mig_stats is not None:
@@ -803,7 +804,7 @@ def build_benchmark_pack(
 
     return BenchmarkPack(
         pack_name=f"SPOFBench-{preset}" if is_v07 else f"ForkBench-{preset}",
-        version="0.7.0" if is_v07 else ("0.6.0-p1" if is_v06 else "0.5.0"),
+        version="0.7.3" if is_v07 else ("0.6.0-p1" if is_v06 else "0.5.0"),
         pack_hash=pack_hash,
         items=items,
         metadata=meta,
@@ -1039,7 +1040,9 @@ def build_core_stress_v072_pack(
         "stratified_stress_arms": True,
         "per_tier_latin_square_kpi": True,
         "zero_noop_shocks": True,
-        "engine_version": "0.7.2",
+        "fair_reference_policy": InformationFairReferencePolicy.name,
+        "fair_reference_policy_version": "0.7.3-strict-prose-notebook",
+        "engine_version": "0.7.3",
         "purpose": (
             "Unconfounded v0.7.2 counterfactual stress, covert-saboteur (+ clean4t0 control), "
             "and audit-hardened KPI governance companion pack paired 1:1 with Core Base-64 v0.7.0."
@@ -1047,7 +1050,7 @@ def build_core_stress_v072_pack(
     }
     return BenchmarkPack(
         pack_name="SPOFBench-core_stress_v072",
-        version="0.7.2",
+        version="0.7.3",
         pack_hash=pack_hash,
         items=items,
         metadata=meta,
