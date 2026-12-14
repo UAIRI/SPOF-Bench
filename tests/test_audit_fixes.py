@@ -1108,6 +1108,327 @@ def test_verify_replay_loads_gzipped_json(tmp_path: Path) -> None:
     assert verify_eval("core", gz_path, tol=1e-4) == 0
 
 
+def test_cli_upfront_credential_preflight_all_providers_and_bypasses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Upfront CLI credential validation fails fast before run_pack for all providers while preserving bypasses."""
+    for env_var in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"):
+        monkeypatch.delenv(env_var, raising=False)
+
+    run_pack_calls: list[str] = []
+
+    def _fake_run_pack(self: BenchmarkRunner, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        run_pack_calls.append(self.backend.model_name)
+        return {"profile": {"ok": True}, "items": []}
+
+    monkeypatch.setattr(BenchmarkRunner, "run_pack", _fake_run_pack)
+
+    # All 4 remote providers must fail fast with SystemExit before run_pack is invoked
+    provider_cases = [
+        ("openrouter", "anthropic/claude-opus-5.5", "OPENROUTER_API_KEY"),
+        ("openai", "gpt-4.1", "OPENAI_API_KEY"),
+        ("anthropic", "claude-sonnet-5", "ANTHROPIC_API_KEY"),
+        ("gemini", "gemini-2.5-pro", "GEMINI_API_KEY"),
+    ]
+    for provider, model, expected_hint in provider_cases:
+        with pytest.raises(SystemExit, match=expected_hint):
+            cli_main(["--provider", provider, "--model", model, "--pack", "mini", "--max-items", "1"])
+    assert run_pack_calls == [], "run_pack must NOT be called when credentials are missing"
+
+    # Mock, --allow-empty-api-key, and keyless local OpenAI server must bypass credential checks
+    cli_main(["--provider", "mock", "--model", "frontier_multihop", "--pack", "mini", "--max-items", "1"])
+    cli_main([
+        "--provider", "openai", "--model", "llama-3.3-70b",
+        "--base-url", "http://127.0.0.1:11434/v1", "--pack", "mini", "--max-items", "1",
+        "--out", str(tmp_path / "local_out.json"),
+    ])
+    cli_main([
+        "--provider", "openai", "--model", "gpt-4.1",
+        "--allow-empty-api-key", "--pack", "mini", "--max-items", "1",
+        "--out", str(tmp_path / "allow_empty_out.json"),
+    ])
+    assert len(run_pack_calls) == 3
+
+
+def test_http_retry_529_408_and_retry_after_numeric_and_http_date(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify HTTP 529 and 408 retry in JSON and SSE helpers, plus numeric (>60s) and HTTP-date Retry-After."""
+    import email.utils
+    import urllib.error
+    from datetime import UTC, datetime, timedelta
+    from email.message import Message
+    import forkbench.runner as runner_mod
+
+    assert 408 in runner_mod._RETRYABLE_HTTP_STATUS_CODES
+    assert 529 in runner_mod._RETRYABLE_HTTP_STATUS_CODES
+
+    # 1. _retry_delay_s: numeric > 60s up to 300s cap
+    assert runner_mod._retry_delay_s(0, 1.5, 25.0, retry_after="120") == 120.0
+    assert runner_mod._retry_delay_s(0, 1.5, 25.0, retry_after="900") == 300.0
+
+    # 2. _retry_delay_s: HTTP-date future delta clamped to 300s
+    future_90 = email.utils.format_datetime(datetime.now(UTC) + timedelta(seconds=90), usegmt=True)
+    d90 = runner_mod._retry_delay_s(0, 1.5, 25.0, retry_after=future_90)
+    assert 80.0 <= d90 <= 95.0
+
+    future_600 = email.utils.format_datetime(datetime.now(UTC) + timedelta(seconds=600), usegmt=True)
+    assert runner_mod._retry_delay_s(0, 1.5, 25.0, retry_after=future_600) == 300.0
+
+    # 3. _retry_delay_s: past HTTP-date, negative, non-finite, and malformed fall back to positive backoff
+    past_dt = email.utils.format_datetime(datetime.now(UTC) - timedelta(seconds=120), usegmt=True)
+    for bad_ra in (past_dt, "-15", "0", "nan", "inf", "not-a-valid-header"):
+        delay = runner_mod._retry_delay_s(0, 2.0, 30.0, retry_after=bad_ra)
+        assert 1.5 <= delay <= 2.5
+
+    # 4. _post_json_with_retry retries 408 and 529 and honors Retry-After
+    slept: list[float] = []
+    monkeypatch.setattr(runner_mod.time, "sleep", lambda s: slept.append(s))
+
+    def _make_http_err(url: str, code: int, retry_after: str | None = None) -> urllib.error.HTTPError:
+        hdrs = Message()
+        if retry_after is not None:
+            hdrs["Retry-After"] = retry_after
+        return urllib.error.HTTPError(url, code, f"HTTP {code}", hdrs=hdrs, fp=None)
+
+    json_attempts = {"n": 0}
+
+    class _FakeJsonResp:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return b'{"ok": true}'
+
+    def _fake_json_urlopen(req, timeout=120, allow_insecure_http=False):
+        json_attempts["n"] += 1
+        if json_attempts["n"] == 1:
+            raise _make_http_err(req.full_url, 408, retry_after="75")
+        if json_attempts["n"] == 2:
+            raise _make_http_err(req.full_url, 529, retry_after="120")
+        return _FakeJsonResp()
+
+    monkeypatch.setattr(runner_mod, "safe_urlopen", _fake_json_urlopen)
+    out_json = runner_mod._post_json_with_retry("https://api.example.com/v1/chat", {}, {}, max_retries=4)
+    assert out_json == {"ok": True}
+    assert json_attempts["n"] == 3
+    assert slept == [75.0, 120.0]
+
+    # 5. _post_sse_openai_with_retry retries 529 and 408
+    slept.clear()
+    sse_attempts = {"n": 0}
+
+    class _FakeSseResp:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def __iter__(self):
+            yield b'data: {"model":"m1","choices":[{"delta":{"content":"hi"}}]}\n'
+            yield b"data: [DONE]\n"
+
+    def _fake_sse_urlopen(req, timeout=180, allow_insecure_http=False):
+        sse_attempts["n"] += 1
+        if sse_attempts["n"] == 1:
+            raise _make_http_err(req.full_url, 529, retry_after="90")
+        if sse_attempts["n"] == 2:
+            raise _make_http_err(req.full_url, 408)
+        return _FakeSseResp()
+
+    monkeypatch.setattr(runner_mod, "safe_urlopen", _fake_sse_urlopen)
+    txt, _, _, _ = runner_mod._post_sse_openai_with_retry("https://api.example.com/v1/chat", {}, {}, max_retries=4)
+    assert txt == "hi"
+    assert sse_attempts["n"] == 3
+    assert slept[0] == 90.0
+    assert slept[1] > 0.0
+
+
+def test_run_pack_cancels_pending_futures_on_error_and_supports_continue_on_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ThreadPoolExecutor cancels queued futures on failure, and --continue-on-error isolates item failures."""
+    import threading
+    from dataclasses import replace
+
+    pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    sub_pack = replace(pack, items=pack.items[:4])
+    fail_id = sub_pack.items[0].item_id
+    block_id = sub_pack.items[1].item_id
+
+    # 1. Fail-fast calls pool.shutdown(wait=True, cancel_futures=True) and cancels queued futures
+    import concurrent.futures
+    import forkbench.runner as runner_mod
+
+    started_ids: list[str] = []
+    started_lock = threading.Lock()
+    release_blocker = threading.Event()
+    blocker_entered = threading.Event()
+    shutdown_calls: list[tuple[bool, bool]] = []
+    orig_shutdown = concurrent.futures.ThreadPoolExecutor.shutdown
+
+    def _spy_shutdown(self: Any, wait: bool = True, *, cancel_futures: bool = False) -> None:
+        shutdown_calls.append((wait, cancel_futures))
+        # Let original cancel_futures run first, then release blocked worker so wait=True completes quickly
+        timer = threading.Timer(0.05, release_blocker.set)
+        timer.start()
+        try:
+            orig_shutdown(self, wait=wait, cancel_futures=cancel_futures)
+        finally:
+            release_blocker.set()
+            timer.cancel()
+
+    monkeypatch.setattr(runner_mod.ThreadPoolExecutor, "shutdown", _spy_shutdown)
+
+    runner_ff = BenchmarkRunner(_Sequential7RoundBackend(), runoff_samples=200)
+    orig_run_item = runner_ff.run_item
+
+    def _controlled_run_item(it: Any) -> Any:
+        with started_lock:
+            started_ids.append(it.item_id)
+        if it.item_id == fail_id:
+            blocker_entered.wait(timeout=2.0)
+            raise RuntimeError("boom on item 0")
+        blocker_entered.set()
+        release_blocker.wait(timeout=5.0)
+        return orig_run_item(it)
+
+    monkeypatch.setattr(runner_ff, "run_item", _controlled_run_item)
+    with pytest.raises(RuntimeError, match="boom on item 0"):
+        runner_ff.run_pack(sub_pack, max_workers=2, continue_on_error=False)
+
+    assert shutdown_calls == [(True, True)]
+    assert fail_id in started_ids
+    assert block_id in started_ids
+    assert sub_pack.items[3].item_id not in started_ids
+
+    # 2. continue_on_error=True records failed_items and preserves completed items
+    sub2 = replace(pack, items=pack.items[:2])
+    runner_coe = BenchmarkRunner(_Sequential7RoundBackend(), runoff_samples=200)
+    orig_coe_run_item = runner_coe.run_item
+
+    def _fail_first(it: Any) -> Any:
+        if it.item_id == sub2.items[0].item_id:
+            raise RuntimeError("transient provider crash")
+        return orig_coe_run_item(it)
+
+    monkeypatch.setattr(runner_coe, "run_item", _fail_first)
+    rep = runner_coe.run_pack(sub2, max_workers=2, continue_on_error=True)
+    assert len(rep["items"]) == 1
+    assert rep["items"][0]["item_id"] == sub2.items[1].item_id
+    assert len(rep["failed_items"]) == 1
+    assert rep["failed_items"][0]["item_id"] == sub2.items[0].item_id
+    assert rep["failed_items"][0]["error_type"] == "RuntimeError"
+    assert "transient provider crash" in rep["failed_items"][0]["error"]
+
+    # 3. Zero-success under continue_on_error=True skips aggregate_causal_profile errors cleanly
+    runner_zero = BenchmarkRunner(_Sequential7RoundBackend(), runoff_samples=200)
+    monkeypatch.setattr(runner_zero, "run_item", lambda it: (_ for _ in ()).throw(RuntimeError("all fail")))
+    rep_zero = runner_zero.run_pack(sub2, max_workers=1, continue_on_error=True)
+    assert rep_zero["items"] == []
+    assert len(rep_zero["failed_items"]) == 2
+    assert rep_zero["profile"]["n_items"] == 0
+
+    # 4. CLI --continue-on-error writes completed items and failed_items to --out
+    out_file = tmp_path / "partial_out.json"
+    orig_run_item_cls = BenchmarkRunner.run_item
+    seen_cli_items: list[str] = []
+
+    def _cli_fail_first(self: BenchmarkRunner, it: Any) -> Any:
+        seen_cli_items.append(it.item_id)
+        if len(seen_cli_items) == 1:
+            raise RuntimeError("cli item 0 failed")
+        return orig_run_item_cls(self, it)
+
+    monkeypatch.setattr(BenchmarkRunner, "run_item", _cli_fail_first)
+    cli_main([
+        "--provider", "mock",
+        "--model", "frontier_multihop",
+        "--pack", "mini",
+        "--max-items", "2",
+        "--continue-on-error",
+        "--out", str(out_file),
+    ])
+    saved = json.loads(out_file.read_text(encoding="utf-8"))
+    assert len(saved["items"]) == 1
+    assert len(saved["failed_items"]) == 1
+    assert "cli item 0 failed" in saved["failed_items"][0]["error"]
+
+
+def test_checkpoint_atomic_repair_and_config_mismatch_validation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Checkpoint repair uses atomic fsync+replace with cleanup on error, and resume validates runner config."""
+    import os
+    from dataclasses import replace
+
+    pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    sub1 = replace(pack, items=pack.items[:1])
+    sub2 = replace(pack, items=pack.items[:2])
+    ckpt = tmp_path / "ckpt.jsonl"
+
+    runner = BenchmarkRunner(_Sequential7RoundBackend(), save_transcripts=True, max_tool_rounds_per_period=12, runoff_samples=200)
+    runner.run_pack(sub1, checkpoint_path=ckpt)
+
+    # Verify new metadata fields are written to checkpoint lines
+    rec0 = json.loads(ckpt.read_text(encoding="utf-8").splitlines()[0])
+    assert rec0["_ckpt_save_transcripts"] is True
+    assert rec0["_ckpt_max_tool_rounds"] == 12
+
+    # Config mismatches on resume must raise ValueError
+    with pytest.raises(ValueError, match="save_transcripts mismatch"):
+        BenchmarkRunner(_Sequential7RoundBackend(), save_transcripts=False, max_tool_rounds_per_period=12).run_pack(
+            sub2, checkpoint_path=ckpt
+        )
+    with pytest.raises(ValueError, match="max_tool_rounds mismatch"):
+        BenchmarkRunner(_Sequential7RoundBackend(), save_transcripts=True, max_tool_rounds_per_period=10).run_pack(
+            sub2, checkpoint_path=ckpt
+        )
+
+    # Atomic repair on truncated tail uses os.fsync and os.replace
+    with ckpt.open("a", encoding="utf-8") as f:
+        f.write('{"item_id": "TRUNCATED_PARTIAL')
+
+    fsync_calls: list[int] = []
+    replace_calls: list[tuple[str, Path]] = []
+    real_fsync = os.fsync
+    real_replace = os.replace
+
+    def _spy_fsync(fd: int) -> None:
+        fsync_calls.append(fd)
+        real_fsync(fd)
+
+    def _spy_replace(src: Any, dst: Any) -> None:
+        replace_calls.append((str(src), Path(dst)))
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "fsync", _spy_fsync)
+    monkeypatch.setattr(os, "replace", _spy_replace)
+    out = runner.run_pack(sub2, checkpoint_path=ckpt)
+    assert len(out["items"]) == 2
+    assert len(fsync_calls) >= 1
+    assert len(replace_calls) == 1
+    assert Path(replace_calls[0][0]).parent == ckpt.parent
+    assert replace_calls[0][1] == ckpt
+
+    # Failed atomic repair cleans up temporary file
+    with ckpt.open("a", encoding="utf-8") as f:
+        f.write('{"item_id": "TRUNCATED_FAIL')
+
+    def _failing_replace(src: Any, dst: Any) -> None:
+        raise OSError("simulated replace failure")
+
+    monkeypatch.setattr(os, "replace", _failing_replace)
+    with pytest.raises(OSError, match="simulated replace failure"):
+        runner.run_pack(sub2, checkpoint_path=ckpt)
+    leftover_tmps = list(tmp_path.glob("*.tmp"))
+    assert leftover_tmps == [], f"Temporary checkpoint files were not cleaned up: {leftover_tmps}"
+
+    # Legacy checkpoints without _ckpt_save_transcripts / _ckpt_max_tool_rounds stay compatible
+    monkeypatch.setattr(os, "replace", real_replace)
+    legacy_ckpt = tmp_path / "legacy_ckpt.jsonl"
+    rec0.pop("_ckpt_save_transcripts", None)
+    rec0.pop("_ckpt_max_tool_rounds", None)
+    legacy_ckpt.write_text(json.dumps(rec0) + "\n", encoding="utf-8")
+    out_legacy = BenchmarkRunner(
+        _Sequential7RoundBackend(), save_transcripts=False, max_tool_rounds_per_period=10, runoff_samples=200
+    ).run_pack(sub1, checkpoint_path=legacy_ckpt)
+    assert len(out_legacy["items"]) == 1
+
+
 def test_create_replay_harness_defaults_missing_prose_style() -> None:
     """Verify create_replay_harness initializes from snapshot and defaults missing prose_style to canonical."""
     from types import SimpleNamespace

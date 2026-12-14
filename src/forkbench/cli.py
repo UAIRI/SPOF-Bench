@@ -256,6 +256,11 @@ def main(argv: list[str] | None = None) -> None:
     add_checkpoint_args(ap)
     ap.add_argument("--verbose", action="store_true")
     add_transcript_args(ap)
+    ap.add_argument(
+        "--continue-on-error",
+        action="store_true",
+        help="Exit with status 0 instead of 1 when some items fail; completed items and failures are always saved.",
+    )
     ap.add_argument("--out", default=None, help="Output JSON path (defaults to artifacts/eval_<provider>_<model>.json).")
     args = ap.parse_args(argv)
 
@@ -324,6 +329,11 @@ def main(argv: list[str] | None = None) -> None:
             allow_insecure_http=args.allow_insecure_http,
         )
 
+    try:
+        backend.validate_credentials()
+    except RuntimeError as exc:
+        raise SystemExit(f"ERROR: {exc}") from exc
+
     # 3. Load and strictly validate pack / group / item filters
     pack = load_and_filter_pack(
         args.pack,
@@ -366,6 +376,7 @@ def main(argv: list[str] | None = None) -> None:
             max_workers=args.workers,
             checkpoint_path=ckpt_p,
             verbose=args.verbose,
+            continue_on_error=True,
         )
 
     print(json.dumps(report["profile"], indent=2, ensure_ascii=False))
@@ -374,7 +385,7 @@ def main(argv: list[str] | None = None) -> None:
     print(f"\nSaved full evaluation log to {out_p}")
 
     failed_items = (report.get("run_metadata") or {}).get("failed_items") or []
-    if failed_items:
+    if failed_items and not args.continue_on_error:
         report_failures_and_exit(
             prog="spof-bench",
             raw_argv=argv,
