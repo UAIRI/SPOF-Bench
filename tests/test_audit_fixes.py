@@ -316,6 +316,63 @@ def test_gemini_header_auth_schema_sanitization_and_parallel_coalescing(monkeypa
     assert "tools" not in captured[1]["payload"]
 
 
+def test_gemini_backend_model_name_validation_and_encoding(monkeypatch: pytest.MonkeyPatch) -> None:
+    """GeminiBackend validates model_name strictly and percent-encodes the path segment."""
+    import forkbench.runner as runner_mod
+
+    # Valid model IDs (including optional single leading 'models/' prefix)
+    for raw_name, expected_name in [
+        ("gemini-2.5-pro", "gemini-2.5-pro"),
+        ("gemini-3.1-pro-preview", "gemini-3.1-pro-preview"),
+        ("gemini-2.0-flash_exp", "gemini-2.0-flash_exp"),
+        ("models/gemini-2.5-pro", "gemini-2.5-pro"),
+    ]:
+        be = runner_mod.GeminiBackend(raw_name, api_key="DUMMY-KEY")
+        assert be.model_name == expected_name
+
+    # Disallowed traversal, delimiter, slash, whitespace, empty, and overly long inputs
+    invalid_names = [
+        "",
+        "   ",
+        "models/",
+        "../other",
+        "../canary_endpoint?injected=1#",
+        "models/../other",
+        "models/models/gemini-2.5-pro",
+        "foo/bar",
+        "gemini..2.5-pro",
+        "gemini-2.5-pro?x=1",
+        "gemini-2.5-pro#frag",
+        "gemini-2.5-pro ",
+        " gemini-2.5-pro",
+        "gemini-2.5-pro\n",
+        ".gemini-2.5-pro",
+        "-gemini-2.5-pro",
+        "a" * 129,
+    ]
+    for bad_name in invalid_names:
+        with pytest.raises(ValueError, match="Invalid Gemini model_name"):
+            runner_mod.GeminiBackend(bad_name, api_key="DUMMY-KEY")
+
+    # Defense in depth: even if model_name is mutated post-init, complete() percent-encodes it
+    captured_urls: list[str] = []
+
+    def _fake_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120, max_retries: int = 5):
+        captured_urls.append(url)
+        return {
+            "candidates": [{"content": {"parts": [{"text": "ok"}]}}],
+            "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1},
+        }
+
+    monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_post)
+    be = runner_mod.GeminiBackend("gemini-2.5-pro", api_key="DUMMY-KEY", base_url="http://127.0.0.1:9999/v1beta")
+    be.model_name = "../canary_endpoint?injected=1#"
+    be.complete([{"role": "user", "content": "hi"}], [])
+    assert captured_urls == [
+        "http://127.0.0.1:9999/v1beta/models/..%2Fcanary_endpoint%3Finjected%3D1%23:generateContent"
+    ]
+
+
 def test_openai_empty_tools_and_url_redaction_and_incomplete_read_retry(monkeypatch: pytest.MonkeyPatch) -> None:
     """Expanded audit #3 & #4: empty tools omitted on OpenAI/Responses; URL secrets redacted; IncompleteRead retried."""
     import http.client
