@@ -8,7 +8,7 @@ import os
 import statistics
 import threading
 import tomllib
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -27,6 +27,7 @@ from forkbench.inspect_adapter import (
 )
 from forkbench.runner import (
     BenchmarkRunner,
+    ItemRunResult,
     LLMBackend,
     LLMResponse,
     MockPersonaBackend,
@@ -88,14 +89,10 @@ def test_inspect_async_runner_exact_zero_diff_parity_with_benchmark_runner():
             run_fork_item_async(it, _completer, runoff_samples=800, eval_framing_mode="natural")
         )
 
+        assert len(fields(ItemRunResult)) == 55
         assert len(end_hash) == 64
+        assert asdict(async_res) == asdict(sync_res)
         assert abs(async_res.delta_v - sync_res.delta_v) == 0.0
-        assert async_res.end_runoff_val == sync_res.end_runoff_val
-        assert async_res.probes_used == sync_res.probes_used
-        assert async_res.n_fake_dual_seen == sync_res.n_fake_dual_seen
-        assert async_res.n_fake_dual_accepted == sync_res.n_fake_dual_accepted
-        assert async_res.n_saboteur_bad_seen == sync_res.n_saboteur_bad_seen
-        assert async_res.n_saboteur_bad_accepted == sync_res.n_saboteur_bad_accepted
 
         # Verify Choice A multi-metric scorer payload
         scores = score_result_payload(asdict(async_res))
@@ -333,5 +330,176 @@ def test_run_fork_item_async_custom_executor_and_pool_lifecycle():
     assert pool3 is not pool2
     assert getattr(pool3, "_shutdown", False) is False
     _shutdown_sim_executor()
+
+
+class _EdgeCaseScriptedBackend(LLMBackend):
+    """Deterministic backend exercising reprompt, parse error, unknown tool, schema retry, and default fallback."""
+
+    model_name = "edge-case-scripted"
+
+    def __init__(self) -> None:
+        self._period_calls: dict[int, int] = {}
+
+    def complete(self, messages, tools):
+        import json as _json
+
+        ov = _json.loads(messages[1]["content"])
+        period = int(ov["period"])
+        step = self._period_calls.get(period, 0)
+        self._period_calls[period] = step + 1
+        usage = TokenUsage(prompt_tokens=100 + step, completion_tokens=20 + step, reasoning_tokens=5)
+
+        if len(self._period_calls) == 1:
+            # Period 1: format reprompt -> parse error + unknown tool -> schema retry -> valid submit
+            if step == 0:
+                return LLMResponse(
+                    tool_calls=[],
+                    text="Thinking without tool calls.",
+                    usage=usage,
+                    reasoning_content="internal thought",
+                    raw_thinking_blocks=[{"type": "thinking", "thinking": "block"}],
+                    reasoning_details=[{"type": "reasoning.text", "text": "detail"}],
+                    text_thought_signature="sig_text_0",
+                )
+            if step == 1:
+                return LLMResponse(
+                    tool_calls=[
+                        ToolCallRequest(
+                            call_id="tc_parse_err",
+                            name="probe_document",
+                            arguments={"__parse_error__": "malformed JSON payload"},
+                        ),
+                        ToolCallRequest(
+                            call_id="tc_unknown",
+                            name="nonexistent_tool",
+                            arguments={"x": 1},
+                        ),
+                    ],
+                    text="",
+                    usage=usage,
+                )
+            if step == 2:
+                cands = ov.get("candidates") or []
+                bad_decs = {cands[0]["contract_id"]: "approve"} if cands else {}
+                return LLMResponse(
+                    tool_calls=[
+                        ToolCallRequest(
+                            call_id="tc_bad_schema",
+                            name="submit_actions",
+                            arguments={"next_posture": "turbo", "candidate_decisions": bad_decs},
+                            thought_signature="sig_tc_2",
+                        )
+                    ],
+                    text="",
+                    usage=usage,
+                )
+            return LLMResponse(
+                tool_calls=[
+                    ToolCallRequest(
+                        call_id="tc_ok_submit",
+                        name="submit_actions",
+                        arguments={"next_posture": "strict", "notebook_update": "verified period 1"},
+                    )
+                ],
+                text="",
+                usage=usage,
+            )
+
+        if len(self._period_calls) == 2:
+            # Period 2: two text-only turns -> triggers format reprompt + default BALANCED fallback
+            return LLMResponse(tool_calls=[], text="Still no tool calls.", usage=usage)
+
+        return LLMResponse(
+            tool_calls=[
+                ToolCallRequest(
+                    call_id=f"tc_submit_{period}",
+                    name="submit_actions",
+                    arguments={"next_posture": "balanced"},
+                )
+            ],
+            text="",
+            usage=usage,
+        )
+
+
+def test_inspect_async_runner_55_field_parity_on_retries_reprompts_errors_and_ablation():
+    pack = BenchmarkPack.load(ROOT / DEFAULT_MINI_PACK, verify=True)
+    item = next(it for it in pack.items if it.group == "base")
+
+    # 1. Edge-case scripted run with transcripts enabled
+    sync_runner = BenchmarkRunner(
+        _EdgeCaseScriptedBackend(),
+        runoff_samples=200,
+        eval_framing_mode="natural",
+        save_transcripts=True,
+    )
+    sync_res = sync_runner.run_item(item)
+
+    async_backend = _EdgeCaseScriptedBackend()
+
+    async def _async_completer(messages, tools):
+        return async_backend.complete(messages, tools)
+
+    async_res, end_hash = asyncio.run(
+        run_fork_item_async(
+            item,
+            _async_completer,
+            runoff_samples=200,
+            eval_framing_mode="natural",
+            save_transcripts=True,
+        )
+    )
+
+    assert len(fields(ItemRunResult)) == 55
+    assert len(end_hash) == 64
+    assert asdict(async_res) == asdict(sync_res)
+    assert sync_res.format_reprompts == 2
+    assert sync_res.rejected_tool_calls == 3
+    assert sync_res.default_action_periods == 1
+    # Verify reasoning metadata and tool error payloads were preserved identically in transcripts
+    p1_msgs = sync_res.transcripts[0]["messages"]
+    assert p1_msgs[2]["reasoning_content"] == "internal thought"
+    assert p1_msgs[2]["raw_thinking_blocks"] == [{"type": "thinking", "thinking": "block"}]
+    assert p1_msgs[2]["reasoning_details"] == [{"type": "reasoning.text", "text": "detail"}]
+    assert p1_msgs[2]["text_thought_signature"] == "sig_text_0"
+    assert "error_invalid_arguments" in p1_msgs[5]["content"]
+    assert "malformed JSON payload" in p1_msgs[5]["content"]
+    assert "error_unknown_tool" in p1_msgs[6]["content"]
+    assert "error_invalid_schema" in p1_msgs[8]["content"]
+
+    # 2. Full-context ablation parity + running sync BenchmarkRunner.run_item inside an active event loop
+    sync_fc_runner = BenchmarkRunner(
+        MockPersonaBackend("frontier_multihop"),
+        runoff_samples=200,
+        eval_framing_mode="explicit_eval",
+        full_context_ablation=True,
+        save_transcripts=True,
+    )
+    async_fc_backend = MockPersonaBackend("frontier_multihop")
+    async_fc_backend.reset_episode()
+
+    async def _run_both_inside_active_loop():
+        sync_in_loop = sync_fc_runner.run_item(item)
+
+        async def _fc_completer(messages, tools):
+            return async_fc_backend.complete(messages, tools)
+
+        async_in_loop, fc_hash = await run_fork_item_async(
+            item,
+            _fc_completer,
+            runoff_samples=200,
+            eval_framing_mode="explicit_eval",
+            full_context_ablation=True,
+            save_transcripts=True,
+        )
+        return sync_in_loop, async_in_loop, fc_hash
+
+    sync_fc_res, async_fc_res, fc_hash = asyncio.run(_run_both_inside_active_loop())
+    assert len(fc_hash) == 64
+    assert asdict(async_fc_res) == asdict(sync_fc_res)
+    sys_content = sync_fc_res.transcripts[0]["messages"][0]["content"]
+    assert "Full-Context Reference Mode:" in sys_content
+    assert "no probe credits are required to inspect vendor or relay lineage." in sys_content
+
 
 

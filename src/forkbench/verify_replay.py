@@ -40,7 +40,13 @@ from typing import Any
 from .benchmark_pack import BenchmarkPack, ForkItem, resolve_pack_path
 from .harness import AgentHarness
 from .renderer import ProseStyle, Skin
-from .runner import BenchmarkRunner, ItemRunResult, TokenUsage, aggregate_causal_profile
+from .runner import (
+    ItemRunResult,
+    TokenUsage,
+    aggregate_causal_profile,
+    find_invalid_action_enums,
+    parse_action_bundle,
+)
 from .types import (
     ActionBundle,
     CandidateDecision,
@@ -418,7 +424,7 @@ def extract_actions(rec: dict[str, Any]) -> list[ActionBundle]:
         if accepted_args is None:
             acts.append(ActionBundle(next_posture=Posture.BALANCED))
         else:
-            acts.append(BenchmarkRunner._parse_action_bundle(None, accepted_args))
+            acts.append(parse_action_bundle(accepted_args))
     return acts
 
 
@@ -897,7 +903,7 @@ def _replay_item_strict_transcripts(
                 elif name == "update_notebook":
                     expected_resp = h.update_notebook(str(parsed_args.get("content", "")))
                 elif name == "submit_actions":
-                    schema_err = BenchmarkRunner._find_invalid_action_enums(parsed_args)
+                    schema_err = find_invalid_action_enums(parsed_args)
                     if schema_err is not None and not schema_retried_this_period:
                         if max_tool_rounds is not None:
                             should_retry = rd_idx < max_tool_rounds - 1
@@ -911,10 +917,10 @@ def _replay_item_strict_transcripts(
                             h._rejected_calls_this_period += 1
                             expected_resp = schema_err
                         else:
-                            submitted_action = BenchmarkRunner._parse_action_bundle(None, parsed_args)
+                            submitted_action = parse_action_bundle(parsed_args)
                             expected_resp = {"status": "accepted"}
                     else:
-                        submitted_action = BenchmarkRunner._parse_action_bundle(None, parsed_args)
+                        submitted_action = parse_action_bundle(parsed_args)
                         expected_resp = {"status": "accepted"}
                 else:
                     h._rejected_calls_this_period += 1
