@@ -14,10 +14,8 @@ from pathlib import Path
 from typing import Any
 
 from forkbench.benchmark_pack import BenchmarkPack
-from forkbench.harness import AgentHarness
-from forkbench.renderer import ProseStyle, Skin
-from forkbench.runner import BenchmarkRunner
-from forkbench.types import ActionBundle, DifficultyTier, PerturbationType, Posture, WorldConfig
+from forkbench.types import ActionBundle, Posture
+from forkbench.verify_replay import create_replay_harness, extract_actions
 
 COMPLETE_MODELS = ["gemini-4-neon", "qwen4-max", "deepseek-v4.1-flash-isoquant", "glm-5.4", "qwen4-35b-a3b", "qwen-max"]
 
@@ -333,51 +331,8 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
 
 def _compute_equity_curve(it: Any, rec: dict[str, Any], runoff_n: int = 1500) -> list[dict[str, Any]]:
     """Deterministically replay a model's transcript to extract per-period cumulative ΔV (K-line / equity curve)."""
-    acts: list[ActionBundle] = []
-    for tr in rec.get("transcripts", []):
-        msgs = tr.get("messages", [])
-        tool_resp_by_id: dict[str, dict[str, Any]] = {}
-        for m in msgs:
-            if m.get("role") == "tool" and m.get("tool_call_id"):
-                try:
-                    parsed = json.loads(m.get("content") or "{}")
-                    tool_resp_by_id[m["tool_call_id"]] = parsed if isinstance(parsed, dict) else {}
-                except Exception:
-                    tool_resp_by_id[m["tool_call_id"]] = {}
-        accepted_args: dict[str, Any] | None = None
-        for m in msgs:
-            if m.get("role") != "assistant":
-                continue
-            for tc in m.get("tool_calls") or []:
-                fn = tc.get("function") or {}
-                if fn.get("name") != "submit_actions":
-                    continue
-                resp = tool_resp_by_id.get(tc.get("id", ""), {})
-                rstatus = str(resp.get("status", ""))
-                if rstatus == "error_invalid_schema":
-                    continue
-                if rstatus == "accepted" or (rstatus == "" and accepted_args is None):
-                    try:
-                        parsed_args = json.loads(fn.get("arguments", "{}"))
-                        if isinstance(parsed_args, dict):
-                            accepted_args = parsed_args
-                    except Exception:
-                        pass
-        if accepted_args is None:
-            acts.append(ActionBundle(next_posture=Posture.BALANCED))
-        else:
-            acts.append(BenchmarkRunner._parse_action_bundle(None, accepted_args))
-
-    cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
-    h, _ = AgentHarness.from_snapshot(
-        it.snapshot,
-        config=cfg,
-        skin=Skin(it.skin),
-        perturbation=PerturbationType(it.perturbation),
-        perturbation_target=it.perturbation_target,
-        window_horizon_k=it.horizon_k,
-        prose_style=ProseStyle(it.prose_style),
-    )
+    acts = extract_actions(rec)
+    h = create_replay_harness(it)
     v0 = float(h.env.evaluate_current_runoff(n_samples=runoff_n, eval_seed=it.eval_seed).risk_adjusted_value)
     prev_dv = 0.0
     curve: list[dict[str, Any]] = []
@@ -524,16 +479,7 @@ def build_play_challenge(
     """Extract real 1-turn interactive browser challenge from CORE_V07_006_D2_BASE P11."""
     iid = "CORE_V07_006_D2_BASE"
     it = pack_by_id[iid]
-    cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
-    h, _ = AgentHarness.from_snapshot(
-        it.snapshot,
-        config=cfg,
-        skin=Skin(it.skin),
-        perturbation=PerturbationType(it.perturbation),
-        perturbation_target=it.perturbation_target,
-        window_horizon_k=it.horizon_k,
-        prose_style=ProseStyle(it.prose_style),
-    )
+    h = create_replay_harness(it)
     st = h.env.state
     ov = h.get_period_overview(agent_memo=it.snapshot.agent_memo)
 
@@ -1290,16 +1236,7 @@ def main() -> None:
     replays_out: list[dict[str, Any]] = []
     for iid, meta in REPLAY_EDITORIAL.items():
         it = pack_by_id[iid]
-        cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
-        h, _ = AgentHarness.from_snapshot(
-            it.snapshot,
-            config=cfg,
-            skin=Skin(it.skin),
-            perturbation=PerturbationType(it.perturbation),
-            perturbation_target=it.perturbation_target,
-            window_horizon_k=it.horizon_k,
-            prose_style=ProseStyle(it.prose_style),
-        )
+        h = create_replay_harness(it)
         st0 = h.env.state
         stressed = [
             {"id": u, "name": n.name, "state": "ALERT" if n.hmm_state >= 2 else "WATCH", "hmm": n.hmm_state}

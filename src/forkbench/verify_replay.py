@@ -332,6 +332,21 @@ def _deserialize_action_bundle(d: dict[str, Any]) -> ActionBundle:
     )
 
 
+def create_replay_harness(it: Any) -> AgentHarness:
+    """Initialize a deterministic `AgentHarness` from a benchmark item snapshot."""
+    cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
+    h, _ = AgentHarness.from_snapshot(
+        it.snapshot,
+        config=cfg,
+        skin=Skin(it.skin),
+        perturbation=PerturbationType(it.perturbation),
+        perturbation_target=it.perturbation_target,
+        window_horizon_k=it.horizon_k,
+        prose_style=ProseStyle(getattr(it, "prose_style", "canonical")),
+    )
+    return h
+
+
 def extract_actions(rec: dict[str, Any]) -> list[ActionBundle]:
     """Extract deterministic per-period `ActionBundle`s from transcripts or compact `action_bundles`."""
     if isinstance(rec.get("action_bundles"), list) and rec["action_bundles"]:
@@ -1347,16 +1362,7 @@ def verify_eval(
                 )
                 return 1
 
-            cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
-            h, _ = AgentHarness.from_snapshot(
-                it.snapshot,
-                config=cfg,
-                skin=Skin(it.skin),
-                perturbation=PerturbationType(it.perturbation),
-                perturbation_target=it.perturbation_target,
-                window_horizon_k=it.horizon_k,
-                prose_style=ProseStyle(getattr(it, "prose_style", "canonical")),
-            )
+            h = create_replay_harness(it)
             v0 = h.env.evaluate_current_runoff(n_samples=runoff_n, eval_seed=it.eval_seed).risk_adjusted_value
             if not math.isfinite(v0):
                 print(f"ERROR: item {iid} produced non-finite initial runoff valuation: {v0!r}", file=sys.stderr)
