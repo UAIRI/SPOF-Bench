@@ -823,7 +823,10 @@ p code, li code, td code, .mono-inline {
 }
 .three-node-tag {
   position: absolute;
+  top: 0;
+  left: 0;
   transform: translate(-50%, -50%);
+  will-change: transform;
   padding: 2px 7px;
   border-radius: var(--radius-xs);
   background: rgba(14, 14, 18, 0.84);

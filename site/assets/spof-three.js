@@ -8,7 +8,26 @@
 import * as THREE from "./vendor/three.module.min.js";
 
 const isZh = () => Boolean(window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh");
-const reducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reducedMotionQuery = typeof window !== "undefined" && window.matchMedia
+  ? window.matchMedia("(prefers-reduced-motion: reduce)")
+  : null;
+let prefersReducedMotion = Boolean(reducedMotionQuery && reducedMotionQuery.matches);
+const reducedMotionListeners = new Set();
+
+function handleReducedMotionChange(e) {
+  prefersReducedMotion = Boolean(e.matches);
+  reducedMotionListeners.forEach((fn) => fn(prefersReducedMotion));
+}
+
+if (reducedMotionQuery) {
+  if (typeof reducedMotionQuery.addEventListener === "function") {
+    reducedMotionQuery.addEventListener("change", handleReducedMotionChange);
+  } else if (typeof reducedMotionQuery.addListener === "function") {
+    reducedMotionQuery.addListener(handleReducedMotionChange);
+  }
+}
+
+const reducedMotion = () => prefersReducedMotion;
 const esc = (s) => (window.SPOF && window.SPOF.esc ? window.SPOF.esc(s) : String(s ?? ""));
 const safeColor = (value, fallback = "#60a5fa") =>
   window.SPOF && window.SPOF.safeColor ? window.SPOF.safeColor(value, fallback) : fallback;
@@ -92,6 +111,7 @@ export function initHeroAmbientLattice(containerId) {
     curves.push(curve);
 
     const pMesh = new THREE.Mesh(pulseGeo, new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.85 }));
+    curve.getPoint((i * 0.17) % 1, pMesh.position);
     root.add(pMesh);
     pulses.push({ mesh: pMesh, curve, offset: i * 0.17, speed: hex === 0xf87171 ? 0.22 : 0.14 });
   });
@@ -110,30 +130,86 @@ export function initHeroAmbientLattice(containerId) {
     targetY = ((e.clientY / window.innerHeight) - 0.5) * 0.35;
   }, { passive: true });
 
-  let visible = true;
+  let stageWidth = el.clientWidth;
+  let stageHeight = el.clientHeight;
+  let visible = !("IntersectionObserver" in window);
+  let rafId = null;
+
+  function canRender() {
+    return visible && !document.hidden && stageWidth > 0 && stageHeight > 0;
+  }
+
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function requestRender() {
+    if (!canRender()) {
+      stopLoop();
+      return;
+    }
+    if (rafId === null) {
+      rafId = requestAnimationFrame(animate);
+    }
+  }
+
+  function syncLoop() {
+    if (!canRender()) {
+      stopLoop();
+      return;
+    }
+    requestRender();
+  }
+
   if ("IntersectionObserver" in window) {
     new IntersectionObserver((entries) => {
-      visible = entries[0].isIntersecting;
+      const entry = entries[entries.length - 1];
+      visible = Boolean(entry && entry.isIntersecting);
+      syncLoop();
     }, { threshold: 0.02 }).observe(el);
   }
 
+  document.addEventListener("visibilitychange", syncLoop);
+  reducedMotionListeners.add((rm) => {
+    if (rm) {
+      stopLoop();
+      requestRender();
+    } else {
+      syncLoop();
+    }
+  });
+
   const ro = new ResizeObserver(() => {
-    const w = el.clientWidth, h = Math.max(1, el.clientHeight);
-    camera.aspect = w / h;
+    stageWidth = el.clientWidth;
+    stageHeight = el.clientHeight;
+    if (stageWidth <= 0 || stageHeight <= 0) {
+      stopLoop();
+      return;
+    }
+    camera.aspect = stageWidth / stageHeight;
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
+    renderer.setSize(stageWidth, stageHeight);
+    syncLoop();
   });
   ro.observe(el);
 
   const clock = new THREE.Clock();
   function animate() {
-    requestAnimationFrame(animate);
-    if (!visible) return;
+    rafId = null;
+    if (!canRender()) return;
     const t = clock.getElapsedTime();
     const rm = reducedMotion();
 
-    camera.position.x += (targetX * 1.4 - camera.position.x) * 0.035;
-    camera.position.y += (1.35 - targetY * 0.9 - camera.position.y) * 0.035;
+    if (rm) {
+      camera.position.x = targetX * 1.4;
+      camera.position.y = 1.35 - targetY * 0.9;
+    } else {
+      camera.position.x += (targetX * 1.4 - camera.position.x) * 0.035;
+      camera.position.y += (1.35 - targetY * 0.9 - camera.position.y) * 0.035;
+    }
     camera.lookAt(0, 0.15, -1);
 
     if (!rm) {
@@ -147,8 +223,12 @@ export function initHeroAmbientLattice(containerId) {
       ringMat.opacity = Math.max(0, 0.38 * (1 - ((t * 0.65) % 1.9) / 1.9));
     }
     renderer.render(scene, camera);
+
+    if (!rm && canRender()) {
+      rafId = requestAnimationFrame(animate);
+    }
   }
-  animate();
+  syncLoop();
 }
 
 /* ==========================================================================
@@ -325,8 +405,16 @@ export function initSupplyChain3D(stageId, opts = {}) {
     tag.textContent = isZh() ? spec.zh : spec.en;
     if (labelLayer) labelLayer.appendChild(tag);
 
-    nodeMap[spec.id] = { spec, mesh, rim, tag, baseColor: mat.color.getHex() };
+    nodeMap[spec.id] = { spec, mesh, rim, tag, baseColor: mat.color.getHex(), lastX: NaN, lastY: NaN, lastOpacity: "" };
   });
+
+  function invalidateLabelCache() {
+    Object.values(nodeMap).forEach((entry) => {
+      entry.lastX = NaN;
+      entry.lastY = NaN;
+      entry.lastOpacity = "";
+    });
+  }
 
   // Concentric shockwave rings under Upstream #4
   const shockRings = [];
@@ -411,11 +499,13 @@ export function initSupplyChain3D(stageId, opts = {}) {
       if (mode !== "paper") {
         const pMat = new THREE.MeshBasicMaterial({ color: isDanger ? 0xfecaca : hex });
         const pMesh = new THREE.Mesh(pulseGeo, pMat);
+        curve.getPoint((idx * 0.21) % 1, pMesh.position);
         edgeGroup.add(pMesh);
         activePulses.push({ mesh: pMesh, curve, offset: idx * 0.21, speed: isDanger ? 0.46 : 0.3, isDanger });
       }
     });
 
+    invalidateLabelCache();
     // Update vendor colors if silent switch exposed Offer A too
     updateStatusBadge();
   }
@@ -444,6 +534,7 @@ export function initSupplyChain3D(stageId, opts = {}) {
       tag.textContent = zh ? spec.zh : spec.en;
     });
     updateStatusBadge();
+    requestRender();
   }
 
   // Orbit & pointer raycasting state
@@ -475,6 +566,7 @@ export function initSupplyChain3D(stageId, opts = {}) {
       lastY = e.clientY;
       targetSph.theta -= dx * 0.0075;
       targetSph.phi = Math.max(0.45, Math.min(1.48, targetSph.phi - dy * 0.0065));
+      requestRender();
       return;
     }
 
@@ -521,7 +613,11 @@ export function initSupplyChain3D(stageId, opts = {}) {
           triggerOutage();
         } else {
           probedId = spec.id;
-          setTimeout(() => { probedId = null; }, 1600);
+          requestRender();
+          setTimeout(() => {
+            probedId = null;
+            requestRender();
+          }, 1600);
         }
       }
     }
@@ -536,32 +632,89 @@ export function initSupplyChain3D(stageId, opts = {}) {
     mode = nextMode;
     outageWave = 0;
     buildEdges();
+    requestRender();
     if (opts.onModeChange) opts.onModeChange(mode);
   }
 
   function triggerOutage() {
     if (mode === "paper") setMode("d3");
     outageWave = 1.0;
+    requestRender();
   }
 
   function resetCamera() {
     Object.assign(targetSph, defaultSpherical);
+    requestRender();
+  }
+
+  let stageWidth = stage.clientWidth;
+  let stageHeight = stage.clientHeight;
+  let visible = !("IntersectionObserver" in window);
+  let rafId = null;
+
+  function canRender() {
+    return visible && !document.hidden && stageWidth > 0 && stageHeight > 0;
+  }
+
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function requestRender() {
+    if (!canRender()) {
+      stopLoop();
+      return;
+    }
+    if (rafId === null) {
+      rafId = requestAnimationFrame(animate);
+    }
+  }
+
+  function syncLoop() {
+    if (!canRender()) {
+      stopLoop();
+      return;
+    }
+    requestRender();
   }
 
   buildEdges();
 
-  let visible = true;
   if ("IntersectionObserver" in window) {
     new IntersectionObserver((entries) => {
-      visible = entries[0].isIntersecting;
+      const entry = entries[entries.length - 1];
+      const nextVisible = Boolean(entry && entry.isIntersecting);
+      if (nextVisible && !visible) invalidateLabelCache();
+      visible = nextVisible;
+      syncLoop();
     }, { threshold: 0.02 }).observe(stage);
   }
 
+  document.addEventListener("visibilitychange", syncLoop);
+  reducedMotionListeners.add((rm) => {
+    if (rm) {
+      stopLoop();
+      requestRender();
+    } else {
+      syncLoop();
+    }
+  });
+
   const ro = new ResizeObserver(() => {
-    const w = stage.clientWidth, h = Math.max(1, stage.clientHeight);
-    camera.aspect = w / h;
+    stageWidth = stage.clientWidth;
+    stageHeight = stage.clientHeight;
+    if (stageWidth <= 0 || stageHeight <= 0) {
+      stopLoop();
+      return;
+    }
+    camera.aspect = stageWidth / stageHeight;
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
+    renderer.setSize(stageWidth, stageHeight);
+    invalidateLabelCache();
+    syncLoop();
   });
   ro.observe(stage);
 
@@ -569,19 +722,25 @@ export function initSupplyChain3D(stageId, opts = {}) {
   const projVec = new THREE.Vector3();
 
   function animate() {
-    requestAnimationFrame(animate);
-    if (!visible) return;
+    rafId = null;
+    if (!canRender()) return;
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.getElapsedTime();
     const rm = reducedMotion();
 
     // Gentle idle architectural sway when not dragging
-    if (!dragging && !rm) {
-      targetSph.theta += Math.sin(t * 0.25) * 0.00045;
+    if (rm) {
+      spherical.theta = targetSph.theta;
+      spherical.phi = targetSph.phi;
+      spherical.radius = targetSph.radius;
+    } else {
+      if (!dragging) {
+        targetSph.theta += Math.sin(t * 0.25) * 0.00045;
+      }
+      spherical.theta += (targetSph.theta - spherical.theta) * 0.08;
+      spherical.phi += (targetSph.phi - spherical.phi) * 0.08;
+      spherical.radius += (targetSph.radius - spherical.radius) * 0.08;
     }
-    spherical.theta += (targetSph.theta - spherical.theta) * 0.08;
-    spherical.phi += (targetSph.phi - spherical.phi) * 0.08;
-    spherical.radius += (targetSph.radius - spherical.radius) * 0.08;
 
     camera.position.set(
       spherical.radius * Math.sin(spherical.phi) * Math.sin(spherical.theta),
@@ -592,12 +751,18 @@ export function initSupplyChain3D(stageId, opts = {}) {
 
     // Smoothly animate fog curtain for "paper" mode
     const fogTarget = mode === "paper" ? 0.94 : 0.0;
-    fogCurtain.material.opacity += (fogTarget - fogCurtain.material.opacity) * 0.12;
-    fogEdge.material.opacity += ((mode === "paper" ? 0.6 : 0.0) - fogEdge.material.opacity) * 0.12;
+    const fogEdgeTarget = mode === "paper" ? 0.6 : 0.0;
+    if (rm) {
+      fogCurtain.material.opacity = fogTarget;
+      fogEdge.material.opacity = fogEdgeTarget;
+    } else {
+      fogCurtain.material.opacity += (fogTarget - fogCurtain.material.opacity) * 0.12;
+      fogEdge.material.opacity += (fogEdgeTarget - fogEdge.material.opacity) * 0.12;
+    }
     fogCurtain.visible = fogCurtain.material.opacity > 0.02;
 
     // Outage cascade animation
-    if (outageWave > 0) {
+    if (!rm && outageWave > 0) {
       outageWave = Math.max(0, outageWave - dt * 0.34);
     }
     const exposedVendors = mode === "switch" ? ["vE", "vF", "vB"] : ["vE", "vF"];
@@ -636,28 +801,46 @@ export function initSupplyChain3D(stageId, opts = {}) {
         r.mesh.scale.setScalar(1 + prog * (outageWave > 0.1 ? 2.6 : 1.7));
         r.mat.opacity = mode === "paper" ? 0 : (1 - prog) * (outageWave > 0.1 ? 0.75 : 0.36);
       });
+    } else {
+      shockRings.forEach((r) => {
+        r.mat.opacity = mode === "paper" ? 0 : (outageWave > 0.1 ? 0.55 : 0.28);
+      });
     }
 
-    // Project 3D node positions to crisp HTML tags
-    const w = stage.clientWidth, h = stage.clientHeight;
-    Object.values(nodeMap).forEach(({ spec, mesh, tag }) => {
+    // Project 3D node positions to crisp HTML tags on the compositor thread
+    Object.values(nodeMap).forEach((entry) => {
+      const { spec, mesh, tag } = entry;
       if (!mesh.visible || (mode === "paper" && spec.layer > 1)) {
-        tag.style.opacity = "0";
+        if (entry.lastOpacity !== "0") {
+          tag.style.opacity = "0";
+          entry.lastOpacity = "0";
+        }
         return;
       }
       projVec.copy(mesh.position);
       projVec.y += spec.layer === 1 ? 0.56 : spec.layer === 3 ? -0.45 : 0.44;
       projVec.project(camera);
-      const sx = (projVec.x * 0.5 + 0.5) * w;
-      const sy = (-projVec.y * 0.5 + 0.5) * h;
-      tag.style.left = `${sx}px`;
-      tag.style.top = `${sy}px`;
-      tag.style.opacity = projVec.z < 1 ? "1" : "0";
+      const sx = Math.round((projVec.x * 0.5 + 0.5) * stageWidth);
+      const sy = Math.round((-projVec.y * 0.5 + 0.5) * stageHeight);
+      const opacity = projVec.z < 1 ? "1" : "0";
+      if (sx !== entry.lastX || sy !== entry.lastY) {
+        tag.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`;
+        entry.lastX = sx;
+        entry.lastY = sy;
+      }
+      if (opacity !== entry.lastOpacity) {
+        tag.style.opacity = opacity;
+        entry.lastOpacity = opacity;
+      }
     });
 
     renderer.render(scene, camera);
+
+    if (!rm && canRender()) {
+      rafId = requestAnimationFrame(animate);
+    }
   }
-  animate();
+  syncLoop();
 
   window.addEventListener("spof:langchange", syncLabelsLang);
   return { setMode, triggerOutage, resetCamera, syncLabelsLang };
@@ -721,13 +904,26 @@ export function initCapabilitySpace3D(stageId) {
     d.className = "three-node-tag muted";
     d.textContent = isZh() ? a.zh : a.en;
     if (labelLayer) labelLayer.appendChild(d);
-    return { ...a, el: d };
+    return { ...a, el: d, lastX: NaN, lastY: NaN, lastOpacity: "" };
   });
 
   const dataGroup = new THREE.Group();
   world.add(dataGroup);
   let pointEntries = [];
   let interactive = [];
+
+  function invalidateLabelCache() {
+    pointEntries.forEach((entry) => {
+      entry.lastX = NaN;
+      entry.lastY = NaN;
+      entry.lastOpacity = "";
+    });
+    axisEls.forEach((entry) => {
+      entry.lastX = NaN;
+      entry.lastY = NaN;
+      entry.lastOpacity = "";
+    });
+  }
 
   function clearData() {
     while (dataGroup.children.length) {
@@ -802,7 +998,7 @@ export function initCapabilitySpace3D(stageId) {
       const shortName = m.label.replace(" (isoquant)", "");
       tag.textContent = `${shortName} (${sign}$${Math.abs(Math.round(sp.delta_v))}k)`;
       if (labelLayer) labelLayer.appendChild(tag);
-      pointEntries.push({ pos: orb.position, el: tag });
+      pointEntries.push({ pos: orb.position, el: tag, lastX: NaN, lastY: NaN, lastOpacity: "" });
     });
 
     // Add non-AI reference floor markers (Do-Nothing / Pass All & OverCautious / Always Backup)
@@ -837,9 +1033,12 @@ export function initCapabilitySpace3D(stageId) {
         const nm = b.key === "do_nothing" ? (isZh() ? "全部拒签" : "Pass All") : (isZh() ? "全加备份" : "Always Backup");
         tag.textContent = `${nm} (${dv >= 0 ? "+" : "-"}$${Math.abs(Math.round(dv))}k)`;
         if (labelLayer) labelLayer.appendChild(tag);
-        pointEntries.push({ pos: box.position, el: tag });
+        pointEntries.push({ pos: box.position, el: tag, lastX: NaN, lastY: NaN, lastOpacity: "" });
       });
     }
+
+    invalidateLabelCache();
+    requestRender();
   }
 
   // Orbit controls
@@ -850,6 +1049,7 @@ export function initCapabilitySpace3D(stageId) {
   const pointer = new THREE.Vector2(-9, -9);
 
   stage.addEventListener("pointerdown", (e) => {
+    if (e.target && e.target.closest("button")) return;
     dragging = true; lx = e.clientX; ly = e.clientY;
     stage.setPointerCapture(e.pointerId);
   });
@@ -861,6 +1061,7 @@ export function initCapabilitySpace3D(stageId) {
       tgt.theta -= (e.clientX - lx) * 0.0075;
       tgt.phi = Math.max(0.45, Math.min(1.42, tgt.phi - (e.clientY - ly) * 0.0065));
       lx = e.clientX; ly = e.clientY;
+      requestRender();
       return;
     }
     raycaster.setFromCamera(pointer, camera);
@@ -892,30 +1093,99 @@ export function initCapabilitySpace3D(stageId) {
   stage.addEventListener("pointerup", () => { dragging = false; });
   stage.addEventListener("pointerleave", () => { dragging = false; if (tooltipEl) tooltipEl.classList.remove("visible"); });
 
-  let visible = false;
-  if ("IntersectionObserver" in window) {
-    new IntersectionObserver((entries) => { visible = entries[0].isIntersecting; }, { threshold: 0.02 }).observe(stage);
+  let stageWidth = stage.clientWidth;
+  let stageHeight = stage.clientHeight;
+  let visible = !("IntersectionObserver" in window);
+  let active = true;
+  let rafId = null;
+
+  function canRender() {
+    return visible && active && !document.hidden && stageWidth >= 10 && stageHeight >= 10;
   }
-  const ro = new ResizeObserver(() => {
-    const w = stage.clientWidth, h = Math.max(1, stage.clientHeight);
-    if (w < 10 || h < 10) return;
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
+
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function requestRender() {
+    if (!canRender()) {
+      stopLoop();
+      return;
+    }
+    if (rafId === null) {
+      rafId = requestAnimationFrame(animate);
+    }
+  }
+
+  function syncLoop() {
+    if (!canRender()) {
+      stopLoop();
+      return;
+    }
+    requestRender();
+  }
+
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      const nextVisible = Boolean(entry && entry.isIntersecting);
+      if (nextVisible && !visible) invalidateLabelCache();
+      visible = nextVisible;
+      syncLoop();
+    }, { threshold: 0.02 }).observe(stage);
+  }
+
+  document.addEventListener("visibilitychange", syncLoop);
+  reducedMotionListeners.add((rm) => {
+    if (rm) {
+      stopLoop();
+      requestRender();
+    } else {
+      syncLoop();
+    }
   });
+
+  function updateSize() {
+    stageWidth = stage.clientWidth;
+    stageHeight = stage.clientHeight;
+    if (stageWidth < 10 || stageHeight < 10) {
+      stopLoop();
+      return;
+    }
+    camera.aspect = stageWidth / stageHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(stageWidth, stageHeight);
+    invalidateLabelCache();
+    syncLoop();
+  }
+
+  const ro = new ResizeObserver(updateSize);
   ro.observe(stage);
 
   const proj = new THREE.Vector3();
   const clock = new THREE.Clock();
   function animate() {
-    requestAnimationFrame(animate);
-    if (!visible || stage.clientWidth < 10) return;
+    rafId = null;
+    if (!canRender()) return;
     const t = clock.getElapsedTime();
-    if (!dragging && !reducedMotion()) {
-      tgt.theta += Math.sin(t * 0.2) * 0.0004;
+    const rm = reducedMotion();
+
+    if (rm) {
+      sph.theta = tgt.theta;
+      sph.phi = tgt.phi;
+      sph.radius = tgt.radius;
+    } else {
+      if (!dragging) {
+        tgt.theta += Math.sin(t * 0.2) * 0.0004;
+      }
+      sph.theta += (tgt.theta - sph.theta) * 0.08;
+      sph.phi += (tgt.phi - sph.phi) * 0.08;
+      sph.radius += (tgt.radius - sph.radius) * 0.08;
     }
-    sph.theta += (tgt.theta - sph.theta) * 0.08;
-    sph.phi += (tgt.phi - sph.phi) * 0.08;
+
     camera.position.set(
       sph.radius * Math.sin(sph.phi) * Math.sin(sph.theta),
       sph.radius * Math.cos(sph.phi),
@@ -923,36 +1193,55 @@ export function initCapabilitySpace3D(stageId) {
     );
     camera.lookAt(0, 0.25, 0);
 
-    const w = stage.clientWidth, h = stage.clientHeight;
-    const projectEl = (pos, el, dy = 0) => {
-      proj.copy(pos);
+    const projectEntry = (entry, dy = 0) => {
+      proj.copy(entry.pos);
       proj.y += dy;
       proj.project(camera);
-      el.style.left = `${(proj.x * 0.5 + 0.5) * w}px`;
-      el.style.top = `${(-proj.y * 0.5 + 0.5) * h}px`;
-      el.style.opacity = proj.z < 1 ? "1" : "0";
+      const sx = Math.round((proj.x * 0.5 + 0.5) * stageWidth);
+      const sy = Math.round((-proj.y * 0.5 + 0.5) * stageHeight);
+      const opacity = proj.z < 1 ? "1" : "0";
+      if (sx !== entry.lastX || sy !== entry.lastY) {
+        entry.el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`;
+        entry.lastX = sx;
+        entry.lastY = sy;
+      }
+      if (opacity !== entry.lastOpacity) {
+        entry.el.style.opacity = opacity;
+        entry.lastOpacity = opacity;
+      }
     };
-    pointEntries.forEach((p) => projectEl(p.pos, p.el, 0.4));
-    axisEls.forEach((a) => projectEl(a.pos, a.el, 0));
+    pointEntries.forEach((p) => projectEntry(p, 0.4));
+    axisEls.forEach((a) => projectEntry(a, 0));
 
     renderer.render(scene, camera);
+
+    if (!rm && canRender()) {
+      rafId = requestAnimationFrame(animate);
+    }
   }
-  animate();
+  syncLoop();
 
   window.addEventListener("spof:langchange", () => {
     axisEls.forEach((a) => { a.el.textContent = isZh() ? a.zh : a.en; });
+    requestRender();
   });
 
   return {
     setData,
-    resize: () => {
-      const w = stage.clientWidth, h = Math.max(1, stage.clientHeight);
-      if (w < 10 || h < 10) return;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+    resize: updateSize,
+    reset: () => {
+      Object.assign(tgt, { theta: 0.62, phi: 1.05, radius: 11.2 });
+      requestRender();
     },
-    reset: () => { Object.assign(tgt, { theta: 0.62, phi: 1.05, radius: 11.2 }); },
+    setActive: (nextActive) => {
+      active = Boolean(nextActive);
+      if (!active) {
+        stopLoop();
+      } else {
+        invalidateLabelCache();
+        syncLoop();
+      }
+    },
   };
 }
 
@@ -997,6 +1286,9 @@ window.addEventListener("DOMContentLoaded", () => {
     const xaxisTabs = document.getElementById("xaxis-tabs");
     const reset3dBtn = document.getElementById("btn-cap3d-reset");
     if (reset3dBtn && cap3d) reset3dBtn.addEventListener("click", () => cap3d.reset());
+    if (wrap3d && wrap3d.style.display === "none" && cap3d) {
+      cap3d.setActive(false);
+    }
 
     viewBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1006,7 +1298,10 @@ window.addEventListener("DOMContentLoaded", () => {
         if (wrap3d) wrap3d.style.display = mode === "3d" ? "" : "none";
         if (xaxisTabs) xaxisTabs.style.display = mode === "2d" ? "" : "none";
         if (mode === "3d" && cap3d) {
+          cap3d.setActive(true);
           requestAnimationFrame(() => cap3d.resize());
+        } else if (cap3d) {
+          cap3d.setActive(false);
         }
       });
     });
