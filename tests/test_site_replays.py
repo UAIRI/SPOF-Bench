@@ -36,6 +36,9 @@ def test_replays_html_contains_required_controls() -> None:
         "btn-next",
         "btn-share-moment",
         "dual-pane",
+        "replay-kline-legend",
+        "replay-kline-scroll",
+        "replay-kline-readout",
     ):
         assert f'id="{elem_id}"' in html, (
             f"Missing expected control #{elem_id} in site/replays.html"
@@ -533,3 +536,360 @@ function fireKey(key, extra = {}) {
     assert out["spaceStartedPlay"] is True
     assert out["spaceStoppedPlay"] is True
     assert out["slashFocusedSearch"] is True
+
+
+@pytest.mark.skipif(
+    shutil.which("node") is None, reason="Node.js runtime not available"
+)
+def test_replays_hardened_controls_readout_legend_and_invalid_deeplinks() -> None:
+    """Verify dynamic legend, boundary buttons, sentence-case i18n labels, docked readout, pill-wrap, scroll centering, and invalid deep-link toast."""
+    driver = r"""
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const [commonPath, i18nPath, replaysPath, dataDir] = process.argv.slice(1);
+const commonSrc = fs.readFileSync(commonPath, "utf8");
+const i18nSrc = fs.readFileSync(i18nPath, "utf8");
+const replaysSrc = fs.readFileSync(replaysPath, "utf8");
+
+function runScenario(initialSearch) {
+  function createClassList(initial = "") {
+    const set = new Set(String(initial).split(/\s+/).filter(Boolean));
+    return {
+      add(...cls) { cls.forEach((c) => c && set.add(c)); },
+      remove(...cls) { cls.forEach((c) => c && set.delete(c)); },
+      toggle(c, force) {
+        if (force === undefined) {
+          if (set.has(c)) { set.delete(c); return false; }
+          set.add(c); return true;
+        }
+        if (force) set.add(c); else set.delete(c);
+        return Boolean(force);
+      },
+      contains(c) { return set.has(c); },
+      toString() { return Array.from(set).join(" "); },
+    };
+  }
+
+  function makeEl(tag, id = "") {
+    const attrs = {};
+    const listeners = {};
+    const children = [];
+    let innerHtml = "";
+    let textContent = "";
+    const el = {
+      tagName: tag.toUpperCase(),
+      id,
+      type: "",
+      value: "",
+      title: "",
+      hidden: false,
+      disabled: false,
+      isContentEditable: false,
+      scrollWidth: 0,
+      clientWidth: 0,
+      scrollLeft: 0,
+      dataset: {},
+      style: {},
+      children,
+      options: [],
+      classList: createClassList(),
+      get className() { return this.classList.toString(); },
+      set className(v) { this.classList = createClassList(v); },
+      get innerHTML() { return innerHtml; },
+      set innerHTML(v) {
+        innerHtml = String(v);
+        children.length = 0;
+        if (this.tagName === "SELECT") {
+          const matches = Array.from(innerHtml.matchAll(/<option value="([^"]*)">/g));
+          this.options = matches.map((m) => ({ value: m[1] }));
+        }
+      },
+      get textContent() { return textContent; },
+      set textContent(v) { textContent = String(v); },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+      removeAttribute(k) { delete attrs[k]; },
+      appendChild(child) {
+        children.push(child);
+        if (child && child.id) byId[child.id] = child;
+        return child;
+      },
+      append(...nodes) { nodes.forEach((n) => this.appendChild(n)); },
+      addEventListener(evt, fn) {
+        listeners[evt] = listeners[evt] || [];
+        listeners[evt].push(fn);
+      },
+      dispatchEvent(evt) {
+        for (const fn of listeners[evt.type] || []) fn(evt);
+      },
+      click() {
+        if (this.disabled) return;
+        for (const fn of listeners.click || []) fn({ target: this, preventDefault() {} });
+      },
+      focus() { documentMock.activeElement = this; },
+      blur() {},
+      select() {},
+      querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+      querySelectorAll(sel) {
+        const cls = sel.startsWith(".") ? sel.slice(1) : null;
+        const out = [];
+        function walk(node) {
+          for (const ch of node.children || []) {
+            if (cls && ch.classList && ch.classList.contains(cls)) out.push(ch);
+            walk(ch);
+          }
+        }
+        walk(this);
+        return out;
+      },
+    };
+    return el;
+  }
+
+  const byId = {};
+  for (const [id, tag] of [
+    ["case-selector", "div"],
+    ["case-briefing", "div"],
+    ["replay-kline-legend", "div"],
+    ["replay-kline-scroll", "div"],
+    ["replay-kline-chart", "div"],
+    ["replay-kline-readout", "div"],
+    ["replay-kline-tooltip", "div"],
+    ["sel-left", "select"],
+    ["sel-right", "select"],
+    ["btn-swap-models", "button"],
+    ["period-pills", "div"],
+    ["replay-search", "input"],
+    ["search-status", "span"],
+    ["btn-search-prev", "button"],
+    ["btn-search-next", "button"],
+    ["btn-diffs-only", "button"],
+    ["btn-prev", "button"],
+    ["btn-play", "button"],
+    ["btn-next", "button"],
+    ["btn-share-moment", "button"],
+    ["dual-pane", "div"],
+    ["kline-mode-tabs", "div"],
+  ]) {
+    byId[id] = makeEl(tag, id);
+  }
+  byId["replay-kline-scroll"].scrollWidth = 1120;
+  byId["replay-kline-scroll"].clientWidth = 340;
+
+  const docListeners = {};
+  const winListeners = {};
+  const documentMock = {
+    documentElement: { lang: "en" },
+    body: makeEl("body"),
+    activeElement: null,
+    createElement(tag) { return makeEl(tag); },
+    getElementById(id) { return byId[id] || null; },
+    querySelector(sel) { return sel.startsWith("#") ? byId[sel.slice(1)] || null : null; },
+    querySelectorAll() { return []; },
+    addEventListener(evt, fn) {
+      docListeners[evt] = docListeners[evt] || [];
+      docListeners[evt].push(fn);
+    },
+  };
+  documentMock.activeElement = documentMock.body;
+
+  const u0 = new URL("https://spof-bench.uairi.org/replays.html" + initialSearch);
+  const locationMock = {
+    href: u0.href,
+    pathname: u0.pathname,
+    search: u0.search,
+    hash: u0.hash,
+  };
+  function setLoc(urlStr) {
+    const u = new URL(urlStr, "https://spof-bench.uairi.org");
+    locationMock.href = u.href;
+    locationMock.pathname = u.pathname;
+    locationMock.search = u.search;
+    locationMock.hash = u.hash;
+  }
+  const historyMock = {
+    pushState(_st, _t, urlStr) { setLoc(urlStr); },
+    replaceState(_st, _t, urlStr) { setLoc(urlStr); },
+  };
+
+  const sandbox = {
+    window: null,
+    document: documentMock,
+    location: locationMock,
+    history: historyMock,
+    localStorage: {
+      _m: {},
+      getItem(k) { return this._m[k] || null; },
+      setItem(k, v) { this._m[k] = String(v); },
+    },
+    URL,
+    URLSearchParams,
+    AbortController,
+    CustomEvent: class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
+    fetch: async (url) => {
+      const rel = String(url).replace(/^data\//, "");
+      const diskPath = path.join(dataDir, rel);
+      if (!fs.existsSync(diskPath)) return { ok: false, status: 404, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => JSON.parse(fs.readFileSync(diskPath, "utf8")) };
+    },
+    navigator: { clipboard: { writeText: async () => {} } },
+    setTimeout,
+    clearTimeout,
+    setInterval() { return 1; },
+    clearInterval() {},
+    console,
+  };
+  sandbox.window = {
+    location: locationMock,
+    history: historyMock,
+    localStorage: sandbox.localStorage,
+    addEventListener(evt, fn) {
+      winListeners[evt] = winListeners[evt] || [];
+      winListeners[evt].push(fn);
+    },
+    dispatchEvent(evt) {
+      for (const fn of winListeners[evt.type] || []) fn(evt);
+    },
+  };
+  sandbox.globalThis = sandbox;
+
+  vm.runInNewContext(commonSrc, sandbox);
+  vm.runInNewContext(i18nSrc, sandbox);
+  vm.runInNewContext(replaysSrc, sandbox);
+
+  return (async () => {
+    for (const fn of docListeners.DOMContentLoaded || []) fn();
+    await new Promise((r) => setTimeout(r, 25));
+    return { byId, locationMock, window: sandbox.window };
+  })();
+}
+
+(async () => {
+  // Scenario A: Default load
+  const def = await runScenario("");
+  const pills = def.byId["period-pills"].querySelectorAll(".period-pill");
+  const midPrevDisabled = def.byId["btn-prev"].disabled;
+  const midNextDisabled = def.byId["btn-next"].disabled;
+  const initialReadout = def.byId["replay-kline-readout"].innerHTML;
+  const initialScrollLeft = def.byId["replay-kline-scroll"].scrollLeft;
+
+  // Step to first round
+  pills[0].click();
+  const firstPrevDisabled = def.byId["btn-prev"].disabled;
+  const firstNextDisabled = def.byId["btn-next"].disabled;
+  const firstReadout = def.byId["replay-kline-readout"].innerHTML;
+
+  // Step to last round
+  pills[pills.length - 1].click();
+  const lastPrevDisabled = def.byId["btn-prev"].disabled;
+  const lastNextDisabled = def.byId["btn-next"].disabled;
+  const lastReadout = def.byId["replay-kline-readout"].innerHTML;
+
+  // Play/pause sentence-case labels in EN and ZH
+  const playLabelEn = def.byId["btn-play"].textContent;
+  const shareLabelEn = def.byId["btn-share-moment"].textContent;
+  def.byId["btn-play"].click();
+  const pauseLabelEn = def.byId["btn-play"].textContent;
+  def.byId["btn-play"].click();
+
+  def.window.SPOF_I18N.setLang("zh");
+  const playLabelZh = def.byId["btn-play"].textContent;
+  const shareLabelZh = def.byId["btn-share-moment"].textContent;
+  const readoutZh = def.byId["replay-kline-readout"].innerHTML;
+
+  // Scenario B: Invalid deep-link parameters (?case=INVALID&round=999)
+  const bad = await runScenario("?case=INVALID&round=999");
+  const badToastEl = bad.byId["spof-toast"];
+
+  // Scenario C: Invalid model keys (?left=NOPE&right=BAD&lang=zh)
+  const badModels = await runScenario("?left=NOPE&right=BAD&lang=zh");
+  const badModelsToastEl = badModels.byId["spof-toast"];
+
+  process.stdout.write(JSON.stringify({
+    legendHtml: def.byId["replay-kline-legend"].innerHTML,
+    briefingHtml: def.byId["case-briefing"].innerHTML,
+    midPrevDisabled,
+    midNextDisabled,
+    firstPrevDisabled,
+    firstNextDisabled,
+    lastPrevDisabled,
+    lastNextDisabled,
+    initialScrollLeft,
+    initialReadout,
+    firstReadout,
+    lastReadout,
+    playLabelEn,
+    pauseLabelEn,
+    shareLabelEn,
+    playLabelZh,
+    shareLabelZh,
+    readoutZh,
+    defaultHasToast: Boolean(def.byId["spof-toast"]),
+    badSearchAfterReset: bad.locationMock.search,
+    badToastShown: Boolean(badToastEl && badToastEl.classList.contains("show")),
+    badToastText: badToastEl ? badToastEl.textContent : "",
+    badModelsToastShown: Boolean(badModelsToastEl && badModelsToastEl.classList.contains("show")),
+    badModelsToastText: badModelsToastEl ? badModelsToastEl.textContent : "",
+  }));
+})();
+"""
+    proc = subprocess.run(
+        [
+            "node",
+            "-e",
+            driver,
+            str(COMMON_JS),
+            str(I18N_JS),
+            str(REPLAYS_JS),
+            str(DATA_DIR),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    out = json.loads(proc.stdout)
+
+    # Dynamic legend matches model labels
+    assert "GLM-5.4 (high)" in out["legendHtml"]
+    assert "Qwen-Max (non-R)" in out["legendHtml"]
+    assert "DeepSeek-V4.1-Flash-1017 (isoquant)" in out["legendHtml"]
+
+    # Briefing score pills wrap cleanly
+    assert "pill pill-wrap" in out["briefingHtml"]
+
+    # Boundary button disabled states
+    assert out["midPrevDisabled"] is False
+    assert out["midNextDisabled"] is False
+    assert out["firstPrevDisabled"] is True
+    assert out["firstNextDisabled"] is False
+    assert out["lastPrevDisabled"] is False
+    assert out["lastNextDisabled"] is True
+
+    # Auto-center scroll on mobile stage
+    assert out["initialScrollLeft"] > 0
+
+    # Docked readout lists active round and all 8 models with deltas, and updates on round change
+    assert "Round 15 · All 8 models" in out["initialReadout"]
+    assert out["initialReadout"].count("kline-readout-row") == 8
+    assert "kline-readout-delta" in out["initialReadout"]
+    assert "Round 11 · All 8 models" in out["firstReadout"]
+    assert "Round 18 · All 8 models" in out["lastReadout"]
+    assert "第 18 期 · 全部 8 模型" in out["readoutZh"]
+
+    # Sentence-case EN and matching ZH button labels
+    assert out["playLabelEn"] == "▶ Auto-step"
+    assert out["pauseLabelEn"] == "❚❚ Pause"
+    assert out["shareLabelEn"] == "Copy moment link"
+    assert out["playLabelZh"] == "▶ 自动播放"
+    assert out["shareLabelZh"] == "复制回合链接"
+
+    # Deep-link validation toast
+    assert out["defaultHasToast"] is False
+    assert "case=CORE_V07_004_D2_BASE" in out["badSearchAfterReset"]
+    assert "round=15" in out["badSearchAfterReset"]
+    assert out["badToastShown"] is True
+    assert "invalid" in out["badToastText"].lower()
+    assert out["badModelsToastShown"] is True
+    assert "无效参数" in out["badModelsToastText"]

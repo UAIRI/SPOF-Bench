@@ -12,6 +12,13 @@
     initSegmentedControl,
   } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
+  function tI18n(key, fallback) {
+    if (window.SPOF_I18N && typeof window.SPOF_I18N.t === "function") {
+      const val = window.SPOF_I18N.t(key, fallback);
+      if (val && val !== key) return val;
+    }
+    return fallback;
+  }
 
   const ITEM_ID_RE = /^[A-Z0-9]+(?:_[A-Z0-9]+)+$/;
   let CASE_INDEX = [];
@@ -41,15 +48,17 @@
   function parseInitialParams() {
     const params = new URLSearchParams(location.search);
     const caseParam = (params.get("case") || location.hash.replace(/^#/, "") || "").trim();
-    const roundParam = params.get("round");
-    const leftParam = params.get("left");
-    const rightParam = params.get("right");
+    const roundRaw = params.get("round");
+    const hasRoundParam = roundRaw !== null && roundRaw.trim() !== "";
+    const leftParam = (params.get("left") || "").trim();
+    const rightParam = (params.get("right") || "").trim();
     return {
       caseParam,
-      round: roundParam ? Number(roundParam) : undefined,
+      round: hasRoundParam ? Number(roundRaw) : undefined,
+      hasRoundParam,
       left: leftParam || undefined,
       right: rightParam || undefined,
-      hasDeepLink: Boolean(caseParam || roundParam || leftParam || rightParam),
+      hasDeepLink: Boolean(caseParam || hasRoundParam || leftParam || rightParam),
     };
   }
 
@@ -323,14 +332,14 @@
     const btn = document.getElementById("btn-play");
     if (!btn) return;
     btn.textContent = state.playing
-      ? (isZh() ? "❚❚ 暂停" : "❚❚ Pause")
-      : (isZh() ? "▶ 自动播放" : "▶ Auto-Step");
+      ? tI18n("rep.pause", isZh() ? "❚❚ 暂停" : "❚❚ Pause")
+      : tI18n("rep.play", isZh() ? "▶ 自动播放" : "▶ Auto-step");
   }
 
   function syncShareLabel() {
     const btn = document.getElementById("btn-share-moment");
     if (!btn) return;
-    btn.textContent = isZh() ? "复制此回合链接" : "Copy Moment Link";
+    btn.textContent = tI18n("rep.share", isZh() ? "复制回合链接" : "Copy moment link");
   }
 
   function stopPlay() {
@@ -344,19 +353,24 @@
     stopPlay();
     state.caseIdx = Math.max(0, Math.min(CASE_INDEX.length - 1, idx));
     const keys = Object.keys(c.models);
+    const invalidParams = [];
+    if (opts.invalidCase) invalidParams.push("case");
 
-    state.leftModel =
-      opts.left && c.models[opts.left]
-        ? opts.left
-        : c.featured_pair[0] && c.models[c.featured_pair[0]]
-        ? c.featured_pair[0]
-        : keys[0];
-    state.rightModel =
-      opts.right && c.models[opts.right]
-        ? opts.right
-        : c.featured_pair[1] && c.models[c.featured_pair[1]]
-        ? c.featured_pair[1]
-        : keys[1] || keys[0];
+    const hasValidLeft = Boolean(opts.left && c.models[opts.left]);
+    if (opts.left !== undefined && !hasValidLeft) invalidParams.push("left");
+    state.leftModel = hasValidLeft
+      ? opts.left
+      : c.featured_pair[0] && c.models[c.featured_pair[0]]
+      ? c.featured_pair[0]
+      : keys[0];
+
+    const hasValidRight = Boolean(opts.right && c.models[opts.right]);
+    if (opts.right !== undefined && !hasValidRight) invalidParams.push("right");
+    state.rightModel = hasValidRight
+      ? opts.right
+      : c.featured_pair[1] && c.models[c.featured_pair[1]]
+      ? c.featured_pair[1]
+      : keys[1] || keys[0];
 
     if (state.leftModel === state.rightModel && keys.length > 1) {
       state.rightModel = keys.find((k) => k !== state.leftModel) || state.rightModel;
@@ -364,8 +378,12 @@
 
     const leftPeriods = c.models[state.leftModel].periods;
     let chosenIdx = -1;
-    if (opts.round !== undefined && opts.round !== null) {
-      chosenIdx = leftPeriods.findIndex((p) => Number(p.period) === Number(opts.round));
+    const roundProvided = opts.hasRoundParam || (opts.round !== undefined && opts.round !== null);
+    if (roundProvided) {
+      if (Number.isFinite(opts.round)) {
+        chosenIdx = leftPeriods.findIndex((p) => Number(p.period) === Number(opts.round));
+      }
+      if (chosenIdx < 0) invalidParams.push("round");
     }
     if (chosenIdx < 0 && c.featured_period !== undefined) {
       chosenIdx = leftPeriods.findIndex((p) => Number(p.period) === Number(c.featured_period));
@@ -378,6 +396,15 @@
     recomputeSearch();
     if (opts.sync !== false) syncUrl(opts.historyMode || "push");
     renderAll();
+
+    if (opts.notifyInvalidParams && invalidParams.length > 0 && window.SPOF && typeof window.SPOF.showToast === "function") {
+      window.SPOF.showToast(
+        tI18n(
+          "rep.deeplink.reset",
+          isZh() ? "链接中的部分无效参数已重置为默认值。" : "Some link parameters were invalid and reset to defaults."
+        )
+      );
+    }
   }
 
   function selectCase(idx, opts = {}) {
@@ -501,21 +528,19 @@
       ? c.stressed_nodes
           .map(
             (n) =>
-              `<span class="pill ${n.state === "ALERT" ? "pill-red" : "pill-amber"}" style="font-size:11px;padding:2px 8px;">${esc(n.name)}（${n.state === "ALERT" ? (zh ? "故障" : "OUTAGE") : (zh ? "预警" : "WATCH")}）</span>`
+              `<span class="pill pill-wrap ${n.state === "ALERT" ? "pill-red" : "pill-amber"}" style="font-size:11px;padding:2px 8px;">${esc(n.name)}（${n.state === "ALERT" ? (zh ? "故障" : "OUTAGE") : (zh ? "预警" : "WATCH")}）</span>`
           )
           .join(" ")
-      : `<span class="pill pill-green" style="font-size:11px;">${zh ? "开局 10 家上游全部健康" : "All 10 upstreams healthy at start"}</span>`;
+      : `<span class="pill pill-wrap pill-green" style="font-size:11px;">${zh ? "开局 10 家上游全部健康" : "All 10 upstreams healthy at start"}</span>`;
 
     const scoreStrip = Object.values(c.models)
       .sort((a, b) => b.delta_v - a.delta_v)
       .map((m) => {
         const isSel = m.key === state.leftModel || m.key === state.rightModel;
         const color = safeColor(m.color);
-        return `<span class="pill" style="border-color:${isSel ? color : "var(--border-strong)"};background:${isSel ? "var(--surface-2)" : "var(--bg-subtle)"};">
+        return `<span class="pill pill-wrap" style="border-color:${isSel ? color : "var(--border-strong)"};background:${isSel ? "var(--surface-2)" : "var(--bg-subtle)"};">
           <span class="dot" style="background:${color}"></span>
-          <strong>${esc(m.label)}</strong>:
-          <span class="num ${fmtValClass(m.delta_v)}">${fmtSigned(m.delta_v, 1, "k")}</span>
-          <span class="mono" style="font-size:10.5px;color:var(--muted);">(${zh ? `退${m.early_exits}/补${m.active_mitigations}` : `${m.early_exits}ex/${m.active_mitigations}bk`})</span>
+          <span class="pill-wrap-text"><strong>${esc(m.label)}</strong>: <span class="num ${fmtValClass(m.delta_v)}">${fmtSigned(m.delta_v, 1, "k")}</span> <span class="mono" style="font-size:10.5px;color:var(--muted);">(${zh ? `退${m.early_exits}/补${m.active_mitigations}` : `${m.early_exits}ex/${m.active_mitigations}bk`})</span></span>
         </span>`;
       })
       .join(" ");
@@ -524,9 +549,9 @@
       <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:12px;">
         <div>
           <div class="eyebrow-row" style="margin-bottom:8px;">
-            <span class="pill pill-accent">${esc(zh ? (c.category_zh || c.category) : c.category)}</span>
-            <span class="pill mono">${esc(c.item_id)}</span>
-            <span class="pill">${zh ? `第 ${c.start_period} 期开局 · 现金 $${c.initial_cash}k · 存量 ${c.initial_active} 单` : `Start Round ${c.start_period} · Cash $${c.initial_cash}k · ${c.initial_active} Active Deals`}</span>
+            <span class="pill pill-wrap pill-accent">${esc(zh ? (c.category_zh || c.category) : c.category)}</span>
+            <span class="pill pill-wrap mono">${esc(c.item_id)}</span>
+            <span class="pill pill-wrap">${zh ? `第 ${c.start_period} 期开局 · 现金 $${c.initial_cash}k · 存量 ${c.initial_active} 单` : `Start Round ${c.start_period} · Cash $${c.initial_cash}k · ${c.initial_active} Active Deals`}</span>
           </div>
           <h2 style="font-family:var(--mono);font-size:21px;margin:0 0 6px;line-height:1.25;color:#ffffff;">${esc(zh ? (c.title_zh || c.title) : c.title)}</h2>
           <p style="margin:0;color:var(--ink-2);font-size:14px;max-width:900px;">${esc(zh ? (c.headline_zh || c.headline) : c.headline)}</p>
@@ -556,6 +581,16 @@
     if (!c) return;
     const models = Object.values(c.models);
     if (!models.length) return;
+
+    const legendHost = document.getElementById("replay-kline-legend");
+    if (legendHost) {
+      legendHost.innerHTML = models
+        .map(
+          (m) =>
+            `<span class="legend-item"><span class="dot" style="background:${safeColor(m.color)}"></span>${esc(m.label)}</span>`
+        )
+        .join("");
+    }
 
     const firstCurve = models[0].equity_curve || [];
     const nSteps = firstCurve.length;
@@ -694,6 +729,66 @@
 
     host.innerHTML = svg;
 
+    // Docked tap-accessible round readout panel
+    const readoutHost = document.getElementById("replay-kline-readout");
+    if (readoutHost) {
+      const activeStep = firstCurve[state.periodIdx] || firstCurve[0];
+      const activeRoundNum = activeStep ? activeStep.period : "";
+      const headTemplate = tI18n(
+        "rep.kline.readoutHead",
+        zh ? "第 {round} 期 · 全部 {count} 模型" : "Round {round} · All {count} models"
+      );
+      const headText = headTemplate
+        .replace("{round}", String(activeRoundNum))
+        .replace("{count}", String(models.length));
+      const readoutRows = [...models]
+        .sort(
+          (a, b) =>
+            ((b.equity_curve[state.periodIdx] || {}).close_dv || 0) -
+            ((a.equity_curve[state.periodIdx] || {}).close_dv || 0)
+        )
+        .map((m) => {
+          const pt = (m.equity_curve || [])[state.periodIdx];
+          if (!pt) return "";
+          const isSel = m.key === state.leftModel || m.key === state.rightModel;
+          const vCls = fmtValClass(pt.close_dv);
+          const dCls = fmtValClass(pt.period_delta);
+          return `<div class="kline-readout-row${isSel ? " is-selected" : ""}">
+            <span class="kline-readout-model" title="${esc(m.label)}">
+              <span class="dot" style="background:${safeColor(m.color)}"></span>
+              <span class="kline-readout-name">${esc(m.label)}</span>
+            </span>
+            <span class="kline-readout-vals">
+              <span class="${vCls}">${fmtSigned(pt.close_dv, 0, "k")}</span>
+              <span class="kline-readout-delta ${dCls}">(${fmtSigned(pt.period_delta, 0)})</span>
+            </span>
+          </div>`;
+        })
+        .join("");
+      readoutHost.innerHTML = `
+        <div class="kline-readout-head">
+          <span>${esc(headText)}</span>
+        </div>
+        <div class="kline-readout-grid">${readoutRows}</div>`;
+    }
+
+    // Auto-center scrollable mobile chart stage on the active round column
+    const scrollHost = document.getElementById("replay-kline-scroll");
+    if (scrollHost) {
+      const centerScroll = () => {
+        const sw = Number(scrollHost.scrollWidth) || 0;
+        const cw = Number(scrollHost.clientWidth) || 0;
+        if (sw > cw && cw > 0) {
+          const activePx = (activeX / W) * sw;
+          scrollHost.scrollLeft = Math.max(0, Math.min(sw - cw, activePx - cw / 2));
+        }
+      };
+      centerScroll();
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(centerScroll);
+      }
+    }
+
     host.querySelectorAll(".kline-col-hit").forEach((col) => {
       col.addEventListener("mouseenter", () => {
         if (!tt) return;
@@ -719,7 +814,8 @@
       });
       col.addEventListener("mousemove", (e) => {
         if (!tt) return;
-        const rect = host.getBoundingClientRect();
+        const stage = tt.offsetParent || (typeof host.closest === "function" ? host.closest(".chart-stage") : null) || host;
+        const rect = stage.getBoundingClientRect();
         let left = e.clientX - rect.left + 16;
         let top = e.clientY - rect.top - 10;
         if (left + 295 > rect.width) left = e.clientX - rect.left - 305;
@@ -731,6 +827,7 @@
         if (tt) tt.classList.remove("visible");
       });
       col.addEventListener("click", () => {
+        if (tt) tt.classList.remove("visible");
         stopPlay();
         state.periodIdx = Number(col.getAttribute("data-pidx"));
         syncUrl("push");
@@ -843,6 +940,11 @@
         }
       }
     }
+    const prevBtn = document.getElementById("btn-prev");
+    const nextBtn = document.getElementById("btn-next");
+    if (prevBtn) prevBtn.disabled = state.periodIdx <= 0;
+    if (nextBtn) nextBtn.disabled = nPeriods <= 0 || state.periodIdx >= nPeriods - 1;
+
     syncPlayLabel();
     syncShareLabel();
     syncDiffsToggle();
@@ -1313,6 +1415,7 @@
         const foundIdx = initial.caseParam
           ? cases.findIndex((r) => r.item_id === initial.caseParam || r.slug === initial.caseParam)
           : -1;
+        const invalidCase = Boolean(initial.caseParam && foundIdx < 0);
         const targetIdx = foundIdx >= 0 ? foundIdx : 0;
         const targetItemId = cases[targetIdx].item_id;
 
@@ -1324,7 +1427,7 @@
           initialCase = await fetchCaseFile(targetItemId);
         }
 
-        return { cases, targetIdx, initialCase };
+        return { cases, targetIdx, initialCase, invalidCase };
       },
       targets: [
         {
@@ -1342,15 +1445,18 @@
       ],
       hideWhileUnavailable: ["#case-selector", ".kline-wrap", ".timeline-bar", "#dual-pane"],
       stripCardClassesOn: ["#case-briefing"],
-      onSuccess: ({ cases, targetIdx, initialCase }) => {
+      onSuccess: ({ cases, targetIdx, initialCase, invalidCase }) => {
         CASE_INDEX = cases;
         CASE_CACHE.set(initialCase.item_id, initialCase);
         latestRequestedItemId = initialCase.item_id;
         bindControlsOnce();
         applyLoadedCase(targetIdx, initialCase, {
           round: initial.round,
+          hasRoundParam: initial.hasRoundParam,
           left: initial.left,
           right: initial.right,
+          invalidCase,
+          notifyInvalidParams: initial.hasDeepLink,
           sync: true,
           historyMode: "replace",
         });
