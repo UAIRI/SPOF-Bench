@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .http_security import redact_url, safe_urlopen, validate_url
 from .runner import LLMBackend, LLMResponse, TokenUsage, ToolCallRequest, _retry_delay_s
 
 # Strictly observable surface regexes covering canonical + paraphrased prose (Skin A & B).
@@ -128,9 +129,11 @@ class TypeSafeJevClient(DecisionClient):
         max_retries: int = 6,
         long_context_char_threshold: int = 90000,
         max_questions_per_batch: int = 120,
+        allow_insecure_http: bool = False,
     ) -> None:
         self.model_name = model_name
-        self.base_url = base_url
+        self.allow_insecure_http = allow_insecure_http
+        self.base_url = validate_url(base_url, allow_insecure_http=allow_insecure_http)
         self.timeout_s = timeout_s
         self.max_retries = max_retries
         self.long_context_char_threshold = long_context_char_threshold
@@ -168,12 +171,18 @@ class TypeSafeJevClient(DecisionClient):
         if len(body) > self.long_context_char_threshold:
             headers["TypeSafe-Danger-Zone-Long-Context"] = "true"
 
+        validate_url(self.base_url, allow_insecure_http=self.allow_insecure_http)
+        safe_url = redact_url(self.base_url)
         last_err: Exception | None = None
         for attempt in range(self.max_retries):
             req = urllib.request.Request(self.base_url, data=body, headers=headers, method="POST")
             t0 = time.monotonic()
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+                with safe_urlopen(
+                    req,
+                    timeout=self.timeout_s,
+                    allow_insecure_http=self.allow_insecure_http,
+                ) as resp:
                     raw = resp.read().decode("utf-8")
                     elapsed_ms = int(round((time.monotonic() - t0) * 1000))
                     data = json.loads(raw)
@@ -193,13 +202,19 @@ class TypeSafeJevClient(DecisionClient):
                         raw_headers=hdr,
                     )
             except urllib.error.HTTPError as e:
-                raw_err = e.read().decode("utf-8", errors="replace")
+                try:
+                    raw_err = e.read().decode("utf-8", errors="replace")
+                except Exception:
+                    raw_err = ""
+                err_detail = raw_err[:600] or str(getattr(e, "reason", ""))
                 retry_after = e.headers.get("Retry-After") if e.headers else None
                 if e.code in (408, 429, 500, 502, 503, 504) and attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=25.0, retry_after=retry_after))
-                    last_err = RuntimeError(f"Jev HTTP {e.code}: {raw_err[:400]}")
+                    last_err = RuntimeError(f"Jev HTTP {e.code} from {safe_url}: {err_detail[:400]}")
                     continue
-                raise RuntimeError(f"Jev API error HTTP {e.code}: {raw_err[:600]}") from e
+                raise RuntimeError(f"Jev API error HTTP {e.code} from {safe_url}: {err_detail}") from e
+            except ValueError:
+                raise
             except Exception as e:
                 if attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=20.0))
@@ -261,9 +276,11 @@ class OpenRouterDecisionsClient(DecisionClient):
         timeout_s: float = 120.0,
         max_retries: int = 6,
         max_questions_per_batch: int = 120,
+        allow_insecure_http: bool = False,
     ) -> None:
         self.model_name = model_name
-        self.base_url = base_url
+        self.allow_insecure_http = allow_insecure_http
+        self.base_url = validate_url(base_url, allow_insecure_http=allow_insecure_http)
         self.timeout_s = timeout_s
         self.max_retries = max_retries
         self.max_questions_per_batch = max_questions_per_batch
@@ -309,12 +326,18 @@ class OpenRouterDecisionsClient(DecisionClient):
             "User-Agent": "spof-bench-decision-eval/0.7",
         }
 
+        validate_url(self.base_url, allow_insecure_http=self.allow_insecure_http)
+        safe_url = redact_url(self.base_url)
         last_err: Exception | None = None
         for attempt in range(self.max_retries):
             req = urllib.request.Request(self.base_url, data=body, headers=headers, method="POST")
             t0 = time.monotonic()
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+                with safe_urlopen(
+                    req,
+                    timeout=self.timeout_s,
+                    allow_insecure_http=self.allow_insecure_http,
+                ) as resp:
                     raw = resp.read().decode("utf-8")
                     elapsed_ms = int(round((time.monotonic() - t0) * 1000))
                     data = json.loads(raw)
@@ -342,13 +365,23 @@ class OpenRouterDecisionsClient(DecisionClient):
                         raw_headers=hdr,
                     )
             except urllib.error.HTTPError as e:
-                raw_err = e.read().decode("utf-8", errors="replace")
+                try:
+                    raw_err = e.read().decode("utf-8", errors="replace")
+                except Exception:
+                    raw_err = ""
+                err_detail = raw_err[:600] or str(getattr(e, "reason", ""))
                 retry_after = e.headers.get("Retry-After") if e.headers else None
                 if e.code in (408, 429, 500, 502, 503, 504) and attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=25.0, retry_after=retry_after))
-                    last_err = RuntimeError(f"OpenRouter HTTP {e.code}: {raw_err[:400]}")
+                    last_err = RuntimeError(
+                        f"OpenRouter HTTP {e.code} from {safe_url}: {err_detail[:400]}"
+                    )
                     continue
-                raise RuntimeError(f"OpenRouter Decisions error HTTP {e.code}: {raw_err[:600]}") from e
+                raise RuntimeError(
+                    f"OpenRouter Decisions error HTTP {e.code} from {safe_url}: {err_detail}"
+                ) from e
+            except ValueError:
+                raise
             except Exception as e:
                 if attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=20.0))
