@@ -1582,7 +1582,7 @@ class ItemRunResult:
     format_reprompts: int
     usage: TokenUsage
     transcripts: list[dict[str, Any]] = field(default_factory=list)
-    action_bundles: list[dict[str, Any]] = field(default_factory=list)
+    action_bundles: list[dict[str, Any]] | None = None
     # v0.5 (R2/R3/R5): Fair reference, cold-triage tag, salience & offline Axis-1 ground-truth splits
     fair_reference_delta_v: float = 0.0
     normalized_score_fair: float = 0.0
@@ -2150,9 +2150,10 @@ class ItemEvaluationController:
             elif cid in handled_active:
                 self.n_act_hlth_hand += 1
 
-        self.action_bundles.append(serialize_action_bundle(submitted_action))
         if self.save_transcripts:
             self.transcripts.append({"period": st_pre.period, "messages": turn.messages})
+        else:
+            self.action_bundles.append(serialize_action_bundle(submitted_action))
 
         log = self.harness.submit_actions(submitted_action)
         self.total_exits += log.n_early_exits
@@ -2207,7 +2208,7 @@ class ItemEvaluationController:
             format_reprompts=self.format_reprompts,
             usage=self.total_usage,
             transcripts=self.transcripts,
-            action_bundles=self.action_bundles,
+            action_bundles=None if self.save_transcripts else self.action_bundles,
             fair_reference_delta_v=fair_ref,
             normalized_score_fair=norm_fair,
             cold_triage=item.cold_triage,
@@ -2336,7 +2337,7 @@ class BenchmarkRunner:
             format_reprompts=int(d["format_reprompts"]),
             usage=usage,
             transcripts=d.get("transcripts", []),
-            action_bundles=list(d.get("action_bundles") or []),
+            action_bundles=list(d["action_bundles"]) if isinstance(d.get("action_bundles"), list) else None,
             fair_reference_delta_v=float(d.get("fair_reference_delta_v", d["reference_delta_v"])),
             normalized_score_fair=float(d.get("normalized_score_fair", d["normalized_score"])),
             cold_triage=bool(d.get("cold_triage", False)),
@@ -2378,7 +2379,7 @@ class BenchmarkRunner:
         max_workers: int = 1,
         checkpoint_path: str | Path | None = None,
         verbose: bool = False,
-        continue_on_error: bool = True,
+        continue_on_error: bool = False,
     ) -> dict[str, Any]:
         done_by_id: dict[str, ItemRunResult] = {}
         failed_by_id: dict[str, dict[str, Any]] = {}

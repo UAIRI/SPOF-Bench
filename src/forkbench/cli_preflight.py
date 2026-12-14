@@ -12,6 +12,8 @@ Centralizes:
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 import re
 import shlex
@@ -51,7 +53,7 @@ def add_checkpoint_args(parser: argparse.ArgumentParser) -> None:
     group.add_argument(
         "--checkpoint",
         default=None,
-        help="JSONL checkpoint path for resumable runs (defaults to <out>.ckpt.jsonl).",
+        help="JSONL checkpoint path for resumable runs (defaults to a pack/config-scoped sibling .ckpt.jsonl).",
     )
     group.add_argument(
         "--no-checkpoint",
@@ -250,9 +252,39 @@ def default_dm_output_path(provider: str, model: str) -> Path:
     return Path("artifacts") / f"eval_dm_{safe_provider}_{safe_model}.json"
 
 
-def default_checkpoint_path(out_path: Path) -> Path:
-    """Return the sibling JSONL checkpoint path (`<out>.ckpt.jsonl`) for an output log."""
-    return out_path.with_name(f"{out_path.name}.ckpt.jsonl")
+def default_checkpoint_path(
+    out_path: Path,
+    *,
+    pack_hash: str | None = None,
+    model: str | None = None,
+    save_transcripts: bool | None = None,
+    max_tool_rounds: int | None = None,
+) -> Path:
+    """Return a deterministic sibling JSONL checkpoint path for an output log.
+
+    When pack / runner configuration guard fields are provided, includes a short
+    pack-hash and config-fingerprint suffix (`<out>.<pack8>.<cfg6>.ckpt.jsonl`)
+    so runs across different packs or incompatible runner configs never collide
+    with `BenchmarkRunner.run_pack`'s strict resume guards.
+    """
+    has_scope = any(v is not None for v in (pack_hash, model, save_transcripts, max_tool_rounds))
+    if not has_scope:
+        return out_path.with_name(f"{out_path.name}.ckpt.jsonl")
+    cfg_payload = json.dumps(
+        {
+            "pack_hash": pack_hash,
+            "model": model,
+            "save_transcripts": save_transcripts,
+            "max_tool_rounds": max_tool_rounds,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    cfg_tag = hashlib.sha256(cfg_payload.encode("utf-8")).hexdigest()[:6]
+    if pack_hash:
+        pack_tag = _UNSAFE_FILENAME_RE.sub("", pack_hash.strip())[:8] or "pack"
+        return out_path.with_name(f"{out_path.name}.{pack_tag}.{cfg_tag}.ckpt.jsonl")
+    return out_path.with_name(f"{out_path.name}.{cfg_tag}.ckpt.jsonl")
 
 
 def resolve_checkpoint_path(
@@ -260,6 +292,10 @@ def resolve_checkpoint_path(
     *,
     no_checkpoint: bool,
     out_path: Path | None,
+    pack_hash: str | None = None,
+    model: str | None = None,
+    save_transcripts: bool | None = None,
+    max_tool_rounds: int | None = None,
 ) -> Path | None:
     """Resolve effective JSONL checkpoint path from CLI flags and output path."""
     if no_checkpoint:
@@ -267,34 +303,24 @@ def resolve_checkpoint_path(
     if checkpoint:
         return Path(checkpoint)
     if out_path is not None:
-        return default_checkpoint_path(out_path)
+        return default_checkpoint_path(
+            out_path,
+            pack_hash=pack_hash,
+            model=model,
+            save_transcripts=save_transcripts,
+            max_tool_rounds=max_tool_rounds,
+        )
     return None
 
 
-def report_failures_and_exit(
+def build_resume_command(
     *,
     prog: str,
     raw_argv: list[str] | None,
-    failed_items: list[dict[str, str]],
     out_path: Path | None,
     checkpoint_path: Path | None,
-) -> None:
-    """Print failed item summaries plus a resume command to stderr and exit non-zero."""
-    if not failed_items:
-        return
-    failed_ids = [str(f.get("item_id", "<unknown>")) for f in failed_items]
-    print(
-        f"\nERROR: {len(failed_items)} item(s) failed during evaluation: {', '.join(failed_ids)}",
-        file=sys.stderr,
-        flush=True,
-    )
-    for rec in failed_items:
-        iid = rec.get("item_id", "<unknown>")
-        etype = rec.get("error_type", "Exception")
-        emsg = rec.get("error", "")
-        print(f"  - {iid}: {etype}: {emsg}", file=sys.stderr, flush=True)
-
-    # Build a clean copy-pasteable resume command
+) -> str:
+    """Build a copy-pasteable resume CLI command pointing to the checkpoint and output paths."""
     base_tokens = list(raw_argv) if raw_argv is not None else list(sys.argv[1:])
     filtered: list[str] = []
     skip_next = False
@@ -316,5 +342,77 @@ def report_failures_and_exit(
         resume_parts.extend(["--checkpoint", str(checkpoint_path)])
     if out_path is not None:
         resume_parts.extend(["--out", str(out_path)])
-    print(f"\nTo resume completed work, run:\n  {shlex.join(resume_parts)}", file=sys.stderr, flush=True)
-    raise SystemExit(1)
+    return shlex.join(resume_parts)
+
+
+def print_resume_hint(
+    *,
+    prog: str,
+    raw_argv: list[str] | None,
+    out_path: Path | None,
+    checkpoint_path: Path | None,
+) -> None:
+    """Print a copy-pasteable resume command to stderr when a checkpoint is active."""
+    if checkpoint_path is None:
+        return
+    cmd = build_resume_command(
+        prog=prog,
+        raw_argv=raw_argv,
+        out_path=out_path,
+        checkpoint_path=checkpoint_path,
+    )
+    print(f"\nTo resume completed work, run:\n  {cmd}", file=sys.stderr, flush=True)
+
+
+def report_failures(
+    *,
+    prog: str,
+    raw_argv: list[str] | None,
+    failed_items: list[dict[str, str]],
+    out_path: Path | None,
+    checkpoint_path: Path | None,
+    exit_on_error: bool = False,
+) -> None:
+    """Print failed item summaries plus a resume command to stderr (and optionally exit non-zero)."""
+    if not failed_items:
+        return
+    failed_ids = [str(f.get("item_id", "<unknown>")) for f in failed_items]
+    print(
+        f"\nERROR: {len(failed_items)} item(s) failed during evaluation: {', '.join(failed_ids)}",
+        file=sys.stderr,
+        flush=True,
+    )
+    for rec in failed_items:
+        iid = rec.get("item_id", "<unknown>")
+        etype = rec.get("error_type", "Exception")
+        emsg = rec.get("error", "")
+        print(f"  - {iid}: {etype}: {emsg}", file=sys.stderr, flush=True)
+
+    cmd = build_resume_command(
+        prog=prog,
+        raw_argv=raw_argv,
+        out_path=out_path,
+        checkpoint_path=checkpoint_path,
+    )
+    print(f"\nTo resume completed work, run:\n  {cmd}", file=sys.stderr, flush=True)
+    if exit_on_error:
+        raise SystemExit(1)
+
+
+def report_failures_and_exit(
+    *,
+    prog: str,
+    raw_argv: list[str] | None,
+    failed_items: list[dict[str, str]],
+    out_path: Path | None,
+    checkpoint_path: Path | None,
+) -> None:
+    """Print failed item summaries plus a resume command to stderr and exit non-zero."""
+    report_failures(
+        prog=prog,
+        raw_argv=raw_argv,
+        failed_items=failed_items,
+        out_path=out_path,
+        checkpoint_path=checkpoint_path,
+        exit_on_error=True,
+    )

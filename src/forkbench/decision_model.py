@@ -1454,7 +1454,8 @@ def cli_main(argv: list[str] | None = None) -> None:
         add_transcript_args,
         default_dm_output_path,
         load_and_filter_pack,
-        report_failures_and_exit,
+        print_resume_hint,
+        report_failures,
         resolve_checkpoint_path,
         resolve_dm_api_key,
     )
@@ -1485,6 +1486,11 @@ def cli_main(argv: list[str] | None = None) -> None:
     ap.add_argument("--max-tool-rounds", type=int, default=12)
     add_checkpoint_args(ap)
     add_transcript_args(ap)
+    ap.add_argument(
+        "--continue-on-error",
+        action="store_true",
+        help="Isolate per-item worker failures instead of failing fast; save completed items and record failed_items.",
+    )
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--out", default=None, help="Output JSON path (defaults to artifacts/eval_dm_<provider>_<model>.json).")
     args = ap.parse_args(argv)
@@ -1529,15 +1535,24 @@ def cli_main(argv: list[str] | None = None) -> None:
         out_p = default_dm_output_path(args.provider, args.model)
         print(f"[info] --out not specified; evaluation log will be saved to {out_p}", flush=True)
 
-    ckpt_p = resolve_checkpoint_path(args.checkpoint, no_checkpoint=args.no_checkpoint, out_path=out_p)
-    if ckpt_p is not None and not args.checkpoint:
-        print(f"[info] --checkpoint not specified; resumable checkpoint will be saved to {ckpt_p}", flush=True)
-
     backend = DecisionModelBackend(
         client=client,
         mode=args.mode,
         memory_mode=args.memory,
     )
+
+    ckpt_p = resolve_checkpoint_path(
+        args.checkpoint,
+        no_checkpoint=args.no_checkpoint,
+        out_path=out_p,
+        pack_hash=pack.pack_hash,
+        model=backend.model_name,
+        save_transcripts=args.save_transcripts,
+        max_tool_rounds=args.max_tool_rounds,
+    )
+    if ckpt_p is not None and not args.checkpoint:
+        print(f"[info] --checkpoint not specified; resumable checkpoint will be saved to {ckpt_p}", flush=True)
+
     runner = BenchmarkRunner(
         backend,
         max_tool_rounds_per_period=args.max_tool_rounds,
@@ -1545,12 +1560,23 @@ def cli_main(argv: list[str] | None = None) -> None:
         eval_framing_mode="natural",
         full_context_ablation=full_ctx,
     )
-    report = runner.run_pack(
-        pack,
-        max_workers=args.workers,
-        checkpoint_path=ckpt_p,
-        verbose=args.verbose,
-    )
+    try:
+        report = runner.run_pack(
+            pack,
+            max_workers=args.workers,
+            checkpoint_path=ckpt_p,
+            verbose=args.verbose,
+            continue_on_error=args.continue_on_error,
+        )
+    except Exception:
+        print_resume_hint(
+            prog="spof-bench-dm",
+            raw_argv=argv,
+            out_path=out_p,
+            checkpoint_path=ckpt_p,
+        )
+        raise
+
     out_p.parent.mkdir(parents=True, exist_ok=True)
     out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(report["profile"], indent=2))
@@ -1558,10 +1584,11 @@ def cli_main(argv: list[str] | None = None) -> None:
 
     failed_items = (report.get("run_metadata") or {}).get("failed_items") or []
     if failed_items:
-        report_failures_and_exit(
+        report_failures(
             prog="spof-bench-dm",
             raw_argv=argv,
             failed_items=failed_items,
             out_path=out_p,
             checkpoint_path=ckpt_p,
+            exit_on_error=False,
         )

@@ -808,10 +808,9 @@ def test_verify_replay_aliases_rejects_missing_transcripts_and_supports_inspect_
     assert len(sub_obj["items"][0]["action_bundles"]) == it.horizon_k
     assert verify_eval("mini", sub_path) == 0
 
-    # 2. Missing/empty transcripts and action_bundles MUST fail loudly (never silently replay default BALANCED actions)
+    # 2. Missing/empty transcripts MUST fail loudly (never silently replay default BALANCED actions)
     bad_rec = asdict(res)
     bad_rec["transcripts"] = []
-    bad_rec["action_bundles"] = []
     bad_path = tmp_path / "no_transcripts.json"
     bad_path.write_text(
         json.dumps({"run_metadata": {"pack_hash": pack.pack_hash, "runoff_samples": 200}, "items": [bad_rec]}),

@@ -60,7 +60,7 @@ pip install spof-bench
 # Optional: include UK AISI Inspect AI integration
 pip install "spof-bench[inspect]"
 
-# Zero-cost offline smoke test (auto-saves JSON log + sibling .ckpt.jsonl under artifacts/)
+# Zero-cost offline smoke test (auto-saves JSON log + pack/config-scoped sibling .ckpt.jsonl under artifacts/)
 spof-bench --pack mini --provider mock --model frontier_multihop --max-items 2
 spof-bench-dm --pack mini --provider mock --max-items 2
 # Add --no-checkpoint / --no-save-transcripts for ephemeral smoke tests or smaller logs
@@ -93,7 +93,7 @@ inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 
 #### Option B — Native CLI (Tool-Calling LLMs with Resumable Checkpoints)
 
-Supports OpenAI-compatible APIs (OpenAI, OpenRouter, DeepSeek, DashScope, etc.), Anthropic, and Google Gemini. By default, `spof-bench` saves a deterministic JSON log under `artifacts/`, writes a resumable sibling checkpoint (`<out>.ckpt.jsonl`), and records both full transcripts and compact `action_bundles` so every default run passes `spof-bench-verify`:
+Supports OpenAI-compatible APIs (OpenAI, OpenRouter, DeepSeek, DashScope, etc.), Anthropic, and Google Gemini. By default, `spof-bench` saves a deterministic JSON log under `artifacts/`, writes a resumable pack/config-scoped sibling checkpoint (`.ckpt.jsonl`), fails fast on worker errors (canceling queued pool futures while preserving completed checkpoint items), and records full transcripts so every default run passes `spof-bench-verify`:
 
 ```bash
 spof-bench \
@@ -102,11 +102,11 @@ spof-bench \
   --max-tool-rounds 12 --workers 8
 ```
 
-Explicit `--out`, `--checkpoint`, and `--save-transcripts` flags remain supported; pass `--no-save-transcripts` for smaller logs (compact `action_bundles` are still recorded for offline replay) or `--no-checkpoint` for ephemeral smoke tests.
+Explicit `--out`, `--checkpoint`, and `--save-transcripts` flags remain supported; pass `--no-save-transcripts` for smaller logs (compact `action_bundles` are recorded instead for offline replay), `--no-checkpoint` for ephemeral smoke tests, or `--continue-on-error` to isolate per-item worker failures instead of failing fast.
 
 #### Option C — Decision Model Protocol (System-1 Models)
 
-Runs any supported System-1 decision model under the standardized **Mode A Full-Context Closed-Set Policy** (`~$0.20` for 64 games). Like `spof-bench`, `spof-bench-dm` (and `scripts/run_decision_model.py`) auto-saves outputs under `artifacts/`, writes a sibling `<out>.ckpt.jsonl` checkpoint, and saves transcripts + `action_bundles` by default (with `--no-save-transcripts` and `--no-checkpoint` opt-outs):
+Runs any supported System-1 decision model under the standardized **Mode A Full-Context Closed-Set Policy** (`~$0.20` for 64 games). Like `spof-bench`, `spof-bench-dm` (and `scripts/run_decision_model.py`) auto-saves outputs under `artifacts/`, writes a pack/config-scoped sibling `.ckpt.jsonl` checkpoint, and saves full transcripts by default (with `--no-save-transcripts`, `--no-checkpoint`, and `--continue-on-error` flags):
 
 ```bash
 # OpenRouter Decisions API (e.g., cloudflare/clef-2, cloudflare/clef-flash, microsoft/microsoft-decision-1.1)

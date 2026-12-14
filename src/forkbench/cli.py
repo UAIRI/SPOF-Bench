@@ -22,7 +22,8 @@ from .cli_preflight import (
     add_transcript_args,
     default_eval_output_path,
     load_and_filter_pack,
-    report_failures_and_exit,
+    print_resume_hint,
+    report_failures,
     resolve_checkpoint_path,
     resolve_llm_api_key,
 )
@@ -53,6 +54,7 @@ def _run_small_llm_singledoc(
     workers: int,
     checkpoint: str | None,
     verbose: bool,
+    continue_on_error: bool = False,
 ) -> dict[str, Any]:
     """Run the P1.5 tool-free Small-LLM single-document extractor + deterministic optimizer baseline."""
     s_backend = None if provider == "mock" else backend
@@ -163,6 +165,8 @@ def _run_small_llm_singledoc(
             try:
                 _run_sdoc_item(it)
             except Exception as exc:
+                if not continue_on_error:
+                    raise
                 failed_by_id[it.item_id] = {
                     "item_id": it.item_id,
                     "error_type": type(exc).__name__,
@@ -174,13 +178,16 @@ def _run_small_llm_singledoc(
                     flush=True,
                 )
     else:
-        with ThreadPoolExecutor(max_workers=eff_w) as pool:
+        pool = ThreadPoolExecutor(max_workers=eff_w)
+        try:
             fut_to_item = {pool.submit(_run_sdoc_item, it): it for it in todo}
             for fut in as_completed(fut_to_item):
                 it = fut_to_item[fut]
                 try:
                     fut.result()
                 except Exception as exc:
+                    if not continue_on_error:
+                        raise
                     failed_by_id[it.item_id] = {
                         "item_id": it.item_id,
                         "error_type": type(exc).__name__,
@@ -191,12 +198,21 @@ def _run_small_llm_singledoc(
                         file=sys.stderr,
                         flush=True,
                     )
+        finally:
+            pool.shutdown(wait=True, cancel_futures=True)
 
     results = [done_by_id[it.item_id] for it in pack.items if it.item_id in done_by_id]
     failed_items = [failed_by_id[it.item_id] for it in pack.items if it.item_id in failed_by_id]
     failed_item_ids = [f["item_id"] for f in failed_items]
-    prof = aggregate_causal_profile(f"small_llm_singledoc/{model}", pack.pack_name, results)
-    return {
+    if results or not failed_items:
+        prof = aggregate_causal_profile(f"small_llm_singledoc/{model}", pack.pack_name, results)
+    else:
+        prof = {
+            "model": f"small_llm_singledoc/{model}",
+            "pack": pack.pack_name,
+            "n_items": 0,
+        }
+    report_sdoc: dict[str, Any] = {
         "run_metadata": {
             "baseline_mode": "small_llm_singledoc",
             "pack_hash": pack.pack_hash,
@@ -209,6 +225,9 @@ def _run_small_llm_singledoc(
         "profile": prof,
         "items": [asdict(r) for r in results],
     }
+    if continue_on_error or failed_items:
+        report_sdoc["failed_items"] = failed_items
+    return report_sdoc
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -259,7 +278,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument(
         "--continue-on-error",
         action="store_true",
-        help="Exit with status 0 instead of 1 when some items fail; completed items and failures are always saved.",
+        help="Isolate per-item worker failures instead of failing fast; save completed items and record failed_items.",
     )
     ap.add_argument("--out", default=None, help="Output JSON path (defaults to artifacts/eval_<provider>_<model>.json).")
     args = ap.parse_args(argv)
@@ -349,35 +368,64 @@ def main(argv: list[str] | None = None) -> None:
         out_p = default_eval_output_path(args.provider, args.model)
         print(f"[info] --out not specified; evaluation log will be saved to {out_p}", flush=True)
 
-    ckpt_p = resolve_checkpoint_path(args.checkpoint, no_checkpoint=args.no_checkpoint, out_path=out_p)
+    if args.baseline_mode == "small_llm_singledoc":
+        ckpt_p = resolve_checkpoint_path(
+            args.checkpoint,
+            no_checkpoint=args.no_checkpoint,
+            out_path=out_p,
+            pack_hash=pack.pack_hash,
+            model=f"small_llm_singledoc/{args.model}",
+            save_transcripts=False,
+            max_tool_rounds=0,
+        )
+    else:
+        ckpt_p = resolve_checkpoint_path(
+            args.checkpoint,
+            no_checkpoint=args.no_checkpoint,
+            out_path=out_p,
+            pack_hash=pack.pack_hash,
+            model=backend.model_name,
+            save_transcripts=args.save_transcripts,
+            max_tool_rounds=args.max_tool_rounds,
+        )
     if ckpt_p is not None and not args.checkpoint:
         print(f"[info] --checkpoint not specified; resumable checkpoint will be saved to {ckpt_p}", flush=True)
 
-    if args.baseline_mode == "small_llm_singledoc":
-        report = _run_small_llm_singledoc(
-            pack,
-            provider=args.provider,
-            model=args.model,
-            backend=backend,
-            workers=args.workers,
-            checkpoint=str(ckpt_p) if ckpt_p is not None else None,
-            verbose=args.verbose,
-        )
-    else:
-        runner = BenchmarkRunner(
-            backend,
-            max_tool_rounds_per_period=args.max_tool_rounds,
-            save_transcripts=args.save_transcripts,
-            eval_framing_mode=args.eval_framing,
-            full_context_ablation=args.full_context_ablation,
-        )
-        report = runner.run_pack(
-            pack,
-            max_workers=args.workers,
+    try:
+        if args.baseline_mode == "small_llm_singledoc":
+            report = _run_small_llm_singledoc(
+                pack,
+                provider=args.provider,
+                model=args.model,
+                backend=backend,
+                workers=args.workers,
+                checkpoint=str(ckpt_p) if ckpt_p is not None else None,
+                verbose=args.verbose,
+                continue_on_error=args.continue_on_error,
+            )
+        else:
+            runner = BenchmarkRunner(
+                backend,
+                max_tool_rounds_per_period=args.max_tool_rounds,
+                save_transcripts=args.save_transcripts,
+                eval_framing_mode=args.eval_framing,
+                full_context_ablation=args.full_context_ablation,
+            )
+            report = runner.run_pack(
+                pack,
+                max_workers=args.workers,
+                checkpoint_path=ckpt_p,
+                verbose=args.verbose,
+                continue_on_error=args.continue_on_error,
+            )
+    except Exception:
+        print_resume_hint(
+            prog="spof-bench",
+            raw_argv=argv,
+            out_path=out_p,
             checkpoint_path=ckpt_p,
-            verbose=args.verbose,
-            continue_on_error=True,
         )
+        raise
 
     print(json.dumps(report["profile"], indent=2, ensure_ascii=False))
     out_p.parent.mkdir(parents=True, exist_ok=True)
@@ -385,13 +433,14 @@ def main(argv: list[str] | None = None) -> None:
     print(f"\nSaved full evaluation log to {out_p}")
 
     failed_items = (report.get("run_metadata") or {}).get("failed_items") or []
-    if failed_items and not args.continue_on_error:
-        report_failures_and_exit(
+    if failed_items:
+        report_failures(
             prog="spof-bench",
             raw_argv=argv,
             failed_items=failed_items,
             out_path=out_p,
             checkpoint_path=ckpt_p,
+            exit_on_error=False,
         )
 
 
