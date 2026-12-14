@@ -501,19 +501,6 @@ class GraphHMMOraclePolicy(BasePolicy):
         )
 
 
-def make_sanity_ladder_policies() -> list[BasePolicy]:
-    """Return the canonical Week-1 Sanity Ladder baselines."""
-    return [
-        AllApprovePolicy(),
-        AllRejectPolicy(),
-        OverCautiousRedundancyPolicy(),
-        OverCautiousNoSharedPolicy(),
-        SurfaceScorecardPolicy(),
-        SingleDocProxyPolicy(),
-        GraphHMMOraclePolicy(),
-    ]
-
-
 # M6: formally renamed from Oracle -> ReferencePolicy (keep GraphHMMOraclePolicy alias for compatibility)
 ReferencePolicy = GraphHMMOraclePolicy
 

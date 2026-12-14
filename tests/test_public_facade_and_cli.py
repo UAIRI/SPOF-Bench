@@ -74,7 +74,6 @@ def test_spof_bench_exports_full_public_sdk_surface() -> None:
         "DecisionClient",
         "DecisionModelBackend",
         "MockDecisionClient",
-        "NoulAnswer",
         "OpenRouterDecisionsClient",
         "TypeSafeJevClient",
         # Replay verifier

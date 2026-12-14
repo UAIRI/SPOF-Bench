@@ -35,7 +35,7 @@
 
 非自己回帰型の **System-1 意思決定モデル**（`Clef 2`、`Clef Flash`、`Jev-1.14.0`、`Jev-1.13.0`、`Microsoft-Decision-1.1`）は、思考の連鎖（CoT）を生成せず、単一フォワードパス（中央値レイテンシ約 100–800 ms、64 問あたり `$0.20–$1.58`）で型付き閉集合スキーマの校正確率を直接出力します。
 
-SPOF-Bench は、**OpenRouter Decisions API**（`/api/alpha/decisions`）および **TypeSafe Jev**（`/v1/systemone`）の双方に対応するベンダー中立アダプタ（[src/forkbench/decision_model.py](src/forkbench/decision_model.py)）と CLI ランナー（[scripts/run_decision_model.py](scripts/run_decision_model.py)）を提供します。
+SPOF-Bench は、**OpenRouter Decisions API**（`/api/alpha/decisions`）および **TypeSafe Jev**（`/v1/systemone`）の双方に対応するベンダー中立アダプタ（[src/forkbench/decision_model.py](src/forkbench/decision_model.py)）とインストール済み CLI ランナー（`spof-bench-dm`、互換ラッパーは [scripts/run_decision_model.py](scripts/run_decision_model.py)）を提供します。
 
 - **公式スコアボード・プロトコル（`Mode A · Full-Context Direct Action Head`、デフォルト）：** 各ラウンドで現在状態と全ベンダー開示書・リレー仕様書を一括提示し、外部ソルバーや手書きルールを一切使わずに閉集合アクション（`next_posture`、候補契約ごとの `reject / accept / accept_with_redundancy`、既存契約ごとの `keep / mitigate / early_exit`）を直接選択します。
 - **校正診断プローブ（`Mode B · Belief Optimizer`、`--mode belief_optimizer`）：** 二値リスク確率（`p_fake`、`p_deg`）を対話的またはフルコンテキストで照会し、CoT なしのマルチホップ識別性能（AUROC）と低頻度事象の経済校正誤差（ECE）を分離計測します。
@@ -165,7 +165,7 @@ SPOF-Bench/
 ├── artifacts/                    # 凍結 v0.7.0 公開パックと自動整合性監査レポート
 ├── docs/                         # 評価プロトコルおよび提出ガイド
 ├── results/                      # 検証済み v0.7.0 9 モデル・リーダーボード集計 JSON
-├── scripts/                      # パック生成、LLM・意思決定モデルランナー、リプレイ検証、サイト生成
+├── scripts/                      # パック生成、CLI 互換ラッパー（eval_model/run_decision_model/verify_replay）、サイト生成
 ├── site/                         # 二言語対応静的ウェブサイト（Cloudflare: spof-bench.uairi.org）
 ├── src/forkbench/                # シミュレータ、ランオフ評価、レンダラー、Inspect AI・意思決定モデル層
 ├── tests/                        # 43 件のユニット・リプレイ整合性・意思決定プロトコルテスト

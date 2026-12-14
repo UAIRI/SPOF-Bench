@@ -35,7 +35,7 @@
 
 非自回归的**决策型模型**（如 `Clef 2`、`Clef Flash`、`Jev-1.14.0`、`Jev-1.13.0`、`Microsoft-Decision-1.1`）不输出自然语言思维链，而是在单次前向推理中（中位延迟约 100–800 ms，跑满 64 局约 `$0.20–$1.58`）直接对闭合选项集合输出校准概率分布。
 
-本仓库内置厂商无关的统一适配层（[src/forkbench/decision_model.py](src/forkbench/decision_model.py)）与命令行评测器（[scripts/run_decision_model.py](scripts/run_decision_model.py)），同时支持 **OpenRouter Decisions API**（`/api/alpha/decisions`）与 **TypeSafe Jev**（`/v1/systemone`），提供两种模式：
+本仓库内置厂商无关的统一适配层（[src/forkbench/decision_model.py](src/forkbench/decision_model.py)）与已安装的命令行评测器（`spof-bench-dm`，仓库内的 [scripts/run_decision_model.py](scripts/run_decision_model.py) 为轻量兼容封装），同时支持 **OpenRouter Decisions API**（`/api/alpha/decisions`）与 **TypeSafe Jev**（`/v1/systemone`），提供两种模式：
 
 - **官方榜单协议（`Mode A · 全量披露闭合决策`，默认）：** 每期一次性提供当前状态与当期全部供应商披露及中转规格书，模型直接输出闭合动作选择（`next_posture`、逐个候选合同 `reject / accept / accept_with_redundancy`、逐个在手合同 `keep / mitigate / early_exit`），禁用一切外置求解器与手工规则。
 - **校准诊断探针（`Mode B · 信念优化器`，`--mode belief_optimizer`）：** 查询二元风险概率（`p_fake`、`p_deg`），用于剥离无思维链多跳图谱感知力（AUROC）与低基率经济校准误差（ECE）。
@@ -165,7 +165,7 @@ SPOF-Bench/
 ├── artifacts/                    # 冻结 v0.7.0 公开考题包与完整性审计报告
 ├── docs/                         # 评测协议与提交指南
 ├── results/                      # 已验证的 v0.7.0 9 模型主榜汇总 JSON
-├── scripts/                      # 考题生成、LLM 与决策型模型运行器、离线重放验证、官网数据构建
+├── scripts/                      # 考题生成、CLI 轻量兼容封装（eval_model/run_decision_model/verify_replay）、官网数据构建
 ├── site/                         # 中英双语静态官网（Cloudflare: spof-bench.uairi.org）
 ├── src/forkbench/                # 模拟器核心、Run-off 估值、文本渲染、Inspect AI 与决策型模型适配层
 ├── tests/                        # 43 项自动化单元测试、重放一致性与决策型模型协议测试

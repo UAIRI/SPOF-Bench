@@ -26,7 +26,6 @@ Fairness & Protocol Guarantees (identical for every Decision Model evaluated):
 from __future__ import annotations
 
 import json
-import math
 import os
 import re
 import time
@@ -69,11 +68,6 @@ class ChoiceAnswer:
     confidence: float = 0.0
 
 
-@dataclass(frozen=True)
-class NoulAnswer:
-    probability: float
-
-
 @dataclass
 class DecisionBatchResponse:
     """Provider-neutral response from a single batched Decision Model forward pass."""
@@ -114,20 +108,27 @@ class DecisionClient(ABC):
         }
 
 
-class TypeSafeJevClient(DecisionClient):
-    """TypeSafe AI Jev (`POST /v1/systemone`) client with safe retries & zero key logging."""
+class _HTTPDecisionClient(DecisionClient):
+    """Shared HTTP transport, retry/backoff loop, key resolution, and batching base class."""
 
-    provider_name = "typesafe_jev"
+    _RETRYABLE_HTTP_CODES: tuple[int, ...] = (408, 429, 500, 502, 503, 504)
+    _api_key_file_env_var: str | None = None
+    _api_key_env_var: str | None = None
+    _missing_api_key_message: str = "API key not found."
+    _retry_http_error_prefix: str = "HTTP"
+    _http_error_prefix: str = "API error HTTP"
+    _request_failed_prefix: str = "Request failed"
+    _exhausted_retries_prefix: str = "Request exhausted retries"
 
     def __init__(
         self,
-        model_name: str = "jev-latest",
+        *,
+        model_name: str,
+        base_url: str,
         api_key: str | None = None,
         api_key_file: str | Path | None = None,
-        base_url: str = "https://api.typesafe.ai/v1/systemone",
         timeout_s: float = 120.0,
         max_retries: int = 6,
-        long_context_char_threshold: int = 90000,
         max_questions_per_batch: int = 120,
         allow_insecure_http: bool = False,
     ) -> None:
@@ -136,42 +137,41 @@ class TypeSafeJevClient(DecisionClient):
         self.base_url = validate_url(base_url, allow_insecure_http=self.allow_insecure_http)
         self.timeout_s = timeout_s
         self.max_retries = max_retries
-        self.long_context_char_threshold = long_context_char_threshold
         self.max_questions_per_batch = max_questions_per_batch
+        self._api_key = self._resolve_api_key(api_key=api_key, api_key_file=api_key_file)
 
-        if api_key is not None:
-            self._api_key = api_key.strip()
-        elif api_key_file is not None:
-            self._api_key = Path(api_key_file).read_text(encoding="utf-8").strip()
-        elif os.environ.get("JEV_KEY_FILE"):
-            self._api_key = Path(os.environ["JEV_KEY_FILE"]).read_text(encoding="utf-8").strip()
-        elif os.environ.get("TYPESAFE_API_KEY"):
-            self._api_key = os.environ["TYPESAFE_API_KEY"].strip()
-        else:
-            raise ValueError(
-                "Jev API key not found. Provide api_key_file, JEV_KEY_FILE, or TYPESAFE_API_KEY."
-            )
-
-    def _single_call(
+    def _resolve_api_key(
         self,
-        state: str | dict[str, Any],
-        questions: dict[str, dict[str, Any]],
-    ) -> DecisionBatchResponse:
-        validate_url(self.base_url, allow_insecure_http=self.allow_insecure_http)
-        payload = {
-            "model": self.model_name,
-            "state": state,
-            "questions": questions,
-        }
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        *,
+        api_key: str | None,
+        api_key_file: str | Path | None,
+    ) -> str:
+        if api_key is not None:
+            return api_key.strip()
+        if api_key_file is not None:
+            return Path(api_key_file).read_text(encoding="utf-8").strip()
+        if self._api_key_file_env_var and os.environ.get(self._api_key_file_env_var):
+            return Path(os.environ[self._api_key_file_env_var]).read_text(encoding="utf-8").strip()
+        if self._api_key_env_var and os.environ.get(self._api_key_env_var):
+            return os.environ[self._api_key_env_var].strip()
+        raise ValueError(self._missing_api_key_message)
+
+    def _base_headers(self, extra_headers: dict[str, str] | None = None) -> dict[str, str]:
         headers = {
             "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",
             "User-Agent": "spof-bench-decision-eval/0.7",
         }
-        if len(body) > self.long_context_char_threshold:
-            headers["TypeSafe-Danger-Zone-Long-Context"] = "true"
+        if extra_headers:
+            headers.update(extra_headers)
+        return headers
 
+    def _post_json_with_retries(
+        self,
+        body: bytes,
+        headers: dict[str, str],
+    ) -> tuple[dict[str, Any], dict[str, str], int, int]:
+        validate_url(self.base_url, allow_insecure_http=self.allow_insecure_http)
         last_err: Exception | None = None
         for attempt in range(self.max_retries):
             req = urllib.request.Request(self.base_url, data=body, headers=headers, method="POST")
@@ -185,29 +185,15 @@ class TypeSafeJevClient(DecisionClient):
                     raw = resp.read().decode("utf-8")
                     elapsed_ms = int(round((time.monotonic() - t0) * 1000))
                     data = json.loads(raw)
-                    usage = data.get("usage") or {}
-                    hdr = {
-                        k: v
-                        for k, v in dict(resp.headers).items()
-                        if k.lower().startswith(("x-", "retry", "request", "typesafe"))
-                    }
-                    return DecisionBatchResponse(
-                        answers=data.get("answers") or {},
-                        input_tokens=int(usage.get("input_tokens", 0)),
-                        output_tokens=int(usage.get("output_tokens", 0)),
-                        latency_ms=elapsed_ms,
-                        status_code=resp.status,
-                        model_version=data.get("model"),
-                        raw_headers=hdr,
-                    )
+                    return data, dict(resp.headers), resp.status, elapsed_ms
             except urllib.error.HTTPError as e:
                 retry_after = e.headers.get("Retry-After") if e.headers else None
                 err_detail = read_http_error_detail(e, max_chars=600)
-                if e.code in (408, 429, 500, 502, 503, 504) and attempt < self.max_retries - 1:
+                if e.code in self._RETRYABLE_HTTP_CODES and attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=25.0, retry_after=retry_after))
-                    last_err = RuntimeError(f"Jev HTTP {e.code}: {err_detail[:400]}")
+                    last_err = RuntimeError(f"{self._retry_http_error_prefix} {e.code}: {err_detail[:400]}")
                     continue
-                raise RuntimeError(f"Jev API error HTTP {e.code}: {err_detail}") from e
+                raise RuntimeError(f"{self._http_error_prefix} {e.code}: {err_detail}") from e
             except ValueError as e:
                 if not isinstance(e, json.JSONDecodeError):
                     raise
@@ -215,14 +201,26 @@ class TypeSafeJevClient(DecisionClient):
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=20.0))
                     last_err = e
                     continue
-                raise RuntimeError(f"Jev request failed after {self.max_retries} attempts: {e}") from e
+                raise RuntimeError(
+                    f"{self._request_failed_prefix} after {self.max_retries} attempts: {e}"
+                ) from e
             except Exception as e:
                 if attempt < self.max_retries - 1:
                     time.sleep(_retry_delay_s(attempt, base=1.0, cap=20.0))
                     last_err = e
                     continue
-                raise RuntimeError(f"Jev request failed after {self.max_retries} attempts: {e}") from e
-        raise RuntimeError(f"Jev request exhausted retries: {last_err}")
+                raise RuntimeError(
+                    f"{self._request_failed_prefix} after {self.max_retries} attempts: {e}"
+                ) from e
+        raise RuntimeError(f"{self._exhausted_retries_prefix}: {last_err}")
+
+    @abstractmethod
+    def _single_call(
+        self,
+        state: str | dict[str, Any],
+        questions: dict[str, dict[str, Any]],
+    ) -> DecisionBatchResponse:
+        raise NotImplementedError
 
     def ask(
         self,
@@ -258,7 +256,78 @@ class TypeSafeJevClient(DecisionClient):
         )
 
 
-class OpenRouterDecisionsClient(DecisionClient):
+class TypeSafeJevClient(_HTTPDecisionClient):
+    """TypeSafe AI Jev (`POST /v1/systemone`) client with safe retries & zero key logging."""
+
+    provider_name = "typesafe_jev"
+    _api_key_file_env_var = "JEV_KEY_FILE"
+    _api_key_env_var = "TYPESAFE_API_KEY"
+    _missing_api_key_message = (
+        "Jev API key not found. Provide api_key_file, JEV_KEY_FILE, or TYPESAFE_API_KEY."
+    )
+    _retry_http_error_prefix = "Jev HTTP"
+    _http_error_prefix = "Jev API error HTTP"
+    _request_failed_prefix = "Jev request failed"
+    _exhausted_retries_prefix = "Jev request exhausted retries"
+
+    def __init__(
+        self,
+        model_name: str = "jev-latest",
+        api_key: str | None = None,
+        api_key_file: str | Path | None = None,
+        base_url: str = "https://api.typesafe.ai/v1/systemone",
+        timeout_s: float = 120.0,
+        max_retries: int = 6,
+        long_context_char_threshold: int = 90000,
+        max_questions_per_batch: int = 120,
+        allow_insecure_http: bool = False,
+    ) -> None:
+        super().__init__(
+            model_name=model_name,
+            api_key=api_key,
+            api_key_file=api_key_file,
+            base_url=base_url,
+            timeout_s=timeout_s,
+            max_retries=max_retries,
+            max_questions_per_batch=max_questions_per_batch,
+            allow_insecure_http=allow_insecure_http,
+        )
+        self.long_context_char_threshold = long_context_char_threshold
+
+    def _single_call(
+        self,
+        state: str | dict[str, Any],
+        questions: dict[str, dict[str, Any]],
+    ) -> DecisionBatchResponse:
+        payload = {
+            "model": self.model_name,
+            "state": state,
+            "questions": questions,
+        }
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        headers = self._base_headers()
+        if len(body) > self.long_context_char_threshold:
+            headers["TypeSafe-Danger-Zone-Long-Context"] = "true"
+
+        data, resp_headers, status_code, elapsed_ms = self._post_json_with_retries(body, headers)
+        usage = data.get("usage") or {}
+        hdr = {
+            k: v
+            for k, v in resp_headers.items()
+            if k.lower().startswith(("x-", "retry", "request", "typesafe"))
+        }
+        return DecisionBatchResponse(
+            answers=data.get("answers") or {},
+            input_tokens=int(usage.get("input_tokens", 0)),
+            output_tokens=int(usage.get("output_tokens", 0)),
+            latency_ms=elapsed_ms,
+            status_code=status_code,
+            model_version=data.get("model"),
+            raw_headers=hdr,
+        )
+
+
+class OpenRouterDecisionsClient(_HTTPDecisionClient):
     """OpenRouter Decisions API (`POST /api/alpha/decisions`) client.
 
     Supports all OpenRouter-hosted Decision Models (Cloudflare Clef Flash,
@@ -267,6 +336,14 @@ class OpenRouterDecisionsClient(DecisionClient):
     """
 
     provider_name = "openrouter_decisions"
+    _api_key_env_var = "OPENROUTER_API_KEY"
+    _missing_api_key_message = (
+        "OpenRouter API key not found. Provide api_key_file or OPENROUTER_API_KEY."
+    )
+    _retry_http_error_prefix = "OpenRouter HTTP"
+    _http_error_prefix = "OpenRouter Decisions error HTTP"
+    _request_failed_prefix = "OpenRouter Decisions request failed"
+    _exhausted_retries_prefix = "OpenRouter Decisions exhausted retries"
 
     def __init__(
         self,
@@ -279,23 +356,16 @@ class OpenRouterDecisionsClient(DecisionClient):
         max_questions_per_batch: int = 120,
         allow_insecure_http: bool = False,
     ) -> None:
-        self.model_name = model_name
-        self.allow_insecure_http = bool(allow_insecure_http)
-        self.base_url = validate_url(base_url, allow_insecure_http=self.allow_insecure_http)
-        self.timeout_s = timeout_s
-        self.max_retries = max_retries
-        self.max_questions_per_batch = max_questions_per_batch
-
-        if api_key is not None:
-            self._api_key = api_key.strip()
-        elif api_key_file is not None:
-            self._api_key = Path(api_key_file).read_text(encoding="utf-8").strip()
-        elif os.environ.get("OPENROUTER_API_KEY"):
-            self._api_key = os.environ["OPENROUTER_API_KEY"].strip()
-        else:
-            raise ValueError(
-                "OpenRouter API key not found. Provide api_key_file or OPENROUTER_API_KEY."
-            )
+        super().__init__(
+            model_name=model_name,
+            api_key=api_key,
+            api_key_file=api_key_file,
+            base_url=base_url,
+            timeout_s=timeout_s,
+            max_retries=max_retries,
+            max_questions_per_batch=max_questions_per_batch,
+            allow_insecure_http=allow_insecure_http,
+        )
 
     @staticmethod
     def _encode_qkey(k: str) -> str:
@@ -306,7 +376,6 @@ class OpenRouterDecisionsClient(DecisionClient):
         state: str | dict[str, Any],
         questions: dict[str, dict[str, Any]],
     ) -> DecisionBatchResponse:
-        validate_url(self.base_url, allow_insecure_http=self.allow_insecure_http)
         enc_to_orig: dict[str, str] = {}
         sanitized_qs: dict[str, dict[str, Any]] = {}
         for orig_k, qspec in questions.items():
@@ -320,104 +389,36 @@ class OpenRouterDecisionsClient(DecisionClient):
             "questions": sanitized_qs,
         }
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        headers = {
-            "Authorization": f"Bearer {self._api_key}",
-            "Content-Type": "application/json",
-            "HTTP-Referer": "https://spof-bench.uairi.org",
-            "X-Title": "SPOF-Bench Decision Model Edition",
-            "User-Agent": "spof-bench-decision-eval/0.7",
+        headers = self._base_headers(
+            extra_headers={
+                "HTTP-Referer": "https://spof-bench.uairi.org",
+                "X-Title": "SPOF-Bench Decision Model Edition",
+            }
+        )
+
+        data, resp_headers, status_code, elapsed_ms = self._post_json_with_retries(body, headers)
+        usage = data.get("usage") or {}
+        raw_answers = data.get("answers") or data.get("results") or {}
+        mapped_answers: dict[str, Any] = {}
+        for ek, val in raw_answers.items():
+            mapped_answers[enc_to_orig.get(ek, ek)] = val
+        in_tok = int(usage.get("input_tokens") or usage.get("prompt_tokens") or 0)
+        out_tok = int(usage.get("output_tokens") or usage.get("completion_tokens") or 0)
+        hdr = {
+            k: v
+            for k, v in resp_headers.items()
+            if k.lower().startswith(("x-", "retry", "request"))
         }
-
-        last_err: Exception | None = None
-        for attempt in range(self.max_retries):
-            req = urllib.request.Request(self.base_url, data=body, headers=headers, method="POST")
-            t0 = time.monotonic()
-            try:
-                with safe_urlopen(
-                    req,
-                    timeout=self.timeout_s,
-                    allow_insecure_http=self.allow_insecure_http,
-                ) as resp:
-                    raw = resp.read().decode("utf-8")
-                    elapsed_ms = int(round((time.monotonic() - t0) * 1000))
-                    data = json.loads(raw)
-                    usage = data.get("usage") or {}
-                    raw_answers = data.get("answers") or data.get("results") or {}
-                    mapped_answers: dict[str, Any] = {}
-                    for ek, val in raw_answers.items():
-                        mapped_answers[enc_to_orig.get(ek, ek)] = val
-                    in_tok = int(usage.get("input_tokens") or usage.get("prompt_tokens") or 0)
-                    out_tok = int(usage.get("output_tokens") or usage.get("completion_tokens") or 0)
-                    hdr = {
-                        k: v
-                        for k, v in dict(resp.headers).items()
-                        if k.lower().startswith(("x-", "retry", "request"))
-                    }
-                    if "cost" in usage:
-                        hdr["x-openrouter-cost"] = str(usage["cost"])
-                    return DecisionBatchResponse(
-                        answers=mapped_answers,
-                        input_tokens=in_tok,
-                        output_tokens=out_tok,
-                        latency_ms=elapsed_ms,
-                        status_code=resp.status,
-                        model_version=data.get("model") or self.model_name,
-                        raw_headers=hdr,
-                    )
-            except urllib.error.HTTPError as e:
-                retry_after = e.headers.get("Retry-After") if e.headers else None
-                err_detail = read_http_error_detail(e, max_chars=600)
-                if e.code in (408, 429, 500, 502, 503, 504) and attempt < self.max_retries - 1:
-                    time.sleep(_retry_delay_s(attempt, base=1.0, cap=25.0, retry_after=retry_after))
-                    last_err = RuntimeError(f"OpenRouter HTTP {e.code}: {err_detail[:400]}")
-                    continue
-                raise RuntimeError(f"OpenRouter Decisions error HTTP {e.code}: {err_detail}") from e
-            except ValueError as e:
-                if not isinstance(e, json.JSONDecodeError):
-                    raise
-                if attempt < self.max_retries - 1:
-                    time.sleep(_retry_delay_s(attempt, base=1.0, cap=20.0))
-                    last_err = e
-                    continue
-                raise RuntimeError(f"OpenRouter Decisions request failed after {self.max_retries} attempts: {e}") from e
-            except Exception as e:
-                if attempt < self.max_retries - 1:
-                    time.sleep(_retry_delay_s(attempt, base=1.0, cap=20.0))
-                    last_err = e
-                    continue
-                raise RuntimeError(f"OpenRouter Decisions request failed after {self.max_retries} attempts: {e}") from e
-        raise RuntimeError(f"OpenRouter Decisions exhausted retries: {last_err}")
-
-    def ask(
-        self,
-        state: str | dict[str, Any],
-        questions: dict[str, dict[str, Any]],
-    ) -> DecisionBatchResponse:
-        if not questions:
-            return DecisionBatchResponse(answers={})
-        q_items = list(questions.items())
-        if len(q_items) <= self.max_questions_per_batch:
-            return self._single_call(state, questions)
-
-        merged_answers: dict[str, Any] = {}
-        total_in = 0
-        total_out = 0
-        total_ms = 0
-        model_ver: str | None = None
-        for i in range(0, len(q_items), self.max_questions_per_batch):
-            chunk = dict(q_items[i : i + self.max_questions_per_batch])
-            res = self._single_call(state, chunk)
-            merged_answers.update(res.answers)
-            total_in += res.input_tokens
-            total_out += res.output_tokens
-            total_ms += res.latency_ms
-            model_ver = res.model_version or model_ver
+        if "cost" in usage:
+            hdr["x-openrouter-cost"] = str(usage["cost"])
         return DecisionBatchResponse(
-            answers=merged_answers,
-            input_tokens=total_in,
-            output_tokens=total_out,
-            latency_ms=total_ms,
-            model_version=model_ver,
+            answers=mapped_answers,
+            input_tokens=in_tok,
+            output_tokens=out_tok,
+            latency_ms=elapsed_ms,
+            status_code=status_code,
+            model_version=data.get("model") or self.model_name,
+            raw_headers=hdr,
         )
 
 
@@ -1449,6 +1450,7 @@ def build_cli_parser() -> "argparse.ArgumentParser":
     import argparse
 
     from . import __version__
+    from .cli_preflight import add_transcript_args
 
     ap = argparse.ArgumentParser(
         prog="spof-bench-dm",
@@ -1546,11 +1548,7 @@ def build_cli_parser() -> "argparse.ArgumentParser":
         default=None,
         help="Path to a resumable JSONL checkpoint file for saving completed items incrementally.",
     )
-    ap.add_argument(
-        "--save-transcripts",
-        action="store_true",
-        help="Save full per-period tool transcripts in output JSON (required for replay verification).",
-    )
+    add_transcript_args(ap)
     ap.add_argument(
         "--verbose",
         action="store_true",
@@ -1568,13 +1566,16 @@ def cli_main(argv: list[str] | None = None) -> None:
     """Installed CLI entry point (`spof-bench-dm`) for System-1 Decision Model evaluation."""
     from pathlib import Path
 
-    from .benchmark_pack import BenchmarkPack, resolve_pack_path
+    from .cli_preflight import load_and_filter_pack, resolve_dm_api_key
     from .runner import BenchmarkRunner
 
     ap = build_cli_parser()
     args = ap.parse_args(argv)
 
-    api_key = Path(args.api_key_file).read_text(encoding="utf-8").strip() if args.api_key_file else None
+    # 1. Upfront credential & key-file validation (before pack loading or worker threads)
+    api_key = resolve_dm_api_key(args.provider, api_key_file=args.api_key_file)
+
+    # 2. Instantiate client upfront (validates base_url security)
     if args.provider == "jev":
         client: DecisionClient = TypeSafeJevClient(
             model_name=args.model,
@@ -1596,15 +1597,14 @@ def cli_main(argv: list[str] | None = None) -> None:
     if args.full_context_ablation:
         full_ctx = True
 
-    pack = BenchmarkPack.load(resolve_pack_path(args.pack), verify=True)
-    if args.groups and args.groups.lower() != "all":
-        keep_g = {g.strip() for g in args.groups.split(",") if g.strip()}
-        pack.items = [it for it in pack.items if it.group in keep_g]
-    if args.item_ids:
-        keep_ids = {x.strip() for x in args.item_ids.split(",") if x.strip()}
-        pack.items = [it for it in pack.items if it.item_id in keep_ids]
-    if args.max_items is not None:
-        pack.items = pack.items[: args.max_items]
+    # 3. Load and strictly validate pack / group / item filters
+    pack = load_and_filter_pack(
+        args.pack,
+        groups=args.groups,
+        item_ids=args.item_ids,
+        max_items=args.max_items,
+        verify=True,
+    )
 
     backend = DecisionModelBackend(
         client=client,

@@ -40,7 +40,6 @@ from forkbench.decision_model import (
     DecisionClient,
     DecisionModelBackend,
     MockDecisionClient,
-    NoulAnswer,
     OpenRouterDecisionsClient,
     TypeSafeJevClient,
 )
@@ -131,7 +130,6 @@ __all__ = [
     "DecisionClient",
     "DecisionModelBackend",
     "MockDecisionClient",
-    "NoulAnswer",
     "OpenRouterDecisionsClient",
     "TypeSafeJevClient",
     # Replay verifier

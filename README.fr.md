@@ -35,7 +35,7 @@ Jeu principal : **64 scénarios figés appariés** (`32` à 1 saut D2 + `32` à 
 
 Les **modèles de décision Système-1** non autorégressifs (`Clef 2`, `Clef Flash`, `Jev-1.14.0`, `Jev-1.13.0`, `Microsoft-Decision-1.1`) produisent des distributions de probabilités calibrées sur des schémas fermés en une seule passe avant (~100–800 ms, `$0.20–$1.58` pour 64 parties), sans chaîne de pensée.
 
-SPOF-Bench fournit un adaptateur agnostique ([src/forkbench/decision_model.py](src/forkbench/decision_model.py)) et un lanceur CLI ([scripts/run_decision_model.py](scripts/run_decision_model.py)) compatibles avec **OpenRouter Decisions API** (`/api/alpha/decisions`) et **TypeSafe Jev** (`/v1/systemone`) :
+SPOF-Bench fournit un adaptateur agnostique ([src/forkbench/decision_model.py](src/forkbench/decision_model.py)) et un lanceur CLI installé (`spof-bench-dm`, avec un wrapper de compatibilité dans [scripts/run_decision_model.py](scripts/run_decision_model.py)) compatibles avec **OpenRouter Decisions API** (`/api/alpha/decisions`) et **TypeSafe Jev** (`/v1/systemone`) :
 
 - **Protocole officiel du classement (`Mode A · Full-Context Direct Action Head`, par défaut) :** À chaque période, le modèle reçoit l'état complet ainsi que toutes les divulgations fournisseurs et spécifications de relais, puis choisit directement parmi les options fermées (`next_posture`, `reject / accept / accept_with_redundancy` par offre, `keep / mitigate / early_exit` par contrat actif) sans aucun solveur externe.
 - **Sonde de calibration diagnostique (`Mode B · Belief Optimizer`, `--mode belief_optimizer`) :** Interroge les probabilités binaires de risque (`p_fake`, `p_deg`) en mode interactif ou contexte complet afin de séparer la perception multi-sauts sans CoT (AUROC) de la calibration économique sur événements rares (ECE).
@@ -165,7 +165,7 @@ SPOF-Bench/
 ├── artifacts/                    # Packs publics figés v0.7.0 et audit automatique d'intégrité
 ├── docs/                         # Protocole d'évaluation et guide de soumission
 ├── results/                      # JSON récapitulatif vérifié du classement 9 modèles v0.7.0
-├── scripts/                      # Générateur de packs, lanceurs LLM et Système-1, vérificateur replay, générateur site
+├── scripts/                      # Générateur de packs, wrappers CLI de compatibilité (eval_model/run_decision_model/verify_replay), générateur site
 ├── site/                         # Site web bilingue (Cloudflare : spof-bench.uairi.org)
 ├── src/forkbench/                # Simulateur, valorisation run-off, moteur texte, adaptateurs Inspect AI et Système-1
 ├── tests/                        # 43 tests automatisés (simulateur, parité replay, protocole Système-1)
