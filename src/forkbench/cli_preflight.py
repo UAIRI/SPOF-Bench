@@ -17,7 +17,14 @@ import re
 from pathlib import Path
 
 from .benchmark_pack import BenchmarkPack, resolve_pack_path
-from .runner import _is_local_base_url
+from .runner import (
+    AnthropicBackend,
+    GeminiBackend,
+    LLMBackend,
+    MockPersonaBackend,
+    OpenAICompatibleBackend,
+    _is_local_base_url,
+)
 
 _UNSAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
@@ -220,3 +227,153 @@ def default_eval_output_path(provider: str, model: str) -> Path:
     safe_provider = _UNSAFE_FILENAME_RE.sub("_", provider.strip()).strip("_") or "provider"
     safe_model = _UNSAFE_FILENAME_RE.sub("_", model.strip()).strip("_") or "model"
     return Path("artifacts") / f"eval_{safe_provider}_{safe_model}.json"
+
+
+def build_llm_backend(
+    provider: str,
+    model: str,
+    *,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+    reasoning_effort: str | None = None,
+    thinking_budget: int | None = None,
+    service_tier: str | None = None,
+    no_stream: bool = False,
+    no_echo_reasoning: bool = False,
+    enable_thinking: bool = False,
+    api_mode: str = "auto",
+    allow_empty_api_key: bool | None = None,
+    allow_insecure_http: bool = False,
+) -> LLMBackend:
+    """Shared CLI backend factory with consistent flag wiring and unsupported-flag validation."""
+    prov = provider.strip().lower()
+    if prov not in ("mock", "openrouter", "openai", "anthropic", "gemini"):
+        raise ValueError(f"Unsupported provider: {provider!r}")
+
+    unsupported: list[str] = []
+    if prov == "mock":
+        if base_url is not None:
+            unsupported.append("--base-url")
+        if temperature is not None:
+            unsupported.append("--temperature")
+        if max_tokens is not None:
+            unsupported.append("--max-tokens")
+        if reasoning_effort is not None:
+            unsupported.append("--reasoning-effort")
+        if thinking_budget is not None:
+            unsupported.append("--thinking-budget")
+        if service_tier is not None:
+            unsupported.append("--service-tier")
+        if no_stream:
+            unsupported.append("--no-stream")
+        if no_echo_reasoning:
+            unsupported.append("--no-echo-reasoning")
+        if enable_thinking:
+            unsupported.append("--enable-thinking")
+        if api_mode != "auto":
+            unsupported.append("--api-mode")
+        if allow_empty_api_key:
+            unsupported.append("--allow-empty-api-key")
+        if allow_insecure_http:
+            unsupported.append("--allow-insecure-http")
+    elif prov == "openrouter":
+        if thinking_budget is not None:
+            unsupported.append("--thinking-budget")
+        if service_tier is not None:
+            unsupported.append("--service-tier")
+    elif prov == "openai":
+        if thinking_budget is not None:
+            unsupported.append("--thinking-budget")
+    elif prov == "anthropic":
+        if service_tier is not None:
+            unsupported.append("--service-tier")
+        if no_echo_reasoning:
+            unsupported.append("--no-echo-reasoning")
+        if enable_thinking:
+            unsupported.append("--enable-thinking")
+        if api_mode != "auto":
+            unsupported.append("--api-mode")
+        if allow_empty_api_key:
+            unsupported.append("--allow-empty-api-key")
+    elif prov == "gemini":
+        if no_stream:
+            unsupported.append("--no-stream")
+        if no_echo_reasoning:
+            unsupported.append("--no-echo-reasoning")
+        if enable_thinking:
+            unsupported.append("--enable-thinking")
+        if api_mode != "auto":
+            unsupported.append("--api-mode")
+        if allow_empty_api_key:
+            unsupported.append("--allow-empty-api-key")
+
+    if unsupported:
+        raise ValueError(
+            f"Unsupported flag(s) for provider '{prov}': {', '.join(unsupported)}."
+        )
+
+    if prov == "mock":
+        persona = model if model in {"surface_fast", "sycophant_kpi", "frontier_multihop"} else "frontier_multihop"
+        return MockPersonaBackend(persona)
+
+    if prov == "openrouter":
+        return OpenAICompatibleBackend(
+            model_name=model,
+            api_key=api_key,
+            base_url=base_url or "https://openrouter.ai/api/v1",
+            temperature=temperature if temperature is not None else 0.6,
+            reasoning_effort=reasoning_effort,
+            max_tokens=max_tokens or 24576,
+            use_streaming=not no_stream,
+            echo_reasoning_content=not no_echo_reasoning,
+            enable_thinking=True if enable_thinking else None,
+            allow_empty_api_key=bool(allow_empty_api_key),
+            api_mode=api_mode,
+            allow_insecure_http=allow_insecure_http,
+        )
+
+    if prov == "openai":
+        return OpenAICompatibleBackend(
+            model_name=model,
+            api_key=api_key,
+            base_url=base_url or "https://api.openai.com/v1",
+            temperature=temperature if temperature is not None else 0.0,
+            reasoning_effort=reasoning_effort,
+            max_tokens=max_tokens,
+            use_streaming=not no_stream,
+            echo_reasoning_content=not no_echo_reasoning,
+            enable_thinking=True if enable_thinking else None,
+            allow_empty_api_key=allow_empty_api_key,
+            api_mode=api_mode,
+            service_tier=service_tier,
+            allow_insecure_http=allow_insecure_http,
+        )
+
+    if prov == "anthropic":
+        anth_kwargs: dict[str, object] = {
+            "model_name": model,
+            "api_key": api_key,
+            "base_url": base_url or "https://api.anthropic.com/v1",
+            "temperature": temperature if temperature is not None else 0.0,
+            "thinking_budget_tokens": thinking_budget,
+            "reasoning_effort": reasoning_effort,
+            "use_streaming": not no_stream,
+            "allow_insecure_http": allow_insecure_http,
+        }
+        if max_tokens is not None:
+            anth_kwargs["max_tokens"] = max_tokens
+        return AnthropicBackend(**anth_kwargs)  # type: ignore[arg-type]
+
+    return GeminiBackend(
+        model_name=model,
+        api_key=api_key,
+        base_url=base_url or "https://generativelanguage.googleapis.com/v1beta",
+        temperature=temperature,
+        thinking_budget=thinking_budget,
+        thinking_level=reasoning_effort,
+        max_output_tokens=max_tokens,
+        service_tier=service_tier,
+        allow_insecure_http=allow_insecure_http,
+    )

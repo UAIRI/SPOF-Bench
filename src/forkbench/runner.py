@@ -222,6 +222,7 @@ class LLMResponse:
     raw_thinking_blocks: list[dict[str, Any]] | None = None
     reasoning_details: Any = None
     text_thought_signature: str | None = None
+    openai_reasoning_items: list[dict[str, Any]] | None = None
 
 
 class LLMBackend(ABC):
@@ -463,6 +464,299 @@ def _post_sse_openai_with_retry(
     raise last_err
 
 
+def _post_sse_openai_responses_with_retry(
+    url: str,
+    payload: dict[str, Any],
+    headers: dict[str, str],
+    timeout_s: int = 240,
+    max_retries: int = 5,
+    allow_insecure_http: bool = False,
+) -> dict[str, Any]:
+    """Stream OpenAI Responses API (/v1/responses) over SSE and reconstruct the response object."""
+    validate_url(url, allow_insecure_http=allow_insecure_http)
+    stream_payload = dict(payload)
+    stream_payload["stream"] = True
+    data = json.dumps(stream_payload).encode("utf-8")
+    safe_url = _redact_url(url)
+    last_err: Exception | None = None
+
+    for attempt in range(max_retries):
+        req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+        try:
+            output_items: dict[int, dict[str, Any]] = {}
+            resolved_model: str | None = None
+            usage: dict[str, Any] = {}
+            completed_response: dict[str, Any] | None = None
+            retryable_stream_err: str | None = None
+
+            with safe_urlopen(
+                req,
+                timeout=timeout_s,
+                allow_insecure_http=allow_insecure_http,
+            ) as resp:
+                for raw_line in resp:
+                    line = raw_line.decode("utf-8", errors="replace").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    data_str = line[5:].strip()
+                    if not data_str or data_str == "[DONE]":
+                        continue
+                    evt = json.loads(data_str)
+                    etype = str(evt.get("type") or "")
+
+                    if etype in ("response.created", "response.in_progress"):
+                        r_obj = evt.get("response") or {}
+                        if r_obj.get("model") and not resolved_model:
+                            resolved_model = str(r_obj["model"])
+                        if r_obj.get("usage"):
+                            usage = dict(r_obj["usage"])
+                    elif etype == "response.output_item.added":
+                        idx = int(evt.get("output_index", len(output_items)))
+                        item = evt.get("item")
+                        if isinstance(item, dict):
+                            output_items[idx] = dict(item)
+                    elif etype == "response.output_text.delta":
+                        idx = int(evt.get("output_index", 0))
+                        c_idx = int(evt.get("content_index", 0))
+                        delta_txt = str(evt.get("delta") or "")
+                        slot = output_items.setdefault(
+                            idx, {"type": "message", "role": "assistant", "content": []}
+                        )
+                        content_list = slot.setdefault("content", [])
+                        while len(content_list) <= c_idx:
+                            content_list.append({"type": "output_text", "text": ""})
+                        content_list[c_idx]["text"] = str(content_list[c_idx].get("text", "")) + delta_txt
+                    elif etype == "response.function_call_arguments.delta":
+                        idx = int(evt.get("output_index", 0))
+                        delta_args = str(evt.get("delta") or "")
+                        slot = output_items.setdefault(
+                            idx, {"type": "function_call", "call_id": f"call_{idx}", "name": "", "arguments": ""}
+                        )
+                        slot["arguments"] = str(slot.get("arguments", "")) + delta_args
+                    elif etype == "response.function_call_arguments.done":
+                        idx = int(evt.get("output_index", 0))
+                        slot = output_items.setdefault(
+                            idx, {"type": "function_call", "call_id": f"call_{idx}", "name": "", "arguments": ""}
+                        )
+                        if "arguments" in evt:
+                            slot["arguments"] = evt["arguments"]
+                    elif etype == "response.reasoning_summary_text.delta":
+                        idx = int(evt.get("output_index", 0))
+                        s_idx = int(evt.get("summary_index", 0))
+                        delta_txt = str(evt.get("delta") or "")
+                        slot = output_items.setdefault(idx, {"type": "reasoning", "summary": []})
+                        summary_list = slot.setdefault("summary", [])
+                        while len(summary_list) <= s_idx:
+                            summary_list.append({"type": "summary_text", "text": ""})
+                        summary_list[s_idx]["text"] = str(summary_list[s_idx].get("text", "")) + delta_txt
+                    elif etype == "response.output_item.done":
+                        idx = int(evt.get("output_index", len(output_items)))
+                        item = evt.get("item")
+                        if isinstance(item, dict):
+                            output_items[idx] = dict(item)
+                    elif etype == "response.completed":
+                        r_obj = evt.get("response")
+                        if isinstance(r_obj, dict):
+                            completed_response = dict(r_obj)
+                            if r_obj.get("model") and not resolved_model:
+                                resolved_model = str(r_obj["model"])
+                            if r_obj.get("usage"):
+                                usage = dict(r_obj["usage"])
+                    elif etype in ("response.failed", "error"):
+                        err_obj = (
+                            (evt.get("response") or {}).get("error")
+                            if etype == "response.failed"
+                            else evt.get("error") or evt
+                        )
+                        err_code = str(
+                            (err_obj.get("code") or err_obj.get("type") or "")
+                            if isinstance(err_obj, dict)
+                            else ""
+                        ).lower()
+                        if err_code in (
+                            "rate_limit_exceeded",
+                            "server_error",
+                            "overloaded",
+                            "timeout",
+                        ) and attempt < max_retries - 1:
+                            retryable_stream_err = f"OpenAI Responses SSE error from {safe_url}: {err_obj}"
+                            break
+                        raise RuntimeError(f"OpenAI Responses SSE error from {safe_url}: {err_obj}")
+
+            if retryable_stream_err is not None:
+                last_err = RuntimeError(retryable_stream_err)
+                time.sleep(_retry_delay_s(attempt, 2.0, 30.0))
+                continue
+
+            reconstructed_output = [v for _, v in sorted(output_items.items())]
+            if completed_response is not None:
+                result = dict(completed_response)
+                if resolved_model and not result.get("model"):
+                    result["model"] = resolved_model
+                if not result.get("output") and reconstructed_output:
+                    result["output"] = reconstructed_output
+                if usage and not result.get("usage"):
+                    result["usage"] = usage
+                return result
+
+            result = {"output": reconstructed_output, "usage": usage}
+            if resolved_model:
+                result["model"] = resolved_model
+            return result
+        except urllib.error.HTTPError as e:
+            last_err = e
+            if e.code in _RETRYABLE_HTTP_STATUS_CODES and attempt < max_retries - 1:
+                ra = e.headers.get("Retry-After") if e.headers else None
+                try:
+                    e.close()
+                except Exception:
+                    pass
+                time.sleep(_retry_delay_s(attempt, 2.0, 30.0, retry_after=ra))
+                continue
+            err_body = read_http_error_detail(e, max_chars=500)
+            raise RuntimeError(f"HTTP {e.code} from {safe_url}: {err_body}") from e
+        except (_RETRYABLE_NET_ERRORS + (json.JSONDecodeError,)) as e:
+            last_err = e
+            if attempt < max_retries - 1:
+                time.sleep(_retry_delay_s(attempt, 2.0, 30.0))
+                continue
+            raise
+    assert last_err is not None
+    raise last_err
+
+
+def _post_sse_anthropic_with_retry(
+    url: str,
+    payload: dict[str, Any],
+    headers: dict[str, str],
+    timeout_s: int = 300,
+    max_retries: int = 5,
+    allow_insecure_http: bool = False,
+) -> dict[str, Any]:
+    """Stream Anthropic Messages API (/v1/messages) over SSE and reconstruct the message object."""
+    validate_url(url, allow_insecure_http=allow_insecure_http)
+    stream_payload = dict(payload)
+    stream_payload["stream"] = True
+    data = json.dumps(stream_payload).encode("utf-8")
+    safe_url = _redact_url(url)
+    last_err: Exception | None = None
+
+    for attempt in range(max_retries):
+        req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+        try:
+            blocks_by_idx: dict[int, dict[str, Any]] = {}
+            partial_json_by_idx: dict[int, list[str]] = {}
+            resolved_model: str | None = None
+            usage: dict[str, Any] = {}
+            retryable_stream_err: str | None = None
+
+            with safe_urlopen(
+                req,
+                timeout=timeout_s,
+                allow_insecure_http=allow_insecure_http,
+            ) as resp:
+                for raw_line in resp:
+                    line = raw_line.decode("utf-8", errors="replace").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    data_str = line[5:].strip()
+                    if not data_str or data_str == "[DONE]":
+                        continue
+                    evt = json.loads(data_str)
+                    etype = str(evt.get("type") or "")
+
+                    if etype == "message_start":
+                        msg = evt.get("message") or {}
+                        if msg.get("model") and not resolved_model:
+                            resolved_model = str(msg["model"])
+                        if isinstance(msg.get("usage"), dict):
+                            usage.update(msg["usage"])
+                    elif etype == "content_block_start":
+                        idx = int(evt.get("index", len(blocks_by_idx)))
+                        cb = dict(evt.get("content_block") or {})
+                        blocks_by_idx[idx] = cb
+                        if cb.get("type") == "tool_use":
+                            partial_json_by_idx[idx] = []
+                    elif etype == "content_block_delta":
+                        idx = int(evt.get("index", 0))
+                        delta = evt.get("delta") or {}
+                        dtype = str(delta.get("type") or "")
+                        slot = blocks_by_idx.setdefault(idx, {})
+                        if dtype == "text_delta":
+                            slot.setdefault("type", "text")
+                            slot["text"] = str(slot.get("text", "")) + str(delta.get("text") or "")
+                        elif dtype == "thinking_delta":
+                            slot.setdefault("type", "thinking")
+                            slot["thinking"] = str(slot.get("thinking", "")) + str(delta.get("thinking") or "")
+                        elif dtype == "signature_delta":
+                            slot.setdefault("type", "thinking")
+                            slot["signature"] = str(slot.get("signature", "")) + str(delta.get("signature") or "")
+                        elif dtype == "input_json_delta":
+                            partial_json_by_idx.setdefault(idx, []).append(str(delta.get("partial_json") or ""))
+                    elif etype == "message_delta":
+                        if isinstance(evt.get("usage"), dict):
+                            usage.update(evt["usage"])
+                    elif etype == "error":
+                        err_obj = evt.get("error") or evt
+                        err_type = str(
+                            err_obj.get("type", "") if isinstance(err_obj, dict) else ""
+                        ).lower()
+                        if err_type in ("overloaded_error", "rate_limit_error", "api_error") and attempt < max_retries - 1:
+                            retryable_stream_err = f"Anthropic SSE error from {safe_url}: {err_obj}"
+                            break
+                        raise RuntimeError(f"Anthropic SSE error from {safe_url}: {err_obj}")
+
+            if retryable_stream_err is not None:
+                last_err = RuntimeError(retryable_stream_err)
+                time.sleep(_retry_delay_s(attempt, 2.0, 30.0))
+                continue
+
+            for idx, parts in partial_json_by_idx.items():
+                raw_json = "".join(parts)
+                if not raw_json.strip():
+                    continue
+                slot = blocks_by_idx.setdefault(idx, {"type": "tool_use"})
+                try:
+                    parsed = json.loads(raw_json)
+                    if not isinstance(parsed, dict):
+                        slot["input"] = {"__parse_error__": f"Expected JSON object, got {type(parsed).__name__}"}
+                    else:
+                        slot["input"] = parsed
+                except Exception as exc:
+                    slot["input"] = {
+                        "__parse_error__": f"Invalid JSON arguments: {exc}",
+                        "__raw__": raw_json[:300],
+                    }
+
+            result: dict[str, Any] = {
+                "content": [v for _, v in sorted(blocks_by_idx.items())],
+                "usage": usage,
+            }
+            if resolved_model:
+                result["model"] = resolved_model
+            return result
+        except urllib.error.HTTPError as e:
+            last_err = e
+            if e.code in _RETRYABLE_HTTP_STATUS_CODES and attempt < max_retries - 1:
+                ra = e.headers.get("Retry-After") if e.headers else None
+                try:
+                    e.close()
+                except Exception:
+                    pass
+                time.sleep(_retry_delay_s(attempt, 2.0, 30.0, retry_after=ra))
+                continue
+            err_body = read_http_error_detail(e, max_chars=500)
+            raise RuntimeError(f"HTTP {e.code} from {safe_url}: {err_body}") from e
+        except (_RETRYABLE_NET_ERRORS + (json.JSONDecodeError,)) as e:
+            last_err = e
+            if attempt < max_retries - 1:
+                time.sleep(_retry_delay_s(attempt, 2.0, 30.0))
+                continue
+            raise
+    assert last_err is not None
+    raise last_err
+
+
 def _is_local_base_url(base_url: str) -> bool:
     """Return True if base_url targets a loopback / local OpenAI-compatible inference server."""
     try:
@@ -495,6 +789,7 @@ class OpenAICompatibleBackend(LLMBackend):
         allow_empty_api_key: bool | None = None,
         api_mode: str = "auto",
         stream_include_usage: bool = True,
+        service_tier: str | None = None,
         allow_insecure_http: bool = False,
     ):
         self.model_name = model_name
@@ -517,7 +812,9 @@ class OpenAICompatibleBackend(LLMBackend):
         self.temperature = temperature
         self.reasoning_effort = reasoning_effort
         self.max_tokens = max_tokens
-        self.timeout_s = timeout_s
+        raw_tier = service_tier.strip().lower() if service_tier else None
+        self.service_tier: str | None = "default" if raw_tier == "standard" else raw_tier
+        self.timeout_s = max(timeout_s, 600) if self.service_tier == "flex" else timeout_s
         self.use_streaming = use_streaming
         self.stream_include_usage = stream_include_usage
         self.echo_reasoning_content = echo_reasoning_content
@@ -535,7 +832,7 @@ class OpenAICompatibleBackend(LLMBackend):
         return headers
 
     def get_backend_metadata(self) -> dict[str, Any]:
-        return {
+        meta: dict[str, Any] = {
             "provider_class": type(self).__name__,
             "model": self.model_name,
             "resolved_model_id": self.resolved_model_id,
@@ -544,10 +841,14 @@ class OpenAICompatibleBackend(LLMBackend):
             "reasoning_effort": self.reasoning_effort,
             "enable_thinking": self.enable_thinking,
             "max_tokens": self.max_tokens,
+            "timeout_s": self.timeout_s,
             "use_streaming": self.use_streaming,
             "api_mode": self.api_mode,
             "echo_reasoning_content": self.echo_reasoning_content,
         }
+        if self.service_tier:
+            meta["service_tier"] = self.service_tier
+        return meta
 
     def _complete_openai_responses(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
@@ -563,6 +864,9 @@ class OpenAICompatibleBackend(LLMBackend):
             elif role == "user":
                 input_items.append({"role": "user", "content": str(m.get("content") or "")})
             elif role == "assistant":
+                for r_item in m.get("openai_reasoning_items") or []:
+                    if isinstance(r_item, dict):
+                        input_items.append(dict(r_item))
                 txt = m.get("content")
                 if txt:
                     input_items.append({"role": "assistant", "content": str(txt)})
@@ -601,6 +905,7 @@ class OpenAICompatibleBackend(LLMBackend):
             "model": self.model_name,
             "input": input_items,
             "store": False,
+            "include": ["reasoning.encrypted_content"],
         }
         if resp_tools:
             payload["tools"] = resp_tools
@@ -611,19 +916,31 @@ class OpenAICompatibleBackend(LLMBackend):
             payload["reasoning"] = {"effort": self.reasoning_effort, "summary": "auto"}
         if self.max_tokens is not None:
             payload["max_output_tokens"] = self.max_tokens
+        if self.service_tier:
+            payload["service_tier"] = self.service_tier
 
         headers = self._build_auth_headers()
         url = f"{self.base_url}/responses"
         validate_url(url, allow_insecure_http=self.allow_insecure_http)
+        req_timeout = max(240, self.timeout_s)
+        req_retries = 8 if self.service_tier == "flex" else 5
         post_kwargs: dict[str, Any] = {}
         if self.allow_insecure_http:
             post_kwargs["allow_insecure_http"] = True
-        body = _post_json_with_retry(
-            url, payload, headers=headers, timeout_s=max(240, self.timeout_s), **post_kwargs
-        )
+        if req_retries != 5:
+            post_kwargs["max_retries"] = req_retries
+        if self.use_streaming:
+            body = _post_sse_openai_responses_with_retry(
+                url, payload, headers=headers, timeout_s=req_timeout, **post_kwargs
+            )
+        else:
+            body = _post_json_with_retry(
+                url, payload, headers=headers, timeout_s=req_timeout, **post_kwargs
+            )
 
         text_parts: list[str] = []
         reas_parts: list[str] = []
+        reasoning_items: list[dict[str, Any]] = []
         calls: list[ToolCallRequest] = []
         for o in body.get("output") or []:
             otype = o.get("type")
@@ -647,6 +964,7 @@ class OpenAICompatibleBackend(LLMBackend):
                     if isinstance(part, dict) and part.get("type") in ("output_text", "text") and part.get("text"):
                         text_parts.append(str(part["text"]))
             elif otype == "reasoning":
+                reasoning_items.append(dict(o))
                 for part in o.get("summary") or []:
                     if isinstance(part, dict) and part.get("text"):
                         reas_parts.append(str(part["text"]))
@@ -670,6 +988,7 @@ class OpenAICompatibleBackend(LLMBackend):
             text="\n".join(text_parts),
             usage=usage,
             reasoning_content="\n\n".join(reas_parts) if reas_parts else None,
+            openai_reasoning_items=reasoning_items or None,
         )
 
     def validate_credentials(self) -> None:
@@ -769,16 +1088,21 @@ class OpenAICompatibleBackend(LLMBackend):
         if self.max_tokens is not None:
             tok_key = "max_completion_tokens" if (is_oai_reasoning_model or (is_official_oai and self.reasoning_effort)) else "max_tokens"
             payload[tok_key] = self.max_tokens
+        if self.service_tier:
+            payload["service_tier"] = self.service_tier
 
         headers = self._build_auth_headers()
         url = f"{self.base_url}/chat/completions"
         validate_url(url, allow_insecure_http=self.allow_insecure_http)
 
         reas_details: Any = None
+        req_retries = 8 if self.service_tier == "flex" else 5
         if self.use_streaming:
             sse_kwargs: dict[str, Any] = {"include_usage": self.stream_include_usage}
             if self.allow_insecure_http:
                 sse_kwargs["allow_insecure_http"] = True
+            if req_retries != 5:
+                sse_kwargs["max_retries"] = req_retries
             text, reas_content, raw_tool_calls, u = _post_sse_openai_with_retry(
                 url,
                 payload,
@@ -794,6 +1118,8 @@ class OpenAICompatibleBackend(LLMBackend):
             post_kwargs: dict[str, Any] = {}
             if self.allow_insecure_http:
                 post_kwargs["allow_insecure_http"] = True
+            if req_retries != 5:
+                post_kwargs["max_retries"] = req_retries
             body = _post_json_with_retry(
                 url, payload, headers=headers, timeout_s=self.timeout_s, **post_kwargs
             )
@@ -846,17 +1172,27 @@ class OpenAICompatibleBackend(LLMBackend):
 
 
 class AnthropicBackend(LLMBackend):
-    """Zero-dependency Anthropic Messages API backend with thinking, prompt caching & retry."""
+    """Zero-dependency Anthropic Messages API backend with SSE streaming, thinking, prompt caching & retry."""
+
+    _EFFORT_MAP = {
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "max",
+        "max": "max",
+    }
 
     def __init__(
         self,
         model_name: str,
         api_key: str | None = None,
         base_url: str = "https://api.anthropic.com/v1",
-        max_tokens: int = 4096,
+        max_tokens: int = 16384,
         temperature: float = 0.0,
         thinking_budget_tokens: int | None = None,
-        timeout_s: int = 120,
+        reasoning_effort: str | None = None,
+        timeout_s: int = 300,
+        use_streaming: bool = True,
         allow_insecure_http: bool = False,
     ):
         self.model_name = model_name
@@ -867,7 +1203,9 @@ class AnthropicBackend(LLMBackend):
         self.max_tokens = max_tokens
         self.temperature = temperature
         self.thinking_budget_tokens = thinking_budget_tokens
+        self.reasoning_effort = reasoning_effort.strip().lower() if reasoning_effort else None
         self.timeout_s = timeout_s
+        self.use_streaming = use_streaming
         self.resolved_model_id: str | None = None
 
     def get_backend_metadata(self) -> dict[str, Any]:
@@ -879,6 +1217,9 @@ class AnthropicBackend(LLMBackend):
             "max_tokens": self.max_tokens,
             "temperature": self.temperature,
             "thinking_budget_tokens": self.thinking_budget_tokens,
+            "reasoning_effort": self.reasoning_effort,
+            "timeout_s": self.timeout_s,
+            "use_streaming": self.use_streaming,
         }
 
     def validate_credentials(self) -> None:
@@ -893,6 +1234,8 @@ class AnthropicBackend(LLMBackend):
         anth_msgs: list[dict[str, Any]] = []
 
         def _append_anth(role: str, blocks: list[dict[str, Any]]) -> None:
+            if not blocks:
+                return
             # Anthropic Messages API strictly requires alternating user/assistant turns;
             # consecutive tool_result blocks (parallel tool calls) MUST be coalesced into ONE user turn!
             if anth_msgs and anth_msgs[-1]["role"] == role:
@@ -923,8 +1266,9 @@ class AnthropicBackend(LLMBackend):
                 # blocks (with cryptographic signatures) prepended before text & tool_use blocks.
                 for tb in m.get("raw_thinking_blocks") or []:
                     blocks.append(dict(tb))
-                if m.get("content"):
-                    blocks.append({"type": "text", "text": str(m["content"])})
+                txt = str(m.get("content") or "")
+                if txt.strip():
+                    blocks.append({"type": "text", "text": txt})
                 for tc in m.get("tool_calls") or []:
                     raw_a = tc["function"].get("arguments", "{}")
                     try:
@@ -941,7 +1285,12 @@ class AnthropicBackend(LLMBackend):
                     )
                 _append_anth("assistant", blocks)
             else:
-                _append_anth(m["role"], [{"type": "text", "text": str(m.get("content", ""))}])
+                txt = str(m.get("content") or "")
+                if not txt.strip():
+                    # Never emit empty text blocks (Anthropic rejects {"type":"text","text":""} with HTTP 400);
+                    # skipping empty assistant turns lets adjacent user turns coalesce cleanly.
+                    continue
+                _append_anth(m["role"], [{"type": "text", "text": txt}])
 
         anth_tools = [
             {
@@ -982,25 +1331,42 @@ class AnthropicBackend(LLMBackend):
                 "type": "enabled",
                 "budget_tokens": self.thinking_budget_tokens,
             }
+            if self.reasoning_effort:
+                mapped_effort = self._EFFORT_MAP.get(self.reasoning_effort, self.reasoning_effort)
+                payload["output_config"] = {"effort": mapped_effort}
+        elif self.reasoning_effort:
+            mapped_effort = self._EFFORT_MAP.get(self.reasoning_effort, self.reasoning_effort)
+            payload["thinking"] = {"type": "adaptive"}
+            payload["output_config"] = {"effort": mapped_effort}
         else:
             payload["temperature"] = self.temperature
 
         url = f"{self.base_url}/messages"
         validate_url(url, allow_insecure_http=self.allow_insecure_http)
+        headers = {
+            "Content-Type": "application/json",
+            "x-api-key": self.api_key,
+            "anthropic-version": "2023-06-01",
+        }
         post_kwargs: dict[str, Any] = {}
         if self.allow_insecure_http:
             post_kwargs["allow_insecure_http"] = True
-        body = _post_json_with_retry(
-            url,
-            payload,
-            headers={
-                "Content-Type": "application/json",
-                "x-api-key": self.api_key,
-                "anthropic-version": "2023-06-01",
-            },
-            timeout_s=self.timeout_s,
-            **post_kwargs,
-        )
+        if self.use_streaming:
+            body = _post_sse_anthropic_with_retry(
+                url,
+                payload,
+                headers=headers,
+                timeout_s=self.timeout_s,
+                **post_kwargs,
+            )
+        else:
+            body = _post_json_with_retry(
+                url,
+                payload,
+                headers=headers,
+                timeout_s=self.timeout_s,
+                **post_kwargs,
+            )
 
         if body.get("model") and not self.resolved_model_id:
             self.resolved_model_id = str(body["model"])
@@ -1725,6 +2091,8 @@ def _attach_reasoning_fields(msg: dict[str, Any], resp: LLMResponse) -> dict[str
         msg["reasoning_details"] = resp.reasoning_details
     if resp.text_thought_signature is not None:
         msg["text_thought_signature"] = resp.text_thought_signature
+    if resp.openai_reasoning_items is not None:
+        msg["openai_reasoning_items"] = resp.openai_reasoning_items
     return msg
 
 
@@ -1772,8 +2140,20 @@ class PeriodTurnController:
             if not self.reprompted:
                 self.reprompted = True
                 self.format_reprompts += 1
-                reprompt_asst = _attach_reasoning_fields({"role": "assistant", "content": resp.text}, resp)
-                self.messages.append(reprompt_asst)
+                has_text = bool((resp.text or "").strip())
+                has_reasoning = any(
+                    x is not None
+                    for x in (
+                        resp.reasoning_content,
+                        resp.raw_thinking_blocks,
+                        resp.reasoning_details,
+                        resp.text_thought_signature,
+                        resp.openai_reasoning_items,
+                    )
+                )
+                if has_text or has_reasoning:
+                    reprompt_asst = _attach_reasoning_fields({"role": "assistant", "content": resp.text}, resp)
+                    self.messages.append(reprompt_asst)
                 self.messages.append(
                     {
                         "role": "user",

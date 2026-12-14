@@ -177,7 +177,7 @@ def test_anthropic_coalesces_parallel_tool_results_thinking_budget_and_empty_too
         }
 
     monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_post)
-    be = runner_mod.AnthropicBackend("claude-sonnet-5", api_key="sk-ant-test", max_tokens=4096, thinking_budget_tokens=8000)
+    be = runner_mod.AnthropicBackend("claude-sonnet-5", api_key="sk-ant-test", max_tokens=4096, thinking_budget_tokens=8000, use_streaming=False)
 
     msgs = [
         {"role": "system", "content": "sys"},
@@ -390,7 +390,7 @@ def test_openai_empty_tools_and_url_redaction_and_incomplete_read_retry(monkeypa
     be_chat.complete([{"role": "user", "content": "hi"}], [])
     assert "tools" not in captured[0]["payload"] and "tool_choice" not in captured[0]["payload"]
 
-    be_resp = runner_mod.OpenAICompatibleBackend("gpt-6-luna", api_key="sk-test", reasoning_effort="medium")
+    be_resp = runner_mod.OpenAICompatibleBackend("gpt-6-luna", api_key="sk-test", reasoning_effort="medium", use_streaming=False)
     be_resp.complete([{"role": "user", "content": "hi"}], [])
     assert "tools" not in captured[1]["payload"] and "tool_choice" not in captured[1]["payload"]
 
@@ -496,7 +496,7 @@ def test_reviewer_all_rigorous_control_and_resolved_model_id(monkeypatch: pytest
         }
 
     monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_post)
-    be = runner_mod.OpenAICompatibleBackend("gpt-6.1-terra", api_key="sk-test", reasoning_effort="medium")
+    be = runner_mod.OpenAICompatibleBackend("gpt-6.1-terra", api_key="sk-test", reasoning_effort="medium", use_streaming=False)
     be.complete([{"role": "user", "content": "hi"}], [])
     assert be.resolved_model_id == "gpt-6.1-terra-2026-12-01"
     assert be.get_backend_metadata()["resolved_model_id"] == "gpt-6.1-terra-2026-12-01"
@@ -533,7 +533,7 @@ def test_anthropic_thinking_signature_roundtrip_and_openrouter_cache_and_inspect
         }
 
     monkeypatch.setattr(runner_mod, "_post_json_with_retry", _fake_anth_post)
-    abe = runner_mod.AnthropicBackend("claude-opus-5-5", api_key="sk-ant-test", thinking_budget_tokens=4000)
+    abe = runner_mod.AnthropicBackend("claude-opus-5-5", api_key="sk-ant-test", thinking_budget_tokens=4000, use_streaming=False)
     r1 = abe.complete([{"role": "user", "content": "go"}], AgentHarness.tool_schemas())
     assert abe.resolved_model_id == "claude-opus-5-5-20261101"
     assert r1.raw_thinking_blocks is not None and len(r1.raw_thinking_blocks) == 2
