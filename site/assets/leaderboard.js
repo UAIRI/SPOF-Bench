@@ -100,8 +100,57 @@
     },
   };
 
-  function tip(text) {
-    return `<span class="tip-badge" tabindex="0" data-tip="${esc(text)}">i</span>`;
+  let activeTipWrap = null;
+  let tipCloseTimer = null;
+
+  function clearTipCloseTimer() {
+    if (tipCloseTimer !== null) {
+      clearTimeout(tipCloseTimer);
+      tipCloseTimer = null;
+    }
+  }
+
+  function closeTooltip(wrap) {
+    if (!wrap) return;
+    clearTipCloseTimer();
+    const btn = wrap.querySelector(".tip-badge");
+    const pop = wrap.querySelector(".tip-popover");
+    if (pop) pop.hidden = true;
+    if (btn) btn.setAttribute("aria-expanded", "false");
+    delete wrap.dataset.pinned;
+    if (activeTipWrap === wrap) activeTipWrap = null;
+  }
+
+  function closeAllTooltips() {
+    clearTipCloseTimer();
+    document.querySelectorAll("#lb-thead .tip-wrap").forEach((wrap) => {
+      const btn = wrap.querySelector(".tip-badge");
+      const pop = wrap.querySelector(".tip-popover");
+      if (pop) pop.hidden = true;
+      if (btn) btn.setAttribute("aria-expanded", "false");
+      delete wrap.dataset.pinned;
+    });
+    activeTipWrap = null;
+  }
+
+  function openTooltip(wrap, { pinned = false } = {}) {
+    if (!wrap) return;
+    clearTipCloseTimer();
+    if (activeTipWrap && activeTipWrap !== wrap) {
+      closeTooltip(activeTipWrap);
+    }
+    const btn = wrap.querySelector(".tip-badge");
+    const pop = wrap.querySelector(".tip-popover");
+    if (pop) pop.hidden = false;
+    if (btn) btn.setAttribute("aria-expanded", "true");
+    if (pinned) wrap.dataset.pinned = "true";
+    activeTipWrap = wrap;
+  }
+
+  function tip(key, label, text, zh) {
+    const tipId = `lb-tip-${esc(key)}`;
+    const ariaLabel = zh ? `${label}指标说明` : `${label} metric info`;
+    return `<span class="tip-wrap"><button type="button" class="tip-badge" aria-label="${esc(ariaLabel)}" aria-describedby="${tipId}" aria-expanded="false"><span class="tip-badge-icon" aria-hidden="true">i</span></button><span class="tip-popover" id="${tipId}" role="tooltip" hidden>${esc(text)}</span></span>`;
   }
 
   function fmtMoneyK(v) {
@@ -526,11 +575,19 @@
     return m[key] ?? 0;
   }
 
-  function renderTable() {
+  function renderTable(opts = {}) {
     const thead = document.getElementById("lb-thead");
     const tbody = document.getElementById("lb-tbody");
     if (!thead || !tbody || !DATA) return;
     const zh = isZh();
+
+    const activeEl = document.activeElement;
+    const prevSortKey =
+      opts.restoreSortFocus ||
+      (activeEl && activeEl.closest && activeEl.closest("#lb-thead button.sort-btn")
+        ? activeEl.closest("#lb-thead button.sort-btn").getAttribute("data-sort")
+        : null);
+    closeAllTooltips();
 
     const splitNetLabel =
       state.split === "d2"
@@ -619,10 +676,19 @@
 
     thead.innerHTML = `<tr>${cols
       .map((c) => {
-        const arrow = state.sortKey === c.k ? (state.sortDir === "desc" ? " ↓" : " ↑") : "";
-        const tipHtml = c.tipText ? tip(c.tipText) : "";
+        const isSorted = c.sortable && state.sortKey === c.k;
+        const ariaSortAttr = c.sortable
+          ? ` aria-sort="${isSorted ? (state.sortDir === "asc" ? "ascending" : "descending") : "none"}"`
+          : "";
+        const arrowHtml = isSorted
+          ? `<span class="sort-arrow" aria-hidden="true">${state.sortDir === "desc" ? "↓" : "↑"}</span>`
+          : "";
+        const labelHtml = c.sortable
+          ? `<button type="button" class="sort-btn" data-sort="${esc(c.k)}"><span>${esc(c.label)}</span>${arrowHtml}</button>`
+          : `<span class="th-static-label">${esc(c.label)}</span>`;
+        const tipHtml = c.tipText ? tip(c.k, c.label, c.tipText, zh) : "";
         const roleHtml = c.role ? `<span class="metric-role ${c.roleCls || ""}">${esc(c.role)}</span>` : "";
-        return `<th class="${c.align === "left" ? "left" : ""}" ${c.sortable ? `data-sort="${c.k}"` : ""}>${c.label}${tipHtml}${arrow}${roleHtml}</th>`;
+        return `<th scope="col" class="${c.align === "left" ? "left" : ""}"${ariaSortAttr}><div class="th-content"><div class="th-header-row">${labelHtml}${tipHtml}</div>${roleHtml}</div></th>`;
       })
       .join("")}</tr>`;
 
@@ -782,19 +848,64 @@
     tbody.innerHTML = html;
     renderRefStrip();
 
-    thead.querySelectorAll("th[data-sort]").forEach((th) => {
-      th.addEventListener("click", (e) => {
-        if (e.target.closest(".tip-badge")) return;
-        const k = th.getAttribute("data-sort");
+    thead.querySelectorAll("button.sort-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const k = btn.getAttribute("data-sort");
         if (state.sortKey === k) {
           state.sortDir = state.sortDir === "desc" ? "asc" : "desc";
         } else {
           state.sortKey = k;
           state.sortDir = "desc";
         }
-        renderTable();
+        renderTable({ restoreSortFocus: k });
       });
     });
+
+    thead.querySelectorAll(".tip-wrap").forEach((wrap) => {
+      const btn = wrap.querySelector(".tip-badge");
+      if (!btn) return;
+
+      wrap.addEventListener("mouseenter", () => {
+        openTooltip(wrap);
+      });
+
+      wrap.addEventListener("mouseleave", () => {
+        if (wrap.dataset.pinned === "true") return;
+        clearTipCloseTimer();
+        tipCloseTimer = setTimeout(() => {
+          if (wrap.dataset.pinned !== "true" && !wrap.matches(":hover") && document.activeElement !== btn) {
+            closeTooltip(wrap);
+          }
+        }, 120);
+      });
+
+      btn.addEventListener("focus", () => {
+        openTooltip(wrap);
+      });
+
+      btn.addEventListener("blur", () => {
+        if (wrap.dataset.pinned === "true") return;
+        if (!wrap.matches(":hover")) {
+          closeTooltip(wrap);
+        }
+      });
+
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (wrap.dataset.pinned === "true") {
+          closeTooltip(wrap);
+        } else {
+          openTooltip(wrap, { pinned: true });
+        }
+      });
+    });
+
+    if (prevSortKey) {
+      const nextSortBtn = thead.querySelector(`button.sort-btn[data-sort="${prevSortKey}"]`);
+      if (nextSortBtn) {
+        nextSortBtn.focus({ preventScroll: true });
+      }
+    }
     tbody.querySelectorAll("tr[data-model-row]").forEach((tr) => {
       tr.addEventListener("click", () => {
         const k = tr.getAttribute("data-model-row");
@@ -860,6 +971,18 @@
       renderPareto();
       renderTable();
       syncCap3D();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && activeTipWrap) {
+        closeAllTooltips();
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+      if (activeTipWrap && !e.target.closest(".tip-wrap")) {
+        closeAllTooltips();
+      }
     });
 
     renderPareto();
