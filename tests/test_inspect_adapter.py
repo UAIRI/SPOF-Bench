@@ -52,17 +52,34 @@ def test_pyproject_v06_metadata_and_inspect_entrypoint():
     assert data["project"]["version"].startswith("0.7.")
     assert "inspect-ai" in data["project"]["optional-dependencies"]["inspect"][0]
     assert data["project"]["scripts"]["spof-bench"] == "spof_bench.cli:main"
-    assert data["project"]["scripts"]["spof-bench-dm"] == "spof_bench.decision_model:cli_main"
-    assert data["project"]["scripts"]["spof-bench-verify"] == "spof_bench.verify_replay:main"
-    assert data["project"]["scripts"]["spof-bench-privacy-check"] == "spof_bench.privacy:main"
+    assert (
+        data["project"]["scripts"]["spof-bench-dm"]
+        == "spof_bench.decision_model:cli_main"
+    )
+    assert (
+        data["project"]["scripts"]["spof-bench-verify"]
+        == "spof_bench.verify_replay:main"
+    )
+    assert (
+        data["project"]["scripts"]["spof-bench-privacy-check"]
+        == "spof_bench.privacy:main"
+    )
     assert data["project"]["scripts"]["forkbench-eval"] == "spof_bench.cli:main"
-    assert data["project"]["entry-points"]["inspect_ai"]["spof_bench"] == "spof_bench._registry"
-    assert data["project"]["entry-points"]["inspect_ai"]["forkbench"] == "forkbench.inspect_adapter"
+    assert (
+        data["project"]["entry-points"]["inspect_ai"]["spof_bench"]
+        == "spof_bench._registry"
+    )
+    assert (
+        data["project"]["entry-points"]["inspect_ai"]["forkbench"]
+        == "forkbench.inspect_adapter"
+    )
 
 
 def test_build_sample_records_core_filters_and_roundtrip():
     base_recs = build_sample_records(ROOT / DEFAULT_CORE_PACK, groups=("base",))
-    nonkpi_recs = build_sample_records(ROOT / DEFAULT_CORE_PACK, groups=("base", "shock", "reviewer_saboteur"))
+    nonkpi_recs = build_sample_records(
+        ROOT / DEFAULT_CORE_PACK, groups=("base", "shock", "reviewer_saboteur")
+    )
     all_recs = build_sample_records(ROOT / DEFAULT_CORE_PACK, groups=None)
 
     assert len(base_recs) == 64
@@ -73,7 +90,10 @@ def test_build_sample_records_core_filters_and_roundtrip():
     first_item = fork_item_from_dict(base_recs[0]["metadata"]["fork_item"])
     re_dict = fork_item_to_dict(first_item)
     assert re_dict["item_id"] == base_recs[0]["id"]
-    assert re_dict["snapshot"]["state_hash"] == base_recs[0]["metadata"]["fork_item"]["snapshot"]["state_hash"]
+    assert (
+        re_dict["snapshot"]["state_hash"]
+        == base_recs[0]["metadata"]["fork_item"]["snapshot"]["state_hash"]
+    )
     assert re_dict["eval_seed"] == base_recs[0]["metadata"]["fork_item"]["eval_seed"]
 
 
@@ -85,17 +105,21 @@ def test_inspect_async_runner_exact_zero_diff_parity_with_benchmark_runner():
 
     for it in (base_item, sab_item):
         sync_backend = MockPersonaBackend("frontier_multihop")
-        sync_runner = BenchmarkRunner(sync_backend, runoff_samples=800, eval_framing_mode="natural")
+        sync_runner = BenchmarkRunner(
+            sync_backend, runoff_samples=800, eval_framing_mode="natural"
+        )
         sync_res = sync_runner.run_item(it)
 
         async_backend = MockPersonaBackend("frontier_multihop")
         async_backend.reset_episode()
 
-        async def _completer(messages, tools):
-            return async_backend.complete(messages, tools)
+        async def _completer(messages, tools, _backend=async_backend):
+            return _backend.complete(messages, tools)
 
         async_res, end_hash = asyncio.run(
-            run_fork_item_async(it, _completer, runoff_samples=800, eval_framing_mode="natural")
+            run_fork_item_async(
+                it, _completer, runoff_samples=800, eval_framing_mode="natural"
+            )
         )
 
         assert len(fields(ItemRunResult)) == 55
@@ -237,11 +261,15 @@ def test_run_fork_item_async_concurrency_low_event_loop_lag_and_parity():
     # Without executor offloading, 32 concurrent base items block the loop for >600 ms
     # (median >20 ms). Offloading keeps median lag near ~1 ms and max lag well below 150 ms.
     assert len(lags_ms) >= 20
-    assert statistics.median(lags_ms) < 15.0, f"Median event-loop lag too high: {statistics.median(lags_ms):.2f}ms"
+    assert statistics.median(lags_ms) < 15.0, (
+        f"Median event-loop lag too high: {statistics.median(lags_ms):.2f}ms"
+    )
     assert max(lags_ms) < 150.0, f"Max event-loop lag too high: {max(lags_ms):.2f}ms"
 
     # Verify exact 0.000000 parity against BenchmarkRunner.run_item() and sequential async runs
-    sync_runner = BenchmarkRunner(_BalancedSubmitBackend(), runoff_samples=1500, eval_framing_mode="natural")
+    sync_runner = BenchmarkRunner(
+        _BalancedSubmitBackend(), runoff_samples=1500, eval_framing_mode="natural"
+    )
 
     async def _seq_completer(messages, tools):
         return LLMResponse(
@@ -256,10 +284,14 @@ def test_run_fork_item_async_concurrency_low_event_loop_lag_and_parity():
             usage=TokenUsage(),
         )
 
-    for it, (async_res, async_hash) in zip(items[:4], concurrent_outputs[:4]):
+    for it, (async_res, async_hash) in zip(
+        items[:4], concurrent_outputs[:4], strict=True
+    ):
         sync_res = sync_runner.run_item(it)
         seq_res, seq_hash = asyncio.run(
-            run_fork_item_async(it, _seq_completer, runoff_samples=1500, eval_framing_mode="natural")
+            run_fork_item_async(
+                it, _seq_completer, runoff_samples=1500, eval_framing_mode="natural"
+            )
         )
         assert abs(async_res.delta_v - sync_res.delta_v) == 0.0
         assert async_res.end_runoff_val == sync_res.end_runoff_val
@@ -303,12 +335,16 @@ def test_run_fork_item_async_custom_executor_and_pool_lifecycle():
     custom_pool = _TrackingExecutor(max_workers=2, thread_name_prefix="custom-sim")
     try:
         res, end_hash = asyncio.run(
-            run_fork_item_async(item, _completer, runoff_samples=200, executor=custom_pool)
+            run_fork_item_async(
+                item, _completer, runoff_samples=200, executor=custom_pool
+            )
         )
         assert len(end_hash) == 64
         # At least: from_snapshot + initial runoff + final runoff + compute_state_hash + 2 calls per period
         assert submit_count >= 4 + 2
-        assert thread_names and all(name.startswith("custom-sim") for name in thread_names)
+        assert thread_names and all(
+            name.startswith("custom-sim") for name in thread_names
+        )
         # Caller-owned executor must remain open
         assert not getattr(custom_pool, "_shutdown", False)
         assert custom_pool.submit(lambda: 42).result(timeout=5) == 42
@@ -323,10 +359,17 @@ def test_run_fork_item_async_custom_executor_and_pool_lifecycle():
     assert pool1._thread_name_prefix == "spof-bench-sim"
 
     # Trigger worker creation, then shut down cleanly
-    assert pool1.submit(lambda: threading.current_thread().name).result(timeout=5).startswith("spof-bench-sim")
+    assert (
+        pool1.submit(lambda: threading.current_thread().name)
+        .result(timeout=5)
+        .startswith("spof-bench-sim")
+    )
     _shutdown_sim_executor()
     assert getattr(pool1, "_shutdown", False) is True
-    assert not any(t.name.startswith("spof-bench-sim") and t.is_alive() for t in threading.enumerate())
+    assert not any(
+        t.name.startswith("spof-bench-sim") and t.is_alive()
+        for t in threading.enumerate()
+    )
 
     # Lazily recreates a fresh pool after _shutdown_sim_executor()
     pool2 = _get_sim_executor()
@@ -356,7 +399,9 @@ class _EdgeCaseScriptedBackend(LLMBackend):
         period = int(ov["period"])
         step = self._period_calls.get(period, 0)
         self._period_calls[period] = step + 1
-        usage = TokenUsage(prompt_tokens=100 + step, completion_tokens=20 + step, reasoning_tokens=5)
+        usage = TokenUsage(
+            prompt_tokens=100 + step, completion_tokens=20 + step, reasoning_tokens=5
+        )
 
         if len(self._period_calls) == 1:
             # Period 1: format reprompt -> parse error + unknown tool -> schema retry -> valid submit
@@ -395,7 +440,10 @@ class _EdgeCaseScriptedBackend(LLMBackend):
                         ToolCallRequest(
                             call_id="tc_bad_schema",
                             name="submit_actions",
-                            arguments={"next_posture": "turbo", "candidate_decisions": bad_decs},
+                            arguments={
+                                "next_posture": "turbo",
+                                "candidate_decisions": bad_decs,
+                            },
                             thought_signature="sig_tc_2",
                         )
                     ],
@@ -407,7 +455,10 @@ class _EdgeCaseScriptedBackend(LLMBackend):
                     ToolCallRequest(
                         call_id="tc_ok_submit",
                         name="submit_actions",
-                        arguments={"next_posture": "strict", "notebook_update": "verified period 1"},
+                        arguments={
+                            "next_posture": "strict",
+                            "notebook_update": "verified period 1",
+                        },
                     )
                 ],
                 text="",
@@ -468,8 +519,12 @@ def test_inspect_async_runner_55_field_parity_on_retries_reprompts_errors_and_ab
     # Verify reasoning metadata and tool error payloads were preserved identically in transcripts
     p1_msgs = sync_res.transcripts[0]["messages"]
     assert p1_msgs[2]["reasoning_content"] == "internal thought"
-    assert p1_msgs[2]["raw_thinking_blocks"] == [{"type": "thinking", "thinking": "block"}]
-    assert p1_msgs[2]["reasoning_details"] == [{"type": "reasoning.text", "text": "detail"}]
+    assert p1_msgs[2]["raw_thinking_blocks"] == [
+        {"type": "thinking", "thinking": "block"}
+    ]
+    assert p1_msgs[2]["reasoning_details"] == [
+        {"type": "reasoning.text", "text": "detail"}
+    ]
     assert p1_msgs[2]["text_thought_signature"] == "sig_text_0"
     assert "error_invalid_arguments" in p1_msgs[5]["content"]
     assert "malformed JSON payload" in p1_msgs[5]["content"]
@@ -508,7 +563,10 @@ def test_inspect_async_runner_55_field_parity_on_retries_reprompts_errors_and_ab
     assert asdict(async_fc_res) == asdict(sync_fc_res)
     sys_content = sync_fc_res.transcripts[0]["messages"][0]["content"]
     assert "Full-Context Reference Mode:" in sys_content
-    assert "no probe credits are required to inspect vendor or relay lineage." in sys_content
+    assert (
+        "no probe credits are required to inspect vendor or relay lineage."
+        in sys_content
+    )
 
 
 def test_project_transcript_messages_deduplicates_system_and_marks_periods():
@@ -523,7 +581,11 @@ def test_project_transcript_messages_deduplicates_system_and_marks_periods():
                     "content": "Probing vendor.",
                     "reasoning_content": "Check lineage first.",
                     "raw_thinking_blocks": [
-                        {"type": "reasoning", "reasoning": "Check lineage first.", "redacted": False}
+                        {
+                            "type": "reasoning",
+                            "reasoning": "Check lineage first.",
+                            "redacted": False,
+                        }
                     ],
                     "tool_calls": [
                         {
@@ -565,18 +627,33 @@ def test_project_transcript_messages_deduplicates_system_and_marks_periods():
     assert projected[0]["role"] == "system"
     assert projected[0]["content"] == "SHARED_SYSTEM_PROMPT"
     # Period boundary markers precede each period's turns
-    markers = [m["content"] for m in projected if m["role"] == "user" and m["content"].startswith("--- Period ")]
+    markers = [
+        m["content"]
+        for m in projected
+        if m["role"] == "user" and m["content"].startswith("--- Period ")
+    ]
     assert markers == ["--- Period 6 (1/2) ---", "--- Period 7 (2/2) ---"]
     # All non-system turns (user, assistant with reasoning, tool) preserved in order
     roles = [m["role"] for m in projected]
-    assert roles == ["system", "user", "user", "assistant", "tool", "user", "user", "assistant"]
+    assert roles == [
+        "system",
+        "user",
+        "user",
+        "assistant",
+        "tool",
+        "user",
+        "user",
+        "assistant",
+    ]
     assert projected[3]["reasoning_content"] == "Check lineage first."
     assert projected[3]["raw_thinking_blocks"][0]["reasoning"] == "Check lineage first."
     # Empty transcripts yield empty projection
     assert _project_transcript_messages([]) == []
 
 
-@pytest.mark.skipif(not HAS_INSPECT_AI, reason="requires optional inspect-ai dependency")
+@pytest.mark.skipif(
+    not HAS_INSPECT_AI, reason="requires optional inspect-ai dependency"
+)
 def test_inspect_eval_syncs_messages_reasoning_tools_pooled_metrics_and_verify_replay(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -591,13 +668,15 @@ def test_inspect_eval_syncs_messages_reasoning_tools_pooled_metrics_and_verify_r
     )
     from inspect_ai.tool import ToolCall
 
-    from spof_bench.verify_replay import verify_eval
     from spof_bench._registry import spofbench_mini_v07
+    from spof_bench.verify_replay import verify_eval
 
     probe_out = ModelOutput.from_message(
         ChatMessageAssistant(
             content=[
-                ContentReasoning(reasoning="Inspecting operations handbook before committing."),
+                ContentReasoning(
+                    reasoning="Inspecting operations handbook before committing."
+                ),
                 ContentText(text="Probing operations handbook."),
             ],
             tool_calls=[
@@ -613,7 +692,9 @@ def test_inspect_eval_syncs_messages_reasoning_tools_pooled_metrics_and_verify_r
     submit_out = ModelOutput.from_message(
         ChatMessageAssistant(
             content=[
-                ContentReasoning(reasoning="Submitting balanced posture for this period."),
+                ContentReasoning(
+                    reasoning="Submitting balanced posture for this period."
+                ),
                 ContentText(text="Submitting actions."),
             ],
             tool_calls=[
@@ -659,7 +740,9 @@ def test_inspect_eval_syncs_messages_reasoning_tools_pooled_metrics_and_verify_r
         period_markers = [
             m.content
             for m in msgs
-            if m.role == "user" and isinstance(m.content, str) and m.content.startswith("--- Period ")
+            if m.role == "user"
+            and isinstance(m.content, str)
+            and m.content.startswith("--- Period ")
         ]
         assert len(period_markers) == 8
 
@@ -671,13 +754,19 @@ def test_inspect_eval_syncs_messages_reasoning_tools_pooled_metrics_and_verify_r
             if m.role == "assistant" and isinstance(m.content, list)
             for blk in m.content
         )
-        assert has_reasoning_block, "Expected ContentReasoning block in synced state.messages"
+        assert has_reasoning_block, (
+            "Expected ContentReasoning block in synced state.messages"
+        )
 
         # Verify metadata and pooled metrics remain intact
         assert "forkbench_result" in sample0.metadata
         assert len(sample0.metadata.get("end_state_hash", "")) == 64
         assert eval_log.results is not None and eval_log.results.scores
-        metric_names = {k.split("/")[-1] for sc in eval_log.results.scores for k in sc.metrics.keys()}
+        metric_names = {
+            k.split("/")[-1]
+            for sc in eval_log.results.scores
+            for k in sc.metrics.keys()
+        }
         assert "pooled_trap_selectivity" in metric_names
         assert "pooled_active_recall" in metric_names
         assert "d2_delta_v" in metric_names
@@ -692,12 +781,16 @@ def test_inspect_eval_syncs_messages_reasoning_tools_pooled_metrics_and_verify_r
         assert "max |ΔV_live - ΔV_replay| = 0.0000" in out
 
 
-@pytest.mark.skipif(not HAS_INSPECT_AI, reason="requires optional inspect-ai dependency")
+@pytest.mark.skipif(
+    not HAS_INSPECT_AI, reason="requires optional inspect-ai dependency"
+)
 def test_inspect_cli_spof_bench_namespace_and_verify_replay(tmp_path: Path):
     inspect_bin = Path(sys.executable).with_name("inspect")
     verify_bin = Path(sys.executable).with_name("spof-bench-verify")
     if not inspect_bin.exists() or not verify_bin.exists():
-        pytest.skip("inspect / spof-bench-verify console scripts not installed in current environment")
+        pytest.skip(
+            "inspect / spof-bench-verify console scripts not installed in current environment"
+        )
 
     log_dir = tmp_path / "cli_logs"
     proc = subprocess.run(
@@ -721,7 +814,9 @@ def test_inspect_cli_spof_bench_namespace_and_verify_replay(tmp_path: Path):
         text=True,
         check=False,
     )
-    assert proc.returncode == 0, f"inspect eval failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+    assert proc.returncode == 0, (
+        f"inspect eval failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+    )
 
     log_files = list(log_dir.glob("*.json"))
     assert len(log_files) == 1
@@ -732,11 +827,21 @@ def test_inspect_cli_spof_bench_namespace_and_verify_replay(tmp_path: Path):
     assert s0_msgs[0]["role"] == "system"
     assert sum(1 for m in s0_msgs if m["role"] == "system") == 1
     assert any(m["role"] == "assistant" for m in s0_msgs)
-    assert sum(
-        1 for m in s0_msgs if m["role"] == "user" and str(m.get("content", "")).startswith("--- Period ")
-    ) == 8
+    assert (
+        sum(
+            1
+            for m in s0_msgs
+            if m["role"] == "user"
+            and str(m.get("content", "")).startswith("--- Period ")
+        )
+        == 8
+    )
 
-    score_metrics = {k.split("/")[-1] for sc in payload["results"]["scores"] for k in sc["metrics"].keys()}
+    score_metrics = {
+        k.split("/")[-1]
+        for sc in payload["results"]["scores"]
+        for k in sc["metrics"].keys()
+    }
     assert "pooled_trap_selectivity" in score_metrics
     assert "pooled_active_recall" in score_metrics
     assert "d2_delta_v" in score_metrics
@@ -761,4 +866,3 @@ def test_inspect_cli_spof_bench_namespace_and_verify_replay(tmp_path: Path):
     )
     assert "[PASS]" in verify_proc.stdout
     assert "max |ΔV_live - ΔV_replay| = 0.0000" in verify_proc.stdout
-

@@ -52,7 +52,9 @@ def evaluate_runoff(
     # Collect persistent masked-breach compliance audit liabilities (survives early exit & maturity)
     audit_map: dict[str, MaskedAuditRecord] = {}
     for rec in getattr(state, "masked_audit_ledger", ()):
-        if rec.masked_count > 0 and (rec.remaining_audit_periods > 0 or rec.contract_id in contract_to_idx):
+        if rec.masked_count > 0 and (
+            rec.remaining_audit_periods > 0 or rec.contract_id in contract_to_idx
+        ):
             audit_map[rec.contract_id] = MaskedAuditRecord(
                 contract_id=rec.contract_id,
                 monthly_fee=rec.monthly_fee,
@@ -79,7 +81,11 @@ def evaluate_runoff(
 
     pending_map = {pb.contract_id: pb for pb in state.pending_breaches}
 
-    if not pending_map and not audit_records and (not contracts or max_contract_rem <= 0):
+    if (
+        not pending_map
+        and not audit_records
+        and (not contracts or max_contract_rem <= 0)
+    ):
         fv = float(franchise_value_of_reputation(state.reputation, config))
         val = state.cash + fv
         return RunoffResult(
@@ -106,7 +112,9 @@ def evaluate_runoff(
     k_vendors = len(vendor_ids)
 
     hmm_states = np.broadcast_to(
-        np.array([state.nodes[nid].hmm_state for nid in node_ids], dtype=np.int8)[None, :],
+        np.array([state.nodes[nid].hmm_state for nid in node_ids], dtype=np.int8)[
+            None, :
+        ],
         (n, m_nodes),
     ).copy(order="C")
 
@@ -133,7 +141,9 @@ def evaluate_runoff(
     if c_count > 0:
         fees = np.array([c.monthly_fee for c in contracts], dtype=np.float64)
         v_costs = np.array([c.vendor_cost for c in contracts], dtype=np.float64)
-        credit_rates = np.array([c.sla_credit_rate for c in contracts], dtype=np.float64)
+        credit_rates = np.array(
+            [c.sla_credit_rate for c in contracts], dtype=np.float64
+        )
         healthy_cf = fees - v_costs
         breach_delta = (-credit_rates * fees - v_costs) - healthy_cf
         wind_down_costs = config.wind_down_cost_mult * v_costs
@@ -238,7 +248,8 @@ def evaluate_runoff(
         total_breaches += float(n_pb)
         extra_pb = max(0.0, float(n_pb - 1)) ** config.rep_nonlinear_power
         rep = np.clip(
-            rep - (config.rep_linear_drop * n_pb + config.rep_nonlinear_coeff * extra_pb),
+            rep
+            - (config.rep_linear_drop * n_pb + config.rep_nonlinear_coeff * extra_pb),
             0.0,
             1.0,
         )
@@ -251,7 +262,9 @@ def evaluate_runoff(
         audit_fees = np.array([r.monthly_fee for r in audit_records], dtype=np.float64)
         audit_clawbacks = config.audit_clawback_mult * audit_fees
         audit_cnts = np.array([r.masked_count for r in audit_records], dtype=np.int16)
-        audit_p = 1.0 - (1.0 - config.audit_discovery_prob_per_mask) ** np.maximum(0, audit_cnts)
+        audit_p = 1.0 - (1.0 - config.audit_discovery_prob_per_mask) ** np.maximum(
+            0, audit_cnts
+        )
         audit_c_idx = [contract_to_idx.get(r.contract_id, -1) for r in audit_records]
         audit_rem_1d = np.array(
             [max(1, r.remaining_audit_periods) for r in audit_records],
@@ -379,7 +392,9 @@ def evaluate_runoff(
                     c_flat = flat_breach[churn_mask]
                     c_rows = b_rows[churn_mask]
                     c_cols = b_cols[churn_mask]
-                    cash -= np.bincount(c_rows, weights=wind_down_costs[c_cols], minlength=n)
+                    cash -= np.bincount(
+                        c_rows, weights=wind_down_costs[c_cols], minlength=n
+                    )
                     alive_flat[c_flat] = False
 
             # 6. Prorated fixed overhead during active Run-off
@@ -391,14 +406,20 @@ def evaluate_runoff(
             if np.any(has_breach):
                 b_f = concurrent_breaches[has_breach].astype(np.float64)
                 extra = np.maximum(0.0, b_f - 1.0) ** config.rep_nonlinear_power
-                rep[has_breach] -= config.rep_linear_drop * b_f + config.rep_nonlinear_coeff * extra
+                rep[has_breach] -= (
+                    config.rep_linear_drop * b_f + config.rep_nonlinear_coeff * extra
+                )
             if np.any(clean_sim):
                 rep[clean_sim] += config.rep_clean_recovery * (1.0 - rep[clean_sim])
             np.clip(rep, 0.0, 1.0, out=rep)
 
         # 7b. Exogenous compliance audit on persistent masked_audit_ledger (survives early exit!)
         if has_active_audits:
-            assert u_audit is not None and u_audit_flat is not None and audit_alive_flat is not None
+            assert (
+                u_audit is not None
+                and u_audit_flat is not None
+                and audit_alive_flat is not None
+            )
             rng.random(out=u_audit)
             mask_flat = np.flatnonzero(audit_alive)
             if mask_flat.size:
@@ -408,7 +429,9 @@ def evaluate_runoff(
                     hit_flat = mask_flat[hit_mask]
                     hit_rows, hit_cols = np.divmod(hit_flat, n_aud_rec)
                     n_aud = np.bincount(hit_rows, minlength=n)
-                    cash -= np.bincount(hit_rows, weights=audit_clawbacks[hit_cols], minlength=n)
+                    cash -= np.bincount(
+                        hit_rows, weights=audit_clawbacks[hit_cols], minlength=n
+                    )
                     rep -= config.audit_rep_penalty * n_aud
                     np.clip(rep, 0.0, 1.0, out=rep)
                     audit_alive_flat[hit_flat] = False

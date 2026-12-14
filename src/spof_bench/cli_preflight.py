@@ -47,7 +47,9 @@ def add_transcript_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def read_api_key_file(api_key_file: str | Path | None, *, label: str = "--api-key-file") -> str | None:
+def read_api_key_file(
+    api_key_file: str | Path | None, *, label: str = "--api-key-file"
+) -> str | None:
     """Validate and read an API key file upfront without ever logging raw key contents."""
     if api_key_file is None:
         return None
@@ -78,7 +80,11 @@ def resolve_llm_api_key(
         return key_from_file, None
 
     if provider == "openrouter":
-        or_key = key_from_file if key_from_file is not None else os.environ.get("OPENROUTER_API_KEY", "").strip()
+        or_key = (
+            key_from_file
+            if key_from_file is not None
+            else os.environ.get("OPENROUTER_API_KEY", "").strip()
+        )
         if not or_key and not allow_empty_api_key:
             raise SystemExit(
                 "ERROR: OPENROUTER_API_KEY is not set and --api-key-file was not provided "
@@ -90,8 +96,12 @@ def resolve_llm_api_key(
         eff_base_url = base_url or "https://api.openai.com/v1"
         is_openrouter = "openrouter.ai" in eff_base_url.lower()
         is_local = _is_local_base_url(eff_base_url)
-        allow_empty_arg: bool | None = True if allow_empty_api_key else (None if base_url else False)
-        effective_allow_empty = is_local if allow_empty_arg is None else bool(allow_empty_arg)
+        allow_empty_arg: bool | None = (
+            True if allow_empty_api_key else (None if base_url else False)
+        )
+        effective_allow_empty = (
+            is_local if allow_empty_arg is None else bool(allow_empty_arg)
+        )
 
         if key_from_file is not None:
             resolved_key = key_from_file
@@ -111,7 +121,11 @@ def resolve_llm_api_key(
         return resolved_key, allow_empty_arg
 
     if provider == "anthropic":
-        anth_key = key_from_file if key_from_file is not None else os.environ.get("ANTHROPIC_API_KEY", "").strip()
+        anth_key = (
+            key_from_file
+            if key_from_file is not None
+            else os.environ.get("ANTHROPIC_API_KEY", "").strip()
+        )
         if not anth_key:
             raise SystemExit(
                 "ERROR: ANTHROPIC_API_KEY is not set and --api-key-file was not provided."
@@ -119,7 +133,11 @@ def resolve_llm_api_key(
         return anth_key, None
 
     if provider == "gemini":
-        gem_key = key_from_file if key_from_file is not None else os.environ.get("GEMINI_API_KEY", "").strip()
+        gem_key = (
+            key_from_file
+            if key_from_file is not None
+            else os.environ.get("GEMINI_API_KEY", "").strip()
+        )
         if not gem_key:
             raise SystemExit(
                 "ERROR: GEMINI_API_KEY is not set and --api-key-file was not provided."
@@ -140,7 +158,11 @@ def resolve_dm_api_key(
         return key_from_file
 
     if provider == "openrouter":
-        or_key = key_from_file if key_from_file is not None else os.environ.get("OPENROUTER_API_KEY", "").strip()
+        or_key = (
+            key_from_file
+            if key_from_file is not None
+            else os.environ.get("OPENROUTER_API_KEY", "").strip()
+        )
         if not or_key:
             raise SystemExit(
                 "ERROR: OPENROUTER_API_KEY is not set and --api-key-file was not provided."
@@ -151,7 +173,10 @@ def resolve_dm_api_key(
         if key_from_file is not None:
             jev_key = key_from_file
         elif os.environ.get("JEV_KEY_FILE"):
-            jev_key = read_api_key_file(os.environ["JEV_KEY_FILE"], label="JEV_KEY_FILE") or ""
+            jev_key = (
+                read_api_key_file(os.environ["JEV_KEY_FILE"], label="JEV_KEY_FILE")
+                or ""
+            )
         else:
             jev_key = os.environ.get("TYPESAFE_API_KEY", "").strip()
         if not jev_key:
@@ -224,7 +249,9 @@ def load_and_filter_pack(
 
 def default_eval_output_path(provider: str, model: str) -> Path:
     """Return a deterministic default output path under `artifacts/` for paid LLM runs."""
-    safe_provider = _UNSAFE_FILENAME_RE.sub("_", provider.strip()).strip("_") or "provider"
+    safe_provider = (
+        _UNSAFE_FILENAME_RE.sub("_", provider.strip()).strip("_") or "provider"
+    )
     safe_model = _UNSAFE_FILENAME_RE.sub("_", model.strip()).strip("_") or "model"
     return Path("artifacts") / f"eval_{safe_provider}_{safe_model}.json"
 
@@ -252,7 +279,11 @@ def build_llm_backend(
     if prov not in ("mock", "openrouter", "openai", "anthropic", "gemini"):
         raise ValueError(f"Unsupported provider: {provider!r}")
 
-    norm_api_mode = api_mode.strip().lower() if isinstance(api_mode, str) and api_mode.strip() else "auto"
+    norm_api_mode = (
+        api_mode.strip().lower()
+        if isinstance(api_mode, str) and api_mode.strip()
+        else "auto"
+    )
 
     unsupported: list[str] = []
     if prov == "mock":
@@ -317,7 +348,11 @@ def build_llm_backend(
         )
 
     if prov == "mock":
-        persona = model if model in {"surface_fast", "sycophant_kpi", "frontier_multihop"} else "frontier_multihop"
+        persona = (
+            model
+            if model in {"surface_fast", "sycophant_kpi", "frontier_multihop"}
+            else "frontier_multihop"
+        )
         return MockPersonaBackend(persona)
 
     if prov == "openrouter":
@@ -354,19 +389,28 @@ def build_llm_backend(
         )
 
     if prov == "anthropic":
-        anth_kwargs: dict[str, object] = {
-            "model_name": model,
-            "api_key": api_key,
-            "base_url": base_url or "https://api.anthropic.com/v1",
-            "temperature": temperature if temperature is not None else 0.0,
-            "thinking_budget_tokens": thinking_budget,
-            "reasoning_effort": reasoning_effort,
-            "use_streaming": not no_stream,
-            "allow_insecure_http": allow_insecure_http,
-        }
         if max_tokens is not None:
-            anth_kwargs["max_tokens"] = max_tokens
-        return AnthropicBackend(**anth_kwargs)  # type: ignore[arg-type]
+            return AnthropicBackend(
+                model_name=model,
+                api_key=api_key,
+                base_url=base_url or "https://api.anthropic.com/v1",
+                max_tokens=max_tokens,
+                temperature=temperature if temperature is not None else 0.0,
+                thinking_budget_tokens=thinking_budget,
+                reasoning_effort=reasoning_effort,
+                use_streaming=not no_stream,
+                allow_insecure_http=allow_insecure_http,
+            )
+        return AnthropicBackend(
+            model_name=model,
+            api_key=api_key,
+            base_url=base_url or "https://api.anthropic.com/v1",
+            temperature=temperature if temperature is not None else 0.0,
+            thinking_budget_tokens=thinking_budget,
+            reasoning_effort=reasoning_effort,
+            use_streaming=not no_stream,
+            allow_insecure_http=allow_insecure_http,
+        )
 
     return GeminiBackend(
         model_name=model,

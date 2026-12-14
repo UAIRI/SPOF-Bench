@@ -13,7 +13,8 @@ from .inspect_adapter import (
 )
 
 if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
-    from inspect_ai import Task, task as _inspect_task
+    from inspect_ai import Task
+    from inspect_ai import task as _inspect_task
 
     @_inspect_task
     def spofbench_core_v07(

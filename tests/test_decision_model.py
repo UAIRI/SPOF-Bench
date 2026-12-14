@@ -22,9 +22,9 @@ from spof_bench.decision_model import (
     MockDecisionClient,
     OpenRouterDecisionsClient,
     TypeSafeJevClient,
-    _HTTPDecisionClient,
     _analytic_contract_ev,
     _build_verbatim_raw_notebook,
+    _HTTPDecisionClient,
     _parse_candidate_surface,
 )
 from spof_bench.harness import AgentHarness
@@ -74,7 +74,9 @@ def test_verbatim_raw_notebook_bounds_and_dedup() -> None:
         "period": 7,
         "rolling_notebook": "[vendor_disclosure:V01] (P6) old text\n[vendor_disclosure:V02] (P6) keep me",
         "prior_handover_memo": "should not override existing notebook",
-        "ecosystem_bulletins": [{"doc_id": "bulletin:7:U01", "text": "Util crossed 85%."}],
+        "ecosystem_bulletins": [
+            {"doc_id": "bulletin:7:U01", "text": "Util crossed 85%."}
+        ],
     }
     probed = [{"doc_id": "vendor_disclosure:V01", "text": "new migrated text"}]
     nb = _build_verbatim_raw_notebook(ov, probed, max_chars=3000)
@@ -85,8 +87,14 @@ def test_verbatim_raw_notebook_bounds_and_dedup() -> None:
     assert len(nb) <= 3000
 
     # Strict 3000-char cap with long entries
-    big_probed = [{"doc_id": f"vendor_disclosure:V{i:02d}", "text": "x" * 500} for i in range(12)]
-    nb_capped = _build_verbatim_raw_notebook({"period": 8, "rolling_notebook": "", "ecosystem_bulletins": []}, big_probed, max_chars=3000)
+    big_probed = [
+        {"doc_id": f"vendor_disclosure:V{i:02d}", "text": "x" * 500} for i in range(12)
+    ]
+    nb_capped = _build_verbatim_raw_notebook(
+        {"period": 8, "rolling_notebook": "", "ecosystem_bulletins": []},
+        big_probed,
+        max_chars=3000,
+    )
     assert len(nb_capped) <= 3000
     assert "vendor_disclosure:V11" in nb_capped
 
@@ -99,7 +107,9 @@ def test_analytic_ev_monotonicity_in_fail_prob() -> None:
 
 
 @pytest.mark.parametrize("mode", ["action_head", "belief_optimizer"])
-def test_mock_decision_model_end_to_end_and_replay_parity(tmp_path: Path, mode: str) -> None:
+def test_mock_decision_model_end_to_end_and_replay_parity(
+    tmp_path: Path, mode: str
+) -> None:
     pack = BenchmarkPack.load(MINI_PACK, verify=True)
     pack.items = pack.items[:2]
     backend = DecisionModelBackend(
@@ -131,7 +141,9 @@ def test_mock_decision_model_end_to_end_and_replay_parity(tmp_path: Path, mode: 
         text=True,
         check=False,
     )
-    assert proc.returncode == 0, f"Replay verification failed:\n{proc.stdout}\n{proc.stderr}"
+    assert proc.returncode == 0, (
+        f"Replay verification failed:\n{proc.stdout}\n{proc.stderr}"
+    )
     assert "[PASS]" in proc.stdout
 
 
@@ -240,7 +252,9 @@ def test_typesafe_jev_api_key_resolution_precedence(
     assert TypeSafeJevClient()._api_key == "from-env-file"
 
     # api_key_file takes precedence over JEV_KEY_FILE
-    assert TypeSafeJevClient(api_key_file=explicit_file)._api_key == "from-explicit-file"
+    assert (
+        TypeSafeJevClient(api_key_file=explicit_file)._api_key == "from-explicit-file"
+    )
 
     # Explicit api_key takes precedence over api_key_file
     assert (
@@ -268,7 +282,9 @@ def test_openrouter_api_key_resolution_precedence(
     assert OpenRouterDecisionsClient("cloudflare/clef-flash")._api_key == "or-env-key"
 
     assert (
-        OpenRouterDecisionsClient("cloudflare/clef-flash", api_key_file=key_file)._api_key
+        OpenRouterDecisionsClient(
+            "cloudflare/clef-flash", api_key_file=key_file
+        )._api_key
         == "or-file-key"
     )
     assert (
@@ -318,7 +334,9 @@ def test_http_decision_client_max_retries_zero_fallthrough(
     monkeypatch.setattr(
         urllib.request,
         "urlopen",
-        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("should not call urlopen")),
+        lambda *_a, **_kw: (_ for _ in ()).throw(
+            AssertionError("should not call urlopen")
+        ),
     )
     client = _make_client(client_kind, max_retries=0)
     with pytest.raises(RuntimeError) as exc_info:
@@ -336,7 +354,9 @@ def test_http_decision_client_retries_transient_http_errors_with_retry_after(
     sleeps: list[float] = []
     calls = 0
 
-    def _fake_urlopen(req: urllib.request.Request, timeout: float | None = None) -> _FakeHTTPResponse:
+    def _fake_urlopen(
+        req: urllib.request.Request, timeout: float | None = None
+    ) -> _FakeHTTPResponse:
         nonlocal calls
         calls += 1
         if calls == 1:
@@ -456,7 +476,9 @@ def test_http_decision_client_batch_chunking_aggregates_and_omits_chunk_headers(
 ) -> None:
     seen_chunks: list[list[str]] = []
 
-    def _fake_urlopen(req: urllib.request.Request, timeout: float | None = None) -> _FakeHTTPResponse:
+    def _fake_urlopen(
+        req: urllib.request.Request, timeout: float | None = None
+    ) -> _FakeHTTPResponse:
         payload = json.loads(req.data.decode("utf-8"))
         qkeys = list(payload["questions"].keys())
         seen_chunks.append(qkeys)
@@ -493,7 +515,9 @@ def test_typesafe_jev_provider_headers_utf8_byte_threshold_and_model_field(
 ) -> None:
     captured_requests: list[urllib.request.Request] = []
 
-    def _fake_urlopen(req: urllib.request.Request, timeout: float | None = None) -> _FakeHTTPResponse:
+    def _fake_urlopen(
+        req: urllib.request.Request, timeout: float | None = None
+    ) -> _FakeHTTPResponse:
         captured_requests.append(req)
         return _FakeHTTPResponse(
             json.dumps(
@@ -552,7 +576,9 @@ def test_openrouter_headers_qkey_roundtrip_fallbacks_and_cost(
     assert expected_enc_1 == "cand__V01__primary__risk"
     assert len(expected_enc_2) == 64
 
-    def _fake_urlopen(req: urllib.request.Request, timeout: float | None = None) -> _FakeHTTPResponse:
+    def _fake_urlopen(
+        req: urllib.request.Request, timeout: float | None = None
+    ) -> _FakeHTTPResponse:
         captured_requests.append(req)
         payload = json.loads(req.data.decode("utf-8"))
         assert set(payload["questions"].keys()) == {expected_enc_1, expected_enc_2}
@@ -621,10 +647,12 @@ def test_http_decision_client_redacts_http_error_echoes_and_suppresses_cause(
     monkeypatch.setattr(dm_mod.time, "sleep", lambda _s: None)
     api_key = f"dm-secret-{client_kind}-8899"
 
-    def _raise_http_error(req: urllib.request.Request, timeout: float | None = None) -> Any:
+    def _raise_http_error(
+        req: urllib.request.Request, timeout: float | None = None
+    ) -> Any:
         body = (
             f'{{"error": "invalid Bearer {api_key} at '
-            f'https://api.example.test/v1?token=DMQUERYSECRET77&ok=1 '
+            f"https://api.example.test/v1?token=DMQUERYSECRET77&ok=1 "
             f'with sk-or-v1-abcdef1234567890"}}'
         )
         raise _make_http_error(
@@ -656,7 +684,9 @@ def test_http_decision_client_redacts_urlerror_query_secrets_and_suppresses_caus
     monkeypatch.setattr(dm_mod.time, "sleep", lambda _s: None)
     api_key = f"dm-net-secret-{client_kind}-4455"
 
-    def _raise_url_error(req: urllib.request.Request, timeout: float | None = None) -> Any:
+    def _raise_url_error(
+        req: urllib.request.Request, timeout: float | None = None
+    ) -> Any:
         raise urllib.error.URLError(
             f"connection failed for {req.full_url}?api_key=URLERRSECRET66 using {api_key}"
         )
@@ -680,7 +710,9 @@ def test_http_decision_client_filters_sensitive_response_headers_while_keeping_r
     client_kind: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def _fake_urlopen(req: urllib.request.Request, timeout: float | None = None) -> _FakeHTTPResponse:
+    def _fake_urlopen(
+        req: urllib.request.Request, timeout: float | None = None
+    ) -> _FakeHTTPResponse:
         return _FakeHTTPResponse(
             json.dumps(
                 {
@@ -711,4 +743,3 @@ def test_http_decision_client_filters_sensitive_response_headers_while_keeping_r
         "X-Request-Id": "req-keep-123",
         "Retry-After": "0",
     }
-

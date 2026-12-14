@@ -51,6 +51,9 @@ inspect = [
 ]
 dev = [
     "pytest>=8.0",
+    "mypy>=1.11",
+    "pre-commit>=3.7",
+    "ruff>=0.11,<0.18",
 ]
 
 [project.scripts]
@@ -95,3 +98,27 @@ include = [
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.mypy]
+python_version = "3.11"
+mypy_path = "src"
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+[[tool.mypy.overrides]]
+module = [
+    "inspect_ai",
+    "inspect_ai.*",
+    "scipy",
+    "scipy.*",
+    "sklearn",
+    "sklearn.*",
+]
+ignore_missing_imports = true
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W", "I", "B", "UP"]

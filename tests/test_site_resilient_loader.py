@@ -68,12 +68,20 @@ def test_404_page_uses_root_relative_assets_and_navigation_links() -> None:
         "/methodology.html",
         "/submit.html",
     ):
-        assert expected_route in parser.links, f"404.html missing root-relative link {expected_route}"
+        assert expected_route in parser.links, (
+            f"404.html missing root-relative link {expected_route}"
+        )
 
     # Ensure zero relative local links/assets remain
     all_local = [
         ref
-        for ref in (parser.links + parser.stylesheets + parser.icons + parser.images + parser.scripts)
+        for ref in (
+            parser.links
+            + parser.stylesheets
+            + parser.icons
+            + parser.images
+            + parser.scripts
+        )
         if not ref.startswith(("http://", "https://", "#"))
     ]
     for ref in all_local:
@@ -85,21 +93,33 @@ def test_all_five_page_scripts_use_shared_loader_and_guard_listeners() -> None:
     for script in PAGE_SCRIPTS:
         src = script.read_text(encoding="utf-8")
         assert "withDataLoader" in src, f"{script.name} must use SPOF.withDataLoader"
-        assert "init().catch(" not in src, f"{script.name} must not have silent console-only catch"
-        assert re.search(r"let (controlsBound|langBound|estimatorBound) = false;", src), (
+        assert "init().catch(" not in src, (
+            f"{script.name} must not have silent console-only catch"
+        )
+        assert re.search(
+            r"let (controlsBound|langBound|estimatorBound) = false;", src
+        ), (
             f"{script.name} must guard one-time listener binding against duplicate retry listeners"
         )
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
+@pytest.mark.skipif(
+    shutil.which("node") is None, reason="Node.js runtime not available"
+)
 def test_site_js_syntax_check() -> None:
     """All modified vanilla JS files must pass Node.js syntax check."""
     for js_file in [COMMON_JS, I18N_JS, *PAGE_SCRIPTS]:
-        proc = subprocess.run(["node", "--check", str(js_file)], capture_output=True, text=True)
-        assert proc.returncode == 0, f"node --check failed on {js_file.name}: {proc.stderr}"
+        proc = subprocess.run(
+            ["node", "--check", str(js_file)], capture_output=True, text=True
+        )
+        assert proc.returncode == 0, (
+            f"node --check failed on {js_file.name}: {proc.stderr}"
+        )
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
+@pytest.mark.skipif(
+    shutil.which("node") is None, reason="Node.js runtime not available"
+)
 def test_i18n_works_when_local_storage_throws_security_error() -> None:
     """i18n.js must initialize cleanly and switch EN <-> ZH when localStorage throws SecurityError."""
     driver = r"""
@@ -183,7 +203,9 @@ process.stdout.write(JSON.stringify({
   dispatched,
 }));
 """
-    proc = subprocess.run(["node", "-e", driver, str(I18N_JS)], check=True, capture_output=True, text=True)
+    proc = subprocess.run(
+        ["node", "-e", driver, str(I18N_JS)], check=True, capture_output=True, text=True
+    )
     out = json.loads(proc.stdout)
     assert out["defined"] is True
     assert out["initialLang"] == "en"
@@ -194,7 +216,9 @@ process.stdout.write(JSON.stringify({
     assert out["dispatched"] == [{"lang": "zh"}, {"lang": "en"}]
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
+@pytest.mark.skipif(
+    shutil.which("node") is None, reason="Node.js runtime not available"
+)
 def test_common_js_resilient_loader_timeout_xss_and_retry() -> None:
     """Verify loadJSON timeout, XSS escaping in error cards, retry recovery, and langchange re-rendering."""
     driver = r"""
@@ -347,7 +371,12 @@ const { loadJSON, withDataLoader } = sandbox.window.SPOF;
   }));
 })();
 """
-    proc = subprocess.run(["node", "-e", driver, str(COMMON_JS)], check=True, capture_output=True, text=True)
+    proc = subprocess.run(
+        ["node", "-e", driver, str(COMMON_JS)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
     out = json.loads(proc.stdout)
 
     assert out["isTimeout"] is True

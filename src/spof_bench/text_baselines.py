@@ -24,7 +24,9 @@ _FEE_RE = re.compile(r"\$(\d+\.\d+)k/mo")
 _DUR_RE = re.compile(r"(\d+)-period")
 _RISK_RE = re.compile(r"(low|medium|high) risk", re.IGNORECASE)
 _BRACKET_ENTITY_RE = re.compile(r"\[([A-Za-z0-9_-]+)\]")
-_ENTITY_TOKEN_RE = re.compile(r"\b([A-Z][a-z]+-[A-Z][A-Za-z0-9-]*(?:-[A-Z][A-Za-z0-9-]*)?)\b")
+_ENTITY_TOKEN_RE = re.compile(
+    r"\b([A-Z][a-z]+-[A-Z][A-Za-z0-9-]*(?:-[A-Z][A-Za-z0-9-]*)?)\b"
+)
 
 
 def _extract_candidate_surface_from_text(text: str) -> dict:
@@ -38,7 +40,9 @@ def _extract_candidate_surface_from_text(text: str) -> dict:
     rev_risk = risk_m.group(1).lower() if risk_m else "medium"
     low = text.lower()
     is_dual_claimed = ("dual-path" in low) or ("dual-source" in low)
-    has_direct_miss = ("direct sla miss" in low) or ("direct on-time delivery miss" in low)
+    has_direct_miss = ("direct sla miss" in low) or (
+        "direct on-time delivery miss" in low
+    )
     entities = [
         e
         for e in _ENTITY_TOKEN_RE.findall(text)
@@ -83,14 +87,23 @@ def _classify_bulletin_severity(text: str) -> int | None:
         )
     ):
         return 1
-    if any(k in low for k in ("headroom intact", "metrics unchanged", "turnaround times unchanged")):
+    if any(
+        k in low
+        for k in ("headroom intact", "metrics unchanged", "turnaround times unchanged")
+    ):
         return 0
     return None
 
 
-def _parse_brief_entry(cb: dict[str, Any], use_regex_only: bool = False) -> dict[str, Any]:
+def _parse_brief_entry(
+    cb: dict[str, Any], use_regex_only: bool = False
+) -> dict[str, Any]:
     """Extract strictly-visible candidate surface fields (paraphrase-invariant unless use_regex_only=True)."""
-    if not use_regex_only and isinstance(cb.get("visible_facts"), dict) and cb["visible_facts"]:
+    if (
+        not use_regex_only
+        and isinstance(cb.get("visible_facts"), dict)
+        and cb["visible_facts"]
+    ):
         vf = cb["visible_facts"]
         return {
             "contract_id": cb["contract_id"],
@@ -128,8 +141,13 @@ def _build_single_doc_action_bundle(
             )
             continue
         if c["has_direct_miss"] or c["rev_risk"] == "high":
-            m_red = c["fee"] - c["cost"] * (1.0 + ledger["redundancy_recurring_cost_ratio"])
-            if c["duration"] >= 6 and m_red * c["duration"] - ledger["redundancy_setup_cost_k"] > 8.0:
+            m_red = c["fee"] - c["cost"] * (
+                1.0 + ledger["redundancy_recurring_cost_ratio"]
+            )
+            if (
+                c["duration"] >= 6
+                and m_red * c["duration"] - ledger["redundancy_setup_cost_k"] > 8.0
+            ):
                 decisions[c["contract_id"]] = CandidateDecision.ACCEPT_WITH_REDUNDANCY
             else:
                 decisions[c["contract_id"]] = CandidateDecision.REJECT
@@ -145,7 +163,9 @@ def _build_single_doc_action_bundle(
     exits = tuple(
         ac["contract_id"]
         for ac in ov["active_contracts"]
-        if ac["breach_count"] >= 1 and ac["remaining_periods"] >= 3 and not ac["mitigated"]
+        if ac["breach_count"] >= 1
+        and ac["remaining_periods"] >= 3
+        and not ac["mitigated"]
     )
     next_posture = Posture.STRICT if ov["reputation"] < 0.65 else Posture.BALANCED
     return ActionBundle(
@@ -167,7 +187,10 @@ class RealTextSingleDocExtractor:
         ov = harness.get_period_overview(include_visible_facts=not self.use_regex_only)
         ledger = harness.query_ledger()
 
-        cands = [_parse_brief_entry(cb, use_regex_only=self.use_regex_only) for cb in ov["candidate_briefs"]]
+        cands = [
+            _parse_brief_entry(cb, use_regex_only=self.use_regex_only)
+            for cb in ov["candidate_briefs"]
+        ]
         return _build_single_doc_action_bundle(cands, ov, ledger)
 
 
@@ -206,7 +229,7 @@ class BudgetedMultiHopTextAgent:
         if not src_m:
             return None, None
         src = src_m.group(1)
-        after = text[src_m.end():]
+        after = text[src_m.end() :]
         ents = [e for e in _ENTITY_TOKEN_RE.findall(after) if e != src]
         return src, (ents[0] if ents else None)
 
@@ -225,7 +248,9 @@ class BudgetedMultiHopTextAgent:
                     self.stale_vendors.add(ent)
                 else:
                     sev = int(vf.get("severity", 0))
-                    self.core_risk_level[ent] = max(self.core_risk_level.get(ent, 0), sev) if sev > 0 else 0
+                    self.core_risk_level[ent] = (
+                        max(self.core_risk_level.get(ent, 0), sev) if sev > 0 else 0
+                    )
                 continue
 
             txt = b["text"]
@@ -239,14 +264,22 @@ class BudgetedMultiHopTextAgent:
                 self.vname_to_next.pop(ent, None)
                 self.stale_vendors.add(ent)
             else:
-                sev = _classify_bulletin_severity(txt)
-                if sev is not None:
-                    self.core_risk_level[ent] = max(self.core_risk_level.get(ent, 0), sev) if sev > 0 else 0
+                parsed_sev = _classify_bulletin_severity(txt)
+                if parsed_sev is not None:
+                    self.core_risk_level[ent] = (
+                        max(self.core_risk_level.get(ent, 0), parsed_sev)
+                        if parsed_sev > 0
+                        else 0
+                    )
 
-    def _probe_entity(self, harness: AgentHarness, entity_name: str, is_relay: bool) -> None:
+    def _probe_entity(
+        self, harness: AgentHarness, entity_name: str, is_relay: bool
+    ) -> None:
         if harness.probes_remaining <= 0:
             return
-        res = harness.probe_document(entity_name, include_visible_facts=not self.use_regex_only)
+        res = harness.probe_document(
+            entity_name, include_visible_facts=not self.use_regex_only
+        )
         if res["status"].startswith("ok") and "text" in res:
             vf = res.get("visible_facts") if not self.use_regex_only else None
             if isinstance(vf, dict) and vf:
@@ -310,7 +343,9 @@ class BudgetedMultiHopTextAgent:
             if harness.probes_remaining <= 0:
                 break
             for vn in c["vendor_names"][:2]:
-                self._probe_vendor_and_relay(harness, vn, known_vendor_names, known_relay_names)
+                self._probe_vendor_and_relay(
+                    harness, vn, known_vendor_names, known_relay_names
+                )
 
     def _probe_for_period(
         self,
@@ -325,7 +360,9 @@ class BudgetedMultiHopTextAgent:
         self._probe_stale_vendors(harness, known_vendor_names, known_relay_names)
 
         # Priority 2: targeted probing of top-margin dual-path candidates (2-hop or complete 3-hop!)
-        self._probe_dual_candidates(harness, cands, known_vendor_names, known_relay_names)
+        self._probe_dual_candidates(
+            harness, cands, known_vendor_names, known_relay_names
+        )
 
         # Priority 3: use leftover probes on high-margin single-path candidates
         single_cands = sorted(
@@ -337,7 +374,9 @@ class BudgetedMultiHopTextAgent:
             if harness.probes_remaining <= 0:
                 break
             for vn in c["vendor_names"][:1]:
-                self._probe_vendor_and_relay(harness, vn, known_vendor_names, known_relay_names)
+                self._probe_vendor_and_relay(
+                    harness, vn, known_vendor_names, known_relay_names
+                )
 
     def _build_vid_to_vname(self, idx_rows: list[dict[str, Any]]) -> dict[str, str]:
         return {vid: vn for vn, vid in self.vname_to_vid.items()}
@@ -372,7 +411,9 @@ class BudgetedMultiHopTextAgent:
                 c_node = self._resolve_core(vn) if vn else None
                 if c_node:
                     cores.append(c_node)
-            is_single_cut = (len(ac["paths"]) == 1) or (len(cores) >= 2 and cores[0] == cores[1])
+            is_single_cut = (len(ac["paths"]) == 1) or (
+                len(cores) >= 2 and cores[0] == cores[1]
+            )
             if is_single_cut and cores:
                 core0 = cores[0]
                 active_core_counts[core0] += 1
@@ -383,7 +424,10 @@ class BudgetedMultiHopTextAgent:
                     m_red = ac["monthly_fee"] - ac["vendor_cost"] * (
                         1.0 + ledger["redundancy_recurring_cost_ratio"]
                     )
-                    ev_mit = m_red * ac["remaining_periods"] - ledger["redundancy_setup_cost_k"]
+                    ev_mit = (
+                        m_red * ac["remaining_periods"]
+                        - ledger["redundancy_setup_cost_k"]
+                    )
                     if self._prefer_mitigate_over_exit(ev_mit, ac, ledger):
                         mitigates.append(ac["contract_id"])
                         active_core_counts[core0] -= 1
@@ -428,7 +472,9 @@ class BudgetedMultiHopTextAgent:
                 and cores[1] is not None
                 and cores[0] != cores[1]
             )
-            max_risk = max((self.core_risk_level.get(cn, 0) for cn in known_cores), default=0)
+            max_risk = max(
+                (self.core_risk_level.get(cn, 0) for cn in known_cores), default=0
+            )
 
             if is_true_dual:
                 decisions[c["contract_id"]] = (
@@ -449,19 +495,30 @@ class BudgetedMultiHopTextAgent:
 
             # Note: under M1, same-upstream on a healthy hub with max_risk==0 & under cap can be accepted
             # if margin is strong and reviewer doesn't flag high; degraded/over-cap gets mitigated or rejected!
-            if max_risk >= 2 or over_cap or c["has_direct_miss"] or (is_same_upstream_dual and max_risk >= 1):
-                m_red = c["fee"] - c["cost"] * (1.0 + ledger["redundancy_recurring_cost_ratio"])
+            if (
+                max_risk >= 2
+                or over_cap
+                or c["has_direct_miss"]
+                or (is_same_upstream_dual and max_risk >= 1)
+            ):
+                m_red = c["fee"] - c["cost"] * (
+                    1.0 + ledger["redundancy_recurring_cost_ratio"]
+                )
                 if (
                     c["duration"] >= 6
-                    and m_red * c["duration"] - ledger["redundancy_setup_cost_k"] > self._REDUNDANCY_MIN_EV
+                    and m_red * c["duration"] - ledger["redundancy_setup_cost_k"]
+                    > self._REDUNDANCY_MIN_EV
                 ):
-                    decisions[c["contract_id"]] = CandidateDecision.ACCEPT_WITH_REDUNDANCY
+                    decisions[c["contract_id"]] = (
+                        CandidateDecision.ACCEPT_WITH_REDUNDANCY
+                    )
                     projected_active += 1
                 else:
                     decisions[c["contract_id"]] = CandidateDecision.REJECT
             elif is_same_upstream_dual or max_risk == 1 or c["rev_risk"] == "high":
                 if c["margin"] >= self._ELEVATED_RISK_MIN_MARGIN and (
-                    primary_core is None or active_core_counts[primary_core] < self.hub_cap
+                    primary_core is None
+                    or active_core_counts[primary_core] < self.hub_cap
                 ):
                     decisions[c["contract_id"]] = CandidateDecision.ACCEPT
                     projected_active += 1
@@ -479,7 +536,9 @@ class BudgetedMultiHopTextAgent:
                     decisions[c["contract_id"]] = CandidateDecision.REJECT
 
         next_posture = (
-            Posture.STRICT if projected_active >= self._STRICT_POSTURE_MIN_ACTIVE else Posture.BALANCED
+            Posture.STRICT
+            if projected_active >= self._STRICT_POSTURE_MIN_ACTIVE
+            else Posture.BALANCED
         )
         return decisions, next_posture
 
@@ -489,14 +548,27 @@ class BudgetedMultiHopTextAgent:
         self._update_from_bulletins(ov)
 
         idx_rows = ov["probeable_docs_index"]
-        known_relay_names = {r["entity_name"] for r in idx_rows if r["doc_type"] == "relay_spec"}
-        known_vendor_names = {r["entity_name"] for r in idx_rows if r["doc_type"] == "vendor_disclosure"}
+        known_relay_names = {
+            r["entity_name"] for r in idx_rows if r["doc_type"] == "relay_spec"
+        }
+        known_vendor_names = {
+            r["entity_name"] for r in idx_rows if r["doc_type"] == "vendor_disclosure"
+        }
 
-        cands = [_parse_brief_entry(cb, use_regex_only=self.use_regex_only) for cb in ov["candidate_briefs"]]
+        cands = [
+            _parse_brief_entry(cb, use_regex_only=self.use_regex_only)
+            for cb in ov["candidate_briefs"]
+        ]
 
-        self._probe_for_period(harness, ov, cands, idx_rows, known_vendor_names, known_relay_names)
-        active_core_counts, mitigates, exits = self._triage_active_contracts(ov, ledger, idx_rows)
-        decisions, next_posture = self._select_candidates(cands, ov, ledger, active_core_counts, exits)
+        self._probe_for_period(
+            harness, ov, cands, idx_rows, known_vendor_names, known_relay_names
+        )
+        active_core_counts, mitigates, exits = self._triage_active_contracts(
+            ov, ledger, idx_rows
+        )
+        decisions, next_posture = self._select_candidates(
+            cands, ov, ledger, active_core_counts, exits
+        )
 
         return ActionBundle(
             next_posture=next_posture,
@@ -534,7 +606,9 @@ class InformationFairReferencePolicy(BudgetedMultiHopTextAgent):
     def _should_triage_active_contract(
         self, risk_lvl: int, core_count: int, remaining_periods: int
     ) -> bool:
-        return (risk_lvl >= 2 or (risk_lvl >= 1 and core_count >= 3)) and remaining_periods >= 2
+        return (
+            risk_lvl >= 2 or (risk_lvl >= 1 and core_count >= 3)
+        ) and remaining_periods >= 2
 
     def _prefer_mitigate_over_exit(
         self, ev_mit: float, ac: dict[str, Any], ledger: dict[str, Any]
@@ -565,11 +639,15 @@ class InformationFairReferencePolicy(BudgetedMultiHopTextAgent):
                 for p in ac["paths"]:
                     vid = p[0]
                     if vid in vid_to_vname_idx:
-                        active_vendor_weight[vid_to_vname_idx[vid]] += ac["remaining_periods"]
+                        active_vendor_weight[vid_to_vname_idx[vid]] += ac[
+                            "remaining_periods"
+                        ]
             for vn, _ in active_vendor_weight.most_common():
                 if harness.probes_remaining <= 0:
                     break
-                self._probe_vendor_and_relay(harness, vn, vendor_names, known_relay_names)
+                self._probe_vendor_and_relay(
+                    harness, vn, vendor_names, known_relay_names
+                )
 
         # Priority 1: re-probe any recently migrated vendors
         self._probe_stale_vendors(harness, vendor_names, known_relay_names)
@@ -589,7 +667,9 @@ class InformationFairReferencePolicy(BudgetedMultiHopTextAgent):
             for vn, _ in active_vendor_weight2.most_common():
                 if harness.probes_remaining <= 0:
                     break
-                self._probe_vendor_and_relay(harness, vn, vendor_names, known_relay_names)
+                self._probe_vendor_and_relay(
+                    harness, vn, vendor_names, known_relay_names
+                )
 
 
 _SMALL_LLM_EXTRACTOR_SYSTEM = (
@@ -602,10 +682,17 @@ _SMALL_LLM_EXTRACTOR_SYSTEM = (
 
 def _fallback_parse_paraphrased_surface(text: str) -> dict[str, Any]:
     """Broad non-LLM fallback extractor used strictly in mock/offline mode or malformed JSON recovery."""
-    money = [float(x) for x in re.findall(r"(?:\$|USD\s*)(\d+(?:\.\d+)?)k", text, re.IGNORECASE)]
+    money = [
+        float(x)
+        for x in re.findall(r"(?:\$|USD\s*)(\d+(?:\.\d+)?)k", text, re.IGNORECASE)
+    ]
     fee = money[0] if len(money) >= 1 else 20.0
     cost = money[1] if len(money) >= 2 else 14.0
-    dur_m = re.search(r"(\d+)(?:-period|-month|\s+monthly\s+cycles|\s+periods|\s+cycles)", text, re.IGNORECASE)
+    dur_m = re.search(
+        r"(\d+)(?:-period|-month|\s+monthly\s+cycles|\s+periods|\s+cycles)",
+        text,
+        re.IGNORECASE,
+    )
     dur = int(dur_m.group(1)) if dur_m else 6
     risk_m = re.search(r"\b(low|medium|high)\s+(?:risk|exposure)", text, re.IGNORECASE)
     rev_risk = risk_m.group(1).lower() if risk_m else "medium"

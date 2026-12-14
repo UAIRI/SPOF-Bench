@@ -17,12 +17,10 @@ from spof_bench.benchmark_pack import BenchmarkPack, resolve_pack_path
 from spof_bench.replay_metrics import (
     D3_BELIEF_REVISION_KEYS,
     PROBE_CATEGORY_KEYS,
-    replay_item_actions,
 )
 from spof_bench.runner import BenchmarkRunner, MockPersonaBackend
+from spof_bench.verify_replay import main as verify_main
 from spof_bench.verify_replay import (
-    extract_actions,
-    main as verify_main,
     verify_and_replay_eval,
     verify_eval,
 )
@@ -67,13 +65,26 @@ def test_partial_1_item_submission_rejected_by_require_group_base(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """A 1-item cherry-picked Core submission must exit non-zero and report 63 missing base items."""
-    src = json.loads((SUBMISSIONS_DIR / "gemini-4-neon.submission.json").read_text(encoding="utf-8"))
+    src = json.loads(
+        (SUBMISSIONS_DIR / "gemini-4-neon.submission.json").read_text(encoding="utf-8")
+    )
     partial = copy.deepcopy(src)
     partial["items"] = [src["items"][0]]
     p = _write_json(tmp_path / "partial_1_item.submission.json", partial)
 
     with pytest.raises(SystemExit) as exc_info:
-        verify_main(["--pack", "core", "--eval", str(p), "--require-group", "base", "--tol", "1e-4"])
+        verify_main(
+            [
+                "--pack",
+                "core",
+                "--eval",
+                str(p),
+                "--require-group",
+                "base",
+                "--tol",
+                "1e-4",
+            ]
+        )
     assert exc_info.value.code != 0
     captured = capsys.readouterr()
     assert "[PASS]" not in captured.out
@@ -94,13 +105,26 @@ def test_tampered_diagnostic_count_rejected_with_field_name(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Tampering any action-derived diagnostic count on a 64-item submission must fail and name the field."""
-    src = json.loads((SUBMISSIONS_DIR / "gemini-4-neon.submission.json").read_text(encoding="utf-8"))
+    src = json.loads(
+        (SUBMISSIONS_DIR / "gemini-4-neon.submission.json").read_text(encoding="utf-8")
+    )
     tampered = copy.deepcopy(src)
     tampered["items"][0][tampered_field] = int(tampered["items"][0][tampered_field]) + 1
     p = _write_json(tmp_path / f"tampered_{tampered_field}.submission.json", tampered)
 
     with pytest.raises(SystemExit) as exc_info:
-        verify_main(["--pack", "core", "--eval", str(p), "--require-group", "base", "--tol", "1e-4"])
+        verify_main(
+            [
+                "--pack",
+                "core",
+                "--eval",
+                str(p),
+                "--require-group",
+                "base",
+                "--tol",
+                "1e-4",
+            ]
+        )
     assert exc_info.value.code != 0
     captured = capsys.readouterr()
     assert "[PASS]" not in captured.out
@@ -133,7 +157,9 @@ def test_all_committed_submissions_pass_require_group_base(
     subs = sorted(SUBMISSIONS_DIR.glob("*.submission.json"))
     assert len(subs) >= 13
     for sub in subs:
-        rc = verify_eval("core", sub, tol=1e-4, require_group="base", expected_runoff_samples=1500)
+        rc = verify_eval(
+            "core", sub, tol=1e-4, require_group="base", expected_runoff_samples=1500
+        )
         out = capsys.readouterr().out
         assert rc == 0, f"{sub.name} failed verification"
         assert "[PASS] verified 64 items" in out
@@ -152,7 +178,9 @@ def test_export_submission_v2_and_ingest_llm_and_sync(
     native_path = _write_json(tmp_path / "native_mini_base.json", mini_base_native_eval)
     v2_path = tmp_path / "mini_v2.submission.json"
 
-    rc = verify_eval("mini", native_path, tol=1e-4, require_group="base", export_submission=v2_path)
+    rc = verify_eval(
+        "mini", native_path, tol=1e-4, require_group="base", export_submission=v2_path
+    )
     assert rc == 0
     assert v2_path.exists()
     assert v2_path.stat().st_size < 500_000
@@ -230,7 +258,10 @@ def test_export_submission_v2_and_ingest_llm_and_sync(
     assert isinstance(ingested["pct_bal_ref"], float)
     assert isinstance(ingested["underlying_probe_pct"], float)
     assert ingested["underlying_probe_pct"] > 0.0
-    assert ingested["splits"]["all"]["underlying_probe_pct"] == ingested["underlying_probe_pct"]
+    assert (
+        ingested["splits"]["all"]["underlying_probe_pct"]
+        == ingested["underlying_probe_pct"]
+    )
 
 
 def test_ingest_parity_with_existing_leaderboard_llm_and_dm(tmp_path: Path) -> None:
@@ -287,7 +318,9 @@ def test_ingest_parity_with_existing_leaderboard_llm_and_dm(tmp_path: Path) -> N
         "total_tokens_m",
         "cache_hit_pct",
     ):
-        assert g_entry[field] == g_ref[field], f"LLM parity mismatch on {field}: {g_entry[field]} != {g_ref[field]}"
+        assert g_entry[field] == g_ref[field], (
+            f"LLM parity mismatch on {field}: {g_entry[field]} != {g_ref[field]}"
+        )
 
     # Dry-run ingest clef-2 (Decision Model)
     proc_dm = subprocess.run(
@@ -328,12 +361,16 @@ def test_ingest_parity_with_existing_leaderboard_llm_and_dm(tmp_path: Path) -> N
         "is_decision_model",
         "is_full_context",
     ):
-        assert c_entry[field] == c_ref[field], f"DM parity mismatch on {field}: {c_entry[field]} != {c_ref[field]}"
+        assert c_entry[field] == c_ref[field], (
+            f"DM parity mismatch on {field}: {c_entry[field]} != {c_ref[field]}"
+        )
 
 
 def test_leaderboard_and_site_benchmark_data_in_sync() -> None:
     """results/leaderboard_v0.7.json and site/data/benchmark_data.json must remain byte-for-byte identical."""
-    assert LEADERBOARD_PATH.read_text(encoding="utf-8") == SITE_DATA_PATH.read_text(encoding="utf-8")
+    assert LEADERBOARD_PATH.read_text(encoding="utf-8") == SITE_DATA_PATH.read_text(
+        encoding="utf-8"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -341,7 +378,9 @@ def test_leaderboard_and_site_benchmark_data_in_sync() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js runtime not available")
+@pytest.mark.skipif(
+    shutil.which("node") is None, reason="Node.js runtime not available"
+)
 def test_leaderboard_js_renders_v2_and_minimal_v1_without_errors_or_undefined() -> None:
     """Rendering both a v2 ingested entry and a minimal v1 entry must produce zero TypeErrors,
     zero 'undefined%' strings, and zero mislabeled 'Full-Ctx' cells on non-full-context entries."""
@@ -619,7 +658,9 @@ vm.runInContext(lbSrc, ctx);
         assert "undefined%" not in html, f"{key} contained 'undefined%'"
         assert "null%" not in html, f"{key} contained 'null%'"
         assert "NaN" not in html, f"{key} contained 'NaN'"
-        assert "Full-Ctx" not in html, f"{key} mislabeled non-full-context LLM as 'Full-Ctx'"
+        assert "Full-Ctx" not in html, (
+            f"{key} mislabeled non-full-context LLM as 'Full-Ctx'"
+        )
 
     # v2 entry appears on Primary-Doc % Pareto chart, while minimal v1 (null probe pct) does not
     assert 'data-key="ext-v2-llm"' in res["paretoProbeSvg"]
@@ -753,7 +794,9 @@ def test_full_context_ablation_probe_check_uniform_in_strict_transcripts(
     p = _write_json(tmp_path / "strict_full_ctx_conflict.json", bad)
 
     for strict in (False, True):
-        rc = verify_eval("mini", p, require_group="base", tol=1e-4, strict_transcripts=strict)
+        rc = verify_eval(
+            "mini", p, require_group="base", tol=1e-4, strict_transcripts=strict
+        )
         captured = capsys.readouterr()
         assert rc == 1
         assert "[PASS]" not in captured.out
@@ -769,7 +812,9 @@ def test_strict_transcripts_does_not_rerun_replay_item_actions(
     import spof_bench.verify_replay as vr
 
     def _forbid_second_replay(*args: Any, **kwargs: Any) -> Any:
-        raise AssertionError("replay_item_actions must not be called during --strict-transcripts mode")
+        raise AssertionError(
+            "replay_item_actions must not be called during --strict-transcripts mode"
+        )
 
     monkeypatch.setattr(vr, "replay_item_actions", _forbid_second_replay)
 
@@ -797,7 +842,9 @@ def test_ingest_dm_with_false_or_null_full_context_ablation_remains_full_context
     fc_value: bool | None,
 ) -> None:
     """Blocker #4: DM submissions carrying full_context_ablation=False/None must still classify as is_full_context=True."""
-    src = json.loads((SUBMISSIONS_DIR / "clef-2.submission.json").read_text(encoding="utf-8"))
+    src = json.loads(
+        (SUBMISSIONS_DIR / "clef-2.submission.json").read_text(encoding="utf-8")
+    )
     modified = copy.deepcopy(src)
     modified["run_metadata"]["full_context_ablation"] = fc_value
     sub_path = _write_json(tmp_path / f"clef2_fc_{fc_value}.submission.json", modified)
@@ -844,8 +891,13 @@ def test_forkbench_replay_metrics_shim_warns_and_preserves_identity() -> None:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always", DeprecationWarning)
             fb_rm = importlib.import_module("forkbench.replay_metrics")
-        dep_msgs = [str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)]
-        assert any("forkbench.replay_metrics" in m and "spof_bench.replay_metrics" in m for m in dep_msgs)
+        dep_msgs = [
+            str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)
+        ]
+        assert any(
+            "forkbench.replay_metrics" in m and "spof_bench.replay_metrics" in m
+            for m in dep_msgs
+        )
         assert fb_rm is spof_rm
     finally:
         sys.modules.pop("forkbench.replay_metrics", None)
