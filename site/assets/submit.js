@@ -81,12 +81,16 @@
 
   function parseNonNegativeField(id) {
     const el = document.getElementById(id);
+    if (el?.validity?.badInput) {
+      setFieldError(el, t("sub.err.invalidNum", "Enter a valid number"));
+      return 0;
+    }
     const raw = String(el?.value ?? "").trim();
     if (raw === "") {
       setFieldError(el, null);
       return 0;
     }
-    const parsed = parseFloat(raw);
+    const parsed = Number(raw);
     if (!Number.isFinite(parsed)) {
       setFieldError(el, t("sub.err.invalidNum", "Enter a valid number"));
       return 0;
@@ -101,12 +105,16 @@
 
   function parseHitRateField(defaultVal) {
     const el = document.getElementById("est-hit");
+    if (el?.validity?.badInput) {
+      setFieldError(el, t("sub.err.invalidNum", "Enter a valid number"));
+      return defaultVal;
+    }
     const raw = String(el?.value ?? "").trim();
     if (raw === "") {
       setFieldError(el, null);
       return defaultVal;
     }
-    const parsed = parseFloat(raw);
+    const parsed = Number(raw);
     if (!Number.isFinite(parsed)) {
       setFieldError(el, t("sub.err.invalidNum", "Enter a valid number"));
       return defaultVal;

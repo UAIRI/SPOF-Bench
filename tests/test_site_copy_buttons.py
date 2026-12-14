@@ -428,6 +428,10 @@ def test_site_static_i18n_estimator_and_lang_aria_attributes() -> None:
     assert 't("home.xray.pillXray"' in lb_js
     assert 'pill.textContent = "min-cut: 2 vs. 1"' not in lb_js
 
+    styles_css = (SITE_DIR / "assets" / "styles.css").read_text(encoding="utf-8")
+    assert ".btn[data-preset].active:focus-visible" in styles_css
+    assert '.btn[data-preset][aria-pressed="true"]:focus-visible' in styles_css
+
     for page_name in ("index.html", "submit.html", "play.html", "replays.html", "methodology.html", "404.html"):
         html = (SITE_DIR / page_name).read_text(encoding="utf-8")
         assert re.search(r'class="lang-btn active"[^>]*data-lang="en"[^>]*aria-pressed="true"', html), (
@@ -461,6 +465,7 @@ function makeEl(tag, id, attrs = {}) {
     innerHTML: "",
     hidden: Boolean(attrs.hidden),
     options: attrs.options || [],
+    validity: { badInput: false },
     dataset: {},
     classList: {
       add(c) { classes.add(c); },
@@ -653,8 +658,26 @@ snapshot.nonNumericIn = {
   errText: byId["est-in-err"].textContent,
   hasNaN: byId["est-result"].innerHTML.includes("NaN"),
 };
+// Real browser <input type="number"> sanitizes invalid text (e.g. "e", "1e+") to "" with validity.badInput = true
+byId["est-in"].value = "";
+byId["est-in"].validity = { badInput: true };
+byId["est-in"].dispatch("input");
+byId["est-hit"].value = "";
+byId["est-hit"].validity = { badInput: true };
+byId["est-hit"].dispatch("input");
+snapshot.zhBadInput = {
+  inInvalid: byId["est-in"].getAttribute("aria-invalid"),
+  inErr: byId["est-in-err"].textContent,
+  inHidden: byId["est-in-err"].hidden,
+  hitInvalid: byId["est-hit"].getAttribute("aria-invalid"),
+  hitErr: byId["est-hit-err"].textContent,
+  hitHidden: byId["est-hit-err"].hidden,
+  hasNaN: byId["est-result"].innerHTML.includes("NaN"),
+};
+byId["est-in"].validity = { badInput: false };
 byId["est-in"].value = "10.0";
 byId["est-in"].dispatch("input");
+byId["est-hit"].validity = { badInput: false };
 byId["est-hit"].value = "64";
 byId["est-hit"].dispatch("input");
 snapshot.clearedValid = {
@@ -663,8 +686,14 @@ snapshot.clearedValid = {
   hitErrHidden: byId["est-hit-err"].hidden,
 };
 
-// 7. Switch language to EN -> currency labels & lang-btn aria-pressed update
+// 7. Switch language to EN -> currency labels, lang-btn aria-pressed, and badInput message update
+byId["est-in"].value = "";
+byId["est-in"].validity = { badInput: true };
 win.SPOF_I18N.setLang("en");
+snapshot.enBadInputErr = byId["est-in-err"].textContent;
+byId["est-in"].validity = { badInput: false };
+byId["est-in"].value = "10.0";
+byId["est-in"].dispatch("input");
 snapshot.enCurrency = byId["est-currency"].options.map((o) => o.textContent);
 snapshot.enLangAria = langBtns.map((b) => [b.getAttribute("data-lang"), b.getAttribute("aria-pressed"), b.classList.contains("active")]);
 
@@ -717,5 +746,15 @@ process.stdout.write(JSON.stringify(snapshot));
         "errText": "请输入有效数字",
         "hasNaN": False,
     }
+    assert out["zhBadInput"] == {
+        "inInvalid": "true",
+        "inErr": "请输入有效数字",
+        "inHidden": False,
+        "hitInvalid": "true",
+        "hitErr": "请输入有效数字",
+        "hitHidden": False,
+        "hasNaN": False,
+    }
+    assert out["enBadInputErr"] == "Enter a valid number"
     assert out["clearedValid"] == {"inInvalid": None, "hitInvalid": None, "hitErrHidden": True}
 
