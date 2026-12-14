@@ -16,7 +16,7 @@
 - **Splits (`1-Hop` / `2-Hop` / `Cold`):**
 
 ## Verification Checklist
-- [ ] Ran `spof-bench-verify --pack core --eval <file> --require-group base --tol 1e-4 --export-submission results/submissions/<model-slug>.submission.json`
+- [ ] Ran `spof-bench-verify --pack core --eval <file> --strict-submission --export-submission results/submissions/<model-slug>.submission.json`
 - [ ] Confirmed `max |ΔV_live - ΔV_replay| == 0.0000`
 - [ ] Committed **only** `results/submissions/<model-slug>.submission.json` — zero API keys (`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `TYPESAFE_API_KEY`), secrets, raw transcripts, or `.ckpt.jsonl` files committed
 - [ ] Attached optional external link to full transcript archive for maintainer audit

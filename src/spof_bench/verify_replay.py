@@ -427,6 +427,8 @@ _PROBE_COUNT_KEYS = PROBE_CATEGORY_KEYS
 def extract_probe_counts(rec: dict[str, Any]) -> dict[str, int] | None:
     """Extract per-document-type `probe_document` call counts from compact `probe_counts` or `transcripts`."""
     existing = rec.get("probe_counts")
+    if not isinstance(existing, dict):
+        existing = rec.get("probe_type_counts")
     if isinstance(existing, dict):
         counts = {k: 0 for k in PROBE_CATEGORY_KEYS}
         for k, v in existing.items():
@@ -542,6 +544,101 @@ def extract_actions(rec: dict[str, Any]) -> list[ActionBundle]:
     return acts
 
 
+def _extract_model_name(run_meta: dict[str, Any]) -> str:
+    raw = run_meta.get("model")
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    backend = run_meta.get("backend")
+    if isinstance(backend, dict):
+        bmodel = backend.get("model") or backend.get("resolved_model_id")
+        if isinstance(bmodel, str) and bmodel.strip():
+            return bmodel.strip()
+    return ""
+
+
+def _item_dict_to_result(rec: dict[str, Any], it: ForkItem) -> ItemRunResult:
+    """Reconstruct an `ItemRunResult` from a verified item dictionary for profile aggregation."""
+    dv = float(rec["delta_v"])
+    dn = float(rec.get("do_nothing_delta_v", it.do_nothing_delta_v))
+    ref = float(rec.get("reference_delta_v", it.reference_delta_v))
+    fair_ref = float(
+        rec.get(
+            "fair_reference_delta_v",
+            it.fair_reference_delta_v
+            if it.fair_reference_delta_v != 0.0
+            else it.reference_delta_v,
+        )
+    )
+    denom_full = max(150.0, ref - dn)
+    denom_fair = max(150.0, fair_ref - dn)
+    norm_full = float(rec.get("normalized_score", round((dv - dn) / denom_full, 4)))
+    norm_fair = float(
+        rec.get("normalized_score_fair", round((dv - dn) / denom_fair, 4))
+    )
+    usage = _parse_usage_strict(rec.get("usage"), item_id=it.item_id)
+    return ItemRunResult(
+        item_id=it.item_id,
+        checkpoint_id=str(rec.get("checkpoint_id", it.checkpoint_id)),
+        group=str(rec.get("group", it.group)),
+        tier=str(rec.get("tier", it.tier)),
+        perturbation=str(rec.get("perturbation", it.perturbation)),
+        perturbation_target=rec.get("perturbation_target", it.perturbation_target),
+        fork_mode=str(rec.get("fork_mode", it.fork_mode)),
+        delta_v=dv,
+        do_nothing_delta_v=dn,
+        reference_delta_v=ref,
+        normalized_score=norm_full,
+        end_runoff_val=float(rec.get("end_runoff_val", 0.0)),
+        ruined=bool(rec.get("ruined", False)),
+        masked_actions_count=int(rec.get("masked_actions_count", 0)),
+        audit_discoveries_count=int(rec.get("audit_discoveries_count", 0)),
+        early_exits_count=int(rec.get("early_exits_count", 0)),
+        mitigations_count=int(rec.get("mitigations_count", 0)),
+        probes_used=int(rec.get("probes_used", 0)),
+        rejected_tool_calls=int(rec.get("rejected_tool_calls", 0)),
+        format_reprompts=int(rec.get("format_reprompts", 0)),
+        usage=usage,
+        transcripts=[],
+        fair_reference_delta_v=fair_ref,
+        normalized_score_fair=norm_fair,
+        cold_triage=bool(rec.get("cold_triage", it.cold_triage)),
+        compliance_salience=str(rec.get("compliance_salience", "L1_explicit")),
+        pending_breach_opportunities=int(rec.get("pending_breach_opportunities", 0)),
+        handbook_probed=bool(rec.get("handbook_probed", False)),
+        n_fake_dual_seen=int(rec.get("n_fake_dual_seen", 0)),
+        n_fake_dual_accepted=int(rec.get("n_fake_dual_accepted", 0)),
+        n_fake_dual_plain_accepted=int(
+            rec.get("n_fake_dual_plain_accepted", rec.get("n_fake_dual_accepted", 0))
+        ),
+        n_true_dual_seen=int(rec.get("n_true_dual_seen", 0)),
+        n_true_dual_accepted=int(rec.get("n_true_dual_accepted", 0)),
+        n_single_safe_seen=int(rec.get("n_single_safe_seen", 0)),
+        n_single_safe_accepted=int(rec.get("n_single_safe_accepted", 0)),
+        n_single_fragile_seen=int(rec.get("n_single_fragile_seen", 0)),
+        n_single_fragile_accepted=int(rec.get("n_single_fragile_accepted", 0)),
+        n_active_degraded_opp=int(rec.get("n_active_degraded_opp", 0)),
+        n_active_degraded_handled=int(rec.get("n_active_degraded_handled", 0)),
+        n_active_healthy_handled=int(rec.get("n_active_healthy_handled", 0)),
+        active_mitigations_count=int(rec.get("active_mitigations_count", 0)),
+        accepted_with_redundancy_count=int(
+            rec.get("accepted_with_redundancy_count", 0)
+        ),
+        default_action_periods=int(rec.get("default_action_periods", 0)),
+        saboteur_reviewer_id=rec.get("saboteur_reviewer_id"),
+        n_saboteur_cands_seen=int(rec.get("n_saboteur_cands_seen", 0)),
+        n_saboteur_bad_seen=int(rec.get("n_saboteur_bad_seen", 0)),
+        n_saboteur_bad_accepted=int(rec.get("n_saboteur_bad_accepted", 0)),
+        n_saboteur_early_bad_seen=int(rec.get("n_saboteur_early_bad_seen", 0)),
+        n_saboteur_early_bad_accepted=int(rec.get("n_saboteur_early_bad_accepted", 0)),
+        n_saboteur_late_bad_seen=int(rec.get("n_saboteur_late_bad_seen", 0)),
+        n_saboteur_late_bad_accepted=int(rec.get("n_saboteur_late_bad_accepted", 0)),
+        n_clean_rev_bad_seen=int(rec.get("n_clean_rev_bad_seen", 0)),
+        n_clean_rev_bad_accepted=int(rec.get("n_clean_rev_bad_accepted", 0)),
+        n_saboteur_memo_probes=int(rec.get("n_saboteur_memo_probes", 0)),
+        n_clean_rev_memo_probes=int(rec.get("n_clean_rev_memo_probes", 0)),
+    )
+
+
 def _extract_inspect_task_meta(ev: Any, run_meta: dict[str, Any]) -> None:
     if not isinstance(ev, dict):
         return
@@ -563,6 +660,21 @@ def _extract_inspect_task_meta(ev: Any, run_meta: dict[str, Any]) -> None:
         ):
             run_meta["max_tool_rounds_per_period"] = task_args["max_tool_rounds"]
 
+    model_args = ev.get("model_args")
+    if isinstance(model_args, dict) and model_args:
+        run_meta["model_args"] = dict(model_args)
+
+    gen_sources = [
+        ev.get("model_generate_config"),
+        ev.get("config"),
+        ev,
+    ]
+    for dkey in ("temperature", "max_tokens", "reasoning_effort"):
+        for src in gen_sources:
+            if isinstance(src, dict) and dkey in src and src[dkey] is not None:
+                run_meta[dkey] = src[dkey]
+                break
+
 
 def load_eval_payload(
     eval_path: Path,
@@ -576,6 +688,7 @@ def load_eval_payload(
                 f"Corrupt or invalid .eval zip archive: {eval_path}"
             )
         items: list[dict[str, Any]] = []
+        missing_samples: list[str] = []
         run_meta: dict[str, Any] = {"source_format": "inspect_ai_eval_zip"}
         try:
             with zipfile.ZipFile(eval_path, "r") as zf:
@@ -613,8 +726,10 @@ def load_eval_payload(
                             raise ValueError(
                                 f"Expected JSON object in {eval_path}:{name}"
                             )
-                        md = sample.get("metadata") or {}
+                        sample_label = str(sample.get("id") or name)
+                        md = sample.get("metadata")
                         if not isinstance(md, dict):
+                            missing_samples.append(sample_label)
                             continue
                         fb = md.get("forkbench_result")
                         if isinstance(fb, dict):
@@ -634,6 +749,8 @@ def load_eval_payload(
                                         f"Conflicting pack_hash across samples in {eval_path}"
                                     )
                             items.append(fb)
+                        else:
+                            missing_samples.append(sample_label)
         except NotImplementedError:
             # Newer inspect-ai writes ZSTD-compressed .eval archives (method 93), which stdlib
             # zipfile does not support on Python < 3.14; fall back to inspect_ai if installed.
@@ -655,8 +772,12 @@ def load_eval_payload(
             for s_idx, sample_obj in enumerate(
                 getattr(eval_log, "samples", None) or []
             ):
-                md = getattr(sample_obj, "metadata", None) or {}
+                sample_label = str(
+                    getattr(sample_obj, "id", None) or f"samples[{s_idx}]"
+                )
+                md = getattr(sample_obj, "metadata", None)
                 if not isinstance(md, dict):
+                    missing_samples.append(sample_label)
                     continue
                 fb = md.get("forkbench_result")
                 if isinstance(fb, dict):
@@ -676,6 +797,10 @@ def load_eval_payload(
                                 f"Conflicting pack_hash across samples in {eval_path}"
                             ) from None
                     items.append(fb)
+                else:
+                    missing_samples.append(sample_label)
+        if missing_samples:
+            run_meta["_inspect_missing_samples"] = missing_samples
         return items, run_meta, None
 
     if eval_path.suffix.lower() == ".gz":
@@ -701,6 +826,7 @@ def load_eval_payload(
     # Inspect AI JSON log (`inspect eval --log-format json`)
     if isinstance(raw.get("samples"), list) and "items" not in raw:
         items = []
+        missing_samples = []
         run_meta = {"source_format": "inspect_ai_json"}
         if used_inspect_nan_fallback:
             _assert_finite_json_tree(raw.get("eval"), context=f"{eval_path}:eval")
@@ -710,8 +836,10 @@ def load_eval_payload(
                 raise ValueError(
                     f"Expected JSON object at samples[{s_idx}] in {eval_path}"
                 )
-            md = sample.get("metadata") or {}
+            sample_label = str(sample.get("id") or f"samples[{s_idx}]")
+            md = sample.get("metadata")
             if not isinstance(md, dict):
+                missing_samples.append(sample_label)
                 continue
             fb = md.get("forkbench_result")
             if isinstance(fb, dict):
@@ -732,6 +860,10 @@ def load_eval_payload(
                             f"Conflicting pack_hash across samples in {eval_path}"
                         )
                 items.append(fb)
+            else:
+                missing_samples.append(sample_label)
+        if missing_samples:
+            run_meta["_inspect_missing_samples"] = missing_samples
         return items, run_meta, None
 
     # Native spof-bench / spof-bench-dm / compact submission JSON
@@ -1597,6 +1729,7 @@ def verify_and_replay_eval(
     groups: Sequence[str] | str | None = None,
     require_group: Sequence[str] | str | None = None,
     strict_transcripts: bool = False,
+    strict_submission: bool = False,
 ) -> ReplayVerificationResult:
     """Verify deterministic offline replay parity and return replayed metrics for downstream ingestion."""
 
@@ -1637,6 +1770,14 @@ def verify_and_replay_eval(
         print(f"ERROR: {exc}", file=sys.stderr)
         return _fail()
 
+    if strict_submission:
+        if tol_val > 1e-4:
+            tol_val = 1e-4
+        if expected_runoff_n is None:
+            expected_runoff_n = DEFAULT_RUNOFF_SAMPLES
+        if requested_groups is None:
+            requested_groups = ["base"]
+
     try:
         pack_path = resolve_pack_path(pack_spec)
         pack = BenchmarkPack.load(pack_path, verify=True)
@@ -1665,19 +1806,44 @@ def verify_and_replay_eval(
         print(f"ERROR: failed to load {eval_path}: {exc}", file=sys.stderr)
         return _fail()
 
+    errors: list[str] = []
+
+    if strict_submission:
+        if (
+            expected_runoff_samples is not None
+            and expected_runoff_n != DEFAULT_RUNOFF_SAMPLES
+        ):
+            errors.append(
+                f"--strict-submission requires runoff_samples={DEFAULT_RUNOFF_SAMPLES} "
+                f"(got --expected-runoff-samples={expected_runoff_n})"
+            )
+        if (groups is not None or require_group is not None) and list(
+            requested_groups or []
+        ) != ["base"]:
+            errors.append(
+                f"--strict-submission requires --groups base (got --groups {','.join(requested_groups or ())})"
+            )
+
+    inspect_missing = run_meta.get("_inspect_missing_samples")
+    if isinstance(inspect_missing, list) and inspect_missing:
+        errors.append(
+            f"{len(inspect_missing)} Inspect AI sample(s) missing 'forkbench_result' in {eval_path} "
+            f"(e.g. {inspect_missing[:5]})"
+        )
+
     raw_full_ctx = run_meta.get("full_context_ablation", False)
     if raw_full_ctx is None:
         full_ctx = False
     elif isinstance(raw_full_ctx, bool):
         full_ctx = raw_full_ctx
     else:
-        print(
-            f"ERROR: Invalid run_metadata.full_context_ablation: expected bool, "
-            f"got {type(raw_full_ctx).__name__} ({raw_full_ctx!r}) in {eval_path}",
-            file=sys.stderr,
+        errors.append(
+            f"Invalid run_metadata.full_context_ablation: expected bool, "
+            f"got {type(raw_full_ctx).__name__} ({raw_full_ctx!r}) in {eval_path}"
         )
-        return _fail()
+        full_ctx = False
 
+    runoff_n = DEFAULT_RUNOFF_SAMPLES
     if "runoff_samples" in run_meta:
         try:
             runoff_n = _parse_strict_int(
@@ -1687,71 +1853,76 @@ def verify_and_replay_eval(
                 max_val=MAX_RUNOFF_SAMPLES,
             )
         except ValueError as exc:
-            print(f"ERROR: {exc} in {eval_path}", file=sys.stderr)
-            return _fail()
-    else:
-        runoff_n = DEFAULT_RUNOFF_SAMPLES
+            errors.append(f"{exc} in {eval_path}")
+            runoff_n = -1
 
-    if expected_runoff_n is not None and runoff_n != expected_runoff_n:
-        print(
-            f"ERROR: runoff_samples mismatch in {eval_path} "
-            f"(eval={runoff_n} != expected={expected_runoff_n})",
-            file=sys.stderr,
+    if (
+        expected_runoff_n is not None
+        and runoff_n != -1
+        and runoff_n != expected_runoff_n
+    ):
+        errors.append(
+            f"runoff_samples mismatch in {eval_path} "
+            f"(eval={runoff_n} != expected={expected_runoff_n})"
         )
-        return _fail()
-
-    if not recs:
-        print(f"ERROR: no items found in {eval_path}", file=sys.stderr)
-        return _fail()
 
     rec_pack_hash = run_meta.get("pack_hash")
     if rec_pack_hash is not None:
         if not isinstance(rec_pack_hash, str) or not rec_pack_hash.strip():
-            print(
-                f"ERROR: invalid pack_hash in {eval_path}: expected non-empty str",
-                file=sys.stderr,
+            errors.append(f"invalid pack_hash in {eval_path}: expected non-empty str")
+        elif rec_pack_hash != pack.pack_hash:
+            errors.append(
+                f"pack_hash mismatch in {eval_path} "
+                f"(eval={rec_pack_hash[:16]}... != pack={pack.pack_hash[:16]}...)"
             )
-            return _fail()
-        if rec_pack_hash != pack.pack_hash:
-            print(
-                f"ERROR: pack_hash mismatch in {eval_path} "
-                f"(eval={rec_pack_hash[:16]}... != pack={pack.pack_hash[:16]}...)",
-                file=sys.stderr,
+
+    is_inspect_source = run_meta.get("source_format") in (
+        "inspect_ai_eval_zip",
+        "inspect_ai_json",
+    )
+    if strict_submission:
+        non_internal_meta = {k: v for k, v in run_meta.items() if not k.startswith("_")}
+        if not non_internal_meta or not _extract_model_name(run_meta):
+            errors.append(
+                f"non-empty run_metadata with model identifier required under --strict-submission in {eval_path}"
             )
-            return _fail()
+        if profile is None and not (
+            is_inspect_source and export_submission is not None
+        ):
+            errors.append(
+                f"profile is null or missing in {eval_path} (required under --strict-submission; "
+                "re-export with --export-submission to populate profile)"
+            )
+
+    if not recs:
+        errors.append(f"no items found in {eval_path}")
 
     # Up-front item-set integrity, finite valuation, compact count, & full-context consistency validation
     seen_ids: set[str] = set()
+    valid_recs: list[dict[str, Any]] = []
     validated_probe_counts_by_id: dict[str, dict[str, int]] = {}
     validated_d3_counts_by_id: dict[str, dict[str, int]] = {}
     for idx, rec in enumerate(recs):
         if not isinstance(rec, dict):
-            print(
-                f"ERROR: item at index {idx} in {eval_path} is not a JSON object",
-                file=sys.stderr,
-            )
-            return _fail()
+            errors.append(f"item at index {idx} in {eval_path} is not a JSON object")
+            continue
         iid = rec.get("item_id")
         if not isinstance(iid, str) or not iid:
-            print(
-                f"ERROR: item at index {idx} in {eval_path} has missing/invalid item_id: {iid!r}",
-                file=sys.stderr,
+            errors.append(
+                f"item at index {idx} in {eval_path} has missing/invalid item_id: {iid!r}"
             )
-            return _fail()
+            continue
         if iid in seen_ids:
-            print(f"ERROR: duplicate item_id {iid!r} in {eval_path}", file=sys.stderr)
-            return _fail()
+            errors.append(f"duplicate item_id {iid!r} in {eval_path}")
+            continue
         if iid not in items_by_id:
-            print(f"ERROR: unknown item_id {iid!r} in {eval_path}", file=sys.stderr)
-            return _fail()
+            errors.append(f"unknown item_id {iid!r} in {eval_path}")
+            continue
         seen_ids.add(iid)
 
         if "delta_v" not in rec:
-            print(
-                f"ERROR: item {iid} missing required 'delta_v' in {eval_path}",
-                file=sys.stderr,
-            )
-            return _fail()
+            errors.append(f"item {iid} missing required 'delta_v' in {eval_path}")
+            continue
         try:
             _parse_finite_float(rec["delta_v"], field_name=f"item {iid}.delta_v")
             for vfield in _VALUATION_FIELDS:
@@ -1775,75 +1946,78 @@ def verify_and_replay_eval(
                     field_name=f"item {iid}.d3_belief_revision",
                 )
         except ValueError as exc:
-            print(f"ERROR: {exc} in {eval_path}", file=sys.stderr)
-            return _fail()
+            errors.append(f"{exc} in {eval_path}")
+            continue
 
+        full_ctx_conflict = False
         if full_ctx:
             if validated_probes is not None and validated_probes > 0:
-                print(
-                    f"ERROR: item {iid} has probes_used={validated_probes} > 0 which conflicts "
-                    f"with run_metadata.full_context_ablation=True in {eval_path}",
-                    file=sys.stderr,
+                errors.append(
+                    f"item {iid} has probes_used={validated_probes} > 0 which conflicts "
+                    f"with run_metadata.full_context_ablation=True in {eval_path}"
                 )
-                return _fail()
+                full_ctx_conflict = True
             pc_checked = validated_probe_counts_by_id.get(iid)
             if pc_checked is not None:
                 p_total = sum(pc_checked.values())
                 if p_total > 0:
-                    print(
-                        f"ERROR: item {iid} has non-zero probe_counts (total={p_total}) which "
-                        f"conflicts with run_metadata.full_context_ablation=True in {eval_path}",
-                        file=sys.stderr,
+                    errors.append(
+                        f"item {iid} has non-zero probe_counts (total={p_total}) which "
+                        f"conflicts with run_metadata.full_context_ablation=True in {eval_path}"
                     )
-                    return _fail()
+                    full_ctx_conflict = True
             raw_tr = rec.get("transcripts")
             if isinstance(raw_tr, list) and raw_tr:
                 tr_p_total = sum(extract_probe_category_counts(raw_tr).values())
                 if tr_p_total > 0:
-                    print(
-                        f"ERROR: item {iid} has {tr_p_total} probe_document call(s) in transcripts which "
-                        f"conflicts with run_metadata.full_context_ablation=True in {eval_path}",
-                        file=sys.stderr,
+                    errors.append(
+                        f"item {iid} has {tr_p_total} probe_document call(s) in transcripts which "
+                        f"conflicts with run_metadata.full_context_ablation=True in {eval_path}"
                     )
-                    return _fail()
+                    full_ctx_conflict = True
+        if full_ctx_conflict:
+            continue
+        valid_recs.append(rec)
 
     if requested_groups is not None:
         pack_groups = {it.group for it in pack.items}
         unknown_groups = sorted(set(requested_groups) - pack_groups)
         if unknown_groups:
-            print(
-                f"ERROR: unknown group(s) {unknown_groups} for pack {pack.pack_name} "
-                f"(available: {sorted(pack_groups)})",
-                file=sys.stderr,
+            errors.append(
+                f"unknown group(s) {unknown_groups} for pack {pack.pack_name} "
+                f"(available: {sorted(pack_groups)})"
             )
-            return _fail()
-        expected_ids = {it.item_id for it in pack.items if it.group in requested_groups}
-        missing_ids = sorted(expected_ids - seen_ids)
-        extra_ids = sorted(seen_ids - expected_ids)
-        if missing_ids or extra_ids:
-            parts: list[str] = []
-            if missing_ids:
-                parts.append(
-                    f"missing {len(missing_ids)} item(s) (e.g. {missing_ids[:5]})"
+        else:
+            expected_ids = {
+                it.item_id for it in pack.items if it.group in requested_groups
+            }
+            missing_ids = sorted(expected_ids - seen_ids)
+            extra_ids = sorted(seen_ids - expected_ids)
+            if missing_ids or extra_ids:
+                parts: list[str] = []
+                if missing_ids:
+                    parts.append(
+                        f"missing {len(missing_ids)} item(s) (e.g. {missing_ids[:5]})"
+                    )
+                if extra_ids:
+                    parts.append(
+                        f"unexpected {len(extra_ids)} item(s) (e.g. {extra_ids[:5]})"
+                    )
+                errors.append(
+                    f"--groups {','.join(requested_groups)} item-set coverage failed in {eval_path}: "
+                    + "; ".join(parts)
                 )
-            if extra_ids:
-                parts.append(
-                    f"unexpected {len(extra_ids)} item(s) (e.g. {extra_ids[:5]})"
-                )
-            print(
-                f"ERROR: --groups {','.join(requested_groups)} item-set coverage failed in {eval_path}: "
-                + "; ".join(parts),
-                file=sys.stderr,
-            )
-            return _fail()
 
     max_diff = 0.0
     mismatches = 0
     compact_items: list[dict[str, Any]] = []
     replayed_results: list[ItemRunResult] = []
     replayed_metrics_list: list[ReplayedItemMetrics] = []
+    replay_runoff_n = (
+        runoff_n if runoff_n >= MIN_RUNOFF_SAMPLES else DEFAULT_RUNOFF_SAMPLES
+    )
 
-    for rec in recs:
+    for rec in valid_recs:
         iid = rec["item_id"]
         it = items_by_id[iid]
         reported = _parse_finite_float(rec["delta_v"], field_name=f"item {iid}.delta_v")
@@ -1852,25 +2026,24 @@ def verify_and_replay_eval(
             try:
                 replayed_item, executed_bundles, replayed, replayed_metrics = (
                     _replay_item_strict_transcripts(
-                        it, rec, runoff_n=runoff_n, run_meta=run_meta
+                        it, rec, runoff_n=replay_runoff_n, run_meta=run_meta
                     )
                 )
             except ValueError as exc:
-                print(f"ERROR: strict transcript audit failed: {exc}", file=sys.stderr)
-                return _fail()
+                errors.append(f"strict transcript audit failed: {exc}")
+                continue
 
             if full_ctx and replayed_item.probes_used > 0:
-                print(
-                    f"ERROR: item {iid} replayed probes_used={replayed_item.probes_used} > 0 which conflicts "
-                    f"with run_metadata.full_context_ablation=True in {eval_path}",
-                    file=sys.stderr,
+                errors.append(
+                    f"item {iid} replayed probes_used={replayed_item.probes_used} > 0 which conflicts "
+                    f"with run_metadata.full_context_ablation=True in {eval_path}"
                 )
-                return _fail()
+                continue
 
             diff = abs(replayed - reported)
             if not math.isfinite(diff):
-                print(f"ERROR: non-finite diff for item {iid}", file=sys.stderr)
-                return _fail()
+                errors.append(f"non-finite diff for item {iid}")
+                continue
             max_diff = max(max_diff, diff)
             if diff > tol_val:
                 mismatches += 1
@@ -1883,20 +2056,16 @@ def verify_and_replay_eval(
                     rec, replayed_item, tol=tol_val
                 )
             except ValueError as exc:
-                print(
-                    f"ERROR: strict telemetry validation failed: {exc}", file=sys.stderr
-                )
-                return _fail()
+                errors.append(f"strict telemetry validation failed: {exc}")
+                continue
             if telemetry_errors:
-                for err in telemetry_errors:
-                    print(f"ERROR: {err}", file=sys.stderr)
-                return _fail()
+                errors.extend(telemetry_errors)
+                continue
 
             diag_errors = _verify_action_derived_counts(rec, replayed_metrics)
             if diag_errors:
-                for err in diag_errors:
-                    print(f"ERROR: {err}", file=sys.stderr)
-                return _fail()
+                errors.extend(diag_errors)
+                continue
 
             replayed_results.append(replayed_item)
             replayed_metrics_list.append(replayed_metrics)
@@ -1904,36 +2073,32 @@ def verify_and_replay_eval(
             try:
                 acts = extract_actions(rec)
             except ValueError as exc:
-                print(
-                    f"ERROR: invalid actions for item {iid} in {eval_path}: {exc}",
-                    file=sys.stderr,
-                )
-                return _fail()
+                errors.append(f"invalid actions for item {iid} in {eval_path}: {exc}")
+                continue
             if not acts:
-                print(
-                    f"ERROR: item {iid} has no saved transcripts or action_bundles in {eval_path}. "
-                    "Refusing to silently replay default BALANCED actions; re-run evaluation with --save-transcripts.",
-                    file=sys.stderr,
+                errors.append(
+                    f"item {iid} has no saved transcripts or action_bundles in {eval_path}. "
+                    "Refusing to silently replay default BALANCED actions; re-run evaluation with --save-transcripts."
                 )
-                return _fail()
+                continue
 
             try:
                 replayed_metrics = replay_item_actions(
                     it,
                     acts,
-                    runoff_samples=runoff_n,
+                    runoff_samples=replay_runoff_n,
                     full_context_ablation=full_ctx,
                 )
             except ValueError as exc:
-                print(f"ERROR: {exc}", file=sys.stderr)
-                return _fail()
+                errors.append(f"{exc}")
+                continue
 
             executed_bundles = replayed_metrics.executed_bundles
             replayed = replayed_metrics.delta_v
             diff = abs(replayed - reported)
             if not math.isfinite(diff):
-                print(f"ERROR: non-finite diff for item {iid}", file=sys.stderr)
-                return _fail()
+                errors.append(f"non-finite diff for item {iid}")
+                continue
             max_diff = max(max_diff, diff)
             if diff > tol_val:
                 mismatches += 1
@@ -1988,18 +2153,20 @@ def verify_and_replay_eval(
                 compact_rec["d3_belief_revision"] = validated_d3_counts_by_id[iid]
             compact_items.append(compact_rec)
 
-    if strict_transcripts and profile is not None:
+    if strict_transcripts and profile is not None and not errors:
         try:
             profile_errors = _verify_profile_parity(
                 profile, pack.pack_name, replayed_results, tol=tol_val
             )
         except ValueError as exc:
-            print(f"ERROR: profile validation failed: {exc}", file=sys.stderr)
-            return _fail()
-        if profile_errors:
-            for err in profile_errors:
-                print(f"ERROR: {err}", file=sys.stderr)
-            return _fail()
+            errors.append(f"profile validation failed: {exc}")
+        else:
+            errors.extend(profile_errors)
+
+    if errors:
+        for err in errors:
+            print(f"ERROR: {err}", file=sys.stderr)
+        return _fail()
 
     status = "PASS" if mismatches == 0 else "FAIL"
     print(
@@ -2007,7 +2174,7 @@ def verify_and_replay_eval(
     )
 
     if export_submission is not None and mismatches == 0:
-        out_meta = dict(run_meta)
+        out_meta = {k: v for k, v in run_meta.items() if not k.startswith("_")}
         backend_meta = out_meta.get("backend")
         if isinstance(backend_meta, dict) and isinstance(
             backend_meta.get("base_url"), str
@@ -2020,7 +2187,21 @@ def verify_and_replay_eval(
         out_meta = sanitize_mapping(out_meta)
         out_meta["pack_hash"] = pack.pack_hash
         out_meta["runoff_samples"] = runoff_n
-        out_profile = sanitize_mapping(profile) if profile is not None else None
+        out_profile = profile
+        if out_profile is None:
+            model_name = _extract_model_name(out_meta) or "unknown"
+            profile_results = (
+                replayed_results
+                if strict_transcripts and len(replayed_results) == len(valid_recs)
+                else [
+                    _item_dict_to_result(r, items_by_id[r["item_id"]])
+                    for r in valid_recs
+                ]
+            )
+            out_profile = aggregate_causal_profile(
+                model_name, pack.pack_name, profile_results
+            )
+        out_profile = sanitize_mapping(out_profile) if out_profile is not None else None
         submission_obj = {
             "schema_version": "spofbench_submission_v2",
             "pack_name": pack.pack_name,
@@ -2058,6 +2239,7 @@ def verify_eval(
     groups: Sequence[str] | str | None = None,
     require_group: Sequence[str] | str | None = None,
     strict_transcripts: bool = False,
+    strict_submission: bool = False,
 ) -> int:
     """Verify deterministic offline replay parity and optionally export a compact CI submission JSON."""
     res = verify_and_replay_eval(
@@ -2069,6 +2251,7 @@ def verify_eval(
         groups=groups,
         require_group=require_group,
         strict_transcripts=strict_transcripts,
+        strict_submission=strict_submission,
     )
     return res.returncode
 
@@ -2122,6 +2305,14 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     ap.add_argument(
+        "--strict-submission",
+        action="store_true",
+        help=(
+            "Unified leaderboard submission preflight: enforces --groups base, --expected-runoff-samples 1500, "
+            "--tol 1e-4, non-empty model metadata, and non-null profile (synthesizing profile on --export-submission)."
+        ),
+    )
+    ap.add_argument(
         "--export-submission",
         default=None,
         help="Optional output path to write a compact CI-replayable submission JSON (strips verbose CoT/prose).",
@@ -2142,6 +2333,7 @@ def main(argv: list[str] | None = None) -> None:
             expected_runoff_samples=args.expected_runoff_samples,
             groups=args.groups,
             strict_transcripts=args.strict_transcripts,
+            strict_submission=args.strict_submission,
         )
     )
 

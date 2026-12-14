@@ -21,23 +21,19 @@ SPOF-Bench maintains two verification tracks:
 
 2. **Verify deterministic offline replay and export a compact CI-replayable submission:**
    ```bash
-   spof-bench-verify \
-     --pack core \
-     --eval eval_run.json \
-     --tol 1e-4 \
-     --export-submission results/submissions/your-model-slug.submission.json
+   spof-bench-verify --pack core --eval <file> --strict-submission --export-submission results/submissions/<slug>.submission.json
    ```
    Confirm the output ends with:
    `[PASS] verified 64 items against forkbench_core_v0.7.json: max |ΔV_live - ΔV_replay| = 0.0000`
 
-   *Why export a submission JSON?* Full raw evaluation logs with chain-of-thought text are typically 15–45 MB each. `--export-submission` strips verbose prose/CoT while retaining the exact deterministic per-period `action_bundles`, metadata, and verified metrics (~200–400 KB), so GitHub Actions CI replays your entire 64-game run automatically in pull requests without bloating git history.
+   *Why export a submission JSON?* Full raw evaluation logs with chain-of-thought text are typically 15–45 MB each. `--export-submission` strips verbose prose/CoT while retaining the exact deterministic per-period `action_bundles`, `probe_counts`, metadata, `profile`, and verified metrics (~200–400 KB), so GitHub Actions CI replays your entire 64-game run automatically in pull requests without bloating git history.
 
-3. **Open a Pull Request on GitHub** committing **only** `results/submissions/your-model-slug.submission.json` using `.github/PULL_REQUEST_TEMPLATE.md` and include:
+3. **Open a Pull Request on GitHub** committing **only** `results/submissions/<slug>.submission.json` using `.github/PULL_REQUEST_TEMPLATE.md` and include:
    - Exact model identifier, provider, date evaluated, and decoding parameters (`temperature`, `reasoning_effort` / thinking config, `max_tokens`, `max_tool_rounds`).
    - Summary metrics (`Base ΔV`, `Backup Selectivity`, `Loss-Cut Rate`, `1-Hop`, `2-Hop`, `Cold`).
    - Optional external link to your full raw transcript archive (do **not** commit multi-megabyte raw transcripts or `.ckpt.jsonl` files directly into git).
 
-   GitHub Actions CI automatically runs `spof-bench-verify --pack core` on every `results/submissions/*.submission.json` file in your PR. Once CI passes, maintainers ingest the verified entry via `scripts/ingest_submission.py`.
+   GitHub Actions CI automatically runs `spof-bench-verify --pack core --eval "$f" --strict-submission` on every `results/submissions/*.submission.json` file in your PR. Once CI passes, maintainers ingest the verified entry via `scripts/ingest_submission.py`.
 
 ## Track 2: Held-Out Private-Split Verification
 

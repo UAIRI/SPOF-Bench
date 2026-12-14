@@ -171,7 +171,7 @@ jobs:
           fi
           for f in "${subs[@]}"; do
             echo "Verifying $f ..."
-            spof-bench-verify --pack core --eval "$f" --tol 1e-4 --require-group base --expected-runoff-samples 1500
+            spof-bench-verify --pack core --eval "$f" --strict-submission
           done
 
       - name: Verify leaderboard and site benchmark_data.json stay synchronized
