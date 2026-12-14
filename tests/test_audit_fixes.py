@@ -430,21 +430,25 @@ def test_parse_action_bundle_defensive_and_scorer_nan_not_zero() -> None:
     """Expanded audit #6 & #7: whitespace/scalar ID coercion + NaN (not 0.0) on empty denominator."""
     import math
     from forkbench.inspect_adapter import score_result_payload
+    from forkbench.runner import MockPersonaBackend, parse_action_bundle
 
-    ab = BenchmarkRunner._parse_action_bundle(
-        None,
-        {
-            "next_posture": " STRICT ",
-            "candidate_decisions": {" C_01_00 ": " Accept ", "C_01_01": "approve"},
-            "mitigate_active_ids": "C_00_01",
-            "early_exit_ids": [" C_00_02 ", "", None],
-        },
-    )
+    raw_args = {
+        "next_posture": " STRICT ",
+        "candidate_decisions": {" C_01_00 ": " Accept ", "C_01_01": "approve"},
+        "mitigate_active_ids": "C_00_01",
+        "early_exit_ids": [" C_00_02 ", "", None],
+    }
+    ab = parse_action_bundle(raw_args)
     assert ab.next_posture.value == "strict"
     assert ab.candidate_decisions["C_01_00"].value == "accept"
     assert "C_01_01" not in ab.candidate_decisions  # strict enum preserved!
     assert ab.mitigate_active_ids == ("C_00_01",)
     assert ab.early_exit_ids == ("C_00_02",)
+
+    # Backward compatibility for external callers of BenchmarkRunner._parse_action_bundle
+    assert BenchmarkRunner._parse_action_bundle(None, raw_args) == ab
+    assert BenchmarkRunner._parse_action_bundle(raw_args) == ab
+    assert BenchmarkRunner(MockPersonaBackend("frontier_multihop"))._parse_action_bundle(raw_args) == ab
 
     # Scorer must return NaN (not 0.0) when fake_dual_seen == 0
     s_empty = score_result_payload({"delta_v": 100.0, "n_fake_dual_seen": 0, "n_true_dual_seen": 5, "n_true_dual_accepted": 4})

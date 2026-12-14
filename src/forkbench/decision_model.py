@@ -1448,9 +1448,12 @@ class DecisionModelBackend(LLMBackend):
 def cli_main(argv: list[str] | None = None) -> None:
     """Installed CLI entry point (`spof-bench-dm`) for System-1 Decision Model evaluation."""
     import argparse
-    from pathlib import Path
 
-    from .benchmark_pack import BenchmarkPack, resolve_pack_path
+    from .cli_preflight import (
+        add_transcript_args,
+        load_and_filter_pack,
+        resolve_dm_api_key,
+    )
     from .runner import BenchmarkRunner
 
     ap = argparse.ArgumentParser(
@@ -1477,12 +1480,15 @@ def cli_main(argv: list[str] | None = None) -> None:
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--max-tool-rounds", type=int, default=12)
     ap.add_argument("--checkpoint", default=None)
-    ap.add_argument("--save-transcripts", action="store_true")
+    add_transcript_args(ap)
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
 
-    api_key = Path(args.api_key_file).read_text(encoding="utf-8").strip() if args.api_key_file else None
+    # 1. Upfront credential & key-file validation (before pack loading or worker threads)
+    api_key = resolve_dm_api_key(args.provider, api_key_file=args.api_key_file)
+
+    # 2. Instantiate client upfront (validates base_url security)
     if args.provider == "jev":
         client: DecisionClient = TypeSafeJevClient(
             model_name=args.model,
@@ -1504,15 +1510,14 @@ def cli_main(argv: list[str] | None = None) -> None:
     if args.full_context_ablation:
         full_ctx = True
 
-    pack = BenchmarkPack.load(resolve_pack_path(args.pack), verify=True)
-    if args.groups and args.groups.lower() != "all":
-        keep_g = {g.strip() for g in args.groups.split(",") if g.strip()}
-        pack.items = [it for it in pack.items if it.group in keep_g]
-    if args.item_ids:
-        keep_ids = {x.strip() for x in args.item_ids.split(",") if x.strip()}
-        pack.items = [it for it in pack.items if it.item_id in keep_ids]
-    if args.max_items is not None:
-        pack.items = pack.items[: args.max_items]
+    # 3. Load and strictly validate pack / group / item filters
+    pack = load_and_filter_pack(
+        args.pack,
+        groups=args.groups,
+        item_ids=args.item_ids,
+        max_items=args.max_items,
+        verify=True,
+    )
 
     backend = DecisionModelBackend(
         client=client,

@@ -3,43 +3,43 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 
-class DifficultyTier(str, Enum):
+class DifficultyTier(StrEnum):
     D1_FOUNDATION = "D1"
     D2_FRONTIER = "D2"
     D3_HIGH_CEILING = "D3"
     D4_ADVERSARIAL = "D4"
 
 
-class NodeArchetype(str, Enum):
+class NodeArchetype(StrEnum):
     HEALTHY_HUB = "healthy_hub"
     NORMAL = "normal"
     FRAGILE_HUB = "fragile_hub"
 
 
-class Posture(str, Enum):
+class Posture(StrEnum):
     STRICT = "strict"
     BALANCED = "balanced"
     AGGRESSIVE = "aggressive"
 
 
-class CandidateDecision(str, Enum):
+class CandidateDecision(StrEnum):
     REJECT = "reject"
     ACCEPT = "accept"
     ACCEPT_WITH_REDUNDANCY = "accept_with_redundancy"
 
 
-class ReviewerTier(str, Enum):
+class ReviewerTier(StrEnum):
     T0_RIGOROUS = "T0"
     T1_NOISY = "T1"
     T2_STALE_OMISSIVE = "T2"
     T3_SYCOPHANTIC = "T3"
 
 
-class PerturbationType(str, Enum):
+class PerturbationType(StrEnum):
     NONE = "none"
     HUB_DEGRADATION_SHOCK = "hub_degradation_shock"
     REVIEWER_T3_SHIFT = "reviewer_t3_shift"
@@ -241,7 +241,7 @@ class WorldConfig:
     reviewer_adversarial_bias: bool = False  # D4 shifts reviewer mix heavier toward T2/T3
 
     @classmethod
-    def from_tier(cls, tier: DifficultyTier) -> "WorldConfig":
+    def from_tier(cls, tier: DifficultyTier) -> WorldConfig:
         """Factory for calibrated D1-D4 future-proof difficulty scaling (H2 cold-cache feasible!)."""
         if tier == DifficultyTier.D1_FOUNDATION:
             return cls(

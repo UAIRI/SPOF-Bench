@@ -266,6 +266,31 @@ def test_split_metrics_exact_probe_share_math() -> None:
     assert m_cp["underlying_probe_pct"] == 60.0
 
 
+def test_extract_probe_counts_ignores_non_finite_bool_and_negative_values() -> None:
+    """extract_probe_counts must ignore bool, NaN, +/-Inf, negative, and non-numeric values."""
+    counts = extract_probe_counts(
+        {
+            "probe_counts": {
+                "vendor_disclosure": 3,
+                "entity_name": True,
+                "relay_spec": float("nan"),
+                "reviewer_memo": float("inf"),
+                "other": float("-inf"),
+                "extra_neg": -5,
+                "extra_str": "7",
+                "extra_valid": 2.0,
+            }
+        }
+    )
+    assert counts == {
+        "vendor_disclosure": 3,
+        "entity_name": 0,
+        "relay_spec": 0,
+        "reviewer_memo": 0,
+        "other": 2,
+    }
+
+
 @pytest.mark.parametrize(
     "bad_color",
     [

@@ -71,6 +71,15 @@ export function hasWebGL() {
   return cachedWebGL;
 }
 
+function createWebGLRenderer(options = { antialias: true, alpha: true }) {
+  try {
+    return new THREE.WebGLRenderer(options);
+  } catch {
+    cachedWebGL = false;
+    return null;
+  }
+}
+
 function isElementInViewport(el) {
   if (!el || typeof el.getBoundingClientRect !== "function") return true;
   const rect = el.getBoundingClientRect();
@@ -104,7 +113,8 @@ export function initSupplyChain3D(stageId, opts = {}) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, initW / initH, 0.1, 100);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  const renderer = createWebGLRenderer({ antialias: true, alpha: true });
+  if (!renderer) return null;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(initW, initH);
   stage.insertBefore(renderer.domElement, stage.firstChild);
@@ -608,9 +618,28 @@ export function initSupplyChain3D(stageId, opts = {}) {
   const clock = new THREE.Clock();
   const projVec = new THREE.Vector3();
 
+  let contextLost = false;
+  if (renderer.domElement && typeof renderer.domElement.addEventListener === "function") {
+    renderer.domElement.addEventListener(
+      "webglcontextlost",
+      (event) => {
+        if (event && typeof event.preventDefault === "function") event.preventDefault();
+        contextLost = true;
+        cachedWebGL = false;
+        stopLoop();
+        if (labelLayer) labelLayer.style.display = "none";
+        if (renderer.domElement && renderer.domElement.style) {
+          renderer.domElement.style.display = "none";
+        }
+        if (typeof opts.onContextLost === "function") opts.onContextLost(event);
+      },
+      false
+    );
+  }
+
   function animate() {
     rafId = null;
-    if (!canRender()) return;
+    if (contextLost || !canRender()) return;
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.getElapsedTime();
     const rm = reducedMotion();
@@ -736,7 +765,7 @@ export function initSupplyChain3D(stageId, opts = {}) {
 /* ==========================================================================
    2. Leaderboard 3D Capability Space (Net Gain × Selectivity × Loss-Cut)
    ========================================================================== */
-export function initCapabilitySpace3D(stageId) {
+export function initCapabilitySpace3D(stageId, opts = {}) {
   const stage = document.getElementById(stageId);
   if (!stage || !hasWebGL()) return null;
 
@@ -748,7 +777,8 @@ export function initCapabilitySpace3D(stageId) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.1, 100);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  const renderer = createWebGLRenderer({ antialias: true, alpha: true });
+  if (!renderer) return null;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(initW, initH);
   stage.insertBefore(renderer.domElement, stage.firstChild);
@@ -1081,11 +1111,30 @@ export function initCapabilitySpace3D(stageId) {
     window.addEventListener("resize", updateSize, { passive: true });
   }
 
+  let contextLost = false;
+  if (renderer.domElement && typeof renderer.domElement.addEventListener === "function") {
+    renderer.domElement.addEventListener(
+      "webglcontextlost",
+      (event) => {
+        if (event && typeof event.preventDefault === "function") event.preventDefault();
+        contextLost = true;
+        cachedWebGL = false;
+        stopLoop();
+        if (labelLayer) labelLayer.style.display = "none";
+        if (renderer.domElement && renderer.domElement.style) {
+          renderer.domElement.style.display = "none";
+        }
+        if (typeof opts.onContextLost === "function") opts.onContextLost(event);
+      },
+      false
+    );
+  }
+
   const proj = new THREE.Vector3();
   const clock = new THREE.Clock();
   function animate() {
     rafId = null;
-    if (!canRender()) return;
+    if (contextLost || !canRender()) return;
     const t = clock.getElapsedTime();
     const rm = reducedMotion();
 

@@ -538,7 +538,7 @@ class AgentHarness:
         expose_eval_meta: bool = False,
         prose_style: ProseStyle = ProseStyle.CANONICAL,
         full_context_ablation: bool = False,
-    ) -> tuple["AgentHarness", dict[str, Any]]:
+    ) -> tuple[AgentHarness, dict[str, Any]]:
         """Fork an AgentHarness directly from a Warm, Placebo, Authority, or Cold snapshot."""
         from .types import PerturbationType
 
