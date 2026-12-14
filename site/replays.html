@@ -88,7 +88,7 @@
       </div>
       <h1 data-i18n="rep.h1">Case studies and decision replays</h1>
       <p class="hero-lead" data-i18n="rep.lead">
-        Track six tool-calling LLMs on identical frozen checkpoints across 8 operating rounds (11 verified models including System-1 decision models on the leaderboard). Toggle K-Line or Line view, inspect Evidence → Actions → Impact per turn, or copy a direct link to any round.
+        Track seven tool-calling LLMs on identical frozen checkpoints across 8 operating rounds (12 verified models including System-1 decision models on the leaderboard). Toggle K-Line or Line view, inspect Evidence → Actions → Impact per turn, or copy a direct link to any round.
       </p>
     </div>
   </header>
@@ -105,6 +105,7 @@
           <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
             <div class="legend-items" style="font-size:12px;color:var(--text-color-kumo-subtle);">
               <span class="legend-item"><span class="dot" style="background:#f472b6"></span>Gemini 4 Neon (Med)</span>
+              <span class="legend-item"><span class="dot" style="background:#d97757"></span>Claude Opus 5.5 (Med)</span>
               <span class="legend-item"><span class="dot" style="background:#60a5fa"></span>Qwen4-Max</span>
               <span class="legend-item"><span class="dot" style="background:#f59e0b"></span>DeepSeek-V4.1-Flash-1017 (isoquant)</span>
               <span class="legend-item"><span class="dot" style="background:#34d399"></span>GLM-5.4</span>
@@ -125,25 +126,94 @@
 
       <!-- Sticky Timeline & Model Selector Bar -->
       <div class="timeline-bar">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%;min-width:0;">
+        <div class="timeline-row timeline-row-models">
           <span class="timeline-select-group">
             <label for="sel-left" class="timeline-label" data-i18n="rep.compare.left">Left model</label>
             <select id="sel-left" class="btn btn-sm" style="font-family:var(--mono);font-size:12px;"></select>
           </span>
-          <span style="color:var(--text-color-kumo-subtle);font-weight:500;" aria-hidden="true">vs</span>
+          <button
+            id="btn-swap-models"
+            type="button"
+            class="btn btn-sm btn-swap"
+            aria-label="Swap left and right models (s)"
+            title="Swap left and right models (s)"
+            data-i18n-aria-label="rep.swap.aria"
+            data-i18n-title="rep.swap.title"
+          >⇄</button>
           <span class="timeline-select-group">
             <label for="sel-right" class="timeline-label" data-i18n="rep.compare.right">Right model</label>
             <select id="sel-right" class="btn btn-sm" style="font-family:var(--mono);font-size:12px;"></select>
           </span>
         </div>
 
-        <div id="period-pills" class="period-pills"></div>
+        <div class="timeline-row timeline-row-controls">
+          <div id="period-pills" class="period-pills"></div>
 
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button id="btn-prev" class="btn btn-sm" data-i18n="rep.prev">← Prev</button>
-          <button id="btn-play" class="btn btn-sm btn-primary" data-i18n="rep.play">▶ Auto-step</button>
-          <button id="btn-next" class="btn btn-sm" data-i18n="rep.next">Next →</button>
-          <button id="btn-share-moment" class="btn btn-sm" data-i18n="rep.share">Copy moment link</button>
+          <div class="replay-search-group">
+            <div class="replay-search-wrap">
+              <svg class="replay-search-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <input
+                id="replay-search"
+                type="text"
+                class="replay-search-input"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="Search vendors, contracts, reasoning (/)"
+                aria-label="Search across all rounds"
+                data-i18n-placeholder="rep.search.placeholder"
+                data-i18n-aria-label="rep.search.aria"
+              />
+              <span id="search-status" class="search-status" aria-live="polite"></span>
+            </div>
+            <div class="search-nav-group">
+              <button
+                id="btn-search-prev"
+                type="button"
+                class="btn btn-sm btn-search-nav"
+                aria-label="Previous match (p)"
+                title="Previous match (p)"
+                data-i18n-aria-label="rep.search.prev"
+                data-i18n-title="rep.search.prev"
+                disabled
+              >‹</button>
+              <button
+                id="btn-search-next"
+                type="button"
+                class="btn btn-sm btn-search-nav"
+                aria-label="Next match (n)"
+                title="Next match (n)"
+                data-i18n-aria-label="rep.search.next"
+                data-i18n-title="rep.search.next"
+                disabled
+              >›</button>
+            </div>
+          </div>
+
+          <div class="timeline-actions">
+            <button
+              id="btn-diffs-only"
+              type="button"
+              class="btn btn-sm btn-diffs-toggle"
+              aria-pressed="false"
+              title="Dim matching chips to focus on differences (d)"
+              data-i18n-title="rep.diffsOnly.title"
+            >
+              <span class="diffs-dot" aria-hidden="true"></span>
+              <span data-i18n="rep.diffsOnly">Diffs only</span>
+            </button>
+            <span class="btn-kbd-group">
+              <button id="btn-prev" type="button" class="btn btn-sm" data-i18n="rep.prev">← Prev</button>
+              <kbd class="kbd-hint" aria-hidden="true">← →</kbd>
+            </span>
+            <span class="btn-kbd-group">
+              <button id="btn-play" type="button" class="btn btn-sm btn-primary" data-i18n="rep.play">▶ Auto-step</button>
+              <kbd class="kbd-hint" aria-hidden="true">Space</kbd>
+            </span>
+            <button id="btn-next" type="button" class="btn btn-sm" data-i18n="rep.next">Next →</button>
+            <button id="btn-share-moment" type="button" class="btn btn-sm" data-i18n="rep.share">Copy moment link</button>
+          </div>
         </div>
       </div>
 
@@ -165,15 +235,15 @@
         <div class="section-head">
           <div class="section-head-text">
             <div class="section-kicker" data-i18n="rep.arch.kicker">Behavioral profiles</div>
-            <h2 class="section-title" data-i18n="rep.arch.title">How six tool-calling LLMs manage risk across 64 games</h2>
-            <p class="section-desc" data-i18n="rep.arch.desc">All six tool-calling LLMs operate under identical exit fees and backup rules, yet follow distinct risk policies.</p>
+            <h2 class="section-title" data-i18n="rep.arch.title">How seven tool-calling LLMs manage risk across 64 games</h2>
+            <p class="section-desc" data-i18n="rep.arch.desc">All seven tool-calling LLMs operate under identical exit fees and backup rules, yet follow distinct risk policies.</p>
           </div>
         </div>
         <div class="profiles-grid">
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
             <span class="pill pill-pink pill-wrap" style="align-self:flex-start;" data-i18n="rep.a0.pill">Gemini 4 Neon · 2-Hop zero decay</span>
             <div class="mono" style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="rep.a0.val">36 exits / 256 backups</div>
-            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a0.body">Directs 97.2% of checks to primary filings, re-checks 81.6% of silent switches, and leads net gain, selectivity, loss-cutting, and cold takeover.</p>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a0.body">Directs 97.2% of checks to primary filings, re-checks 81.6% of silent switches, and leads net gain, selectivity, and LLM loss cutting (trailing Claude Opus 5.5 (Med) at +$155.1k on cold takeover).</p>
           </div>
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
             <span class="pill pill-accent pill-wrap" style="align-self:flex-start;" data-i18n="rep.a1.pill">Qwen4-Max · Active loss-cutting</span>
@@ -183,12 +253,12 @@
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
             <span class="pill pill-amber pill-wrap" style="align-self:flex-start;" data-i18n="rep.a2.pill">DeepSeek-V4.1-Flash-1017 (isoquant)</span>
             <div class="mono" style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="rep.a2.val">8 exits / 42 backups</div>
-            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a2.body">Ranks second in backup selectivity with 83.2% primary checks, earning strong net gain through disciplined upfront screening despite minimal active loss cutting.</p>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a2.body">Reaches +50.1pp backup selectivity with 83.2% primary checks, earning strong net gain through disciplined upfront screening despite minimal active loss cutting.</p>
           </div>
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
             <span class="pill pill-green pill-wrap" style="align-self:flex-start;" data-i18n="rep.a3.pill">GLM-5.4 · Crisis intake throttling</span>
             <div class="mono" style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="rep.a3.val">10 exits / 32 backups</div>
-            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a3.body">Leads on re-checking after silent upstream switches and tightens intake immediately in cold takeovers, but rarely exits active deals.</p>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a3.body">Re-checks 75.5% of silent switches (third behind Gemini 4 Neon at 81.6% and Claude Opus 5.5 at 77.5%) and tightens intake immediately in cold takeovers, but rarely exits active deals.</p>
           </div>
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
             <span class="pill pill-purple pill-wrap" style="align-self:flex-start;" data-i18n="rep.a4.pill">Qwen4-35B-A3B · Compact reasoning</span>
