@@ -5,7 +5,7 @@ and site/data/benchmark_data.json.
 Workflow:
   1. Verifies deterministic offline replay parity (`max |ΔV_live - ΔV_replay| == 0.0000`,
      exact Core Base-64 coverage, and all 17 action-derived diagnostic counts) via the
-     shared `forkbench.verify_replay` / `forkbench.replay_metrics` engine.
+     shared `spof_bench.verify_replay` / `spof_bench.replay_metrics` engine.
   2. Recomputes all leaderboard top-level and per-split (`all` / `d2` / `d3` / `cold`) metrics
      directly from verified replay outputs plus compact `v2` probe / D3 belief-revision telemetry.
   3. Validates the entry schema and atomically writes identical JSON to both
@@ -25,16 +25,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from forkbench.benchmark_pack import BenchmarkPack, resolve_pack_path
-from forkbench.privacy import scan_json_file, scan_mapping
-from forkbench.replay_metrics import (
+from spof_bench.benchmark_pack import BenchmarkPack, resolve_pack_path
+from spof_bench.privacy import scan_json_file, scan_mapping
+from spof_bench.replay_metrics import (
     D3_BELIEF_REVISION_KEYS,
     PROBE_CATEGORY_KEYS,
     ReplayedItemMetrics,
     extract_d3_belief_revision_counts,
     extract_probe_category_counts,
 )
-from forkbench.verify_replay import extract_probe_counts, verify_and_replay_eval
+from spof_bench.verify_replay import extract_probe_counts, verify_and_replay_eval
 
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -303,7 +303,7 @@ def build_leaderboard_entry(
     pack_by_id = {it.item_id: it for it in pack.items}
 
     is_dm = edition == "decision_model"
-    is_full_ctx = bool(run_meta.get("full_context_ablation", is_dm))
+    is_full_ctx = is_dm or bool(run_meta.get("full_context_ablation", False))
 
     probe_counts_by_id: dict[str, dict[str, int] | None] = {}
     d3_counts_list: list[dict[str, int]] = []
@@ -384,10 +384,6 @@ def build_leaderboard_entry(
     total_tokens_m = round(tot_tokens / 1e6, 2)
     cache_hit_pct = round(100.0 * tot_cached / tot_prompt, 1) if tot_prompt > 0 else 0.0
 
-    resolved_est_usd = est_usd
-    if resolved_est_usd is None and isinstance(profile, dict) and profile.get("axis6_est_usd_midtier") is not None:
-        resolved_est_usd = round(float(profile["axis6_est_usd_midtier"]), 2)
-
     pct_bal_ref = _compute_pct_bal_ref(splits["all"]["delta_v"], offline_baselines)
 
     entry: dict[str, Any] = {
@@ -432,7 +428,7 @@ def build_leaderboard_entry(
         "total_tokens_m": total_tokens_m,
         "cache_hit_pct": cache_hit_pct,
         "est_rmb": est_rmb,
-        "est_usd": resolved_est_usd,
+        "est_usd": est_usd,
         "rejected_calls": sum(int(raw_by_id.get(r.item_id, {}).get("rejected_tool_calls", 0)) for r in replayed_items),
         "default_periods": sum(int(raw_by_id.get(r.item_id, {}).get("default_action_periods", 0)) for r in replayed_items),
         "replay_diff": round(float(max_diff), 4),

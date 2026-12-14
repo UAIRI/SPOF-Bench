@@ -16,14 +16,14 @@ from typing import Any
 
 import pytest
 
-import forkbench.cli as cli_mod
-import forkbench.decision_model as dm_mod
-import forkbench.runner as runner_mod
-from forkbench.decision_model import (
+import spof_bench.cli as cli_mod
+import spof_bench.decision_model as dm_mod
+import spof_bench.runner as runner_mod
+from spof_bench.decision_model import (
     OpenRouterDecisionsClient,
     TypeSafeJevClient,
 )
-from forkbench.http_security import (
+from spof_bench.http_security import (
     extract_header_secrets,
     filter_response_headers,
     is_local_host,
@@ -34,7 +34,7 @@ from forkbench.http_security import (
     sanitize_endpoint_url,
     validate_url,
 )
-from forkbench.runner import (
+from spof_bench.runner import (
     AnthropicBackend,
     BenchmarkRunner,
     GeminiBackend,
@@ -786,7 +786,7 @@ def test_decision_model_cli_and_scripts_allow_insecure_http_flag(
         str(out_file),
     ]
 
-    # 1. forkbench.decision_model.cli_main
+    # 1. spof_bench.decision_model.cli_main
     with pytest.raises(ValueError, match="allow_insecure_http"):
         dm_mod.cli_main(dm_argv)
 

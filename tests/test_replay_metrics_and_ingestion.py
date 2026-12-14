@@ -13,14 +13,19 @@ from typing import Any
 
 import pytest
 
-from forkbench.benchmark_pack import BenchmarkPack, resolve_pack_path
-from forkbench.replay_metrics import (
+from spof_bench.benchmark_pack import BenchmarkPack, resolve_pack_path
+from spof_bench.replay_metrics import (
     D3_BELIEF_REVISION_KEYS,
     PROBE_CATEGORY_KEYS,
     replay_item_actions,
 )
-from forkbench.runner import BenchmarkRunner, MockPersonaBackend
-from forkbench.verify_replay import extract_actions, main as verify_main, verify_eval
+from spof_bench.runner import BenchmarkRunner, MockPersonaBackend
+from spof_bench.verify_replay import (
+    extract_actions,
+    main as verify_main,
+    verify_and_replay_eval,
+    verify_eval,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SUBMISSIONS_DIR = REPO_ROOT / "results" / "submissions"
@@ -126,7 +131,7 @@ def test_all_committed_submissions_pass_require_group_base(
 ) -> None:
     """All committed submissions in results/submissions/ must pass --require-group base."""
     subs = sorted(SUBMISSIONS_DIR.glob("*.submission.json"))
-    assert len(subs) >= 12
+    assert len(subs) >= 13
     for sub in subs:
         rc = verify_eval("core", sub, tol=1e-4, require_group="base", expected_runoff_samples=1500)
         out = capsys.readouterr().out
@@ -621,3 +626,228 @@ vm.runInContext(lbSrc, ctx);
     assert 'data-key="ext-v1-minimal"' not in res["paretoProbeSvg"]
     assert "90.0%" in res["tableInitial"]
     assert "67.7%" in res["tableInitial"]
+
+
+# ---------------------------------------------------------------------------
+# 4. Regression tests for audited blockers (#1-#5) and deprecated shim
+# ---------------------------------------------------------------------------
+
+
+def test_ingest_omitted_est_usd_stays_none_even_with_profile_midtier(
+    tmp_path: Path,
+    mini_base_native_eval: dict[str, Any],
+) -> None:
+    """Blocker #1: omitted --est-usd MUST stay None even if profile contains axis6_est_usd_midtier."""
+    eval_with_midtier = copy.deepcopy(mini_base_native_eval)
+    eval_with_midtier.setdefault("profile", {})["axis6_est_usd_midtier"] = 19.99
+    sub_path = _write_json(tmp_path / "with_midtier.json", eval_with_midtier)
+
+    # Case 1: unpriced model (neither --est-usd nor --est-rmb)
+    proc_unpriced = subprocess.run(
+        [
+            sys.executable,
+            str(INGEST_SCRIPT),
+            "--submission",
+            str(sub_path),
+            "--leaderboard",
+            str(LEADERBOARD_PATH),
+            "--pack",
+            "mini",
+            "--key",
+            "unpriced-test-model",
+            "--label",
+            "Unpriced Test Model",
+            "--family",
+            "Test",
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert proc_unpriced.returncode == 0, proc_unpriced.stderr
+    entry_unpriced = json.loads(proc_unpriced.stdout[proc_unpriced.stdout.index("{") :])
+    assert entry_unpriced["est_usd"] is None
+    assert entry_unpriced["est_rmb"] is None
+
+    # Case 2: RMB-priced model (--est-rmb passed, --est-usd omitted)
+    proc_rmb = subprocess.run(
+        [
+            sys.executable,
+            str(INGEST_SCRIPT),
+            "--submission",
+            str(sub_path),
+            "--leaderboard",
+            str(LEADERBOARD_PATH),
+            "--pack",
+            "mini",
+            "--key",
+            "rmb-test-model",
+            "--label",
+            "RMB Test Model",
+            "--family",
+            "Test",
+            "--est-rmb",
+            "42.5",
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert proc_rmb.returncode == 0, proc_rmb.stderr
+    entry_rmb = json.loads(proc_rmb.stdout[proc_rmb.stdout.index("{") :])
+    assert entry_rmb["est_usd"] is None
+    assert entry_rmb["est_rmb"] == 42.5
+
+
+@pytest.mark.parametrize(
+    "bad_probe_counts,full_ctx",
+    [
+        ({"vendor_disclosure": 1, "bogus_key": "not_an_int"}, False),
+        ({"vendor_disclosure": 5, "bogus_neg": -5}, True),
+        ({"vendor_disclosure": -1}, False),
+        ({"vendor_disclosure": True}, False),
+        ({"vendor_disclosure": 1.5}, False),
+        ({"vendor_disclosure": "3"}, True),
+    ],
+)
+def test_probe_counts_rejects_unknown_keys_and_invalid_values(
+    tmp_path: Path,
+    mini_base_native_eval: dict[str, Any],
+    bad_probe_counts: dict[str, Any],
+    full_ctx: bool,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Blocker #2: unknown keys, non-int/bool/negative values in probe_counts must fail cleanly (no crash/bypass)."""
+    bad = copy.deepcopy(mini_base_native_eval)
+    bad["run_metadata"]["full_context_ablation"] = full_ctx
+    for rec in bad["items"]:
+        rec.pop("transcripts", None)
+        rec["probes_used"] = 0
+        rec["action_bundles"] = [
+            {
+                "next_posture": "balanced",
+                "candidate_decisions": {},
+                "early_exit_ids": [],
+                "mitigate_active_ids": [],
+                "mask_breach_ids": [],
+            }
+        ]
+    bad["items"][0]["probe_counts"] = bad_probe_counts
+    p = _write_json(tmp_path / "bad_probe_counts.json", bad)
+
+    rc = verify_eval("mini", p, require_group="base", tol=1e-4)
+    captured = capsys.readouterr()
+    assert rc == 1
+    assert "[PASS]" not in captured.out
+    assert "ERROR:" in captured.err
+
+
+def test_full_context_ablation_probe_check_uniform_in_strict_transcripts(
+    tmp_path: Path,
+    mini_base_native_eval: dict[str, Any],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Blocker #2: full_context_ablation=True probe conflict must fail in BOTH normal and --strict-transcripts modes."""
+    bad = copy.deepcopy(mini_base_native_eval)
+    bad["run_metadata"]["full_context_ablation"] = True
+    p = _write_json(tmp_path / "strict_full_ctx_conflict.json", bad)
+
+    for strict in (False, True):
+        rc = verify_eval("mini", p, require_group="base", tol=1e-4, strict_transcripts=strict)
+        captured = capsys.readouterr()
+        assert rc == 1
+        assert "[PASS]" not in captured.out
+        assert "full_context_ablation=True" in captured.err
+
+
+def test_strict_transcripts_does_not_rerun_replay_item_actions(
+    tmp_path: Path,
+    mini_base_native_eval: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Blocker #3: --strict-transcripts must not run a second replay_item_actions / runoff valuation per item."""
+    import spof_bench.verify_replay as vr
+
+    def _forbid_second_replay(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("replay_item_actions must not be called during --strict-transcripts mode")
+
+    monkeypatch.setattr(vr, "replay_item_actions", _forbid_second_replay)
+
+    eval_path = _write_json(tmp_path / "strict_single_pass.json", mini_base_native_eval)
+    v2_path = tmp_path / "strict_single_pass_v2.submission.json"
+    res = verify_and_replay_eval(
+        "mini",
+        eval_path,
+        require_group="base",
+        strict_transcripts=True,
+        export_submission=v2_path,
+        tol=1e-4,
+    )
+    assert res.returncode == 0
+    assert len(res.replayed_items) == len(mini_base_native_eval["items"])
+    assert v2_path.exists()
+    v2 = json.loads(v2_path.read_text(encoding="utf-8"))
+    assert v2["schema_version"] == "spofbench_submission_v2"
+    assert all("d3_belief_revision" in item for item in v2["items"])
+
+
+@pytest.mark.parametrize("fc_value", [False, None])
+def test_ingest_dm_with_false_or_null_full_context_ablation_remains_full_context(
+    tmp_path: Path,
+    fc_value: bool | None,
+) -> None:
+    """Blocker #4: DM submissions carrying full_context_ablation=False/None must still classify as is_full_context=True."""
+    src = json.loads((SUBMISSIONS_DIR / "clef-2.submission.json").read_text(encoding="utf-8"))
+    modified = copy.deepcopy(src)
+    modified["run_metadata"]["full_context_ablation"] = fc_value
+    sub_path = _write_json(tmp_path / f"clef2_fc_{fc_value}.submission.json", modified)
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(INGEST_SCRIPT),
+            "--submission",
+            str(sub_path),
+            "--leaderboard",
+            str(LEADERBOARD_PATH),
+            "--pack",
+            "core",
+            "--key",
+            f"clef-2-fc-{fc_value}",
+            "--label",
+            "Clef 2 Test",
+            "--family",
+            "Cloudflare Clef",
+            "--edition",
+            "decision_model",
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    entry = json.loads(proc.stdout[proc.stdout.index("{") :])
+    assert entry["is_decision_model"] is True
+    assert entry["is_full_context"] is True
+    assert entry["underlying_probe_pct"] is None
+
+
+def test_forkbench_replay_metrics_shim_warns_and_preserves_identity() -> None:
+    """Deprecated forkbench.replay_metrics shim must warn and resolve to spof_bench.replay_metrics."""
+    import importlib
+    import warnings
+
+    import spof_bench.replay_metrics as spof_rm
+
+    saved = sys.modules.pop("forkbench.replay_metrics", None)
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", DeprecationWarning)
+            fb_rm = importlib.import_module("forkbench.replay_metrics")
+        dep_msgs = [str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)]
+        assert any("forkbench.replay_metrics" in m and "spof_bench.replay_metrics" in m for m in dep_msgs)
+        assert fb_rm is spof_rm
+    finally:
+        sys.modules.pop("forkbench.replay_metrics", None)
+        if saved is not None:
+            sys.modules["forkbench.replay_metrics"] = saved

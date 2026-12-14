@@ -12,9 +12,9 @@ from typing import Any
 
 import pytest
 
-from forkbench.benchmark_pack import BenchmarkPack, resolve_pack_path
-from forkbench.runner import BenchmarkRunner, MockPersonaBackend
-from forkbench.verify_replay import extract_probe_counts, verify_eval
+from spof_bench.benchmark_pack import BenchmarkPack, resolve_pack_path
+from spof_bench.runner import BenchmarkRunner, MockPersonaBackend
+from spof_bench.verify_replay import extract_probe_counts, verify_eval
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INGEST_SCRIPT = REPO_ROOT / "scripts" / "ingest_submission.py"

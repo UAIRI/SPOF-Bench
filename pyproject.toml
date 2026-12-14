@@ -54,29 +54,29 @@ dev = [
 ]
 
 [project.scripts]
-spof-bench = "forkbench.cli:main"
-spof-bench-dm = "forkbench.decision_model:cli_main"
-spof-bench-verify = "forkbench.verify_replay:main"
-spof-bench-privacy-check = "forkbench.privacy:main"
-forkbench-eval = "forkbench.cli:main"
+spof-bench = "spof_bench.cli:main"
+spof-bench-dm = "spof_bench.decision_model:cli_main"
+spof-bench-verify = "spof_bench.verify_replay:main"
+spof-bench-privacy-check = "spof_bench.privacy:main"
+forkbench-eval = "spof_bench.cli:main"
 
 [project.entry-points."inspect_ai"]
 spof_bench = "spof_bench._registry"
 forkbench = "forkbench.inspect_adapter"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/forkbench", "src/spof_bench"]
+packages = ["src/spof_bench", "src/forkbench"]
 
 [tool.hatch.build.targets.wheel.force-include]
-"artifacts/forkbench_core_v0.7.json" = "forkbench/packs/forkbench_core_v0.7.json"
-"artifacts/forkbench_core_stress_v0.7.2.json" = "forkbench/packs/forkbench_core_stress_v0.7.2.json"
-"artifacts/forkbench_mini_v0.7.json" = "forkbench/packs/forkbench_mini_v0.7.json"
-"artifacts/forkbench_core_clean4t0_32_v0.7.json" = "forkbench/packs/forkbench_core_clean4t0_32_v0.7.json"
+"artifacts/forkbench_core_v0.7.json" = "spof_bench/packs/forkbench_core_v0.7.json"
+"artifacts/forkbench_core_stress_v0.7.2.json" = "spof_bench/packs/forkbench_core_stress_v0.7.2.json"
+"artifacts/forkbench_mini_v0.7.json" = "spof_bench/packs/forkbench_mini_v0.7.json"
+"artifacts/forkbench_core_clean4t0_32_v0.7.json" = "spof_bench/packs/forkbench_core_clean4t0_32_v0.7.json"
 
 [tool.hatch.build.targets.sdist]
 include = [
-    "src/forkbench/**",
     "src/spof_bench/**",
+    "src/forkbench/**",
     "artifacts/forkbench_core_v0.7.json",
     "artifacts/forkbench_core_stress_v0.7.2.json",
     "artifacts/forkbench_mini_v0.7.json",

@@ -1069,7 +1069,11 @@ export function initCapabilitySpace3D(stageId, opts = {}) {
     if (hits.length && tooltipEl) {
       const { model, sp } = hits[0].object.userData;
       const zh = isZh();
-      const fmtK = (v) => (Number.isFinite(Number(v)) ? `${Number(v) >= 0 ? "+" : "-"}$${Math.abs(Number(v)).toFixed(1)}k` : "—");
+      const fmtK = (v) => (
+        v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))
+          ? `${Number(v) >= 0 ? "+" : "-"}$${Math.abs(Number(v)).toFixed(1)}k`
+          : "—"
+      );
       const probeStr = (model.is_full_context || model.is_decision_model)
         ? (zh ? "全量披露" : "Full-Ctx")
         : Number.isFinite(sp.underlying_probe_pct)

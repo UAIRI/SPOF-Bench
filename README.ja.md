@@ -1,4 +1,4 @@
-# SPOF-Bench (v0.7.0)
+# SPOF-Bench
 
 [English](README.md) | [简体中文](README.zh-CN.md) | **日本語** | [Français](README.fr.md)
 
@@ -7,8 +7,8 @@
 [![Organization](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](pyproject.toml)
-[![Inspect AI](https://img.shields.io/badge/Inspect%20AI-Compatible-a78bfa.svg)](src/forkbench/inspect_adapter.py)
-[![Decision Models](https://img.shields.io/badge/Protocol-LLMs%20%2B%20Decision%20Models-14b8a6.svg)](src/forkbench/decision_model.py)
+[![Inspect AI](https://img.shields.io/badge/Inspect%20AI-Compatible-a78bfa.svg)](src/spof_bench/inspect_adapter.py)
+[![Decision Models](https://img.shields.io/badge/Protocol-LLMs%20%2B%20Decision%20Models-14b8a6.svg)](src/spof_bench/decision_model.py)
 
 **SPOF-Bench** は、[UAIRI](https://uairi.org/) が開発・保守する 8 ラウンド制の**シミュレーション経営 AI ベンチマーク**です。**ツール呼び出し型 LLM エージェント**および**単一パス System-1 意思決定モデル（Decision Model）**が、潜在的な単一障害点（SPOF）をどの程度検出し管理できるかを評価します。
 
@@ -20,9 +20,9 @@
 
 ---
 
-## Core v0.7.0 Base-64 リーダーボード（検証済み 12 モデル）
+## Core v0.7.0 Base-64 リーダーボード（検証済み 13 モデル）
 
-主要トラックは **凍結された 64 組のペア問題**（1-Hop D2 32 問 + 2-Hop D3 32 問、Cold Takeover 4 問を含む；各 8 ラウンド；10 個の隠れマルコフ上流コアに均一次数で接続された 30 社の合成ベンダー；1,500 パスのペア・モンテカルロ固定清算ランオフ評価）で構成されます。全モデルが決定論的オフライン・リプレイ検証（`max |ΔV_live − ΔV_replay| == 0.0000`）を通過し、現実的な `22` 通りの ±20%–30% 経済パラメータ摂動すべてで `min Spearman ρ = 0.9930`（`min τ = 0.9697`；ツール呼び出し LLM 7 機種はすべて `ρ = 1.0000` で完全同順、1 位 `Gemini 4 Neon (Med)` と 2 位 `Claude Opus 5.5 (Med)` は完全不変；極端な現金のみ条件を含む全 23 条件でも `17/23` 完全一致、`min ρ = 0.9790`）を維持します。
+主要トラックは **凍結された 64 組のペア問題**（1-Hop D2 32 問 + 2-Hop D3 32 問、Cold Takeover 4 問を含む；各 8 ラウンド；10 個の隠れマルコフ上流コアに均一次数で接続された 30 社の合成ベンダー；1,500 パスのペア・モンテカルロ固定清算ランオフ評価）で構成されます。全モデルが決定論的オフライン・リプレイ検証（`max |ΔV_live − ΔV_replay| == 0.0000`）を通過し、現実的な `22` 通りの ±20%–30% 経済パラメータ摂動すべてで `min Spearman ρ = 0.9945`（`min τ = 0.9744`；ツール呼び出し LLM 8 機種はすべて `ρ = 1.0000` で完全同順、1 位 `Gemini 4 Neon (Med)` と 2 位 `Claude Opus 5.5 (Med)` は完全不変；極端な現金のみ条件を含む全 23 条件でも `17/23` 完全一致、`min ρ = 0.9780`）を維持します。
 
 [![SPOF-Bench v0.7.0 Core Base-64 リーダーボード](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
@@ -35,16 +35,16 @@
 
 非自己回帰型の **System-1 意思決定モデル**（`Clef 2`、`Clef Flash`、`Jev-1.14.0`、`Jev-1.13.0`、`Microsoft-Decision-1.1`）は、思考の連鎖（CoT）を生成せず、単一フォワードパス（中央値レイテンシ約 100–800 ms、64 問あたり `$0.20–$1.58`）で型付き閉集合スキーマの校正確率を直接出力します。
 
-SPOF-Bench は、**OpenRouter Decisions API**（`/api/alpha/decisions`）および **TypeSafe Jev**（`/v1/systemone`）の双方に対応するベンダー中立アダプタ（[src/forkbench/decision_model.py](src/forkbench/decision_model.py)）とインストール済み CLI ランナー（`spof-bench-dm`、互換ラッパーは [scripts/run_decision_model.py](scripts/run_decision_model.py)）を提供します。
+SPOF-Bench は、**OpenRouter Decisions API**（`/api/alpha/decisions`）および **TypeSafe Jev**（`/v1/systemone`）の双方に対応するベンダー中立アダプタ（[src/spof_bench/decision_model.py](src/spof_bench/decision_model.py)）とインストール済み CLI ランナー（`spof-bench-dm`、互換ラッパーは [scripts/run_decision_model.py](scripts/run_decision_model.py)）を提供します。
 
 - **公式スコアボード・プロトコル（`Mode A · Full-Context Direct Action Head`、デフォルト）：** 各ラウンドで現在状態と全ベンダー開示書・リレー仕様書を一括提示し、外部ソルバーや手書きルールを一切使わずに閉集合アクション（`next_posture`、候補契約ごとの `reject / accept / accept_with_redundancy`、既存契約ごとの `keep / mitigate / early_exit`）を直接選択します。
 - **校正診断プローブ（`Mode B · Belief Optimizer`、`--mode belief_optimizer`）：** 二値リスク確率（`p_fake`、`p_deg`）を対話的またはフルコンテキストで照会し、CoT なしのマルチホップ識別性能（AUROC）と低頻度事象の経済校正誤差（ECE）を分離計測します。
 
 ### 主な実証結果
 
-1. **2-Hop サイレント移行の壁が 1 位 `Gemini 4 Neon (Med)`、2 位 `Claude Opus 5.5 (Med)`、4 位 `Clef 2` を分ける：** 1-Hop（D2）では上位 3 モデルが統計的同率（`Clef 2 +$548.9k`、`Gemini 4 Neon +$534.0k`、`Claude Opus 5.5 +$512.9k`、いずれも $p > 0.37$）であり、両フロンティア推論 LLM はバックアップ選択性でも同率（`+58.0pp` 対 `+56.7pp`、$p = 0.601$）です。2-Hop（D3）に入ると `Gemini 4 Neon` のみがほぼ無減衰（`-$17.3k` → `+$516.7k`）を維持し、総合首位 `+$525.3k ± 61.7k`（`Claude Opus 5.5` に `+$106.1k` [$p_{\mathrm{Holm}} = 0.0230$]・D3 で `+$191.2k` [$p = 0.0067$]、`Qwen4-Max` に `+$139.0k` [$p_{\mathrm{Holm}} = 0.0013$]、`Clef 2` に `+$143.3k` [$p_{\mathrm{Holm}} = 0.0032$]）を確立します。
-2. **`Claude Opus 5.5 (Med)` が 4–7 倍の思考トークン効率で総合 2 位（`+$419.2k`）と Cold Takeover 首位（`+$155.1k`）を獲得：** 出力トークンわずか `1.06M`（思考トークン `0.52M`：`Gemini 4 Neon` の `1/6.8`、`Qwen4-Max` の `1/5.0`）で、全 12 モデル中 Cold Takeover 首位（`+$155.1k`、第 51 局 `+$727.0k`）、一次資料調査率首位（`97.3%`）、真バックアップ獲得率首位（`95.5%`）、安全単独契約獲得率首位（`76.5%`）、LLM 早期解約精度首位（`81.3%`、`13/16`）を達成。一方、2-Hop では `-$187.5k` 低下（`+$325.5k`）し、能動損切り率の差（`37.9%` 対 `46.2%`）が一部難局（第 53 局など）で評判低下を招きます。
-3. **他モデル群におけるリスク認識と実行制御の乖離：** `DeepSeek-V4.1-Flash-1017 (isoquant)` は高いバックアップ選択性（`+50.1pp`）ながら能動的損切りは `7.4%` に留まり、`42.0%` の能動的損切り（早期解約 76 回、補強 186 回）を行う `Qwen4-Max`（`+$386.3k`）に純利益で後れを取ります。第 38 局（`CORE_V07_038_D3_BASE`）では両モデルとも第 11 期に共通上流 `Fjord-Ledger-Store` を特定したものの、第 15 期の障害後に `Qwen4-Max` が即座に解約して `+$781.5k` で終えた一方、`GLM-5.4` は介入ゼロで `+$199.1k` に留まりました。Cold Takeover 4 局でプラス収支となったのは 12 モデル中 `Claude Opus 5.5`（`+$155.1k`）、`Gemini 4 Neon`（`+$111.3k`）、`GLM-5.4`（`+$12.5k`）のみです。
+1. **フロンティア 3 陣営（Google / Anthropic / OpenAI）の二重乖離：** 3 機種はいずれも事前バックアップ選択性で統計的同率首位（`Gemini 4 Neon +58.0pp`、`GPT-6.3-Astra +56.9pp`、`Claude Opus 5.5 +56.7pp`、すべて $p \ge 0.60$）ながら、純資産では `$218.8k` の大差（$p_{\mathrm{Holm}} = 0.0001$）がつきます。1-Hop（D2）では `Clef 2 (+$548.9k)`、`Gemini 4 Neon (+$534.0k)`、`Claude Opus 5.5 (+$512.9k)` が統計的同率（$p > 0.37$）ですが、2-Hop（D3）では `Gemini 4 Neon` のみがほぼ無減衰（`-$17.3k` → `+$516.7k`）を保ち、総合首位 `+$525.3k ± 61.7k`（`Claude Opus 5.5` に `+$106.1k` [$p_{\mathrm{Holm}} = 0.0230$]・D3 で `+$191.2k` [$p = 0.0067$]、`Qwen4-Max` に `+$139.0k` [$p_{\mathrm{Holm}} = 0.0013$]、`GPT-6.3-Astra` に `+$218.8k`）を確立します。
+2. **`Claude Opus 5.5 (Med)`（2 位 `+$419.2k`）と `GPT-6.3-Astra (Med)`（6 位 `+$306.5k`）：トークン効率 vs. 積極受注の罠：** `Claude Opus 5.5` は出力わずか `1.06M`（思考 `0.52M`：`Gemini 4 Neon` の `1/6.8`）で全 13 モデル中 Cold Takeover 首位（`+$155.1k`、第 51 局 `+$727.0k`）と真バックアップ獲得率首位（`95.5%`）を達成。一方 `GPT-6.3-Astra` は LLM 最小トークン量（`10.0M`）で能動損切り精度（`88.0%`、`132/150`）、一次資料調査率（`97.7%`）、安全単独獲得率（`80.6%`）の 3 冠を取りながら、`79.5%` のラウンドで積極受注を選び（逆選択 `+18pp`、Cold Takeover `-$256.0k`）、並列一括ツール呼び出しによりリレー再調査が `6.2%`（Gemini/Opus は `21.5%–21.7%`）に落ちた結果、2-Hop（`+$218.5k`）で失速します。
+3. **他モデル群におけるリスク認識と実行制御の乖離：** `DeepSeek-V4.1-Flash-1017 (isoquant)` は高いバックアップ選択性（`+50.1pp`）ながら能動的損切りは `7.4%` に留まり、`42.0%` の能動的損切り（早期解約 76 回、補強 186 回）を行う `Qwen4-Max`（`+$386.3k`）に純利益で後れを取ります。第 38 局（`CORE_V07_038_D3_BASE`）では両モデルとも第 11 期に共通上流 `Fjord-Ledger-Store` を特定したものの、第 15 期の障害後に `Qwen4-Max` が即座に解約して `+$781.5k` で終えた一方、`GLM-5.4` は介入ゼロで `+$199.1k` に留まりました。Cold Takeover 4 局でプラス収支となったのは 13 モデル中 `Claude Opus 5.5`（`+$155.1k`）、`Gemini 4 Neon`（`+$111.3k`）、`GLM-5.4`（`+$12.5k`）のみです。
 4. **System-1 `Clef 2` の 1-Hop 対 2-Hop クロスオーバーとマイナーバージョン解像度：** CoT なしの `Clef 2`（`+$382.0k`、`$1.58`）は能動損切り精度 `76.9%`（`90/117`）で `Clef Flash` を `+$286.7k`（$p = 9.4 \times 10^{-9}$、`55/64` 勝）上回り、1-Hop では `+$548.9k` で首位に立つ一方、2-Hop では `-$333.7k` 急落して `+$215.2k` に留まります（再現率 `60.0% → 8.4%`）。9B `Clef Flash`（`+$95.3k`、`$0.20`）も非推論 `Qwen-Max` に `+$116.1k`（$p_{\mathrm{Holm}} = 0.0071$）で勝利し、また `Jev-1.13.0 → 1.14.0` の世代差を `+$115.5 ± 20.2k`（$t = 5.71, p = 3.2 \times 10^{-7}$、`49/64` 勝）で明瞭に分離します（Mode B 診断で調査済み AUROC `0.9996 / 0.9964`、未調査 `0.5038`、低頻度障害 `ECE = 0.1572` による誤報ヘッジ `708` 件を特定）。
 
 ---
@@ -75,19 +75,28 @@ pip install -e ".[inspect,dev]"
 pytest -q
 ```
 
-> **パッケージ名前空間について：** 凍結された v0.7.0 パックの SHA-256 ハッシュおよびリプレイ完全再現性を維持するため、内部 Python パッケージ名は `forkbench` を保持しています。
+> **パッケージ名前空間について：** `spof_bench` が正規の Python API および Inspect AI タスク名前空間（`spof_bench/spofbench_*`）です。旧来の `forkbench` インポート、CLI（`forkbench-eval`）、および Inspect エイリアスは v0.7.x 系を通じて後方互換のために引き続きサポートされます。
 
 ### 2. 評価の実行
+
+ライブ評価を実行する前に、使用するプロバイダーの API キー環境変数を設定してください：
+
+| プロバイダー | 環境変数 |
+| :--- | :--- |
+| OpenAI / OpenAI 互換 API | `OPENAI_API_KEY` |
+| OpenRouter（LLM および Decisions API） | `OPENROUTER_API_KEY` |
+| Anthropic | `ANTHROPIC_API_KEY` |
+| Google Gemini | `GEMINI_API_KEY` |
+| TypeSafe Jev（意思決定モデル） | `TYPESAFE_API_KEY` |
 
 #### Option A — UK AISI Inspect AI（ツール呼び出し LLM、推奨）
 
 ```bash
 # 12 問スモークテスト
-inspect eval forkbench/spofbench_mini_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
 # 64 問公式リーダーボード評価（デフォルトで再現用トランスクリプト保存）
-inspect eval forkbench/spofbench_core_v07 --model openai/your-model
-# 別名: inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### Option B — ネイティブ CLI（チェックポイント再開対応）
@@ -95,6 +104,7 @@ inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 OpenAI 互換 API（OpenAI、OpenRouter、DeepSeek、DashScope 等）、Anthropic、Google Gemini に対応しています：
 
 ```bash
+export OPENAI_API_KEY="sk-..."   # または OPENROUTER_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY
 spof-bench \
   --pack core --groups base \
   --provider openai --model your-model \
@@ -125,7 +135,7 @@ spof-bench-dm \
 
 ### 3. 決定論的オフライン・リプレイ検証
 
-リーダーボード提出前に、凍結パックとの評価誤差が厳密に `0.0000` であることを確認してください：
+リーダーボード提出前に、凍結パックとの評価誤差が厳密に `0.0000` であることを確認し、軽量な CI 検証用ファイルを出力してください（数 MB の生トランスクリプトや `.ckpt.jsonl` ファイルは git にコミットしないでください）：
 
 ```bash
 spof-bench-verify \
@@ -154,11 +164,12 @@ SPOF-Bench/
 ├── .github/                      # CI ワークフロー、PR テンプレート、非公開評価申請テンプレート
 ├── artifacts/                    # 凍結 v0.7.0 公開パックと自動整合性監査レポート
 ├── docs/                         # 評価プロトコルおよび提出ガイド
-├── results/                      # 検証済み v0.7.0 9 モデル・リーダーボード集計 JSON
+├── results/                      # 検証済み v0.7.0 13 モデル・リーダーボード集計 JSON + CI リプレイ用 submissions/
 ├── scripts/                      # パック生成、CLI 互換ラッパー（eval_model/run_decision_model/verify_replay）、サイト生成
 ├── site/                         # 二言語対応静的ウェブサイト（Cloudflare: spof-bench.uairi.org）
-├── src/forkbench/                # シミュレータ、ランオフ評価、レンダラー、Inspect AI・意思決定モデル層
-├── tests/                        # 43 件のユニット・リプレイ整合性・意思決定プロトコルテスト
+├── src/spof_bench/               # 正規パッケージ：シミュレータ、ランオフ評価、レンダラー、Inspect AI・意思決定モデル層
+├── src/forkbench/                # 非推奨の v0.7.x 互換シム（spof_bench へ委譲）
+├── tests/                        # 自動化ユニット・セキュリティ・リプレイ整合性・Inspect/意思決定プロトコルテスト
 ├── README.md                     # 英語 README（デフォルト）
 ├── README.zh-CN.md               # 簡体字中国語 README
 ├── README.ja.md                  # 日本語 README
