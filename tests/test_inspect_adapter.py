@@ -677,7 +677,7 @@ def test_inspect_eval_syncs_messages_reasoning_tools_pooled_metrics_and_verify_r
         assert "forkbench_result" in sample0.metadata
         assert len(sample0.metadata.get("end_state_hash", "")) == 64
         assert eval_log.results is not None and eval_log.results.scores
-        metric_names = {k for sc in eval_log.results.scores for k in sc.metrics.keys()}
+        metric_names = {k.split("/")[-1] for sc in eval_log.results.scores for k in sc.metrics.keys()}
         assert "pooled_trap_selectivity" in metric_names
         assert "pooled_active_recall" in metric_names
         assert "d2_delta_v" in metric_names
@@ -736,7 +736,7 @@ def test_inspect_cli_spof_bench_namespace_and_verify_replay(tmp_path: Path):
         1 for m in s0_msgs if m["role"] == "user" and str(m.get("content", "")).startswith("--- Period ")
     ) == 8
 
-    score_metrics = {k for sc in payload["results"]["scores"] for k in sc["metrics"].keys()}
+    score_metrics = {k.split("/")[-1] for sc in payload["results"]["scores"] for k in sc["metrics"].keys()}
     assert "pooled_trap_selectivity" in score_metrics
     assert "pooled_active_recall" in score_metrics
     assert "d2_delta_v" in score_metrics
