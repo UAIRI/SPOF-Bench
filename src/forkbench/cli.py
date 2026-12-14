@@ -19,6 +19,7 @@ from .runner import (
     MockPersonaBackend,
     OpenAICompatibleBackend,
 )
+from .text_baselines import run_small_llm_singledoc_pack
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -48,6 +49,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     ap.add_argument("--eval-framing", default="natural", choices=["natural", "explicit_eval"])
     ap.add_argument("--full-context-ablation", action="store_true")
+    ap.add_argument(
+        "--baseline-mode",
+        default="agent",
+        choices=["agent", "small_llm_singledoc"],
+        help="Run interactive multi-hop agent (default) or tool-free Small-LLM single-doc extractor baseline.",
+    )
     ap.add_argument("--reasoning-effort", default=None, choices=["low", "medium", "high", "xhigh"])
     ap.add_argument("--thinking-budget", type=int, default=None)
     ap.add_argument("--service-tier", default=None, choices=["standard", "flex", "priority"])
@@ -136,19 +143,30 @@ def main(argv: list[str] | None = None) -> None:
             allow_insecure_http=args.allow_insecure_http,
         )
 
-    runner = BenchmarkRunner(
-        backend,
-        max_tool_rounds_per_period=args.max_tool_rounds,
-        save_transcripts=args.save_transcripts,
-        eval_framing_mode=args.eval_framing,
-        full_context_ablation=args.full_context_ablation,
-    )
-    report = runner.run_pack(
-        pack,
-        max_workers=args.workers,
-        checkpoint_path=args.checkpoint,
-        verbose=args.verbose,
-    )
+    if args.baseline_mode == "small_llm_singledoc":
+        report = run_small_llm_singledoc_pack(
+            pack,
+            backend,
+            model_name=args.model,
+            is_mock=(args.provider == "mock"),
+            max_workers=args.workers,
+            checkpoint_path=args.checkpoint,
+            verbose=args.verbose,
+        )
+    else:
+        runner = BenchmarkRunner(
+            backend,
+            max_tool_rounds_per_period=args.max_tool_rounds,
+            save_transcripts=args.save_transcripts,
+            eval_framing_mode=args.eval_framing,
+            full_context_ablation=args.full_context_ablation,
+        )
+        report = runner.run_pack(
+            pack,
+            max_workers=args.workers,
+            checkpoint_path=args.checkpoint,
+            verbose=args.verbose,
+        )
     print(json.dumps(report["profile"], indent=2))
     if args.out:
         out_p = Path(args.out)

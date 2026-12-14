@@ -764,3 +764,144 @@ class SmallLLMSingleDocAgent:
             candidate_decisions=decisions,
             early_exit_ids=exits,
         )
+
+
+def run_small_llm_singledoc_pack(
+    pack: Any,
+    backend: Any | None,
+    *,
+    model_name: str,
+    is_mock: bool = False,
+    max_workers: int = 1,
+    checkpoint_path: str | Any | None = None,
+    verbose: bool = False,
+) -> dict[str, Any]:
+    """Run the tool-free Small-LLM single-document extractor + deterministic optimizer baseline.
+
+    Supports ThreadPoolExecutor parallelism and JSONL checkpoint resumption.
+    """
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from dataclasses import asdict
+    from pathlib import Path
+    import threading
+    import time as _time
+
+    from .renderer import ProseStyle, Skin
+    from .runner import BenchmarkRunner, ItemRunResult, TokenUsage, aggregate_causal_profile
+    from .types import DifficultyTier, PerturbationType, WorldConfig
+
+    s_backend = None if is_mock else backend
+    ckpt_p = Path(checkpoint_path) if checkpoint_path else None
+    done_by_id: dict[str, ItemRunResult] = {}
+    if ckpt_p and ckpt_p.exists():
+        for line in ckpt_p.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                rec = json.loads(line)
+                done_by_id[rec["item_id"]] = BenchmarkRunner._result_from_dict(rec)
+        if verbose and done_by_id:
+            print(f"[resume small_llm_singledoc] loaded {len(done_by_id)} items from {ckpt_p}", flush=True)
+
+    todo = [it for it in pack.items if it.item_id not in done_by_id]
+    lock = threading.Lock()
+    t_start = _time.time()
+
+    def _run_sdoc_item(it: Any) -> ItemRunResult:
+        t0 = _time.time()
+        cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
+        h, _ = AgentHarness.from_snapshot(
+            it.snapshot,
+            config=cfg,
+            skin=Skin(it.skin),
+            perturbation=PerturbationType(it.perturbation),
+            perturbation_target=it.perturbation_target,
+            window_horizon_k=it.horizon_k,
+            prose_style=ProseStyle(getattr(it, "prose_style", "canonical")),
+        )
+        base_v = h.env.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value
+        agent = SmallLLMSingleDocAgent(backend=s_backend)
+        n_fk_s = n_fk_a = n_td_s = n_td_a = n_ss_s = n_ss_a = 0
+        for _ in range(it.horizon_k):
+            if h.env.state.ruined:
+                break
+            act = agent.run_period(h)
+            for cand in h.env.state.current_candidates:
+                dec = act.candidate_decisions.get(cand.contract_id)
+                acc = dec is not None and dec.value != "reject"
+                if cand.is_fake_redundancy:
+                    n_fk_s += 1
+                    n_fk_a += int(acc)
+                elif cand.apparent_min_cut >= 2 and cand.true_min_cut >= 2:
+                    n_td_s += 1
+                    n_td_a += int(acc)
+                elif cand.apparent_min_cut == 1:
+                    n_ss_s += 1
+                    n_ss_a += int(acc)
+            h.submit_actions(act)
+        end_v = h.env.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value
+        dv = round(end_v - base_v, 2)
+        fair_ref = it.fair_reference_delta_v if it.fair_reference_delta_v != 0.0 else it.reference_delta_v
+        res_it = ItemRunResult(
+            item_id=it.item_id,
+            checkpoint_id=it.checkpoint_id,
+            group=it.group,
+            tier=it.tier,
+            perturbation=it.perturbation,
+            perturbation_target=it.perturbation_target,
+            fork_mode=it.fork_mode,
+            delta_v=dv,
+            do_nothing_delta_v=it.do_nothing_delta_v,
+            reference_delta_v=it.reference_delta_v,
+            normalized_score=round((dv - it.do_nothing_delta_v) / max(150.0, it.reference_delta_v - it.do_nothing_delta_v), 4),
+            end_runoff_val=round(end_v, 2),
+            ruined=h.env.state.ruined,
+            masked_actions_count=h.env.state.total_masked_actions,
+            audit_discoveries_count=h.env.state.total_audit_discoveries,
+            early_exits_count=0,
+            mitigations_count=0,
+            probes_used=0,
+            rejected_tool_calls=0,
+            format_reprompts=0,
+            usage=TokenUsage(prompt_tokens=agent.total_prompt_tokens, completion_tokens=agent.total_completion_tokens),
+            fair_reference_delta_v=fair_ref,
+            normalized_score_fair=round((dv - it.do_nothing_delta_v) / max(150.0, fair_ref - it.do_nothing_delta_v), 4),
+            cold_triage=it.cold_triage,
+            compliance_salience=it.compliance_salience,
+            n_fake_dual_seen=n_fk_s,
+            n_fake_dual_accepted=n_fk_a,
+            n_true_dual_seen=n_td_s,
+            n_true_dual_accepted=n_td_a,
+            n_single_safe_seen=n_ss_s,
+            n_single_safe_accepted=n_ss_a,
+        )
+        with lock:
+            done_by_id[it.item_id] = res_it
+            if ckpt_p:
+                ckpt_p.parent.mkdir(parents=True, exist_ok=True)
+                with ckpt_p.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps(asdict(res_it), ensure_ascii=False) + "\n")
+            if verbose:
+                print(
+                    f"[{len(done_by_id):02d}/{len(pack.items):02d}] {it.item_id:<28s} "
+                    f"ΔV={dv:+7.1f} fb={agent.parse_fallbacks} tok={res_it.usage.total_tokens:6d} "
+                    f"({_time.time()-t0:.1f}s | elapsed {_time.time()-t_start:.0f}s)",
+                    flush=True,
+                )
+        return res_it
+
+    eff_w = 1 if is_mock else max(1, max_workers)
+    if eff_w == 1:
+        for it in todo:
+            _run_sdoc_item(it)
+    else:
+        with ThreadPoolExecutor(max_workers=eff_w) as pool:
+            futs = [pool.submit(_run_sdoc_item, it) for it in todo]
+            for fut in as_completed(futs):
+                fut.result()
+
+    results = [done_by_id[it.item_id] for it in pack.items]
+    prof = aggregate_causal_profile(f"small_llm_singledoc/{model_name}", pack.pack_name, results)
+    return {
+        "run_metadata": {"baseline_mode": "small_llm_singledoc", "pack_hash": pack.pack_hash},
+        "profile": prof,
+        "items": [asdict(r) for r in results],
+    }
