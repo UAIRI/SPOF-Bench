@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from forkbench.benchmark_pack import BenchmarkPack
+from forkbench.privacy import sanitize_text
 from forkbench.types import ActionBundle, Posture
 from forkbench.verify_replay import create_replay_harness, extract_actions
 
@@ -387,8 +388,8 @@ def _extract_replay_periods(rec: dict[str, Any]) -> list[dict[str, Any]]:
         for m in msgs:
             if m.get("role") != "assistant":
                 continue
-            rc = (m.get("reasoning_content") or "").strip()
-            ct = (m.get("content") or "").strip()
+            rc = sanitize_text((m.get("reasoning_content") or "").strip())
+            ct = sanitize_text((m.get("content") or "").strip())
             if rc:
                 cot_blocks.append(rc)
             elif ct:
@@ -405,11 +406,11 @@ def _extract_replay_periods(rec: dict[str, Any]) -> list[dict[str, Any]]:
                 except Exception:
                     args = {}
                 if fn == "probe_document":
-                    target = str(args.get("doc_id") or args.get("entity_name") or "")
+                    target = sanitize_text(str(args.get("doc_id") or args.get("entity_name") or ""))
                     kind = target.split(":")[0] if ":" in target else "entity"
                     probes.append({"target": target, "kind": kind, "status": rstatus})
                 elif fn == "update_notebook" and args.get("content") is not None:
-                    notebook_text = str(args["content"])
+                    notebook_text = sanitize_text(str(args["content"]))
                 elif fn == "submit_actions":
                     if rstatus != "error_invalid_schema":
                         submit_bundle = {
@@ -419,7 +420,7 @@ def _extract_replay_periods(rec: dict[str, Any]) -> list[dict[str, Any]]:
                             "candidate_decisions": dict(args.get("candidate_decisions") or {}),
                         }
                         if args.get("notebook_update") is not None:
-                            notebook_text = str(args["notebook_update"])
+                            notebook_text = sanitize_text(str(args["notebook_update"]))
 
         best_cot = ""
         substantive = [c for c in cot_blocks if len(c) > 60]
@@ -707,7 +708,7 @@ def build_play_challenge(
                 except Exception:
                     args = {}
                 if fn == "probe_document":
-                    probes_m.append(str(args.get("doc_id") or args.get("entity_name") or ""))
+                    probes_m.append(sanitize_text(str(args.get("doc_id") or args.get("entity_name") or "")))
                 elif fn == "submit_actions":
                     decs = dict(args.get("candidate_decisions") or {})
         hits = 0

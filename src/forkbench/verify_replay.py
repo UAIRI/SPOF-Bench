@@ -39,6 +39,7 @@ from typing import Any
 
 from .benchmark_pack import BenchmarkPack, ForkItem, resolve_pack_path
 from .harness import AgentHarness
+from .privacy import sanitize_mapping
 from .renderer import ProseStyle, Skin
 from .runner import (
     ItemRunResult,
@@ -1433,7 +1434,9 @@ def verify_eval(
                     )
 
         if export_submission is not None:
-            compact_rec = {k: v for k, v in rec.items() if k != "transcripts"}
+            compact_rec = sanitize_mapping(
+                {k: v for k, v in rec.items() if k not in ("transcripts", "action_bundles")}
+            )
             compact_rec["action_bundles"] = executed_bundles
             compact_items.append(compact_rec)
 
@@ -1452,15 +1455,16 @@ def verify_eval(
     print(f"[{status}] verified {len(recs)} items against {pack_path.name}: max |ΔV_live - ΔV_replay| = {max_diff:.4f}")
 
     if export_submission is not None and mismatches == 0:
-        out_meta = dict(run_meta)
+        out_meta = sanitize_mapping(dict(run_meta))
         out_meta["pack_hash"] = pack.pack_hash
         out_meta["runoff_samples"] = runoff_n
+        out_profile = sanitize_mapping(profile) if profile is not None else None
         submission_obj = {
             "schema_version": "spofbench_submission_v1",
             "pack_name": pack.pack_name,
             "pack_hash": pack.pack_hash,
             "run_metadata": out_meta,
-            "profile": profile,
+            "profile": out_profile,
             "items": compact_items,
         }
         export_submission.parent.mkdir(parents=True, exist_ok=True)
