@@ -43,7 +43,7 @@ SPOF-Bench fournit un adaptateur agnostique ([src/forkbench/decision_model.py](s
 ### Principaux résultats empiriques
 
 1. **`Gemini 4 Neon (Med)` domine tous les axes clés avec une dégradation quasi nulle en 2 sauts.** En effort de raisonnement Medium, `Gemini 4 Neon` atteint `+$525.3k ± 61.7k` (`110.2%` de FullRef ; `+$139.0k` devant `Qwen4-Max`, $p_{\mathrm{Holm}} = 0.0025$ ; `+$143.3k` devant `Clef 2`, $p_{\mathrm{Holm}} = 0.0032$), tout en menant la sélectivité (`+58.0pp`), le coupe-pertes actif (`46.2%`, `36` sorties anticipées / `256` couvertures), la revérification après migration silencieuse (`81.6%`) et la reprise à froid (`+$111.3k`). Avec `97.2%` d'audits sur documents primaires, il ne perd que `-$17.3k` entre 1 saut (`+$534.0k`) et 2 sauts (`+$516.7k`), devançant `Qwen4-Max` de `+$172.9k` ($p = 0.0156$) et `Clef 2` de `+$301.5k` ($p = 8.3 \times 10^{-5}$) en 2 sauts.
-2. **Dissociation entre détection et gestion active sur le reste du plateau.** `DeepSeek-V4.1-Flash-1017 (isoquant)` se classe 2e en sélectivité (`+50.1pp`) avec seulement `7.4%` de coupe-pertes actif, derrière `Qwen4-Max` (`+$386.3k`, `42.0%` de coupe-pertes actif sur `76` sorties et `189` couvertures). Dans la partie n° 38 (`CORE_V07_038_D3_BASE`), `Qwen4-Max` et `GLM-5.4` identifient tous deux la racine commune (`Fjord-Ledger-Store`) en période 11, mais après sa panne en période 15, `Qwen4-Max` résilie ses contrats exposés (`+$781.5k`) alors que `GLM-5.4` n'effectue aucune intervention (`+$199.1k`).
+2. **Dissociation entre détection et gestion active sur le reste du plateau.** `DeepSeek-V4.1-Flash-1017 (isoquant)` se classe 2e en sélectivité (`+50.1pp`) avec seulement `7.4%` de coupe-pertes actif, derrière `Qwen4-Max` (`+$386.3k`, `42.0%` de coupe-pertes actif sur `76` sorties et `186` couvertures). Dans la partie n° 38 (`CORE_V07_038_D3_BASE`), `Qwen4-Max` et `GLM-5.4` identifient tous deux la racine commune (`Fjord-Ledger-Store`) en période 11, mais après sa panne en période 15, `Qwen4-Max` résilie ses contrats exposés (`+$781.5k`) alors que `GLM-5.4` n'effectue aucune intervention (`+$199.1k`).
 3. **La reprise à froid (Cold Takeover) récompense le freinage proactif.** Sur les 4 parties sans notes de passation, seuls `Gemini 4 Neon` (`+$111.3k`) et `GLM-5.4` (`+$12.5k`) terminent positifs parmi les 11 modèles. `GLM-5.4` dépasse `Qwen4-Max` (`-$53.7k`) en basculant immédiatement en posture `strict` dès la période 1 (`+$121.8k` sur la partie n° 51 contre `-$517.3k`).
 4. **Croisement 1 saut vs. 2 sauts de `Clef 2` (`+$382.0k` pour `$1.58`) et sensibilité intergénérationnelle.** Sans chaîne de pensée, `Clef 2` résout la sur-couverture Système-1 (`76.9%` de précision en coupe-pertes actif, `90/117`), bondissant de `+$286.7k` devant `Clef Flash` ($p = 9.4 \times 10^{-9}$, `55/64` victoires) et prenant la 1re place en 1 saut (`+$548.9k`, `+$120.0k` devant `Qwen4-Max`, $p = 0.024$) en contexte complet, avant de chuter de `-$333.7k` en 2 sauts (`+$215.2k`, rappel actif divisé par 7 : `60.0% → 8.4%`). Le modèle ouvert 9B `Clef Flash` (`+$95.3k`, `$0.20`) devance `Qwen-Max (non-R)` de `+$116.1k` ($p_{\mathrm{Holm}} = 0.0071$), et SPOF-Bench sépare `Jev-1.13.0 → 1.14.0` à `+$115.5 ± 20.2k` ($t = 5.71, p = 3.2 \times 10^{-7}$, `49/64` victoires), où le Mode B isole un AUROC sondé de `0.9996 / 0.9964` (`0.5038` non sondé) face à un `ECE = 0.1572` générant `708` couvertures inutiles.
 
@@ -83,10 +83,11 @@ pytest -q
 
 ```bash
 # Test rapide (12 parties)
-inspect eval spof-bench/spofbench_mini_v07 --model openai/your-model
+inspect eval forkbench/spofbench_mini_v07 --model openai/your-model
 
-# Évaluation complète du classement (64 parties)
-inspect eval spof-bench/spofbench_core_v07 --model openai/your-model
+# Évaluation complète du classement (64 parties, enregistre les transcriptions par défaut)
+inspect eval forkbench/spofbench_core_v07 --model openai/your-model
+# Alias équivalent : inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### Option B — CLI native avec reprise par checkpoint (Agents LLM)
@@ -127,10 +128,11 @@ spof-bench-dm \
 Avant toute soumission au classement, vérifiez une parité exacte à `0.0000` avec le pack figé :
 
 ```bash
-PYTHONPATH=src python scripts/verify_replay.py \
-  --pack artifacts/forkbench_core_v0.7.json \
-  --eval artifacts/eval_out.json \
-  --tol 1e-4
+spof-bench-verify \
+  --pack core \
+  --eval eval_out.json \
+  --tol 1e-4 \
+  --export-submission results/submissions/your-model.submission.json
 ```
 
 ---
@@ -181,11 +183,12 @@ Consultez [docs/submission_guide.md](docs/submission_guide.md) et [CONTRIBUTING.
 ## Citation
 
 ```bibtex
-@misc{spofbench2026,
-  title  = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},
-  author = {UAIRI SPOF-Bench Contributors},
-  year   = {2026},
-  note   = {v0.7.0 frozen packs, Inspect AI adapter, unified System-1 Decision Model protocol, and deterministic replay suite},
-  url    = {https://spof-bench.uairi.org/}
+@misc{spofbench2026uairi,
+  title        = {SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure},
+  author       = {Universal Artificial Intelligence Research Institute (UAIRI)},
+  organization = {UAIRI},
+  year         = {2026},
+  note         = {v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, and deterministic replay suite},
+  url          = {https://spof-bench.uairi.org/}
 }
 ```

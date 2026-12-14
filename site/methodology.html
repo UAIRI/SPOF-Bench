@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Methodology — SPOF-Bench · UAIRI</title>
-  <meta name="description" content="SPOF-Bench v0.7.0 evaluation protocol by UAIRI: POMDP specification, 1-hop and 2-hop relay mechanics, co-primary endpoints, pack validation checks, and 15-pair Holm-Bonferroni tests." />
+  <meta name="description" content="SPOF-Bench v0.7.0 evaluation protocol by UAIRI: POMDP specification, 1-hop and 2-hop relay mechanics, co-primary endpoints, pack validation checks, and all-model paired Holm-Bonferroni tests." />
   <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
   <link rel="canonical" href="https://spof-bench.uairi.org/methodology.html" />
@@ -291,11 +291,19 @@
               </div>
             </div>
 
-            <!-- Paired Student-t & Unified 15-Pair Holm-Bonferroni Table -->
-            <div>
-              <h3 style="font-size:16px;margin-bottom:6px;" data-i18n="meth.st.title">Paired Student-t and unified 15-pair Holm-Bonferroni tests (n = 64)</h3>
+            <!-- Paired Student-t & All-Model Holm-Bonferroni Table -->
+            <div id="pairwise-stats">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
+                <h3 style="font-size:16px;margin:0;" data-i18n="meth.st.title">Paired Student-t and Holm-Bonferroni tests across all 11 models (n = 64)</h3>
+                <div class="tab-group" id="pair-filter-tabs">
+                  <button class="tab-btn active" data-pair-filter="llm" data-i18n="meth.pf.llm">Tool-Calling LLMs (15)</button>
+                  <button class="tab-btn" data-pair-filter="dm" data-i18n="meth.pf.dm">Decision Models (10)</button>
+                  <button class="tab-btn" data-pair-filter="cross" data-i18n="meth.pf.cross">Cross-Protocol (30)</button>
+                  <button class="tab-btn" data-pair-filter="all" data-i18n="meth.pf.all">All Pairs (55)</button>
+                </div>
+              </div>
               <p style="margin:0 0 12px;color:var(--ink-2);" data-i18n="meth.st.desc">
-                Models are compared pairwise on identical snapshots with shared evaluation seeds. Both co-primary endpoints apply the exact same 15-pair Holm-Bonferroni step-down adjustment across all 15 tool-calling LLM pairs.
+                Models are compared pairwise on identical snapshots and shared seeds across all 64 games. Both co-primary endpoints apply step-down Holm-Bonferroni adjustment within the active pair family (or across all 55 pairs when viewing All Pairs). Cross-protocol pairs compare probe-budgeted LLMs against full-context Decision Models.
               </p>
               <div class="table-wrap">
                 <div class="table-scroll">
@@ -306,9 +314,9 @@
                         <th data-i18n="meth.p.h2">Paired ΔV ($k ± SE)</th>
                         <th data-i18n="meth.p.h3">t-stat</th>
                         <th data-i18n="meth.p.h4">p (raw)</th>
-                        <th data-i18n="meth.p.h5">ΔV p_Holm (15 pairs)</th>
+                        <th data-i18n="meth.p.h5">ΔV p_Holm</th>
                         <th data-i18n="meth.p.h6">Δ Selectivity</th>
-                        <th data-i18n="meth.p.h7">Sel. p_Holm (15 pairs)</th>
+                        <th data-i18n="meth.p.h7">Sel. p_Holm</th>
                       </tr>
                     </thead>
                     <tbody id="pairwise-tbody"></tbody>

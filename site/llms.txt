@@ -33,7 +33,7 @@ Reference policies (non-LLM): Balanced-Ref `+$726.3k` (full-graph reference, not
 - [Leaderboard](https://spof-bench.uairi.org/): Core Base-64 results, split filters (All / 1-Hop / 2-Hop / Cold Takeover), 2D and 3D capability views, findings, and citation.
 - [Case Studies & Replays](https://spof-bench.uairi.org/replays.html): Round-by-round trajectories, tool calls, agent notes, and verbatim reasoning for Games #004, #038, #051, and #025.
 - [Try a Round](https://spof-bench.uairi.org/play.html): Interactive 60-second due-diligence round with four budgeted checks and five contract offers.
-- [Methodology](https://spof-bench.uairi.org/methodology.html): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks, and 15-pair Holm-Bonferroni tests.
+- [Methodology](https://spof-bench.uairi.org/methodology.html): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-55 paired Holm-Bonferroni tests across 11 models.
 - [Run & Submit](https://spof-bench.uairi.org/submit.html): Local Inspect AI and native CLI commands, offline replay verification, token budget estimator, and frozen pack SHA-256 hashes.
 
 ## Machine-Readable Data
