@@ -268,10 +268,11 @@ def test_spof_bench_default_flags_save_logs_and_pass_verify(
     )
     captured = capsys.readouterr()
 
-    # Stdout must contain ONLY valid report["profile"] JSON
-    profile = json.loads(captured.out)
-    assert isinstance(profile, dict)
-    assert profile["n_items"] == 2
+    # Stdout defaults to a readable Markdown summary table
+    assert "| Metric | Value |" in captured.out
+    assert "| --- | ---: |" in captured.out
+    assert "mock/frontier_multihop" in captured.out
+    assert "(n=2)" in captured.out
 
     # Stderr must show resolved paths, progress, elapsed, ETA, cost, and final output path
     assert "[info] Output JSON path:" in captured.err
@@ -316,10 +317,10 @@ def test_spof_bench_dm_omitting_out_saves_logs_and_passes_verify(
     )
     captured = capsys.readouterr()
 
-    # Stdout must contain ONLY valid report["profile"] JSON
-    profile = json.loads(captured.out)
-    assert isinstance(profile, dict)
-    assert profile["n_items"] == 2
+    # Stdout defaults to a readable Markdown summary table
+    assert "| Metric | Value |" in captured.out
+    assert "| --- | ---: |" in captured.out
+    assert "(n=2)" in captured.out
 
     # Stderr must include resolved paths and progress ticker
     assert "[info] Output JSON path:" in captured.err
@@ -356,11 +357,13 @@ def test_opt_out_flags_no_checkpoint_no_transcripts_and_quiet(
             "--no-checkpoint",
             "--no-save-transcripts",
             "--quiet",
+            "--output-format",
+            "json",
         ]
     )
     captured = capsys.readouterr()
 
-    # Stdout is clean JSON
+    # Stdout is clean JSON when --output-format json is passed
     profile = json.loads(captured.out)
     assert profile["n_items"] == 1
 
@@ -404,6 +407,8 @@ def test_backwards_compatible_flags_and_checkpoint_resume(
             str(ckpt_file),
             "--save-transcripts",
             "--verbose",
+            "--output-format",
+            "json",
         ]
     )
     cap1 = capsys.readouterr()
@@ -428,6 +433,8 @@ def test_backwards_compatible_flags_and_checkpoint_resume(
             str(out_json),
             "--checkpoint",
             str(ckpt_file),
+            "--output-format",
+            "json",
         ]
     )
     cap2 = capsys.readouterr()

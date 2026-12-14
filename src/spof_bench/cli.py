@@ -21,6 +21,7 @@ from . import __version__
 from .benchmark_pack import BenchmarkPack
 from .cli_preflight import (
     add_checkpoint_and_verbosity_args,
+    add_output_format_arg,
     add_transcript_args,
     build_llm_backend,
     load_and_filter_pack,
@@ -29,6 +30,7 @@ from .cli_preflight import (
 )
 from .harness import AgentHarness
 from .renderer import ProseStyle, Skin
+from .reporting import format_profile_summary
 from .runner import (
     BenchmarkRunner,
     ItemRunResult,
@@ -346,6 +348,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_checkpoint_and_verbosity_args(ap)
     add_transcript_args(ap)
+    add_output_format_arg(ap)
     ap.add_argument(
         "--continue-on-error",
         action="store_true",
@@ -460,7 +463,7 @@ def main(argv: list[str] | None = None) -> None:
 
     out_p.parent.mkdir(parents=True, exist_ok=True)
     out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(json.dumps(report["profile"], indent=2, ensure_ascii=False))
+    print(format_profile_summary(report["profile"], output_format=args.output_format))
     print(f"Saved full evaluation log to {out_p}", file=sys.stderr, flush=True)
 
 

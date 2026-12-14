@@ -28,6 +28,24 @@ from .runner import (
 )
 
 _UNSAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+OUTPUT_FORMATS: tuple[str, ...] = ("markdown", "table", "json")
+
+
+def add_output_format_arg(
+    parser: argparse.ArgumentParser,
+    *,
+    default: str = "markdown",
+) -> None:
+    """Register the shared `--output-format` flag (`markdown`, `table`, or `json`)."""
+    parser.add_argument(
+        "--output-format",
+        choices=list(OUTPUT_FORMATS),
+        default=default,
+        help=(
+            "Format for stdout summary output: 'markdown' (Markdown pipe table, default), "
+            "'table' (compact ASCII table), or 'json' (indented raw JSON)."
+        ),
+    )
 
 
 def add_transcript_args(parser: argparse.ArgumentParser) -> None:

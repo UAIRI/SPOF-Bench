@@ -1540,7 +1540,11 @@ def build_cli_parser() -> argparse.ArgumentParser:
     import argparse
 
     from . import __version__
-    from .cli_preflight import add_checkpoint_and_verbosity_args, add_transcript_args
+    from .cli_preflight import (
+        add_checkpoint_and_verbosity_args,
+        add_output_format_arg,
+        add_transcript_args,
+    )
 
     ap = argparse.ArgumentParser(
         prog="spof-bench-dm",
@@ -1635,6 +1639,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
     )
     add_checkpoint_and_verbosity_args(ap)
     add_transcript_args(ap)
+    add_output_format_arg(ap)
     ap.add_argument(
         "--out",
         default=None,
@@ -1650,6 +1655,7 @@ def cli_main(argv: list[str] | None = None) -> None:
         resolve_dm_api_key,
         resolve_run_paths,
     )
+    from .reporting import format_profile_summary
     from .runner import BenchmarkRunner
 
     ap = build_cli_parser()
@@ -1728,7 +1734,7 @@ def cli_main(argv: list[str] | None = None) -> None:
     )
     out_p.parent.mkdir(parents=True, exist_ok=True)
     out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(json.dumps(report["profile"], indent=2, ensure_ascii=False))
+    print(format_profile_summary(report["profile"], output_format=args.output_format))
     print(f"Saved full evaluation log to {out_p}", file=sys.stderr, flush=True)
 
 

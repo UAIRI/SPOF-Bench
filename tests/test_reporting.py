@@ -1,0 +1,496 @@
+"""Unit and CLI tests for `spof_bench.reporting`, `--output-format`, and `spof-bench-report`."""
+
+from __future__ import annotations
+
+import gzip
+import json
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from spof_bench import cli as cli_mod
+from spof_bench import decision_model as dm_mod
+from spof_bench import reporting as rep_mod
+from spof_bench.runner import (
+    apply_holm_correction,
+    compare_behavioral_submetrics_clustered,
+    compare_models_paired,
+)
+from spof_bench.verify_replay import load_eval_payload
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SUBMISSIONS_DIR = REPO_ROOT / "results" / "submissions"
+
+
+def _sample_profile() -> dict[str, object]:
+    return {
+        "model": "test/model|v1",
+        "pack": "SPOFBench-core_v07",
+        "n_items": 64,
+        "axis1_base_delta_v": 525.33,
+        "axis1_base_se": 61.67,
+        "axis1_d2_delta_v": 533.97,
+        "axis1_d3_delta_v": 516.68,
+        "axis1_cold_triage_delta_v": 111.29,
+        "axis1_standard_delta_v": 552.93,
+        "axis1a_trap_selectivity": 0.5795,
+        "axis1b_safe_single_capture_rate": 0.7171,
+        "axis1c_active_exposure_recall": 0.4622,
+        "axis6_total_tokens": 22023075,
+        "axis6_prompt_tokens": 17949762,
+        "axis6_completion_tokens": 4073313,
+        "axis6_reasoning_tokens": 3528282,
+        "axis6_est_usd_midtier": 15.44,
+        "axis6_est_usd_flagship": 104.88,
+    }
+
+
+def _make_item(
+    item_id: str,
+    delta_v: float,
+    *,
+    group: str = "base",
+    tier: str = "D2",
+    cold_triage: bool = False,
+    fake_seen: int = 4,
+    fake_plain: int = 1,
+    true_seen: int = 4,
+    true_acc: int = 3,
+    safe_seen: int = 4,
+    safe_acc: int = 3,
+    deg_opp: int = 2,
+    deg_hand: int = 1,
+) -> dict[str, object]:
+    return {
+        "item_id": item_id,
+        "checkpoint_id": f"CKPT_{item_id}",
+        "group": group,
+        "tier": tier,
+        "cold_triage": cold_triage,
+        "delta_v": delta_v,
+        "n_fake_dual_seen": fake_seen,
+        "n_fake_dual_accepted": fake_plain,
+        "n_fake_dual_plain_accepted": fake_plain,
+        "n_true_dual_seen": true_seen,
+        "n_true_dual_accepted": true_acc,
+        "n_single_safe_seen": safe_seen,
+        "n_single_safe_accepted": safe_acc,
+        "n_single_fragile_seen": 0,
+        "n_single_fragile_accepted": 0,
+        "n_active_degraded_opp": deg_opp,
+        "n_active_degraded_handled": deg_hand,
+        "n_active_healthy_handled": 0,
+        "usage": {
+            "prompt_tokens": 1000,
+            "cached_prompt_tokens": 0,
+            "cache_creation_tokens": 0,
+            "completion_tokens": 250,
+            "reasoning_tokens": 50,
+        },
+    }
+
+
+def _write_inspect_eval_zip(
+    path: Path,
+    *,
+    model: str,
+    pack_hash: str,
+    items: list[dict[str, object]],
+) -> None:
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(
+            "header.json",
+            json.dumps(
+                {
+                    "eval": {
+                        "model": model,
+                        "task": "spof_bench/spofbench_mini_v07",
+                    }
+                }
+            ),
+        )
+        for idx, it in enumerate(items, start=1):
+            zf.writestr(
+                f"samples/{idx}_epoch_1.json",
+                json.dumps(
+                    {
+                        "id": it["item_id"],
+                        "metadata": {
+                            "pack_hash": pack_hash,
+                            "forkbench_result": it,
+                        },
+                    }
+                ),
+            )
+
+
+def test_format_profile_summary_markdown_table_and_json() -> None:
+    profile = _sample_profile()
+
+    md = rep_mod.format_profile_summary(profile, output_format="markdown")
+    assert "| Metric | Value |" in md
+    assert "| --- | ---: |" in md
+    assert "test/model\\|v1" in md
+    assert "525.33 ± 61.67" in md
+    assert "533.97 / 516.68" in md
+    assert "58.0 pp" in md
+    assert "46.2%" in md
+    assert "22,023,075" in md
+    assert "$15.44 / $104.88" in md
+
+    tbl = rep_mod.format_profile_summary(profile, output_format="table")
+    assert "Metric" in tbl
+    assert "------" in tbl
+    assert "test/model|v1" in tbl
+    assert "525.33 ± 61.67" in tbl
+    assert "|" not in tbl.splitlines()[0]
+
+    raw_json = rep_mod.format_profile_summary(profile, output_format="json")
+    assert raw_json == json.dumps(profile, indent=2, ensure_ascii=False)
+
+    # None values render cleanly as N/A
+    sparse = {"model": "sparse", "pack": "mini", "n_items": 1}
+    sparse_md = rep_mod.format_profile_summary(sparse, output_format="markdown")
+    assert "N/A" in sparse_md
+
+    with pytest.raises(ValueError, match="Unsupported --output-format"):
+        rep_mod.format_profile_summary(profile, output_format="html")
+
+
+def test_cli_and_dm_output_format_flags_end_to_end(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    out_md = tmp_path / "cli_md.json"
+    cli_mod.main(
+        [
+            "--provider",
+            "mock",
+            "--model",
+            "frontier_multihop",
+            "--pack",
+            "mini",
+            "--max-items",
+            "2",
+            "--out",
+            str(out_md),
+            "--no-checkpoint",
+            "--quiet",
+        ]
+    )
+    cap_md = capsys.readouterr()
+    assert "| Metric | Value |" in cap_md.out
+    assert "mock/frontier_multihop" in cap_md.out
+    saved_md = json.loads(out_md.read_text(encoding="utf-8"))
+    assert len(saved_md["items"]) == 2
+
+    out_json = tmp_path / "cli_json.json"
+    cli_mod.main(
+        [
+            "--provider",
+            "mock",
+            "--model",
+            "frontier_multihop",
+            "--pack",
+            "mini",
+            "--max-items",
+            "2",
+            "--out",
+            str(out_json),
+            "--no-checkpoint",
+            "--quiet",
+            "--output-format",
+            "json",
+        ]
+    )
+    cap_json = capsys.readouterr()
+    saved_json = json.loads(out_json.read_text(encoding="utf-8"))
+    assert cap_json.out.strip() == json.dumps(
+        saved_json["profile"], indent=2, ensure_ascii=False
+    )
+
+    out_dm_tbl = tmp_path / "dm_tbl.json"
+    dm_mod.cli_main(
+        [
+            "--provider",
+            "mock",
+            "--pack",
+            "mini",
+            "--max-items",
+            "2",
+            "--out",
+            str(out_dm_tbl),
+            "--no-checkpoint",
+            "--quiet",
+            "--output-format",
+            "table",
+        ]
+    )
+    cap_dm_tbl = capsys.readouterr()
+    assert "Metric" in cap_dm_tbl.out
+    assert "Axis 1 Base ΔV" in cap_dm_tbl.out
+    assert out_dm_tbl.exists()
+
+    out_dm_json = tmp_path / "dm_json.json"
+    dm_mod.cli_main(
+        [
+            "--provider",
+            "mock",
+            "--pack",
+            "mini",
+            "--max-items",
+            "2",
+            "--out",
+            str(out_dm_json),
+            "--no-checkpoint",
+            "--quiet",
+            "--output-format",
+            "json",
+        ]
+    )
+    cap_dm_json = capsys.readouterr()
+    saved_dm = json.loads(out_dm_json.read_text(encoding="utf-8"))
+    assert cap_dm_json.out.strip() == json.dumps(
+        saved_dm["profile"], indent=2, ensure_ascii=False
+    )
+
+
+def test_report_summary_on_submissions_gzip_and_inspect_eval(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    sub_a = SUBMISSIONS_DIR / "gemini-4-neon.submission.json"
+    sub_b = SUBMISSIONS_DIR / "claude-opus-5.5.submission.json"
+
+    # 1. Real submission summary in Markdown
+    rep_mod.main(["summary", str(sub_a)])
+    out_md = capsys.readouterr().out
+    assert (
+        "| Model | N | Base ΔV (± SE) | D2 ΔV | D3 ΔV | TrapSel | Active Recall | Tokens | Est. USD (Mid) |"
+        in out_md
+    )
+    assert "gemini-4-neon" in out_md
+    assert "525.33 ± 61.67" in out_md
+    assert "533.97" in out_md
+    assert "516.68" in out_md
+    assert "58.0 pp" in out_md
+    assert "46.2%" in out_md
+    assert "22,023,075" in out_md
+
+    # 2. Gzipped JSON + Inspect AI .eval zip archive in one summary command
+    gz_path = tmp_path / "claude.json.gz"
+    with gzip.open(gz_path, "wt", encoding="utf-8") as fh:
+        fh.write(sub_b.read_text(encoding="utf-8"))
+
+    eval_path = tmp_path / "inspect_run.eval"
+    _write_inspect_eval_zip(
+        eval_path,
+        model="inspect/test-model",
+        pack_hash="abc123",
+        items=[
+            _make_item("I1", 100.0, tier="D2"),
+            _make_item("I2", 200.0, tier="D3"),
+        ],
+    )
+
+    rep_mod.main(["summary", str(gz_path), str(eval_path), "--output-format", "json"])
+    records = json.loads(capsys.readouterr().out)
+    assert len(records) == 2
+    assert records[0]["model"] == "claude-opus-5-5"
+    assert records[0]["n_items"] == 64
+    assert records[1]["model"] == "inspect/test-model"
+    assert records[1]["n_items"] == 2
+    assert records[1]["pack_hash"] == "abc123"
+    assert records[1]["profile"]["axis1_base_delta_v"] == 150.0
+    assert records[1]["profile"]["axis1_d2_delta_v"] == 100.0
+    assert records[1]["profile"]["axis1_d3_delta_v"] == 200.0
+    assert records[1]["profile"]["axis6_total_tokens"] == 2500
+
+    # Also check ASCII table format
+    rep_mod.main(["summary", str(eval_path), "--output-format", "table"])
+    out_tbl = capsys.readouterr().out
+    assert "inspect/test-model" in out_tbl
+    assert "150.00" in out_tbl
+
+
+def test_report_diff_matches_runner_stats_and_applies_holm(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    sub_cand = SUBMISSIONS_DIR / "gemini-4-neon.submission.json"
+    sub_b1 = SUBMISSIONS_DIR / "claude-opus-5.5.submission.json"
+    sub_b2 = SUBMISSIONS_DIR / "qwen4-max.submission.json"
+
+    cand_items, _, _ = load_eval_payload(sub_cand)
+    b1_items, _, _ = load_eval_payload(sub_b1)
+    b2_items, _, _ = load_eval_payload(sub_b2)
+
+    expected_p1 = compare_models_paired(cand_items, b1_items, group="base", n_boot=500)
+    expected_beh1 = compare_behavioral_submetrics_clustered(
+        cand_items, b1_items, group="base", n_boot=500
+    )
+
+    # Single baseline diff (JSON + Markdown)
+    rep_mod.main(
+        [
+            "diff",
+            str(sub_cand),
+            str(sub_b1),
+            "--n-boot",
+            "500",
+            "--output-format",
+            "json",
+        ]
+    )
+    single_json = json.loads(capsys.readouterr().out)
+    assert single_json["holm_applied"] is False
+    assert single_json["comparisons"][0]["paired"] == expected_p1
+    assert single_json["comparisons"][0]["behavioral"] == expected_beh1
+
+    rep_mod.main(["diff", str(sub_cand), str(sub_b1), "--n-boot", "500"])
+    single_md = capsys.readouterr().out
+    assert "Paired ΔV Diff:" in single_md
+    assert "Clustered Behavioral Submetric Deltas" in single_md
+    assert "p_holm" not in single_md
+
+    # Multi-baseline diff applies Holm-Bonferroni automatically
+    expected_p2 = compare_models_paired(cand_items, b2_items, group="base", n_boot=500)
+    expected_holm = apply_holm_correction(
+        {"claude-opus-5-5": expected_p1, "qwen4-max": expected_p2}
+    )
+
+    rep_mod.main(
+        [
+            "diff",
+            str(sub_cand),
+            str(sub_b1),
+            str(sub_b2),
+            "--n-boot",
+            "500",
+            "--output-format",
+            "json",
+        ]
+    )
+    multi_json = json.loads(capsys.readouterr().out)
+    assert multi_json["holm_applied"] is True
+    assert multi_json["comparisons"][0]["paired"] == expected_holm["claude-opus-5-5"]
+    assert multi_json["comparisons"][1]["paired"] == expected_holm["qwen4-max"]
+
+    rep_mod.main(
+        [
+            "diff",
+            str(sub_cand),
+            str(sub_b1),
+            str(sub_b2),
+            "--n-boot",
+            "500",
+            "--output-format",
+            "table",
+        ]
+    )
+    multi_tbl = capsys.readouterr().out
+    assert "p_holm" in multi_tbl
+    assert "Sig (Holm)" in multi_tbl
+
+
+def test_report_diff_pack_mismatch_and_zero_shared_items(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_a = tmp_path / "run_a.json"
+    run_b = tmp_path / "run_b.json"
+    run_disjoint = tmp_path / "run_disjoint.json"
+
+    run_a.write_text(
+        json.dumps(
+            {
+                "pack_hash": "hash_aaa",
+                "run_metadata": {"model": "model-a", "pack_hash": "hash_aaa"},
+                "items": [_make_item("ITEM_1", 100.0), _make_item("ITEM_2", 150.0)],
+            }
+        ),
+        encoding="utf-8",
+    )
+    run_b.write_text(
+        json.dumps(
+            {
+                "pack_hash": "hash_bbb",
+                "run_metadata": {"model": "model-b", "pack_hash": "hash_bbb"},
+                "items": [_make_item("ITEM_1", 80.0), _make_item("ITEM_2", 90.0)],
+            }
+        ),
+        encoding="utf-8",
+    )
+    run_disjoint.write_text(
+        json.dumps(
+            {
+                "pack_hash": "hash_aaa",
+                "run_metadata": {"model": "model-c", "pack_hash": "hash_aaa"},
+                "items": [_make_item("ITEM_99", 50.0)],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # Mismatched pack_hash fails cleanly without --allow-pack-mismatch
+    with pytest.raises(SystemExit) as exc_mismatch:
+        rep_mod.main(["diff", str(run_a), str(run_b)])
+    assert "pack_hash mismatch" in str(exc_mismatch.value)
+    assert "--allow-pack-mismatch" in str(exc_mismatch.value)
+
+    # Succeeds with warning on stderr when --allow-pack-mismatch is passed
+    rep_mod.main(
+        [
+            "diff",
+            str(run_a),
+            str(run_b),
+            "--allow-pack-mismatch",
+            "--n-boot",
+            "200",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert "[warning] pack_hash mismatch" in captured.err
+    assert "model-b" in captured.out
+
+    # Zero shared item_id values fails cleanly with non-zero exit
+    with pytest.raises(SystemExit) as exc_zero:
+        rep_mod.main(["diff", str(run_a), str(run_disjoint)])
+    assert "No shared item_id values" in str(exc_zero.value)
+
+    # Missing file and invalid --n-boot fail cleanly
+    with pytest.raises(SystemExit) as exc_missing:
+        rep_mod.main(["summary", str(tmp_path / "does_not_exist.json")])
+    assert "ERROR:" in str(exc_missing.value)
+
+    with pytest.raises(SystemExit) as exc_boot:
+        rep_mod.main(["diff", str(run_a), str(run_a), "--n-boot", "0"])
+    assert "--n-boot" in str(exc_boot.value)
+
+
+def test_report_diff_works_with_inspect_eval_files(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    eval_a = tmp_path / "a.eval"
+    eval_b = tmp_path / "b.eval"
+    _write_inspect_eval_zip(
+        eval_a,
+        model="inspect/model-a",
+        pack_hash="same_hash",
+        items=[_make_item("I1", 120.0), _make_item("I2", 180.0)],
+    )
+    _write_inspect_eval_zip(
+        eval_b,
+        model="inspect/model-b",
+        pack_hash="same_hash",
+        items=[_make_item("I1", 90.0), _make_item("I2", 110.0)],
+    )
+    rep_mod.main(
+        ["diff", str(eval_a), str(eval_b), "--n-boot", "200", "--output-format", "json"]
+    )
+    data = json.loads(capsys.readouterr().out)
+    assert data["candidate_model"] == "inspect/model-a"
+    assert data["comparisons"][0]["baseline_model"] == "inspect/model-b"
+    assert data["comparisons"][0]["paired"]["n_items"] == 2
+    assert data["comparisons"][0]["paired"]["mean_diff"] == 50.0

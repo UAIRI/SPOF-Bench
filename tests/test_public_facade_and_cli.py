@@ -21,6 +21,8 @@ from spof_bench.cli import build_parser as build_spof_bench_parser
 from spof_bench.cli import main as spof_bench_main
 from spof_bench.decision_model import build_cli_parser as build_spof_bench_dm_parser
 from spof_bench.decision_model import cli_main as spof_bench_dm_main
+from spof_bench.reporting import build_parser as build_spof_bench_report_parser
+from spof_bench.reporting import main as spof_bench_report_main
 from spof_bench.runner import BenchmarkRunner, MockPersonaBackend
 from spof_bench.verify_replay import build_parser as build_spof_bench_verify_parser
 from spof_bench.verify_replay import main as spof_bench_verify_main
@@ -144,6 +146,7 @@ def test_unified_version_matches_pyproject_and_run_metadata() -> None:
         (spof_bench_main, "spof-bench"),
         (spof_bench_dm_main, "spof-bench-dm"),
         (spof_bench_verify_main, "spof-bench-verify"),
+        (spof_bench_report_main, "spof-bench-report"),
     ],
 )
 def test_cli_version_flag_outputs_package_version(
@@ -167,6 +170,7 @@ def test_cli_version_flag_outputs_package_version(
         ("spof-bench", build_spof_bench_parser),
         ("spof-bench-dm", build_spof_bench_dm_parser),
         ("spof-bench-verify", build_spof_bench_verify_parser),
+        ("spof-bench-report", build_spof_bench_report_parser),
     ],
 )
 def test_all_cli_flags_define_non_empty_help_text(name: str, parser_builder) -> None:

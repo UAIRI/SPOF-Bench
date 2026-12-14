@@ -60,6 +60,7 @@ dev = [
 spof-bench = "spof_bench.cli:main"
 spof-bench-dm = "spof_bench.decision_model:cli_main"
 spof-bench-verify = "spof_bench.verify_replay:main"
+spof-bench-report = "spof_bench.reporting:main"
 spof-bench-privacy-check = "spof_bench.privacy:main"
 forkbench-eval = "spof_bench.cli:main"
 
