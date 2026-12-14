@@ -507,3 +507,325 @@ def test_sync_editorial_cli_patches_only_editorial_strings(tmp_path: Path) -> No
     assert (out_dir / "replays" / "CORE_V07_025_D2_BASE.json").read_text(
         encoding="utf-8"
     ) == (REPLAYS_DIR / "CORE_V07_025_D2_BASE.json").read_text(encoding="utf-8")
+
+
+def test_submission_driven_rebuild_matches_committed_bundles(tmp_path: Path) -> None:
+    """Running scripts/build_site_data.py without private artifacts reproduces committed JSONs and llms.txt byte-for-byte."""
+    out_dir = tmp_path / "data"
+    lb_path = tmp_path / "leaderboard_v0.7.json"
+    llms_path = tmp_path / "llms.txt"
+
+    subprocess.run(
+        [
+            sys.executable,
+            str(BUILD_SCRIPT),
+            "--out-dir",
+            str(out_dir),
+            "--leaderboard-path",
+            str(lb_path),
+            "--llms-txt",
+            str(llms_path),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        cwd=str(REPO_ROOT),
+    )
+
+    assert (out_dir / "benchmark_data.json").read_text(
+        encoding="utf-8"
+    ) == BENCHMARK_DATA_PATH.read_text(encoding="utf-8")
+    assert lb_path.read_text(encoding="utf-8") == LEADERBOARD_JSON_PATH.read_text(
+        encoding="utf-8"
+    )
+    assert llms_path.read_text(encoding="utf-8") == (SITE_DIR / "llms.txt").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_pairwise_counts_four_packs_and_protocol_doc_consistency() -> None:
+    """Verify exact pairwise_choice_a counts, all 4 frozen packs, and count parity across docs/protocol.md and HTML pages."""
+    bench = _load_json(BENCHMARK_DATA_PATH)
+    models = bench["v07_models"]
+    total_models = len(models)
+    llm_count = sum(1 for m in models if not m.get("is_decision_model"))
+    dm_count = sum(1 for m in models if m.get("is_decision_model"))
+
+    expected_all = total_models * (total_models - 1) // 2
+    expected_llm = llm_count * (llm_count - 1) // 2
+    expected_dm = dm_count * (dm_count - 1) // 2
+    expected_cross = llm_count * dm_count
+
+    pairs = bench["pairwise_choice_a"]
+    assert len(pairs) == expected_all
+    assert sum(1 for r in pairs if r.get("pair_kind") == "llm") == expected_llm
+    assert sum(1 for r in pairs if r.get("pair_kind") == "dm") == expected_dm
+    assert sum(1 for r in pairs if r.get("pair_kind") == "cross") == expected_cross
+
+    # All 4 frozen packs must be present in benchmark_data.json
+    packs = bench["packs"]
+    assert set(packs.keys()) == {
+        "core_v07",
+        "core_stress_v072",
+        "mini_v07",
+        "clean4t0_v07",
+    }
+
+    # docs/protocol.md must match exact model, LLM, DM, and pair counts
+    protocol_md = (REPO_ROOT / "docs" / "protocol.md").read_text(encoding="utf-8")
+    assert (
+        f"All {total_models} verified models ({llm_count} tool-calling LLMs + {dm_count} System-1 decision models; {expected_all} total pairs)"
+        in protocol_md
+    )
+
+    # site/submit.html and i18n.js must reference all 4 frozen packs (not stale 3)
+    submit_html = (SITE_DIR / "submit.html").read_text(encoding="utf-8")
+    assert "all four frozen v0.7.x packs" in submit_html
+    assert "all three frozen" not in submit_html
+    en_s1, zh_s1 = _extract_i18n_values("sub.s1.d")
+    assert "all four frozen v0.7.x packs" in en_s1
+    assert "全部 4 个冻结 v0.7.x 题包" in zh_s1
+
+
+def test_dynamic_protocol_and_pairwise_tab_counts_in_en_and_zh() -> None:
+    """Node runtime check: leaderboard.js and methodology.js compute tab counts dynamically from benchmark_data.json in EN and ZH."""
+    if shutil.which("node") is None:
+        return
+
+    bench = _load_json(BENCHMARK_DATA_PATH)
+    # Build a synthetic 14-model (9 LLM + 5 DM) / 91-pair payload
+    synthetic_models = list(bench["v07_models"])
+    extra_model = copy.deepcopy(synthetic_models[0])
+    extra_model["key"] = "synthetic-14th-llm"
+    extra_model["label"] = "Synthetic 14th LLM"
+    extra_model["is_decision_model"] = False
+    synthetic_models.append(extra_model)
+
+    synthetic_pairs = list(bench["pairwise_choice_a"])
+    for m in bench["v07_models"]:
+        pkind = "cross" if m.get("is_decision_model") else "llm"
+        synthetic_pairs.append(
+            {
+                "pair_key": f"synthetic-14th-llm__vs__{m['key']}",
+                "pair_kind": pkind,
+                "model_a": "Synthetic 14th LLM",
+                "model_b": m["label"],
+                "dv_diff": 0.0,
+                "dv_se": 1.0,
+                "dv_t": 0.0,
+                "dv_p": 1.0,
+                "dv_p_holm_m2": 1.0,
+                "trapsel_diff_pp": 0.0,
+                "trapsel_p": 1.0,
+                "trapsel_p_holm_m2": 1.0,
+                "dv_p_holm_all_pairs": 1.0,
+                "trapsel_p_holm_all_pairs": 1.0,
+                "dv_p_holm_all": 1.0,
+                "dv_p_holm_family": 1.0,
+                "trapsel_p_holm_family": 1.0,
+            }
+        )
+    test_payload = copy.deepcopy(bench)
+    test_payload["v07_models"] = synthetic_models
+    test_payload["pairwise_choice_a"] = synthetic_pairs
+
+    driver = r"""
+const fs = require("fs");
+const vm = require("vm");
+
+const i18nSrc = fs.readFileSync(process.argv[1], "utf8");
+const commonSrc = fs.readFileSync(process.argv[2], "utf8");
+const lbSrc = fs.readFileSync(process.argv[3], "utf8");
+const methSrc = fs.readFileSync(process.argv[4], "utf8");
+const data = JSON.parse(process.argv[5]);
+
+function makeBtn(attrs) {
+  const classes = new Set();
+  const listeners = {};
+  return {
+    attrs: { ...attrs },
+    textContent: "",
+    classList: {
+      add(c) { classes.add(c); },
+      remove(c) { classes.delete(c); },
+      toggle(c, f) { if (f) classes.add(c); else classes.delete(c); },
+      contains(c) { return classes.has(c); },
+    },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    addEventListener(e, fn) { (listeners[e] = listeners[e] || []).push(fn); },
+  };
+}
+
+function makeEl(id, children = []) {
+  const classes = new Set();
+  return {
+    id,
+    innerHTML: "",
+    textContent: "",
+    checked: true,
+    dataset: {},
+    style: {},
+    classList: {
+      add(c) { classes.add(c); },
+      remove(c) { classes.delete(c); },
+      toggle(c, f) { if (f) classes.add(c); else classes.delete(c); },
+      contains(c) { return classes.has(c); },
+    },
+    getAttribute() { return null; },
+    setAttribute() {},
+    addEventListener() {},
+    querySelector() { return null; },
+    querySelectorAll() { return children; },
+    closest() { return null; },
+    matches() { return false; },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 900, height: 400 }; },
+  };
+}
+
+const protoBtns = [
+  makeBtn({ "data-protocol": "all" }),
+  makeBtn({ "data-protocol": "llm" }),
+  makeBtn({ "data-protocol": "dm" }),
+];
+const pairBtns = [
+  makeBtn({ "data-pair-filter": "llm" }),
+  makeBtn({ "data-pair-filter": "dm" }),
+  makeBtn({ "data-pair-filter": "cross" }),
+  makeBtn({ "data-pair-filter": "all" }),
+];
+const techSummary = makeEl("tech-summary");
+const stTitle = makeEl("st-title");
+const stDesc = makeEl("st-desc");
+
+const elements = {
+  "protocol-tabs": makeEl("protocol-tabs", protoBtns),
+  "pair-filter-tabs": makeEl("pair-filter-tabs", pairBtns),
+  "pareto-chart-container": makeEl("pareto-chart-container"),
+  "pareto-tooltip": makeEl("pareto-tooltip"),
+  "lb-thead": makeEl("lb-thead"),
+  "lb-tbody": makeEl("lb-tbody"),
+  "lb-ref-strip": makeEl("lb-ref-strip"),
+  "kpi-top-net": makeEl("kpi-top-net"),
+  "kpi-pass-all": makeEl("kpi-pass-all"),
+  "kpi-always-bk": makeEl("kpi-always-bk"),
+  "show-advanced": makeEl("show-advanced"),
+  "gates-tbody": makeEl("gates-tbody"),
+  "pairwise-tbody": makeEl("pairwise-tbody"),
+};
+
+const domListeners = {};
+const winListeners = {};
+
+const documentMock = {
+  documentElement: { lang: "en" },
+  body: { getAttribute() { return null; } },
+  title: "",
+  activeElement: null,
+  getElementById(id) { return elements[id] || null; },
+  querySelector(sel) {
+    if (sel === "#tech-details > summary") return techSummary;
+    if (sel === '[data-i18n="meth.st.title"]') return stTitle;
+    if (sel === '[data-i18n="meth.st.desc"]') return stDesc;
+    if (sel === "#protocol-tabs") return elements["protocol-tabs"];
+    if (sel === "#pair-filter-tabs") return elements["pair-filter-tabs"];
+    return null;
+  },
+  querySelectorAll(sel) {
+    if (sel === "#protocol-tabs button[data-protocol]") return protoBtns;
+    if (sel === "#pair-filter-tabs button[data-pair-filter]") return pairBtns;
+    return [];
+  },
+  addEventListener(e, fn) { (domListeners[e] = domListeners[e] || []).push(fn); },
+};
+
+const windowMock = {
+  location: { href: "https://spof-bench.uairi.org/", search: "", hash: "" },
+  addEventListener(e, fn) { (winListeners[e] = winListeners[e] || []).push(fn); },
+  dispatchEvent(evt) { for (const fn of winListeners[evt.type] || []) fn(evt); },
+};
+
+const sandbox = {
+  window: windowMock,
+  document: documentMock,
+  location: windowMock.location,
+  URL,
+  URLSearchParams,
+  CustomEvent: function(type, init) { this.type = type; this.detail = init && init.detail; },
+  console,
+  setTimeout: () => 1,
+  clearTimeout: () => {},
+  fetch: async () => ({ ok: true, status: 200, json: async () => data }),
+};
+sandbox.globalThis = sandbox;
+
+vm.runInNewContext(i18nSrc, sandbox);
+vm.runInNewContext(commonSrc, sandbox);
+vm.runInNewContext(lbSrc, sandbox);
+vm.runInNewContext(methSrc, sandbox);
+
+(async () => {
+  for (const fn of domListeners.DOMContentLoaded || []) fn();
+  await new Promise((r) => setTimeout(r, 30));
+
+  const enSnapshot = {
+    proto: protoBtns.map((b) => b.textContent),
+    pair: pairBtns.map((b) => b.textContent),
+    techSummary: techSummary.textContent,
+    stTitle: stTitle.textContent,
+  };
+
+  windowMock.SPOF_I18N.setLang("zh");
+  const zhSnapshot = {
+    proto: protoBtns.map((b) => b.textContent),
+    pair: pairBtns.map((b) => b.textContent),
+    techSummary: techSummary.textContent,
+    stTitle: stTitle.textContent,
+  };
+
+  process.stdout.write(JSON.stringify({ en: enSnapshot, zh: zhSnapshot }));
+})();
+"""
+
+    proc = subprocess.run(
+        [
+            "node",
+            "-e",
+            driver,
+            str(I18N_JS_PATH),
+            str(SITE_DIR / "assets" / "common.js"),
+            str(SITE_DIR / "assets" / "leaderboard.js"),
+            str(SITE_DIR / "assets" / "methodology.js"),
+            json.dumps(test_payload),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    out = json.loads(proc.stdout)
+    assert out["en"]["proto"] == [
+        "All Protocols (14)",
+        "Tool-Calling LLMs · Budgeted (9)",
+        "Decision Models · Full-Ctx (5)",
+    ]
+    assert out["zh"]["proto"] == [
+        "全部协议 (14)",
+        "工具调用大模型 · 限额查档 (9)",
+        "决策型模型 · 全量披露 (5)",
+    ]
+    assert out["en"]["pair"] == [
+        "Tool-Calling LLMs (36)",
+        "Decision Models (10)",
+        "Cross-Protocol (45)",
+        "All Pairs (91)",
+    ]
+    assert out["zh"]["pair"] == [
+        "工具调用大模型 (36)",
+        "决策型模型 (10)",
+        "跨协议对比 (45)",
+        "全部 91 对",
+    ]
+    assert "all-91" in out["en"]["techSummary"]
+    assert "all 14 models" in out["en"]["stTitle"]
+    assert "全 14 模型 91 对" in out["zh"]["techSummary"]
+    assert "全 14 模型" in out["zh"]["stTitle"]

@@ -96,8 +96,63 @@
     }
 
     const pBody = document.getElementById("pairwise-tbody");
+    const allRows = DATA.pairwise_choice_a || [];
+    const modelCount = Array.isArray(DATA.v07_models) ? DATA.v07_models.length : 0;
+    const counts = {
+      llm: allRows.filter((r) => (r.pair_kind || "llm") === "llm").length,
+      dm: allRows.filter((r) => r.pair_kind === "dm").length,
+      cross: allRows.filter((r) => r.pair_kind === "cross").length,
+      all: allRows.length,
+    };
+    const tFn = (k, fb) =>
+      window.SPOF_I18N && typeof window.SPOF_I18N.t === "function"
+        ? window.SPOF_I18N.t(k, fb)
+        : fb;
+    const tabLabels = {
+      llm: tFn("meth.pf.llmTpl", zh ? "工具调用大模型 ({n})" : "Tool-Calling LLMs ({n})").replace("{n}", String(counts.llm)),
+      dm: tFn("meth.pf.dmTpl", zh ? "决策型模型 ({n})" : "Decision Models ({n})").replace("{n}", String(counts.dm)),
+      cross: tFn("meth.pf.crossTpl", zh ? "跨协议对比 ({n})" : "Cross-Protocol ({n})").replace("{n}", String(counts.cross)),
+      all: tFn("meth.pf.allTpl", zh ? "全部 {n} 对" : "All Pairs ({n})").replace("{n}", String(counts.all)),
+    };
+    const pairTabs = document.getElementById("pair-filter-tabs");
+    if (pairTabs) {
+      pairTabs.querySelectorAll("button[data-pair-filter]").forEach((btn) => {
+        const key = btn.getAttribute("data-pair-filter");
+        if (key && Object.prototype.hasOwnProperty.call(tabLabels, key)) {
+          btn.textContent = tabLabels[key];
+        }
+      });
+    }
+    const techSummary = document.querySelector("#tech-details > summary");
+    if (techSummary) {
+      techSummary.textContent = tFn(
+        "meth.tech.summaryTpl",
+        zh
+          ? "技术附录：POMDP 设定、题包校验（含 L2 数值泄漏复检）与全 {models} 模型 {pairs} 对检验"
+          : "Technical appendix: POMDP formulation, pack validation (incl. L2 leakage), and all-{pairs} Holm-Bonferroni tests"
+      )
+        .replaceAll("{models}", String(modelCount))
+        .replaceAll("{pairs}", String(counts.all));
+    }
+    const stTitle = document.querySelector('[data-i18n="meth.st.title"]');
+    if (stTitle) {
+      stTitle.textContent = tFn(
+        "meth.st.titleTpl",
+        zh
+          ? "全 {models} 模型配对 Student-t 与 Holm-Bonferroni 检验 (n = 64)"
+          : "Paired Student-t and Holm-Bonferroni tests across all {models} models (n = 64)"
+      ).replaceAll("{models}", String(modelCount));
+    }
+    const stDesc = document.querySelector('[data-i18n="meth.st.desc"]');
+    if (stDesc) {
+      stDesc.textContent = tFn(
+        "meth.st.descTpl",
+        zh
+          ? "所有模型对均在相同的 64 局冻结存档与共享随机种子下配对检验。两项主指标按当前筛选簇执行 Holm-Bonferroni 步降校正（“全部 {pairs} 对”视图下按 {pairs} 对联合校正）；跨协议行对应限额查档大模型与全量披露决策型模型的对照。"
+          : "Models are paired on identical snapshots and shared seeds across all 64 games. Both co-primary endpoints apply step-down Holm-Bonferroni adjustment within the active pair family (or across all {pairs} pairs when viewing All Pairs). Cross-protocol pairs compare probe-budgeted LLMs against full-context Decision Models."
+      ).replaceAll("{pairs}", String(counts.all));
+    }
     if (pBody) {
-      const allRows = DATA.pairwise_choice_a || [];
       const visRows = pairFilter === "all" ? allRows : allRows.filter((r) => (r.pair_kind || "llm") === pairFilter);
       const useFamily = pairFilter !== "all";
       pBody.innerHTML = visRows

@@ -1696,6 +1696,31 @@
 
   let controlsBound = false;
 
+  function syncProtocolTabs() {
+    if (!DATA || !Array.isArray(DATA.v07_models)) return;
+    const allCount = DATA.v07_models.length;
+    const dmCount = DATA.v07_models.filter((m) => !!m.is_decision_model).length;
+    const llmCount = allCount - dmCount;
+    const zh = isZh();
+    const tFn = (k, fb) =>
+      window.SPOF_I18N && typeof window.SPOF_I18N.t === "function"
+        ? window.SPOF_I18N.t(k, fb)
+        : fb;
+    const labels = {
+      all: tFn("home.proto.allTpl", zh ? "全部协议 ({n})" : "All Protocols ({n})").replace("{n}", String(allCount)),
+      llm: tFn("home.proto.llmTpl", zh ? "工具调用大模型 · 限额查档 ({n})" : "Tool-Calling LLMs · Budgeted ({n})").replace("{n}", String(llmCount)),
+      dm: tFn("home.proto.dmTpl", zh ? "决策型模型 · 全量披露 ({n})" : "Decision Models · Full-Ctx ({n})").replace("{n}", String(dmCount)),
+    };
+    const root = document.getElementById("protocol-tabs");
+    if (!root) return;
+    root.querySelectorAll("button[data-protocol]").forEach((btn) => {
+      const key = btn.getAttribute("data-protocol");
+      if (key && Object.prototype.hasOwnProperty.call(labels, key)) {
+        btn.textContent = labels[key];
+      }
+    });
+  }
+
   function bindControlsOnce() {
     if (controlsBound) return;
     controlsBound = true;
@@ -1750,6 +1775,7 @@
 
     window.addEventListener("spof:langchange", () => {
       if (!DATA) return;
+      syncProtocolTabs();
       renderPareto();
       renderTable();
       syncCap3D();
@@ -1792,6 +1818,7 @@
       onSuccess: (data) => {
         DATA = data;
         hydrateHeroKpis();
+        syncProtocolTabs();
         bindControlsOnce();
         renderPareto();
         renderTable();

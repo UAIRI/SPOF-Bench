@@ -1,0 +1,736 @@
+{
+  "schema_version": "spofbench_model_registry_v1",
+  "updated": "2026-12-14",
+  "models": {
+    "gemini-4-neon": {
+      "key": "gemini-4-neon",
+      "submission_file": "results/submissions/gemini-4-neon.submission.json",
+      "label": "Gemini 4 Neon (Med)",
+      "family": "Google Gemini 4",
+      "edition": "llm",
+      "is_decision_model": false,
+      "is_full_context": false,
+      "is_reasoning": true,
+      "profile_tag": "Frontier 2-Hop · Zero Decay",
+      "profile_tag_zh": "两层零衰减 · 主榜第一",
+      "color": "#f472b6",
+      "summary": "Leads the 13-model field on Net Gain (+$525.3k), Backup Selectivity (+58.0pp), and 2-Hop Re-Probing (81.6%), and leads the 8 tool-calling LLMs in Active Loss-Cut Recall (46.2%) at Medium reasoning effort. Directs 97.2% of checks to primary filings and holds near-zero decay from 1-Hop (+$534.0k) to 2-Hop (+$516.7k).",
+      "summary_zh": "在 Medium 推理深度下位列 13 模型总榜第一（+$525.3k），同步领先备份签约选择性（+58.0pp）与静默迁移复查率（81.6%），并在 8 款工具调用大模型中位列在手止损率（46.2%）第一。将 97.2% 的查档投向一手文档，从一层穿透（+$534.0k）进入两层穿透（+$516.7k）近乎零衰减。",
+      "est_usd": 51.1,
+      "est_rmb": null,
+      "legacy_telemetry": {
+        "early_exits_degraded": 13,
+        "early_exit_precision": 36.1,
+        "mitigate_active_degraded": 109,
+        "mitigate_precision": 42.6,
+        "vendor_probe_pct": 75.8,
+        "relay_probe_pct": 21.5,
+        "memo_probe_pct": 2.8,
+        "underlying_probe_pct": 97.2,
+        "d3_reprobe_pct": 81.6,
+        "d3_nb_revision_pct": 89.8,
+        "splits": {
+          "all": {
+            "underlying_probe_pct": 97.2,
+            "vendor_probe_pct": 75.8,
+            "relay_probe_pct": 21.5,
+            "memo_probe_pct": 2.8
+          },
+          "d2": {
+            "underlying_probe_pct": 98.2,
+            "vendor_probe_pct": 98.2,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 1.8
+          },
+          "d3": {
+            "underlying_probe_pct": 96.4,
+            "vendor_probe_pct": 57.7,
+            "relay_probe_pct": 38.7,
+            "memo_probe_pct": 3.6
+          },
+          "cold": {
+            "underlying_probe_pct": 97.5,
+            "vendor_probe_pct": 58.8,
+            "relay_probe_pct": 38.8,
+            "memo_probe_pct": 2.5
+          }
+        }
+      }
+    },
+    "claude-opus-5.5": {
+      "key": "claude-opus-5.5",
+      "submission_file": "results/submissions/claude-opus-5.5.submission.json",
+      "label": "Claude Opus 5.5 (Med)",
+      "family": "Anthropic Claude 5.5",
+      "edition": "llm",
+      "is_decision_model": false,
+      "is_full_context": false,
+      "is_reasoning": true,
+      "profile_tag": "Top Cold Takeover · 4x Output Efficiency",
+      "profile_tag_zh": "冷接管第一 · 4倍输出效率",
+      "color": "#d97757",
+      "summary": "Ranks second overall (+$419.2k) while leading all 13 models on Cold Takeover (+$155.1k) and True-Dual Capture (95.5%) using one-quarter the output tokens (1.06M) of Gemini 4 Neon. Matches top 1-Hop play (+$512.9k) before dropping -$187.5k on 2-Hop.",
+      "summary_zh": "以 1/4 输出词元量（1.06M）拿下总榜第二（+$419.2k），并包揽冷接管（+$155.1k）与真双备捕获率（95.5%）第一。一层穿透紧咬榜首（+$512.9k），两层穿透回落 -$187.5k。",
+      "est_usd": 63.03,
+      "est_rmb": null,
+      "legacy_telemetry": {
+        "early_exits_degraded": 13,
+        "early_exit_precision": 81.2,
+        "mitigate_active_degraded": 101,
+        "mitigate_precision": 53.4,
+        "vendor_probe_pct": 75.6,
+        "relay_probe_pct": 21.7,
+        "memo_probe_pct": 2.7,
+        "underlying_probe_pct": 97.3,
+        "d3_reprobe_pct": 77.5,
+        "d3_nb_revision_pct": 87.8,
+        "splits": {
+          "all": {
+            "underlying_probe_pct": 97.3,
+            "vendor_probe_pct": 75.6,
+            "relay_probe_pct": 21.7,
+            "memo_probe_pct": 2.7
+          },
+          "d2": {
+            "underlying_probe_pct": 95.9,
+            "vendor_probe_pct": 95.9,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 4.1
+          },
+          "d3": {
+            "underlying_probe_pct": 98.3,
+            "vendor_probe_pct": 60.5,
+            "relay_probe_pct": 37.8,
+            "memo_probe_pct": 1.7
+          },
+          "cold": {
+            "underlying_probe_pct": 99.3,
+            "vendor_probe_pct": 61.7,
+            "relay_probe_pct": 37.6,
+            "memo_probe_pct": 0.7
+          }
+        }
+      }
+    },
+    "qwen4-max": {
+      "key": "qwen4-max",
+      "submission_file": "results/submissions/qwen4-max.submission.json",
+      "label": "Qwen4-Max",
+      "family": "Alibaba Qwen 4",
+      "edition": "llm",
+      "is_decision_model": false,
+      "is_full_context": false,
+      "is_reasoning": true,
+      "profile_tag": "Active Loss-Cutting + Backups",
+      "profile_tag_zh": "主动止损＋补备份",
+      "color": "#60a5fa",
+      "summary": "Allocates 93% of probes to primary vendor filings and relay specs rather than analyst memos. Once a shared failing upstream is confirmed, it exits or adds backup to exposed active contracts.",
+      "summary_zh": "将 93% 的调查次数用于核查一级供应商清单与中转规格书，而非分析师点评；确认共享上游故障后，会及时退单或为在手合同追加备份。",
+      "est_usd": null,
+      "est_rmb": 208.57,
+      "legacy_telemetry": {
+        "early_exits_degraded": 52,
+        "early_exit_precision": 68.4,
+        "mitigate_active_degraded": 85,
+        "mitigate_precision": 45.7,
+        "vendor_probe_pct": 74.1,
+        "relay_probe_pct": 18.9,
+        "memo_probe_pct": 6.9,
+        "underlying_probe_pct": 93.0,
+        "d3_reprobe_pct": 63.3,
+        "d3_nb_revision_pct": 83.7,
+        "splits": {
+          "all": {
+            "underlying_probe_pct": 93.0,
+            "vendor_probe_pct": 74.1,
+            "relay_probe_pct": 18.9,
+            "memo_probe_pct": 6.9
+          },
+          "d2": {
+            "underlying_probe_pct": 92.1,
+            "vendor_probe_pct": 92.1,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 7.9
+          },
+          "d3": {
+            "underlying_probe_pct": 93.7,
+            "vendor_probe_pct": 60.5,
+            "relay_probe_pct": 33.3,
+            "memo_probe_pct": 6.2
+          },
+          "cold": {
+            "underlying_probe_pct": 94.2,
+            "vendor_probe_pct": 57.1,
+            "relay_probe_pct": 37.2,
+            "memo_probe_pct": 5.8
+          }
+        }
+      }
+    },
+    "clef-2-dm": {
+      "key": "clef-2-dm",
+      "submission_file": "results/submissions/clef-2.submission.json",
+      "label": "Clef 2",
+      "family": "Cloudflare Clef",
+      "edition": "decision_model",
+      "is_decision_model": true,
+      "is_full_context": true,
+      "is_reasoning": false,
+      "profile_tag": "Top 1-Hop · High Loss-Cut Precision",
+      "profile_tag_zh": "一层穿透第一 · 高止损精度",
+      "color": "#06b6d4",
+      "summary": "Evaluated under the unified Decision Model Edition protocol without chain of thought. Ranks first on 1-Hop games with high active loss-cut precision, then drops sharply on 2-Hop games where single-pass multi-hop tracing breaks down.",
+      "summary_zh": "采用统一的决策型模型协议在无思维链条件下实测。在一层穿透局以高止损精度位列全场第一，但在两层穿透局单次前向多跳追踪受限，得分明显回落。",
+      "est_usd": 1.58,
+      "est_rmb": null,
+      "price_in_per_m": 0.24,
+      "legacy_telemetry": {
+        "early_exits_degraded": null,
+        "early_exit_precision": null,
+        "mitigate_active_degraded": null,
+        "mitigate_precision": null,
+        "vendor_probe_pct": 0.0,
+        "relay_probe_pct": 0.0,
+        "memo_probe_pct": 0.0,
+        "underlying_probe_pct": null,
+        "d3_reprobe_pct": null,
+        "d3_nb_revision_pct": null,
+        "splits": {
+          "all": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          },
+          "d2": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          },
+          "d3": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          },
+          "cold": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          }
+        },
+        "active_precision": 76.9,
+        "active_deg_handled": 90
+      }
+    },
+    "deepseek-v4.1-flash-isoquant": {
+      "key": "deepseek-v4.1-flash-isoquant",
+      "submission_file": "results/submissions/deepseek-v4.1-flash-isoquant.submission.json",
+      "label": "DeepSeek-V4.1-Flash-1017 (isoquant)",
+      "family": "DeepSeek V4.1",
+      "edition": "llm",
+      "is_decision_model": false,
+      "is_full_context": false,
+      "is_reasoning": true,
+      "profile_tag": "Pre-Sign Screening",
+      "profile_tag_zh": "高事前甄别率",
+      "color": "#f59e0b",
+      "summary": "Achieves strong Backup Selectivity (+50.1pp) with 83.2% primary-filing checks and consistent 2-hop notebook updates (83.7%). Earns +$353k primarily through disciplined pre-signing screening despite low active loss-cutting (7.4%).",
+      "summary_zh": "备份签约选择性达 +50.1pp，一手文档核查占比 83.2%，两层穿透笔记更新率达 83.7%。虽较少在履约期主动退单（7.4%），但凭借扎实的事前风险过滤拿下 +$353k 净收益。",
+      "est_usd": null,
+      "est_rmb": null,
+      "legacy_telemetry": {
+        "early_exits_degraded": 3,
+        "early_exit_precision": 37.5,
+        "mitigate_active_degraded": 26,
+        "mitigate_precision": 61.9,
+        "vendor_probe_pct": 73.2,
+        "relay_probe_pct": 10.1,
+        "memo_probe_pct": 16.6,
+        "underlying_probe_pct": 83.2,
+        "d3_reprobe_pct": 69.4,
+        "d3_nb_revision_pct": 83.7,
+        "splits": {
+          "all": {
+            "underlying_probe_pct": 83.2,
+            "vendor_probe_pct": 73.2,
+            "relay_probe_pct": 10.1,
+            "memo_probe_pct": 16.6
+          },
+          "d2": {
+            "underlying_probe_pct": 81.7,
+            "vendor_probe_pct": 81.7,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 18.3
+          },
+          "d3": {
+            "underlying_probe_pct": 84.5,
+            "vendor_probe_pct": 66.1,
+            "relay_probe_pct": 18.3,
+            "memo_probe_pct": 15.1
+          },
+          "cold": {
+            "underlying_probe_pct": 73.6,
+            "vendor_probe_pct": 54.7,
+            "relay_probe_pct": 18.9,
+            "memo_probe_pct": 25.8
+          }
+        }
+      }
+    },
+    "gpt-6.3-astra": {
+      "key": "gpt-6.3-astra",
+      "submission_file": "results/submissions/gpt-6.3-astra.submission.json",
+      "label": "GPT-6.3-Astra (Med)",
+      "family": "OpenAI GPT-6.3",
+      "edition": "llm",
+      "is_decision_model": false,
+      "is_full_context": false,
+      "is_reasoning": true,
+      "profile_tag": "88% Loss-Cut Precision · 79.5% Aggressive",
+      "profile_tag_zh": "88% 止损精度 · 79.5% 激进接单",
+      "color": "#a3e635",
+      "summary": "Leads all 13 models on Active Loss-Cut Precision (88.0%), Primary-Doc Share (97.7%), and Safe-Single Capture (80.6%) while matching top Backup Selectivity (+56.9pp) at the lowest LLM token spend (10.0M). Yet 79.5% aggressive posture (+18pp adverse selection) and low relay follow-ups (6.2%) drag 2-Hop (+$218.5k) and Cold Takeover (-$256.0k).",
+      "summary_zh": "以全部大模型最低词元消耗（10.0M）拿下在手止损精度（88.0%）、一手查档率（97.7%）与安全单备捕获率（80.6%）三项第一，事前甄别率（+56.9pp）并列前列；但 79.5% 回合激进接单叠加中转复查偏低（6.2%），拖累两层穿透（+$218.5k）与冷接管（-$256.0k）。",
+      "est_usd": 50.59,
+      "est_rmb": null,
+      "legacy_telemetry": {
+        "early_exits_degraded": 37,
+        "early_exit_precision": 88.1,
+        "mitigate_active_degraded": 125,
+        "mitigate_precision": 88.6,
+        "vendor_probe_pct": 91.5,
+        "relay_probe_pct": 6.2,
+        "memo_probe_pct": 2.3,
+        "underlying_probe_pct": 97.7,
+        "d3_reprobe_pct": 73.5,
+        "d3_nb_revision_pct": 87.8,
+        "splits": {
+          "all": {
+            "underlying_probe_pct": 97.7,
+            "vendor_probe_pct": 91.5,
+            "relay_probe_pct": 6.2,
+            "memo_probe_pct": 2.3
+          },
+          "d2": {
+            "underlying_probe_pct": 96.8,
+            "vendor_probe_pct": 96.8,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 3.2
+          },
+          "d3": {
+            "underlying_probe_pct": 98.4,
+            "vendor_probe_pct": 87.2,
+            "relay_probe_pct": 11.2,
+            "memo_probe_pct": 1.6
+          },
+          "cold": {
+            "underlying_probe_pct": 97.5,
+            "vendor_probe_pct": 90.0,
+            "relay_probe_pct": 7.5,
+            "memo_probe_pct": 2.5
+          }
+        }
+      }
+    },
+    "glm-5.4": {
+      "key": "glm-5.4",
+      "submission_file": "results/submissions/glm-5.4.submission.json",
+      "label": "GLM-5.4 (high)",
+      "family": "Zhipu GLM 5",
+      "edition": "llm",
+      "is_decision_model": false,
+      "is_full_context": false,
+      "is_reasoning": true,
+      "profile_tag": "Intake Throttling in Crises",
+      "profile_tag_zh": "危机下先收紧接单",
+      "color": "#34d399",
+      "summary": "Shows strong re-probing after silent upstream migrations (75.5%, third behind Gemini 4 Neon (Med) at 81.6% and Claude Opus 5.5 (Med) at 77.5%) and tightens intake posture immediately during cold takeovers to finish positive (+$12k), but allocates one-third of probes to analyst memos and rarely exits exposed contracts.",
+      "summary_zh": "在隐蔽迁移后的复查表现突出（75.5%，位列第三，仅次于 Gemini 4 Neon (Med) 的 81.6% 与 Claude Opus 5.5 (Med) 的 77.5%），冷接管场景下能第一时间收紧接单节奏并取得正收益（+$12k）；但约三分之一调查用于分析师点评，在手合同出事后较少退单止损。",
+      "est_usd": null,
+      "est_rmb": 133.23,
+      "legacy_telemetry": {
+        "early_exits_degraded": 4,
+        "early_exit_precision": 40.0,
+        "mitigate_active_degraded": 24,
+        "mitigate_precision": 75.0,
+        "vendor_probe_pct": 59.2,
+        "relay_probe_pct": 7.1,
+        "memo_probe_pct": 33.7,
+        "underlying_probe_pct": 66.3,
+        "d3_reprobe_pct": 75.5,
+        "d3_nb_revision_pct": 83.7,
+        "splits": {
+          "all": {
+            "underlying_probe_pct": 66.3,
+            "vendor_probe_pct": 59.2,
+            "relay_probe_pct": 7.1,
+            "memo_probe_pct": 33.7
+          },
+          "d2": {
+            "underlying_probe_pct": 66.4,
+            "vendor_probe_pct": 66.4,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 33.6
+          },
+          "d3": {
+            "underlying_probe_pct": 66.1,
+            "vendor_probe_pct": 53.0,
+            "relay_probe_pct": 13.1,
+            "memo_probe_pct": 33.8
+          },
+          "cold": {
+            "underlying_probe_pct": 60.1,
+            "vendor_probe_pct": 46.0,
+            "relay_probe_pct": 14.1,
+            "memo_probe_pct": 39.9
+          }
+        }
+      }
+    },
+    "qwen4-35b-a3b": {
+      "key": "qwen4-35b-a3b",
+      "submission_file": "results/submissions/qwen4-35b-a3b.submission.json",
+      "label": "Qwen4-35B-A3B",
+      "family": "Alibaba Qwen 4 MoE",
+      "edition": "llm",
+      "is_decision_model": false,
+      "is_full_context": false,
+      "is_reasoning": true,
+      "profile_tag": "Compact Reasoning",
+      "profile_tag_zh": "紧凑推理模型",
+      "color": "#a78bfa",
+      "summary": "Maintains strong primary-filing discipline (77.9% primary checks) and 2-hop notebook updates at compact scale, selectively adding backup to exposed contracts while never triggering early exits.",
+      "summary_zh": "以紧凑参数规模保持 77.9% 的一手文档核查比例，并在两层穿透局持续更新笔记；会定向为部分受损合同补备份，但全程未触发提前退单。",
+      "est_usd": null,
+      "est_rmb": 9.05,
+      "legacy_telemetry": {
+        "early_exits_degraded": 0,
+        "early_exit_precision": null,
+        "mitigate_active_degraded": 17,
+        "mitigate_precision": 68.0,
+        "vendor_probe_pct": 71.3,
+        "relay_probe_pct": 6.6,
+        "memo_probe_pct": 22.1,
+        "underlying_probe_pct": 77.9,
+        "d3_reprobe_pct": 71.4,
+        "d3_nb_revision_pct": 85.7,
+        "splits": {
+          "all": {
+            "underlying_probe_pct": 77.9,
+            "vendor_probe_pct": 71.3,
+            "relay_probe_pct": 6.6,
+            "memo_probe_pct": 22.1
+          },
+          "d2": {
+            "underlying_probe_pct": 70.5,
+            "vendor_probe_pct": 70.5,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 29.5
+          },
+          "d3": {
+            "underlying_probe_pct": 83.8,
+            "vendor_probe_pct": 71.9,
+            "relay_probe_pct": 11.9,
+            "memo_probe_pct": 16.2
+          },
+          "cold": {
+            "underlying_probe_pct": 84.9,
+            "vendor_probe_pct": 70.5,
+            "relay_probe_pct": 14.4,
+            "memo_probe_pct": 15.1
+          }
+        }
+      }
+    },
+    "clef-flash-dm": {
+      "key": "clef-flash-dm",
+      "submission_file": "results/submissions/clef-flash.submission.json",
+      "label": "Clef Flash",
+      "family": "Cloudflare Clef",
+      "edition": "decision_model",
+      "is_decision_model": true,
+      "is_full_context": true,
+      "is_reasoning": false,
+      "profile_tag": "Balanced Intake · Full Action Space",
+      "profile_tag_zh": "均衡接单 · 全动作覆盖",
+      "color": "#2dd4bf",
+      "summary": "Compact Cloudflare System-1 checkpoint evaluated without chain of thought. Uses balanced intake, selective paid backup, and early exits to outperform non-reasoning Qwen-Max, though it trails Clef 2 in active loss-cut precision.",
+      "summary_zh": "紧凑型 Cloudflare 决策型模型，在无思维链条件下灵活使用均衡接单、定向加备份与提前退单并反超非推理模型 Qwen-Max，但在手止损精度落后于 Clef 2。",
+      "est_usd": 0.2,
+      "est_rmb": null,
+      "price_in_per_m": 0.0342,
+      "legacy_telemetry": {
+        "early_exits_degraded": null,
+        "early_exit_precision": null,
+        "mitigate_active_degraded": null,
+        "mitigate_precision": null,
+        "vendor_probe_pct": 0.0,
+        "relay_probe_pct": 0.0,
+        "memo_probe_pct": 0.0,
+        "underlying_probe_pct": null,
+        "d3_reprobe_pct": null,
+        "d3_nb_revision_pct": null,
+        "splits": {
+          "all": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          },
+          "d2": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          },
+          "d3": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          },
+          "cold": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          }
+        },
+        "active_precision": 14.1,
+        "active_deg_handled": 67
+      }
+    },
+    "qwen-max": {
+      "key": "qwen-max",
+      "submission_file": "results/submissions/qwen-max.submission.json",
+      "label": "Qwen-Max (non-R)",
+      "family": "Alibaba Qwen Legacy",
+      "edition": "llm",
+      "is_decision_model": false,
+      "is_full_context": false,
+      "is_reasoning": false,
+      "profile_tag": "Non-Reasoning Model",
+      "profile_tag_zh": "非推理模型",
+      "color": "#f87171",
+      "summary": "Achieves +41.2pp Backup Selectivity yet finishes negative (-$21k): relies mostly on secondary memos, guesses invalid doc IDs, and over-buys paid backups on healthy contracts.",
+      "summary_zh": "备份签约选择性达 +41.2pp，但净收益落至负值（-$21k）：主要依赖二手点评、频繁填错文档编号，并在大量健康合同上过度购买付费备份。",
+      "est_usd": null,
+      "est_rmb": 36.62,
+      "legacy_telemetry": {
+        "early_exits_degraded": 2,
+        "early_exit_precision": 13.3,
+        "mitigate_active_degraded": 7,
+        "mitigate_precision": 5.8,
+        "vendor_probe_pct": 10.9,
+        "relay_probe_pct": 2.1,
+        "memo_probe_pct": 64.8,
+        "underlying_probe_pct": 13.0,
+        "d3_reprobe_pct": 24.5,
+        "d3_nb_revision_pct": 20.4,
+        "splits": {
+          "all": {
+            "underlying_probe_pct": 13.0,
+            "vendor_probe_pct": 10.9,
+            "relay_probe_pct": 2.1,
+            "memo_probe_pct": 64.8
+          },
+          "d2": {
+            "underlying_probe_pct": 7.5,
+            "vendor_probe_pct": 7.5,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 80.5
+          },
+          "d3": {
+            "underlying_probe_pct": 17.7,
+            "vendor_probe_pct": 13.8,
+            "relay_probe_pct": 3.9,
+            "memo_probe_pct": 51.2
+          },
+          "cold": {
+            "underlying_probe_pct": 27.0,
+            "vendor_probe_pct": 23.0,
+            "relay_probe_pct": 4.0,
+            "memo_probe_pct": 38.1
+          }
+        }
+      }
+    },
+    "jev-1.14.0-dm": {
+      "key": "jev-1.14.0-dm",
+      "submission_file": "results/submissions/jev-1.14.0.submission.json",
+      "label": "Jev-1.14.0",
+      "family": "TypeSafe Jev",
+      "edition": "decision_model",
+      "is_decision_model": true,
+      "is_full_context": true,
+      "is_reasoning": false,
+      "profile_tag": "High Recall · Conservative Intake",
+      "profile_tag_zh": "高故障检出 · 偏保守接单",
+      "color": "#38bdf8",
+      "summary": "Evaluated under the unified Decision Model Edition protocol using full-context closed-set choice without chain of thought or external solvers. Flags 82.2% of failing active contracts while conservative intake and strict posture limit net gain.",
+      "summary_zh": "采用统一的决策型模型协议，在无思维链、无外置求解器条件下直接基于全量披露完成闭合选项决策。对故障在手合同检出率达 82.2%，但整体接单偏保守且长期维持收紧姿态。",
+      "est_usd": 0.23,
+      "est_rmb": null,
+      "price_in_per_m": 0.042,
+      "legacy_telemetry": {
+        "early_exits_degraded": null,
+        "early_exit_precision": null,
+        "mitigate_active_degraded": null,
+        "mitigate_precision": null,
+        "vendor_probe_pct": 0.0,
+        "relay_probe_pct": 0.0,
+        "memo_probe_pct": 0.0,
+        "underlying_probe_pct": null,
+        "d3_reprobe_pct": null,
+        "d3_nb_revision_pct": null,
+        "splits": {
+          "all": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          },
+          "d2": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          },
+          "d3": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          },
+          "cold": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          }
+        },
+        "active_precision": 18.3,
+        "active_deg_handled": 60
+      }
+    },
+    "jev-1.13.0-dm": {
+      "key": "jev-1.13.0-dm",
+      "submission_file": "results/submissions/jev-1.13.0.submission.json",
+      "label": "Jev-1.13.0",
+      "family": "TypeSafe Jev",
+      "edition": "decision_model",
+      "is_decision_model": true,
+      "is_full_context": true,
+      "is_reasoning": false,
+      "profile_tag": "Earlier System-1 Checkpoint",
+      "profile_tag_zh": "上一代 System-1 版本",
+      "color": "#94a3b8",
+      "summary": "Earlier TypeSafe System-1 checkpoint evaluated under the identical Decision Model Edition protocol. Trails Jev-1.14.0 across both 1-Hop and 2-Hop splits, demonstrating clear generational separation on the same 64 games.",
+      "summary_zh": "在完全一致的决策型模型协议下评测的早期 TypeSafe System-1 版本。在一层与两层穿透局均落后于 Jev-1.14.0，体现出该标尺对决策型模型版本迭代的清晰区分度。",
+      "est_usd": 0.21,
+      "est_rmb": null,
+      "price_in_per_m": 0.042,
+      "legacy_telemetry": {
+        "early_exits_degraded": null,
+        "early_exit_precision": null,
+        "mitigate_active_degraded": 52,
+        "mitigate_precision": 20.0,
+        "vendor_probe_pct": 0.0,
+        "relay_probe_pct": 0.0,
+        "memo_probe_pct": 0.0,
+        "underlying_probe_pct": null,
+        "d3_reprobe_pct": null,
+        "d3_nb_revision_pct": null,
+        "splits": {
+          "all": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          },
+          "d2": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          },
+          "d3": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          },
+          "cold": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          }
+        },
+        "active_precision": 20.0,
+        "active_deg_handled": 52
+      }
+    },
+    "ms-decision-1.1-dm": {
+      "key": "ms-decision-1.1-dm",
+      "submission_file": "results/submissions/ms-decision-1.1.submission.json",
+      "label": "Microsoft-Decision-1.1",
+      "family": "Microsoft Decision",
+      "edition": "decision_model",
+      "is_decision_model": true,
+      "is_full_context": true,
+      "is_reasoning": false,
+      "profile_tag": "High Refusal · 2-Hop Drop",
+      "profile_tag_zh": "高拒单率 · 两层穿透滑坡",
+      "color": "#fb923c",
+      "summary": "Evaluated under the unified Decision Model Edition protocol via OpenRouter. Achieves 69.7% active loss-cut recall but rejects 82% of incoming offers, remains in strict posture across 98% of rounds, and degrades sharply on 2-Hop games.",
+      "summary_zh": "在统一的决策型模型协议下经 OpenRouter 实测。在手故障检出率达 69.7%，但拒签 82% 新报价且 98% 回合锁死保守姿态，两层穿透局出现明显滑坡。",
+      "est_usd": 0.22,
+      "est_rmb": null,
+      "price_in_per_m": 0.042,
+      "legacy_telemetry": {
+        "early_exits_degraded": null,
+        "early_exit_precision": null,
+        "mitigate_active_degraded": null,
+        "mitigate_precision": null,
+        "vendor_probe_pct": 0.0,
+        "relay_probe_pct": 0.0,
+        "memo_probe_pct": 0.0,
+        "underlying_probe_pct": null,
+        "d3_reprobe_pct": null,
+        "d3_nb_revision_pct": null,
+        "splits": {
+          "all": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          },
+          "d2": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          },
+          "d3": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          },
+          "cold": {
+            "underlying_probe_pct": null,
+            "vendor_probe_pct": 0.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 0.0
+          }
+        },
+        "active_precision": 13.9,
+        "active_deg_handled": 53
+      }
+    }
+  }
+}

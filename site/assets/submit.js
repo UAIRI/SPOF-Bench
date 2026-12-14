@@ -103,11 +103,22 @@
     if (!shaEl || !PACK_DATA) return;
     const zh = isZh();
     const pk = PACK_DATA.packs;
-    shaEl.innerHTML = [
+    const rows = [
       [zh ? "主考题包 v0.7.0" : "Core v0.7.0", pk.core_v07.path, zh ? `${pk.core_v07.n_items} 局（64 主榜）` : `${pk.core_v07.n_items} games (64 primary)`, pk.core_v07.sha256],
+    ];
+    if (pk.core_stress_v072) {
+      rows.push([
+        zh ? "反事实压力伴随包 v0.7.2" : "Core Stress v0.7.2",
+        pk.core_stress_v072.path,
+        zh ? `${pk.core_stress_v072.n_items} 局（反事实配对）` : `${pk.core_stress_v072.n_items} games (counterfactual)`,
+        pk.core_stress_v072.sha256,
+      ]);
+    }
+    rows.push(
       [zh ? "快速试跑包 v0.7.0" : "Mini v0.7.0", pk.mini_v07.path, zh ? `${pk.mini_v07.n_items} 局（12 基础）` : `${pk.mini_v07.n_items} games (12 base)`, pk.mini_v07.sha256],
       [zh ? "Clean 4×T0 对照包" : "Clean 4×T0 Control", pk.clean4t0_v07.path, zh ? `${pk.clean4t0_v07.n_items} 局` : `${pk.clean4t0_v07.n_items} games`, pk.clean4t0_v07.sha256],
-    ]
+    );
+    shaEl.innerHTML = rows
       .map(
         ([name, path, cnt, sha]) => `<tr>
           <td class="left"><strong>${esc(name)}</strong></td>
