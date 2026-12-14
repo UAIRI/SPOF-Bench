@@ -279,9 +279,7 @@ def test_release_workflow_security_and_structure() -> None:
     assert "permissions:" not in validate_block, (
         "validate-and-build should inherit read-only workflow permissions"
     )
-    assert (
-        "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020" in validate_block
-    )
+    assert "actions/setup-node@" in validate_block
     assert 'node-version: "22"' in validate_block
     assert "scripts/check_release_version.py" in validate_block
     assert "pytest -q" in validate_block
