@@ -442,37 +442,6 @@ def _post_sse_openai_with_retry(
     raise last_err
 
 
-def _sanitize_gemini_schema(obj: Any) -> Any:
-    """Recursively strip JSON Schema keys rejected by legacy Gemini OpenAPI `parameters` while preserving enum hints."""
-    if isinstance(obj, dict):
-        out: dict[str, Any] = {}
-        ap_hint: str | None = None
-        for k, v in obj.items():
-            if k == "additionalProperties":
-                if isinstance(v, dict):
-                    val_type = v.get("type", "any")
-                    val_enum = v.get("enum")
-                    ap_hint = (
-                        f"Object mapping keys to {val_type} values; allowed values: {json.dumps(val_enum)}."
-                        if val_enum
-                        else f"Object mapping keys to {val_type} values."
-                    )
-                continue
-            if k in ("$schema", "default"):
-                continue
-            out[k] = _sanitize_gemini_schema(v)
-        if ap_hint:
-            existing = str(out.get("description") or "").strip()
-            out["description"] = f"{existing} {ap_hint}".strip() if existing else ap_hint
-        # Gemini requires OBJECT parameters with empty properties to omit empty properties dict
-        if out.get("type") == "object" and out.get("properties") == {}:
-            out.pop("properties", None)
-        return out
-    if isinstance(obj, list):
-        return [_sanitize_gemini_schema(x) for x in obj]
-    return obj
-
-
 def _is_local_base_url(base_url: str) -> bool:
     """Return True if base_url targets a loopback / local OpenAI-compatible inference server."""
     try:

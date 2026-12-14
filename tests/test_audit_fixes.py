@@ -214,11 +214,6 @@ def test_gemini_header_auth_schema_sanitization_and_parallel_coalescing(monkeypa
     """Expanded audit #2 + v0.6 pre-release audit: Gemini header auth, full JSON schema, thoughtSignature & thought separation."""
     import forkbench.runner as runner_mod
 
-    # Verify legacy _sanitize_gemini_schema strips additionalProperties while preserving enum hints in description
-    sanitized = runner_mod._sanitize_gemini_schema(AgentHarness.tool_schemas()[-1]["parameters"])
-    assert "additionalProperties" not in json.dumps(sanitized)
-    assert "accept_with_redundancy" in sanitized["properties"]["candidate_decisions"]["description"]
-
     captured: list[dict[str, Any]] = []
 
     def _fake_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120, max_retries: int = 5) -> dict[str, Any]:
