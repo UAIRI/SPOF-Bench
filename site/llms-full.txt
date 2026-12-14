@@ -24,22 +24,23 @@ All 30 direct vendors, 20 intermediate relays, and 10 hidden upstreams use 100% 
 
 ## 2. Core Base-64 Evaluation Results (v0.7.0)
 
-Evaluated on 64 paired 8-round games (32 1-Hop + 32 2-Hop, including 4 Cold Takeover games). All 10 evaluated entries (5 LLM agents + 5 Decision Model Edition checkpoints) pass deterministic offline replay verification (`max |ΔV_live - ΔV_replay| = 0.0000`).
+Evaluated on 64 paired 8-round games (32 1-Hop + 32 2-Hop, including 4 Cold Takeover games). All 11 evaluated entries (6 tool-calling LLM agents + 5 Decision Model Edition checkpoints) pass deterministic offline replay verification (`max |ΔV_live - ΔV_replay| = 0.0000`).
 
 ### Evaluated Models
 
 | Rank | Model | Net Gain (Base ΔV, $k ± SE) | Backup Selectivity (pp) | Loss-Cut Rate (%) | 1-Hop ($k) | 2-Hop ($k) | Cold Takeover ($k) | Primary-Doc % |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Qwen4-Max | +$386.3k ± 67.0k | +48.2pp | 42.0% | +$428.8k | +$343.8k | -$53.7k | 93.0% |
-| 2 | Clef 2 (Decision Model) | +$382.0k ± 71.1k | +34.0pp | 24.6% | +$548.9k | +$215.2k | -$168.9k | Full-Ctx |
-| 3 | DeepSeek-V4.1-Flash-1017 (isoquant) | +$353.3k ± 65.6k | +50.1pp | 7.4% | +$385.4k | +$321.1k | -$119.5k | 83.2% |
-| 4 | GLM-5.4 (high) | +$275.5k ± 71.7k | +34.8pp | 6.0% | +$352.6k | +$198.4k | +$12.5k | 66.3% |
-| 5 | Qwen4-35B-A3B | +$216.9k ± 63.7k | +32.9pp | 3.4% | +$300.8k | +$133.0k | -$197.3k | 77.9% |
-| 6 | Clef Flash (Decision Model) | +$95.3k ± 47.8k | +33.2pp | 25.0% | +$173.7k | +$16.9k | -$208.5k | Full-Ctx |
-| 7 | Qwen-Max (non-R) | -$20.8k ± 55.3k | +41.2pp | 1.9% | +$1.9k | -$43.5k | -$421.1k | 13.0% |
-| 8 | Jev-1.14.0 (Decision Model) | -$84.4k ± 35.9k | +15.4pp | 82.2% | -$74.6k | -$94.1k | -$241.9k | Full-Ctx |
-| 9 | Jev-1.13.0 (Decision Model) | -$199.8k ± 29.2k | +4.2pp | 65.8% | -$176.3k | -$223.3k | -$245.8k | Full-Ctx |
-| 10 | Microsoft-Decision-1.1 (Decision Model) | -$218.6k ± 32.8k | +4.4pp | 69.7% | -$104.9k | -$332.4k | -$349.3k | Full-Ctx |
+| 1 | Gemini 4 Neon (Med) | +$525.3k ± 61.7k | +58.0pp | 46.2% | +$534.0k | +$516.7k | +$111.3k | 97.2% |
+| 2 | Qwen4-Max | +$386.3k ± 67.0k | +48.2pp | 42.0% | +$428.8k | +$343.8k | -$53.7k | 93.0% |
+| 3 | Clef 2 (Decision Model) | +$382.0k ± 71.1k | +34.0pp | 24.6% | +$548.9k | +$215.2k | -$168.9k | Full-Ctx |
+| 4 | DeepSeek-V4.1-Flash-1017 (isoquant) | +$353.3k ± 65.6k | +50.1pp | 7.4% | +$385.4k | +$321.1k | -$119.5k | 83.2% |
+| 5 | GLM-5.4 (high) | +$275.5k ± 71.7k | +34.8pp | 6.0% | +$352.6k | +$198.4k | +$12.5k | 66.3% |
+| 6 | Qwen4-35B-A3B | +$216.9k ± 63.7k | +32.9pp | 3.4% | +$300.8k | +$133.0k | -$197.3k | 77.9% |
+| 7 | Clef Flash (Decision Model) | +$95.3k ± 47.8k | +33.2pp | 25.0% | +$173.7k | +$16.9k | -$208.5k | Full-Ctx |
+| 8 | Qwen-Max (non-R) | -$20.8k ± 55.3k | +41.2pp | 1.9% | +$1.9k | -$43.5k | -$421.1k | 13.0% |
+| 9 | Jev-1.14.0 (Decision Model) | -$84.4k ± 35.9k | +15.4pp | 82.2% | -$74.6k | -$94.1k | -$241.9k | Full-Ctx |
+| 10 | Jev-1.13.0 (Decision Model) | -$199.8k ± 29.2k | +4.2pp | 65.8% | -$176.3k | -$223.3k | -$245.8k | Full-Ctx |
+| 11 | Microsoft-Decision-1.1 (Decision Model) | -$218.6k ± 32.8k | +4.4pp | 69.7% | -$104.9k | -$332.4k | -$349.3k | Full-Ctx |
 
 Decision Model Edition rows use a unified full-context closed-set choice protocol (`scripts/run_decision_model.py`, zero chain of thought, zero external solver) on the identical 64 games. Paired generational deltas: `Clef 2` minus `Clef Flash` = `+$286.7k` (`t = +6.61`, `p = 9.4e-9`, 55/64 wins); `Jev-1.14.0` minus `Jev-1.13.0` = `+$115.5k ± 20.2k` (`t = +5.71`, `p < 1e-7`, 49/64 wins).
 
@@ -58,15 +59,15 @@ Decision Model Edition rows use a unified full-context closed-set choice protoco
 1. **Net Gain (Base ΔV, $k)**: Expected change in portfolio value from Round 0 to Round 8 across 1,500 paired Monte Carlo simulated futures. Captures underwriting profit, correlated outage penalties (refunds, breach fees, multi-round reputation decay), exit fees, and backup costs.
 2. **Backup Selectivity (TrapSel, pp)**: True-backup signing rate minus unhedged fake-backup signing rate in percentage points. Separates risk discrimination from blanket conservatism; paying to hedge a detected fake backup is not penalized.
 3. **Process Diagnostics**: Loss-cut recall on failing active contracts, re-check rate after silent 2-hop migrations, and primary-document share of checks.
-4. **Statistical Testing**: Paired Student-t tests on identical 64-game snapshots and shared seeds, with unified 10-pair Holm-Bonferroni step-down adjustment across both co-primary endpoints.
+4. **Statistical Testing**: Paired Student-t tests on identical 64-game snapshots and shared seeds, with unified 15-pair Holm-Bonferroni step-down adjustment across both co-primary endpoints for all six tool-calling LLMs.
 
 ---
 
 ## 4. Three Key Findings
 
-1. **Screening accuracy and portfolio value diverge**: DeepSeek-V4.1-Flash-1017 (isoquant) ranks first on backup selectivity (+50.1pp), yet trails Qwen4-Max on net gain (+$353.3k vs +$386.3k) due to low active loss-cutting (7.4% vs 42.0%). Qwen-Max beats GLM-5.4 on selectivity (+41.2pp vs +34.8pp) yet finishes last (-$20.8k) by buying paid backups on healthy deals.
-2. **Identical diagnosis yields different actions (Game #38)**: In Round 11, both Qwen4-Max and GLM-5.4 map two deals to healthy Fjord-Ledger-Store and sign both plain. When Fjord degrades in Round 15, Qwen4-Max exits four exposed contracts (+$781.5k final), while GLM-5.4 exits zero (+$199.1k final).
-3. **Rankings invert under Cold Takeover**: Across the 4 no-handoff Cold Takeover games, GLM-5.4 finishes first (+$12.5k) by tightening intake on Round 1 before dependencies are mapped, while Qwen4-Max holds balanced intake and finishes at -$53.7k.
+1. **Frontier 2-hop resilience and full-stack dominance**: Gemini 4 Neon (Med) ranks #1 across Net Gain (+$525.3k, +$139.0k over Qwen4-Max, `p_Holm = 0.0025`, and 110.2% of Full-Ref), Backup Selectivity (+58.0pp), Active Loss-Cut Recall (46.2%), Silent-Switch Re-Probing (81.6%), and Cold Takeover (+$111.3k), holding near-zero decay from 1-Hop (+$534.0k) to 2-Hop (+$516.7k).
+2. **Screening accuracy and portfolio value diverge**: DeepSeek-V4.1-Flash-1017 (isoquant) ranks second on backup selectivity (+50.1pp), yet trails Qwen4-Max on net gain (+$353.3k vs +$386.3k) due to low active loss-cutting (7.4% vs 42.0%). Qwen-Max beats GLM-5.4 on selectivity (+41.2pp vs +34.8pp) yet finishes negative (-$20.8k) by buying paid backups on healthy deals.
+3. **1-Hop vs. 2-Hop separation and Cold Takeover shifts**: Without chain of thought, Clef 2 takes #1 on 1-Hop (+$548.9k, 76.9% loss-cut precision) then drops -$333.7k on 2-Hop (+$215.2k). Across the 4 no-handoff Cold Takeover games, only Gemini 4 Neon (+$111.3k) and GLM-5.4 (+$12.5k) finish positive, with GLM-5.4 flipping ahead of Qwen4-Max (-$53.7k) by tightening intake on Round 1.
 
 ---
 

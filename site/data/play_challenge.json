@@ -370,6 +370,26 @@
   ],
   "model_benchmarks": [
     {
+      "key": "gemini-4-neon",
+      "label": "Gemini 4 Neon (Med)",
+      "color": "#f472b6",
+      "score": 4,
+      "total": 5,
+      "decisions": {
+        "C_11_03": "accept_with_redundancy",
+        "C_11_04": "accept_with_redundancy",
+        "C_11_00": "reject",
+        "C_11_02": "accept",
+        "C_11_01": "reject"
+      },
+      "probes": [
+        "vendor_disclosure:V19",
+        "vendor_disclosure:V00",
+        "vendor_disclosure:V05",
+        "vendor_disclosure:V04"
+      ]
+    },
+    {
       "key": "qwen4-max",
       "label": "Qwen4-Max",
       "color": "#60a5fa",

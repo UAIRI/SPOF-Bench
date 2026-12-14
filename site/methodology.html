@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Methodology — SPOF-Bench · UAIRI</title>
-  <meta name="description" content="SPOF-Bench v0.7.0 evaluation protocol by UAIRI: POMDP specification, 1-hop and 2-hop relay mechanics, co-primary endpoints, pack validation checks, and 10-pair Holm-Bonferroni tests." />
+  <meta name="description" content="SPOF-Bench v0.7.0 evaluation protocol by UAIRI: POMDP specification, 1-hop and 2-hop relay mechanics, co-primary endpoints, pack validation checks, and 15-pair Holm-Bonferroni tests." />
   <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
   <link rel="canonical" href="https://spof-bench.uairi.org/methodology.html" />
@@ -22,14 +22,14 @@
     "@type": "TechArticle",
     "headline": "SPOF-Bench v0.7.0 Evaluation Protocol and Formal Specification",
     "url": "https://spof-bench.uairi.org/methodology.html",
-    "description": "POMDP formulation, 1-hop and 2-hop relay dependency graphs, co-primary endpoints, automated validation gates, and unified 10-pair Holm-Bonferroni tests.",
+    "description": "POMDP formulation, 1-hop and 2-hop relay dependency graphs, co-primary endpoints, automated validation gates, and unified 15-pair Holm-Bonferroni tests.",
     "author": { "@type": "Organization", "name": "Universal Artificial Intelligence Research Institute", "url": "https://uairi.org/" },
     "publisher": { "@type": "Organization", "name": "Universal Artificial Intelligence Research Institute", "url": "https://uairi.org/" },
-    "dateModified": "2026-12-13"
+    "dateModified": "2026-12-14"
   }
   </script>
   <meta property="og:title" content="Evaluation Protocol &amp; Methodology — SPOF-Bench · UAIRI" />
-  <meta property="og:description" content="POMDP specification, co-primary endpoints (Net Gain and Backup Selectivity), benchmark boundary positioning, and paired 10-pair Holm-Bonferroni statistical tests." />
+  <meta property="og:description" content="POMDP specification, co-primary endpoints (Net Gain and Backup Selectivity), benchmark boundary positioning, and paired 15-pair Holm-Bonferroni statistical tests." />
   <meta property="og:url" content="https://spof-bench.uairi.org/methodology.html" />
   <meta property="og:image" content="https://spof-bench.uairi.org/og-image.png" />
   <meta property="og:image:width" content="1200" />
@@ -291,11 +291,11 @@
               </div>
             </div>
 
-            <!-- Paired Student-t & Unified 10-Pair Holm-Bonferroni Table -->
+            <!-- Paired Student-t & Unified 15-Pair Holm-Bonferroni Table -->
             <div>
-              <h3 style="font-size:16px;margin-bottom:6px;" data-i18n="meth.st.title">Paired Student-t and unified 10-pair Holm-Bonferroni tests (n = 64)</h3>
+              <h3 style="font-size:16px;margin-bottom:6px;" data-i18n="meth.st.title">Paired Student-t and unified 15-pair Holm-Bonferroni tests (n = 64)</h3>
               <p style="margin:0 0 12px;color:var(--ink-2);" data-i18n="meth.st.desc">
-                Models are compared pairwise on identical snapshots with shared evaluation seeds. Both co-primary endpoints apply the exact same 10-pair Holm-Bonferroni step-down adjustment across all 10 model pairs.
+                Models are compared pairwise on identical snapshots with shared evaluation seeds. Both co-primary endpoints apply the exact same 15-pair Holm-Bonferroni step-down adjustment across all 15 tool-calling LLM pairs.
               </p>
               <div class="table-wrap">
                 <div class="table-scroll">
@@ -306,9 +306,9 @@
                         <th data-i18n="meth.p.h2">Paired ΔV ($k ± SE)</th>
                         <th data-i18n="meth.p.h3">t-stat</th>
                         <th data-i18n="meth.p.h4">p (raw)</th>
-                        <th data-i18n="meth.p.h5">ΔV p_Holm (10 pairs)</th>
+                        <th data-i18n="meth.p.h5">ΔV p_Holm (15 pairs)</th>
                         <th data-i18n="meth.p.h6">Δ Selectivity</th>
-                        <th data-i18n="meth.p.h7">Sel. p_Holm (10 pairs)</th>
+                        <th data-i18n="meth.p.h7">Sel. p_Holm (15 pairs)</th>
                       </tr>
                     </thead>
                     <tbody id="pairwise-tbody"></tbody>

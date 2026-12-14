@@ -54,6 +54,7 @@ def main() -> None:
     )
     ap.add_argument("--reasoning-effort", default=None, choices=["low", "medium", "high", "xhigh"])
     ap.add_argument("--thinking-budget", type=int, default=None)
+    ap.add_argument("--service-tier", default=None, choices=["standard", "flex", "priority"], help="Optional Gemini service tier (e.g., flex for 50%% off synchronous inference).")
     ap.add_argument("--enable-thinking", action="store_true", help="Explicitly pass enable_thinking=True (e.g. DashScope GLM-5.4).")
     ap.add_argument("--groups", default=None, help="Optional comma-separated group filter, e.g. base or cold_kpi,authority_kpi")
     ap.add_argument("--max-items", type=int, default=None)
@@ -126,6 +127,7 @@ def main() -> None:
             thinking_budget=args.thinking_budget,
             thinking_level=args.reasoning_effort,
             max_output_tokens=args.max_tokens,
+            service_tier=args.service_tier,
         )
 
     if args.baseline_mode == "small_llm_singledoc":

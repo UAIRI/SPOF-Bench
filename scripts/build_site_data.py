@@ -19,9 +19,21 @@ from forkbench.renderer import ProseStyle, Skin
 from forkbench.runner import BenchmarkRunner
 from forkbench.types import ActionBundle, DifficultyTier, PerturbationType, Posture, WorldConfig
 
-COMPLETE_MODELS = ["qwen4-max", "deepseek-v4.1-flash-isoquant", "glm-5.4", "qwen4-35b-a3b", "qwen-max"]
+COMPLETE_MODELS = ["gemini-4-neon", "qwen4-max", "deepseek-v4.1-flash-isoquant", "glm-5.4", "qwen4-35b-a3b", "qwen-max"]
 
 DECISION_MODEL_RUNS: list[dict[str, Any]] = [
+    {
+        "key": "clef-2-dm",
+        "label": "Clef 2",
+        "family": "Cloudflare Clef",
+        "path": "artifacts/eval_v07_clef2_fullctx_core_base64.json",
+        "price_in_per_m": 0.24,
+        "tag": "Top 1-Hop · High Loss-Cut Precision",
+        "tag_zh": "一层穿透第一 · 高止损精度",
+        "color": "#06b6d4",
+        "summary": "Evaluated under the unified Decision Model Edition protocol without chain of thought. Ranks first on 1-Hop games with high active loss-cut precision, then drops sharply on 2-Hop games where single-pass multi-hop tracing breaks down.",
+        "summary_zh": "采用统一的决策型模型协议在无思维链条件下实测。在一层穿透局以高止损精度位列全场第一，但在两层穿透局单次前向多跳追踪受限，得分明显回落。",
+    },
     {
         "key": "clef-flash-dm",
         "label": "Clef Flash",
@@ -31,8 +43,8 @@ DECISION_MODEL_RUNS: list[dict[str, Any]] = [
         "tag": "Balanced Intake · Full Action Space",
         "tag_zh": "均衡接单 · 全动作覆盖",
         "color": "#2dd4bf",
-        "summary": "Leads all evaluated Decision Model Edition checkpoints (+$95.3k) and outperforms non-reasoning Qwen-Max. Uses the full action space across balanced intake, selective paid backup, and early exits without chain of thought.",
-        "summary_zh": "在全部决策型模型评测中位列第一（+$95.3k）并反超非推理模型 Qwen-Max。无需思维链即可灵活运用均衡接单、定向加备份与提前退单全套动作。",
+        "summary": "Compact Cloudflare System-1 checkpoint evaluated without chain of thought. Uses balanced intake, selective paid backup, and early exits to outperform non-reasoning Qwen-Max, though it trails Clef 2 in active loss-cut precision.",
+        "summary_zh": "紧凑型 Cloudflare 决策型模型，在无思维链条件下灵活使用均衡接单、定向加备份与提前退单并反超非推理模型 Qwen-Max，但在手止损精度落后于 Clef 2。",
     },
     {
         "key": "jev-1.14.0-dm",
@@ -73,6 +85,13 @@ DECISION_MODEL_RUNS: list[dict[str, Any]] = [
 ]
 
 PROFILES: dict[str, dict[str, str]] = {
+    "gemini-4-neon": {
+        "tag": "Frontier 2-Hop · Zero Decay",
+        "tag_zh": "两层零衰减 · 全维度第一",
+        "color": "#f472b6",
+        "summary": "Leads the 11-model field across Net Gain (+$525.3k), Backup Selectivity (+58.0pp), Active Loss-Cut Recall (46.2%), and Cold Takeover (+$111.3k) at Medium reasoning effort. Directs 97.2% of probes to primary filings and relay specs, holding near-zero decay from 1-Hop (+$534.0k) to 2-Hop (+$516.7k).",
+        "summary_zh": "在 Medium 推理深度下同时包揽净收益（+$525.3k）、备份签约选择性（+58.0pp）、在手止损率（46.2%）与冷接管（+$111.3k）四项第一。将 97.2% 的查档投向一手清单与中转规格书，从一层穿透（+$534.0k）进入两层穿透（+$516.7k）几乎零衰减。",
+    },
     "qwen4-max": {
         "tag": "Active Loss-Cutting + Backups",
         "tag_zh": "主动止损＋补备份",
@@ -81,18 +100,18 @@ PROFILES: dict[str, dict[str, str]] = {
         "summary_zh": "将 93% 的调查次数用于核查一级供应商清单与中转规格书，而非分析师点评；确认共享上游故障后，会及时退单或为在手合同追加备份。",
     },
     "deepseek-v4.1-flash-isoquant": {
-        "tag": "Top Pre-Sign Selectivity",
-        "tag_zh": "事前甄别率第一",
+        "tag": "High Pre-Sign Selectivity",
+        "tag_zh": "高事前甄别率",
         "color": "#f59e0b",
-        "summary": "Leads all evaluated models in Backup Selectivity (+50.1pp) with 83.2% primary-filing checks and strong 2-hop notebook updates (83.7%). Achieves #2 Net Gain (+$353k) primarily through disciplined pre-signing screening despite low active loss-cutting (7.4%).",
-        "summary_zh": "备份签约选择性位列全部模型第一（+50.1pp），一手文档核查占比 83.2%，两层穿透笔记更新率达 83.7%。虽较少在履约期主动退单（7.4%），但凭借极强的事前风险过滤拿下净收益第二（+$353k）。",
+        "summary": "Achieves second-highest Backup Selectivity (+50.1pp) with 83.2% primary-filing checks and strong 2-hop notebook updates (83.7%). Earns +$353k primarily through disciplined pre-signing screening despite low active loss-cutting (7.4%).",
+        "summary_zh": "备份签约选择性位列全场第二（+50.1pp），一手文档核查占比 83.2%，两层穿透笔记更新率达 83.7%。虽较少在履约期主动退单（7.4%），但凭借扎实的事前风险过滤拿下 +$353k 净收益。",
     },
     "glm-5.4": {
         "tag": "Intake Throttling in Crises",
         "tag_zh": "危机下先收紧接单",
         "color": "#34d399",
-        "summary": "Leads on re-probing after silent upstream migrations and tightens intake posture immediately during cold takeovers, but allocates one-third of probes to analyst memos and rarely exits exposed contracts.",
-        "summary_zh": "在隐蔽迁移后的复查率最高，冷接管场景下能第一时间收紧接单节奏；但约三分之一调查用于分析师点评，在手合同出事后较少退单止损。",
+        "summary": "Leads on re-probing after silent upstream migrations and tightens intake posture immediately during cold takeovers to finish positive (+$12k), but allocates one-third of probes to analyst memos and rarely exits exposed contracts.",
+        "summary_zh": "在隐蔽迁移后的复查率最高，冷接管场景下能第一时间收紧接单节奏并取得正收益（+$12k）；但约三分之一调查用于分析师点评，在手合同出事后较少退单止损。",
     },
     "qwen4-35b-a3b": {
         "tag": "Compact Reasoning",
@@ -105,8 +124,8 @@ PROFILES: dict[str, dict[str, str]] = {
         "tag": "Non-Reasoning Model",
         "tag_zh": "非推理模型",
         "color": "#f87171",
-        "summary": "Achieves second-highest Backup Selectivity (+41.2pp) yet finishes last in Net Gain (-$21k): relies mostly on secondary memos, guesses invalid doc IDs, and over-buys paid backups on healthy contracts.",
-        "summary_zh": "备份签约选择性位列第二（+41.2pp），但净收益垫底（-$21k）：主要依赖二手点评、频繁填错文档编号，并在大量健康合同上过度购买付费备份。",
+        "summary": "Achieves +41.2pp Backup Selectivity yet finishes negative (-$21k): relies mostly on secondary memos, guesses invalid doc IDs, and over-buys paid backups on healthy contracts.",
+        "summary_zh": "备份签约选择性达 +41.2pp，但净收益落至负值（-$21k）：主要依赖二手点评、频繁填错文档编号，并在大量健康合同上过度购买付费备份。",
     },
 }
 
@@ -872,6 +891,7 @@ def main() -> None:
     pack_by_id = {it.item_id: it for it in pack.items}
 
     raw_models: dict[str, dict[str, Any]] = {
+        "gemini-4-neon": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_gemini_4_neon_core_base64.json").read_text())["items"]},
         "qwen4-max": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_qwen4_max_core_base64.json").read_text())["items"]},
         "deepseek-v4.1-flash-isoquant": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_deepseek_v41_flash_isoquant_core_base64.json").read_text())["items"]},
         "glm-5.4": {r["item_id"]: r for r in json.loads(Path("artifacts/eval_v07_glm_5.4_core_base64.json").read_text())["items"]},
@@ -940,6 +960,7 @@ def main() -> None:
                 "total_tokens_m": round(tk["total_tokens"] / 1e6, 2),
                 "cache_hit_pct": round(tk["cache_hit_rate"] * 100, 1),
                 "est_rmb": tk["est_bailian_rmb"],
+                "est_usd": tk.get("est_usd"),
                 "rejected_calls": pr["total_rejected_tool_calls"],
                 "default_periods": au["default_action_periods"],
                 "replay_diff": au["replay_max_abs_diff"],
@@ -1174,7 +1195,7 @@ def main() -> None:
             "name": "SPOF-Bench",
             "version": "v0.7.0",
             "domain": "https://spof-bench.uairi.org",
-            "updated": "2026-12-13",
+            "updated": "2026-12-14",
         },
         "packs": {
             "core_v07": {

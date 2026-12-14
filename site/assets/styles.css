@@ -487,6 +487,11 @@ p code, li code, td code, .mono-inline {
   color: #ddd6fe;
   box-shadow: 0 0 0 1px rgba(167, 139, 250, 0.32);
 }
+.pill-pink {
+  background: rgba(244, 114, 182, 0.14);
+  color: #fbcfe8;
+  box-shadow: 0 0 0 1px rgba(244, 114, 182, 0.34);
+}
 .kumo-badge-beta {
   background: transparent;
   color: var(--text-color-kumo-link);
@@ -1211,7 +1216,7 @@ p code, li code, td code, .mono-inline {
 .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-.profiles-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.profiles-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 
 .featured-case-box {
   border-radius: var(--radius-lg);

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Case Studies &amp; Replays — SPOF-Bench · UAIRI</title>
-  <meta name="description" content="Compare round-by-round equity trajectories, tool calls, and raw reasoning across 5 tool-calling LLMs (part of the 10-model SPOF-Bench v0.7.0 suite including System-1 decision models)." />
+  <meta name="description" content="Compare round-by-round equity trajectories, tool calls, and raw reasoning across 6 tool-calling LLMs (part of the 11-model SPOF-Bench v0.7.0 suite including System-1 decision models)." />
   <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
   <link rel="canonical" href="https://spof-bench.uairi.org/replays.html" />
@@ -22,20 +22,20 @@
     "@type": "CollectionPage",
     "name": "Case Studies & Decision Replays — SPOF-Bench",
     "url": "https://spof-bench.uairi.org/replays.html",
-    "description": "Multi-round trajectories, tool calls, agent notes, and verbatim reasoning across 5 tool-calling LLMs from the 10-model SPOF-Bench v0.7.0 suite (LLMs + System-1 decision models).",
+    "description": "Multi-round trajectories, tool calls, agent notes, and verbatim reasoning across 6 tool-calling LLMs from the 11-model SPOF-Bench v0.7.0 suite (LLMs + System-1 decision models).",
     "isPartOf": { "@id": "https://spof-bench.uairi.org/#website" },
     "publisher": { "@type": "Organization", "name": "Universal Artificial Intelligence Research Institute", "url": "https://uairi.org/" }
   }
   </script>
   <meta property="og:title" content="Case Studies &amp; Decision Replays — SPOF-Bench · UAIRI" />
-  <meta property="og:description" content="Step round-by-round through real SPOF-Bench v0.7.0 transcripts: compare Evidence → Actions → Impact across 5 tool-calling LLMs (10 verified models including System-1 decision models on the leaderboard)." />
+  <meta property="og:description" content="Step round-by-round through real SPOF-Bench v0.7.0 transcripts: compare Evidence → Actions → Impact across 6 tool-calling LLMs (11 verified models including System-1 decision models on the leaderboard)." />
   <meta property="og:url" content="https://spof-bench.uairi.org/replays.html" />
   <meta property="og:image" content="https://spof-bench.uairi.org/og-image.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Case Studies &amp; Decision Replays — SPOF-Bench · UAIRI" />
-  <meta name="twitter:description" content="Inspect exact tool calls, early exits, and verbatim reasoning on SPOF-Bench v0.7.0 (10 verified models across tool-calling LLMs and System-1 decision models)." />
+  <meta name="twitter:description" content="Inspect exact tool calls, early exits, and verbatim reasoning on SPOF-Bench v0.7.0 (11 verified models across tool-calling LLMs and System-1 decision models)." />
   <meta name="twitter:image" content="https://spof-bench.uairi.org/og-image.png" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -86,7 +86,7 @@
       </div>
       <h1 data-i18n="rep.h1">Case studies and decision replays</h1>
       <p class="hero-lead" data-i18n="rep.lead">
-        Track five tool-calling LLMs on identical frozen checkpoints across 8 operating rounds (10 verified models including System-1 decision models on the leaderboard). Toggle K-Line or Line view, inspect Evidence → Actions → Impact per turn, or copy a direct link to any round.
+        Track six tool-calling LLMs on identical frozen checkpoints across 8 operating rounds (11 verified models including System-1 decision models on the leaderboard). Toggle K-Line or Line view, inspect Evidence → Actions → Impact per turn, or copy a direct link to any round.
       </p>
     </div>
   </header>
@@ -102,6 +102,7 @@
           <span class="kline-title" data-i18n="rep.kline.title">Multi-AI equity trajectory (click any round to inspect)</span>
           <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
             <div class="legend-items" style="font-size:12px;color:var(--text-color-kumo-subtle);">
+              <span class="legend-item"><span class="dot" style="background:#f472b6"></span>Gemini 4 Neon (Med)</span>
               <span class="legend-item"><span class="dot" style="background:#60a5fa"></span>Qwen4-Max</span>
               <span class="legend-item"><span class="dot" style="background:#f59e0b"></span>DeepSeek-V4.1-Flash-1017 (isoquant)</span>
               <span class="legend-item"><span class="dot" style="background:#34d399"></span>GLM-5.4</span>
@@ -152,16 +153,21 @@
         </div>
       </div>
 
-      <!-- 5 Behavioral Profiles -->
+      <!-- 6 Behavioral Profiles -->
       <section style="margin-top:34px;">
         <div class="section-head">
           <div class="section-head-text">
             <div class="section-kicker" data-i18n="rep.arch.kicker">Behavioral profiles</div>
-            <h2 class="section-title" data-i18n="rep.arch.title">How each model manages risk across 64 games</h2>
-            <p class="section-desc" data-i18n="rep.arch.desc">All five tool-calling LLMs operate under identical exit fees and backup rules, yet exhibit distinct risk-management patterns.</p>
+            <h2 class="section-title" data-i18n="rep.arch.title">How six tool-calling LLMs manage risk across 64 games</h2>
+            <p class="section-desc" data-i18n="rep.arch.desc">All six tool-calling LLMs operate under identical exit fees and backup rules, yet follow distinct risk policies.</p>
           </div>
         </div>
         <div class="profiles-grid">
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
+            <span class="pill pill-pink pill-wrap" style="align-self:flex-start;" data-i18n="rep.a0.pill">Gemini 4 Neon · 2-Hop zero decay</span>
+            <div class="mono" style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="rep.a0.val">36 exits / 256 backups</div>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a0.body">Directs 97.2% of checks to primary filings, re-checks 81.6% of silent switches, and leads net gain, selectivity, loss-cutting, and cold takeover.</p>
+          </div>
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
             <span class="pill pill-accent pill-wrap" style="align-self:flex-start;" data-i18n="rep.a1.pill">Qwen4-Max · Active loss-cutting</span>
             <div class="mono" style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="rep.a1.val">76 exits / 189 backups</div>
@@ -170,7 +176,7 @@
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
             <span class="pill pill-amber pill-wrap" style="align-self:flex-start;" data-i18n="rep.a2.pill">DeepSeek-V4.1-Flash-1017 (isoquant)</span>
             <div class="mono" style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="rep.a2.val">8 exits / 42 backups</div>
-            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a2.body">Leads all models in Backup Selectivity (+50.1pp) with 83.2% primary checks, earning #2 Net Gain (+$353k) through disciplined upfront screening.</p>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a2.body">Ranks second in backup selectivity with 83.2% primary checks, earning strong net gain through disciplined upfront screening despite minimal active loss cutting.</p>
           </div>
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
             <span class="pill pill-green pill-wrap" style="align-self:flex-start;" data-i18n="rep.a3.pill">GLM-5.4 · Crisis intake throttling</span>

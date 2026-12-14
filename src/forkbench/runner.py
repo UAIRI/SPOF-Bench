@@ -874,6 +874,15 @@ class AnthropicBackend(LLMBackend):
         if anth_tools:
             anth_tools[-1]["cache_control"] = {"type": "ephemeral"}
 
+        # Rolling conversation cache breakpoint on the latest user/tool_result turn
+        # (raises intra-period Anthropic prompt-cache hit rate from ~28% to ~65%).
+        for msg in reversed(anth_msgs):
+            if msg.get("role") == "user" and msg.get("content"):
+                last_block = msg["content"][-1]
+                if isinstance(last_block, dict) and last_block.get("type") in ("text", "tool_result"):
+                    last_block["cache_control"] = {"type": "ephemeral"}
+                break
+
         eff_max_tokens = self.max_tokens
         if self.thinking_budget_tokens and eff_max_tokens <= self.thinking_budget_tokens:
             # Anthropic requires max_tokens > thinking.budget_tokens
@@ -969,6 +978,7 @@ class GeminiBackend(LLMBackend):
         thinking_level: str | None = None,
         max_output_tokens: int | None = None,
         include_thoughts: bool = True,
+        service_tier: str | None = None,
         timeout_s: int = 240,
     ):
         self.model_name = model_name
@@ -988,11 +998,13 @@ class GeminiBackend(LLMBackend):
             self.temperature = temperature
         self.max_output_tokens = max_output_tokens
         self.include_thoughts = include_thoughts
-        self.timeout_s = timeout_s
+        self.service_tier = service_tier.strip().lower() if service_tier else None
+        self.timeout_s = max(timeout_s, 600) if self.service_tier == "flex" else timeout_s
         self.resolved_model_id: str | None = None
+        self.observed_traffic_type: str | None = None
 
     def get_backend_metadata(self) -> dict[str, Any]:
-        return {
+        meta: dict[str, Any] = {
             "provider_class": type(self).__name__,
             "model": self.model_name,
             "resolved_model_id": self.resolved_model_id,
@@ -1003,6 +1015,11 @@ class GeminiBackend(LLMBackend):
             "max_output_tokens": self.max_output_tokens,
             "include_thoughts": self.include_thoughts,
         }
+        if self.service_tier:
+            meta["service_tier"] = self.service_tier
+        if self.observed_traffic_type:
+            meta["observed_traffic_type"] = self.observed_traffic_type
+        return meta
 
     def complete(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
@@ -1085,6 +1102,8 @@ class GeminiBackend(LLMBackend):
             "contents": contents,
             "generationConfig": gen_cfg,
         }
+        if self.service_tier:
+            payload["service_tier"] = self.service_tier
         if sys_txt:
             payload["systemInstruction"] = {"parts": [{"text": sys_txt}]}
         if tools:
@@ -1110,9 +1129,14 @@ class GeminiBackend(LLMBackend):
                 "x-goog-api-key": self.api_key,
             },
             timeout_s=self.timeout_s,
+            max_retries=8 if self.service_tier == "flex" else 5,
         )
         if body.get("modelVersion") and not self.resolved_model_id:
             self.resolved_model_id = str(body["modelVersion"])
+        um_peek = body.get("usageMetadata") or {}
+        obs_tier = um_peek.get("serviceTier") or um_peek.get("trafficType")
+        if obs_tier and not self.observed_traffic_type:
+            self.observed_traffic_type = str(obs_tier)
 
         cands = body.get("candidates") or []
         cand = cands[0].get("content", {}) if cands else {}

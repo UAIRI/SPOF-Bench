@@ -309,6 +309,11 @@
         lx = cx - r - 9;
         anchor = "end";
       }
+      if (m.key === "gemini-4-neon") {
+        lx = cx - r - 12;
+        anchor = "end";
+        ly = cy - 4;
+      }
       if (m.key === "qwen4-max" && (state.xAxis === "trapsel" || state.xAxis === "d3")) ly = cy - 16;
       if (m.key === "deepseek-v4.1-flash-isoquant" && (state.xAxis === "trapsel" || state.xAxis === "d3")) ly = cy + 16;
       if (m.key === "glm-5.4" && state.xAxis === "trapsel") {
