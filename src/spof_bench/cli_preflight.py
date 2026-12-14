@@ -389,19 +389,28 @@ def build_llm_backend(
         )
 
     if prov == "anthropic":
-        anth_kwargs: dict[str, object] = {
-            "model_name": model,
-            "api_key": api_key,
-            "base_url": base_url or "https://api.anthropic.com/v1",
-            "temperature": temperature if temperature is not None else 0.0,
-            "thinking_budget_tokens": thinking_budget,
-            "reasoning_effort": reasoning_effort,
-            "use_streaming": not no_stream,
-            "allow_insecure_http": allow_insecure_http,
-        }
         if max_tokens is not None:
-            anth_kwargs["max_tokens"] = max_tokens
-        return AnthropicBackend(**anth_kwargs)  # type: ignore[arg-type]
+            return AnthropicBackend(
+                model_name=model,
+                api_key=api_key,
+                base_url=base_url or "https://api.anthropic.com/v1",
+                max_tokens=max_tokens,
+                temperature=temperature if temperature is not None else 0.0,
+                thinking_budget_tokens=thinking_budget,
+                reasoning_effort=reasoning_effort,
+                use_streaming=not no_stream,
+                allow_insecure_http=allow_insecure_http,
+            )
+        return AnthropicBackend(
+            model_name=model,
+            api_key=api_key,
+            base_url=base_url or "https://api.anthropic.com/v1",
+            temperature=temperature if temperature is not None else 0.0,
+            thinking_budget_tokens=thinking_budget,
+            reasoning_effort=reasoning_effort,
+            use_streaming=not no_stream,
+            allow_insecure_http=allow_insecure_http,
+        )
 
     return GeminiBackend(
         model_name=model,

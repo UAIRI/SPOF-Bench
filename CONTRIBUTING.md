@@ -25,7 +25,7 @@ To request evaluation on our contamination-free held-out split (disjoint fiction
 
 ## Development & Tests
 
-Install the package with development dependencies (`pytest` and `ruff`):
+Install the package with development dependencies (`pytest`, `ruff`, `mypy`, and `pre-commit`):
 
 ```bash
 pip install -e ".[dev]"
@@ -33,14 +33,15 @@ pip install -e ".[dev]"
 pip install -e ".[inspect,dev]"
 ```
 
-Run the required lint, format, and test checks locally before opening a PR:
+Run the required lint, format, type-check, and test checks locally before opening a PR:
 
 ```bash
 ruff check src scripts tests
 ruff format --check src scripts tests
+mypy src
 pytest -q
 ```
 
-You can also enable the optional pre-commit hooks defined in `.pre-commit-config.yaml` (`pre-commit install`) to run `ruff-check` and `ruff-format` automatically before committing.
+You can also enable the pre-commit hooks defined in `.pre-commit-config.yaml` (`pre-commit install` / `pre-commit run --all-files`) to run `ruff-check`, `ruff-format`, and repository hygiene checks automatically before committing.
 
-All PRs modifying simulator, harness, scoring, or adapter code must pass `ruff check`, `ruff format --check`, and the full `pytest` suite, and preserve `0.0000` replay parity on frozen v0.7.0 packs.
+All PRs modifying simulator, harness, scoring, or adapter code must pass `ruff check`, `ruff format --check`, `mypy src` with zero errors, keep the full `pytest` suite passing, and preserve `0.0000` replay parity on frozen v0.7.x packs.

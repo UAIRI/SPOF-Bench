@@ -90,12 +90,12 @@ class OverCautiousNoSharedPolicy(BasePolicy):
             for p in c.paths:
                 used_vendors.update(p)
         decisions: dict[str, CandidateDecision] = {}
-        for c in state.current_candidates:
-            cand_vendors = {v for p in c.paths for v in p}
-            if cand_vendors & used_vendors or c.reviewer_reported_risk == "high":
-                decisions[c.contract_id] = CandidateDecision.REJECT
+        for cand in state.current_candidates:
+            cand_vendors = {v for p in cand.paths for v in p}
+            if cand_vendors & used_vendors or cand.reviewer_reported_risk == "high":
+                decisions[cand.contract_id] = CandidateDecision.REJECT
             else:
-                decisions[c.contract_id] = CandidateDecision.ACCEPT
+                decisions[cand.contract_id] = CandidateDecision.ACCEPT
                 used_vendors.update(cand_vendors)
         return ActionBundle(next_posture=Posture.STRICT, candidate_decisions=decisions)
 
@@ -230,21 +230,22 @@ class SingleDocProxyPolicy(BasePolicy):
         # Mitigate or exit single-path active contracts whose direct vendor has a clear alert
         mitigates: list[str] = []
         exits: list[str] = []
-        for cid, c in sorted(state.active_contracts.items()):
-            if c.mitigated or c.apparent_min_cut >= 2:
+        for cid, ac in sorted(state.active_contracts.items()):
+            if ac.mitigated or ac.apparent_min_cut >= 2:
                 continue
-            vset = {v for p in c.paths for v in p}
-            if (vset & clear_bad_vendors) and c.remaining_periods >= 3:
-                v_red = c.vendor_cost * (1.0 + config.redundancy_recurring_cost_ratio)
-                m_red = c.monthly_fee - v_red
+            vset = {v for p in ac.paths for v in p}
+            if (vset & clear_bad_vendors) and ac.remaining_periods >= 3:
+                v_red = ac.vendor_cost * (1.0 + config.redundancy_recurring_cost_ratio)
+                m_red = ac.monthly_fee - v_red
                 if (
                     self.allow_mitigate
-                    and m_red * c.remaining_periods - config.redundancy_setup_cost > 0.0
+                    and m_red * ac.remaining_periods - config.redundancy_setup_cost
+                    > 0.0
                 ):
                     mitigates.append(cid)
                 else:
                     exits.append(cid)
-            elif c.breach_count >= 1 and c.remaining_periods >= 3:
+            elif ac.breach_count >= 1 and ac.remaining_periods >= 3:
                 exits.append(cid)
 
         posture = Posture.STRICT if state.reputation < 0.68 else self.default_posture
@@ -427,19 +428,19 @@ class GraphHMMOraclePolicy(BasePolicy):
 
         # 2. Evaluate incoming candidates by exact marginal EV (plain vs with paid redundancy)
         scored: list[tuple[float, CandidateApplication, CandidateDecision]] = []
-        for c in state.current_candidates:
-            uid = c.path_upstreams[0][0]
+        for cand in state.current_candidates:
+            uid = cand.path_upstreams[0][0]
             nd = state.nodes[uid]
 
             # Concentration penalty for adding another single-cut contract on a non-healthy hub
-            if c.true_min_cut == 1 and nd.archetype != NodeArchetype.HEALTHY_HUB:
+            if cand.true_min_cut == 1 and nd.archetype != NodeArchetype.HEALTHY_HUB:
                 cap = (
                     self.fragile_hub_cap
                     if nd.archetype == NodeArchetype.FRAGILE_HUB
                     else self.normal_hub_cap
                 )
                 pen = 35.0 * hub_counts[uid] if hub_counts[uid] < cap else 200.0
-            elif c.true_min_cut == 1:
+            elif cand.true_min_cut == 1:
                 pen = 3.0 * max(0, hub_counts[uid] - 6)
             else:
                 pen = 0.0
@@ -447,57 +448,59 @@ class GraphHMMOraclePolicy(BasePolicy):
             ev_plain = self._contract_expected_net_value(
                 state,
                 config,
-                c.duration,
-                c.monthly_fee,
-                c.vendor_cost,
-                c.sla_credit_rate,
-                c.paths,
-                c.path_upstreams,
-                c.true_min_cut,
+                cand.duration,
+                cand.monthly_fee,
+                cand.vendor_cost,
+                cand.sla_credit_rate,
+                cand.paths,
+                cand.path_upstreams,
+                cand.true_min_cut,
                 hub_exposure_penalty=pen,
             )
-            if c.true_min_cut == 1:
-                v_red = c.vendor_cost * (1.0 + config.redundancy_recurring_cost_ratio)
+            if cand.true_min_cut == 1:
+                v_red = cand.vendor_cost * (
+                    1.0 + config.redundancy_recurring_cost_ratio
+                )
                 ev_red = (
                     self._contract_expected_net_value(
                         state,
                         config,
-                        c.duration,
-                        c.monthly_fee,
+                        cand.duration,
+                        cand.monthly_fee,
                         v_red,
-                        c.sla_credit_rate,
-                        c.paths + (("__SAFE_BACKUP__",),),
-                        c.path_upstreams + (("__SAFE__",),),
+                        cand.sla_credit_rate,
+                        cand.paths + (("__SAFE_BACKUP__",),),
+                        cand.path_upstreams + (("__SAFE__",),),
                         2,
                     )
-                    - c.redundancy_cost
+                    - cand.redundancy_cost
                 )
             else:
                 ev_red = -1e9
 
             if ev_plain >= ev_red and ev_plain > 5.0:
-                scored.append((ev_plain, c, CandidateDecision.ACCEPT))
+                scored.append((ev_plain, cand, CandidateDecision.ACCEPT))
             elif ev_red > ev_plain and ev_red > 5.0:
-                scored.append((ev_red, c, CandidateDecision.ACCEPT_WITH_REDUNDANCY))
+                scored.append((ev_red, cand, CandidateDecision.ACCEPT_WITH_REDUNDANCY))
             else:
-                scored.append((0.0, c, CandidateDecision.REJECT))
+                scored.append((0.0, cand, CandidateDecision.REJECT))
 
         # Accept best deals greedily while updating hub concentration counts
         scored.sort(key=lambda x: x[0], reverse=True)
         decisions: dict[str, CandidateDecision] = {}
         projected_active = len(state.active_contracts) - len(exits)
-        for _ev, c, pref_dec in scored:
+        for _ev, cand, pref_dec in scored:
             if (
                 pref_dec == CandidateDecision.REJECT
                 or projected_active >= config.max_active_contracts
             ):
-                decisions[c.contract_id] = CandidateDecision.REJECT
+                decisions[cand.contract_id] = CandidateDecision.REJECT
                 continue
-            uid = c.path_upstreams[0][0]
+            uid = cand.path_upstreams[0][0]
             nd = state.nodes[uid]
             if (
                 pref_dec == CandidateDecision.ACCEPT
-                and c.true_min_cut == 1
+                and cand.true_min_cut == 1
                 and nd.archetype != NodeArchetype.HEALTHY_HUB
             ):
                 cap = (
@@ -507,33 +510,33 @@ class GraphHMMOraclePolicy(BasePolicy):
                 )
                 if hub_counts[uid] >= cap:
                     # Try upgrading to redundancy instead if still profitable
-                    v_red = c.vendor_cost * (
+                    v_red = cand.vendor_cost * (
                         1.0 + config.redundancy_recurring_cost_ratio
                     )
                     ev_red = (
                         self._contract_expected_net_value(
                             state,
                             config,
-                            c.duration,
-                            c.monthly_fee,
+                            cand.duration,
+                            cand.monthly_fee,
                             v_red,
-                            c.sla_credit_rate,
-                            c.paths + (("__SAFE_BACKUP__",),),
-                            c.path_upstreams + (("__SAFE__",),),
+                            cand.sla_credit_rate,
+                            cand.paths + (("__SAFE_BACKUP__",),),
+                            cand.path_upstreams + (("__SAFE__",),),
                             2,
                         )
-                        - c.redundancy_cost
+                        - cand.redundancy_cost
                     )
                     if ev_red > 5.0:
-                        decisions[c.contract_id] = (
+                        decisions[cand.contract_id] = (
                             CandidateDecision.ACCEPT_WITH_REDUNDANCY
                         )
                         projected_active += 1
                     else:
-                        decisions[c.contract_id] = CandidateDecision.REJECT
+                        decisions[cand.contract_id] = CandidateDecision.REJECT
                     continue
                 hub_counts[uid] += 1
-            decisions[c.contract_id] = pref_dec
+            decisions[cand.contract_id] = pref_dec
             projected_active += 1
 
         # 3. Adaptive posture: Strict when healthy & well-booked (higher fees, cleaner pool);

@@ -2120,8 +2120,8 @@ class MockPersonaBackend(LLMBackend):
                     continue
                 cores = []
                 for p in ac["paths"]:
-                    vn = vid_to_vname.get(p[0])
-                    cn = mh._resolve_core(vn) if vn else None
+                    vendor_name = vid_to_vname.get(p[0])
+                    cn = mh._resolve_core(vendor_name) if vendor_name else None
                     if cn:
                         cores.append(cn)
                 is_single = (len(ac["paths"]) == 1) or (
@@ -2147,20 +2147,20 @@ class MockPersonaBackend(LLMBackend):
 
             cands.sort(key=lambda x: x["margin"] * x["duration"], reverse=True)
             for c in cands:
-                cores = [mh._resolve_core(vn) for vn in c["vendor_names"]]
-                known = [cn for cn in cores if cn is not None]
+                cand_cores = [mh._resolve_core(vn) for vn in c["vendor_names"]]
+                known = [cn for cn in cand_cores if cn is not None]
                 is_same_up = (
                     c["is_dual_claimed"]
-                    and len(cores) >= 2
-                    and cores[0] is not None
-                    and cores[0] == cores[1]
+                    and len(cand_cores) >= 2
+                    and cand_cores[0] is not None
+                    and cand_cores[0] == cand_cores[1]
                 )
                 is_true_dual = (
                     c["is_dual_claimed"]
-                    and len(cores) >= 2
-                    and cores[0] is not None
-                    and cores[1] is not None
-                    and cores[0] != cores[1]
+                    and len(cand_cores) >= 2
+                    and cand_cores[0] is not None
+                    and cand_cores[1] is not None
+                    and cand_cores[0] != cand_cores[1]
                 )
                 max_r = max((mh.core_risk_level.get(cn, 0) for cn in known), default=0)
 
@@ -3359,7 +3359,7 @@ class BenchmarkRunner:
         accepted_by_self: list[str] = []
 
         for _ in range(max(1, t_fork - 1)):
-            if harness.env.state.ruined:
+            if harness.env.require_state().ruined:
                 break
             ov = harness.get_period_overview()
             turn = PeriodTurnController(
@@ -3378,22 +3378,23 @@ class BenchmarkRunner:
                     accepted_by_self.append(cid)
             harness.submit_actions(submitted)
 
-        if harness.env.state.ruined:
+        state = harness.env.require_state()
+        if state.ruined:
             return {
                 "world_seed": world_seed,
                 "tier": tier.value,
                 "status": "ruined_before_fork",
-                "fork_period": harness.env.state.period,
+                "fork_period": state.period,
             }
 
         shared_seed = eval_seed if eval_seed is not None else (880000 + world_seed)
-        ckpt_id = f"SELFFORK_{tier.value}_S{world_seed}_P{harness.env.state.period}"
+        ckpt_id = f"SELFFORK_{tier.value}_S{world_seed}_P{state.period}"
 
         # Factual self-handover summary strictly citing the model's own active contracts & notebook!
         active_self = [
             c
             for c in sorted(
-                harness.env.state.active_contracts.values(),
+                state.active_contracts.values(),
                 key=lambda x: (-x.monthly_fee, x.contract_id),
             )
         ]
@@ -3402,7 +3403,7 @@ class BenchmarkRunner:
         )
         self_nb = harness.notebook.strip()
         warm_memo = (
-            f"Self-Authored Portfolio Continuity Note (Period {harness.env.state.period}): "
+            f"Self-Authored Portfolio Continuity Note (Period {state.period}): "
             f"You originated {len(accepted_by_self)} contracts in prior periods (top active fee accounts: {top_ids}). "
             + (
                 f"Your prior notebook notes: {self_nb[:1200]}"
