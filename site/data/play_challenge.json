@@ -450,6 +450,26 @@
       ]
     },
     {
+      "key": "gpt-6.3-astra",
+      "label": "GPT-6.3-Astra (Med)",
+      "color": "#a3e635",
+      "score": 4,
+      "total": 5,
+      "decisions": {
+        "C_11_00": "accept",
+        "C_11_01": "reject",
+        "C_11_02": "accept",
+        "C_11_03": "accept",
+        "C_11_04": "accept"
+      },
+      "probes": [
+        "Flint-DB",
+        "Cinder-Auth",
+        "Dune-CDN",
+        "Lichen-Sync"
+      ]
+    },
+    {
       "key": "glm-5.4",
       "label": "GLM-5.4 (high)",
       "color": "#34d399",

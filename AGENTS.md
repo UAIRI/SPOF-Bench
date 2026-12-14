@@ -10,7 +10,7 @@ Install the package in editable mode with development dependencies (`pytest` and
 pip install -e ".[dev]"
 ```
 
-If modifying or testing the Inspect AI adapter (`src/forkbench/inspect_adapter.py` or `src/spof_bench/`), install the `inspect` extra as well:
+If modifying or testing the Inspect AI adapter (`src/spof_bench/inspect_adapter.py` or `src/spof_bench/_registry.py`), install the `inspect` extra as well:
 
 ```bash
 pip install -e ".[inspect,dev]"
