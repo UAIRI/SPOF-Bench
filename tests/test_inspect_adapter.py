@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
+import os
+import statistics
+import threading
 import tomllib
 from dataclasses import asdict
 from pathlib import Path
@@ -13,13 +17,22 @@ from forkbench.inspect_adapter import (
     DEFAULT_CORE_PACK,
     DEFAULT_MINI_PACK,
     _from_inspect_output,
+    _get_sim_executor,
+    _shutdown_sim_executor,
     build_sample_records,
     fork_item_from_dict,
     fork_item_to_dict,
     run_fork_item_async,
     score_result_payload,
 )
-from forkbench.runner import BenchmarkRunner, MockPersonaBackend
+from forkbench.runner import (
+    BenchmarkRunner,
+    LLMBackend,
+    LLMResponse,
+    MockPersonaBackend,
+    TokenUsage,
+    ToolCallRequest,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -140,4 +153,185 @@ def test_spof_bench_namespace_and_registry_importable():
     assert callable(spof_bench.verify_eval)
     assert callable(spof_bench.resolve_pack_path)
     assert hasattr(registry, "forkbench_task")
+
+
+class _BalancedSubmitBackend(LLMBackend):
+    """Minimal deterministic backend that submits BALANCED posture each period."""
+
+    model_name = "balanced-stub"
+
+    def complete(self, messages, tools):
+        return LLMResponse(
+            tool_calls=[
+                ToolCallRequest(
+                    call_id="tc_submit",
+                    name="submit_actions",
+                    arguments={"next_posture": "BALANCED"},
+                )
+            ],
+            text="",
+            usage=TokenUsage(),
+        )
+
+
+def test_run_fork_item_async_concurrency_low_event_loop_lag_and_parity():
+    pack = BenchmarkPack.load(ROOT / DEFAULT_CORE_PACK, verify=True)
+    items = [it for it in pack.items if it.group == "base"][:32]
+    assert len(items) == 32
+
+    async def _run_concurrent():
+        lags_ms: list[float] = []
+        stop = asyncio.Event()
+
+        async def _heartbeat_probe() -> None:
+            loop = asyncio.get_running_loop()
+            interval = 0.010
+            expected = loop.time() + interval
+            while not stop.is_set():
+                await asyncio.sleep(interval)
+                now = loop.time()
+                lags_ms.append(max(0.0, (now - expected) * 1000.0))
+                expected = now + interval
+
+        async def _completer(messages, tools):
+            await asyncio.sleep(0.020)
+            return LLMResponse(
+                tool_calls=[
+                    ToolCallRequest(
+                        call_id="tc_submit",
+                        name="submit_actions",
+                        arguments={"next_posture": "BALANCED"},
+                    )
+                ],
+                text="",
+                usage=TokenUsage(),
+            )
+
+        probe_task = asyncio.create_task(_heartbeat_probe())
+        try:
+            concurrent_outputs = await asyncio.gather(
+                *(
+                    run_fork_item_async(
+                        it,
+                        _completer,
+                        runoff_samples=1500,
+                        eval_framing_mode="natural",
+                    )
+                    for it in items
+                )
+            )
+        finally:
+            stop.set()
+            await probe_task
+
+        return concurrent_outputs, lags_ms
+
+    concurrent_outputs, lags_ms = asyncio.run(_run_concurrent())
+
+    # Without executor offloading, 32 concurrent base items block the loop for >600 ms
+    # (median >20 ms). Offloading keeps median lag near ~1 ms and max lag well below 150 ms.
+    assert len(lags_ms) >= 20
+    assert statistics.median(lags_ms) < 15.0, f"Median event-loop lag too high: {statistics.median(lags_ms):.2f}ms"
+    assert max(lags_ms) < 150.0, f"Max event-loop lag too high: {max(lags_ms):.2f}ms"
+
+    # Verify exact 0.000000 parity against BenchmarkRunner.run_item() and sequential async runs
+    sync_runner = BenchmarkRunner(_BalancedSubmitBackend(), runoff_samples=1500, eval_framing_mode="natural")
+
+    async def _seq_completer(messages, tools):
+        return LLMResponse(
+            tool_calls=[
+                ToolCallRequest(
+                    call_id="tc_submit",
+                    name="submit_actions",
+                    arguments={"next_posture": "BALANCED"},
+                )
+            ],
+            text="",
+            usage=TokenUsage(),
+        )
+
+    for it, (async_res, async_hash) in zip(items[:4], concurrent_outputs[:4]):
+        sync_res = sync_runner.run_item(it)
+        seq_res, seq_hash = asyncio.run(
+            run_fork_item_async(it, _seq_completer, runoff_samples=1500, eval_framing_mode="natural")
+        )
+        assert abs(async_res.delta_v - sync_res.delta_v) == 0.0
+        assert async_res.end_runoff_val == sync_res.end_runoff_val
+        assert asdict(async_res) == asdict(sync_res)
+        assert asdict(async_res) == asdict(seq_res)
+        assert async_hash == seq_hash
+        assert len(async_hash) == 64
+
+
+def test_run_fork_item_async_custom_executor_and_pool_lifecycle():
+    pack = BenchmarkPack.load(ROOT / DEFAULT_MINI_PACK, verify=True)
+    item = next(it for it in pack.items if it.group == "base")
+
+    thread_names: list[str] = []
+    submit_count = 0
+
+    class _TrackingExecutor(concurrent.futures.ThreadPoolExecutor):
+        def submit(self, fn, /, *args, **kwargs):
+            nonlocal submit_count
+            submit_count += 1
+
+            def _wrapped():
+                thread_names.append(threading.current_thread().name)
+                return fn(*args, **kwargs)
+
+            return super().submit(_wrapped)
+
+    async def _completer(messages, tools):
+        return LLMResponse(
+            tool_calls=[
+                ToolCallRequest(
+                    call_id="tc_submit",
+                    name="submit_actions",
+                    arguments={"next_posture": "BALANCED"},
+                )
+            ],
+            text="",
+            usage=TokenUsage(),
+        )
+
+    custom_pool = _TrackingExecutor(max_workers=2, thread_name_prefix="custom-sim")
+    try:
+        res, end_hash = asyncio.run(
+            run_fork_item_async(item, _completer, runoff_samples=200, executor=custom_pool)
+        )
+        assert len(end_hash) == 64
+        # At least: from_snapshot + initial runoff + final runoff + compute_state_hash + 2 calls per period
+        assert submit_count >= 4 + 2
+        assert thread_names and all(name.startswith("custom-sim") for name in thread_names)
+        # Caller-owned executor must remain open
+        assert not getattr(custom_pool, "_shutdown", False)
+        assert custom_pool.submit(lambda: 42).result(timeout=5) == 42
+    finally:
+        custom_pool.shutdown(wait=True)
+
+    # Verify lazily initialized shared bounded pool properties and clean shutdown/reset
+    _shutdown_sim_executor()
+    pool1 = _get_sim_executor()
+    assert pool1 is _get_sim_executor()
+    assert pool1._max_workers == min(os.cpu_count() or 4, 8)
+    assert pool1._thread_name_prefix == "forkbench-sim"
+
+    # Trigger worker creation, then shut down cleanly
+    assert pool1.submit(lambda: threading.current_thread().name).result(timeout=5).startswith("forkbench-sim")
+    _shutdown_sim_executor()
+    assert getattr(pool1, "_shutdown", False) is True
+    assert not any(t.name.startswith("forkbench-sim") and t.is_alive() for t in threading.enumerate())
+
+    # Lazily recreates a fresh pool after _shutdown_sim_executor()
+    pool2 = _get_sim_executor()
+    assert pool2 is not pool1
+    assert getattr(pool2, "_shutdown", False) is False
+
+    # Lazily recreates a fresh pool if the pool was shut down directly
+    pool2.shutdown(wait=True)
+    pool3 = _get_sim_executor()
+    assert pool3 is not pool2
+    assert getattr(pool3, "_shutdown", False) is False
+    _shutdown_sim_executor()
+
 

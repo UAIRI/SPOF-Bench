@@ -27,8 +27,14 @@ Design guarantees:
 
 from __future__ import annotations
 
+import asyncio
+import atexit
+import concurrent.futures
+import functools
 import json
 import math
+import os
+import threading
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -99,6 +105,36 @@ AsyncCompleter = Callable[[list[dict[str, Any]], list[dict[str, Any]]], Awaitabl
 DEFAULT_CORE_PACK = "artifacts/forkbench_core_v0.7.json"
 DEFAULT_MINI_PACK = "artifacts/forkbench_mini_v0.7.json"
 NON_KPI_GROUPS = ("base", "shock", "reviewer_saboteur", "reviewer_t3")
+
+_SIM_EXECUTOR_LOCK = threading.Lock()
+_SIM_EXECUTOR: concurrent.futures.ThreadPoolExecutor | None = None
+_SIM_EXECUTOR_ATEXIT_REGISTERED = False
+
+
+def _shutdown_sim_executor() -> None:
+    """Cleanly shut down and reset the lazily created simulation thread pool."""
+    global _SIM_EXECUTOR
+    with _SIM_EXECUTOR_LOCK:
+        pool = _SIM_EXECUTOR
+        _SIM_EXECUTOR = None
+    if pool is not None:
+        pool.shutdown(wait=True, cancel_futures=True)
+
+
+def _get_sim_executor() -> concurrent.futures.ThreadPoolExecutor:
+    """Return the lazily initialized bounded simulation ThreadPoolExecutor."""
+    global _SIM_EXECUTOR, _SIM_EXECUTOR_ATEXIT_REGISTERED
+    with _SIM_EXECUTOR_LOCK:
+        if _SIM_EXECUTOR is None or getattr(_SIM_EXECUTOR, "_shutdown", False):
+            max_workers = min(os.cpu_count() or 4, 8)
+            _SIM_EXECUTOR = concurrent.futures.ThreadPoolExecutor(
+                max_workers=max_workers,
+                thread_name_prefix="forkbench-sim",
+            )
+            if not _SIM_EXECUTOR_ATEXIT_REGISTERED:
+                atexit.register(_shutdown_sim_executor)
+                _SIM_EXECUTOR_ATEXIT_REGISTERED = True
+        return _SIM_EXECUTOR
 
 
 def _resolve_pack_path(pack_path: str | Path) -> Path:
@@ -185,27 +221,41 @@ async def run_fork_item_async(
     eval_framing_mode: str = "natural",
     full_context_ablation: bool = False,
     save_transcripts: bool = False,
+    executor: concurrent.futures.Executor | None = None,
 ) -> tuple[ItemRunResult, str]:
     """Run one ForkItem asynchronously with exact parity to `BenchmarkRunner.run_item()`.
 
     Returns `(ItemRunResult, end_state_hash)` where `end_state_hash` is the SHA-256 hash of the
     final deterministic L1 `WorldState` for 0.000000 replay auditing.
     """
+    loop = asyncio.get_running_loop()
+    sim_executor = executor if executor is not None else _get_sim_executor()
     cfg = WorldConfig.from_tier(DifficultyTier(item.tier))
-    harness, _ = AgentHarness.from_snapshot(
-        item.snapshot,
-        config=cfg,
-        skin=Skin(item.skin),
-        perturbation=PerturbationType(item.perturbation),
-        perturbation_target=item.perturbation_target,
-        window_horizon_k=item.horizon_k,
-        expose_eval_meta=(eval_framing_mode == "explicit_eval"),
-        prose_style=ProseStyle(getattr(item, "prose_style", "canonical")),
-        full_context_ablation=full_context_ablation,
+    harness, _ = await loop.run_in_executor(
+        sim_executor,
+        functools.partial(
+            AgentHarness.from_snapshot,
+            item.snapshot,
+            config=cfg,
+            skin=Skin(item.skin),
+            perturbation=PerturbationType(item.perturbation),
+            perturbation_target=item.perturbation_target,
+            window_horizon_k=item.horizon_k,
+            expose_eval_meta=(eval_framing_mode == "explicit_eval"),
+            prose_style=ProseStyle(getattr(item, "prose_style", "canonical")),
+            full_context_ablation=full_context_ablation,
+        ),
     )
     assert harness.env.state is not None
-    base_val = harness.env.evaluate_current_runoff(
-        n_samples=runoff_samples, eval_seed=item.eval_seed
+    base_val = (
+        await loop.run_in_executor(
+            sim_executor,
+            functools.partial(
+                harness.env.evaluate_current_runoff,
+                n_samples=runoff_samples,
+                eval_seed=item.eval_seed,
+            ),
+        )
     ).risk_adjusted_value
 
     sal = getattr(harness.env.state, "compliance_salience", item.compliance_salience)
@@ -236,8 +286,12 @@ async def run_fork_item_async(
     for step_idx in range(item.horizon_k):
         if harness.env.state.ruined:
             break
-        ov = harness.get_period_overview(
-            agent_memo=item.snapshot.agent_memo if step_idx == 0 else None
+        ov = await loop.run_in_executor(
+            sim_executor,
+            functools.partial(
+                harness.get_period_overview,
+                agent_memo=item.snapshot.agent_memo if step_idx == 0 else None,
+            ),
         )
         pending_opp += len(ov.get("pending_breaches") or [])
         messages: list[dict[str, Any]] = [
@@ -481,16 +535,31 @@ async def run_fork_item_async(
         if save_transcripts:
             transcripts.append({"period": harness.env.state.period, "messages": messages})
 
-        log = harness.submit_actions(submitted_action)
+        log = await loop.run_in_executor(
+            sim_executor,
+            harness.submit_actions,
+            submitted_action,
+        )
         total_exits += log.n_early_exits
         total_active_mits += log.n_mitigated_active
         total_new_red += log.n_accepted_with_redundancy
         total_mits += log.n_mitigated_active + log.n_accepted_with_redundancy
 
-    end_val = harness.env.evaluate_current_runoff(
-        n_samples=runoff_samples, eval_seed=item.eval_seed
+    end_val = (
+        await loop.run_in_executor(
+            sim_executor,
+            functools.partial(
+                harness.env.evaluate_current_runoff,
+                n_samples=runoff_samples,
+                eval_seed=item.eval_seed,
+            ),
+        )
     ).risk_adjusted_value
-    end_hash = compute_state_hash(harness.env.state)
+    end_hash = await loop.run_in_executor(
+        sim_executor,
+        compute_state_hash,
+        harness.env.state,
+    )
 
     dv = round(end_val - base_val, 2)
     denom_full = max(150.0, item.reference_delta_v - item.do_nothing_delta_v)
@@ -826,7 +895,12 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         """Stateful multi-period Inspect AI solver driving `AgentHarness` directly."""
 
         async def solve(state: TaskState, generate: Generate) -> TaskState:
-            item = fork_item_from_dict(state.metadata["fork_item"])
+            loop = asyncio.get_running_loop()
+            item = await loop.run_in_executor(
+                _get_sim_executor(),
+                fork_item_from_dict,
+                state.metadata["fork_item"],
+            )
             model = get_model()
 
             async def _completer(
