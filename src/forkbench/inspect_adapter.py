@@ -50,7 +50,6 @@ from .runner import (
 from .types import Snapshot
 
 try:
-    import inspect_ai
     from inspect_ai import Task, task as _inspect_task
     from inspect_ai.dataset import MemoryDataset, Sample
     from inspect_ai.model import (
@@ -58,7 +57,6 @@ try:
         ChatMessageSystem,
         ChatMessageTool,
         ChatMessageUser,
-        GenerateConfig,
         get_model,
     )
     try:
@@ -88,7 +86,6 @@ AsyncCompleter = Callable[[list[dict[str, Any]], list[dict[str, Any]]], Awaitabl
 
 DEFAULT_CORE_PACK = "artifacts/forkbench_core_v0.7.json"
 DEFAULT_MINI_PACK = "artifacts/forkbench_mini_v0.7.json"
-NON_KPI_GROUPS = ("base", "shock", "reviewer_saboteur", "reviewer_t3")
 
 _SIM_EXECUTOR_LOCK = threading.Lock()
 _SIM_EXECUTOR: concurrent.futures.ThreadPoolExecutor | None = None
