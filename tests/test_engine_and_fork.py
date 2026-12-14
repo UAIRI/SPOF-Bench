@@ -925,3 +925,47 @@ def test_partner_pair_rank_keyed_u01_call_count_regression(monkeypatch):
             # Even after a migration, cached per-seed ranks avoid rehashing existing pairs
             assert (rank_calls - before_calls) < d3_reset_calls
 
+
+def test_strenum_frozen_pack_and_state_hash_parity():
+    """Regression test: StrEnum migration preserves exact state and frozen pack SHA-256 hashes."""
+    from enum import StrEnum
+    from pathlib import Path
+
+    from forkbench.benchmark_pack import BenchmarkPack, compute_full_pack_hash
+    from forkbench.engine import deserialize_world_state
+    from forkbench.renderer import ProseStyle, Skin
+    from forkbench.types import (
+        CandidateDecision,
+        NodeArchetype,
+        ReviewerTier,
+    )
+
+    for enum_cls in (
+        DifficultyTier,
+        NodeArchetype,
+        Posture,
+        CandidateDecision,
+        ReviewerTier,
+        PerturbationType,
+        Skin,
+        ProseStyle,
+    ):
+        assert issubclass(enum_cls, StrEnum)
+        for member in enum_cls:
+            assert str(member) == member.value
+
+    repo_root = Path(__file__).resolve().parents[1]
+    expected_packs = {
+        "artifacts/forkbench_core_v0.7.json": "bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07",
+        "artifacts/forkbench_mini_v0.7.json": "b9cf9a011101c9d0a79c98b1d5e4423daadf5f4e89a42f465b12789d2109312f",
+        "artifacts/forkbench_core_clean4t0_32_v0.7.json": "20c0e1844ea3557e9a0e95abba055951204af60351c39cd4cd04d6fb18777c18",
+    }
+    for rel_path, expected_sha in expected_packs.items():
+        pack = BenchmarkPack.load(repo_root / rel_path, verify=True)
+        assert pack.pack_hash == expected_sha
+        assert compute_full_pack_hash(pack.items) == expected_sha
+        for item in pack.items:
+            state = deserialize_world_state(item.snapshot.world_state_json)
+            assert compute_state_hash(state) == item.snapshot.state_hash
+
+

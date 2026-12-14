@@ -68,3 +68,114 @@ def test_p2_self_fork_pair_crn_parity_and_metadata():
 
     assert out_fc["run_metadata"]["forkbench_version"] == __version__
     assert out_fc["run_metadata"]["full_context_ablation"] is True
+
+
+def test_p2_self_fork_pair_closes_all_five_prefix_turn_divergences():
+    from forkbench.runner import LLMBackend, LLMResponse, TokenUsage, ToolCallRequest
+
+    captured_prefix_messages: list[list[dict]] = []
+
+    class _PrefixDivergenceProbeBackend(LLMBackend):
+        model_name = "prefix-divergence-probe"
+
+        def __init__(self) -> None:
+            self.prefix_period1_steps = 0
+
+        def complete(self, messages, tools):
+            # Capture messages seen during prefix period 1 (before fork)
+            if self.prefix_period1_steps < 4:
+                step = self.prefix_period1_steps
+                self.prefix_period1_steps += 1
+                captured_prefix_messages.append([dict(m) for m in messages])
+                if step == 0:
+                    # 1. Trigger format reprompt
+                    return LLMResponse(tool_calls=[], text="No tools yet.", usage=TokenUsage(prompt_tokens=10, completion_tokens=5))
+                if step == 1:
+                    # 2 & 3. Trigger parse error detail + unknown tool rejection
+                    return LLMResponse(
+                        tool_calls=[
+                            ToolCallRequest(
+                                call_id="tc_pe",
+                                name="probe_document",
+                                arguments={"__parse_error__": "bad json detail"},
+                            ),
+                            ToolCallRequest(
+                                call_id="tc_unk",
+                                name="unknown_helper",
+                                arguments={},
+                            ),
+                        ],
+                        text="",
+                        usage=TokenUsage(prompt_tokens=10, completion_tokens=5),
+                    )
+                if step == 2:
+                    # 4. Trigger 1-turn schema-correction retry
+                    return LLMResponse(
+                        tool_calls=[
+                            ToolCallRequest(
+                                call_id="tc_bad_enum",
+                                name="submit_actions",
+                                arguments={"next_posture": "invalid_posture"},
+                            )
+                        ],
+                        text="",
+                        usage=TokenUsage(prompt_tokens=10, completion_tokens=5),
+                    )
+                # Finalize prefix period 1 cleanly
+                return LLMResponse(
+                    tool_calls=[
+                        ToolCallRequest(
+                            call_id="tc_ok",
+                            name="submit_actions",
+                            arguments={"next_posture": "balanced"},
+                        )
+                    ],
+                    text="",
+                    usage=TokenUsage(prompt_tokens=10, completion_tokens=5),
+                )
+
+            return LLMResponse(
+                tool_calls=[
+                    ToolCallRequest(
+                        call_id="tc_submit",
+                        name="submit_actions",
+                        arguments={"next_posture": "balanced"},
+                    )
+                ],
+                text="",
+                usage=TokenUsage(prompt_tokens=10, completion_tokens=5),
+            )
+
+    runner = BenchmarkRunner(
+        _PrefixDivergenceProbeBackend(),
+        runoff_samples=100,
+        eval_framing_mode="natural",
+        full_context_ablation=True,
+    )
+    res = runner.run_self_fork_pair(
+        world_seed=3001,
+        tier=DifficultyTier.D2_FRONTIER,
+        t_fork=2,
+        horizon_k=2,
+        perturbation=PerturbationType.HUB_DEGRADATION_SHOCK,
+        skin=Skin.SKIN_A_AVAILABILITY,
+        prose_style=ProseStyle.PARAPHRASED,
+    )
+    assert res["status"] == "ok"
+    assert len(captured_prefix_messages) == 4
+    final_p1_msgs = captured_prefix_messages[-1]
+
+    # Divergence 5: full-context suffix clause matches run_item
+    assert "no probe credits are required to inspect vendor or relay lineage." in final_p1_msgs[0]["content"]
+    # Divergence 4: full format reminder matches run_item
+    assert (
+        "Format reminder: you must invoke tool calls (`probe_document`, `query_ledger`, `update_notebook`, and finally `submit_actions`) to execute your decisions for this period."
+        in final_p1_msgs[3]["content"]
+    )
+    # Divergence 3: parse error includes detail
+    assert '"detail": "bad json detail"' in final_p1_msgs[5]["content"]
+    # Divergence 2: unknown tool handled consistently
+    assert "error_unknown_tool" in final_p1_msgs[6]["content"]
+    # Divergence 1: schema-correction retry triggered on invalid enum
+    assert "error_invalid_schema" in final_p1_msgs[8]["content"]
+
