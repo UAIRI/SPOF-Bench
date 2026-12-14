@@ -34,7 +34,14 @@ from spof_bench.replay_metrics import (
     extract_d3_belief_revision_counts,
     extract_probe_category_counts,
 )
-from spof_bench.verify_replay import extract_probe_counts, verify_and_replay_eval
+from spof_bench.verify_replay import (
+    ValidatedItemTelemetry,
+    _parse_strict_int,
+    _verify_governance_and_ruin,
+    extract_probe_counts,
+    validate_item_telemetry_bounds,
+    verify_and_replay_eval,
+)
 
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -303,6 +310,22 @@ def validate_leaderboard_entry(entry: dict[str, Any]) -> None:
 
     _check_finite(entry, "entry")
 
+    cache_hit = float(entry["cache_hit_pct"])
+    if cache_hit < 0.0 or cache_hit > 100.0:
+        raise ValueError(
+            f"Leaderboard entry cache_hit_pct out of range [0.0, 100.0]: {cache_hit!r}"
+        )
+    for non_neg_key in ("probes_used", "rejected_calls", "default_periods"):
+        val = entry[non_neg_key]
+        if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+            raise ValueError(
+                f"Leaderboard entry {non_neg_key!r} must be a non-negative int, got {val!r}"
+            )
+    if float(entry["total_tokens_m"]) < 0.0:
+        raise ValueError(
+            f"Leaderboard entry total_tokens_m must be >= 0.0, got {entry['total_tokens_m']!r}"
+        )
+
 
 def build_leaderboard_entry(
     *,
@@ -329,10 +352,37 @@ def build_leaderboard_entry(
     raw_by_id = {str(r["item_id"]): r for r in raw_items}
     pack_by_id = {it.item_id: it for it in pack.items}
 
+    probe_counts_by_id: dict[str, dict[str, int] | None] = {}
+    d3_counts_list: list[dict[str, int]] = []
+    validated_telemetry_by_id: dict[str, ValidatedItemTelemetry] = {}
+    telemetry_errors: list[str] = []
+    for rep in replayed_items:
+        raw_rec = raw_by_id.get(rep.item_id, {})
+        telemetry_errors.extend(_verify_governance_and_ruin(raw_rec, rep))
+        tel, tel_errs = validate_item_telemetry_bounds(raw_rec, rep)
+        telemetry_errors.extend(tel_errs)
+        validated_telemetry_by_id[rep.item_id] = tel
+
+        if tel.probe_counts is not None:
+            probe_counts_by_id[rep.item_id] = tel.probe_counts
+        else:
+            probe_counts_by_id[rep.item_id] = _extract_item_probe_counts(raw_rec)
+        it = pack_by_id.get(rep.item_id)
+        if it is not None:
+            d3c = _extract_item_d3_counts(it, raw_rec, rep)
+            if d3c is not None:
+                d3_counts_list.append(d3c)
+
+    if telemetry_errors:
+        raise ValueError(
+            "Submission failed telemetry/governance validation during ingestion:\n  - "
+            + "\n  - ".join(telemetry_errors)
+        )
+
     is_dm = edition == "decision_model"
     raw_fc_flag = run_meta.get("full_context_ablation")
     total_probes_observed = sum(
-        int(raw_by_id.get(r.item_id, {}).get("probes_used", 0)) for r in replayed_items
+        validated_telemetry_by_id[r.item_id].probes_used for r in replayed_items
     )
     if is_dm:
         # Decision Models classify as full-context unless they explicitly ran with
@@ -341,17 +391,6 @@ def build_leaderboard_entry(
         is_full_ctx = not (raw_fc_flag is False and total_probes_observed > 0)
     else:
         is_full_ctx = bool(raw_fc_flag)
-
-    probe_counts_by_id: dict[str, dict[str, int] | None] = {}
-    d3_counts_list: list[dict[str, int]] = []
-    for rep in replayed_items:
-        raw_rec = raw_by_id.get(rep.item_id, {})
-        probe_counts_by_id[rep.item_id] = _extract_item_probe_counts(raw_rec)
-        it = pack_by_id.get(rep.item_id)
-        if it is not None:
-            d3c = _extract_item_d3_counts(it, raw_rec, rep)
-            if d3c is not None:
-                d3_counts_list.append(d3c)
 
     splits = {
         "all": _split_metrics(
@@ -419,32 +458,39 @@ def build_leaderboard_entry(
         )
         d3_nb_revision_pct = round(100.0 * nb_done / nb_opp, 1) if nb_opp > 0 else None
 
-    # Token usage & cost telemetry
+    # Token usage & cost telemetry (from validated per-item TokenUsage / profile)
     tot_prompt = sum(
-        int((raw_by_id.get(r.item_id, {}).get("usage") or {}).get("prompt_tokens", 0))
-        for r in replayed_items
+        validated_telemetry_by_id[r.item_id].usage.prompt_tokens for r in replayed_items
     )
     tot_cached = sum(
-        int(
-            (raw_by_id.get(r.item_id, {}).get("usage") or {}).get(
-                "cached_prompt_tokens", 0
-            )
-        )
+        validated_telemetry_by_id[r.item_id].usage.cached_prompt_tokens
         for r in replayed_items
     )
     tot_comp = sum(
-        int(
-            (raw_by_id.get(r.item_id, {}).get("usage") or {}).get(
-                "completion_tokens", 0
-            )
-        )
+        validated_telemetry_by_id[r.item_id].usage.completion_tokens
         for r in replayed_items
     )
     tot_tokens = tot_prompt + tot_comp
     if tot_tokens == 0 and isinstance(profile, dict):
-        tot_prompt = int(profile.get("axis6_prompt_tokens") or 0)
-        tot_cached = int(profile.get("axis6_cached_prompt_tokens") or 0)
-        tot_tokens = int(profile.get("axis6_total_tokens") or tot_prompt)
+        tot_prompt = _parse_strict_int(
+            profile.get("axis6_prompt_tokens") or 0,
+            field_name="profile.axis6_prompt_tokens",
+            min_val=0,
+        )
+        tot_cached = _parse_strict_int(
+            profile.get("axis6_cached_prompt_tokens") or 0,
+            field_name="profile.axis6_cached_prompt_tokens",
+            min_val=0,
+        )
+        if tot_cached > tot_prompt:
+            raise ValueError(
+                f"profile has axis6_cached_prompt_tokens={tot_cached} > axis6_prompt_tokens={tot_prompt}"
+            )
+        tot_tokens = _parse_strict_int(
+            profile.get("axis6_total_tokens") or tot_prompt,
+            field_name="profile.axis6_total_tokens",
+            min_val=0,
+        )
     total_tokens_m = round(tot_tokens / 1e6, 2)
     cache_hit_pct = round(100.0 * tot_cached / tot_prompt, 1) if tot_prompt > 0 else 0.0
 
@@ -483,8 +529,7 @@ def build_leaderboard_entry(
         "mitigate_active_degraded": mit_active_deg,
         "mitigate_precision": mitigate_precision,
         "probes_used": sum(
-            int(raw_by_id.get(r.item_id, {}).get("probes_used", 0))
-            for r in replayed_items
+            validated_telemetry_by_id[r.item_id].probes_used for r in replayed_items
         ),
         "vendor_probe_pct": splits["all"]["vendor_probe_pct"],
         "relay_probe_pct": splits["all"]["relay_probe_pct"],
@@ -497,11 +542,11 @@ def build_leaderboard_entry(
         "est_rmb": est_rmb,
         "est_usd": est_usd,
         "rejected_calls": sum(
-            int(raw_by_id.get(r.item_id, {}).get("rejected_tool_calls", 0))
+            validated_telemetry_by_id[r.item_id].rejected_tool_calls
             for r in replayed_items
         ),
         "default_periods": sum(
-            int(raw_by_id.get(r.item_id, {}).get("default_action_periods", 0))
+            validated_telemetry_by_id[r.item_id].default_action_periods
             for r in replayed_items
         ),
         "replay_diff": round(float(max_diff), 4),
@@ -638,26 +683,30 @@ def main(argv: list[str] | None = None) -> None:
     lb_path = Path(args.leaderboard)
     lb = json.loads(lb_path.read_text(encoding="utf-8"))
 
-    entry = build_leaderboard_entry(
-        replayed_items=verify_res.replayed_items,
-        raw_items=verify_res.raw_items,
-        pack=pack,
-        run_meta=verify_res.run_metadata,
-        profile=verify_res.profile,
-        max_diff=verify_res.max_diff,
-        offline_baselines=lb.get("offline_baselines", []),
-        key=args.key,
-        label=args.label,
-        family=args.family,
-        edition=args.edition,
-        color=args.color,
-        tag=args.tag,
-        tag_zh=args.tag_zh,
-        summary=args.summary,
-        summary_zh=args.summary_zh,
-        est_usd=args.est_usd,
-        est_rmb=args.est_rmb,
-    )
+    try:
+        entry = build_leaderboard_entry(
+            replayed_items=verify_res.replayed_items,
+            raw_items=verify_res.raw_items,
+            pack=pack,
+            run_meta=verify_res.run_metadata,
+            profile=verify_res.profile,
+            max_diff=verify_res.max_diff,
+            offline_baselines=lb.get("offline_baselines", []),
+            key=args.key,
+            label=args.label,
+            family=args.family,
+            edition=args.edition,
+            color=args.color,
+            tag=args.tag,
+            tag_zh=args.tag_zh,
+            summary=args.summary,
+            summary_zh=args.summary_zh,
+            est_usd=args.est_usd,
+            est_rmb=args.est_rmb,
+        )
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
 
     if args.dry_run:
         print(json.dumps(entry, indent=2, ensure_ascii=False, allow_nan=False))
