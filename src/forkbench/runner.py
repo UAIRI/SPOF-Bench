@@ -22,6 +22,7 @@ import os
 import re
 import ssl
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -1549,6 +1550,7 @@ class ItemRunResult:
     format_reprompts: int
     usage: TokenUsage
     transcripts: list[dict[str, Any]] = field(default_factory=list)
+    action_bundles: list[dict[str, Any]] = field(default_factory=list)
     # v0.5 (R2/R3/R5): Fair reference, cold-triage tag, salience & offline Axis-1 ground-truth splits
     fair_reference_delta_v: float = 0.0
     normalized_score_fair: float = 0.0
@@ -1647,6 +1649,17 @@ def find_invalid_action_enums(args: dict[str, Any]) -> dict[str, Any] | None:
     if invalid_decs:
         err["invalid_candidate_decisions"] = invalid_decs
     return err
+
+
+def serialize_action_bundle(act: ActionBundle) -> dict[str, Any]:
+    """Serialize an `ActionBundle` into the canonical replay-verifiable dict schema."""
+    return {
+        "next_posture": act.next_posture.value,
+        "candidate_decisions": {cid: dec.value for cid, dec in act.candidate_decisions.items()},
+        "early_exit_ids": list(act.early_exit_ids),
+        "mitigate_active_ids": list(act.mitigate_active_ids),
+        "mask_breach_ids": list(act.mask_breach_ids),
+    }
 
 
 def parse_action_bundle(args: dict[str, Any]) -> ActionBundle:
@@ -1962,6 +1975,7 @@ class ItemEvaluationController:
         self.n_sab_mprobes = 0
         self.n_cln_mprobes = 0
         self.transcripts: list[dict[str, Any]] = []
+        self.action_bundles: list[dict[str, Any]] = []
 
     def setup_harness(self) -> None:
         cfg = WorldConfig.from_tier(DifficultyTier(self.item.tier))
@@ -2104,6 +2118,7 @@ class ItemEvaluationController:
             elif cid in handled_active:
                 self.n_act_hlth_hand += 1
 
+        self.action_bundles.append(serialize_action_bundle(submitted_action))
         if self.save_transcripts:
             self.transcripts.append({"period": st_pre.period, "messages": turn.messages})
 
@@ -2160,6 +2175,7 @@ class ItemEvaluationController:
             format_reprompts=self.format_reprompts,
             usage=self.total_usage,
             transcripts=self.transcripts,
+            action_bundles=self.action_bundles,
             fair_reference_delta_v=fair_ref,
             normalized_score_fair=norm_fair,
             cold_triage=item.cold_triage,
@@ -2288,6 +2304,7 @@ class BenchmarkRunner:
             format_reprompts=int(d["format_reprompts"]),
             usage=usage,
             transcripts=d.get("transcripts", []),
+            action_bundles=list(d.get("action_bundles") or []),
             fair_reference_delta_v=float(d.get("fair_reference_delta_v", d["reference_delta_v"])),
             normalized_score_fair=float(d.get("normalized_score_fair", d["normalized_score"])),
             cold_triage=bool(d.get("cold_triage", False)),
@@ -2395,16 +2412,44 @@ class BenchmarkRunner:
             return res
 
         eff_workers = 1 if isinstance(self.backend, MockPersonaBackend) else max(1, max_workers)
+        failed_by_id: dict[str, dict[str, Any]] = {}
         if eff_workers == 1:
             for it in todo:
-                _exec(it)
+                try:
+                    _exec(it)
+                except Exception as exc:
+                    failed_by_id[it.item_id] = {
+                        "item_id": it.item_id,
+                        "error_type": type(exc).__name__,
+                        "error": str(exc),
+                    }
+                    print(
+                        f"[error] item {it.item_id} failed ({type(exc).__name__}): {exc}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
         else:
             with ThreadPoolExecutor(max_workers=eff_workers) as pool:
-                futs = [pool.submit(_exec, it) for it in todo]
-                for fut in as_completed(futs):
-                    fut.result()
+                fut_to_item = {pool.submit(_exec, it): it for it in todo}
+                for fut in as_completed(fut_to_item):
+                    it = fut_to_item[fut]
+                    try:
+                        fut.result()
+                    except Exception as exc:
+                        failed_by_id[it.item_id] = {
+                            "item_id": it.item_id,
+                            "error_type": type(exc).__name__,
+                            "error": str(exc),
+                        }
+                        print(
+                            f"[error] item {it.item_id} failed ({type(exc).__name__}): {exc}",
+                            file=sys.stderr,
+                            flush=True,
+                        )
 
-        ordered_results = [done_by_id[it.item_id] for it in pack.items]
+        ordered_results = [done_by_id[it.item_id] for it in pack.items if it.item_id in done_by_id]
+        failed_items = [failed_by_id[it.item_id] for it in pack.items if it.item_id in failed_by_id]
+        failed_item_ids = [f["item_id"] for f in failed_items]
         profile = aggregate_causal_profile(self.backend.model_name, pack.pack_name, ordered_results)
         run_metadata = {
             "forkbench_version": "0.7.0",
@@ -2416,6 +2461,10 @@ class BenchmarkRunner:
             "pack_version": pack.version,
             "pack_hash": pack.pack_hash,
             "n_items": len(pack.items),
+            "n_completed": len(ordered_results),
+            "n_failed": len(failed_items),
+            "failed_item_ids": failed_item_ids,
+            "failed_items": failed_items,
             "horizon_k": pack.items[0].horizon_k if pack.items else None,
             "runoff_samples": self.runoff_samples,
             "max_tool_rounds_per_period": self.max_tool_rounds,

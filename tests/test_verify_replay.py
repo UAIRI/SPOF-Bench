@@ -794,8 +794,9 @@ def test_strict_transcripts_passes_full_context_and_explicit_eval_and_guards_unh
         assert verify_eval("mini", p, strict_transcripts=True, expected_runoff_samples=200) == 0
         assert "[PASS] verified 1 items" in capsys.readouterr().out
 
-    # Unhashable tool_call_id in default mode must return 1 cleanly (no uncaught TypeError)
+    # Unhashable tool_call_id in default mode (transcript-only log) must return 1 cleanly (no uncaught TypeError)
     bad_id = copy.deepcopy(rep)
+    bad_id["items"][0].pop("action_bundles", None)
     msgs0 = bad_id["items"][0]["transcripts"][0]["messages"]
     for m in msgs0:
         if m.get("role") == "tool":

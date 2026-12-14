@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -17,9 +18,12 @@ from typing import Any
 
 from .benchmark_pack import BenchmarkPack
 from .cli_preflight import (
+    add_checkpoint_args,
     add_transcript_args,
     default_eval_output_path,
     load_and_filter_pack,
+    report_failures_and_exit,
+    resolve_checkpoint_path,
     resolve_llm_api_key,
 )
 from .harness import AgentHarness
@@ -34,6 +38,7 @@ from .runner import (
     OpenAICompatibleBackend,
     TokenUsage,
     aggregate_causal_profile,
+    serialize_action_bundle,
 )
 from .text_baselines import SmallLLMSingleDocAgent
 from .types import DifficultyTier, PerturbationType, WorldConfig
@@ -80,6 +85,7 @@ def _run_small_llm_singledoc(
         base_v = h.env.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value
         agent = SmallLLMSingleDocAgent(backend=s_backend)
         n_fk_s = n_fk_a = n_td_s = n_td_a = n_ss_s = n_ss_a = 0
+        action_bundles: list[dict[str, Any]] = []
         for _ in range(it.horizon_k):
             if h.env.state.ruined:
                 break
@@ -96,6 +102,7 @@ def _run_small_llm_singledoc(
                 elif cand.apparent_min_cut == 1:
                     n_ss_s += 1
                     n_ss_a += int(acc)
+            action_bundles.append(serialize_action_bundle(act))
             h.submit_actions(act)
         end_v = h.env.evaluate_current_runoff(n_samples=1500, eval_seed=it.eval_seed).risk_adjusted_value
         dv = round(end_v - base_v, 2)
@@ -122,6 +129,7 @@ def _run_small_llm_singledoc(
             rejected_tool_calls=0,
             format_reprompts=0,
             usage=TokenUsage(prompt_tokens=agent.total_prompt_tokens, completion_tokens=agent.total_completion_tokens),
+            action_bundles=action_bundles,
             fair_reference_delta_v=fair_ref,
             normalized_score_fair=round((dv - it.do_nothing_delta_v) / max(150.0, fair_ref - it.do_nothing_delta_v), 4),
             cold_triage=it.cold_triage,
@@ -149,19 +157,55 @@ def _run_small_llm_singledoc(
         return res_it
 
     eff_w = 1 if provider == "mock" else max(1, workers)
+    failed_by_id: dict[str, dict[str, Any]] = {}
     if eff_w == 1:
         for it in todo:
-            _run_sdoc_item(it)
+            try:
+                _run_sdoc_item(it)
+            except Exception as exc:
+                failed_by_id[it.item_id] = {
+                    "item_id": it.item_id,
+                    "error_type": type(exc).__name__,
+                    "error": str(exc),
+                }
+                print(
+                    f"[error] item {it.item_id} failed ({type(exc).__name__}): {exc}",
+                    file=sys.stderr,
+                    flush=True,
+                )
     else:
         with ThreadPoolExecutor(max_workers=eff_w) as pool:
-            futs = [pool.submit(_run_sdoc_item, it) for it in todo]
-            for fut in as_completed(futs):
-                fut.result()
+            fut_to_item = {pool.submit(_run_sdoc_item, it): it for it in todo}
+            for fut in as_completed(fut_to_item):
+                it = fut_to_item[fut]
+                try:
+                    fut.result()
+                except Exception as exc:
+                    failed_by_id[it.item_id] = {
+                        "item_id": it.item_id,
+                        "error_type": type(exc).__name__,
+                        "error": str(exc),
+                    }
+                    print(
+                        f"[error] item {it.item_id} failed ({type(exc).__name__}): {exc}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
 
-    results = [done_by_id[it.item_id] for it in pack.items]
+    results = [done_by_id[it.item_id] for it in pack.items if it.item_id in done_by_id]
+    failed_items = [failed_by_id[it.item_id] for it in pack.items if it.item_id in failed_by_id]
+    failed_item_ids = [f["item_id"] for f in failed_items]
     prof = aggregate_causal_profile(f"small_llm_singledoc/{model}", pack.pack_name, results)
     return {
-        "run_metadata": {"baseline_mode": "small_llm_singledoc", "pack_hash": pack.pack_hash},
+        "run_metadata": {
+            "baseline_mode": "small_llm_singledoc",
+            "pack_hash": pack.pack_hash,
+            "n_items": len(pack.items),
+            "n_completed": len(results),
+            "n_failed": len(failed_items),
+            "failed_item_ids": failed_item_ids,
+            "failed_items": failed_items,
+        },
         "profile": prof,
         "items": [asdict(r) for r in results],
     }
@@ -209,10 +253,10 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--max-items", type=int, default=None)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--max-tool-rounds", type=int, default=12)
-    ap.add_argument("--checkpoint", default=None)
+    add_checkpoint_args(ap)
     ap.add_argument("--verbose", action="store_true")
     add_transcript_args(ap)
-    ap.add_argument("--out", default=None, help="Output JSON path (defaults to artifacts/eval_<provider>_<model>.json for paid providers).")
+    ap.add_argument("--out", default=None, help="Output JSON path (defaults to artifacts/eval_<provider>_<model>.json).")
     args = ap.parse_args(argv)
 
     # 1. Upfront credential & key-file validation (before pack loading or worker threads)
@@ -289,12 +333,15 @@ def main(argv: list[str] | None = None) -> None:
         verify=True,
     )
 
-    out_p: Path | None = None
     if args.out:
         out_p = Path(args.out)
-    elif args.provider != "mock":
+    else:
         out_p = default_eval_output_path(args.provider, args.model)
         print(f"[info] --out not specified; evaluation log will be saved to {out_p}", flush=True)
+
+    ckpt_p = resolve_checkpoint_path(args.checkpoint, no_checkpoint=args.no_checkpoint, out_path=out_p)
+    if ckpt_p is not None and not args.checkpoint:
+        print(f"[info] --checkpoint not specified; resumable checkpoint will be saved to {ckpt_p}", flush=True)
 
     if args.baseline_mode == "small_llm_singledoc":
         report = _run_small_llm_singledoc(
@@ -303,7 +350,7 @@ def main(argv: list[str] | None = None) -> None:
             model=args.model,
             backend=backend,
             workers=args.workers,
-            checkpoint=args.checkpoint,
+            checkpoint=str(ckpt_p) if ckpt_p is not None else None,
             verbose=args.verbose,
         )
     else:
@@ -317,15 +364,24 @@ def main(argv: list[str] | None = None) -> None:
         report = runner.run_pack(
             pack,
             max_workers=args.workers,
-            checkpoint_path=args.checkpoint,
+            checkpoint_path=ckpt_p,
             verbose=args.verbose,
         )
 
     print(json.dumps(report["profile"], indent=2, ensure_ascii=False))
-    if out_p is not None:
-        out_p.parent.mkdir(parents=True, exist_ok=True)
-        out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-        print(f"\nSaved full evaluation log to {out_p}")
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"\nSaved full evaluation log to {out_p}")
+
+    failed_items = (report.get("run_metadata") or {}).get("failed_items") or []
+    if failed_items:
+        report_failures_and_exit(
+            prog="spof-bench",
+            raw_argv=argv,
+            failed_items=failed_items,
+            out_path=out_p,
+            checkpoint_path=ckpt_p,
+        )
 
 
 if __name__ == "__main__":

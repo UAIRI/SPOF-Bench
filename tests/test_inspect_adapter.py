@@ -89,7 +89,7 @@ def test_inspect_async_runner_exact_zero_diff_parity_with_benchmark_runner():
             run_fork_item_async(it, _completer, runoff_samples=800, eval_framing_mode="natural")
         )
 
-        assert len(fields(ItemRunResult)) == 55
+        assert len(fields(ItemRunResult)) == 56
         assert len(end_hash) == 64
         assert asdict(async_res) == asdict(sync_res)
         assert abs(async_res.delta_v - sync_res.delta_v) == 0.0
@@ -450,7 +450,7 @@ def test_inspect_async_runner_55_field_parity_on_retries_reprompts_errors_and_ab
         )
     )
 
-    assert len(fields(ItemRunResult)) == 55
+    assert len(fields(ItemRunResult)) == 56
     assert len(end_hash) == 64
     assert asdict(async_res) == asdict(sync_res)
     assert sync_res.format_reprompts == 2

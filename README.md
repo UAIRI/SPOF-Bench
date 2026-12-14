@@ -60,9 +60,10 @@ pip install spof-bench
 # Optional: include UK AISI Inspect AI integration
 pip install "spof-bench[inspect]"
 
-# Zero-cost offline smoke test (runs immediately with bundled mini pack)
+# Zero-cost offline smoke test (auto-saves JSON log + sibling .ckpt.jsonl under artifacts/)
 spof-bench --pack mini --provider mock --model frontier_multihop --max-items 2
-spof-bench-dm --pack mini --provider mock --max-items 2 --out /tmp/dm_smoke.json
+spof-bench-dm --pack mini --provider mock --max-items 2
+# Add --no-checkpoint / --no-save-transcripts for ephemeral smoke tests or smaller logs
 ```
 
 Or install from source for development:
@@ -92,35 +93,33 @@ inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 
 #### Option B — Native CLI (Tool-Calling LLMs with Resumable Checkpoints)
 
-Supports OpenAI-compatible APIs (OpenAI, OpenRouter, DeepSeek, DashScope, etc.), Anthropic, and Google Gemini:
+Supports OpenAI-compatible APIs (OpenAI, OpenRouter, DeepSeek, DashScope, etc.), Anthropic, and Google Gemini. By default, `spof-bench` saves a deterministic JSON log under `artifacts/`, writes a resumable sibling checkpoint (`<out>.ckpt.jsonl`), and records both full transcripts and compact `action_bundles` so every default run passes `spof-bench-verify`:
 
 ```bash
 spof-bench \
   --pack core --groups base \
   --provider openai --model your-model \
-  --max-tool-rounds 12 --workers 8 \
-  --checkpoint ckpt_core_base64.jsonl \
-  --save-transcripts --out eval_out.json
+  --max-tool-rounds 12 --workers 8
 ```
+
+Explicit `--out`, `--checkpoint`, and `--save-transcripts` flags remain supported; pass `--no-save-transcripts` for smaller logs (compact `action_bundles` are still recorded for offline replay) or `--no-checkpoint` for ephemeral smoke tests.
 
 #### Option C — Decision Model Protocol (System-1 Models)
 
-Runs any supported System-1 decision model under the standardized **Mode A Full-Context Closed-Set Policy** (`~$0.20` for 64 games):
+Runs any supported System-1 decision model under the standardized **Mode A Full-Context Closed-Set Policy** (`~$0.20` for 64 games). Like `spof-bench`, `spof-bench-dm` (and `scripts/run_decision_model.py`) auto-saves outputs under `artifacts/`, writes a sibling `<out>.ckpt.jsonl` checkpoint, and saves transcripts + `action_bundles` by default (with `--no-save-transcripts` and `--no-checkpoint` opt-outs):
 
 ```bash
 # OpenRouter Decisions API (e.g., cloudflare/clef-2, cloudflare/clef-flash, microsoft/microsoft-decision-1.1)
 export OPENROUTER_API_KEY="sk-or-..."
 spof-bench-dm \
   --provider openrouter --model cloudflare/clef-2 \
-  --pack core --groups base --workers 8 \
-  --checkpoint ckpt_clef2.jsonl --save-transcripts --out eval_clef2_core_base64.json
+  --pack core --groups base --workers 8
 
 # TypeSafe Jev System One API (e.g., jev-latest, jev-1.13.0)
 export TYPESAFE_API_KEY="..."
 spof-bench-dm \
   --provider jev --model jev-latest \
-  --pack core --groups base --workers 8 \
-  --checkpoint ckpt_jev.jsonl --save-transcripts --out eval_jev_core_base64.json
+  --pack core --groups base --workers 8
 ```
 
 ### 3. Verify Deterministic Offline Replay Parity
@@ -130,7 +129,7 @@ Before submitting any LLM, Inspect AI, or Decision Model result to the leaderboa
 ```bash
 spof-bench-verify \
   --pack core \
-  --eval eval_out.json \
+  --eval artifacts/eval_openai_your-model.json \
   --tol 1e-4 \
   --export-submission results/submissions/your-model.submission.json
 ```

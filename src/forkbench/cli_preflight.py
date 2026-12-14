@@ -14,6 +14,8 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shlex
+import sys
 from pathlib import Path
 
 from .benchmark_pack import BenchmarkPack, resolve_pack_path
@@ -36,7 +38,26 @@ def add_transcript_args(parser: argparse.ArgumentParser) -> None:
         "--no-save-transcripts",
         dest="save_transcripts",
         action="store_false",
-        help="Disable saving per-period transcripts (smaller logs, but cannot pass spof-bench-verify).",
+        help=(
+            "Disable saving full per-period transcripts for smaller logs "
+            "(compact action_bundles are still recorded for offline replay verification)."
+        ),
+    )
+
+
+def add_checkpoint_args(parser: argparse.ArgumentParser) -> None:
+    """Register automatic sibling checkpointing (`--checkpoint`) with `--no-checkpoint` opt-out."""
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--checkpoint",
+        default=None,
+        help="JSONL checkpoint path for resumable runs (defaults to <out>.ckpt.jsonl).",
+    )
+    group.add_argument(
+        "--no-checkpoint",
+        action="store_true",
+        default=False,
+        help="Disable automatic JSONL checkpointing (for ephemeral smoke tests).",
     )
 
 
@@ -216,7 +237,84 @@ def load_and_filter_pack(
 
 
 def default_eval_output_path(provider: str, model: str) -> Path:
-    """Return a deterministic default output path under `artifacts/` for paid LLM runs."""
+    """Return a deterministic default output path under `artifacts/` for LLM evaluation runs."""
     safe_provider = _UNSAFE_FILENAME_RE.sub("_", provider.strip()).strip("_") or "provider"
     safe_model = _UNSAFE_FILENAME_RE.sub("_", model.strip()).strip("_") or "model"
     return Path("artifacts") / f"eval_{safe_provider}_{safe_model}.json"
+
+
+def default_dm_output_path(provider: str, model: str) -> Path:
+    """Return a deterministic default output path under `artifacts/` for Decision Model runs."""
+    safe_provider = _UNSAFE_FILENAME_RE.sub("_", provider.strip()).strip("_") or "provider"
+    safe_model = _UNSAFE_FILENAME_RE.sub("_", model.strip()).strip("_") or "model"
+    return Path("artifacts") / f"eval_dm_{safe_provider}_{safe_model}.json"
+
+
+def default_checkpoint_path(out_path: Path) -> Path:
+    """Return the sibling JSONL checkpoint path (`<out>.ckpt.jsonl`) for an output log."""
+    return out_path.with_name(f"{out_path.name}.ckpt.jsonl")
+
+
+def resolve_checkpoint_path(
+    checkpoint: str | None,
+    *,
+    no_checkpoint: bool,
+    out_path: Path | None,
+) -> Path | None:
+    """Resolve effective JSONL checkpoint path from CLI flags and output path."""
+    if no_checkpoint:
+        return None
+    if checkpoint:
+        return Path(checkpoint)
+    if out_path is not None:
+        return default_checkpoint_path(out_path)
+    return None
+
+
+def report_failures_and_exit(
+    *,
+    prog: str,
+    raw_argv: list[str] | None,
+    failed_items: list[dict[str, str]],
+    out_path: Path | None,
+    checkpoint_path: Path | None,
+) -> None:
+    """Print failed item summaries plus a resume command to stderr and exit non-zero."""
+    if not failed_items:
+        return
+    failed_ids = [str(f.get("item_id", "<unknown>")) for f in failed_items]
+    print(
+        f"\nERROR: {len(failed_items)} item(s) failed during evaluation: {', '.join(failed_ids)}",
+        file=sys.stderr,
+        flush=True,
+    )
+    for rec in failed_items:
+        iid = rec.get("item_id", "<unknown>")
+        etype = rec.get("error_type", "Exception")
+        emsg = rec.get("error", "")
+        print(f"  - {iid}: {etype}: {emsg}", file=sys.stderr, flush=True)
+
+    # Build a clean copy-pasteable resume command
+    base_tokens = list(raw_argv) if raw_argv is not None else list(sys.argv[1:])
+    filtered: list[str] = []
+    skip_next = False
+    for tok in base_tokens:
+        if skip_next:
+            skip_next = False
+            continue
+        if tok == "--no-checkpoint":
+            continue
+        if tok in ("--checkpoint", "--out"):
+            skip_next = True
+            continue
+        if tok.startswith("--checkpoint=") or tok.startswith("--out="):
+            continue
+        filtered.append(tok)
+
+    resume_parts = [prog, *filtered]
+    if checkpoint_path is not None:
+        resume_parts.extend(["--checkpoint", str(checkpoint_path)])
+    if out_path is not None:
+        resume_parts.extend(["--out", str(out_path)])
+    print(f"\nTo resume completed work, run:\n  {shlex.join(resume_parts)}", file=sys.stderr, flush=True)
+    raise SystemExit(1)

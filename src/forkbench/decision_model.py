@@ -1450,8 +1450,12 @@ def cli_main(argv: list[str] | None = None) -> None:
     import argparse
 
     from .cli_preflight import (
+        add_checkpoint_args,
         add_transcript_args,
+        default_dm_output_path,
         load_and_filter_pack,
+        report_failures_and_exit,
+        resolve_checkpoint_path,
         resolve_dm_api_key,
     )
     from .runner import BenchmarkRunner
@@ -1479,10 +1483,10 @@ def cli_main(argv: list[str] | None = None) -> None:
     ap.add_argument("--max-items", type=int, default=None)
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--max-tool-rounds", type=int, default=12)
-    ap.add_argument("--checkpoint", default=None)
+    add_checkpoint_args(ap)
     add_transcript_args(ap)
     ap.add_argument("--verbose", action="store_true")
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out", default=None, help="Output JSON path (defaults to artifacts/eval_dm_<provider>_<model>.json).")
     args = ap.parse_args(argv)
 
     # 1. Upfront credential & key-file validation (before pack loading or worker threads)
@@ -1519,6 +1523,16 @@ def cli_main(argv: list[str] | None = None) -> None:
         verify=True,
     )
 
+    if args.out:
+        out_p = Path(args.out)
+    else:
+        out_p = default_dm_output_path(args.provider, args.model)
+        print(f"[info] --out not specified; evaluation log will be saved to {out_p}", flush=True)
+
+    ckpt_p = resolve_checkpoint_path(args.checkpoint, no_checkpoint=args.no_checkpoint, out_path=out_p)
+    if ckpt_p is not None and not args.checkpoint:
+        print(f"[info] --checkpoint not specified; resumable checkpoint will be saved to {ckpt_p}", flush=True)
+
     backend = DecisionModelBackend(
         client=client,
         mode=args.mode,
@@ -1534,11 +1548,20 @@ def cli_main(argv: list[str] | None = None) -> None:
     report = runner.run_pack(
         pack,
         max_workers=args.workers,
-        checkpoint_path=args.checkpoint,
+        checkpoint_path=ckpt_p,
         verbose=args.verbose,
     )
-    out_p = Path(args.out)
     out_p.parent.mkdir(parents=True, exist_ok=True)
     out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(report["profile"], indent=2))
     print(f"\nSaved full evaluation log to {out_p}")
+
+    failed_items = (report.get("run_metadata") or {}).get("failed_items") or []
+    if failed_items:
+        report_failures_and_exit(
+            prog="spof-bench-dm",
+            raw_argv=argv,
+            failed_items=failed_items,
+            out_path=out_p,
+            checkpoint_path=ckpt_p,
+        )
