@@ -26,7 +26,6 @@ Fairness & Protocol Guarantees (identical for every Decision Model evaluated):
 from __future__ import annotations
 
 import json
-import math
 import os
 import re
 import time
@@ -67,11 +66,6 @@ class ChoiceAnswer:
     choice: str
     probabilities: dict[str, float] = field(default_factory=dict)
     confidence: float = 0.0
-
-
-@dataclass(frozen=True)
-class NoulAnswer:
-    probability: float
 
 
 @dataclass
