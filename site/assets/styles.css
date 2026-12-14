@@ -40,10 +40,16 @@
   --color-kumo-contrast: oklch(98.5% 0 0);
 
   /* ---- Kumo Borders, Rings & Shadows ---- */
+  /* Decorative containers, dividers, tables, and chart gridlines use hairline/line.
+     Interactive controls must use control-border / control-border-active (>= 3:1 WCAG 1.4.11). */
   --color-kumo-hairline: #27272c;
   --color-kumo-hairline: oklch(26.9% 0 0);
   --color-kumo-line: #34343b;
   --color-kumo-line: oklch(32% 0 0);
+  --color-kumo-control-border: #717171;
+  --color-kumo-control-border: oklch(55% 0 0);
+  --color-kumo-control-border-active: #808080;
+  --color-kumo-control-border-active: oklch(60% 0 0);
   --color-kumo-focus: #e4e4e7;
   --color-kumo-focus: oklch(93.5% 0 0);
   --color-kumo-shadow-edge: rgba(255, 255, 255, 0.09);
@@ -331,7 +337,7 @@ p code, li code, td code, .mono-inline {
 .nav-links a.active {
   background: var(--color-kumo-base);
   color: var(--text-color-kumo-strong);
-  box-shadow: 0 0 0 1px var(--color-kumo-line);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border-active);
 }
 .nav-links a:focus-visible {
   outline: none;
@@ -361,7 +367,7 @@ p code, li code, td code, .mono-inline {
   border: 0;
   background: var(--color-kumo-base);
   color: var(--text-color-kumo-default);
-  box-shadow: 0 0 0 1px var(--color-kumo-line), 0 1px 2px var(--color-kumo-shadow-drop);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border), 0 1px 2px var(--color-kumo-shadow-drop);
   cursor: pointer;
   text-decoration: none !important;
   white-space: nowrap;
@@ -443,7 +449,7 @@ p code, li code, td code, .mono-inline {
 .lang-btn.active {
   background: var(--color-kumo-base);
   color: var(--text-color-kumo-strong);
-  box-shadow: 0 0 0 1px var(--color-kumo-line), 0 1px 2px var(--color-kumo-shadow-drop);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border-active), 0 1px 2px var(--color-kumo-shadow-drop);
 }
 .lang-btn:focus-visible {
   outline: none;
@@ -647,7 +653,7 @@ p code, li code, td code, .mono-inline {
 .tab-btn.active {
   background: var(--color-kumo-base);
   color: var(--text-color-kumo-strong);
-  box-shadow: 0 0 0 1px var(--color-kumo-line), 0 1px 2px var(--color-kumo-shadow-drop);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border-active), 0 1px 2px var(--color-kumo-shadow-drop);
 }
 
 /* ==========================================================================
@@ -1564,7 +1570,7 @@ pre.code-block:focus-visible {
 .case-tab {
   text-align: left;
   background: var(--color-kumo-base);
-  box-shadow: 0 0 0 1px var(--color-kumo-hairline);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border);
   border: 0;
   border-radius: var(--radius-md);
   padding: 12px 14px;
@@ -1573,7 +1579,7 @@ pre.code-block:focus-visible {
   flex-direction: column;
   gap: 4px;
 }
-.case-tab:hover { background: var(--color-kumo-tint); box-shadow: 0 0 0 1px var(--color-kumo-line); }
+.case-tab:hover { background: var(--color-kumo-tint); box-shadow: 0 0 0 1px var(--color-kumo-control-border-active); }
 .case-tab.active {
   background: var(--color-kumo-control);
   box-shadow: 0 0 0 1.5px var(--color-kumo-brand);
@@ -1649,7 +1655,7 @@ pre.code-block:focus-visible {
   padding: 0 112px 0 28px;
   border-radius: var(--radius-sm);
   border: 0;
-  box-shadow: 0 0 0 1px var(--color-kumo-line);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border);
   background: var(--color-kumo-canvas);
   color: var(--text-color-kumo-default);
   font-family: var(--sans);
@@ -1769,7 +1775,7 @@ pre.code-block:focus-visible {
   gap: 4px;
   border: 0;
   background: var(--color-kumo-base);
-  box-shadow: 0 0 0 1px var(--color-kumo-hairline);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border);
   color: var(--text-color-kumo-subtle);
   font-family: var(--mono);
   font-size: 12px;
@@ -2006,7 +2012,7 @@ mark.search-hit {
 .role-option.active {
   background: var(--color-kumo-base);
   color: var(--text-color-kumo-strong);
-  box-shadow: 0 0 0 1px var(--color-kumo-line), 0 1px 2px var(--color-kumo-shadow-drop);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border-active), 0 1px 2px var(--color-kumo-shadow-drop);
 }
 .role-option-sub { font-size: 12px; font-weight: 400; color: var(--text-color-kumo-subtle); }
 
@@ -2019,7 +2025,7 @@ mark.search-hit {
   padding: 12px 16px;
   border-radius: var(--radius-md);
   border: 0;
-  box-shadow: 0 0 0 1px var(--color-kumo-hairline);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border);
   background: var(--color-kumo-base);
   color: var(--text-color-kumo-subtle);
   cursor: pointer;
@@ -2080,14 +2086,14 @@ mark.search-hit {
   padding: 6px 10px;
   border-radius: var(--radius-sm);
   border: 0;
-  box-shadow: 0 0 0 1px var(--color-kumo-line);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border);
   background: var(--color-kumo-elevated);
   color: var(--text-color-kumo-default);
   cursor: pointer;
 }
 .doc-btn:hover:not(:disabled) { background: var(--color-kumo-info-tint); box-shadow: 0 0 0 1px var(--color-kumo-brand); }
 .doc-btn.opened { background: var(--color-kumo-info-tint); box-shadow: 0 0 0 1px var(--color-kumo-brand); color: var(--text-color-kumo-info); font-weight: 500; }
-.doc-btn.memo-btn { border: 1px dashed var(--color-kumo-line); box-shadow: none; }
+.doc-btn.memo-btn { border: 1px dashed var(--color-kumo-control-border); box-shadow: none; }
 .doc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .doc-readout { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .doc-item { padding: 10px 12px; border-radius: var(--radius-sm); box-shadow: 0 0 0 1px var(--color-kumo-hairline); background: var(--color-kumo-elevated); font-size: 13px; }
@@ -2101,7 +2107,7 @@ mark.search-hit {
   padding: 6px 12px;
   border-radius: var(--radius-sm);
   border: 0;
-  box-shadow: 0 0 0 1px var(--color-kumo-line);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border);
   background: var(--color-kumo-base);
   color: var(--ink-2);
   cursor: pointer;
@@ -2156,7 +2162,7 @@ pre.code-block {
   padding: 0 10px;
   border-radius: var(--radius-sm);
   border: 0;
-  box-shadow: 0 0 0 1px var(--color-kumo-line);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border);
   background: var(--color-kumo-elevated);
   color: var(--text-color-kumo-default);
   font-family: var(--mono);
@@ -2199,7 +2205,7 @@ pre.code-block {
   height: 16px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.04);
-  box-shadow: 0 0 0 1px var(--color-kumo-line);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border);
   font-size: 10.5px;
   font-weight: 600;
   line-height: 1;
@@ -2675,5 +2681,64 @@ details.tech-drawer[open] > summary::after { content: "−"; }
     font-size: 11px;
     line-height: 1.35;
     padding: 4px 8px;
+  }
+}
+
+/* ==========================================================================
+   Windows High Contrast / Forced Colors Support (WCAG 2.2 SC 1.4.11)
+   Restores visible system-colored boundaries when browsers strip box-shadow.
+   ========================================================================== */
+@media (forced-colors: active) {
+  .btn,
+  .case-tab,
+  .replay-search-input,
+  .period-pill,
+  .wizard-step,
+  .doc-btn,
+  .dec-btn,
+  .field input,
+  .field select,
+  .tip-badge-icon,
+  .lang-switch,
+  .tabs,
+  .tab-group,
+  .role-switch {
+    outline: 1px solid ButtonBorder;
+  }
+
+  .nav-links a.active,
+  .lang-btn.active,
+  .tab-btn.active,
+  .role-option.active,
+  .case-tab.active,
+  .period-pill.active,
+  .wizard-step.active,
+  .doc-btn.opened,
+  .dec-btn.active-accept,
+  .dec-btn.active-awr,
+  .dec-btn.active-reject,
+  .btn-diffs-toggle[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+
+  .nav-links a:focus-visible,
+  .btn:focus-visible,
+  .lang-btn:focus-visible,
+  .tab-btn:focus-visible,
+  .case-tab:focus-visible,
+  .replay-search-input:focus,
+  .replay-search-input:focus-visible,
+  .period-pill:focus-visible,
+  .role-option:focus-visible,
+  .wizard-step:focus-visible,
+  .doc-btn:focus-visible,
+  .dec-btn:focus-visible,
+  .field input:focus,
+  .field select:focus,
+  .field input:focus-visible,
+  .field select:focus-visible,
+  .tip-badge:focus-visible .tip-badge-icon {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
   }
 }
