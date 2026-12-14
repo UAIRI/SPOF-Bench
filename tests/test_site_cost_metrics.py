@@ -132,10 +132,10 @@ if (typeof globalThis.CustomEvent === "undefined") {
 
 
 def test_benchmark_data_preserves_cost_and_token_fields() -> None:
-    """All 13 v07_models retain expected cost, token, and cache fields without schema changes."""
+    """All 18 v07_models retain expected cost, token, and cache fields without schema changes."""
     data = json.loads(BENCHMARK_DATA.read_text(encoding="utf-8"))
     models = data["v07_models"]
-    assert len(models) == 13
+    assert len(models) == 18
 
     usd_priced = [m for m in models if m.get("est_usd") is not None]
     rmb_priced = [
@@ -145,7 +145,7 @@ def test_benchmark_data_preserves_cost_and_token_fields() -> None:
         m for m in models if m.get("est_usd") is None and m.get("est_rmb") is None
     ]
 
-    assert len(usd_priced) == 8
+    assert len(usd_priced) == 13
     assert len(rmb_priced) == 4
     assert [m["key"] for m in unpriced] == ["deepseek-v4.1-flash-isoquant"]
     for m in models:
@@ -346,7 +346,18 @@ __emit(JSON.stringify(out));
     assert any(t > 500 for t in res["logBounds"]["aboveFiveHundred"]["ticks"])
     assert any(t < 0.05 for t in res["logBounds"]["wideSpan"]["ticks"])
     assert any(t > 500 for t in res["logBounds"]["wideSpan"]["ticks"])
-    assert res["logBounds"]["realData"]["ticks"] == [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100]
+    assert res["logBounds"]["realData"]["ticks"] == [
+        0.1,
+        0.2,
+        0.5,
+        1,
+        2,
+        5,
+        10,
+        20,
+        50,
+        100,
+    ]
 
 
 def test_real_leaderboard_dom_cost_sorting_unpriced_and_empty_state(
@@ -697,7 +708,7 @@ function plotNodeKeys(svgHtml) {{
     # Cost sorting keeps unpriced model last in both directions
     assert res["costDescOrder"][0] == "claude-opus-5.5"
     assert res["costDescOrder"][-1] == "deepseek-v4.1-flash-isoquant"
-    assert res["costAscOrder"][0] == "clef-flash-dm"
+    assert res["costAscOrder"][0] == "pplx-decider-v1.2-dm"
     assert res["costAscOrder"][-1] == "deepseek-v4.1-flash-isoquant"
 
     # Row drawers
@@ -706,14 +717,14 @@ function plotNodeKeys(svgHtml) {{
     assert res["dsDrawerHasDash"] is True
 
     # Pareto cost & tokens plots
-    assert res["costNodeCount"] == 12
+    assert res["costNodeCount"] == 17
     assert res["costIncludesDeepseek"] is False
-    assert res["costLegendCount"] == 12
+    assert res["costLegendCount"] == 17
     assert res["costHasInvalidNumber"] is False
 
-    assert res["tokensNodeCount"] == 13
+    assert res["tokensNodeCount"] == 18
     assert res["tokensIncludesDeepseek"] is True
-    assert res["tokensLegendCount"] == 13
+    assert res["tokensLegendCount"] == 18
     assert res["tokensHasInvalidNumber"] is False
 
     # PR #43 empty-state overlay preserved for dm+probe and all-unpriced cost

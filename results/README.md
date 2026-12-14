@@ -2,8 +2,8 @@
 
 This directory stores machine-readable leaderboard summaries and compact CI-replayable action submissions derived from full 64-game Core Base-64 evaluation logs that passed deterministic offline replay verification (`max |ΔV_live - ΔV_replay| == 0.0000`).
 
-- `leaderboard_v0.7.json` — Complete 13-model summary metrics (8 tool-calling LLMs + 5 System-1 decision models across `All / 1-Hop / 2-Hop / Cold Takeover`), non-LLM reference policies, dataset validation checks (including `qc_l2` numeric leakage audits), and all 78 paired Choice A tests.
-- `submissions/*.submission.json` — Compact deterministic action-bundle submissions (~320–390 KB per model, exported via `spof-bench-verify --export-submission`) for all 13 published leaderboard entries. GitHub Actions CI replays every file in `submissions/` against `artifacts/forkbench_core_v0.7.json` on every push and pull request to verify `0.0000` parity.
+- `leaderboard_v0.7.json` — Complete 18-model summary metrics (8 tool-calling LLMs + 10 System-1 decision models across `All / 1-Hop / 2-Hop / Cold Takeover`), non-LLM reference policies, dataset validation checks (including `qc_l2` numeric leakage audits), and all 153 paired Choice A tests.
+- `submissions/*.submission.json` — Compact deterministic action-bundle submissions (~320–390 KB per model, exported via `spof-bench-verify --export-submission`) for all 18 published leaderboard entries. GitHub Actions CI replays every file in `submissions/` against `artifacts/forkbench_core_v0.7.json` on every push and pull request to verify `0.0000` parity.
 
 Multi-megabyte raw model transcripts with full chain-of-thought text (~271.0 MB raw JSON, ~53.6 MB lossless `.json.gz`) are omitted from git history to keep clones lightweight and are hosted as privacy-sanitized, replay-verified assets on the **[`v0.7.0` GitHub Release](https://github.com/UAIRI/SPOF-Bench/releases/tag/v0.7.0)** (`SHA256SUMS.txt` and `transcripts_manifest.json` included). Curated round-by-round replay traces powering [spof-bench.uairi.org/replays.html](https://spof-bench.uairi.org/replays.html) are stored in `site/data/replays_data.json`.
 
@@ -34,3 +34,5 @@ spof-bench-verify --pack core --eval gemini-4-neon.core_base64.full_cot.json.gz
 | Microsoft-Decision-1.1 | Decision Model | [`ms-decision-1.1.core_base64.full_cot.json.gz`](https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/ms-decision-1.1.core_base64.full_cot.json.gz) | 1.87 MB / 17.5 MB |
 
 Integrity files: [`SHA256SUMS.txt`](https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/SHA256SUMS.txt) · [`transcripts_manifest.json`](https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/transcripts_manifest.json)
+
+> **Note:** The five Tier-1 OpenRouter Decision Model additions (`Perplexity Decider V1.2`, `Liquid d1.3-ultra`, `Drex Max Finance`, `Gemini Decision 1`, and `GPT-6 Luna Decisions`) are CI replay-verified (`max |ΔV_live - ΔV_replay| == 0.0000`) via their full action bundles in `results/submissions/*.submission.json`; full raw `.json.gz` probe logs will be attached to the `v0.7.0` GitHub Release upon PR merge.

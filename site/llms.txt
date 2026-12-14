@@ -9,23 +9,28 @@
 - Version: v0.7.3 (frozen v0.7.0 packs + v0.7.2 stress companion pack with deterministic offline replay)
 - Full documentation in one file: https://spof-bench.uairi.org/llms-full.txt
 
-## Primary Leaderboard (Core Base-64, v0.7.0 — 13 Verified Models)
+## Primary Leaderboard (Core Base-64, v0.7.0 — 18 Verified Models)
 
 | Rank | Model | Net Gain (Base ΔV, $k ± SE) | Backup Selectivity (pp) | Loss-Cut Rate (%) | 1-Hop ($k) | 2-Hop ($k) | Cold Takeover ($k) | Primary-Doc % |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Gemini 4 Neon (Med) | +$525.3k ± 61.7k | +58.0pp | 46.2% | +$534.0k | +$516.7k | +$111.3k | 97.2% |
-| 2 | Claude Opus 5.5 (Med) | +$419.2k ± 63.6k | +56.7pp | 37.9% | +$512.9k | +$325.5k | +$155.1k | 97.3% |
-| 3 | Qwen4-Max | +$386.3k ± 67.0k | +48.2pp | 42.0% | +$428.8k | +$343.8k | -$53.7k | 93.0% |
-| 4 | Clef 2 (Decision Model) | +$382.0k ± 71.1k | +34.0pp | 24.6% | +$548.9k | +$215.2k | -$168.9k | Full-Ctx |
-| 5 | DeepSeek-V4.1-Flash-1017 (isoquant) | +$353.3k ± 65.6k | +50.1pp | 7.4% | +$385.4k | +$321.1k | -$119.5k | 83.2% |
-| 6 | GPT-6.3-Astra (Med) | +$306.5k ± 71.0k | +56.9pp | 36.4% | +$394.5k | +$218.5k | -$256.0k | 97.7% |
-| 7 | GLM-5.4 (high) | +$275.5k ± 71.7k | +34.8pp | 6.0% | +$352.6k | +$198.4k | +$12.5k | 66.3% |
-| 8 | Qwen4-35B-A3B | +$216.9k ± 63.7k | +32.9pp | 3.4% | +$300.8k | +$133.0k | -$197.3k | 77.9% |
-| 9 | Clef Flash (Decision Model) | +$95.3k ± 47.8k | +33.2pp | 25.0% | +$173.7k | +$16.9k | -$208.5k | Full-Ctx |
-| 10 | Qwen-Max (non-R) | -$20.8k ± 55.3k | +41.2pp | 1.9% | +$1.9k | -$43.5k | -$421.1k | 13.0% |
-| 11 | Jev-1.14.0 (Decision Model) | -$84.4k ± 35.9k | +15.4pp | 82.2% | -$74.6k | -$94.1k | -$241.9k | Full-Ctx |
-| 12 | Jev-1.13.0 (Decision Model) | -$199.8k ± 29.2k | +4.2pp | 65.8% | -$176.3k | -$223.3k | -$245.8k | Full-Ctx |
-| 13 | Microsoft-Decision-1.1 (Decision Model) | -$218.6k ± 32.8k | +4.4pp | 69.7% | -$104.9k | -$332.4k | -$349.3k | Full-Ctx |
+| 2 | Perplexity Decider V1.2 (Decision Model) | +$445.8k ± 58.6k | +83.8pp | 90.5% | +$475.0k | +$416.6k | +$285.0k | Full-Ctx |
+| 3 | Claude Opus 5.5 (Med) | +$419.2k ± 63.6k | +56.7pp | 37.9% | +$512.9k | +$325.5k | +$155.1k | 97.3% |
+| 4 | Liquid d1.3-ultra (Decision Model) | +$388.5k ± 61.8k | +59.0pp | 91.7% | +$403.9k | +$373.2k | +$174.8k | Full-Ctx |
+| 5 | Qwen4-Max | +$386.3k ± 67.0k | +48.2pp | 42.0% | +$428.9k | +$343.8k | -$53.7k | 93.0% |
+| 6 | Clef 2 (Decision Model) | +$382.0k ± 71.1k | +34.0pp | 24.6% | +$548.9k | +$215.2k | -$168.9k | Full-Ctx |
+| 7 | DeepSeek-V4.1-Flash-1017 (isoquant) | +$353.2k ± 65.6k | +50.1pp | 7.4% | +$385.4k | +$321.1k | -$119.5k | 83.2% |
+| 8 | Drex Max Finance (Decision Model) | +$312.1k ± 55.0k | +80.8pp | 90.4% | +$326.5k | +$297.7k | +$88.3k | Full-Ctx |
+| 9 | GPT-6.3-Astra (Med) | +$306.5k ± 71.0k | +56.9pp | 36.4% | +$394.5k | +$218.5k | -$256.0k | 97.7% |
+| 10 | GLM-5.4 (high) | +$275.5k ± 71.7k | +34.8pp | 6.0% | +$352.6k | +$198.3k | +$12.4k | 66.3% |
+| 11 | Qwen4-35B-A3B | +$216.9k ± 63.7k | +32.9pp | 3.4% | +$300.8k | +$133.0k | -$197.3k | 77.9% |
+| 12 | Clef Flash (Decision Model) | +$95.3k ± 47.8k | +33.2pp | 25.0% | +$173.8k | +$16.9k | -$208.5k | Full-Ctx |
+| 13 | Qwen-Max (non-R) | -$20.8k ± 55.2k | +41.2pp | 1.9% | +$1.9k | -$43.5k | -$421.1k | 13.0% |
+| 14 | Gemini Decision 1 (Decision Model) | -$40.9k ± 49.9k | +25.9pp | 93.2% | +$110.3k | -$192.2k | -$481.1k | Full-Ctx |
+| 15 | Jev-1.14.0 (Decision Model) | -$84.3k ± 35.9k | +15.4pp | 82.2% | -$74.6k | -$94.1k | -$241.9k | Full-Ctx |
+| 16 | Jev-1.13.0 (Decision Model) | -$199.8k ± 29.2k | +4.2pp | 65.8% | -$176.3k | -$223.3k | -$245.8k | Full-Ctx |
+| 17 | Microsoft-Decision-1.1 (Decision Model) | -$218.6k ± 32.8k | +4.4pp | 69.7% | -$104.8k | -$332.4k | -$349.3k | Full-Ctx |
+| 18 | GPT-6 Luna Decisions (Decision Model) | -$399.6k ± 20.8k | +3.2pp | 69.1% | -$338.6k | -$460.6k | -$540.1k | Full-Ctx |
 
 Decision Model Edition rows use a unified full-context closed-set choice protocol with zero chain of thought and zero external solver across the identical 64 games (`0.0000` replay diff).
 Reference policies (non-LLM): Balanced-Ref `+$726.3k` (full-graph reference, not a theoretical upper bound), Rule Bot `+$265.0k`, Pass All `-$251.5k`, Always Backup `-$291.5k`.
@@ -35,7 +40,7 @@ Reference policies (non-LLM): Balanced-Ref `+$726.3k` (full-graph reference, not
 - [Leaderboard](https://spof-bench.uairi.org/): Core Base-64 results, split filters (All / 1-Hop / 2-Hop / Cold Takeover), 2D and 3D capability views, findings, and citation.
 - [Case Studies & Replays](https://spof-bench.uairi.org/replays.html): Round-by-round trajectories, tool calls, agent notes, and verbatim reasoning for Games #004, #038, #051, and #025.
 - [Try a Round](https://spof-bench.uairi.org/play.html): Interactive 60-second due-diligence round with four budgeted checks and five contract offers.
-- [Methodology](https://spof-bench.uairi.org/methodology.html): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-78 paired Holm-Bonferroni tests across 13 models.
+- [Methodology](https://spof-bench.uairi.org/methodology.html): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-153 paired Holm-Bonferroni tests across 18 models.
 - [Run & Submit](https://spof-bench.uairi.org/submit.html): Local Inspect AI and native CLI commands, offline replay verification, token budget estimator, and frozen pack SHA-256 hashes.
 
 ## Machine-Readable Data
