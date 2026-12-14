@@ -191,8 +191,10 @@ def test_p1_small_llm_singledoc_tool_free_and_mini_v06_pack(tmp_path: Path):
         pack_hash=pack_v06.pack_hash,
         items=[it for it in pack_v06.items if it.group in ("base", "reviewer_saboteur")][:12],
     )
+    from forkbench import __version__
+
     out = BenchmarkRunner(MockPersonaBackend("frontier_multihop"), runoff_samples=300).run_pack(sab_sub)
-    assert out["run_metadata"]["forkbench_version"] == "0.7.0"
+    assert out["run_metadata"]["forkbench_version"] == __version__
     assert out["profile"]["axis3_saboteur_bad_accept_rate"] is not None or len(
         [r for r in out["items"] if r["group"] == "reviewer_saboteur"]
     ) == 0

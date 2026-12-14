@@ -1,4 +1,4 @@
-# SPOF-Bench (v0.7.0)
+# SPOF-Bench
 
 **English** | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [Français](README.fr.md)
 
@@ -20,9 +20,9 @@ Two third-party vendors presented as mutual backups may depend on the same upstr
 
 ---
 
-## Core v0.7.0 Base-64 Leaderboard (12 Verified Models)
+## Core v0.7.0 Base-64 Leaderboard (13 Verified Models)
 
-Primary split: **64 paired frozen games** (`32` 1-Hop D2 + `32` 2-Hop D3, including `4` no-handoff Cold Takeover games; `8` operating rounds each; `30` degree-symmetric synthetic vendors over `10` hidden Markov cores; fixed-liquidation `1,500`-path paired Monte Carlo runoff valuation). Every evaluated entry passes deterministic offline replay verification (`max |ΔV_live − ΔV_replay| == 0.0000`). Across all `22` realistic ±20%–30% scoring-parameter perturbations, the 12-model live ranking holds `min Spearman ρ = 0.9930` (`min τ = 0.9697`; all 7 tool-calling LLMs stay in strict `ρ = 1.0000` exact order, `#1 Gemini 4 Neon (Med)` and `#2 Claude Opus 5.5 (Med)` remain invariant, and `17/23` regimes including extreme cash-only keep exact 12-model order, `min ρ = 0.9790`).
+Primary split: **64 paired frozen games** (`32` 1-Hop D2 + `32` 2-Hop D3, including `4` no-handoff Cold Takeover games; `8` operating rounds each; `30` degree-symmetric synthetic vendors over `10` hidden Markov cores; fixed-liquidation `1,500`-path paired Monte Carlo runoff valuation). Every evaluated entry passes deterministic offline replay verification (`max |ΔV_live − ΔV_replay| == 0.0000`). Across all `22` realistic ±20%–30% scoring-parameter perturbations, the 13-model live ranking holds `min Spearman ρ = 0.9945` (`min τ = 0.9744`; all 8 tool-calling LLMs stay in strict `ρ = 1.0000` exact order, `#1 Gemini 4 Neon (Med)` and `#2 Claude Opus 5.5 (Med)` remain invariant, and `17/23` regimes including extreme cash-only keep exact 13-model order, `min ρ = 0.9780`).
 
 [![SPOF-Bench v0.7.0 Core Base-64 Leaderboard](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
@@ -42,9 +42,9 @@ SPOF-Bench ships a vendor-neutral adapter ([src/forkbench/decision_model.py](src
 
 ### Key Empirical Findings
 
-1. **The 2-Hop Silent-Migration Wall separates `#1 Gemini 4 Neon (Med)` from `#2 Claude Opus 5.5 (Med)` and `#4 Clef 2`.** On 1-Hop (D2), all three top systems are statistically tied (`Clef 2 +$548.9k`, `Gemini 4 Neon +$534.0k`, `Claude Opus 5.5 +$512.9k`; all pairwise $p > 0.37$), and both Western frontier reasoners tie on pooled Backup Selectivity (`+58.0pp` vs `+56.7pp`, $p = 0.601$). On 2-Hop (D3), `Gemini 4 Neon` maintains near-zero decay (`-$17.3k` → `+$516.7k`), taking #1 overall at `+$525.3k ± 61.7k` (`+$106.1k` over `Claude Opus 5.5`, $p_{\mathrm{Holm}} = 0.0230$, with `+$191.2k`, $p = 0.0067$ on 2-Hop; `+$139.0k` over `Qwen4-Max`, $p_{\mathrm{Holm}} = 0.0013$; `+$143.3k` over `Clef 2`, $p_{\mathrm{Holm}} = 0.0032$).
-2. **`Claude Opus 5.5 (Med)` takes #2 overall (`+$419.2k`) with 4×–7× reasoning-token efficiency and #1 Cold Takeover (`+$155.1k`).** Using just `1.06M` output tokens (`0.52M` thinking tokens, vs. `4.07M / 3.53M` for `Gemini 4 Neon` and `3.83M / 2.60M` for `Qwen4-Max`), `Claude Opus 5.5` leads all 12 models on Cold Takeover (`+$155.1k`, scoring `+$727.0k` on Game #51), Primary-Doc Discipline (`97.3%`), True-Dual Capture (`95.5%`), Safe-Single Capture (`76.5%`), and LLM Early-Exit Precision (`81.3%`, `13/16`), while dropping `-$187.5k` on 2-Hop (`+$325.5k`) where lower active recall (`37.9%` vs. `46.2%`) allows early reputation spirals (e.g., Game #53).
-3. **Risk recognition and portfolio execution dissociate across the field.** `DeepSeek-V4.1-Flash-1017 (isoquant)` reaches `+50.1pp` Backup Selectivity with only `7.4%` active loss-cutting, trailing `Qwen4-Max` (`+$386.3k`, `42.0%` active loss-cutting across `76` exits and `186` backups). In Game #38 (`CORE_V07_038_D3_BASE`), both `Qwen4-Max` and `GLM-5.4` trace the shared root (`Fjord-Ledger-Store`) in Round 11, yet after Round 15 failure `Qwen4-Max` clears exposed contracts (`+$781.5k`) while `GLM-5.4` executes zero interventions (`+$199.1k`). On Cold Takeover (`n=4`), only `Claude Opus 5.5` (`+$155.1k`), `Gemini 4 Neon` (`+$111.3k`), and `GLM-5.4` (`+$12.5k`) finish positive.
+1. **Western frontier trinity dissociation (Google vs. Anthropic vs. OpenAI).** All three frontier reasoners tie statistically atop pre-signing Backup Selectivity (`Gemini 4 Neon +58.0pp`, `GPT-6.3-Astra +56.9pp`, `Claude Opus 5.5 +56.7pp`; all pairwise $p \ge 0.60$), yet diverge by `$218.8k` in net wealth ($p_{\mathrm{Holm}} = 0.0001$). On 1-Hop (D2), `Clef 2 (+$548.9k)`, `Gemini 4 Neon (+$534.0k)`, and `Claude Opus 5.5 (+$512.9k)` tie statistically ($p > 0.37$); on 2-Hop (D3), `Gemini 4 Neon` holds near-zero decay (`-$17.3k` → `+$516.7k`) to take #1 overall at `+$525.3k ± 61.7k` (`+$106.1k` over `Claude Opus 5.5`, $p_{\mathrm{Holm}} = 0.0230$, with `+$191.2k`, $p = 0.0067$ on 2-Hop; `+$139.0k` over `Qwen4-Max`, $p_{\mathrm{Holm}} = 0.0013$; `+$218.8k` over `GPT-6.3-Astra`).
+2. **`Claude Opus 5.5 (Med)` (#2, `+$419.2k`) vs. `GPT-6.3-Astra (Med)` (#6, `+$306.5k`): efficiency vs. aggressive intake pathology.** Using `1.06M` output tokens (`0.52M` thinking, `1/6.8` of `Gemini 4 Neon`), `Claude Opus 5.5` leads all 13 models on Cold Takeover (`+$155.1k`, Game #51 `+$727.0k`) and True-Dual Capture (`95.5%`), before dropping `-$187.5k` on 2-Hop (`+$325.5k`). `GPT-6.3-Astra` leads all 13 models on Active Loss-Cut Precision (`88.0%`, `132/150`), Primary-Doc Share (`97.7%`), and Safe-Single Capture (`80.6%`) at the lowest LLM token spend (`10.0M`), yet drops to `+$306.5k` because `79.5%` aggressive posture (`407/512` rounds) injects `+18pp` adverse selection (Cold Takeover `-$256.0k`, Game #51 `-$823.8k`) while parallel tool-batching cuts Layer-1.5 relay follow-ups to `6.2%` (vs. `21.5%–21.7%` for Gemini/Opus).
+3. **Risk recognition and portfolio execution dissociate across the wider field.** `DeepSeek-V4.1-Flash-1017 (isoquant)` reaches `+50.1pp` Backup Selectivity with only `7.4%` active loss-cutting, trailing `Qwen4-Max` (`+$386.3k`, `42.0%` active loss-cutting across `76` exits and `186` backups). In Game #38 (`CORE_V07_038_D3_BASE`), both `Qwen4-Max` and `GLM-5.4` trace the shared root (`Fjord-Ledger-Store`) in Round 11, yet after Round 15 failure `Qwen4-Max` clears exposed contracts (`+$781.5k`) while `GLM-5.4` executes zero interventions (`+$199.1k`). On Cold Takeover (`n=4`), only `Claude Opus 5.5` (`+$155.1k`), `Gemini 4 Neon` (`+$111.3k`), and `GLM-5.4` (`+$12.5k`) finish positive.
 4. **1-Hop vs. 2-Hop crossover for System-1 `Clef 2` (`+$382.0k` at `$1.58`) and generational sensitivity.** Without chain of thought, `Clef 2` resolves System-1 over-hedging (`76.9%` active precision, `90/117`, vs. `14.1%` for `Clef Flash` and `18.1%` for `Jev-1.14.0`), leaping `+$286.7k` over `Clef Flash` ($p = 9.4 \times 10^{-9}$, `55/64` wins) and taking #1 on 1-Hop (`+$548.9k`, beating `Qwen4-Max` by `+$120.0k`, $p = 0.024$) under full disclosure context, before plunging `-$333.7k` on 2-Hop (`+$215.2k`, active recall drops 7× from `60.0%` to `8.4%`). Open-weight 9B `Clef Flash` (`+$95.3k`, `$0.20`) still beats non-reasoning `Qwen-Max` by `+$116.1k` ($p_{\mathrm{Holm}} = 0.0071$, `44/64` wins), and SPOF-Bench resolves a single minor upgrade (`Jev-1.13.0 → 1.14.0`) at `+$115.5 ± 20.2k` ($t = 5.71, p = 3.2 \times 10^{-7}$, `49/64` wins), where Mode B probing isolates `0.9996 / 0.9964` probed AUROC (`0.5038` unprobed) vs. `ECE = 0.1572` low-base-rate inflation (`708` false-positive hedges).
 
 ---
@@ -75,19 +75,28 @@ pip install -e ".[inspect,dev]"
 pytest -q
 ```
 
-> **Package Namespace Note:** The internal Python package retains the `forkbench` namespace so frozen v0.7.0 pack SHA-256 hashes and saved replay trajectories remain 100% deterministically reproducible.
+> **Package Namespace Note:** `spof_bench` is the canonical Python API and Inspect AI task namespace (`spof_bench/spofbench_*`); legacy `forkbench` imports, CLI (`forkbench-eval`), and Inspect aliases remain supported for backward compatibility through v0.7.x.
 
 ### 2. Run Evaluation
+
+Set the API key environment variable for your chosen provider before running live evaluations:
+
+| Provider | Environment Variable |
+| :--- | :--- |
+| OpenAI / OpenAI-compatible | `OPENAI_API_KEY` |
+| OpenRouter (LLMs & Decisions API) | `OPENROUTER_API_KEY` |
+| Anthropic | `ANTHROPIC_API_KEY` |
+| Google Gemini | `GEMINI_API_KEY` |
+| TypeSafe Jev (Decision Models) | `TYPESAFE_API_KEY` |
 
 #### Option A — UK AISI Inspect AI (Tool-Calling LLMs, Recommended)
 
 ```bash
 # Fast 12-game smoke test
-inspect eval forkbench/spofbench_mini_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
 # Full 64-game primary leaderboard run (saves replayable transcripts by default)
-inspect eval forkbench/spofbench_core_v07 --model openai/your-model
-# Equivalent alias: inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
+inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 ```
 
 #### Option B — Native CLI (Tool-Calling LLMs with Resumable Checkpoints)
@@ -95,6 +104,7 @@ inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 Supports OpenAI-compatible APIs (OpenAI, OpenRouter, DeepSeek, DashScope, etc.), Anthropic, and Google Gemini:
 
 ```bash
+export OPENAI_API_KEY="sk-..."   # or OPENROUTER_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY
 spof-bench \
   --pack core --groups base \
   --provider openai --model your-model \
@@ -125,7 +135,7 @@ spof-bench-dm \
 
 ### 3. Verify Deterministic Offline Replay Parity
 
-Before submitting any LLM, Inspect AI, or Decision Model result to the leaderboard, confirm exact `0.0000` valuation parity against the frozen pack and export a compact CI-replayable submission (~300 KB):
+Before submitting any LLM, Inspect AI, or Decision Model result to the leaderboard, confirm exact `0.0000` valuation parity against the frozen pack and export a compact CI-replayable submission (~300 KB). Do **not** commit multi-megabyte raw transcripts or `.ckpt.jsonl` files into git:
 
 ```bash
 spof-bench-verify \
@@ -154,7 +164,7 @@ SPOF-Bench/
 ├── .github/                      # CI workflow, Leaderboard PR template, Held-Out issue template
 ├── artifacts/                    # Frozen v0.7.0 public packs and automated pack-integrity audit
 ├── docs/                         # Evaluation protocol & submission guide
-├── results/                      # Verified v0.7.0 11-model leaderboard JSON + CI-replayable submissions/
+├── results/                      # Verified v0.7.0 13-model leaderboard JSON + CI-replayable submissions/
 ├── scripts/                      # Pack generator, thin CLI compatibility wrappers (eval_model/run_decision_model/verify_replay), submission ingestion, site builder
 ├── site/                         # Bilingual website (Cloudflare: spof-bench.uairi.org)
 ├── src/forkbench/                # Simulator, runoff valuation, renderer, harness, Inspect AI, verifier & DM adapters

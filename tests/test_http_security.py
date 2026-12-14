@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import http.server
 import importlib.util
+import io
 import json
 import threading
 import urllib.error
@@ -23,7 +24,11 @@ from forkbench.decision_model import (
     TypeSafeJevClient,
 )
 from forkbench.http_security import (
+    extract_header_secrets,
+    filter_response_headers,
     is_local_host,
+    read_http_error_detail,
+    redact_http_error_text,
     redact_url,
     safe_urlopen,
     sanitize_endpoint_url,
@@ -847,3 +852,245 @@ def test_safe_urlopen_honors_monkeypatched_urlopen_after_validation(
     with pytest.raises(ValueError):
         safe_urlopen("file:///etc/passwd", timeout=42)
     assert len(calls) == 1
+
+
+# ---------------------------------------------------------------------------
+# 7. Centralized HTTP error redaction, JSON-quoted keys, header filtering,
+#    and truncation-before-redaction boundary regression tests
+# ---------------------------------------------------------------------------
+
+
+def test_http_security_helpers_are_centralized_with_zero_duplication() -> None:
+    assert runner_mod._extract_header_secrets is extract_header_secrets
+    assert runner_mod._redact_text is redact_http_error_text
+    assert dm_mod._extract_header_secrets is extract_header_secrets
+    assert dm_mod._redact_text is redact_http_error_text
+    assert dm_mod._filter_response_headers is filter_response_headers
+
+
+def test_filter_response_headers_drops_sensitive_and_preserves_retry_after() -> None:
+    resp_headers = {
+        "X-Request-Id": "req-123",
+        "Retry-After": "12",
+        "X-Api-Key": "secret-key",
+        "X-Session-Token": "secret-tok",
+        "X-Auth-Context": "secret-auth",
+        "X-Client-Secret": "secret-val",
+        "X-Set-Cookie": "sid=abc",
+        "X-Password-Hint": "secret-pw",
+        "X-Webhook-Sig": "deadbeef",
+        "Server": "nginx",
+    }
+    # Retry-After is explicitly preserved even when "retry" is not in allowed_prefixes
+    filtered = filter_response_headers(resp_headers, ("x-",))
+    assert filtered == {
+        "X-Request-Id": "req-123",
+        "Retry-After": "12",
+    }
+
+
+def test_extract_header_secrets_includes_password_and_sig_headers() -> None:
+    extracted = extract_header_secrets(
+        {
+            "Authorization": "Bearer bearer-secret-1234",
+            "X-Password": "pw-header-5678",
+            "X-Signature": "sig-header-9012",
+            "Content-Type": "application/json",
+            "X-Key": "ab",
+        }
+    )
+    assert "bearer-secret-1234" in extracted
+    assert "pw-header-5678" in extracted
+    assert "sig-header-9012" in extracted
+    assert "application/json" not in extracted
+    assert "ab" not in extracted
+
+
+def test_redact_http_error_text_handles_json_quoted_keys_and_query_params() -> None:
+    payload = (
+        '{"api_key": "sk-secret-value", '
+        '"authorization": "Bearer xyz", '
+        '"x-api-key": "shortkey", '
+        '"x-goog-api-key": "goog-key-99", '
+        '"password": "hunter2", '
+        '"client_secret": "cs-val-88", '
+        '"nested": "upstream {\\"api_key\\": \\"nested-secret-42\\"}", '
+        '"url": "https://u:p@api.example.com/v1?password=QPASS1&sig=QSIG2&ok=1", '
+        '"error": "Auth failed"}'
+    )
+    redacted = redact_http_error_text(payload)
+    for leaked in (
+        "sk-secret-value",
+        "xyz",
+        "shortkey",
+        "goog-key-99",
+        "hunter2",
+        "cs-val-88",
+        "nested-secret-42",
+        "QPASS1",
+        "QSIG2",
+    ):
+        assert leaked not in redacted
+    # Resulting JSON remains cleanly parseable and preserves benign fields
+    parsed = json.loads(redacted)
+    assert parsed["api_key"] == "REDACTED"
+    assert parsed["authorization"] == "REDACTED"
+    assert parsed["x-api-key"] == "REDACTED"
+    assert parsed["x-goog-api-key"] == "REDACTED"
+    assert parsed["password"] == "REDACTED"
+    assert parsed["client_secret"] == "REDACTED"
+    assert '"api_key": "REDACTED"' in parsed["nested"]
+    assert "password=REDACTED" in parsed["url"]
+    assert "sig=REDACTED" in parsed["url"]
+    assert "ok=1" in parsed["url"]
+    assert parsed["error"] == "Auth failed"
+
+    # Unquoted and single-quoted forms continue to be redacted
+    plain = (
+        "api_key=plain_secret_12345 api_key: colon_secret_67890 "
+        "Authorization: Basic dXNlcjpwYXNz {'x-api-key': 'single-quoted-val'}"
+    )
+    plain_redacted = redact_http_error_text(plain)
+    for leaked in (
+        "plain_secret_12345",
+        "colon_secret_67890",
+        "dXNlcjpwYXNz",
+        "single-quoted-val",
+    ):
+        assert leaked not in plain_redacted
+    assert plain_redacted.count("REDACTED") == 4
+
+
+def test_read_http_error_detail_redacts_secrets_spanning_truncation_boundary(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Secrets spanning the 500/600-char boundary must be redacted BEFORE slicing so prefixes never leak."""
+    # 1. Explicit request secret spanning char 500
+    explicit_secret = "custom-boundary-secret-99887766"
+    body_explicit = ("A" * 490) + explicit_secret + ("Z" * 100)
+    exc_explicit = urllib.error.HTTPError(
+        "https://api.example.com/v1/chat",
+        401,
+        "Unauthorized",
+        hdrs=None,
+        fp=io.BytesIO(body_explicit.encode("utf-8")),
+    )
+    detail_explicit = read_http_error_detail(
+        exc_explicit,
+        max_chars=500,
+        secrets=[explicit_secret],
+    )
+    assert len(detail_explicit) <= 500
+    assert "custom-bou" not in detail_explicit
+    assert explicit_secret not in detail_explicit
+    assert detail_explicit.endswith("REDACTED"[: 500 - 490] + "ZZ")
+
+    # 2. Common API key pattern spanning char 500
+    pattern_secret = "sk-live-Spanning500BoundaryKey123456"
+    body_pattern = ("B" * 492) + " " + pattern_secret + " tail"
+    exc_pattern = urllib.error.HTTPError(
+        "https://api.example.com/v1/chat",
+        400,
+        "Bad Request",
+        hdrs=None,
+        fp=io.BytesIO(body_pattern.encode("utf-8")),
+    )
+    detail_pattern = read_http_error_detail(exc_pattern, max_chars=500)
+    assert len(detail_pattern) <= 500
+    assert "sk-live" not in detail_pattern
+    assert "Spanning" not in detail_pattern
+
+    # 3. JSON-quoted key/value spanning char 500
+    body_json = ("C" * 480) + '{"api_key": "json-boundary-secret-12345"}'
+    exc_json = urllib.error.HTTPError(
+        "https://api.example.com/v1/chat",
+        400,
+        "Bad Request",
+        hdrs=None,
+        fp=io.BytesIO(body_json.encode("utf-8")),
+    )
+    detail_json = read_http_error_detail(exc_json, max_chars=500)
+    assert len(detail_json) <= 500
+    assert "json-bo" not in detail_json
+    assert "json-boundary-secret-12345" not in detail_json
+
+    # 4. Bounded read: does not read unbounded error bodies into memory
+    read_sizes: list[int | None] = []
+
+    class _CountingFP:
+        def read(self, size: int = -1) -> bytes:
+            read_sizes.append(size)
+            return b"D" * (size if size > 0 else 100)
+
+        def close(self) -> None:
+            return None
+
+    exc_large = urllib.error.HTTPError(
+        "https://api.example.com/v1/chat",
+        500,
+        "Server Error",
+        hdrs=None,
+        fp=_CountingFP(),  # type: ignore[arg-type]
+    )
+    detail_large = read_http_error_detail(exc_large, max_chars=500)
+    assert len(detail_large) == 500
+    assert len(read_sizes) == 1
+    assert read_sizes[0] is not None and 4096 <= read_sizes[0] <= 16384
+
+    # 5. End-to-end through runner & decision client at 500-char and 600-char boundaries
+    monkeypatch.setattr(runner_mod.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(dm_mod.time, "sleep", lambda _s: None)
+
+    runner_secret = "runner-boundary-token-445566"
+    dm_secret = "decision-boundary-token-778899"
+
+    def _raise_boundary_500(req: Any, timeout: float = 120) -> Any:
+        body = (("X" * 490) + runner_secret + ("Y" * 50)).encode("utf-8")
+        raise urllib.error.HTTPError(
+            req.full_url,
+            401,
+            "Unauthorized",
+            hdrs=None,
+            fp=io.BytesIO(body),
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", _raise_boundary_500)
+    with pytest.raises(RuntimeError) as exc_json_runner:
+        _post_json_with_retry(
+            "https://api.example.com/v1/chat",
+            {"messages": []},
+            {"Authorization": f"Bearer {runner_secret}"},
+            max_retries=1,
+        )
+    assert "runner-bou" not in str(exc_json_runner.value)
+    assert runner_secret not in str(exc_json_runner.value)
+    assert exc_json_runner.value.__cause__ is None
+
+    with pytest.raises(RuntimeError) as exc_sse_runner:
+        _post_sse_openai_with_retry(
+            "https://api.example.com/v1/chat",
+            {"messages": []},
+            {"Authorization": f"Bearer {runner_secret}"},
+            max_retries=1,
+        )
+    assert "runner-bou" not in str(exc_sse_runner.value)
+    assert runner_secret not in str(exc_sse_runner.value)
+    assert exc_sse_runner.value.__cause__ is None
+
+    def _raise_boundary_600(req: Any, timeout: float = 120) -> Any:
+        body = (("M" * 590) + dm_secret + ("N" * 50)).encode("utf-8")
+        raise urllib.error.HTTPError(
+            req.full_url,
+            401,
+            "Unauthorized",
+            hdrs=None,
+            fp=io.BytesIO(body),
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", _raise_boundary_600)
+    jev = TypeSafeJevClient(api_key=dm_secret, max_retries=1)
+    with pytest.raises(RuntimeError) as exc_dm:
+        jev.ask({"period": 1}, {"q1": {"type": "noul"}})
+    assert "decision-b" not in str(exc_dm.value)
+    assert dm_secret not in str(exc_dm.value)
+    assert exc_dm.value.__cause__ is None

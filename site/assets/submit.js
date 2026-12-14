@@ -80,13 +80,12 @@
     if (cmdInspect) {
       cmdInspect.textContent = [
         "# 1) Quick 12-game smoke test",
-        `inspect eval forkbench/spofbench_mini_v07 \\`,
+        `inspect eval spof_bench/spofbench_mini_v07 \\`,
         `  --model ${inspectModel}`,
         "",
         "# 2) Full 64-game primary leaderboard run (saves transcripts)",
-        `inspect eval forkbench/spofbench_core_v07 \\`,
+        `inspect eval spof_bench/spofbench_core_v07 \\`,
         `  --model ${inspectModel}`,
-        "# Equivalent alias: inspect eval spof_bench/spofbench_core_v07 ...",
       ].join("\n");
     }
 
