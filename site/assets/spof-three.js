@@ -9,6 +9,9 @@ import * as THREE from "./vendor/three.module.min.js";
 
 const isZh = () => Boolean(window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh");
 const reducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const esc = (s) => (window.SPOF && window.SPOF.esc ? window.SPOF.esc(s) : String(s ?? ""));
+const safeColor = (value, fallback = "#60a5fa") =>
+  window.SPOF && window.SPOF.safeColor ? window.SPOF.safeColor(value, fallback) : fallback;
 
 function hasWebGL() {
   try {
@@ -755,7 +758,8 @@ export function initCapabilitySpace3D(stageId) {
       const x = mapX(sp.trap_sel_plain);
       const y = mapY(sp.delta_v);
       const z = mapZ(sp.active_recall);
-      const colorHex = parseInt((m.color || "#60a5fa").replace("#", ""), 16);
+      const color = safeColor(m.color);
+      const colorHex = parseInt(color.replace("#", ""), 16);
 
       // Vertical stem to $0 plane
       const stemPts = [new THREE.Vector3(x, 0, z), new THREE.Vector3(x, y, z)];
@@ -793,7 +797,7 @@ export function initCapabilitySpace3D(stageId) {
 
       const tag = document.createElement("div");
       tag.className = "three-node-tag";
-      tag.style.boxShadow = `0 0 0 1px ${m.color || "#60a5fa"}`;
+      tag.style.boxShadow = `0 0 0 1px ${color}`;
       const sign = sp.delta_v >= 0 ? "+" : "-";
       const shortName = m.label.replace(" (isoquant)", "");
       tag.textContent = `${shortName} (${sign}$${Math.abs(Math.round(sp.delta_v))}k)`;
@@ -869,12 +873,12 @@ export function initCapabilitySpace3D(stageId) {
         ? (zh ? "全量披露" : "Full-Ctx")
         : `${Number(sp.underlying_probe_pct).toFixed(1)}%`;
       tooltipEl.innerHTML = `
-        <div class="tt-head"><span>${model.label}</span><span class="dot" style="background:${model.color}"></span></div>
+        <div class="tt-head"><span>${esc(model.label)}</span><span class="dot" style="background:${safeColor(model.color)}"></span></div>
         <div class="tt-grid">
           <span class="tt-k">${zh ? "净收益 (ΔV)" : "Net Gain (ΔV)"}</span><span class="tt-v">${fmtK(sp.delta_v)}</span>
           <span class="tt-k">${zh ? "假备份选择性" : "Backup Selectivity"}</span><span class="tt-v">${sp.trap_sel_plain >= 0 ? "+" : ""}${Number(sp.trap_sel_plain).toFixed(1)}pp</span>
           <span class="tt-k">${zh ? "主动止损率" : "Loss-Cut Rate"}</span><span class="tt-v">${Number(sp.active_recall).toFixed(1)}%</span>
-          <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${probeStr}</span>
+          <span class="tt-k">${zh ? "一手文档占比" : "Primary-Doc %"}</span><span class="tt-v">${esc(probeStr)}</span>
         </div>`;
       tooltipEl.style.left = `${Math.min(rect.width - 250, Math.max(12, e.clientX - rect.left + 14))}px`;
       tooltipEl.style.top = `${Math.min(rect.height - 120, Math.max(12, e.clientY - rect.top - 12))}px`;

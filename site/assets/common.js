@@ -9,6 +9,13 @@ window.SPOF = (function () {
       .replace(/'/g, "&#39;");
   }
 
+  const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+  function safeColor(value, fallback = "#60a5fa") {
+    if (typeof value !== "string") return fallback;
+    const trimmed = value.trim();
+    return HEX_COLOR_RE.test(trimmed) ? trimmed : fallback;
+  }
+
   function fmtSigned(v, dec = 1, suffix = "") {
     if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
     const n = Number(v);
@@ -92,5 +99,5 @@ window.SPOF = (function () {
     bindCopyButtons();
   });
 
-  return { esc, fmtSigned, fmtValClass, fmtP, showToast, copyText, loadJSON };
+  return { esc, safeColor, fmtSigned, fmtValClass, fmtP, showToast, copyText, loadJSON };
 })();
