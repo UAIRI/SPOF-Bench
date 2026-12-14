@@ -39,6 +39,7 @@ from typing import Any
 
 from .benchmark_pack import BenchmarkPack, ForkItem, resolve_pack_path
 from .harness import AgentHarness
+from .http_security import sanitize_endpoint_url
 from .renderer import ProseStyle, Skin
 from .runner import (
     ItemRunResult,
@@ -1509,6 +1510,11 @@ def verify_eval(
 
     if export_submission is not None and mismatches == 0:
         out_meta = dict(run_meta)
+        backend_meta = out_meta.get("backend")
+        if isinstance(backend_meta, dict) and isinstance(backend_meta.get("base_url"), str):
+            sanitized_backend = dict(backend_meta)
+            sanitized_backend["base_url"] = sanitize_endpoint_url(backend_meta["base_url"])
+            out_meta["backend"] = sanitized_backend
         out_meta["pack_hash"] = pack.pack_hash
         out_meta["runoff_samples"] = runoff_n
         submission_obj = {

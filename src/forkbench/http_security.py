@@ -2,6 +2,7 @@
 
 Provides:
   - `redact_url`: strip URL userinfo (`user:pass@`) and mask sensitive query parameters.
+  - `sanitize_endpoint_url`: strip URL userinfo, query strings, and fragments for metadata/export.
   - `is_local_host`: identify loopback / local hosts permitted over plaintext HTTP by default.
   - `validate_url`: enforce HTTP(S)-only schemes, non-empty hostnames, and HTTPS-by-default
     for non-local hosts unless `allow_insecure_http=True`.
@@ -30,6 +31,8 @@ _SENSITIVE_QUERY_KEYS = frozenset(
         "access_token",
         "secret",
         "auth",
+        "password",
+        "sig",
     }
 )
 
@@ -45,7 +48,7 @@ _LOCAL_HOSTS = frozenset(
 
 _USERINFO_FALLBACK_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://)[^/?#\s]+@")
 _SENSITIVE_QUERY_FALLBACK_RE = re.compile(
-    r"([?&](?:key|api_key|apikey|token|access_token|secret|auth)=)[^&#]*",
+    r"([?&](?:key|api_key|apikey|token|access_token|secret|auth|password|sig)=)[^&#]*",
     re.IGNORECASE,
 )
 
@@ -84,6 +87,21 @@ def redact_url(url: str) -> str:
     except Exception:
         safe = _USERINFO_FALLBACK_RE.sub(r"\1", url)
         return _SENSITIVE_QUERY_FALLBACK_RE.sub(r"\1REDACTED", safe)
+
+
+def sanitize_endpoint_url(url: str) -> str:
+    """Return only `scheme://host[:port]/path`, stripping userinfo, query strings, and fragments."""
+    if not isinstance(url, str):
+        url = str(url)
+    try:
+        parts = urllib.parse.urlsplit(url)
+        netloc = parts.netloc
+        if "@" in netloc:
+            netloc = netloc.rsplit("@", 1)[1]
+        return urllib.parse.urlunsplit((parts.scheme, netloc, parts.path, "", ""))
+    except Exception:
+        safe = _USERINFO_FALLBACK_RE.sub(r"\1", url)
+        return re.split(r"[?#]", safe, maxsplit=1)[0]
 
 
 def is_local_host(host: str | None) -> bool:
