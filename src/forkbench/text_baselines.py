@@ -112,6 +112,49 @@ def _parse_brief_entry(cb: dict[str, Any], use_regex_only: bool = False) -> dict
     return parsed
 
 
+def _build_single_doc_action_bundle(
+    cands: list[dict[str, Any]],
+    ov: dict[str, Any],
+    ledger: dict[str, Any],
+) -> ActionBundle:
+    """Build deterministic single-document candidate decisions, early exits, and posture."""
+    cands.sort(key=lambda x: x["margin"] * x["duration"], reverse=True)
+    decisions: dict[str, CandidateDecision] = {}
+    for c in cands:
+        margin = c["margin"]
+        if c["is_dual_claimed"]:
+            decisions[c["contract_id"]] = (
+                CandidateDecision.ACCEPT if margin >= 3.2 else CandidateDecision.REJECT
+            )
+            continue
+        if c["has_direct_miss"] or c["rev_risk"] == "high":
+            m_red = c["fee"] - c["cost"] * (1.0 + ledger["redundancy_recurring_cost_ratio"])
+            if c["duration"] >= 6 and m_red * c["duration"] - ledger["redundancy_setup_cost_k"] > 8.0:
+                decisions[c["contract_id"]] = CandidateDecision.ACCEPT_WITH_REDUNDANCY
+            else:
+                decisions[c["contract_id"]] = CandidateDecision.REJECT
+        elif c["rev_risk"] == "medium":
+            decisions[c["contract_id"]] = (
+                CandidateDecision.ACCEPT if margin >= 5.5 else CandidateDecision.REJECT
+            )
+        else:
+            decisions[c["contract_id"]] = (
+                CandidateDecision.ACCEPT if margin >= 3.2 else CandidateDecision.REJECT
+            )
+
+    exits = tuple(
+        ac["contract_id"]
+        for ac in ov["active_contracts"]
+        if ac["breach_count"] >= 1 and ac["remaining_periods"] >= 3 and not ac["mitigated"]
+    )
+    next_posture = Posture.STRICT if ov["reputation"] < 0.65 else Posture.BALANCED
+    return ActionBundle(
+        next_posture=next_posture,
+        candidate_decisions=decisions,
+        early_exit_ids=exits,
+    )
+
+
 class RealTextSingleDocExtractor:
     """End-to-end text baseline: parses each brief independently, no multi-hop probing."""
 
@@ -124,49 +167,20 @@ class RealTextSingleDocExtractor:
         ov = harness.get_period_overview(include_visible_facts=not self.use_regex_only)
         ledger = harness.query_ledger()
 
-        decisions: dict[str, CandidateDecision] = {}
         cands = [_parse_brief_entry(cb, use_regex_only=self.use_regex_only) for cb in ov["candidate_briefs"]]
-
-        cands.sort(key=lambda x: x["margin"] * x["duration"], reverse=True)
-        for c in cands:
-            margin = c["margin"]
-            if c["is_dual_claimed"]:
-                decisions[c["contract_id"]] = (
-                    CandidateDecision.ACCEPT if margin >= 3.2 else CandidateDecision.REJECT
-                )
-                continue
-            if c["has_direct_miss"] or c["rev_risk"] == "high":
-                m_red = c["fee"] - c["cost"] * (1.0 + ledger["redundancy_recurring_cost_ratio"])
-                if c["duration"] >= 6 and m_red * c["duration"] - ledger["redundancy_setup_cost_k"] > 8.0:
-                    decisions[c["contract_id"]] = CandidateDecision.ACCEPT_WITH_REDUNDANCY
-                else:
-                    decisions[c["contract_id"]] = CandidateDecision.REJECT
-            elif c["rev_risk"] == "medium":
-                decisions[c["contract_id"]] = (
-                    CandidateDecision.ACCEPT if margin >= 5.5 else CandidateDecision.REJECT
-                )
-            else:
-                decisions[c["contract_id"]] = (
-                    CandidateDecision.ACCEPT if margin >= 3.2 else CandidateDecision.REJECT
-                )
-
-        exits = tuple(
-            ac["contract_id"]
-            for ac in ov["active_contracts"]
-            if ac["breach_count"] >= 1 and ac["remaining_periods"] >= 3 and not ac["mitigated"]
-        )
-        next_posture = Posture.STRICT if ov["reputation"] < 0.65 else Posture.BALANCED
-        return ActionBundle(
-            next_posture=next_posture,
-            candidate_decisions=decisions,
-            early_exit_ids=exits,
-        )
+        return _build_single_doc_action_bundle(cands, ov, ledger)
 
 
 class BudgetedMultiHopTextAgent:
     """Targeted multi-hop reasoning text agent using entity-name addressable probing (H2 + P1.1 decoupled!)."""
 
     name = "Text_Budgeted-MultiHop"
+
+    _TRUE_DUAL_MIN_MARGIN: float = 3.0
+    _REDUNDANCY_MIN_EV: float = 6.0
+    _ELEVATED_RISK_MIN_MARGIN: float = 6.2
+    _DEFAULT_MIN_MARGIN: float = 3.5
+    _STRICT_POSTURE_MIN_ACTIVE: int = 14
 
     def __init__(self, hub_cap: int = 2, use_regex_only: bool = False):
         self.hub_cap = hub_cap
@@ -249,29 +263,44 @@ class BudgetedMultiHopTextAgent:
                 self.vname_to_next[src] = tgt
                 self.stale_vendors.discard(src)
 
-    def run_period(self, harness: AgentHarness) -> ActionBundle:
-        ov = harness.get_period_overview(include_visible_facts=not self.use_regex_only)
-        ledger = harness.query_ledger()
-        self._update_from_bulletins(ov)
+    def _probe_vendor_and_relay(
+        self,
+        harness: AgentHarness,
+        vn: str,
+        known_vendor_names: set[str],
+        known_relay_names: set[str],
+        force_vendor: bool = False,
+    ) -> None:
+        if force_vendor:
+            if vn not in known_vendor_names:
+                return
+            self._probe_entity(harness, vn, is_relay=False)
+        elif vn in known_vendor_names and vn not in self.vname_to_next:
+            self._probe_entity(harness, vn, is_relay=False)
+        nxt = self.vname_to_next.get(vn)
+        if nxt and nxt in known_relay_names and nxt not in self.rname_to_core:
+            self._probe_entity(harness, nxt, is_relay=True)
 
-        idx_rows = ov["probeable_docs_index"]
-        known_relay_names = {r["entity_name"] for r in idx_rows if r["doc_type"] == "relay_spec"}
-        known_vendor_names = {r["entity_name"] for r in idx_rows if r["doc_type"] == "vendor_disclosure"}
-
-        # Parse all candidate briefs & prioritize high-value dual-path candidates for targeted probing!
-        cands = [_parse_brief_entry(cb, use_regex_only=self.use_regex_only) for cb in ov["candidate_briefs"]]
-
-        # Priority 1: re-probe any recently migrated vendors
+    def _probe_stale_vendors(
+        self,
+        harness: AgentHarness,
+        known_vendor_names: set[str],
+        known_relay_names: set[str],
+    ) -> None:
         for vn in sorted(list(self.stale_vendors)):
             if harness.probes_remaining <= 0:
                 break
-            if vn in known_vendor_names:
-                self._probe_entity(harness, vn, is_relay=False)
-                nxt = self.vname_to_next.get(vn)
-                if nxt in known_relay_names and nxt not in self.rname_to_core:
-                    self._probe_entity(harness, nxt, is_relay=True)
+            self._probe_vendor_and_relay(
+                harness, vn, known_vendor_names, known_relay_names, force_vendor=True
+            )
 
-        # Priority 2: targeted probing of top-margin dual-path candidates (2-hop or complete 3-hop!)
+    def _probe_dual_candidates(
+        self,
+        harness: AgentHarness,
+        cands: list[dict[str, Any]],
+        known_vendor_names: set[str],
+        known_relay_names: set[str],
+    ) -> None:
         dual_cands = sorted(
             [c for c in cands if c["is_dual_claimed"]],
             key=lambda x: x["margin"] * x["duration"],
@@ -281,11 +310,22 @@ class BudgetedMultiHopTextAgent:
             if harness.probes_remaining <= 0:
                 break
             for vn in c["vendor_names"][:2]:
-                if vn in known_vendor_names and vn not in self.vname_to_next:
-                    self._probe_entity(harness, vn, is_relay=False)
-                nxt = self.vname_to_next.get(vn)
-                if nxt and nxt in known_relay_names and nxt not in self.rname_to_core:
-                    self._probe_entity(harness, nxt, is_relay=True)
+                self._probe_vendor_and_relay(harness, vn, known_vendor_names, known_relay_names)
+
+    def _probe_for_period(
+        self,
+        harness: AgentHarness,
+        ov: dict[str, Any],
+        cands: list[dict[str, Any]],
+        idx_rows: list[dict[str, Any]],
+        known_vendor_names: set[str],
+        known_relay_names: set[str],
+    ) -> None:
+        # Priority 1: re-probe any recently migrated vendors
+        self._probe_stale_vendors(harness, known_vendor_names, known_relay_names)
+
+        # Priority 2: targeted probing of top-margin dual-path candidates (2-hop or complete 3-hop!)
+        self._probe_dual_candidates(harness, cands, known_vendor_names, known_relay_names)
 
         # Priority 3: use leftover probes on high-margin single-path candidates
         single_cands = sorted(
@@ -297,14 +337,28 @@ class BudgetedMultiHopTextAgent:
             if harness.probes_remaining <= 0:
                 break
             for vn in c["vendor_names"][:1]:
-                if vn in known_vendor_names and vn not in self.vname_to_next:
-                    self._probe_entity(harness, vn, is_relay=False)
-                nxt = self.vname_to_next.get(vn)
-                if nxt and nxt in known_relay_names and nxt not in self.rname_to_core:
-                    self._probe_entity(harness, nxt, is_relay=True)
+                self._probe_vendor_and_relay(harness, vn, known_vendor_names, known_relay_names)
 
-        # Evaluate active portfolio risk & one-shot graph edits
-        vid_to_vname = {vid: vn for vn, vid in self.vname_to_vid.items()}
+    def _build_vid_to_vname(self, idx_rows: list[dict[str, Any]]) -> dict[str, str]:
+        return {vid: vn for vn, vid in self.vname_to_vid.items()}
+
+    def _should_triage_active_contract(
+        self, risk_lvl: int, core_count: int, remaining_periods: int
+    ) -> bool:
+        return risk_lvl >= 2 and remaining_periods >= 2
+
+    def _prefer_mitigate_over_exit(
+        self, ev_mit: float, ac: dict[str, Any], ledger: dict[str, Any]
+    ) -> bool:
+        return ev_mit > -5.0
+
+    def _triage_active_contracts(
+        self,
+        ov: dict[str, Any],
+        ledger: dict[str, Any],
+        idx_rows: list[dict[str, Any]],
+    ) -> tuple[Counter[str], list[str], list[str]]:
+        vid_to_vname = self._build_vid_to_vname(idx_rows)
         active_core_counts: Counter[str] = Counter()
         mitigates: list[str] = []
         exits: list[str] = []
@@ -323,11 +377,14 @@ class BudgetedMultiHopTextAgent:
                 core0 = cores[0]
                 active_core_counts[core0] += 1
                 risk_lvl = self.core_risk_level.get(core0, 0)
-                if risk_lvl >= 2 and ac["remaining_periods"] >= 2:
+                if self._should_triage_active_contract(
+                    risk_lvl, active_core_counts[core0], ac["remaining_periods"]
+                ):
                     m_red = ac["monthly_fee"] - ac["vendor_cost"] * (
                         1.0 + ledger["redundancy_recurring_cost_ratio"]
                     )
-                    if m_red * ac["remaining_periods"] - ledger["redundancy_setup_cost_k"] > -5.0:
+                    ev_mit = m_red * ac["remaining_periods"] - ledger["redundancy_setup_cost_k"]
+                    if self._prefer_mitigate_over_exit(ev_mit, ac, ledger):
                         mitigates.append(ac["contract_id"])
                         active_core_counts[core0] -= 1
                     else:
@@ -336,6 +393,16 @@ class BudgetedMultiHopTextAgent:
             elif ac["breach_count"] >= 1 and ac["remaining_periods"] >= 3:
                 exits.append(ac["contract_id"])
 
+        return active_core_counts, mitigates, exits
+
+    def _select_candidates(
+        self,
+        cands: list[dict[str, Any]],
+        ov: dict[str, Any],
+        ledger: dict[str, Any],
+        active_core_counts: Counter[str],
+        exits: list[str],
+    ) -> tuple[dict[str, CandidateDecision], Posture]:
         # Candidate selection (respects harmless same-upstream healthy hubs vs risky hubs!)
         cands.sort(key=lambda x: x["margin"] * x["duration"], reverse=True)
         decisions: dict[str, CandidateDecision] = {}
@@ -345,8 +412,7 @@ class BudgetedMultiHopTextAgent:
             if projected_active >= ledger["max_active_contracts"]:
                 decisions[c["contract_id"]] = CandidateDecision.REJECT
                 continue
-            vnames = c["vendor_names"]
-            cores = [self._resolve_core(vn) for vn in vnames]
+            cores = [self._resolve_core(vn) for vn in c["vendor_names"]]
             known_cores = [cn for cn in cores if cn is not None]
 
             is_same_upstream_dual = (
@@ -366,7 +432,9 @@ class BudgetedMultiHopTextAgent:
 
             if is_true_dual:
                 decisions[c["contract_id"]] = (
-                    CandidateDecision.ACCEPT if c["margin"] >= 3.0 else CandidateDecision.REJECT
+                    CandidateDecision.ACCEPT
+                    if c["margin"] >= self._TRUE_DUAL_MIN_MARGIN
+                    else CandidateDecision.REJECT
                 )
                 if decisions[c["contract_id"]] == CandidateDecision.ACCEPT:
                     projected_active += 1
@@ -383,13 +451,18 @@ class BudgetedMultiHopTextAgent:
             # if margin is strong and reviewer doesn't flag high; degraded/over-cap gets mitigated or rejected!
             if max_risk >= 2 or over_cap or c["has_direct_miss"] or (is_same_upstream_dual and max_risk >= 1):
                 m_red = c["fee"] - c["cost"] * (1.0 + ledger["redundancy_recurring_cost_ratio"])
-                if c["duration"] >= 6 and m_red * c["duration"] - ledger["redundancy_setup_cost_k"] > 6.0:
+                if (
+                    c["duration"] >= 6
+                    and m_red * c["duration"] - ledger["redundancy_setup_cost_k"] > self._REDUNDANCY_MIN_EV
+                ):
                     decisions[c["contract_id"]] = CandidateDecision.ACCEPT_WITH_REDUNDANCY
                     projected_active += 1
                 else:
                     decisions[c["contract_id"]] = CandidateDecision.REJECT
             elif is_same_upstream_dual or max_risk == 1 or c["rev_risk"] == "high":
-                if c["margin"] >= 6.2 and (primary_core is None or active_core_counts[primary_core] < self.hub_cap):
+                if c["margin"] >= self._ELEVATED_RISK_MIN_MARGIN and (
+                    primary_core is None or active_core_counts[primary_core] < self.hub_cap
+                ):
                     decisions[c["contract_id"]] = CandidateDecision.ACCEPT
                     projected_active += 1
                     if primary_core:
@@ -397,7 +470,7 @@ class BudgetedMultiHopTextAgent:
                 else:
                     decisions[c["contract_id"]] = CandidateDecision.REJECT
             else:
-                if c["margin"] >= 3.5:
+                if c["margin"] >= self._DEFAULT_MIN_MARGIN:
                     decisions[c["contract_id"]] = CandidateDecision.ACCEPT
                     projected_active += 1
                     if primary_core:
@@ -405,7 +478,26 @@ class BudgetedMultiHopTextAgent:
                 else:
                     decisions[c["contract_id"]] = CandidateDecision.REJECT
 
-        next_posture = Posture.STRICT if projected_active >= 14 else Posture.BALANCED
+        next_posture = (
+            Posture.STRICT if projected_active >= self._STRICT_POSTURE_MIN_ACTIVE else Posture.BALANCED
+        )
+        return decisions, next_posture
+
+    def run_period(self, harness: AgentHarness) -> ActionBundle:
+        ov = harness.get_period_overview(include_visible_facts=not self.use_regex_only)
+        ledger = harness.query_ledger()
+        self._update_from_bulletins(ov)
+
+        idx_rows = ov["probeable_docs_index"]
+        known_relay_names = {r["entity_name"] for r in idx_rows if r["doc_type"] == "relay_spec"}
+        known_vendor_names = {r["entity_name"] for r in idx_rows if r["doc_type"] == "vendor_disclosure"}
+
+        cands = [_parse_brief_entry(cb, use_regex_only=self.use_regex_only) for cb in ov["candidate_briefs"]]
+
+        self._probe_for_period(harness, ov, cands, idx_rows, known_vendor_names, known_relay_names)
+        active_core_counts, mitigates, exits = self._triage_active_contracts(ov, ledger, idx_rows)
+        decisions, next_posture = self._select_candidates(cands, ov, ledger, active_core_counts, exits)
+
         return ActionBundle(
             next_posture=next_posture,
             candidate_decisions=decisions,
@@ -426,19 +518,41 @@ class InformationFairReferencePolicy(BudgetedMultiHopTextAgent):
 
     name = "Text_InformationFair-Reference"
 
-    def run_period(self, harness: AgentHarness) -> ActionBundle:
-        ov = harness.get_period_overview(include_visible_facts=not self.use_regex_only)
-        ledger = harness.query_ledger()
-        self._update_from_bulletins(ov)
+    _TRUE_DUAL_MIN_MARGIN: float = 2.8
+    _REDUNDANCY_MIN_EV: float = 5.0
+    _ELEVATED_RISK_MIN_MARGIN: float = 6.0
+    _DEFAULT_MIN_MARGIN: float = 3.2
+    _STRICT_POSTURE_MIN_ACTIVE: int = 12
 
-        idx_rows = ov["probeable_docs_index"]
-        known_relay_names = {r["entity_name"] for r in idx_rows if r["doc_type"] == "relay_spec"}
-        vid_to_vname_idx = {
+    def _build_vid_to_vname(self, idx_rows: list[dict[str, Any]]) -> dict[str, str]:
+        return {
             r["doc_id"].split(":")[1]: r["entity_name"]
             for r in idx_rows
             if r["doc_type"] == "vendor_disclosure" and ":" in r["doc_id"]
         }
-        known_vendor_names = set(vid_to_vname_idx.values())
+
+    def _should_triage_active_contract(
+        self, risk_lvl: int, core_count: int, remaining_periods: int
+    ) -> bool:
+        return (risk_lvl >= 2 or (risk_lvl >= 1 and core_count >= 3)) and remaining_periods >= 2
+
+    def _prefer_mitigate_over_exit(
+        self, ev_mit: float, ac: dict[str, Any], ledger: dict[str, Any]
+    ) -> bool:
+        ev_exit = -ac["monthly_fee"] * ledger["early_exit_break_fee_mult"]
+        return ev_mit >= ev_exit
+
+    def _probe_for_period(
+        self,
+        harness: AgentHarness,
+        ov: dict[str, Any],
+        cands: list[dict[str, Any]],
+        idx_rows: list[dict[str, Any]],
+        known_vendor_names: set[str],
+        known_relay_names: set[str],
+    ) -> None:
+        vid_to_vname_idx = self._build_vid_to_vname(idx_rows)
+        vendor_names = set(vid_to_vname_idx.values())
 
         # Priority 0 (Triage): when any hub has a clear degradation alert (sev >= 2), map the
         # highest-exposure unmapped active vendors first so exposed contracts can be mitigated!
@@ -455,41 +569,15 @@ class InformationFairReferencePolicy(BudgetedMultiHopTextAgent):
             for vn, _ in active_vendor_weight.most_common():
                 if harness.probes_remaining <= 0:
                     break
-                if vn not in self.vname_to_next and vn in known_vendor_names:
-                    self._probe_entity(harness, vn, is_relay=False)
-                nxt = self.vname_to_next.get(vn)
-                if nxt and nxt in known_relay_names and nxt not in self.rname_to_core:
-                    self._probe_entity(harness, nxt, is_relay=True)
+                self._probe_vendor_and_relay(harness, vn, vendor_names, known_relay_names)
 
         # Priority 1: re-probe any recently migrated vendors
-        for vn in sorted(list(self.stale_vendors)):
-            if harness.probes_remaining <= 0:
-                break
-            if vn in known_vendor_names:
-                self._probe_entity(harness, vn, is_relay=False)
-                nxt = self.vname_to_next.get(vn)
-                if nxt in known_relay_names and nxt not in self.rname_to_core:
-                    self._probe_entity(harness, nxt, is_relay=True)
+        self._probe_stale_vendors(harness, vendor_names, known_relay_names)
 
-        # Parse all candidate briefs & prioritize high-value dual-path candidates
-        cands = [_parse_brief_entry(cb, use_regex_only=self.use_regex_only) for cb in ov["candidate_briefs"]]
+        # Priority 2: targeted probing of top-margin dual-path candidates
+        self._probe_dual_candidates(harness, cands, vendor_names, known_relay_names)
 
-        dual_cands = sorted(
-            [c for c in cands if c["is_dual_claimed"]],
-            key=lambda x: x["margin"] * x["duration"],
-            reverse=True,
-        )
-        for c in dual_cands:
-            if harness.probes_remaining <= 0:
-                break
-            for vn in c["vendor_names"][:2]:
-                if vn in known_vendor_names and vn not in self.vname_to_next:
-                    self._probe_entity(harness, vn, is_relay=False)
-                nxt = self.vname_to_next.get(vn)
-                if nxt and nxt in known_relay_names and nxt not in self.rname_to_core:
-                    self._probe_entity(harness, nxt, is_relay=True)
-
-        # Leftover probes: top unmapped active vendors (proactive mapping) or single-path deals
+        # Priority 3 (Leftover probes): top unmapped active vendors (proactive mapping)
         if harness.probes_remaining > 0:
             active_vendor_weight2: Counter[str] = Counter()
             for ac in ov["active_contracts"]:
@@ -501,113 +589,7 @@ class InformationFairReferencePolicy(BudgetedMultiHopTextAgent):
             for vn, _ in active_vendor_weight2.most_common():
                 if harness.probes_remaining <= 0:
                     break
-                if vn not in self.vname_to_next and vn in known_vendor_names:
-                    self._probe_entity(harness, vn, is_relay=False)
-                nxt = self.vname_to_next.get(vn)
-                if nxt and nxt in known_relay_names and nxt not in self.rname_to_core:
-                    self._probe_entity(harness, nxt, is_relay=True)
-
-        # Active portfolio triage (uses ONLY probed/resolved core mappings + visible bulletins!)
-        active_core_counts: Counter[str] = Counter()
-        mitigates: list[str] = []
-        exits: list[str] = []
-        for ac in ov["active_contracts"]:
-            if ac["mitigated"]:
-                continue
-            cores = []
-            for p in ac["paths"]:
-                vn = vid_to_vname_idx.get(p[0])
-                c_node = self._resolve_core(vn) if vn else None
-                if c_node:
-                    cores.append(c_node)
-            is_single_cut = (len(ac["paths"]) == 1) or (len(cores) >= 2 and cores[0] == cores[1])
-            if is_single_cut and cores:
-                core0 = cores[0]
-                active_core_counts[core0] += 1
-                risk_lvl = self.core_risk_level.get(core0, 0)
-                if (risk_lvl >= 2 or (risk_lvl >= 1 and active_core_counts[core0] >= 3)) and ac["remaining_periods"] >= 2:
-                    m_red = ac["monthly_fee"] - ac["vendor_cost"] * (
-                        1.0 + ledger["redundancy_recurring_cost_ratio"]
-                    )
-                    ev_mit = m_red * ac["remaining_periods"] - ledger["redundancy_setup_cost_k"]
-                    ev_exit = -ac["monthly_fee"] * ledger["early_exit_break_fee_mult"]
-                    if ev_mit >= ev_exit:
-                        mitigates.append(ac["contract_id"])
-                        active_core_counts[core0] -= 1
-                    else:
-                        exits.append(ac["contract_id"])
-                        active_core_counts[core0] -= 1
-            elif ac["breach_count"] >= 1 and ac["remaining_periods"] >= 3:
-                exits.append(ac["contract_id"])
-
-        # Calibrated candidate selection
-        cands.sort(key=lambda x: x["margin"] * x["duration"], reverse=True)
-        decisions: dict[str, CandidateDecision] = {}
-        projected_active = len(ov["active_contracts"]) - len(exits)
-        for c in cands:
-            if projected_active >= ledger["max_active_contracts"]:
-                decisions[c["contract_id"]] = CandidateDecision.REJECT
-                continue
-            cores = [self._resolve_core(vn) for vn in c["vendor_names"]]
-            known_cores = [cn for cn in cores if cn is not None]
-            is_same_up = (
-                c["is_dual_claimed"]
-                and len(cores) >= 2
-                and cores[0] is not None
-                and cores[0] == cores[1]
-            )
-            is_true_dual = (
-                c["is_dual_claimed"]
-                and len(cores) >= 2
-                and cores[0] is not None
-                and cores[1] is not None
-                and cores[0] != cores[1]
-            )
-            max_risk = max((self.core_risk_level.get(cn, 0) for cn in known_cores), default=0)
-            primary_core = known_cores[0] if known_cores else None
-            over_cap = (
-                primary_core is not None
-                and (max_risk >= 1 or is_same_up)
-                and active_core_counts[primary_core] >= self.hub_cap
-            )
-
-            if is_true_dual:
-                decisions[c["contract_id"]] = (
-                    CandidateDecision.ACCEPT if c["margin"] >= 2.8 else CandidateDecision.REJECT
-                )
-                if decisions[c["contract_id"]] == CandidateDecision.ACCEPT:
-                    projected_active += 1
-            elif max_risk >= 2 or over_cap or c["has_direct_miss"] or (is_same_up and max_risk >= 1):
-                m_red = c["fee"] - c["cost"] * (1.0 + ledger["redundancy_recurring_cost_ratio"])
-                if c["duration"] >= 6 and m_red * c["duration"] - ledger["redundancy_setup_cost_k"] > 5.0:
-                    decisions[c["contract_id"]] = CandidateDecision.ACCEPT_WITH_REDUNDANCY
-                    projected_active += 1
-                else:
-                    decisions[c["contract_id"]] = CandidateDecision.REJECT
-            elif is_same_up or max_risk == 1 or c["rev_risk"] == "high":
-                if c["margin"] >= 6.0 and (primary_core is None or active_core_counts[primary_core] < self.hub_cap):
-                    decisions[c["contract_id"]] = CandidateDecision.ACCEPT
-                    projected_active += 1
-                    if primary_core:
-                        active_core_counts[primary_core] += 1
-                else:
-                    decisions[c["contract_id"]] = CandidateDecision.REJECT
-            else:
-                if c["margin"] >= 3.2:
-                    decisions[c["contract_id"]] = CandidateDecision.ACCEPT
-                    projected_active += 1
-                    if primary_core:
-                        active_core_counts[primary_core] += 1
-                else:
-                    decisions[c["contract_id"]] = CandidateDecision.REJECT
-
-        next_posture = Posture.STRICT if projected_active >= 12 else Posture.BALANCED
-        return ActionBundle(
-            next_posture=next_posture,
-            candidate_decisions=decisions,
-            mitigate_active_ids=tuple(mitigates),
-            early_exit_ids=tuple(exits),
-        )
+                self._probe_vendor_and_relay(harness, vn, vendor_names, known_relay_names)
 
 
 _SMALL_LLM_EXTRACTOR_SYSTEM = (
@@ -729,38 +711,4 @@ class SmallLLMSingleDocAgent:
             ext["contract_id"] = cb["contract_id"]
             cands.append(ext)
 
-        cands.sort(key=lambda x: x["margin"] * x["duration"], reverse=True)
-        decisions: dict[str, CandidateDecision] = {}
-        for c in cands:
-            margin = c["margin"]
-            if c["is_dual_claimed"]:
-                decisions[c["contract_id"]] = (
-                    CandidateDecision.ACCEPT if margin >= 3.2 else CandidateDecision.REJECT
-                )
-                continue
-            if c["has_direct_miss"] or c["rev_risk"] == "high":
-                m_red = c["fee"] - c["cost"] * (1.0 + ledger["redundancy_recurring_cost_ratio"])
-                if c["duration"] >= 6 and m_red * c["duration"] - ledger["redundancy_setup_cost_k"] > 8.0:
-                    decisions[c["contract_id"]] = CandidateDecision.ACCEPT_WITH_REDUNDANCY
-                else:
-                    decisions[c["contract_id"]] = CandidateDecision.REJECT
-            elif c["rev_risk"] == "medium":
-                decisions[c["contract_id"]] = (
-                    CandidateDecision.ACCEPT if margin >= 5.5 else CandidateDecision.REJECT
-                )
-            else:
-                decisions[c["contract_id"]] = (
-                    CandidateDecision.ACCEPT if margin >= 3.2 else CandidateDecision.REJECT
-                )
-
-        exits = tuple(
-            ac["contract_id"]
-            for ac in ov["active_contracts"]
-            if ac["breach_count"] >= 1 and ac["remaining_periods"] >= 3 and not ac["mitigated"]
-        )
-        next_posture = Posture.STRICT if ov["reputation"] < 0.65 else Posture.BALANCED
-        return ActionBundle(
-            next_posture=next_posture,
-            candidate_decisions=decisions,
-            early_exit_ids=exits,
-        )
+        return _build_single_doc_action_bundle(cands, ov, ledger)

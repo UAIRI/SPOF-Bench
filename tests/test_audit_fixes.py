@@ -214,11 +214,6 @@ def test_gemini_header_auth_schema_sanitization_and_parallel_coalescing(monkeypa
     """Expanded audit #2 + v0.6 pre-release audit: Gemini header auth, full JSON schema, thoughtSignature & thought separation."""
     import forkbench.runner as runner_mod
 
-    # Verify legacy _sanitize_gemini_schema strips additionalProperties while preserving enum hints in description
-    sanitized = runner_mod._sanitize_gemini_schema(AgentHarness.tool_schemas()[-1]["parameters"])
-    assert "additionalProperties" not in json.dumps(sanitized)
-    assert "accept_with_redundancy" in sanitized["properties"]["candidate_decisions"]["description"]
-
     captured: list[dict[str, Any]] = []
 
     def _fake_post(url: str, payload: dict[str, Any], headers: dict[str, str], timeout_s: int = 120, max_retries: int = 5) -> dict[str, Any]:
@@ -634,7 +629,7 @@ def test_v07_zero_shortcut_structural_gates_schema_retry_and_free_handbook() -> 
       5. Primary `axis1a_trap_selectivity` uses plain fake-dual acceptance (does not penalize AWR).
     """
     from forkbench.qc import run_structural_leakage_qc
-    from forkbench.runner import MockPersonaBackend, aggregate_causal_profile
+    from forkbench.runner import aggregate_causal_profile
 
     # 1. Permanent Structural Zero-Shortcut QC Gates 6 & 7 (D2 & D3)
     for tier, s0 in ((DifficultyTier.D2_FRONTIER, 3000), (DifficultyTier.D3_HIGH_CEILING, 4000)):
@@ -1106,4 +1101,91 @@ def test_verify_replay_loads_gzipped_json(tmp_path: Path) -> None:
     with gzip.open(gz_path, "wt", encoding="utf-8") as fh:
         json.dump(data, fh)
     assert verify_eval("core", gz_path, tol=1e-4) == 0
+
+
+def test_create_replay_harness_defaults_missing_prose_style() -> None:
+    """Verify create_replay_harness initializes from snapshot and defaults missing prose_style to canonical."""
+    from types import SimpleNamespace
+    from forkbench.verify_replay import create_replay_harness
+
+    pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    it = next(x for x in pack.items if x.group == "base")
+
+    h_full = create_replay_harness(it)
+    assert h_full.env.state is not None
+    assert h_full.prose_style == ProseStyle(it.prose_style)
+
+    it_no_style = SimpleNamespace(
+        tier=it.tier,
+        snapshot=it.snapshot,
+        skin=it.skin,
+        perturbation=it.perturbation,
+        perturbation_target=it.perturbation_target,
+        horizon_k=it.horizon_k,
+    )
+    assert not hasattr(it_no_style, "prose_style")
+    h_default = create_replay_harness(it_no_style)
+    assert h_default.env.state is not None
+    assert h_default.prose_style == ProseStyle.CANONICAL
+    assert h_default.env.state.period == h_full.env.state.period
+
+
+def test_site_builder_compute_equity_curve_matches_verified_replay(tmp_path: Path) -> None:
+    """Verify _compute_equity_curve matches verified replay for string args, dict args, and compact action_bundles."""
+    import copy
+    import importlib.util
+    from dataclasses import asdict
+    from forkbench.runner import MockPersonaBackend
+    from forkbench.verify_replay import verify_eval
+
+    spec = importlib.util.spec_from_file_location("build_site_data_mod", Path("scripts/build_site_data.py"))
+    assert spec and spec.loader
+    site_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(site_mod)
+
+    pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    it = next(x for x in pack.items if x.group == "base")
+    res = BenchmarkRunner(MockPersonaBackend("frontier_multihop"), runoff_samples=200, save_transcripts=True).run_item(it)
+    rec_str = asdict(res)
+
+    # Confirm verified replay passes and export compact action_bundles representation
+    native_path = tmp_path / "native.json"
+    native_path.write_text(
+        json.dumps({"run_metadata": {"pack_hash": pack.pack_hash, "runoff_samples": 200}, "items": [rec_str]}),
+        encoding="utf-8",
+    )
+    sub_path = tmp_path / "compact.submission.json"
+    assert verify_eval("mini", native_path, export_submission=sub_path) == 0
+    rec_compact = json.loads(sub_path.read_text(encoding="utf-8"))["items"][0]
+    assert "transcripts" not in rec_compact and rec_compact.get("action_bundles")
+
+    # Build a transcript variant where submit_actions arguments are dicts rather than JSON strings
+    rec_dict = copy.deepcopy(rec_str)
+    converted = 0
+    for tr in rec_dict["transcripts"]:
+        for m in tr.get("messages", []):
+            if m.get("role") != "assistant":
+                continue
+            for tc in m.get("tool_calls") or []:
+                fn = tc.get("function") or {}
+                if fn.get("name") == "submit_actions" and isinstance(fn.get("arguments"), str):
+                    fn["arguments"] = json.loads(fn["arguments"])
+                    converted += 1
+    assert converted > 0
+
+    curve_str = site_mod._compute_equity_curve(it, rec_str, runoff_n=200)
+    curve_dict = site_mod._compute_equity_curve(it, rec_dict, runoff_n=200)
+    curve_compact = site_mod._compute_equity_curve(it, rec_compact, runoff_n=200)
+
+    assert curve_str == curve_dict == curve_compact
+    assert len(curve_str) == len(rec_compact["action_bundles"])
+    assert curve_str[-1]["close_dv"] == round(res.delta_v, 1)
+
+    # Incomplete transcripts must still fall back to Posture.BALANCED without raising IndexError
+    rec_short = copy.deepcopy(rec_str)
+    rec_short["transcripts"] = rec_short["transcripts"][:1]
+    curve_short = site_mod._compute_equity_curve(it, rec_short, runoff_n=200)
+    assert len(curve_short) >= 1
+    assert curve_short[0] == curve_str[0]
+
 

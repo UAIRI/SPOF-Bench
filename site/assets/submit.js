@@ -1,7 +1,7 @@
 /* Interactive Run Configurator, Client-Side .submission.json Preflight Validator,
    Pre-Run API Cost Estimator & Pack Checksum Registry for SPOF-Bench v0.7.0 */
 (function () {
-  const { esc, loadJSON, copyText } = window.SPOF;
+  const { esc, loadJSON, copyText, withDataLoader } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   const MAX_SUBMISSION_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -625,11 +625,13 @@
     });
   }
 
-  async function init() {
+  let estimatorBound = false;
+
+  function bindEstimatorOnce() {
+    if (estimatorBound) return;
+    estimatorBound = true;
     bindConfigurator();
     bindPreflightDropzone();
-    updateLiveCommands();
-    renderPendingPreflight();
 
     const ids = ["est-pack", "est-profile", "est-currency", "est-in", "est-cache", "est-out", "est-hit"];
     ids.forEach((id) => {
@@ -661,21 +663,45 @@
         renderPendingPreflight();
       }
     });
+  }
 
+  function init() {
+    bindEstimatorOnce();
+    updateLiveCommands();
+    renderPendingPreflight();
     syncSelectLabels();
     calc();
-    PACK_DATA = await loadJSON("data/benchmark_data.json");
-    renderPackTable();
-    if (lastValidation && lastLoadedFile) {
-      renderValidationResult(validateSubmissionObject(lastValidation.parsed, lastValidation.size), lastLoadedFile);
-    } else {
-      renderPendingPreflight();
-    }
+
+    const loader = withDataLoader({
+      fetcher: () => loadJSON("data/benchmark_data.json"),
+      targets: [
+        {
+          target: "#pack-sha-tbody",
+          variant: "inline",
+          colspan: 4,
+          loadingKey: "load.loadingChecksums",
+          loadingFallback: "Loading frozen pack checksums...",
+          titleKey: "load.errorChecksums",
+          titleFallback: "Could not load frozen pack checksums",
+        },
+      ],
+      openDetailsOnError: ["details.tech-drawer"],
+      onSuccess: (data) => {
+        PACK_DATA = data;
+        renderPackTable();
+        if (lastValidation && lastLoadedFile) {
+          renderValidationResult(validateSubmissionObject(lastValidation.parsed, lastValidation.size), lastLoadedFile);
+        } else {
+          renderPendingPreflight();
+        }
+      },
+    });
+    return loader.run();
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     if (document.getElementById("est-pack") || document.getElementById("run-configurator")) {
-      init().catch((err) => console.error(err));
+      init();
     }
   });
 })();

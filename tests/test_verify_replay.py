@@ -15,7 +15,6 @@ from typing import Any
 import pytest
 
 from forkbench.benchmark_pack import BenchmarkPack, resolve_pack_path
-from forkbench.harness import AgentHarness
 from forkbench.runner import (
     BenchmarkRunner,
     LLMBackend,

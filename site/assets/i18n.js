@@ -144,6 +144,14 @@ window.SPOF_I18N = (function () {
       "home.pareto.kicker": "Capability profile",
       "home.pareto.title": "Net gain against selectivity, loss cutting, and primary checks",
       "home.pareto.desc": "Dashed lines mark non-AI reference policies for the active split.",
+      "home.pareto.emptyDmProbeTitle": "Primary-doc % does not apply to Decision Models",
+      "home.pareto.emptyDmProbeBody": "Full-context Decision Models receive all disclosures inline and perform 0 budgeted checks.",
+      "home.pareto.emptyGenericTitle": "No models plotted for this view",
+      "home.pareto.emptyGenericBody": "No models match the active protocol, split, and X-axis metric.",
+      "home.pareto.emptyActionTrapsel": "Switch to Backup selectivity",
+      "home.pareto.emptyActionAll": "Show All Protocols",
+      "home.pareto.legendEmptyDmProbe": "No models plotted for Decision Models on Primary-doc %",
+      "home.pareto.legendEmptyGeneric": "No models plotted for the active filter",
       "home.xaxis.trapsel": "Backup selectivity",
       "home.xaxis.actrec": "Loss-cut rate",
       "home.xaxis.probe": "Primary-doc %",
@@ -473,6 +481,29 @@ window.SPOF_I18N = (function () {
       "e404.p": "Return to the SPOF-Bench leaderboard or try a 60-second interactive round.",
       "e404.b1": "Leaderboard",
       "e404.b2": "Try a round",
+
+      // Shared Data Loader & Recovery UI
+      "load.loading": "Loading data...",
+      "load.loadingLeaderboard": "Loading leaderboard data...",
+      "load.loadingReplays": "Loading case study replays...",
+      "load.loadingPlay": "Loading interactive round...",
+      "load.loadingMethodology": "Loading validation and statistical tables...",
+      "load.loadingChecksums": "Loading frozen pack checksums...",
+      "load.badge": "Data unavailable",
+      "load.errorTitle": "Could not load data",
+      "load.errorLeaderboard": "Could not load interactive leaderboard data",
+      "load.errorReplays": "Could not load case study replays",
+      "load.errorPlay": "Could not load interactive round",
+      "load.errorMethodology": "Could not load validation and statistical data",
+      "load.errorChecksums": "Could not load frozen pack checksums",
+      "load.errorDesc": "The dataset failed to load due to a network or server error. Check your connection and try again.",
+      "load.errorReplaysDesc": "The replay dataset failed to load due to a network or server error. Check your connection and try again.",
+      "load.errorPlayDesc": "The interactive round dataset failed to load due to a network or server error. Check your connection and try again.",
+      "load.errorCause": "Details:",
+      "load.retry": "Retry loading",
+      "load.retrying": "Retrying...",
+      "load.backLeaderboard": "Back to Leaderboard",
+      "load.lbStaticNotice": "Static leaderboard rows remain readable, but interactive filtering, sorting, and row expansion are unavailable until data loads.",
     },
 
     zh: {
@@ -615,6 +646,14 @@ window.SPOF_I18N = (function () {
       "home.pareto.kicker": "能力画像",
       "home.pareto.title": "净收益与选择性、止损率及一手查档的关系",
       "home.pareto.desc": "水平虚线标示当前子集下的非模型对照策略。",
+      "home.pareto.emptyDmProbeTitle": "一手文档占比不适用于决策型模型",
+      "home.pareto.emptyDmProbeBody": "全量披露决策型模型在每期直接接收全部披露信息，不执行限额查档。",
+      "home.pareto.emptyGenericTitle": "当前视图无可绘制模型",
+      "home.pareto.emptyGenericBody": "当前协议、子集与横轴指标组合下暂无可绘制的模型数据。",
+      "home.pareto.emptyActionTrapsel": "切换至备份签约选择性",
+      "home.pareto.emptyActionAll": "显示全部协议",
+      "home.pareto.legendEmptyDmProbe": "决策型模型在一手文档占比维度无可绘制模型",
+      "home.pareto.legendEmptyGeneric": "当前筛选条件下无可绘制模型",
       "home.xaxis.trapsel": "备份签约选择性",
       "home.xaxis.actrec": "主动止损率",
       "home.xaxis.probe": "一手文档占比",
@@ -944,17 +983,56 @@ window.SPOF_I18N = (function () {
       "e404.p": "请返回 SPOF-Bench 榜单，或体验 60 秒互动回合。",
       "e404.b1": "返回榜单",
       "e404.b2": "亲自试一局",
+
+      // Shared Data Loader & Recovery UI
+      "load.loading": "正在加载数据...",
+      "load.loadingLeaderboard": "正在加载榜单数据...",
+      "load.loadingReplays": "正在加载案例回放...",
+      "load.loadingPlay": "正在加载互动回合...",
+      "load.loadingMethodology": "正在加载校验与统计检验表...",
+      "load.loadingChecksums": "正在加载冻结题包校验码...",
+      "load.badge": "数据暂不可用",
+      "load.errorTitle": "无法加载数据",
+      "load.errorLeaderboard": "无法加载交互式榜单数据",
+      "load.errorReplays": "无法加载案例回放",
+      "load.errorPlay": "无法加载互动回合",
+      "load.errorMethodology": "无法加载校验与统计检验数据",
+      "load.errorChecksums": "无法加载冻结题包校验码",
+      "load.errorDesc": "数据集因网络或服务端错误未能加载，请检查网络连接后重试。",
+      "load.errorReplaysDesc": "案例回放数据集因网络或服务端错误未能加载，请检查网络连接后重试。",
+      "load.errorPlayDesc": "互动回合数据集因网络或服务端错误未能加载，请检查网络连接后重试。",
+      "load.errorCause": "错误详情：",
+      "load.retry": "重新加载",
+      "load.retrying": "正在重试...",
+      "load.backLeaderboard": "返回榜单",
+      "load.lbStaticNotice": "当前静态榜单仍可浏览，但筛选、排序与行展开等交互功能在数据加载完成前暂不可用。",
     },
   };
+
+  function safeStorageGet(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function safeStorageSet(key, value) {
+    try {
+      window.localStorage.setItem(key, value);
+    } catch (_) {
+      // Restricted browser storage context: fall back to in-memory language state
+    }
+  }
 
   function detectLang() {
     const params = new URLSearchParams(window.location.search);
     const q = params.get("lang");
     if (q === "zh" || q === "en") {
-      localStorage.setItem("spof-lang", q);
+      safeStorageSet("spof-lang", q);
       return q;
     }
-    const saved = localStorage.getItem("spof-lang");
+    const saved = safeStorageGet("spof-lang");
     if (saved === "zh" || saved === "en") return saved;
     return "en";
   }
@@ -1000,12 +1078,14 @@ window.SPOF_I18N = (function () {
   function setLang(lang) {
     if (lang !== "en" && lang !== "zh") return;
     currentLang = lang;
-    localStorage.setItem("spof-lang", lang);
-    const url = new URL(window.location.href);
-    if (url.searchParams.has("lang")) {
-      url.searchParams.set("lang", lang);
-      history.replaceState(null, "", url.toString());
-    }
+    safeStorageSet("spof-lang", lang);
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("lang")) {
+        url.searchParams.set("lang", lang);
+        history.replaceState(null, "", url.toString());
+      }
+    } catch (_) {}
     applyDOM();
     window.dispatchEvent(new CustomEvent("spof:langchange", { detail: { lang } }));
   }
