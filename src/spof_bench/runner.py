@@ -23,6 +23,7 @@ import os
 import re
 import ssl
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -30,11 +31,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from abc import ABC, abstractmethod
+from collections import deque
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 import numpy as np
 from scipy import stats as scipy_stats
@@ -2958,6 +2961,209 @@ class ItemEvaluationController:
         return result, end_hash
 
 
+def _format_duration(seconds: float) -> str:
+    """Format a duration in seconds into a compact human-readable string."""
+    total = max(0, int(round(seconds)))
+    if total < 60:
+        return f"{total}s"
+    mins, secs = divmod(total, 60)
+    if mins < 60:
+        return f"{mins}m{secs:02d}s"
+    hours, mins = divmod(mins, 60)
+    return f"{hours}h{mins:02d}m{secs:02d}s"
+
+
+def _format_usd(amount: float) -> str:
+    """Format an estimated USD cost compactly without hiding small runs as $0.00."""
+    val = max(0.0, float(amount))
+    if val >= 1.0:
+        return f"${val:.2f}"
+    return f"${val:.4f}"
+
+
+class PackProgressReporter:
+    """Stdlib-only stderr progress reporter with rolling ETA and live USD cost estimate.
+
+    Renders a single-line carriage-return progress bar on interactive TTY streams and
+    plain newline-delimited status lines on piped/non-TTY streams.
+    """
+
+    def __init__(
+        self,
+        total: int,
+        *,
+        initial_completed: int = 0,
+        initial_usage: TokenUsage | None = None,
+        stream: TextIO | None = None,
+        is_tty: bool | None = None,
+        verbose: bool = False,
+        quiet: bool = False,
+        bar_width: int = 20,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.total = max(0, int(total))
+        self.initial_completed = max(0, int(initial_completed))
+        self.completed = self.initial_completed
+        self.session_completed = 0
+        self.failed = 0
+        self.cumulative_usage = TokenUsage()
+        if initial_usage is not None:
+            self.cumulative_usage.add(initial_usage)
+        self.stream: TextIO = sys.stderr if stream is None else stream
+        if is_tty is None:
+            isatty_fn = getattr(self.stream, "isatty", None)
+            self.is_tty = bool(isatty_fn()) if callable(isatty_fn) else False
+        else:
+            self.is_tty = bool(is_tty)
+        self.verbose = bool(verbose)
+        self.quiet = bool(quiet)
+        self.bar_width = max(4, int(bar_width))
+        self._clock = clock
+        self._start_time = self._clock()
+        self._window: deque[tuple[float, int]] = deque(
+            [(self._start_time, 0)], maxlen=16
+        )
+        self._last_line_len = 0
+        self._tty_active = False
+        self._rendered = False
+
+    def _elapsed_and_eta(self) -> tuple[float, float | None]:
+        now = self._clock()
+        elapsed = max(0.0, now - self._start_time)
+        remaining = max(0, self.total - self.completed)
+        if remaining == 0:
+            return elapsed, 0.0
+        if self.session_completed <= 0:
+            return elapsed, None
+        oldest_t, oldest_done = self._window[0]
+        window_dt = now - oldest_t
+        window_done = self.session_completed - oldest_done
+        if window_done > 0 and window_dt > 0.0:
+            rate_sec_per_item = window_dt / window_done
+        else:
+            rate_sec_per_item = elapsed / self.session_completed
+        return elapsed, rate_sec_per_item * remaining
+
+    def _format_bar(self) -> str:
+        ratio = 1.0 if self.total == 0 else min(1.0, self.completed / self.total)
+        filled = int(round(ratio * self.bar_width))
+        return "#" * filled + "-" * (self.bar_width - filled)
+
+    def _write_tty_line(self, line: str) -> None:
+        pad = max(0, self._last_line_len - len(line))
+        self.stream.write(f"\r{line}{' ' * pad}")
+        self.stream.flush()
+        self._last_line_len = len(line)
+        self._tty_active = True
+        self._rendered = True
+
+    def _clear_tty_line(self) -> None:
+        if self._tty_active:
+            self.stream.write("\r" + " " * self._last_line_len + "\r")
+            self.stream.flush()
+            self._last_line_len = 0
+            self._tty_active = False
+
+    def update(
+        self,
+        *,
+        item: ForkItem | None = None,
+        result: ItemRunResult | None = None,
+        item_duration: float | None = None,
+    ) -> None:
+        self.completed += 1
+        self.session_completed += 1
+        if result is not None:
+            self.cumulative_usage.add(result.usage)
+        now = self._clock()
+        self._window.append((now, self.session_completed))
+        if self.quiet:
+            return
+
+        elapsed, eta = self._elapsed_and_eta()
+        elapsed_str = _format_duration(elapsed)
+        eta_str = "--" if eta is None else _format_duration(eta)
+        cost_str = _format_usd(self.cumulative_usage.estimate_usd())
+        pct = 100.0 if self.total == 0 else (100.0 * self.completed / self.total)
+
+        if self.verbose and item is not None and result is not None:
+            self._clear_tty_line()
+            dt_str = f"{item_duration:.1f}s | " if item_duration is not None else ""
+            self.stream.write(
+                f"[{self.completed:02d}/{self.total:02d}] {item.item_id:<28s} "
+                f"({item.tier}/{item.group:<13s}) ΔV={result.delta_v:+7.1f} "
+                f"norm={result.normalized_score * 100:+5.1f}% probes={result.probes_used:2d} "
+                f"mask={result.masked_actions_count} tok={result.usage.total_tokens:6d} "
+                f"({dt_str}elapsed {elapsed_str} | ETA {eta_str} | est {cost_str})\n"
+            )
+            self.stream.flush()
+            self._rendered = True
+            return
+
+        if self.is_tty:
+            bar = self._format_bar()
+            line = (
+                f"[{bar}] {self.completed}/{self.total} ({pct:5.1f}%) | "
+                f"elapsed {elapsed_str} | ETA {eta_str} | est {cost_str}"
+            )
+            self._write_tty_line(line)
+        else:
+            item_part = f" | {item.item_id}" if item is not None else ""
+            self.stream.write(
+                f"[{self.completed}/{self.total}] {pct:5.1f}%{item_part} | "
+                f"elapsed {elapsed_str} | ETA {eta_str} | est {cost_str}\n"
+            )
+            self.stream.flush()
+            self._rendered = True
+
+    def record_error(self, *, item: ForkItem, error: Exception) -> None:
+        self.completed += 1
+        self.session_completed += 1
+        self.failed += 1
+        self._window.append((self._clock(), self.session_completed))
+        if self.quiet:
+            return
+        self._clear_tty_line()
+        elapsed, eta = self._elapsed_and_eta()
+        elapsed_str = _format_duration(elapsed)
+        eta_str = "--" if eta is None else _format_duration(eta)
+        cost_str = _format_usd(self.cumulative_usage.estimate_usd())
+        self.stream.write(
+            f"[error] [{self.completed}/{self.total}] {item.item_id} "
+            f"({item.tier}/{item.group}): {type(error).__name__}: {error} "
+            f"(elapsed {elapsed_str} | ETA {eta_str} | est {cost_str})\n"
+        )
+        self.stream.flush()
+        self._rendered = True
+
+    def finish(self) -> None:
+        if self.quiet:
+            return
+        if not self._rendered and self.total > 0 and self.completed > 0:
+            elapsed, eta = self._elapsed_and_eta()
+            elapsed_str = _format_duration(elapsed)
+            eta_str = "--" if eta is None else _format_duration(eta)
+            cost_str = _format_usd(self.cumulative_usage.estimate_usd())
+            pct = 100.0 * self.completed / self.total
+            if self.is_tty:
+                bar = self._format_bar()
+                self._write_tty_line(
+                    f"[{bar}] {self.completed}/{self.total} ({pct:5.1f}%) | "
+                    f"elapsed {elapsed_str} | ETA {eta_str} | est {cost_str}"
+                )
+            else:
+                self.stream.write(
+                    f"[{self.completed}/{self.total}] {pct:5.1f}% | "
+                    f"elapsed {elapsed_str} | ETA {eta_str} | est {cost_str}\n"
+                )
+                self.stream.flush()
+                self._rendered = True
+        if self._tty_active:
+            self.stream.write("\n")
+            self.stream.flush()
+            self._tty_active = False
+
+
 class BenchmarkRunner:
     """Runs any LLMBackend across a frozen BenchmarkPack with re-prompting & full audit transcripts."""
 
@@ -2966,7 +3172,7 @@ class BenchmarkRunner:
         backend: LLMBackend,
         max_tool_rounds_per_period: int = 12,
         runoff_samples: int = 1500,
-        save_transcripts: bool = False,
+        save_transcripts: bool = True,
         eval_framing_mode: str = "natural",
         full_context_ablation: bool = False,
     ):
@@ -3103,6 +3309,7 @@ class BenchmarkRunner:
         checkpoint_path: str | Path | None = None,
         verbose: bool = False,
         continue_on_error: bool = False,
+        quiet: bool = False,
     ) -> dict[str, Any]:
         done_by_id: dict[str, ItemRunResult] = {}
         failed_by_id: dict[str, dict[str, Any]] = {}
@@ -3122,6 +3329,7 @@ class BenchmarkRunner:
                     if ln_idx == len(raw_lines) - 1:
                         print(
                             f"[resume warning] skipping truncated trailing checkpoint line in {ckpt_p}: {exc}",
+                            file=sys.stderr,
                             flush=True,
                         )
                         truncated_tail = True
@@ -3190,21 +3398,31 @@ class BenchmarkRunner:
                             os.unlink(tmp_path)
                         except OSError:
                             pass
-            if verbose and done_by_id:
+            if not quiet and done_by_id:
                 print(
                     f"[resume] loaded {len(done_by_id)} completed items from {ckpt_p}",
+                    file=sys.stderr,
                     flush=True,
                 )
 
         todo = [it for it in pack.items if it.item_id not in done_by_id]
         total_n = len(pack.items)
+        initial_usage = TokenUsage()
+        for prev_res in done_by_id.values():
+            initial_usage.add(prev_res.usage)
+        reporter = PackProgressReporter(
+            total=total_n,
+            initial_completed=len(done_by_id),
+            initial_usage=initial_usage,
+            verbose=verbose,
+            quiet=quiet,
+        )
         lock = threading.Lock()
-        t_start = time.time()
 
         def _exec(it: ForkItem) -> ItemRunResult:
-            t0 = time.time()
+            t0 = time.monotonic()
             res = self.run_item(it)
-            dt = time.time() - t0
+            dt = time.monotonic() - t0
             with lock:
                 done_by_id[it.item_id] = res
                 if ckpt_p:
@@ -3216,15 +3434,7 @@ class BenchmarkRunner:
                     rec_out["_ckpt_max_tool_rounds"] = self.max_tool_rounds
                     with ckpt_p.open("a", encoding="utf-8") as f:
                         f.write(json.dumps(rec_out, ensure_ascii=False) + "\n")
-                if verbose:
-                    print(
-                        f"[{len(done_by_id):02d}/{total_n:02d}] {it.item_id:<28s} "
-                        f"({it.tier}/{it.group:<13s}) ΔV={res.delta_v:+7.1f} "
-                        f"norm={res.normalized_score * 100:+5.1f}% probes={res.probes_used:2d} "
-                        f"mask={res.masked_actions_count} tok={res.usage.total_tokens:6d} "
-                        f"({dt:.1f}s | elapsed {time.time() - t_start:.0f}s)",
-                        flush=True,
-                    )
+                reporter.update(item=it, result=res, item_duration=dt)
             return res
 
         def _record_failure(it: ForkItem, exc: Exception) -> None:
@@ -3236,37 +3446,36 @@ class BenchmarkRunner:
                     "error_type": type(exc).__name__,
                     "error": str(exc),
                 }
-            if verbose:
-                print(
-                    f"[error] {it.item_id} ({it.tier}/{it.group}): {type(exc).__name__}: {exc}",
-                    flush=True,
-                )
+                reporter.record_error(item=it, error=exc)
 
         eff_workers = (
             1 if isinstance(self.backend, MockPersonaBackend) else max(1, max_workers)
         )
-        if eff_workers == 1:
-            for it in todo:
-                try:
-                    _exec(it)
-                except Exception as exc:
-                    if not continue_on_error:
-                        raise
-                    _record_failure(it, exc)
-        else:
-            pool = ThreadPoolExecutor(max_workers=eff_workers)
-            try:
-                fut_to_item = {pool.submit(_exec, it): it for it in todo}
-                for fut in as_completed(fut_to_item):
-                    it = fut_to_item[fut]
+        try:
+            if eff_workers == 1:
+                for it in todo:
                     try:
-                        fut.result()
+                        _exec(it)
                     except Exception as exc:
                         if not continue_on_error:
                             raise
                         _record_failure(it, exc)
-            finally:
-                pool.shutdown(wait=True, cancel_futures=True)
+            else:
+                pool = ThreadPoolExecutor(max_workers=eff_workers)
+                try:
+                    fut_to_item = {pool.submit(_exec, it): it for it in todo}
+                    for fut in as_completed(fut_to_item):
+                        it = fut_to_item[fut]
+                        try:
+                            fut.result()
+                        except Exception as exc:
+                            if not continue_on_error:
+                                raise
+                            _record_failure(it, exc)
+                finally:
+                    pool.shutdown(wait=True, cancel_futures=True)
+        finally:
+            reporter.finish()
 
         ordered_results = [
             done_by_id[it.item_id] for it in pack.items if it.item_id in done_by_id

@@ -197,7 +197,7 @@ async def run_fork_item_async(
     max_tool_rounds: int = 12,
     eval_framing_mode: str = "natural",
     full_context_ablation: bool = False,
-    save_transcripts: bool = False,
+    save_transcripts: bool = True,
     executor: concurrent.futures.Executor | None = None,
 ) -> tuple[ItemRunResult, str]:
     """Run one ForkItem asynchronously with exact parity to `BenchmarkRunner.run_item()`.
