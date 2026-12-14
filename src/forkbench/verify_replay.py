@@ -142,9 +142,20 @@ def _reject_non_finite_constant(token: str) -> Any:
     raise _NonFiniteConstantError(f"Non-finite JSON constant not allowed: {token!r}")
 
 
+def _parse_finite_json_float(token: str) -> float:
+    val = float(token)
+    if not math.isfinite(val):
+        raise _NonFiniteConstantError(f"Non-finite JSON float literal not allowed: {token!r}")
+    return val
+
+
 def _strict_json_loads(raw_text: str, *, context: str = "JSON") -> Any:
     try:
-        return json.loads(raw_text, parse_constant=_reject_non_finite_constant)
+        return json.loads(
+            raw_text,
+            parse_constant=_reject_non_finite_constant,
+            parse_float=_parse_finite_json_float,
+        )
     except _NonFiniteConstantError:
         raise
     except (json.JSONDecodeError, TypeError, ValueError) as exc:
@@ -172,7 +183,10 @@ def _parse_finite_float(val: Any, *, field_name: str) -> float:
         raise ValueError(
             f"Invalid {field_name}: expected finite number, got {type(val).__name__} ({val!r})"
         )
-    fval = float(val)
+    try:
+        fval = float(val)
+    except OverflowError as exc:
+        raise ValueError(f"Non-finite/overflowing {field_name}: {val!r}") from exc
     if not math.isfinite(fval):
         raise ValueError(f"Non-finite {field_name}: {val!r}")
     return fval
@@ -182,7 +196,11 @@ def _assert_all_finite(obj: Any, *, path: str = "payload") -> None:
     if isinstance(obj, bool) or obj is None or isinstance(obj, str):
         return
     if isinstance(obj, (int, float)):
-        if not math.isfinite(float(obj)):
+        try:
+            fval = float(obj)
+        except OverflowError as exc:
+            raise ValueError(f"Overflowing numeric value at {path}: {obj!r}") from exc
+        if not math.isfinite(fval):
             raise ValueError(f"Non-finite numeric value at {path}: {obj!r}")
         return
     if isinstance(obj, dict):
@@ -199,7 +217,10 @@ def _json_equal_strict(a: Any, b: Any) -> bool:
     if isinstance(a, bool) or isinstance(b, bool):
         return isinstance(a, bool) and isinstance(b, bool) and a == b
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        fa, fb = float(a), float(b)
+        try:
+            fa, fb = float(a), float(b)
+        except OverflowError:
+            return False
         return math.isfinite(fa) and math.isfinite(fb) and fa == fb
     if type(a) is not type(b):
         return False
@@ -224,7 +245,10 @@ def _profile_values_match(reported: Any, expected: Any, *, tol: float) -> bool:
     if isinstance(expected, float):
         if isinstance(reported, bool) or not isinstance(reported, (int, float)):
             return False
-        fr = float(reported)
+        try:
+            fr = float(reported)
+        except OverflowError:
+            return False
         return math.isfinite(fr) and math.isfinite(expected) and abs(fr - expected) <= tol
     if isinstance(expected, str):
         return isinstance(reported, str) and reported == expected
@@ -327,14 +351,19 @@ def extract_actions(rec: dict[str, Any]) -> list[ActionBundle]:
         for m in msgs:
             if not isinstance(m, dict):
                 continue
-            if m.get("role") == "tool" and m.get("tool_call_id"):
+            if m.get("role") == "tool" and "tool_call_id" in m and m["tool_call_id"] is not None:
+                tcid = m["tool_call_id"]
+                if not isinstance(tcid, str):
+                    raise ValueError(f"Transcript tool_call_id must be str, got {type(tcid).__name__}")
+                if not tcid:
+                    continue
                 try:
                     parsed = _strict_json_loads(m.get("content") or "{}", context="tool response")
-                    tool_resp_by_id[m["tool_call_id"]] = parsed if isinstance(parsed, dict) else {}
+                    tool_resp_by_id[tcid] = parsed if isinstance(parsed, dict) else {}
                 except _NonFiniteConstantError:
                     raise
                 except Exception:
-                    tool_resp_by_id[m["tool_call_id"]] = {}
+                    tool_resp_by_id[tcid] = {}
 
         accepted_args: dict[str, Any] | None = None
         for m in msgs:
@@ -346,7 +375,12 @@ def extract_actions(rec: dict[str, Any]) -> list[ActionBundle]:
                 fn = tc.get("function") or {}
                 if not isinstance(fn, dict) or fn.get("name") != "submit_actions":
                     continue
-                resp = tool_resp_by_id.get(tc.get("id", ""), {})
+                raw_tcid = tc.get("id", "")
+                if raw_tcid is None:
+                    raw_tcid = ""
+                if not isinstance(raw_tcid, str):
+                    raise ValueError(f"Transcript tool_call id must be str, got {type(raw_tcid).__name__}")
+                resp = tool_resp_by_id.get(raw_tcid, {})
                 rstatus = str(resp.get("status", ""))
                 if rstatus == "error_invalid_schema":
                     continue
@@ -382,6 +416,8 @@ def _extract_inspect_task_meta(ev: Any, run_meta: dict[str, Any]) -> None:
         for key in ("runoff_samples", "eval_framing_mode", "full_context_ablation", "max_tool_rounds_per_period"):
             if key in task_args:
                 run_meta[key] = task_args[key]
+        if "max_tool_rounds" in task_args and "max_tool_rounds_per_period" not in run_meta:
+            run_meta["max_tool_rounds_per_period"] = task_args["max_tool_rounds"]
 
 
 def load_eval_payload(eval_path: Path) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any] | None]:
@@ -537,8 +573,27 @@ def _replay_item_strict_transcripts(
         )
 
     cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
-    expose_meta = run_meta.get("eval_framing_mode") == "explicit_eval"
-    full_ctx = bool(run_meta.get("full_context_ablation", False))
+    raw_framing = run_meta.get("eval_framing_mode")
+    if raw_framing is None:
+        expose_meta = False
+    elif isinstance(raw_framing, str) and raw_framing in ("natural", "explicit_eval"):
+        expose_meta = raw_framing == "explicit_eval"
+    else:
+        raise ValueError(
+            f"Invalid run_metadata.eval_framing_mode: expected 'natural' or 'explicit_eval', got {raw_framing!r}"
+        )
+
+    raw_full_ctx = run_meta.get("full_context_ablation", False)
+    if raw_full_ctx is None:
+        full_ctx = False
+    elif isinstance(raw_full_ctx, bool):
+        full_ctx = raw_full_ctx
+    else:
+        raise ValueError(
+            f"Invalid run_metadata.full_context_ablation: expected bool, "
+            f"got {type(raw_full_ctx).__name__} ({raw_full_ctx!r})"
+        )
+
     h, _ = AgentHarness.from_snapshot(
         it.snapshot,
         config=cfg,
@@ -607,43 +662,45 @@ def _replay_item_strict_transcripts(
         ov = h.get_period_overview(agent_memo=it.snapshot.agent_memo if step_idx == 0 else None)
         pending_opp += len(ov.get("pending_breaches") or [])
 
-        # Skip leading system/user prompt messages and verify overview invariants if present
-        m_idx = 0
-        while m_idx < len(msgs) and msgs[m_idx].get("role") in ("system", "user"):
-            if msgs[m_idx].get("role") == "user":
-                u_content = msgs[m_idx].get("content")
-                if isinstance(u_content, str) and u_content.lstrip().startswith("{"):
-                    ov_rec = _strict_json_loads(
-                        u_content, context=f"item {it.item_id} period {tr_period} user overview"
-                    )
-                    if isinstance(ov_rec, dict):
-                        if "period" in ov_rec and not _json_equal_strict(ov_rec["period"], h.env.state.period):
-                            raise ValueError(
-                                f"item {it.item_id} period {tr_period} forged overview period: "
-                                f"{ov_rec['period']!r} != {h.env.state.period}"
-                            )
-                        if "probes_remaining" in ov_rec and not _json_equal_strict(
-                            ov_rec["probes_remaining"], cfg.probe_budget_per_period
-                        ):
-                            raise ValueError(
-                                f"item {it.item_id} period {tr_period} forged overview probes_remaining: "
-                                f"{ov_rec['probes_remaining']!r} != {cfg.probe_budget_per_period}"
-                            )
-                        if "rolling_notebook" in ov_rec and not _json_equal_strict(
-                            ov_rec["rolling_notebook"], h.notebook
-                        ):
-                            raise ValueError(
-                                f"item {it.item_id} period {tr_period} forged overview rolling_notebook"
-                            )
-                        if run_meta.get("full_context_ablation") is False and (
-                            "all_vendor_disclosures" in ov_rec or "all_relay_specs" in ov_rec
-                        ):
-                            raise ValueError(
-                                f"item {it.item_id} period {tr_period} forged full-context disclosures "
-                                "when full_context_ablation is False"
-                            )
-            m_idx += 1
+        # Strictly require leading [system, user(overview)] matching deterministic AgentHarness overview verbatim
+        if len(msgs) < 2 or msgs[0].get("role") != "system" or msgs[1].get("role") != "user":
+            raise ValueError(
+                f"item {it.item_id} period {tr_period} transcript must start with [system, user] overview messages"
+            )
+        if not isinstance(msgs[0].get("content"), str) or not isinstance(msgs[1].get("content"), str):
+            raise ValueError(
+                f"item {it.item_id} period {tr_period} leading system/user messages must have string content"
+            )
+        ov_rec = _strict_json_loads(
+            msgs[1]["content"], context=f"item {it.item_id} period {tr_period} user overview"
+        )
+        if not isinstance(ov_rec, dict):
+            raise ValueError(
+                f"item {it.item_id} period {tr_period} user overview must be a JSON object"
+            )
+        if not _json_equal_strict(ov_rec, ov):
+            if not full_ctx and ("all_vendor_disclosures" in ov_rec or "all_relay_specs" in ov_rec):
+                raise ValueError(
+                    f"item {it.item_id} period {tr_period} forged full-context disclosures "
+                    "when full_context_ablation is False"
+                )
+            extra_keys = sorted(set(ov_rec.keys()) - set(ov.keys()))
+            missing_keys = sorted(set(ov.keys()) - set(ov_rec.keys()))
+            diff_keys = sorted(
+                k for k in (set(ov_rec.keys()) & set(ov.keys())) if not _json_equal_strict(ov_rec[k], ov[k])
+            )
+            detail_parts: list[str] = []
+            if extra_keys:
+                detail_parts.append(f"unexpected keys={extra_keys[:5]}")
+            if missing_keys:
+                detail_parts.append(f"missing keys={missing_keys[:5]}")
+            if diff_keys:
+                detail_parts.append(f"mismatched keys={diff_keys[:5]}")
+            raise ValueError(
+                f"item {it.item_id} period {tr_period} forged overview ({'; '.join(detail_parts)})"
+            )
 
+        m_idx = 2
         submitted_action: ActionBundle | None = None
         reprompted_this_period = False
         schema_retried_this_period = False
@@ -662,6 +719,11 @@ def _replay_item_strict_transcripts(
                     f"item {it.item_id} period {tr_period} msg[{m_idx}] expected role='assistant', got {role!r}"
                 )
             assistant_turns += 1
+            if max_tool_rounds is not None and assistant_turns > max_tool_rounds:
+                raise ValueError(
+                    f"item {it.item_id} period {tr_period} exceeded max_tool_rounds_per_period "
+                    f"({assistant_turns} > {max_tool_rounds})"
+                )
             tool_calls = msg.get("tool_calls")
 
             if not tool_calls:

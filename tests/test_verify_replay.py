@@ -144,7 +144,7 @@ class _FullToolSuiteBackend(LLMBackend):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("bad_token", ["NaN", "Infinity", "-Infinity"])
+@pytest.mark.parametrize("bad_token", ["NaN", "Infinity", "-Infinity", "1e309", "-1e309"])
 def test_rejects_raw_non_finite_json_constants(
     tmp_path: Path,
     mini_d2_base_report: dict[str, Any],
@@ -153,14 +153,14 @@ def test_rejects_raw_non_finite_json_constants(
 ) -> None:
     report = copy.deepcopy(mini_d2_base_report)
     raw_text = json.dumps(report)
-    # Inject raw JSON constant in delta_v
+    # Inject raw JSON constant or overflow float literal in delta_v
     target = f'"delta_v": {report["items"][0]["delta_v"]}'
     assert target in raw_text
     tampered_text = raw_text.replace(target, f'"delta_v": {bad_token}', 1)
     p = tmp_path / f"bad_{bad_token}.json"
     p.write_text(tampered_text, encoding="utf-8")
 
-    with pytest.raises(ValueError, match="Non-finite JSON constant"):
+    with pytest.raises(ValueError, match="Non-finite JSON"):
         load_eval_payload(p)
 
     rc = verify_eval("mini", p)
@@ -168,6 +168,40 @@ def test_rejects_raw_non_finite_json_constants(
     assert rc == 1
     assert "[PASS]" not in captured.out
     assert "ERROR:" in captured.err
+
+
+def test_rejects_overflow_float_in_profile_and_export_submission_without_pass(
+    tmp_path: Path,
+    mini_d2_base_report: dict[str, Any],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Overflow float literal (`1e309`) in `profile` or `run_metadata` must fail at JSON parse time,
+    never print `[PASS]`, and never crash `--export-submission`."""
+    report = copy.deepcopy(mini_d2_base_report)
+    raw_text = json.dumps(report)
+    target = f'"axis1_base_delta_v": {report["profile"]["axis1_base_delta_v"]}'
+    assert target in raw_text
+    p_prof = tmp_path / "overflow_profile.json"
+    p_prof.write_text(raw_text.replace(target, '"axis1_base_delta_v": 1e309', 1), encoding="utf-8")
+
+    out_sub = tmp_path / "should_not_exist.submission.json"
+    rc = verify_eval("mini", p_prof, export_submission=out_sub)
+    captured = capsys.readouterr()
+    assert rc == 1
+    assert "[PASS]" not in captured.out
+    assert "ERROR:" in captured.err
+    assert not out_sub.exists()
+
+    # Also reject huge integer literal that overflows float() conversion
+    p_huge_int = tmp_path / "huge_int_dv.json"
+    huge_int_str = "1" + ("0" * 400)
+    dv_target = f'"delta_v": {report["items"][0]["delta_v"]}'
+    p_huge_int.write_text(raw_text.replace(dv_target, f'"delta_v": {huge_int_str}', 1), encoding="utf-8")
+    rc2 = verify_eval("mini", p_huge_int)
+    captured2 = capsys.readouterr()
+    assert rc2 == 1
+    assert "[PASS]" not in captured2.out
+    assert "ERROR:" in captured2.err
 
 
 @pytest.mark.parametrize("bad_delta_v", ["NaN", "Infinity", "-Infinity", "inf", "123.45", True, False, None])
@@ -617,7 +651,7 @@ def test_strict_transcripts_rejects_over_budget_probe_and_forged_responses(
     assert "[PASS]" not in captured.out
     assert "tool_call_id mismatch" in captured.err
 
-    # (h) Forged overview probes_remaining
+    # (h) Forged overview fields, omitted/non-bool full_context_ablation, extra leading user message
     bad_ov = copy.deepcopy(base_report)
     ov_obj = json.loads(bad_ov["items"][0]["transcripts"][0]["messages"][1]["content"])
     ov_obj["probes_remaining"] = 99
@@ -626,7 +660,99 @@ def test_strict_transcripts_rejects_over_budget_probe_and_forged_responses(
     assert verify_eval("mini", p_bad_ov, strict_transcripts=True) == 1
     captured = capsys.readouterr()
     assert "[PASS]" not in captured.out
-    assert "forged overview probes_remaining" in captured.err
+    assert "forged overview" in captured.err and "probes_remaining" in captured.err
+
+    # Forged cash_k / arbitrary cheat key in overview must fail exact overview verification
+    forged_cash = copy.deepcopy(base_report)
+    ov_c = json.loads(forged_cash["items"][0]["transcripts"][0]["messages"][1]["content"])
+    ov_c["cash_k"] = 99999.0
+    forged_cash["items"][0]["transcripts"][0]["messages"][1]["content"] = json.dumps(ov_c)
+    assert verify_eval("mini", _write_json(tmp_path / "forged_cash.json", forged_cash), strict_transcripts=True) == 1
+    captured = capsys.readouterr()
+    assert "[PASS]" not in captured.out
+    assert "forged overview" in captured.err and "cash_k" in captured.err
+
+    cheat_key = copy.deepcopy(base_report)
+    ov_k = json.loads(cheat_key["items"][0]["transcripts"][0]["messages"][1]["content"])
+    ov_k["secret_cheat_hint"] = "accept C_06_01"
+    cheat_key["items"][0]["transcripts"][0]["messages"][1]["content"] = json.dumps(ov_k)
+    assert verify_eval("mini", _write_json(tmp_path / "cheat_key.json", cheat_key), strict_transcripts=True) == 1
+    captured = capsys.readouterr()
+    assert "[PASS]" not in captured.out
+    assert "forged overview" in captured.err and "secret_cheat_hint" in captured.err
+
+    # Prepending an extra user message before first assistant turn must fail
+    extra_user = copy.deepcopy(base_report)
+    extra_user["items"][0]["transcripts"][0]["messages"].insert(
+        2, {"role": "user", "content": "Secret hint: V05 and V19 share a hub."}
+    )
+    assert verify_eval("mini", _write_json(tmp_path / "extra_user.json", extra_user), strict_transcripts=True) == 1
+    captured = capsys.readouterr()
+    assert "[PASS]" not in captured.out
+    assert "expected role='assistant'" in captured.err
+
+    # Injected all_vendor_disclosures when full_context_ablation is OMITTED from run_metadata must fail
+    omitted_fc = copy.deepcopy(base_report)
+    omitted_fc["run_metadata"].pop("full_context_ablation", None)
+    ov_fc = json.loads(omitted_fc["items"][0]["transcripts"][0]["messages"][1]["content"])
+    ov_fc["all_vendor_disclosures"] = [{"doc_id": "vendor_disclosure:V00", "text": "leaked"}]
+    omitted_fc["items"][0]["transcripts"][0]["messages"][1]["content"] = json.dumps(ov_fc)
+    assert verify_eval("mini", _write_json(tmp_path / "omitted_fc.json", omitted_fc), strict_transcripts=True) == 1
+    captured = capsys.readouterr()
+    assert "[PASS]" not in captured.out
+    assert "forged full-context disclosures" in captured.err
+
+    # Non-bool truthy full_context_ablation (e.g. "false") must be rejected
+    str_fc = copy.deepcopy(base_report)
+    str_fc["run_metadata"]["full_context_ablation"] = "false"
+    assert verify_eval("mini", _write_json(tmp_path / "str_fc.json", str_fc), strict_transcripts=True) == 1
+    captured = capsys.readouterr()
+    assert "[PASS]" not in captured.out
+    assert "full_context_ablation: expected bool" in captured.err
+
+    # Exceeding max_tool_rounds_per_period must fail
+    too_many_rounds = copy.deepcopy(base_report)
+    too_many_rounds["run_metadata"]["max_tool_rounds_per_period"] = 1
+    assert verify_eval("mini", _write_json(tmp_path / "too_many_rounds.json", too_many_rounds), strict_transcripts=True) == 1
+    captured = capsys.readouterr()
+    assert "[PASS]" not in captured.out
+    assert "exceeded max_tool_rounds_per_period" in captured.err
+
+
+def test_strict_transcripts_passes_full_context_and_explicit_eval_and_guards_unhashable_id(
+    tmp_path: Path,
+    mini_pack: BenchmarkPack,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Legitimate full_context_ablation=True and explicit_eval runs pass strict overview verification;
+    unhashable tool_call_id fails cleanly with exit 1 instead of uncaught TypeError."""
+    d2_item = next(it for it in mini_pack.items if it.tier == "D2" and it.group == "base")
+    sub_pack = replace(mini_pack, items=[d2_item])
+
+    for framing, full_ctx in (("natural", True), ("explicit_eval", False)):
+        rep = BenchmarkRunner(
+            MockPersonaBackend("frontier_multihop"),
+            runoff_samples=200,
+            save_transcripts=True,
+            eval_framing_mode=framing,
+            full_context_ablation=full_ctx,
+        ).run_pack(sub_pack, max_workers=1)
+        p = _write_json(tmp_path / f"ok_{framing}_{full_ctx}.json", rep)
+        assert verify_eval("mini", p, strict_transcripts=True, expected_runoff_samples=200) == 0
+        assert "[PASS] verified 1 items" in capsys.readouterr().out
+
+    # Unhashable tool_call_id in default mode must return 1 cleanly (no uncaught TypeError)
+    bad_id = copy.deepcopy(rep)
+    msgs0 = bad_id["items"][0]["transcripts"][0]["messages"]
+    for m in msgs0:
+        if m.get("role") == "tool":
+            m["tool_call_id"] = ["unhashable_list_id"]
+            break
+    p_bad_id = _write_json(tmp_path / "unhashable_tid.json", bad_id)
+    assert verify_eval("mini", p_bad_id, strict_transcripts=False) == 1
+    captured = capsys.readouterr()
+    assert "[PASS]" not in captured.out
+    assert "ERROR:" in captured.err
 
 
 def test_strict_transcripts_handles_default_action_periods_and_omitted_telemetry(
