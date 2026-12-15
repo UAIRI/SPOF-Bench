@@ -1174,7 +1174,7 @@ def render_llms_txt(benchmark_data: dict[str, Any]) -> str:
         "- Parent Organization: https://uairi.org/ (Universal Artificial Intelligence Research Institute, Inc.)",
         "- Source Repository: https://github.com/UAIRI/SPOF-Bench",
         "- PyPI Package: https://pypi.org/project/spof-bench/ (`pip install spof-bench`)",
-        "- Version: v0.7.3 (frozen v0.7.0 packs + v0.7.2 stress companion pack with deterministic offline replay)",
+        "- Version: v0.7.4 (frozen v0.7.0 packs + v0.7.2 stress companion pack with deterministic offline replay)",
         "- Full documentation in one file: https://spof-bench.uairi.org/llms-full.txt",
         "",
         f"## Primary Leaderboard (Core Base-64, v0.7.0 — {n_models} Verified Models, Matched B=4/5 Probing Budget)",
