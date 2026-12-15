@@ -3,6 +3,7 @@
 **English** | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [Français](README.fr.md)
 
 [![Website](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)](https://spof-bench.uairi.org/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25221039.svg)](https://doi.org/10.5281/zenodo.25221039)
 [![PyPI](https://img.shields.io/badge/PyPI-spof--bench-0284c7)](https://pypi.org/project/spof-bench/)
 [![Organization](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
@@ -15,6 +16,7 @@
 Two third-party vendors presented as mutual backups may depend on the same upstream provider, causing one outage to take down both paths at once. Unlike post-incident debugging benchmarks, SPOF-Bench requires models to verify vendor dependencies under a fixed inspection budget before signing, re-assess active contracts as upstream health degrades or relays silently migrate, and trade off adding backup, exiting early, and holding active exposure.
 
 - **Interactive Leaderboard, 3D Topology Lab, 60s Playable Round & Case Replays:** [spof-bench.uairi.org](https://spof-bench.uairi.org/)
+- **Preprint & Immutable Archival Artifact (Zenodo Concept DOI):** [10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
 - **Evaluation Protocol & Metrics:** [docs/protocol.md](docs/protocol.md)
 - **Leaderboard Submission Guide:** [docs/submission_guide.md](docs/submission_guide.md)
 
@@ -256,12 +258,15 @@ See [docs/submission_guide.md](docs/submission_guide.md) and [CONTRIBUTING.md](C
 ## Citation
 
 ```bibtex
-@misc{spofbench2026uairi,
-  title        = {SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure},
-  author       = {Universal Artificial Intelligence Research Institute (UAIRI)},
-  organization = {UAIRI},
+@misc{zhu2026spofbench,
+  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},
+  author       = {Zhu, Zidan},
+  organization = {Universal Artificial Intelligence Research Institute Inc},
+  publisher    = {Zenodo},
   year         = {2026},
-  note         = {v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, and deterministic replay suite},
-  url          = {https://spof-bench.uairi.org/}
+  month        = dec,
+  doi          = {10.5281/zenodo.25221039},
+  url          = {https://doi.org/10.5281/zenodo.25221039},
+  note         = {Concept DOI (all versions); v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, deterministic replay suite, and interactive leaderboard at https://spof-bench.uairi.org/}
 }
 ```

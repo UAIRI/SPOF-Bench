@@ -3,6 +3,7 @@
 [English](README.md) | **简体中文** | [日本語](README.ja.md) | [Français](README.fr.md)
 
 [![官网](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)](https://spof-bench.uairi.org/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25221039.svg)](https://doi.org/10.5281/zenodo.25221039)
 [![PyPI](https://img.shields.io/badge/PyPI-spof--bench-0284c7)](https://pypi.org/project/spof-bench/)
 [![机构](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
@@ -15,6 +16,7 @@
 两家表面互为备份的第三方供应商，底层可能共享同一家上游核心设施，一次上游故障就足以令两路服务同时中断。与侧重事后排障的运维基准不同，SPOF-Bench 要求模型在签约前用有限的调查次数核实供应商之间的隐蔽依赖，在履约期间随上游健康状态恶化与中转链路静默迁移重新评估敞口，并在追加备份、提前解约与继续履约之间权衡成本。
 
 - **交互式榜单、3D 拓扑实验室、60 秒亲自试一局与案例回放：** [spof-bench.uairi.org](https://spof-bench.uairi.org/)
+- **预印本与永久归档制品（Zenodo Concept DOI）：** [10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
 - **评测协议与指标说明：** [docs/protocol.md](docs/protocol.md)
 - **榜单提交流程指南：** [docs/submission_guide.md](docs/submission_guide.md)
 
@@ -204,12 +206,15 @@ SPOF-Bench/
 ## 引用
 
 ```bibtex
-@misc{spofbench2026uairi,
-  title        = {SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure},
-  author       = {Universal Artificial Intelligence Research Institute (UAIRI)},
-  organization = {UAIRI},
+@misc{zhu2026spofbench,
+  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},
+  author       = {Zhu, Zidan},
+  organization = {Universal Artificial Intelligence Research Institute Inc},
+  publisher    = {Zenodo},
   year         = {2026},
-  note         = {v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, and deterministic replay suite},
-  url          = {https://spof-bench.uairi.org/}
+  month        = dec,
+  doi          = {10.5281/zenodo.25221039},
+  url          = {https://doi.org/10.5281/zenodo.25221039},
+  note         = {Concept DOI (all versions); v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, deterministic replay suite, and interactive leaderboard at https://spof-bench.uairi.org/}
 }
 ```

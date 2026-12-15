@@ -3,6 +3,7 @@
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | **Français**
 
 [![Website](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)](https://spof-bench.uairi.org/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25221039.svg)](https://doi.org/10.5281/zenodo.25221039)
 [![PyPI](https://img.shields.io/badge/PyPI-spof--bench-0284c7)](https://pypi.org/project/spof-bench/)
 [![Organization](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
@@ -15,6 +16,7 @@
 Deux fournisseurs tiers présentés comme redondants peuvent secrètement dépendre du même prestataire amont de quatrième partie, si bien qu'une seule panne interrompt simultanément les deux voies. Contrairement aux benchmarks de diagnostic post-incident, SPOF-Bench impose aux modèles de vérifier les dépendances sous un budget d'audit fixe avant signature, de réévaluer le portefeuille actif à mesure que la santé amont se dégrade ou que les relais migrent silencieusement, et d'arbitrer entre ajout de redondance, résiliation anticipée et maintien.
 
 - **Classement interactif, laboratoire topologique 3D, partie jouable en 60 s et replays :** [spof-bench.uairi.org](https://spof-bench.uairi.org/)
+- **Prépublication et archive pérenne (Zenodo Concept DOI) :** [10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
 - **Protocole d'évaluation et métriques :** [docs/protocol.md](docs/protocol.md)
 - **Guide de soumission au classement :** [docs/submission_guide.md](docs/submission_guide.md)
 
@@ -204,12 +206,15 @@ Consultez [docs/submission_guide.md](docs/submission_guide.md) et [CONTRIBUTING.
 ## Citation
 
 ```bibtex
-@misc{spofbench2026uairi,
-  title        = {SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure},
-  author       = {Universal Artificial Intelligence Research Institute (UAIRI)},
-  organization = {UAIRI},
+@misc{zhu2026spofbench,
+  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},
+  author       = {Zhu, Zidan},
+  organization = {Universal Artificial Intelligence Research Institute Inc},
+  publisher    = {Zenodo},
   year         = {2026},
-  note         = {v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, and deterministic replay suite},
-  url          = {https://spof-bench.uairi.org/}
+  month        = dec,
+  doi          = {10.5281/zenodo.25221039},
+  url          = {https://doi.org/10.5281/zenodo.25221039},
+  note         = {Concept DOI (all versions); v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, deterministic replay suite, and interactive leaderboard at https://spof-bench.uairi.org/}
 }
 ```

@@ -3,6 +3,7 @@
 [English](README.md) | [简体中文](README.zh-CN.md) | **日本語** | [Français](README.fr.md)
 
 [![Website](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)](https://spof-bench.uairi.org/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25221039.svg)](https://doi.org/10.5281/zenodo.25221039)
 [![PyPI](https://img.shields.io/badge/PyPI-spof--bench-0284c7)](https://pypi.org/project/spof-bench/)
 [![Organization](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
@@ -15,6 +16,7 @@
 表面上は冗長構成に見える 2 社のサードパーティ・ベンダーが、裏側で同一のフォースパーティ上流基盤に依存している場合、1 箇所の障害で両経路が同時に停止します。障害発生後の事後対応を測る従来の SRE ベンチマークとは異なり、SPOF-Bench では契約前に限られた調査予算内で依存関係を検証し、運用中に上流の劣化やリレーのサイレント移行に応じてリスクを再評価しながら、バックアップ追加・早期解約・継続保有のトレードオフを判断する能力を問います。
 
 - **インタラクティブ・リーダーボード、3D トポロジーラボ、60 秒体験版、リプレイ解析：** [spof-bench.uairi.org](https://spof-bench.uairi.org/)
+- **プレプリントおよび永久アーカイブ（Zenodo Concept DOI）：** [10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
 - **評価プロトコルと指標定義：** [docs/protocol.md](docs/protocol.md)
 - **リーダーボード提出ガイド：** [docs/submission_guide.md](docs/submission_guide.md)
 
@@ -204,12 +206,15 @@ SPOF-Bench/
 ## 引用
 
 ```bibtex
-@misc{spofbench2026uairi,
-  title        = {SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure},
-  author       = {Universal Artificial Intelligence Research Institute (UAIRI)},
-  organization = {UAIRI},
+@misc{zhu2026spofbench,
+  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},
+  author       = {Zhu, Zidan},
+  organization = {Universal Artificial Intelligence Research Institute Inc},
+  publisher    = {Zenodo},
   year         = {2026},
-  note         = {v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, and deterministic replay suite},
-  url          = {https://spof-bench.uairi.org/}
+  month        = dec,
+  doi          = {10.5281/zenodo.25221039},
+  url          = {https://doi.org/10.5281/zenodo.25221039},
+  note         = {Concept DOI (all versions); v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, deterministic replay suite, and interactive leaderboard at https://spof-bench.uairi.org/}
 }
 ```

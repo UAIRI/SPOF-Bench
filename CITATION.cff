@@ -1,15 +1,25 @@
 cff-version: 1.2.0
-title: "SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure"
+title: "SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models"
 message: "If you use SPOF-Bench in your research or evaluations, please cite it using this metadata."
 type: software
 version: "0.7.4"
 date-released: "2026-12-15"
+doi: "10.5281/zenodo.25221039"
 license: MIT
 url: "https://spof-bench.uairi.org/"
 repository-code: "https://github.com/UAIRI/SPOF-Bench"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25221039"
+    description: "Zenodo Concept DOI (resolves to the latest archived version of SPOF-Bench)"
+  - type: doi
+    value: "10.5281/zenodo.25221040"
+    description: "Zenodo v1 archival snapshot (SPOF-Bench v0.7.3 artifact bundle and preprint)"
 authors:
-  - name: "UAIRI SPOF-Bench Contributors"
-    affiliation: "Universal Artificial Intelligence Research Institute (UAIRI)"
+  - family-names: "Zhu"
+    given-names: "Zidan"
+    orcid: "https://orcid.org/0009-0000-6891-574X"
+    affiliation: "Universal Artificial Intelligence Research Institute Inc"
 keywords:
   - llm-agents
   - decision-models
