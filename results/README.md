@@ -16,6 +16,12 @@ Every archive below has been privacy-scrubbed (zero API keys, zero local paths, 
 # Example: download and deterministically verify Gemini 4 Neon full-CoT transcripts
 curl -LO https://github.com/UAIRI/SPOF-Bench/releases/download/v0.7.0/gemini-4-neon.core_base64.full_cot.json.gz
 spof-bench-verify --pack core --eval gemini-4-neon.core_base64.full_cot.json.gz
+
+# Inspect summary tables across saved submissions, raw .json.gz archives, or Inspect .eval logs
+spof-bench-report summary results/submissions/gemini-4-neon.submission.json results/submissions/claude-opus-5.5.submission.json
+
+# Run paired statistical comparisons (automatic Holm-Bonferroni correction for 2+ baselines)
+spof-bench-report diff results/submissions/gemini-4-neon.submission.json results/submissions/claude-opus-5.5.submission.json results/submissions/qwen4-max.submission.json
 ```
 
 | Model | Protocol | Release Asset (`.json.gz`) | Size (gz / raw) |

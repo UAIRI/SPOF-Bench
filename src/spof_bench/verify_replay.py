@@ -2779,6 +2779,22 @@ def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="spof-bench-verify",
         description=f"Verify deterministic offline replay for a SPOF-Bench evaluation JSON or Inspect AI log (v{__version__}).",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  # Verify replay parity for a local evaluation log on the bundled mini pack\n"
+            "  spof-bench-verify --pack mini --eval logs/eval_run.json\n"
+            "\n"
+            "  # Strict leaderboard submission preflight and compact export on Core Base-64\n"
+            "  spof-bench-verify --pack core --eval eval_out.json --strict-submission \\\n"
+            "    --export-submission results/submissions/my-model.submission.json\n"
+            "\n"
+            "Companion commands:\n"
+            "  spof-bench                Run tool-calling LLM agent evaluations\n"
+            "  spof-bench-dm             Run System-1 Decision Model evaluations\n"
+            "  spof-bench-report         Summarize evaluation logs and run paired statistical diffs\n"
+            "  spof-bench-privacy-check  Scan exported submissions for leaked credentials or local paths\n"
+        ),
     )
     ap.add_argument(
         "--version",

@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import io
 import json
+import os
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -18,10 +20,16 @@ from spof_bench.cli_preflight import (
     resolve_run_paths,
     sanitize_filename_component,
 )
+from spof_bench.decision_model import DecisionModelBackend, MockDecisionClient
 from spof_bench.runner import (
+    AnthropicBackend,
     BenchmarkRunner,
+    GeminiBackend,
     ItemRunResult,
+    LLMBackend,
+    LLMResponse,
     MockPersonaBackend,
+    OpenAICompatibleBackend,
     PackProgressReporter,
     TokenUsage,
 )
@@ -157,6 +165,86 @@ def test_resolve_run_paths_overrides_and_no_checkpoint(tmp_path: Path) -> None:
     assert ckpt_p2 == explicit_ckpt
     assert not logs_dir.exists()
 
+    # Explicit --checkpoint without --out derives sibling .json in checkpoint.parent
+    # (stripping .ckpt.jsonl, not producing run.ckpt.json) without creating logs/
+    out_p3, ckpt_p3 = resolve_run_paths(
+        "mock",
+        "frontier_multihop",
+        checkpoint=explicit_ckpt,
+        base_dir=logs_dir,
+    )
+    assert ckpt_p3 == explicit_ckpt
+    assert out_p3 == explicit_ckpt.parent / "run.json"
+    assert not logs_dir.exists()
+
+
+def test_resolve_run_paths_resume_finds_newest_checkpoint_and_reuses_sibling(
+    tmp_path: Path,
+) -> None:
+    logs_dir = tmp_path / "logs"
+
+    # Missing checkpoint must raise FileNotFoundError with a clear message
+    with pytest.raises(FileNotFoundError, match="--resume requested, but no matching"):
+        resolve_run_paths(
+            "mock",
+            "frontier_multihop",
+            resume=True,
+            base_dir=logs_dir,
+        )
+
+    t1 = datetime(2026, 12, 14, 10, 0, 0, tzinfo=UTC)
+    t2 = datetime(2026, 12, 14, 11, 0, 0, tzinfo=UTC)
+    out1, ckpt1 = default_run_paths(
+        "mock", "frontier_multihop", base_dir=logs_dir, timestamp=t1
+    )
+    out2, ckpt2 = default_run_paths(
+        "mock", "frontier_multihop", base_dir=logs_dir, timestamp=t2
+    )
+    # Create an unrelated model checkpoint that is even newer to ensure filtering works
+    _, other_ckpt = default_run_paths(
+        "mock",
+        "surface_fast",
+        base_dir=logs_dir,
+        timestamp=datetime(2026, 12, 14, 12, 0, 0, tzinfo=UTC),
+    )
+    ckpt1.write_text('{"item_id": "A"}\n', encoding="utf-8")
+    ckpt2.write_text('{"item_id": "B"}\n', encoding="utf-8")
+    other_ckpt.write_text('{"item_id": "C"}\n', encoding="utf-8")
+    os.utime(ckpt1, (1_700_000_100, 1_700_000_100))
+    os.utime(ckpt2, (1_700_000_200, 1_700_000_200))
+    os.utime(other_ckpt, (1_700_000_300, 1_700_000_300))
+
+    resumed_out, resumed_ckpt = resolve_run_paths(
+        "mock",
+        "frontier_multihop",
+        resume=True,
+        base_dir=logs_dir,
+    )
+    assert resumed_ckpt == ckpt2
+    assert resumed_out == out2
+
+    # Explicit --out overrides sibling output while still resuming newest checkpoint
+    custom_out = tmp_path / "override.json"
+    resumed_out2, resumed_ckpt2 = resolve_run_paths(
+        "mock",
+        "frontier_multihop",
+        out=custom_out,
+        resume=True,
+        base_dir=logs_dir,
+    )
+    assert resumed_ckpt2 == ckpt2
+    assert resumed_out2 == custom_out
+
+    # Programmatic conflict check
+    with pytest.raises(ValueError, match="Cannot combine resume=True"):
+        resolve_run_paths(
+            "mock",
+            "frontier_multihop",
+            resume=True,
+            no_checkpoint=True,
+            base_dir=logs_dir,
+        )
+
 
 # ---------------------------------------------------------------------------
 # 2. BenchmarkRunner default save_transcripts=True & PackProgressReporter
@@ -207,7 +295,7 @@ def test_progress_reporter_tty_and_non_tty_formatting_eta_cost() -> None:
         cached_prompt_tokens=40_000,
         completion_tokens=20_000,
     ).estimate_usd()
-    assert f"${expected_usd:.4f}" in tty_output
+    assert f"est ${expected_usd:.4f} (3/15 ref)" in tty_output
     assert tty_output.endswith("\n")
 
     # Non-TTY stream must emit plain newline-delimited lines with no \r or ANSI escapes
@@ -231,7 +319,150 @@ def test_progress_reporter_tty_and_non_tty_formatting_eta_cost() -> None:
     assert "ETA 5s" in lines[0]
     assert "[2/2]" in lines[1]
     assert "ETA 0s" in lines[1]
-    assert f"${expected_usd:.4f}" in lines[1]
+    assert f"est ${expected_usd:.4f} (3/15 ref)" in lines[1]
+
+
+def test_progress_reporter_cost_modes_mock_local_and_live_dm(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    res = _make_dummy_result(
+        "ITEM_1",
+        prompt_tokens=100_000,
+        cached_prompt_tokens=20_000,
+        completion_tokens=10_000,
+    )
+
+    # Mock mode displays $0.00 (mock) and omits LLM dollar estimates
+    mock_stream = _FakeTTYStream(tty=False)
+    mock_rep = PackProgressReporter(total=1, stream=mock_stream, cost_mode="mock")
+    mock_rep.update(result=res)
+    mock_rep.finish()
+    mock_out = mock_stream.getvalue()
+    assert "$0.00 (mock)" in mock_out
+    assert "est $" not in mock_out
+    assert "3/15 ref" not in mock_out
+
+    # Decision Model mode displays token totals with (DM) and omits $3/$15 LLM estimate
+    dm_stream = _FakeTTYStream(tty=False)
+    dm_rep = PackProgressReporter(total=1, stream=dm_stream, cost_mode="dm")
+    dm_rep.update(result=res)
+    dm_rep.finish()
+    dm_out = dm_stream.getvalue()
+    assert "110,000 tok (DM)" in dm_out
+    assert "est $" not in dm_out
+    assert "3/15 ref" not in dm_out
+
+    # Local self-hosted server mode displays token totals with (local) and omits fake USD
+    local_stream = _FakeTTYStream(tty=False)
+    local_rep = PackProgressReporter(total=1, stream=local_stream, cost_mode="local")
+    local_rep.update(result=res)
+    local_rep.finish()
+    local_out = local_stream.getvalue()
+    assert "110,000 tok (local)" in local_out
+    assert "est $" not in local_out
+    assert "3/15 ref" not in local_out
+
+    # Invalid cost_mode must raise ValueError
+    with pytest.raises(ValueError, match="Unsupported cost_mode"):
+        PackProgressReporter(total=1, cost_mode="bogus")
+
+    # Backend progress_cost_mode policy across cloud, local, mock, and live DM
+    assert MockPersonaBackend("frontier_multihop").progress_cost_mode == "mock"
+    assert (
+        DecisionModelBackend(client=MockDecisionClient("mock-dm")).progress_cost_mode
+        == "mock"
+    )
+    assert (
+        OpenAICompatibleBackend(
+            model_name="local-qwen",
+            base_url="http://localhost:8000/v1",
+            allow_empty_api_key=True,
+        ).progress_cost_mode
+        == "local"
+    )
+    assert (
+        OpenAICompatibleBackend(
+            model_name="local-ollama",
+            base_url="http://127.0.0.1:11434/v1",
+            allow_empty_api_key=True,
+        ).progress_cost_mode
+        == "local"
+    )
+    assert (
+        OpenAICompatibleBackend(
+            model_name="gpt-4o",
+            api_key="sk-test",
+            base_url="https://api.openai.com/v1",
+        ).progress_cost_mode
+        == "llm_ref"
+    )
+    assert (
+        OpenAICompatibleBackend(
+            model_name="anthropic/claude-sonnet-4",
+            api_key="sk-or-test",
+            base_url="https://openrouter.ai/api/v1",
+        ).progress_cost_mode
+        == "llm_ref"
+    )
+    assert (
+        AnthropicBackend(
+            model_name="claude-sonnet-4-6", api_key="sk-ant-test"
+        ).progress_cost_mode
+        == "llm_ref"
+    )
+    assert (
+        GeminiBackend(
+            model_name="gemini-2.5-pro", api_key="gem-test"
+        ).progress_cost_mode
+        == "llm_ref"
+    )
+
+    # Live (non-mock) DecisionModelBackend passes cost_mode='dm' in BenchmarkRunner.run_pack
+    class _LiveStubDMClient(dm_mod.DecisionClient):
+        provider_name = "stub_live_dm"
+
+        def __init__(self) -> None:
+            self.model_name = "stub-live-dm-v1"
+            self._mock = dm_mod.MockDecisionClient(model_name="stub-live-dm-v1")
+
+        def ask(self, state, questions):  # type: ignore[no-untyped-def]
+            return self._mock.ask(state, questions)
+
+    live_dm_backend = dm_mod.DecisionModelBackend(client=_LiveStubDMClient())
+    assert live_dm_backend.progress_cost_mode == "dm"
+
+    pack = BenchmarkPack.load(resolve_pack_path("mini"), verify=True)
+    pack.items = [it for it in pack.items if it.group == "base"][:1]
+    BenchmarkRunner(live_dm_backend, runoff_samples=50).run_pack(pack)
+    captured = capsys.readouterr()
+    assert "tok (DM)" in captured.err
+    assert "est $" not in captured.err
+    assert "3/15 ref" not in captured.err
+
+    # Cloud LLM backend keeps est $... (3/15 ref)
+    class _CloudStubBackend(LLMBackend):
+        model_name = "cloud/test-model"
+
+        def __init__(self) -> None:
+            self._delegate = MockPersonaBackend("frontier_multihop")
+
+        def reset_episode(self) -> None:
+            self._delegate.reset_episode()
+
+        def complete(
+            self,
+            messages: list[dict[str, Any]],
+            tools: list[dict[str, Any]],
+        ) -> LLMResponse:
+            return self._delegate.complete(messages, tools)
+
+    cloud_backend = _CloudStubBackend()
+    assert cloud_backend.progress_cost_mode == "llm_ref"
+    BenchmarkRunner(cloud_backend, runoff_samples=50).run_pack(pack, max_workers=1)
+    cloud_cap = capsys.readouterr()
+    assert "[1/1]" in cloud_cap.err
+    assert "est $" in cloud_cap.err
+    assert "(3/15 ref)" in cloud_cap.err
 
 
 def test_progress_reporter_quiet_suppresses_all_output() -> None:
@@ -273,7 +504,7 @@ def test_spof_bench_default_flags_save_logs_and_pass_verify(
     assert isinstance(profile, dict)
     assert profile["n_items"] == 2
 
-    # Stderr must show resolved paths, progress, elapsed, ETA, cost, and final output path
+    # Stderr must show resolved paths, progress, elapsed, ETA, mock cost, final path, and verify hint
     assert "[info] Output JSON path:" in captured.err
     assert "[info] Checkpoint JSONL path:" in captured.err
     assert "Saved full evaluation log to" in captured.err
@@ -281,7 +512,9 @@ def test_spof_bench_default_flags_save_logs_and_pass_verify(
     assert "[2/2]" in captured.err
     assert "elapsed" in captured.err
     assert "ETA" in captured.err
-    assert "est $" in captured.err
+    assert "$0.00 (mock)" in captured.err
+    assert "est $" not in captured.err
+    assert "spof-bench-verify --pack mini --eval " in captured.err
 
     # Both timestamped JSON and JSONL checkpoint must exist under logs/
     json_files = list((tmp_path / "logs").glob("*/eval_mock_frontier_multihop_*.json"))
@@ -321,14 +554,16 @@ def test_spof_bench_dm_omitting_out_saves_logs_and_passes_verify(
     assert isinstance(profile, dict)
     assert profile["n_items"] == 2
 
-    # Stderr must include resolved paths and progress ticker
+    # Stderr must include resolved paths, mock cost ticker, and verify next-step hint
     assert "[info] Output JSON path:" in captured.err
     assert "[info] Checkpoint JSONL path:" in captured.err
     assert "[2/2]" in captured.err
-    assert "est $" in captured.err
+    assert "$0.00 (mock)" in captured.err
+    assert "est $" not in captured.err
+    assert "spof-bench-verify --pack mini --eval " in captured.err
 
-    json_files = list((tmp_path / "logs").glob("*/eval_dm_mock_*.json"))
-    ckpt_files = list((tmp_path / "logs").glob("*/eval_dm_mock_*.ckpt.jsonl"))
+    json_files = list((tmp_path / "logs").glob("*/eval_dm_mock_mock_dm_*.json"))
+    ckpt_files = list((tmp_path / "logs").glob("*/eval_dm_mock_mock_dm_*.ckpt.jsonl"))
     assert len(json_files) == 1
     assert len(ckpt_files) == 1
     assert verify_eval("mini", json_files[0]) == 0
@@ -364,10 +599,8 @@ def test_opt_out_flags_no_checkpoint_no_transcripts_and_quiet(
     profile = json.loads(captured.out)
     assert profile["n_items"] == 1
 
-    # --quiet suppresses all progress lines from run_pack
-    assert "[1/1]" not in captured.err
-    assert "ETA" not in captured.err
-    assert "est $" not in captured.err
+    # --quiet suppresses all non-error stderr lines (banners, progress, saved-log, next-step)
+    assert captured.err == ""
 
     # --no-checkpoint skips writing any checkpoint file or logs/ dir
     assert not (tmp_path / "logs").exists()
@@ -376,6 +609,34 @@ def test_opt_out_flags_no_checkpoint_no_transcripts_and_quiet(
     # --no-save-transcripts omits transcripts
     payload = json.loads(out_json.read_text(encoding="utf-8"))
     assert payload["items"][0]["transcripts"] == []
+
+
+def test_decision_model_quiet_emits_zero_stderr_and_valid_json_stdout(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    out_json = tmp_path / "dm_quiet.json"
+    dm_mod.cli_main(
+        [
+            "--provider",
+            "mock",
+            "--pack",
+            "mini",
+            "--max-items",
+            "1",
+            "--out",
+            str(out_json),
+            "--no-checkpoint",
+            "--quiet",
+        ]
+    )
+    captured = capsys.readouterr()
+    profile = json.loads(captured.out)
+    assert profile["n_items"] == 1
+    assert captured.err == ""
+    assert out_json.exists()
 
 
 def test_backwards_compatible_flags_and_checkpoint_resume(
@@ -410,7 +671,8 @@ def test_backwards_compatible_flags_and_checkpoint_resume(
     assert json.loads(cap1.out)["n_items"] == 1
     assert "ΔV=" in cap1.err
     assert "ETA" in cap1.err
-    assert "est $" in cap1.err
+    assert "$0.00 (mock)" in cap1.err
+    assert "est $" not in cap1.err
     assert ckpt_file.exists()
 
     # Resume with 2 items using the same checkpoint
@@ -441,3 +703,155 @@ def test_backwards_compatible_flags_and_checkpoint_resume(
     wrong_runner = BenchmarkRunner(MockPersonaBackend("surface_fast"))
     with pytest.raises(ValueError, match="model mismatch"):
         wrong_runner.run_pack(pack, checkpoint_path=ckpt_file, quiet=True)
+
+
+def test_cli_resume_reuses_latest_logs_directory_without_duplicates(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    # Missing checkpoint under --resume must exit cleanly via CLI error boundary
+    with pytest.raises(SystemExit) as missing_exc:
+        cli_mod.main(
+            [
+                "--provider",
+                "mock",
+                "--model",
+                "frontier_multihop",
+                "--pack",
+                "mini",
+                "--max-items",
+                "1",
+                "--resume",
+            ]
+        )
+    assert missing_exc.value.code == 1
+    missing_err = capsys.readouterr().err
+    assert "ERROR:" in missing_err
+    assert "--resume requested" in missing_err
+
+    # First run creates a single timestamped directory under logs/ with 1 item
+    cli_mod.main(
+        [
+            "--provider",
+            "mock",
+            "--model",
+            "frontier_multihop",
+            "--pack",
+            "mini",
+            "--max-items",
+            "1",
+        ]
+    )
+    cap1 = capsys.readouterr()
+    assert json.loads(cap1.out)["n_items"] == 1
+    run_dirs_before = list((tmp_path / "logs").iterdir())
+    assert len(run_dirs_before) == 1
+
+    # --resume continues into the same directory and sibling JSON without creating a second logs/ dir
+    cli_mod.main(
+        [
+            "--provider",
+            "mock",
+            "--model",
+            "frontier_multihop",
+            "--pack",
+            "mini",
+            "--max-items",
+            "2",
+            "--resume",
+        ]
+    )
+    cap2 = capsys.readouterr()
+    assert json.loads(cap2.out)["n_items"] == 2
+    assert "[resume] loaded 1 completed items" in cap2.err
+    run_dirs_after = list((tmp_path / "logs").iterdir())
+    assert run_dirs_after == run_dirs_before
+
+    json_files = list(run_dirs_after[0].glob("eval_mock_frontier_multihop_*.json"))
+    assert len(json_files) == 1
+    payload = json.loads(json_files[0].read_text(encoding="utf-8"))
+    assert len(payload["items"]) == 2
+    assert verify_eval("mini", json_files[0]) == 0
+
+
+def test_spof_bench_dm_resume_and_continue_on_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    # 1. Verify --resume works end-to-end on spof-bench-dm without duplicating logs/
+    dm_mod.cli_main(
+        [
+            "--provider",
+            "mock",
+            "--pack",
+            "mini",
+            "--max-items",
+            "1",
+        ]
+    )
+    cap1 = capsys.readouterr()
+    assert json.loads(cap1.out)["n_items"] == 1
+    run_dirs_before = list((tmp_path / "logs").iterdir())
+    assert len(run_dirs_before) == 1
+
+    dm_mod.cli_main(
+        [
+            "--provider",
+            "mock",
+            "--pack",
+            "mini",
+            "--max-items",
+            "2",
+            "--resume",
+        ]
+    )
+    cap2 = capsys.readouterr()
+    assert json.loads(cap2.out)["n_items"] == 2
+    assert "[resume] loaded 1 completed items" in cap2.err
+    assert list((tmp_path / "logs").iterdir()) == run_dirs_before
+
+    # 2. Verify --continue-on-error on spof-bench-dm records item failures without aborting
+    orig_run_item = BenchmarkRunner.run_item
+    seen = 0
+
+    def _flaky_run_item(self: BenchmarkRunner, item: Any) -> ItemRunResult:
+        nonlocal seen
+        seen += 1
+        if seen == 1:
+            raise RuntimeError("transient dm failure")
+        return orig_run_item(self, item)
+
+    monkeypatch.setattr(BenchmarkRunner, "run_item", _flaky_run_item)
+    out_json = tmp_path / "dm_continue.json"
+    dm_mod.cli_main(
+        [
+            "--provider",
+            "mock",
+            "--pack",
+            "mini",
+            "--max-items",
+            "2",
+            "--workers",
+            "1",
+            "--continue-on-error",
+            "--no-checkpoint",
+            "--out",
+            str(out_json),
+        ]
+    )
+    cap3 = capsys.readouterr()
+    profile = json.loads(cap3.out)
+    assert profile["n_items"] == 1
+    assert "[error]" in cap3.err
+    assert "est $" not in cap3.err
+    assert "$0.00 (mock)" in cap3.err
+    report = json.loads(out_json.read_text(encoding="utf-8"))
+    assert len(report["items"]) == 1
+    assert len(report["failed_items"]) == 1
+    assert report["failed_items"][0]["error_type"] == "RuntimeError"

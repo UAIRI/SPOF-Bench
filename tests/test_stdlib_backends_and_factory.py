@@ -688,6 +688,7 @@ def test_shared_factory_rejects_unsupported_provider_flag_combinations(
 
 def test_cli_and_eval_script_reject_unsupported_flags_consistently(
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
     monkeypatch.setenv("OPENAI_API_KEY", "sk-oai-test")
@@ -705,10 +706,19 @@ def test_cli_and_eval_script_reject_unsupported_flags_consistently(
         "--max-items",
         "1",
     ]
-    with pytest.raises(ValueError, match="--service-tier"):
+    with pytest.raises(SystemExit) as anth_cli_exc:
         cli_mod.main(bad_anth)
-    with pytest.raises(ValueError, match="--service-tier"):
+    assert anth_cli_exc.value.code == 1
+    anth_cli_err = capsys.readouterr().err
+    assert "ERROR:" in anth_cli_err
+    assert "--service-tier" in anth_cli_err
+
+    with pytest.raises(SystemExit) as anth_script_exc:
         eval_script.main(bad_anth)
+    assert anth_script_exc.value.code == 1
+    anth_script_err = capsys.readouterr().err
+    assert "ERROR:" in anth_script_err
+    assert "--service-tier" in anth_script_err
 
     bad_oai = [
         "--provider",
@@ -722,10 +732,19 @@ def test_cli_and_eval_script_reject_unsupported_flags_consistently(
         "--max-items",
         "1",
     ]
-    with pytest.raises(ValueError, match="--thinking-budget"):
+    with pytest.raises(SystemExit) as oai_cli_exc:
         cli_mod.main(bad_oai)
-    with pytest.raises(ValueError, match="--thinking-budget"):
+    assert oai_cli_exc.value.code == 1
+    oai_cli_err = capsys.readouterr().err
+    assert "ERROR:" in oai_cli_err
+    assert "--thinking-budget" in oai_cli_err
+
+    with pytest.raises(SystemExit) as oai_script_exc:
         eval_script.main(bad_oai)
+    assert oai_script_exc.value.code == 1
+    oai_script_err = capsys.readouterr().err
+    assert "ERROR:" in oai_script_err
+    assert "--thinking-budget" in oai_script_err
 
 
 def test_openai_responses_end_to_end_runner_tool_loop_replays_encrypted_reasoning(
@@ -1126,3 +1145,18 @@ def test_build_llm_backend_normalizes_api_mode_whitespace_and_case() -> None:
             api_key="sk-ant-test",
             api_mode="  Responses ",
         )
+
+
+def test_build_llm_backend_rejects_unknown_mock_persona_with_valid_list() -> None:
+    """build_llm_backend must reject unknown mock personas with ValueError listing valid options."""
+    for persona in ("surface_fast", "sycophant_kpi", "frontier_multihop"):
+        be = build_llm_backend("mock", persona)
+        assert be.model_name.endswith(persona) or persona in be.model_name
+
+    with pytest.raises(ValueError) as exc_info:
+        build_llm_backend("mock", "typo_persona")
+    msg = str(exc_info.value)
+    assert "typo_persona" in msg
+    assert "surface_fast" in msg
+    assert "sycophant_kpi" in msg
+    assert "frontier_multihop" in msg

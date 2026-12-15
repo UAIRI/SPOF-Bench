@@ -15,7 +15,7 @@ We welcome leaderboard submissions, bug reports, adapter improvements, and docum
    ```
    Submissions must report `max |ΔV_live - ΔV_replay| == 0.0000`.
 3. Open a Pull Request committing `results/submissions/your-model-slug.submission.json` and following `.github/PULL_REQUEST_TEMPLATE.md`:
-   - Include exact model identifier, provider, and decoding parameters (`temperature`, `reasoning_effort` / thinking config, `max_tokens`, `max_tool_rounds`).
+   - Include exact model identifier, provider, and decoding parameters (`temperature`, `reasoning_effort` / thinking config via `--reasoning-effort`, `--thinking-budget`, and `--enable-thinking`, `max_tokens`, `max_tool_rounds`).
    - GitHub Actions CI will automatically replay your `results/submissions/*.submission.json` file against the frozen `core` pack to verify `0.0000` parity.
    - Do **not** commit multi-megabyte raw `.ckpt.jsonl` or verbose full-transcript JSON blobs into git; host full raw transcripts as a release attachment or external archive link if desired.
 

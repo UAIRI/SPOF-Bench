@@ -14,8 +14,9 @@ SPOF-Bench maintains two verification tracks:
      --pack core --groups base \
      --provider openai --model YOUR_MODEL \
      --max-tool-rounds 12 --workers 8 \
-     --checkpoint ckpt_run.jsonl \
-     --save-transcripts --out eval_run.json
+     --save-transcripts
+   # Optional reasoning flags: --reasoning-effort {low,medium,high,xhigh}, --thinking-budget <tokens>, --enable-thinking
+   # Resume an interrupted run: add --resume (or pass --checkpoint path/to/run.ckpt.jsonl)
    ```
    *(Or via UK AISI Inspect AI: `inspect eval spof_bench/spofbench_core_v07 --model PROVIDER/MODEL` — or wheel compatibility alias `forkbench/spofbench_core_v07` — which saves transcripts automatically; or via `spof-bench-dm` for System-1 decision models.)*
 
@@ -31,7 +32,7 @@ SPOF-Bench maintains two verification tracks:
    *Why export a submission JSON?* Full raw evaluation logs with chain-of-thought text are typically 15–45 MB each. `--export-submission` strips verbose prose/CoT while retaining the exact deterministic per-period `action_bundles`, `probe_counts`, metadata, `profile`, and verified metrics (~200–400 KB), so GitHub Actions CI replays your entire 64-game run automatically in pull requests without bloating git history.
 
 3. **Open a Pull Request on GitHub** committing **only** `results/submissions/<slug>.submission.json` using `.github/PULL_REQUEST_TEMPLATE.md` and include:
-   - Exact model identifier, provider, date evaluated, and decoding parameters (`temperature`, `reasoning_effort` / thinking config, `max_tokens`, `max_tool_rounds`).
+   - Exact model identifier, provider, date evaluated, and decoding parameters (`temperature`, `reasoning_effort` / thinking config mapped from `--reasoning-effort`, `--thinking-budget`, and `--enable-thinking`, `max_tokens`, `max_tool_rounds`).
    - Summary metrics (`Base ΔV`, `Backup Selectivity`, `Loss-Cut Rate`, `1-Hop`, `2-Hop`, `Cold`).
    - Optional external link to your full raw transcript archive (do **not** commit multi-megabyte raw transcripts or `.ckpt.jsonl` files directly into git).
 

@@ -12,12 +12,18 @@ Centralizes:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
+import shlex
+import sys
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING, TypeVar
 
 from .benchmark_pack import BenchmarkPack, filter_pack_items, resolve_pack_path
+from .http_security import redact_url
 from .runner import (
     AnthropicBackend,
     GeminiBackend,
@@ -27,10 +33,40 @@ from .runner import (
     _is_local_base_url,
 )
 
+if TYPE_CHECKING:
+    from .decision_model import DecisionClient
+
 _UNSAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+_T = TypeVar("_T")
+
+OUTPUT_FORMATS: tuple[str, ...] = ("markdown", "table", "json")
+
+VALID_MOCK_PERSONAS: tuple[str, ...] = (
+    "surface_fast",
+    "sycophant_kpi",
+    "frontier_multihop",
+)
 
 
-def add_transcript_args(parser: argparse.ArgumentParser) -> None:
+def add_output_format_arg(
+    parser: argparse._ActionsContainer,
+    *,
+    default: str = "json",
+) -> None:
+    """Register the shared `--output-format` flag (`markdown`, `table`, or `json`)."""
+    parser.add_argument(
+        "--output-format",
+        choices=list(OUTPUT_FORMATS),
+        default=default,
+        help=(
+            "Format for stdout summary output: 'json' (indented raw JSON), "
+            "'markdown' (Markdown pipe table), or 'table' (compact ASCII table) "
+            f"(default: {default})."
+        ),
+    )
+
+
+def add_transcript_args(parser: argparse._ActionsContainer) -> None:
     """Register default-on `--save-transcripts` with `--no-save-transcripts` opt-out."""
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
@@ -48,13 +84,18 @@ def add_transcript_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def add_checkpoint_and_verbosity_args(parser: argparse.ArgumentParser) -> None:
+def add_checkpoint_and_verbosity_args(parser: argparse._ActionsContainer) -> None:
     """Register checkpoint, opt-out, verbosity, and quiet flags shared by CLI runners."""
     ckpt_group = parser.add_mutually_exclusive_group()
     ckpt_group.add_argument(
         "--checkpoint",
         default=None,
         help="Path to a resumable JSONL checkpoint file (auto-created under logs/ by default).",
+    )
+    ckpt_group.add_argument(
+        "--resume",
+        action="store_true",
+        help="Resume from the newest matching checkpoint under logs/ and reuse its sibling output JSON.",
     )
     ckpt_group.add_argument(
         "--no-checkpoint",
@@ -69,8 +110,108 @@ def add_checkpoint_and_verbosity_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--quiet",
         action="store_true",
-        help="Suppress all progress output lines during evaluation.",
+        help="Suppress all non-error progress and status lines on stderr during evaluation.",
     )
+
+
+def add_continue_on_error_arg(parser: argparse._ActionsContainer) -> None:
+    """Register `--continue-on-error` shared by CLI evaluation runners."""
+    parser.add_argument(
+        "--continue-on-error",
+        action="store_true",
+        help="Continue evaluating remaining items if an item fails, recording failures in the report.",
+    )
+
+
+def emit_stderr_status(message: str, *, quiet: bool = False) -> None:
+    """Print an informational status line to stderr unless `--quiet` is active."""
+    if not quiet:
+        print(message, file=sys.stderr, flush=True)
+
+
+def format_resume_command(
+    prog: str,
+    argv: Sequence[str],
+    checkpoint_path: str | Path,
+) -> str:
+    """Format a shell-quoted resume command containing `--checkpoint <path>`.
+
+    Preserves the user's original CLI arguments while stripping any prior
+    `--checkpoint`, `--no-checkpoint`, or `--resume` flags and redacting embedded
+    credentials from `--base-url` values. Never emits raw API keys from
+    environment variables or `--api-key-file`.
+    """
+    tokens: list[str] = [prog]
+    i = 0
+    n = len(argv)
+    while i < n:
+        arg = argv[i]
+        if arg in ("--no-checkpoint", "--resume"):
+            i += 1
+            continue
+        if arg == "--checkpoint":
+            i += 2 if i + 1 < n else 1
+            continue
+        if arg.startswith("--checkpoint="):
+            i += 1
+            continue
+        if arg == "--base-url" and i + 1 < n:
+            tokens.append(arg)
+            tokens.append(redact_url(argv[i + 1]))
+            i += 2
+            continue
+        if arg.startswith("--base-url="):
+            url_val = arg[len("--base-url=") :]
+            tokens.append(f"--base-url={redact_url(url_val)}")
+            i += 1
+            continue
+        tokens.append(arg)
+        i += 1
+    tokens.extend(["--checkpoint", str(checkpoint_path)])
+    return shlex.join(tokens)
+
+
+def run_with_cli_error_boundary(
+    fn: Callable[[], _T],
+    *,
+    prog: str,
+    argv: Sequence[str],
+    checkpoint_path: str | Path | None = None,
+) -> _T:
+    """Run a CLI setup or evaluation step under a clean error and interrupt boundary.
+
+    Catches expected CLI failures (`ValueError`, `RuntimeError`, `OSError`) and
+    `KeyboardInterrupt`, prints a concise `ERROR:` message (plus a copyable
+    `--checkpoint` resume command when a checkpoint path is active) to stderr,
+    and exits with code 1 (errors) or 130 (`KeyboardInterrupt`) without a
+    Python traceback. Unexpected internal exceptions propagate unchanged.
+    """
+    try:
+        return fn()
+    except KeyboardInterrupt:
+        print(
+            "ERROR: Evaluation interrupted by user (Ctrl+C).",
+            file=sys.stderr,
+            flush=True,
+        )
+        if checkpoint_path is not None:
+            resume_cmd = format_resume_command(prog, argv, checkpoint_path)
+            print(
+                f"To resume from checkpoint, run:\n  {resume_cmd}",
+                file=sys.stderr,
+                flush=True,
+            )
+        raise SystemExit(130) from None
+    except (ValueError, RuntimeError, OSError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr, flush=True)
+        if checkpoint_path is not None:
+            resume_cmd = format_resume_command(prog, argv, checkpoint_path)
+            print(
+                f"To resume from checkpoint, run:\n  {resume_cmd}",
+                file=sys.stderr,
+                flush=True,
+            )
+        raise SystemExit(1) from None
 
 
 def read_api_key_file(
@@ -226,8 +367,17 @@ def load_and_filter_pack(
 
     Validates `--groups` against the pack's distinct groups and rejects empty item sets upfront.
     """
-    pack_path = resolve_pack_path(pack_spec)
-    pack = BenchmarkPack.load(pack_path, verify=verify)
+    try:
+        pack_path = resolve_pack_path(pack_spec)
+        pack = BenchmarkPack.load(pack_path, verify=verify)
+    except (
+        FileNotFoundError,
+        OSError,
+        json.JSONDecodeError,
+        ValueError,
+        KeyError,
+    ) as exc:
+        raise SystemExit(f"ERROR: failed to load pack {pack_spec}: {exc}") from None
     try:
         pack.items = filter_pack_items(
             pack,
@@ -286,6 +436,47 @@ def default_run_paths(
     return run_dir / f"{stem}.json", run_dir / f"{stem}.ckpt.jsonl"
 
 
+def _sibling_output_for_checkpoint(checkpoint_path: Path) -> Path:
+    """Derive the sibling `.json` output path for a checkpoint file without creating a new directory."""
+    name = checkpoint_path.name
+    if name.endswith(".ckpt.jsonl"):
+        stem = name[: -len(".ckpt.jsonl")]
+    elif name.endswith(".jsonl"):
+        stem = name[: -len(".jsonl")]
+    else:
+        stem = checkpoint_path.stem
+    return checkpoint_path.parent / f"{stem}.json"
+
+
+def find_latest_checkpoint(
+    provider: str,
+    model: str,
+    *,
+    prefix: str = "eval",
+    base_dir: str | Path = "logs",
+) -> Path | None:
+    """Return the newest matching checkpoint file under `base_dir`, or `None` if none exists."""
+    base = Path(base_dir)
+    if not base.exists():
+        return None
+    safe_provider = sanitize_filename_component(provider, fallback="provider")
+    safe_model = sanitize_filename_component(model, fallback="model")
+    pattern = f"{prefix}_{safe_provider}_{safe_model}_*.ckpt.jsonl"
+    candidates: list[tuple[int, str, str, Path]] = []
+    for path in base.rglob(pattern):
+        try:
+            if not path.is_file():
+                continue
+            mtime_ns = path.stat().st_mtime_ns
+        except OSError:
+            continue
+        candidates.append((mtime_ns, path.name, str(path), path))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+    return candidates[0][3]
+
+
 def resolve_run_paths(
     provider: str,
     model: str,
@@ -293,30 +484,69 @@ def resolve_run_paths(
     out: str | Path | None = None,
     checkpoint: str | Path | None = None,
     no_checkpoint: bool = False,
+    resume: bool = False,
     prefix: str = "eval",
     base_dir: str | Path = "logs",
     timestamp: datetime | None = None,
 ) -> tuple[Path, Path | None]:
     """Resolve output JSON and optional checkpoint JSONL paths with safe `logs/` defaults."""
-    default_out: Path | None = None
-    default_ckpt: Path | None = None
-    if out is None or (checkpoint is None and not no_checkpoint):
-        default_out, default_ckpt = default_run_paths(
+    if resume and (checkpoint is not None or no_checkpoint):
+        raise ValueError(
+            "Cannot combine resume=True with explicit checkpoint or no_checkpoint=True."
+        )
+
+    if resume:
+        latest_ckpt = find_latest_checkpoint(
+            provider,
+            model,
+            prefix=prefix,
+            base_dir=base_dir,
+        )
+        if latest_ckpt is None:
+            safe_provider = sanitize_filename_component(provider, fallback="provider")
+            safe_model = sanitize_filename_component(model, fallback="model")
+            pattern = f"{prefix}_{safe_provider}_{safe_model}_*.ckpt.jsonl"
+            raise FileNotFoundError(
+                f"--resume requested, but no matching checkpoint ({pattern}) "
+                f"was found under '{Path(base_dir)}'."
+            )
+        resolved_out = (
+            Path(out)
+            if out is not None
+            else _sibling_output_for_checkpoint(latest_ckpt)
+        )
+        return resolved_out, latest_ckpt
+
+    if checkpoint is not None:
+        resolved_ckpt = Path(checkpoint)
+        resolved_out = (
+            Path(out)
+            if out is not None
+            else _sibling_output_for_checkpoint(resolved_ckpt)
+        )
+        return resolved_out, resolved_ckpt
+
+    if no_checkpoint:
+        if out is not None:
+            return Path(out), None
+        default_out, _ = default_run_paths(
             provider,
             model,
             prefix=prefix,
             base_dir=base_dir,
             timestamp=timestamp,
         )
+        return default_out, None
+
+    default_out, default_ckpt = default_run_paths(
+        provider,
+        model,
+        prefix=prefix,
+        base_dir=base_dir,
+        timestamp=timestamp,
+    )
     resolved_out = Path(out) if out is not None else default_out
-    assert resolved_out is not None
-    if no_checkpoint:
-        resolved_ckpt: Path | None = None
-    elif checkpoint is not None:
-        resolved_ckpt = Path(checkpoint)
-    else:
-        resolved_ckpt = default_ckpt
-    return resolved_out, resolved_ckpt
+    return resolved_out, default_ckpt
 
 
 def build_llm_backend(
@@ -411,12 +641,13 @@ def build_llm_backend(
         )
 
     if prov == "mock":
-        persona = (
-            model
-            if model in {"surface_fast", "sycophant_kpi", "frontier_multihop"}
-            else "frontier_multihop"
-        )
-        return MockPersonaBackend(persona)
+        if model not in VALID_MOCK_PERSONAS:
+            valid_list = ", ".join(VALID_MOCK_PERSONAS)
+            raise ValueError(
+                f"Unknown mock persona {model!r}. "
+                f"Valid personas for --provider mock: {valid_list}."
+            )
+        return MockPersonaBackend(model)
 
     if prov == "openrouter":
         return OpenAICompatibleBackend(
@@ -484,5 +715,59 @@ def build_llm_backend(
         thinking_level=reasoning_effort,
         max_output_tokens=max_tokens,
         service_tier=service_tier,
+        allow_insecure_http=allow_insecure_http,
+    )
+
+
+def build_dm_client(
+    provider: str,
+    model: str | None = None,
+    *,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    allow_insecure_http: bool = False,
+) -> DecisionClient:
+    """Shared Decision Model client factory with upfront unsupported-flag validation."""
+    from .decision_model import (
+        MockDecisionClient,
+        OpenRouterDecisionsClient,
+        TypeSafeJevClient,
+    )
+
+    prov = provider.strip().lower()
+    if prov not in ("openrouter", "jev", "mock"):
+        raise ValueError(f"Unsupported decision model provider: {provider!r}")
+
+    unsupported: list[str] = []
+    if prov == "mock":
+        if base_url is not None:
+            unsupported.append("--base-url")
+        if allow_insecure_http:
+            unsupported.append("--allow-insecure-http")
+
+    if unsupported:
+        raise ValueError(
+            f"Unsupported flag(s) for provider '{prov}': {', '.join(unsupported)}."
+        )
+
+    resolved_model = model.strip() if isinstance(model, str) else ""
+    if prov == "mock":
+        return MockDecisionClient(model_name=resolved_model or "mock_dm")
+
+    if not resolved_model:
+        raise ValueError(f"--model is required for provider '{prov}'.")
+
+    if prov == "jev":
+        return TypeSafeJevClient(
+            model_name=resolved_model,
+            api_key=api_key,
+            base_url=base_url or "https://api.typesafe.ai/v1/systemone",
+            allow_insecure_http=allow_insecure_http,
+        )
+
+    return OpenRouterDecisionsClient(
+        model_name=resolved_model,
+        api_key=api_key,
+        base_url=base_url or "https://openrouter.ai/api/alpha/decisions",
         allow_insecure_http=allow_insecure_http,
     )

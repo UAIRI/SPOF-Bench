@@ -845,6 +845,7 @@ def test_empty_body_http_error_preserves_reason() -> None:
 def test_cli_allow_insecure_http_flag(
     provider: str,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "sk-oai")
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or")
@@ -865,9 +866,13 @@ def test_cli_allow_insecure_http_flag(
         remote_http,
     ]
 
-    # Default (without --allow-insecure-http) MUST reject remote http://
-    with pytest.raises(ValueError, match="allow_insecure_http"):
+    # Default (without --allow-insecure-http) MUST reject remote http:// cleanly
+    with pytest.raises(SystemExit) as exc_info:
         cli_mod.main(base_argv)
+    assert exc_info.value.code == 1
+    err = capsys.readouterr().err
+    assert "ERROR:" in err
+    assert "allow_insecure_http" in err
 
     # With --allow-insecure-http, backend is constructed with allow_insecure_http=True
     captured_backends: list[Any] = []
@@ -889,6 +894,7 @@ def test_decision_model_cli_and_scripts_allow_insecure_http_flag(
     provider: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setenv("TYPESAFE_API_KEY", "sk-jev")
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or")
@@ -913,8 +919,12 @@ def test_decision_model_cli_and_scripts_allow_insecure_http_flag(
     ]
 
     # 1. spof_bench.decision_model.cli_main
-    with pytest.raises(ValueError, match="allow_insecure_http"):
+    with pytest.raises(SystemExit) as dm_exc:
         dm_mod.cli_main(dm_argv)
+    assert dm_exc.value.code == 1
+    dm_err = capsys.readouterr().err
+    assert "ERROR:" in dm_err
+    assert "allow_insecure_http" in dm_err
 
     captured_clients: list[Any] = []
 
@@ -930,8 +940,12 @@ def test_decision_model_cli_and_scripts_allow_insecure_http_flag(
 
     # 2. scripts/run_decision_model.py
     run_dm_script = _load_script_module("run_decision_model.py")
-    with pytest.raises(ValueError, match="allow_insecure_http"):
+    with pytest.raises(SystemExit) as script_dm_exc:
         run_dm_script.main(dm_argv)
+    assert script_dm_exc.value.code == 1
+    script_dm_err = capsys.readouterr().err
+    assert "ERROR:" in script_dm_err
+    assert "allow_insecure_http" in script_dm_err
     run_dm_script.main(dm_argv + ["--allow-insecure-http"])
     assert captured_clients[-1].allow_insecure_http is True
 
@@ -951,8 +965,12 @@ def test_decision_model_cli_and_scripts_allow_insecure_http_flag(
         "--out",
         str(tmp_path / "eval_out.json"),
     ]
-    with pytest.raises(ValueError, match="allow_insecure_http"):
+    with pytest.raises(SystemExit) as eval_exc:
         eval_script.main(eval_argv)
+    assert eval_exc.value.code == 1
+    eval_err = capsys.readouterr().err
+    assert "ERROR:" in eval_err
+    assert "allow_insecure_http" in eval_err
     eval_script.main(eval_argv + ["--allow-insecure-http"])
     assert captured_clients[-1].allow_insecure_http is True
 
