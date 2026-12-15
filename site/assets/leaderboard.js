@@ -1093,27 +1093,48 @@
     host.innerHTML = svg;
 
     const modelByKey = Object.fromEntries(models.map((m) => [m.key, m]));
-    host.querySelectorAll(".pareto-node").forEach((node) => {
-      node.addEventListener("mouseenter", () => {
-        const m = modelByKey[node.getAttribute("data-key")];
-        if (!m || !tt) return;
-        const s = getSplit(m);
-        const tag = zh ? m.profile_tag_zh : m.profile_tag;
-        const probeTxt = m.is_full_context
-          ? (zh ? "全量披露" : "Full-Ctx")
-          : Number.isFinite(s.underlying_probe_pct)
-          ? `${s.underlying_probe_pct}%`
-          : "—";
-        const seTxt = Number.isFinite(s.se) ? ` ± ${s.se.toFixed(0)}k` : "";
-        const trapTxt = Number.isFinite(s.trap_sel_plain)
-          ? `${s.trap_sel_plain >= 0 ? "+" : ""}${s.trap_sel_plain.toFixed(1)}pp`
-          : "—";
-        const recallTxt = Number.isFinite(s.active_recall) ? `${s.active_recall}%` : "—";
-        const costInfo = normalizeCost(m);
-        const costTooltipVal = costInfo
-          ? `${fmtCost(costInfo)}${costInfo.converted ? ` (¥${costInfo.nativeRmb.toFixed(2)})` : ""}`
-          : "—";
-        tt.innerHTML = `
+    const stageEl = (typeof host.closest === "function" && host.closest(".chart-stage")) || host;
+    const isCompactOrTouch = (e) =>
+      Boolean(
+        (e && e.pointerType === "touch") ||
+        (typeof window !== "undefined" &&
+          typeof window.matchMedia === "function" &&
+          (window.matchMedia("(max-width: 680px)").matches || window.matchMedia("(hover: none)").matches))
+      );
+
+    const positionParetoTooltip = (clientX, clientY) => {
+      if (!tt || !stageEl || typeof stageEl.getBoundingClientRect !== "function") return;
+      const rect = stageEl.getBoundingClientRect();
+      const ttW = tt.offsetWidth || 280;
+      const ttH = tt.offsetHeight || 160;
+      let left = clientX - rect.left + 16;
+      let top = clientY - rect.top - 24;
+      if (left + ttW > rect.width - 8) left = clientX - rect.left - ttW - 14;
+      left = Math.max(8, Math.min(Math.max(8, rect.width - ttW - 8), left));
+      top = Math.max(6, Math.min(Math.max(6, rect.height - ttH - 8), top));
+      tt.style.left = `${Math.round(left)}px`;
+      tt.style.top = `${Math.round(top)}px`;
+    };
+
+    const showParetoTooltip = (m, clientX, clientY) => {
+      if (!m || !tt) return;
+      const s = getSplit(m);
+      const tag = zh ? m.profile_tag_zh : m.profile_tag;
+      const probeTxt = m.is_full_context
+        ? (zh ? "全量披露" : "Full-Ctx")
+        : Number.isFinite(s.underlying_probe_pct)
+        ? `${s.underlying_probe_pct}%`
+        : "—";
+      const seTxt = Number.isFinite(s.se) ? ` ± ${s.se.toFixed(0)}k` : "";
+      const trapTxt = Number.isFinite(s.trap_sel_plain)
+        ? `${s.trap_sel_plain >= 0 ? "+" : ""}${s.trap_sel_plain.toFixed(1)}pp`
+        : "—";
+      const recallTxt = Number.isFinite(s.active_recall) ? `${s.active_recall}%` : "—";
+      const costInfo = normalizeCost(m);
+      const costTooltipVal = costInfo
+        ? `${fmtCost(costInfo)}${costInfo.converted ? ` (¥${costInfo.nativeRmb.toFixed(2)})` : ""}`
+        : "—";
+      tt.innerHTML = `
           <div class="tt-head">
             <span><span class="dot" style="background:${safeColor(m.color)};margin-right:6px;"></span>${esc(m.label)}</span>
             <span class="pill" style="font-size:10px;padding:1px 6px;">${esc(tag)}</span>
@@ -1128,23 +1149,48 @@
             <span class="tt-k">${esc(t("lb.tt.cache", "Cache Hit %"))}</span><span class="tt-v">${esc(fmtCacheHit(m.cache_hit_pct))}</span>
             <span class="tt-k">${zh ? "全集 一层 / 两层 / 冷接管" : "1-Hop / 2-Hop / Cold"}</span><span class="tt-v">${fmtSigned(m.d2_delta_v, 0)} / ${fmtSigned(m.d3_delta_v, 0)} / ${fmtSigned(m.cold_triage_delta_v, 0)}</span>
           </div>`;
-        tt.classList.add("visible");
+      tt.classList.add("visible");
+      if (Number.isFinite(clientX) && Number.isFinite(clientY)) {
+        positionParetoTooltip(clientX, clientY);
+      }
+    };
+
+    host.querySelectorAll(".pareto-node").forEach((node) => {
+      node.addEventListener("mouseenter", (e) => {
+        const m = modelByKey[node.getAttribute("data-key")];
+        if (!m || !tt) return;
+        if (tt.dataset) delete tt.dataset.pinnedKey;
+        showParetoTooltip(m, e ? e.clientX : undefined, e ? e.clientY : undefined);
       });
       node.addEventListener("mousemove", (e) => {
         if (!tt) return;
-        const rect = host.getBoundingClientRect();
-        let left = e.clientX - rect.left + 16;
-        let top = e.clientY - rect.top - 24;
-        if (left + 300 > rect.width) left = e.clientX - rect.left - 305;
-        if (top < 6) top = 6;
-        tt.style.left = `${left}px`;
-        tt.style.top = `${top}px`;
+        positionParetoTooltip(e.clientX, e.clientY);
       });
       node.addEventListener("mouseleave", () => {
-        if (tt) tt.classList.remove("visible");
+        if (!tt || (tt.dataset && tt.dataset.pinnedKey)) return;
+        tt.classList.remove("visible");
       });
-      node.addEventListener("click", () => {
+      node.addEventListener("click", (e) => {
         const key = node.getAttribute("data-key");
+        const m = modelByKey[key];
+        if (isCompactOrTouch(e) && m && tt) {
+          if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+          if (tt.dataset && tt.dataset.pinnedKey === key && tt.classList.contains("visible")) {
+            tt.classList.remove("visible");
+            delete tt.dataset.pinnedKey;
+          } else {
+            const nodeRect = typeof node.getBoundingClientRect === "function" ? node.getBoundingClientRect() : null;
+            const cx = e && Number.isFinite(e.clientX) && e.clientX > 0
+              ? e.clientX
+              : nodeRect ? nodeRect.left + nodeRect.width / 2 : 0;
+            const cy = e && Number.isFinite(e.clientY) && e.clientY > 0
+              ? e.clientY
+              : nodeRect ? nodeRect.top + nodeRect.height / 2 : 0;
+            if (tt.dataset) tt.dataset.pinnedKey = key;
+            showParetoTooltip(m, cx, cy);
+          }
+          return;
+        }
         state.expandedKey = state.expandedKey === key ? null : key;
         state.highlightedKey = state.expandedKey;
         renderTable();
@@ -1817,14 +1863,29 @@
     });
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && activeTipWrap) {
-        closeAllTooltips();
+      if (e.key === "Escape") {
+        if (activeTipWrap) closeAllTooltips();
+        const paretoTt = document.getElementById("pareto-tooltip");
+        if (paretoTt && paretoTt.classList.contains("visible")) {
+          paretoTt.classList.remove("visible");
+          if (paretoTt.dataset) delete paretoTt.dataset.pinnedKey;
+        }
       }
     });
 
     document.addEventListener("click", (e) => {
       if (activeTipWrap && !e.target.closest(".tip-wrap")) {
         closeAllTooltips();
+      }
+      const paretoTt = document.getElementById("pareto-tooltip");
+      if (
+        paretoTt &&
+        paretoTt.dataset &&
+        paretoTt.dataset.pinnedKey &&
+        (!e.target || typeof e.target.closest !== "function" || !e.target.closest(".pareto-node"))
+      ) {
+        paretoTt.classList.remove("visible");
+        delete paretoTt.dataset.pinnedKey;
       }
     });
   }

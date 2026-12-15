@@ -791,13 +791,19 @@ export function initCapabilitySpaceSwitcher(options = {}) {
   const wrap2d = document.getElementById("cap-view-2d");
   const wrap3d = document.getElementById("cap-view-3d");
   const xaxisTabs = document.getElementById("xaxis-tabs");
+  const cap3dHeadControls = document.getElementById("cap3d-head-controls");
+  const labelTabsGroup = document.getElementById("cap3d-label-tabs");
   const reset3dBtn = document.getElementById("btn-cap3d-reset");
   const inlineNote = document.getElementById("cap-3d-unavailable-note");
   const fallbackPanel =
     document.getElementById("pareto-3d-fallback") || stage.querySelector(".three-fallback-panel");
   const fallbackMsg = fallbackPanel ? fallbackPanel.querySelector(".three-fallback-msg") : null;
   const back2dBtn = fallbackPanel ? fallbackPanel.querySelector("[data-cap-back-2d]") : null;
-  const hudHint = stage.querySelector(".three-hud-hint");
+  const hudCaption = wrap3d ? wrap3d.querySelector(".three-stage-caption") : null;
+  const hudHint =
+    stage.querySelector(".three-hud-hint") ||
+    (wrap3d && wrap3d.querySelector(".three-hud-hint")) ||
+    document.getElementById("pareto-3d-hint");
   const capButtons = capViewGroup
     ? Array.from(capViewGroup.querySelectorAll("[data-cap-view]"))
     : [];
@@ -807,6 +813,7 @@ export function initCapabilitySpaceSwitcher(options = {}) {
   let cap3d = null;
   let mounting = false;
   let currentView = "2d";
+  let currentLabelMode = "top3";
   let pendingReset = false;
   let webglDisabled = false;
   let fallbackReason = null;
@@ -847,6 +854,10 @@ export function initCapabilitySpaceSwitcher(options = {}) {
     if (wrap2d) wrap2d.style.display = "";
     if (wrap3d) wrap3d.style.display = "none";
     if (xaxisTabs) xaxisTabs.style.display = "";
+    if (cap3dHeadControls) {
+      cap3dHeadControls.hidden = true;
+      cap3dHeadControls.style.display = "none";
+    }
     if (btn2d) {
       btn2d.classList.add("active");
       btn2d.setAttribute("aria-pressed", "true");
@@ -869,9 +880,17 @@ export function initCapabilitySpaceSwitcher(options = {}) {
       btn2d.setAttribute("aria-pressed", "false");
     }
     stage.classList.add("is-fallback");
+    if (hudCaption) {
+      hudCaption.hidden = true;
+      hudCaption.style.display = "none";
+    }
     if (hudHint) {
       hudHint.hidden = true;
       hudHint.style.display = "none";
+    }
+    if (cap3dHeadControls) {
+      cap3dHeadControls.hidden = true;
+      cap3dHeadControls.style.display = "none";
     }
     if (reset3dBtn) {
       reset3dBtn.hidden = true;
@@ -944,6 +963,9 @@ export function initCapabilitySpaceSwitcher(options = {}) {
       if (latest && typeof cap3d.setData === "function") {
         cap3d.setData(latest.models, latest.baselines, latest.split);
       }
+      if (typeof cap3d.setLabelMode === "function") {
+        cap3d.setLabelMode(currentLabelMode);
+      }
       if (pendingReset && typeof cap3d.reset === "function") {
         cap3d.reset();
         pendingReset = false;
@@ -973,6 +995,20 @@ export function initCapabilitySpaceSwitcher(options = {}) {
     });
   }
 
+  if (labelTabsGroup) {
+    bindSegmentedControl(labelTabsGroup, {
+      buttonSelector: "[data-cap3d-labels]",
+      valueAttr: "data-cap3d-labels",
+      initialValue: currentLabelMode,
+      onChange: (nextMode) => {
+        currentLabelMode = nextMode === "focus" ? "focus" : "top3";
+        if (cap3d && typeof cap3d.setLabelMode === "function") {
+          cap3d.setLabelMode(currentLabelMode);
+        }
+      },
+    });
+  }
+
   const viewControl = bindSegmentedControl(capViewGroup, {
     buttonSelector: "[data-cap-view]",
     valueAttr: "data-cap-view",
@@ -987,6 +1023,11 @@ export function initCapabilitySpaceSwitcher(options = {}) {
       if (wrap2d) wrap2d.style.display = mode === "2d" ? "" : "none";
       if (wrap3d) wrap3d.style.display = mode === "3d" ? "" : "none";
       if (xaxisTabs) xaxisTabs.style.display = mode === "2d" ? "" : "none";
+      if (cap3dHeadControls) {
+        const show3dControls = mode === "3d" && !webglDisabled;
+        cap3dHeadControls.hidden = !show3dControls;
+        cap3dHeadControls.style.display = show3dControls ? "" : "none";
+      }
 
       if (mode === "3d") {
         if (cap3d) {
@@ -1023,7 +1064,8 @@ export function initSupplyChainExplorers(options = {}) {
     const modeBtns = Array.from(card.querySelectorAll("[data-3d-mode]"));
     const outBtn = card.querySelector("[data-3d-outage]");
     const resetBtn = card.querySelector("[data-3d-reset]");
-    const hudHint = stage.querySelector(".three-hud-hint");
+    const hudCaption = card.querySelector(".three-stage-caption");
+    const hudHint = stage.querySelector(".three-hud-hint") || card.querySelector(".three-hud-hint");
     const hudStatus = stage.querySelector(".three-hud-status");
     let controller = null;
     let mounting = false;
@@ -1056,6 +1098,10 @@ export function initSupplyChainExplorers(options = {}) {
         btn.setAttribute("title", title);
       });
       stage.classList.add("is-fallback");
+      if (hudCaption) {
+        hudCaption.hidden = true;
+        hudCaption.style.display = "none";
+      }
       if (hudHint) {
         hudHint.hidden = true;
         hudHint.style.display = "none";
