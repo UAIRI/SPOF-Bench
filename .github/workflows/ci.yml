@@ -337,7 +337,7 @@ jobs:
           assert eps.get("forkbench") == "forkbench.inspect_adapter", f"Missing/invalid forkbench entry point: {eps}"
           print(f"[OK] inspect_ai entry points: {eps}")
           PY
-          for cmd in spof-bench spof-bench-dm spof-bench-verify spof-bench-privacy-check forkbench-eval; do
+          for cmd in spof-bench spof-bench-dm spof-bench-verify spof-bench-report spof-bench-privacy-check forkbench-eval; do
             "$SMOKE_DIR/venv/bin/$cmd" --help >/dev/null
             echo "[OK] $cmd --help"
           done

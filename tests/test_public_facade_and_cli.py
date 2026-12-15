@@ -21,6 +21,9 @@ from spof_bench.cli import build_parser as build_spof_bench_parser
 from spof_bench.cli import main as spof_bench_main
 from spof_bench.decision_model import build_cli_parser as build_spof_bench_dm_parser
 from spof_bench.decision_model import cli_main as spof_bench_dm_main
+from spof_bench.privacy import build_parser as build_spof_bench_privacy_parser
+from spof_bench.reporting import build_parser as build_spof_bench_report_parser
+from spof_bench.reporting import main as spof_bench_report_main
 from spof_bench.runner import BenchmarkRunner, MockPersonaBackend
 from spof_bench.verify_replay import build_parser as build_spof_bench_verify_parser
 from spof_bench.verify_replay import main as spof_bench_verify_main
@@ -144,6 +147,7 @@ def test_unified_version_matches_pyproject_and_run_metadata() -> None:
         (spof_bench_main, "spof-bench"),
         (spof_bench_dm_main, "spof-bench-dm"),
         (spof_bench_verify_main, "spof-bench-verify"),
+        (spof_bench_report_main, "spof-bench-report"),
     ],
 )
 def test_cli_version_flag_outputs_package_version(
@@ -161,24 +165,133 @@ def test_cli_version_flag_outputs_package_version(
     assert expected_prog in output
 
 
+def _collect_missing_help(
+    parser: argparse.ArgumentParser, *, prefix: str = ""
+) -> list[str]:
+    missing: list[str] = []
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            if action.help is not argparse.SUPPRESS and (
+                not isinstance(action.help, str) or not action.help.strip()
+            ):
+                missing.append(f"{prefix}{action.dest}")
+            for sub_name, sub_parser in action.choices.items():
+                missing.extend(
+                    _collect_missing_help(sub_parser, prefix=f"{prefix}{sub_name}:")
+                )
+            continue
+        if action.help is argparse.SUPPRESS:
+            continue
+        if not isinstance(action.help, str) or not action.help.strip():
+            label = "/".join(action.option_strings) or action.dest
+            missing.append(f"{prefix}{label}")
+    return missing
+
+
 @pytest.mark.parametrize(
     ("name", "parser_builder"),
     [
         ("spof-bench", build_spof_bench_parser),
         ("spof-bench-dm", build_spof_bench_dm_parser),
         ("spof-bench-verify", build_spof_bench_verify_parser),
+        ("spof-bench-privacy-check", build_spof_bench_privacy_parser),
+        ("spof-bench-report", build_spof_bench_report_parser),
     ],
 )
 def test_all_cli_flags_define_non_empty_help_text(name: str, parser_builder) -> None:
-    """100% of registered CLI flags must define non-empty help text."""
+    """100% of registered CLI flags (including subparsers) must define non-empty help text."""
     parser = parser_builder()
-    missing_help: list[str] = []
-    for action in parser._actions:
-        if action.help is argparse.SUPPRESS:
-            continue
-        if not isinstance(action.help, str) or not action.help.strip():
-            missing_help.append("/".join(action.option_strings) or action.dest)
+    missing_help = _collect_missing_help(parser)
     assert not missing_help, f"{name} has CLI flags without help text: {missing_help}"
+
+
+def test_cli_help_groups_provider_annotations_examples_and_companions() -> None:
+    """All CLI --help outputs must show grouped runner flags, provider annotations, examples, and companion commands."""
+    expected_groups = (
+        "Core Run:",
+        "Pack and Filtering:",
+        "Provider Transport and Auth:",
+        "Model and Ablations:",
+        "Output and Checkpointing:",
+    )
+
+    llm_help = build_spof_bench_parser().format_help()
+    for heading in expected_groups:
+        assert heading in llm_help, f"spof-bench --help missing group {heading!r}"
+    assert "Examples:" in llm_help
+    assert "Companion commands:" in llm_help
+    for companion in (
+        "spof-bench-dm",
+        "spof-bench-verify",
+        "spof-bench-report",
+        "spof-bench-privacy-check",
+    ):
+        assert companion in llm_help
+    # Verify provider-restricted annotations match cli_preflight.build_llm_backend rules
+    # (collapse whitespace so terminal-width wrapping does not split bracketed tags)
+    llm_help_flat = " ".join(llm_help.split())
+    assert "[providers: anthropic, gemini]" in llm_help_flat
+    assert "[providers: openai, gemini]" in llm_help_flat
+    assert "[providers: openrouter, openai, anthropic]" in llm_help_flat
+    assert "[providers: openrouter, openai]" in llm_help_flat
+    assert "[providers: openrouter, openai, anthropic, gemini]" in llm_help_flat
+
+    dm_help = build_spof_bench_dm_parser().format_help()
+    for heading in expected_groups:
+        assert heading in dm_help, f"spof-bench-dm --help missing group {heading!r}"
+    assert "Examples:" in dm_help
+    assert "Companion commands:" in dm_help
+    for companion in (
+        "spof-bench",
+        "spof-bench-verify",
+        "spof-bench-report",
+        "spof-bench-privacy-check",
+    ):
+        assert companion in dm_help
+    dm_help_flat = " ".join(dm_help.split())
+    assert "[providers: openrouter, jev]" in dm_help_flat
+
+    verify_help = build_spof_bench_verify_parser().format_help()
+    assert "Examples:" in verify_help
+    assert "Companion commands:" in verify_help
+    for companion in (
+        "spof-bench",
+        "spof-bench-dm",
+        "spof-bench-report",
+        "spof-bench-privacy-check",
+    ):
+        assert companion in verify_help
+
+    privacy_help = build_spof_bench_privacy_parser().format_help()
+    assert "Examples:" in privacy_help
+    assert "Companion commands:" in privacy_help
+    for companion in (
+        "spof-bench",
+        "spof-bench-dm",
+        "spof-bench-verify",
+        "spof-bench-report",
+    ):
+        assert companion in privacy_help
+
+    report_parser = build_spof_bench_report_parser()
+    report_help = report_parser.format_help()
+    assert "Examples:" in report_help
+    assert "Companion commands:" in report_help
+    for companion in (
+        "spof-bench",
+        "spof-bench-dm",
+        "spof-bench-verify",
+        "spof-bench-privacy-check",
+    ):
+        assert companion in report_help
+    sub_action = next(
+        a for a in report_parser._actions if isinstance(a, argparse._SubParsersAction)
+    )
+    assert set(sub_action.choices.keys()) == {"summary", "diff"}
+    assert "(default: markdown)" in sub_action.choices["summary"].format_help()
+    assert "(default: markdown)" in sub_action.choices["diff"].format_help()
+    assert "(default: json)" in llm_help_flat
+    assert "(default: json)" in dm_help_flat
 
 
 def test_forkbench_eval_emits_deprecation_warning(

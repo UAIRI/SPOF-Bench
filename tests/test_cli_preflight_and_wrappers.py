@@ -605,3 +605,427 @@ def test_verify_replay_handles_missing_malformed_and_corrupt_files_cleanly(
     assert proc_bad_pack.returncode == 1
     assert "ERROR:" in proc_bad_pack.stderr
     assert "Traceback" not in proc_bad_pack.stderr
+
+
+# ---------------------------------------------------------------------------
+# 7. Shared CLI error boundary, resume helper, mock persona, & DM preflight/defaults
+# ---------------------------------------------------------------------------
+
+
+def test_cli_pack_loading_errors_exit_cleanly_without_traceback(
+    tmp_path: Path,
+) -> None:
+    corrupt_json = tmp_path / "corrupt_pack.json"
+    corrupt_json.write_text("{not valid json", encoding="utf-8")
+    missing_keys_json = tmp_path / "missing_keys_pack.json"
+    missing_keys_json.write_text('{"pack_name": "broken"}', encoding="utf-8")
+
+    bad_packs = [
+        "typo_pack_alias",
+        str(tmp_path / "missing_pack.json"),
+        str(corrupt_json),
+        str(missing_keys_json),
+    ]
+    for bad_pack in bad_packs:
+        proc_llm = subprocess.run(
+            [
+                sys.executable,
+                str(REPO_ROOT / "scripts" / "eval_model.py"),
+                "--provider",
+                "mock",
+                "--model",
+                "frontier_multihop",
+                "--pack",
+                bad_pack,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc_llm.returncode == 1
+        assert "ERROR:" in proc_llm.stderr
+        assert "Traceback" not in proc_llm.stderr
+
+        proc_dm = subprocess.run(
+            [
+                sys.executable,
+                str(REPO_ROOT / "scripts" / "run_decision_model.py"),
+                "--provider",
+                "mock",
+                "--pack",
+                bad_pack,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc_dm.returncode == 1
+        assert "ERROR:" in proc_dm.stderr
+        assert "Traceback" not in proc_dm.stderr
+
+
+def test_cli_rejects_unknown_mock_persona_and_bad_flags_without_traceback() -> None:
+    proc_persona = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "eval_model.py"),
+            "--provider",
+            "mock",
+            "--model",
+            "unknown_persona",
+            "--pack",
+            "mini",
+            "--max-items",
+            "1",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_persona.returncode == 1
+    assert "ERROR:" in proc_persona.stderr
+    assert "surface_fast" in proc_persona.stderr
+    assert "sycophant_kpi" in proc_persona.stderr
+    assert "frontier_multihop" in proc_persona.stderr
+    assert "Traceback" not in proc_persona.stderr
+
+    proc_flag = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "eval_model.py"),
+            "--provider",
+            "gemini",
+            "--model",
+            "gemini-2.5-pro",
+            "--no-stream",
+            "--pack",
+            "mini",
+            "--max-items",
+            "1",
+        ],
+        env=_clean_env({"GEMINI_API_KEY": "sk-test-secret-never-print"}),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_flag.returncode == 1
+    assert "ERROR:" in proc_flag.stderr
+    assert "--no-stream" in proc_flag.stderr
+    assert "sk-test-secret-never-print" not in proc_flag.stderr
+    assert "Traceback" not in proc_flag.stderr
+
+    proc_url = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "run_decision_model.py"),
+            "--provider",
+            "openrouter",
+            "--model",
+            "cloudflare/clef-flash",
+            "--base-url",
+            "http://remote-insecure.example.com/v1",
+            "--pack",
+            "mini",
+            "--max-items",
+            "1",
+        ],
+        env=_clean_env({"OPENROUTER_API_KEY": "sk-or-secret-never-print"}),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_url.returncode == 1
+    assert "ERROR:" in proc_url.stderr
+    assert "--allow-insecure-http" in proc_url.stderr
+    assert "sk-or-secret-never-print" not in proc_url.stderr
+    assert "Traceback" not in proc_url.stderr
+
+
+def test_format_resume_command_shell_quotes_deduplicates_and_redacts() -> None:
+    from spof_bench.cli_preflight import format_resume_command
+
+    cmd = format_resume_command(
+        "spof-bench",
+        [
+            "--provider",
+            "openai",
+            "--model",
+            "gpt-4.1",
+            "--checkpoint",
+            "/tmp/old.ckpt.jsonl",
+            "--no-checkpoint",
+            "--resume",
+            "--base-url",
+            "https://user:topsecret@proxy.example.com/v1?api_key=leakme",
+        ],
+        Path("/tmp/my runs/new.ckpt.jsonl"),
+    )
+    assert cmd.startswith("spof-bench ")
+    assert "/tmp/old.ckpt.jsonl" not in cmd
+    assert "--no-checkpoint" not in cmd
+    assert "--resume" not in cmd
+    assert "topsecret" not in cmd
+    assert "leakme" not in cmd
+    assert "--checkpoint '/tmp/my runs/new.ckpt.jsonl'" in cmd
+
+
+@pytest.mark.parametrize(
+    ("exc_factory", "expected_code", "expected_text"),
+    [
+        (lambda: RuntimeError("rate limit exceeded"), 1, "rate limit exceeded"),
+        (
+            lambda: ValueError("Checkpoint ckpt.jsonl model mismatch"),
+            1,
+            "model mismatch",
+        ),
+        (lambda: KeyboardInterrupt(), 130, "interrupted"),
+    ],
+)
+def test_cli_and_dm_mid_run_failures_print_resume_command_and_exit_cleanly(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    exc_factory: Any,
+    expected_code: int,
+    expected_text: str,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    ckpt = tmp_path / "run with spaces.ckpt.jsonl"
+
+    def _boom(self: BenchmarkRunner, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        raise exc_factory()
+
+    monkeypatch.setattr(BenchmarkRunner, "run_pack", _boom)
+
+    # 1. spof-bench with active checkpoint
+    with pytest.raises(SystemExit) as llm_exc:
+        cli_mod.main(
+            [
+                "--provider",
+                "mock",
+                "--model",
+                "frontier_multihop",
+                "--pack",
+                "mini",
+                "--max-items",
+                "1",
+                "--checkpoint",
+                str(ckpt),
+            ]
+        )
+    assert llm_exc.value.code == expected_code
+    llm_err = capsys.readouterr().err
+    assert "ERROR:" in llm_err
+    assert expected_text in llm_err
+    assert "spof-bench " in llm_err
+    assert "--checkpoint" in llm_err
+    assert f"'{ckpt}'" in llm_err
+
+    # 2. spof-bench-dm with active checkpoint
+    with pytest.raises(SystemExit) as dm_exc:
+        dm_mod.cli_main(
+            [
+                "--provider",
+                "mock",
+                "--pack",
+                "mini",
+                "--max-items",
+                "1",
+                "--checkpoint",
+                str(ckpt),
+            ]
+        )
+    assert dm_exc.value.code == expected_code
+    dm_err = capsys.readouterr().err
+    assert "ERROR:" in dm_err
+    assert expected_text in dm_err
+    assert "spof-bench-dm " in dm_err
+    assert "--checkpoint" in dm_err
+    assert f"'{ckpt}'" in dm_err
+
+    # 3. spof-bench with --no-checkpoint must NOT print a resume command
+    with pytest.raises(SystemExit) as nockpt_exc:
+        cli_mod.main(
+            [
+                "--provider",
+                "mock",
+                "--model",
+                "frontier_multihop",
+                "--pack",
+                "mini",
+                "--max-items",
+                "1",
+                "--no-checkpoint",
+            ]
+        )
+    assert nockpt_exc.value.code == expected_code
+    nockpt_err = capsys.readouterr().err
+    assert "ERROR:" in nockpt_err
+    assert "To resume from checkpoint" not in nockpt_err
+
+
+def test_small_llm_singledoc_guarded_by_cli_error_boundary(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    ckpt = tmp_path / "sdoc.ckpt.jsonl"
+
+    def _boom_sdoc(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        raise RuntimeError("singledoc upstream 503")
+
+    monkeypatch.setattr(cli_mod, "_run_small_llm_singledoc", _boom_sdoc)
+    with pytest.raises(SystemExit) as exc_info:
+        cli_mod.main(
+            [
+                "--provider",
+                "mock",
+                "--model",
+                "frontier_multihop",
+                "--baseline-mode",
+                "small_llm_singledoc",
+                "--pack",
+                "mini",
+                "--max-items",
+                "1",
+                "--checkpoint",
+                str(ckpt),
+            ]
+        )
+    assert exc_info.value.code == 1
+    err = capsys.readouterr().err
+    assert "ERROR: singledoc upstream 503" in err
+    assert f"--checkpoint {ckpt}" in err
+
+
+def test_unexpected_internal_bug_is_not_swallowed_by_cli_boundary(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _bug(self: BenchmarkRunner, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        raise ZeroDivisionError("internal invariant broken")
+
+    monkeypatch.setattr(BenchmarkRunner, "run_pack", _bug)
+    with pytest.raises(ZeroDivisionError, match="internal invariant broken"):
+        cli_mod.main(
+            [
+                "--provider",
+                "mock",
+                "--model",
+                "frontier_multihop",
+                "--pack",
+                "mini",
+                "--max-items",
+                "1",
+                "--no-checkpoint",
+            ]
+        )
+
+
+def test_spof_bench_dm_continue_on_error_records_failure_and_completes_remaining(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    orig_run_item = BenchmarkRunner.run_item
+    seen = 0
+
+    def _fail_first(self: BenchmarkRunner, item: Any, *args: Any, **kwargs: Any) -> Any:
+        nonlocal seen
+        seen += 1
+        if seen == 1:
+            raise RuntimeError("simulated transient DM item error")
+        return orig_run_item(self, item, *args, **kwargs)
+
+    monkeypatch.setattr(BenchmarkRunner, "run_item", _fail_first)
+    out_json = tmp_path / "dm_coe.json"
+    dm_mod.cli_main(
+        [
+            "--provider",
+            "mock",
+            "--pack",
+            "mini",
+            "--max-items",
+            "2",
+            "--workers",
+            "1",
+            "--continue-on-error",
+            "--no-checkpoint",
+            "--out",
+            str(out_json),
+        ]
+    )
+    payload = json.loads(out_json.read_text(encoding="utf-8"))
+    assert len(payload["items"]) == 1
+    assert len(payload["failed_items"]) == 1
+    assert "simulated transient DM item error" in payload["failed_items"][0]["error"]
+
+
+def test_spof_bench_dm_defaults_and_required_provider(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    parser = dm_mod.build_cli_parser()
+
+    # Omitting --provider must exit with argparse usage error (code 2)
+    with pytest.raises(SystemExit) as exc_info:
+        parser.parse_args([])
+    assert exc_info.value.code == 2
+    assert "--provider" in capsys.readouterr().err
+
+    # --workers defaults to 4 (aligned with spof-bench), --model defaults to None
+    args = parser.parse_args(["--provider", "mock"])
+    assert args.workers == 4
+    assert args.model is None
+
+
+def test_build_dm_client_mock_defaults_and_rejects_transport_flags_upfront(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from spof_bench.cli_preflight import build_dm_client
+
+    # --provider mock defaults model to mock_dm
+    mock_client = build_dm_client("mock")
+    assert isinstance(mock_client, dm_mod.MockDecisionClient)
+    assert mock_client.model_name == "mock_dm"
+
+    # Explicit model name is preserved for mock
+    custom_mock = build_dm_client("mock", "custom_mock_dm")
+    assert custom_mock.model_name == "custom_mock_dm"
+
+    # Paid providers require --model
+    with pytest.raises(ValueError, match="--model is required"):
+        build_dm_client("openrouter", None, api_key="sk-or-test")
+    with pytest.raises(ValueError, match="--model is required"):
+        build_dm_client("jev", None, api_key="sk-jev-test")
+
+    # --provider mock rejects --base-url and --allow-insecure-http cleanly via CLI error boundary before pack loading
+    def _boom(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("BenchmarkPack.load must not be called on invalid flags")
+
+    monkeypatch.setattr(BenchmarkPack, "load", classmethod(_boom))
+
+    with pytest.raises(SystemExit) as base_url_exc:
+        dm_mod.cli_main(
+            [
+                "--provider",
+                "mock",
+                "--base-url",
+                "https://example.com",
+            ]
+        )
+    assert base_url_exc.value.code == 1
+    base_url_err = capsys.readouterr().err
+    assert "ERROR:" in base_url_err
+    assert "--base-url" in base_url_err
+
+    with pytest.raises(SystemExit) as insecure_exc:
+        dm_mod.cli_main(
+            [
+                "--provider",
+                "mock",
+                "--allow-insecure-http",
+            ]
+        )
+    assert insecure_exc.value.code == 1
+    insecure_err = capsys.readouterr().err
+    assert "ERROR:" in insecure_err
+    assert "--allow-insecure-http" in insecure_err

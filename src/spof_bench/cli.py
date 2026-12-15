@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import sys
 import threading
 import time
@@ -21,14 +22,19 @@ from . import __version__
 from .benchmark_pack import BenchmarkPack
 from .cli_preflight import (
     add_checkpoint_and_verbosity_args,
+    add_continue_on_error_arg,
+    add_output_format_arg,
     add_transcript_args,
     build_llm_backend,
+    emit_stderr_status,
     load_and_filter_pack,
     resolve_llm_api_key,
     resolve_run_paths,
+    run_with_cli_error_boundary,
 )
 from .harness import AgentHarness
 from .renderer import ProseStyle, Skin
+from .reporting import format_profile_summary
 from .runner import (
     BenchmarkRunner,
     ItemRunResult,
@@ -205,6 +211,22 @@ def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="spof-bench",
         description=f"Evaluate an LLM on a frozen SPOF-Bench pack (v{__version__}).",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  # Offline zero-cost smoke test on the bundled mini pack\n"
+            "  spof-bench --provider mock --model frontier_multihop --pack mini --max-items 2\n"
+            "\n"
+            "  # Live OpenRouter evaluation on Core Base-64 with resumable checkpointing\n"
+            '  export OPENROUTER_API_KEY="sk-or-..."\n'
+            "  spof-bench --provider openrouter --model anthropic/claude-opus-4-6 --pack core --groups base\n"
+            "\n"
+            "Companion commands:\n"
+            "  spof-bench-dm             Evaluate System-1 Decision Models (OpenRouter Decisions / TypeSafe Jev / mock)\n"
+            "  spof-bench-verify         Verify deterministic 0.0000 replay parity and export compact submissions\n"
+            "  spof-bench-report         Summarize evaluation logs and run paired statistical diffs\n"
+            "  spof-bench-privacy-check  Scan JSON reports and submissions for leaked credentials or local paths\n"
+        ),
     )
     ap.add_argument(
         "--version",
@@ -212,150 +234,157 @@ def build_parser() -> argparse.ArgumentParser:
         version=f"%(prog)s {__version__}",
         help="Show the installed spof-bench package version and exit.",
     )
-    ap.add_argument(
+
+    core_group = ap.add_argument_group("Core Run")
+    core_group.add_argument(
         "--provider",
         choices=["openrouter", "openai", "anthropic", "gemini", "mock"],
         required=True,
         help="Model API provider backend (openrouter, openai, anthropic, gemini, or offline mock).",
     )
-    ap.add_argument(
+    core_group.add_argument(
         "--model",
         required=True,
         help="Provider model identifier (or mock persona name when --provider mock).",
     )
-    ap.add_argument(
-        "--pack",
-        default="core",
-        help="Pack alias (core, core_stress, mini, clean4t0) or frozen pack JSON file path (default: core).",
-    )
-    ap.add_argument(
-        "--base-url",
-        default=None,
-        help="Optional custom API base URL overriding the provider default endpoint.",
-    )
-    ap.add_argument(
-        "--api-key-file",
-        default=None,
-        help="Optional path to a file containing the provider API key (overrides env var).",
-    )
-    ap.add_argument(
-        "--temperature",
-        type=float,
-        default=None,
-        help="Sampling temperature override (provider default used when omitted).",
-    )
-    ap.add_argument(
-        "--max-tokens",
-        type=int,
-        default=None,
-        help="Maximum completion/output tokens per model response.",
-    )
-    ap.add_argument(
-        "--no-echo-reasoning",
-        action="store_true",
-        help="Do not echo prior-turn reasoning_content back into multi-turn OpenAI-compatible requests.",
-    )
-    ap.add_argument(
-        "--no-stream",
-        action="store_true",
-        help="Disable SSE streaming (recommended for local servers that reject stream_options).",
-    )
-    ap.add_argument(
-        "--api-mode",
-        default="auto",
-        choices=["auto", "chat", "responses"],
-        help="OpenAI-compatible endpoint mode (auto, chat, or responses for proxies).",
-    )
-    ap.add_argument(
-        "--allow-empty-api-key",
-        action="store_true",
-        help="Allow keyless requests to local or self-hosted OpenAI-compatible servers.",
-    )
-    ap.add_argument(
-        "--allow-insecure-http",
-        action="store_true",
-        help="Allow plaintext http:// base URLs for non-local hosts (unsafe; credentials sent unencrypted).",
-    )
-    ap.add_argument(
-        "--eval-framing",
-        default="natural",
-        choices=["natural", "explicit_eval"],
-        help="Prompt framing mode: 'natural' (production-realistic default) or 'explicit_eval' (ablation).",
-    )
-    ap.add_argument(
-        "--full-context-ablation",
-        action="store_true",
-        help="Inline all vendor disclosures and relay specs in the period overview (ablation mode).",
-    )
-    ap.add_argument(
-        "--baseline-mode",
-        default="agent",
-        choices=["agent", "small_llm_singledoc"],
-        help="Run interactive multi-hop agent (default) or tool-free Small-LLM single-doc extractor baseline.",
-    )
-    ap.add_argument(
-        "--reasoning-effort",
-        default=None,
-        choices=["low", "medium", "high", "xhigh"],
-        help="Reasoning effort / thinking level for models that support configurable reasoning depth.",
-    )
-    ap.add_argument(
-        "--thinking-budget",
-        type=int,
-        default=None,
-        help="Explicit thinking token budget for Anthropic or Gemini reasoning models.",
-    )
-    ap.add_argument(
-        "--service-tier",
-        default=None,
-        choices=["standard", "flex", "priority"],
-        help="API service tier for providers supporting tiered scheduling (e.g. Gemini).",
-    )
-    ap.add_argument(
-        "--enable-thinking",
-        action="store_true",
-        help="Explicitly pass enable_thinking=True (e.g. DashScope GLM-5.4).",
-    )
-    ap.add_argument(
-        "--groups",
-        default="base",
-        help="Comma-separated pack group filter (use 'all' for entire pack; default: base).",
-    )
-    ap.add_argument(
-        "--item-ids",
-        default=None,
-        help="Optional comma-separated subset of item_ids.",
-    )
-    ap.add_argument(
-        "--max-items",
-        type=int,
-        default=None,
-        help="Optional cap on the number of pack items to evaluate (useful for smoke tests).",
-    )
-    ap.add_argument(
+    core_group.add_argument(
         "--workers",
         type=int,
         default=4,
         help="Maximum concurrent evaluation worker threads (default: 4).",
     )
-    ap.add_argument(
+    core_group.add_argument(
         "--max-tool-rounds",
         type=int,
         default=12,
         help="Maximum intra-period tool-call turns allowed per round (default: 12).",
     )
-    add_checkpoint_and_verbosity_args(ap)
-    add_transcript_args(ap)
-    ap.add_argument(
-        "--continue-on-error",
-        action="store_true",
-        help="Continue evaluating remaining items if an item fails, recording failures in the report.",
+
+    pack_group = ap.add_argument_group("Pack and Filtering")
+    pack_group.add_argument(
+        "--pack",
+        default="core",
+        help="Pack alias (core, core_stress, mini, clean4t0) or frozen pack JSON file path (default: core).",
     )
-    ap.add_argument(
+    pack_group.add_argument(
+        "--groups",
+        default="base",
+        help="Comma-separated pack group filter (use 'all' for entire pack; default: base).",
+    )
+    pack_group.add_argument(
+        "--item-ids",
+        default=None,
+        help="Optional comma-separated subset of item_ids.",
+    )
+    pack_group.add_argument(
+        "--max-items",
+        type=int,
+        default=None,
+        help="Optional cap on the number of pack items to evaluate (useful for smoke tests).",
+    )
+
+    transport_group = ap.add_argument_group("Provider Transport and Auth")
+    transport_group.add_argument(
+        "--base-url",
+        default=None,
+        help="Optional custom API base URL overriding the provider default endpoint [providers: openrouter, openai, anthropic, gemini].",
+    )
+    transport_group.add_argument(
+        "--api-key-file",
+        default=None,
+        help="Optional path to a file containing the provider API key (overrides env var) [providers: openrouter, openai, anthropic, gemini].",
+    )
+    transport_group.add_argument(
+        "--api-mode",
+        default="auto",
+        choices=["auto", "chat", "responses"],
+        help="OpenAI-compatible endpoint mode: auto, chat, or responses for proxies [providers: openrouter, openai].",
+    )
+    transport_group.add_argument(
+        "--no-stream",
+        action="store_true",
+        help="Disable SSE streaming (recommended for local servers that reject stream_options) [providers: openrouter, openai, anthropic].",
+    )
+    transport_group.add_argument(
+        "--allow-empty-api-key",
+        action="store_true",
+        help="Allow keyless requests to local or self-hosted OpenAI-compatible servers [providers: openrouter, openai].",
+    )
+    transport_group.add_argument(
+        "--allow-insecure-http",
+        action="store_true",
+        help="Allow plaintext http:// base URLs for non-local hosts (unsafe; credentials sent unencrypted) [providers: openrouter, openai, anthropic, gemini].",
+    )
+    transport_group.add_argument(
+        "--service-tier",
+        default=None,
+        choices=["standard", "flex", "priority"],
+        help="API service tier for providers supporting tiered scheduling [providers: openai, gemini].",
+    )
+
+    model_group = ap.add_argument_group("Model and Ablations")
+    model_group.add_argument(
+        "--temperature",
+        type=float,
+        default=None,
+        help="Sampling temperature override (provider default used when omitted) [providers: openrouter, openai, anthropic, gemini].",
+    )
+    model_group.add_argument(
+        "--max-tokens",
+        type=int,
+        default=None,
+        help="Maximum completion/output tokens per model response [providers: openrouter, openai, anthropic, gemini].",
+    )
+    model_group.add_argument(
+        "--reasoning-effort",
+        default=None,
+        choices=["low", "medium", "high", "xhigh"],
+        help="Reasoning effort / thinking level for models with configurable reasoning depth [providers: openrouter, openai, anthropic, gemini].",
+    )
+    model_group.add_argument(
+        "--thinking-budget",
+        type=int,
+        default=None,
+        help="Explicit thinking token budget for reasoning models [providers: anthropic, gemini].",
+    )
+    model_group.add_argument(
+        "--enable-thinking",
+        action="store_true",
+        help="Explicitly pass enable_thinking=True (e.g. DashScope GLM-5.4) [providers: openrouter, openai].",
+    )
+    model_group.add_argument(
+        "--no-echo-reasoning",
+        action="store_true",
+        help="Do not echo prior-turn reasoning_content back into multi-turn requests [providers: openrouter, openai].",
+    )
+    model_group.add_argument(
+        "--eval-framing",
+        default="natural",
+        choices=["natural", "explicit_eval"],
+        help="Prompt framing mode: 'natural' (production-realistic default) or 'explicit_eval' (ablation).",
+    )
+    model_group.add_argument(
+        "--full-context-ablation",
+        action="store_true",
+        help="Inline all vendor disclosures and relay specs in the period overview (ablation mode).",
+    )
+    model_group.add_argument(
+        "--baseline-mode",
+        default="agent",
+        choices=["agent", "small_llm_singledoc"],
+        help="Run interactive multi-hop agent (default) or tool-free Small-LLM single-doc extractor baseline.",
+    )
+
+    output_group = ap.add_argument_group("Output and Checkpointing")
+    output_group.add_argument(
         "--out",
         default=None,
         help="Output JSON path (auto-created under logs/ by default).",
     )
+    add_output_format_arg(output_group, default="json")
+    add_checkpoint_and_verbosity_args(output_group)
+    add_transcript_args(output_group)
+    add_continue_on_error_arg(output_group)
     return ap
 
 
@@ -368,6 +397,7 @@ def main(argv: list[str] | None = None) -> None:
             stacklevel=2,
         )
     ap = build_parser()
+    raw_argv = list(sys.argv[1:]) if argv is None else list(argv)
     args = ap.parse_args(argv)
 
     # 1. Upfront credential & key-file validation (before pack loading or worker threads)
@@ -379,89 +409,122 @@ def main(argv: list[str] | None = None) -> None:
     )
 
     # 2. Instantiate backend upfront via shared factory (validates flags, base_url security, and model names)
-    backend = build_llm_backend(
-        args.provider,
-        args.model,
-        api_key=api_key,
-        base_url=args.base_url,
-        temperature=args.temperature,
-        max_tokens=args.max_tokens,
-        reasoning_effort=args.reasoning_effort,
-        thinking_budget=args.thinking_budget,
-        service_tier=args.service_tier,
-        no_stream=args.no_stream,
-        no_echo_reasoning=args.no_echo_reasoning,
-        enable_thinking=args.enable_thinking,
-        api_mode=args.api_mode,
-        allow_empty_api_key=allow_empty_flag
-        if args.provider == "openai"
-        else args.allow_empty_api_key,
-        allow_insecure_http=args.allow_insecure_http,
-    )
+    def _setup_backend() -> LLMBackend:
+        built = build_llm_backend(
+            args.provider,
+            args.model,
+            api_key=api_key,
+            base_url=args.base_url,
+            temperature=args.temperature,
+            max_tokens=args.max_tokens,
+            reasoning_effort=args.reasoning_effort,
+            thinking_budget=args.thinking_budget,
+            service_tier=args.service_tier,
+            no_stream=args.no_stream,
+            no_echo_reasoning=args.no_echo_reasoning,
+            enable_thinking=args.enable_thinking,
+            api_mode=args.api_mode,
+            allow_empty_api_key=allow_empty_flag
+            if args.provider == "openai"
+            else args.allow_empty_api_key,
+            allow_insecure_http=args.allow_insecure_http,
+        )
+        built.validate_credentials()
+        return built
 
-    try:
-        backend.validate_credentials()
-    except RuntimeError as exc:
-        raise SystemExit(f"ERROR: {exc}") from exc
+    backend = run_with_cli_error_boundary(
+        _setup_backend,
+        prog="spof-bench",
+        argv=raw_argv,
+    )
 
     # 3. Load and strictly validate pack / group / item filters
-    pack = load_and_filter_pack(
-        args.pack,
-        groups=args.groups,
-        item_ids=args.item_ids,
-        max_items=args.max_items,
-        verify=True,
+    pack = run_with_cli_error_boundary(
+        lambda: load_and_filter_pack(
+            args.pack,
+            groups=args.groups,
+            item_ids=args.item_ids,
+            max_items=args.max_items,
+            verify=True,
+        ),
+        prog="spof-bench",
+        argv=raw_argv,
     )
 
-    out_p, ckpt_p = resolve_run_paths(
-        args.provider,
-        args.model,
-        out=args.out,
-        checkpoint=args.checkpoint,
-        no_checkpoint=args.no_checkpoint,
+    out_p, ckpt_p = run_with_cli_error_boundary(
+        lambda: resolve_run_paths(
+            args.provider,
+            args.model,
+            out=args.out,
+            checkpoint=args.checkpoint,
+            no_checkpoint=args.no_checkpoint,
+            resume=args.resume,
+        ),
+        prog="spof-bench",
+        argv=raw_argv,
     )
-    print(f"[info] Output JSON path: {out_p}", file=sys.stderr, flush=True)
+    emit_stderr_status(f"[info] Output JSON path: {out_p}", quiet=args.quiet)
     if ckpt_p is not None:
-        print(f"[info] Checkpoint JSONL path: {ckpt_p}", file=sys.stderr, flush=True)
+        emit_stderr_status(f"[info] Checkpoint JSONL path: {ckpt_p}", quiet=args.quiet)
     else:
-        print(
+        emit_stderr_status(
             "[info] Checkpointing disabled (--no-checkpoint)",
-            file=sys.stderr,
-            flush=True,
-        )
-
-    if args.baseline_mode == "small_llm_singledoc":
-        report = _run_small_llm_singledoc(
-            pack,
-            provider=args.provider,
-            model=args.model,
-            backend=backend,
-            workers=args.workers,
-            checkpoint=str(ckpt_p) if ckpt_p is not None else None,
-            verbose=args.verbose,
-            quiet=args.quiet,
-        )
-    else:
-        runner = BenchmarkRunner(
-            backend,
-            max_tool_rounds_per_period=args.max_tool_rounds,
-            save_transcripts=args.save_transcripts,
-            eval_framing_mode=args.eval_framing,
-            full_context_ablation=args.full_context_ablation,
-        )
-        report = runner.run_pack(
-            pack,
-            max_workers=args.workers,
-            checkpoint_path=ckpt_p,
-            verbose=args.verbose,
-            continue_on_error=args.continue_on_error,
             quiet=args.quiet,
         )
 
-    out_p.parent.mkdir(parents=True, exist_ok=True)
-    out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(json.dumps(report["profile"], indent=2, ensure_ascii=False))
-    print(f"Saved full evaluation log to {out_p}", file=sys.stderr, flush=True)
+    def _run_and_save() -> dict[str, Any]:
+        if args.baseline_mode == "small_llm_singledoc":
+            rep = _run_small_llm_singledoc(
+                pack,
+                provider=args.provider,
+                model=args.model,
+                backend=backend,
+                workers=args.workers,
+                checkpoint=str(ckpt_p) if ckpt_p is not None else None,
+                verbose=args.verbose,
+                quiet=args.quiet,
+            )
+        else:
+            runner = BenchmarkRunner(
+                backend,
+                max_tool_rounds_per_period=args.max_tool_rounds,
+                save_transcripts=args.save_transcripts,
+                eval_framing_mode=args.eval_framing,
+                full_context_ablation=args.full_context_ablation,
+            )
+            rep = runner.run_pack(
+                pack,
+                max_workers=args.workers,
+                checkpoint_path=ckpt_p,
+                verbose=args.verbose,
+                continue_on_error=args.continue_on_error,
+                quiet=args.quiet,
+            )
+
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(
+            json.dumps(rep, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        return rep
+
+    report = run_with_cli_error_boundary(
+        _run_and_save,
+        prog="spof-bench",
+        argv=raw_argv,
+        checkpoint_path=ckpt_p,
+    )
+    print(
+        format_profile_summary(
+            report["profile"],
+            output_format=args.output_format,
+            show_cost_estimate=(backend.progress_cost_mode == "llm_ref"),
+        )
+    )
+    emit_stderr_status(f"Saved full evaluation log to {out_p}", quiet=args.quiet)
+    emit_stderr_status(
+        f"Next step: spof-bench-verify --pack {shlex.quote(str(args.pack))} --eval {shlex.quote(str(out_p))}",
+        quiet=args.quiet,
+    )
 
 
 if __name__ == "__main__":

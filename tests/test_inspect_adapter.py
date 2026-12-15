@@ -61,6 +61,9 @@ def test_pyproject_v06_metadata_and_inspect_entrypoint():
         == "spof_bench.verify_replay:main"
     )
     assert (
+        data["project"]["scripts"]["spof-bench-report"] == "spof_bench.reporting:main"
+    )
+    assert (
         data["project"]["scripts"]["spof-bench-privacy-check"]
         == "spof_bench.privacy:main"
     )

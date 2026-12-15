@@ -105,7 +105,7 @@ inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 
 #### Option B — Native CLI (Tool-Calling LLMs with Resumable Checkpoints)
 
-Supports OpenAI-compatible APIs (OpenAI, OpenRouter, DeepSeek, DashScope, etc.), Anthropic, and Google Gemini:
+Supports OpenAI-compatible APIs (OpenAI, OpenRouter, DeepSeek, DashScope, local vLLM / Ollama / SGLang, etc.), Anthropic, and Google Gemini. Output JSON and `.ckpt.jsonl` checkpoints are auto-created under timestamped `logs/` directories by default:
 
 ```bash
 export OPENAI_API_KEY="sk-..."   # or OPENROUTER_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY
@@ -113,13 +113,32 @@ spof-bench \
   --pack core --groups base \
   --provider openai --model your-model \
   --max-tool-rounds 12 --workers 8 \
-  --checkpoint ckpt_core_base64.jsonl \
-  --save-transcripts --out eval_out.json
+  --save-transcripts
+
+# Resume the newest interrupted run under logs/ (reuses its checkpoint and sibling output JSON)
+spof-bench --pack core --groups base --provider openai --model your-model --resume
+
+# Reasoning / thinking configuration (provider-dependent):
+#   --reasoning-effort {low,medium,high,xhigh}   (OpenAI / OpenRouter / Anthropic / Gemini)
+#   --thinking-budget <tokens>                   (Anthropic / Gemini)
+#   --enable-thinking                            (OpenAI-compatible proxies, e.g. DashScope / Qwen / GLM)
+spof-bench \
+  --pack core --groups base \
+  --provider anthropic --model claude-sonnet-4-6 \
+  --thinking-budget 8192 --workers 8
+
+# Local / self-hosted OpenAI-compatible server (vLLM, Ollama, or SGLang)
+spof-bench \
+  --pack core --groups base \
+  --provider openai --model Qwen/Qwen3-32B \
+  --base-url http://localhost:8000/v1 \
+  --allow-empty-api-key --no-stream --api-mode chat \
+  --workers 4
 ```
 
 #### Option C — Decision Model Protocol (System-1 Models)
 
-Runs any supported System-1 decision model under the primary **Matched-Budget Interactive Mode A (`--interactive`, `B = 4/5` checks/round, `$0.37–$4.44` for 64 games)**; omit `--interactive` for the Full-Context upper-bound ablation (`$0.12–$1.58`):
+Runs any supported System-1 decision model under the primary **Matched-Budget Interactive Mode A (`--interactive`, `B = 4/5` checks/round, `$0.37–$4.44` for 64 games)**; omit `--interactive` for the Full-Context upper-bound ablation (`$0.12–$1.58`). Supports `--resume` to continue the latest `logs/` checkpoint and `--continue-on-error` to record per-item failures without aborting the run:
 
 ```bash
 # OpenRouter Decisions API — Primary Matched-Budget Interactive Mode A
@@ -128,7 +147,12 @@ spof-bench-dm \
   --provider openrouter --model perplexity/pplx-decider-v1.2 \
   --interactive \
   --pack core --groups base --workers 8 \
-  --checkpoint ckpt_pplx12_int.jsonl --save-transcripts --out eval_pplx12_interactive.json
+  --continue-on-error --save-transcripts
+
+# Resume the newest interrupted Decision Model run under logs/
+spof-bench-dm \
+  --provider openrouter --model perplexity/pplx-decider-v1.2 \
+  --interactive --pack core --groups base --resume
 
 # TypeSafe Jev System One API — Primary Matched-Budget Interactive Mode A
 export TYPESAFE_API_KEY="..."
@@ -136,7 +160,7 @@ spof-bench-dm \
   --provider jev --model jev-latest \
   --interactive \
   --pack core --groups base --workers 8 \
-  --checkpoint ckpt_jev_int.jsonl --save-transcripts --out eval_jev_interactive.json
+  --save-transcripts
 ```
 
 ### 3. Verify Deterministic Offline Replay Parity
@@ -149,6 +173,23 @@ spof-bench-verify \
   --eval eval_out.json \
   --tol 1e-4 \
   --export-submission results/submissions/your-model.submission.json
+```
+
+### 4. Inspect Summaries & Paired Statistical Diffs (`spof-bench-report`)
+
+Summarize one or more saved runs (`.json`, `.json.gz`, `.submission.json`, or Inspect AI `.eval`) or run paired statistical comparisons with automatic Holm-Bonferroni correction across multiple baselines:
+
+```bash
+# Print a Markdown summary table across saved runs (use --output-format table|json for ASCII/JSON)
+spof-bench-report summary \
+  results/submissions/gemini-4-neon.submission.json \
+  results/submissions/claude-opus-5.5.submission.json
+
+# Compare a candidate against one or more baselines (paired t-test + clustered behavioral bootstrap CI)
+spof-bench-report diff \
+  results/submissions/gemini-4-neon.submission.json \
+  results/submissions/claude-opus-5.5.submission.json \
+  results/submissions/qwen4-max.submission.json
 ```
 
 ---
