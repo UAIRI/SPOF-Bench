@@ -29,12 +29,20 @@ def _extract_mobile_media_block(css: str) -> str:
 
 
 def test_uairi_strip_uses_semantic_containment_and_wrapping_pill() -> None:
-    """UAIRI attribution card must use semantic flex/grid containment with min-width: 0 and wrapping .pill."""
+    """Homepage declutter removes redundant banners while preserving CSS pill containment and Quick Start / BibTeX."""
     html = INDEX_HTML.read_text(encoding="utf-8")
     css = STYLES_CSS.read_text(encoding="utf-8")
 
-    assert 'class="uairi-strip-body"' in html
-    assert 'class="uairi-strip-head"' in html
+    # Redundant verbose homepage sections removed per minimalist declutter
+    assert 'data-i18n-html="home.proto.notice"' not in html
+    assert 'class="kpi-strip"' not in html
+    assert 'id="how-it-works"' not in html
+    assert 'class="featured-case-box"' not in html
+    # Quick Start, BibTeX, Overview+X-Ray hero, and UAIRI footer attribution preserved
+    assert 'id="home-quickstart"' in html
+    assert 'id="home-bibtex"' in html
+    assert 'id="hero-xray-card"' in html
+    assert "https://uairi.org/" in html
 
     uairi_meta_match = re.search(r"\.uairi-strip-meta\s*\{([^}]*)\}", css)
     assert uairi_meta_match, "Missing .uairi-strip-meta rule in styles.css"
