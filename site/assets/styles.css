@@ -96,6 +96,7 @@
 
   /* ---- Layout Tokens ---- */
   --nav-height: 56px;
+  --sticky-scroll-offset: calc(var(--nav-height) + 16px);
 
   /* ---- Kumo Concentric Radii ---- */
   --radius-xs: 4px;
@@ -141,7 +142,11 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { scroll-behavior: smooth; color-scheme: dark; }
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: var(--sticky-scroll-offset, calc(var(--nav-height) + 16px));
+  color-scheme: dark;
+}
 body {
   margin: 0;
   background: var(--color-kumo-canvas);
@@ -228,7 +233,7 @@ p code, li code, td code, .mono-inline {
   box-shadow: 0 0 0 2px var(--color-kumo-canvas), 0 0 0 4px var(--color-kumo-success), 0 8px 24px var(--color-kumo-shadow-drop);
 }
 #main-content {
-  scroll-margin-top: calc(var(--nav-height) + 16px);
+  scroll-margin-top: var(--sticky-scroll-offset, calc(var(--nav-height) + 16px));
 }
 #main-content:focus {
   outline: none;
@@ -1619,7 +1624,7 @@ pre.code-block:focus-visible {
 
 .timeline-bar {
   position: sticky;
-  top: calc(var(--nav-height) + 8px);
+  top: calc(var(--nav-height) + 9px);
   z-index: 35;
   display: flex;
   flex-direction: column;
@@ -2443,6 +2448,9 @@ details.tech-drawer[open] > summary::after { content: "−"; }
   to { transform: rotate(360deg); }
 }
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   .spof-spinner {
     animation: none;
     border-top-color: var(--color-kumo-info);
@@ -2734,5 +2742,10 @@ details.tech-drawer[open] > summary::after { content: "−"; }
     font-size: 11px;
     line-height: 1.35;
     padding: 4px 8px;
+  }
+}
+@media (max-height: 520px) {
+  .timeline-bar {
+    position: static;
   }
 }
