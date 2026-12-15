@@ -357,14 +357,15 @@ def test_active_loss_cut_recall_leadership_matches_matched_budget_and_fullctx() 
     assert "在手止损率第一" not in gem4["summary_zh"]
     assert "同步领先备份签约选择性（+58.0pp）" not in gem4["summary_zh"]
 
-    # site/llms-full.txt finding #1 matches the 19/19 matched-budget primary track
+    # site/llms-full.txt finding #1 matches the matched-budget primary track
     llms_text = LLMS_FULL_PATH.read_text(encoding="utf-8")
     llms_line = next(
         line for line in llms_text.splitlines() if "Active Loss-Cut Recall" in line
     )
     assert recall_str in llms_line
     assert (
-        "Perplexity Decider V1.2 leads all 19 models on Backup Selectivity" in llms_line
+        f"Perplexity Decider V1.2 leads all {len(all_models)} models on Backup Selectivity"
+        in llms_line
     )
 
 
