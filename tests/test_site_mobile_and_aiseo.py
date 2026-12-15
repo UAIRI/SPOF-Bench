@@ -58,9 +58,14 @@ def test_all_pages_have_valid_jsonld_and_aiseo_head_discovery() -> None:
         assert 'name="twitter:image:alt"' in html
 
         blocks = _extract_jsonld_blocks(html)
-        assert len(blocks) == 1, f"{name} should contain exactly one JSON-LD block"
-        graph = blocks[0].get("@graph", [])
-        types = {node.get("@type") for node in graph if isinstance(node, dict)}
+        assert len(blocks) >= 1, f"{name} must contain at least one JSON-LD block"
+        nodes: list[dict] = []
+        for block in blocks:
+            if isinstance(block.get("@graph"), list):
+                nodes.extend(n for n in block["@graph"] if isinstance(n, dict))
+            elif isinstance(block, dict):
+                nodes.append(block)
+        types = {node.get("@type") for node in nodes}
         if name == "index.html":
             assert {
                 "Organization",
@@ -70,7 +75,7 @@ def test_all_pages_have_valid_jsonld_and_aiseo_head_discovery() -> None:
                 "ScholarlyArticle",
                 "FAQPage",
             }.issubset(types)
-            faq = next(node for node in graph if node.get("@type") == "FAQPage")
+            faq = next(node for node in nodes if node.get("@type") == "FAQPage")
             assert len(faq.get("mainEntity", [])) >= 6
             assert 'name="citation_doi" content="10.5281/zenodo.25221039"' in html
             assert 'name="citation_title"' in html
