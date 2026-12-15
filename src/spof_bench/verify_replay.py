@@ -50,7 +50,7 @@ from .archive_security import (
 from .benchmark_pack import BenchmarkPack, ForkItem, resolve_pack_path
 from .harness import AgentHarness
 from .http_security import sanitize_endpoint_url
-from .privacy import sanitize_mapping
+from .privacy import sanitize_mapping, scan_json_file, scan_mapping
 from .renderer import ProseStyle, Skin
 from .replay_metrics import (
     ACTION_DERIVED_COUNT_FIELDS,
@@ -2320,6 +2320,33 @@ def verify_and_replay_eval(
                 f"profile is null or missing in {eval_path} (required under --strict-submission; "
                 "re-export with --export-submission to populate profile)"
             )
+        if export_submission is None:
+            if run_meta.get(
+                "source_format"
+            ) == "inspect_ai_eval_zip" or zipfile.is_zipfile(eval_path):
+                input_privacy_findings = scan_mapping(
+                    {
+                        "run_metadata": non_internal_meta,
+                        "profile": profile,
+                        "items": recs,
+                    },
+                    file_path=str(eval_path),
+                )
+            else:
+                try:
+                    input_privacy_findings = scan_json_file(eval_path)
+                except (
+                    FileNotFoundError,
+                    OSError,
+                    json.JSONDecodeError,
+                    ValueError,
+                    EOFError,
+                    zlib.error,
+                ) as exc:
+                    errors.append(f"privacy scan failed for {eval_path}: {exc}")
+                    input_privacy_findings = []
+            for finding in input_privacy_findings:
+                errors.append(f"privacy scan finding: {finding.format_line()}")
 
     if not recs:
         errors.append(f"no items found in {eval_path}")
@@ -2632,11 +2659,7 @@ def verify_and_replay_eval(
             print(f"ERROR: {err}", file=sys.stderr)
         return _fail()
 
-    status = "PASS" if mismatches == 0 else "FAIL"
-    print(
-        f"[{status}] verified {len(recs)} items against {pack_path.name}: max |ΔV_live - ΔV_replay| = {max_diff:.4f}"
-    )
-
+    exported_bytes: int | None = None
     if export_submission is not None and mismatches == 0:
         out_meta = {k: v for k, v in run_meta.items() if not k.startswith("_")}
         backend_meta = out_meta.get("backend")
@@ -2674,13 +2697,42 @@ def verify_and_replay_eval(
             "profile": out_profile,
             "items": compact_items,
         }
+        if strict_submission:
+            export_privacy_findings = scan_mapping(
+                submission_obj, file_path=str(export_submission)
+            )
+            if export_privacy_findings:
+                for finding in export_privacy_findings:
+                    print(
+                        f"ERROR: privacy scan finding: {finding.format_line()}",
+                        file=sys.stderr,
+                    )
+                return _fail()
         export_submission.parent.mkdir(parents=True, exist_ok=True)
         export_submission.write_text(
             json.dumps(submission_obj, indent=2, ensure_ascii=False, allow_nan=False),
             encoding="utf-8",
         )
+        if strict_submission:
+            written_privacy_findings = scan_json_file(export_submission)
+            if written_privacy_findings:
+                export_submission.unlink(missing_ok=True)
+                for finding in written_privacy_findings:
+                    print(
+                        f"ERROR: privacy scan finding: {finding.format_line()}",
+                        file=sys.stderr,
+                    )
+                return _fail()
+        exported_bytes = export_submission.stat().st_size
+
+    status = "PASS" if mismatches == 0 else "FAIL"
+    print(
+        f"[{status}] verified {len(recs)} items against {pack_path.name}: max |ΔV_live - ΔV_replay| = {max_diff:.4f}"
+    )
+
+    if export_submission is not None and exported_bytes is not None:
         print(
-            f"Exported compact CI-replayable submission to {export_submission} ({export_submission.stat().st_size:,} bytes)"
+            f"Exported compact CI-replayable submission to {export_submission} ({exported_bytes:,} bytes)"
         )
 
     return ReplayVerificationResult(
@@ -2773,7 +2825,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "Unified leaderboard submission preflight: enforces --groups base, --expected-runoff-samples 1500, "
-            "--tol 1e-4, non-empty model metadata, and non-null profile (synthesizing profile on --export-submission)."
+            "--tol 1e-4, non-empty model metadata, non-null profile (synthesizing profile on --export-submission), "
+            "and privacy scanning (credentials, PII, and local user paths)."
         ),
     )
     ap.add_argument(

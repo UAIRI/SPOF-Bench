@@ -363,6 +363,7 @@ def build_leaderboard_entry(
     est_usd: float | None = None,
     est_rmb: float | None = None,
     existing_registry_entry: dict[str, Any] | None = None,
+    non_reasoning: bool = False,
 ) -> dict[str, Any]:
     """Build a complete, schema-validated leaderboard entry from verified replay results."""
     raw_by_id = {str(r["item_id"]): r for r in raw_items}
@@ -414,12 +415,15 @@ def build_leaderboard_entry(
         else None
     ) or {}
     legacy_splits = legacy.get("splits") or {}
-    is_reasoning = (
-        bool(existing_registry_entry["is_reasoning"])
-        if isinstance(existing_registry_entry, dict)
+    if non_reasoning:
+        is_reasoning = False
+    elif (
+        isinstance(existing_registry_entry, dict)
         and "is_reasoning" in existing_registry_entry
-        else not is_dm
-    )
+    ):
+        is_reasoning = bool(existing_registry_entry["is_reasoning"])
+    else:
+        is_reasoning = not is_dm
 
     splits = {
         "all": _split_metrics(
@@ -940,6 +944,11 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--family", required=True, help="Model organization / family name.")
     ap.add_argument("--edition", default="llm", choices=["llm", "decision_model"])
     ap.add_argument(
+        "--non-reasoning",
+        action="store_true",
+        help="Mark an LLM submission as non-reasoning (is_reasoning=false).",
+    )
+    ap.add_argument(
         "--color",
         default="#38bdf8",
         type=_validate_hex_color,
@@ -1003,7 +1012,11 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(1)
 
     verify_res = verify_and_replay_eval(
-        args.pack, sub_path, tol=1e-4, require_group="base"
+        args.pack,
+        sub_path,
+        tol=1e-4,
+        require_group="base",
+        strict_submission=True,
     )
     if verify_res.returncode != 0:
         raise SystemExit(verify_res.returncode)
@@ -1050,6 +1063,7 @@ def main(argv: list[str] | None = None) -> None:
             est_usd=args.est_usd,
             est_rmb=args.est_rmb,
             existing_registry_entry=existing_reg_entry,
+            non_reasoning=args.non_reasoning,
         )
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

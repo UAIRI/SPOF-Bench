@@ -25,7 +25,7 @@
     "step": [
       { "@type": "HowToStep", "position": 1, "name": "Install spof-bench and set API key", "text": "Install with pip install spof-bench (or pip install \"spof-bench[inspect]\") and export your provider API key (OPENAI_API_KEY, OPENROUTER_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, or TYPESAFE_API_KEY)." },
       { "@type": "HowToStep", "position": 2, "name": "Run evaluation", "text": "Execute inspect eval spof_bench/spofbench_mini_v07 (12 games) and inspect eval spof_bench/spofbench_core_v07 (64 games), or run spof-bench / spof-bench-dm with --save-transcripts." },
-      { "@type": "HowToStep", "position": 3, "name": "Verify offline replay parity and export submission", "text": "Run spof-bench-verify --pack core --eval eval_out.json --tol 1e-4 --export-submission results/submissions/your-model.submission.json to confirm 0.0000 score parity and export a compact submission." },
+      { "@type": "HowToStep", "position": 3, "name": "Verify offline replay parity and export submission", "text": "Run spof-bench-verify --pack core --eval eval_out.json --strict-submission --export-submission results/submissions/your-model.submission.json to confirm 0.0000 score parity, privacy cleanliness, and export a compact submission." },
       { "@type": "HowToStep", "position": 4, "name": "Submit leaderboard pull request", "text": "Open a pull request on GitHub committing only results/submissions/your-model.submission.json (do not commit raw transcripts or checkpoint files) for automated CI verification." }
     ]
   }
@@ -249,7 +249,7 @@ spof-bench-dm --provider jev --model jev-latest \
 spof-bench-verify \
   --pack core \
   --eval eval_out.json \
-  --tol 1e-4 \
+  --strict-submission \
   --export-submission results/submissions/your-model.submission.json</pre>
           </div>
         </div>

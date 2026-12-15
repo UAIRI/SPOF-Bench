@@ -95,7 +95,7 @@ shopt -s nullglob
 subs=(results/submissions/*.submission.json)
 for f in "${subs[@]}"; do
   echo "Verifying $f ..."
-  spof-bench-verify --pack core --eval "$f" --tol 1e-4 --require-group base --expected-runoff-samples 1500
+  spof-bench-verify --pack core --eval "$f" --strict-submission
 done
 ```
 

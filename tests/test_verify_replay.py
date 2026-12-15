@@ -1261,6 +1261,93 @@ def test_strict_submission_passes_real_core_submissions_and_rejects_null_profile
     assert "profile is null or missing" in captured.err
 
 
+@pytest.mark.parametrize(
+    ("secret_value", "expected_tag"),
+    [
+        ("sk-proj-TestSecretKey1234567890", "[secret/sk_api_key]"),
+        ("researcher.test@example.org", "[email/email_address]"),
+        ("/Users/alice/private/eval_out.json", "[path/local_path]"),
+    ],
+)
+def test_strict_submission_rejects_privacy_findings_without_leaking_secrets(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    secret_value: str,
+    expected_tag: str,
+) -> None:
+    """--strict-submission fails with metadata-only finding lines on API keys, emails, and local paths."""
+    sub_path = SUBMISSIONS_DIR / "gemini-4-neon.submission.json"
+    tampered = json.loads(sub_path.read_text(encoding="utf-8"))
+    tampered["run_metadata"]["notes"] = f"debug info {secret_value}"
+    dirty_path = _write_json(tmp_path / "dirty.submission.json", tampered)
+
+    with pytest.raises(SystemExit) as exc:
+        verify_main(
+            ["--pack", "core", "--eval", str(dirty_path), "--strict-submission"]
+        )
+    assert exc.value.code == 1
+    captured = capsys.readouterr()
+    assert "[PASS]" not in captured.out
+    assert expected_tag in captured.err
+    assert secret_value not in captured.out
+    assert secret_value not in captured.err
+
+    # Exporting with --strict-submission sanitizes and verifies the exported file is clean
+    exported_path = tmp_path / "sanitized.submission.json"
+    with pytest.raises(SystemExit) as exc_exp:
+        verify_main(
+            [
+                "--pack",
+                "core",
+                "--eval",
+                str(dirty_path),
+                "--strict-submission",
+                "--export-submission",
+                str(exported_path),
+            ]
+        )
+    assert exc_exp.value.code == 0
+    exp_captured = capsys.readouterr()
+    assert "[PASS] verified 64 items" in exp_captured.out
+    assert secret_value not in exported_path.read_text(encoding="utf-8")
+
+
+def test_strict_submission_export_unlinks_file_and_suppresses_pass_on_post_write_finding(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """If post-write privacy scan detects a finding under --strict-submission, unlink export and suppress [PASS]."""
+    from spof_bench import verify_replay
+    from spof_bench.privacy import PrivacyFinding
+
+    sub_path = SUBMISSIONS_DIR / "gemini-4-neon.submission.json"
+    exported_path = tmp_path / "should_be_unlinked.submission.json"
+
+    def _fake_scan_json_file(path: str | Path) -> list[PrivacyFinding]:
+        return [
+            PrivacyFinding(
+                file_path=str(path),
+                json_path="$.run_metadata.notes",
+                rule="sk_api_key",
+                category="secret",
+            )
+        ]
+
+    monkeypatch.setattr(verify_replay, "scan_json_file", _fake_scan_json_file)
+    rc = verify_eval(
+        "core",
+        sub_path,
+        strict_submission=True,
+        export_submission=exported_path,
+    )
+    assert rc == 1
+    assert not exported_path.exists()
+    captured = capsys.readouterr()
+    assert "[PASS]" not in captured.out
+    assert "[secret/sk_api_key]" in captured.err
+
+
 def test_inspect_ai_export_populates_profile_decoding_meta_and_probe_type_counts(
     tmp_path: Path,
     mini_pack: BenchmarkPack,
@@ -1373,7 +1460,7 @@ def test_inspect_ai_export_populates_profile_decoding_meta_and_probe_type_counts
 
 def test_ingest_submission_computes_probe_shares_and_preserves_legacy_fallback(
     tmp_path: Path,
-    mini_full_base_report: dict[str, Any],
+    mini_pack: BenchmarkPack,
 ) -> None:
     """scripts/ingest_submission.py computes non-zero vendor/relay/memo/underlying probe_pct
     from probe_type_counts and safely falls back to None on legacy submissions without it."""
@@ -1417,13 +1504,18 @@ def test_ingest_submission_computes_probe_shares_and_preserves_legacy_fallback(
     assert m_legacy["memo_probe_pct"] is None
     assert m_legacy["underlying_probe_pct"] is None
 
-    # End-to-end: export mini_full_base_report with probe_counts and run ingest_submission.py --dry-run
-    raw_path = _write_json(tmp_path / "mini_full.json", mini_full_base_report)
+    # End-to-end: export a strict runoff_samples=1500 mini base report with probe_counts
+    # and run ingest_submission.py --dry-run
+    base_items = [it for it in mini_pack.items if it.group == "base"]
+    mini_strict_report = BenchmarkRunner(
+        MockPersonaBackend("frontier_multihop"),
+        runoff_samples=1500,
+        save_transcripts=True,
+    ).run_pack(replace(mini_pack, items=base_items), max_workers=1)
+    raw_path = _write_json(tmp_path / "mini_full.json", mini_strict_report)
     sub_out = tmp_path / "mini_exported.submission.json"
     assert (
-        verify_eval(
-            "mini", raw_path, expected_runoff_samples=100, export_submission=sub_out
-        )
+        verify_eval("mini", raw_path, strict_submission=True, export_submission=sub_out)
         == 0
     )
 

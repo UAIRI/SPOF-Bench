@@ -44,7 +44,7 @@ def mini_base_native_eval(mini_pack: BenchmarkPack) -> dict[str, Any]:
     sub_pack = replace(mini_pack, items=base_items)
     runner = BenchmarkRunner(
         MockPersonaBackend("frontier_multihop"),
-        runoff_samples=100,
+        runoff_samples=1500,
         save_transcripts=True,
     )
     return runner.run_pack(sub_pack, max_workers=1)

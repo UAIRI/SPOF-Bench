@@ -145,7 +145,7 @@ Avant toute soumission au classement, vérifiez une parité exacte à `0.0000` a
 spof-bench-verify \
   --pack core \
   --eval eval_out.json \
-  --tol 1e-4 \
+  --strict-submission \
   --export-submission results/submissions/your-model.submission.json
 ```
 

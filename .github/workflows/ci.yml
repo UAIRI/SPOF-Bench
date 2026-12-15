@@ -304,6 +304,7 @@ jobs:
       - name: Smoke-test built wheel in isolated venv
         run: |
           set -euo pipefail
+          REPO_ROOT=$(pwd)
           WHEEL_PATH=$(python -c 'import glob, os; w = glob.glob("dist/*.whl"); assert len(w) == 1, w; print(os.path.abspath(w[0]))')
           SMOKE_DIR=$(mktemp -d)
           trap 'rm -rf "$SMOKE_DIR"' EXIT
@@ -341,6 +342,50 @@ jobs:
             "$SMOKE_DIR/venv/bin/$cmd" --help >/dev/null
             echo "[OK] $cmd --help"
           done
+          REPO_ROOT="$REPO_ROOT" VERIFY_BIN="$SMOKE_DIR/venv/bin/spof-bench-verify" "$SMOKE_DIR/venv/bin/python" - <<'PY'
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          repo_root = Path(os.environ["REPO_ROOT"])
+          verify_bin = os.environ["VERIFY_BIN"]
+          proc = subprocess.run(
+              [verify_bin, "--help"],
+              capture_output=True,
+              text=True,
+              check=True,
+          )
+          help_text = proc.stdout + "\n" + proc.stderr
+
+          doc_files = [
+              repo_root / "docs" / "submission_guide.md",
+              repo_root / ".github" / "PULL_REQUEST_TEMPLATE.md",
+          ]
+          documented_flags: set[str] = set()
+          for doc_path in doc_files:
+              text = re.sub(r"\\\n\s*", " ", doc_path.read_text(encoding="utf-8"))
+              invocations = re.findall(r"spof-bench-verify[^\n`]*", text)
+              file_flags = {
+                  flag
+                  for inv in invocations
+                  for flag in re.findall(r"(?<!\S)(--[a-z0-9][a-z0-9-]*)", inv)
+              }
+              assert file_flags, f"No spof-bench-verify CLI flags found in {doc_path}"
+              documented_flags.update(file_flags)
+
+          missing = sorted(
+              flag
+              for flag in documented_flags
+              if not re.search(rf"(?<!\S){re.escape(flag)}(?=[,\s]|$)", help_text)
+          )
+          assert not missing, (
+              f"Wheel spof-bench-verify --help is missing documented flags: {missing}"
+          )
+          print(
+              f"[OK] Wheel spof-bench-verify --help includes all documented flags: {sorted(documented_flags)}"
+          )
+          PY
 
       - name: Verify Inspect AI wheel install (spof_bench & forkbench namespaces)
         run: |
@@ -382,3 +427,47 @@ jobs:
             /tmp/wheel-venv/bin/spof-bench-verify --pack mini --eval /tmp/inspect-wheel-spof/*.json --tol 1e-4
             /tmp/wheel-venv/bin/spof-bench-verify --pack mini --eval /tmp/inspect-wheel-fb/*.json --tol 1e-4
           )
+
+  release-drift-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check for unreleased src/ changes ahead of latest v*.*.* tag
+        run: |
+          set -euo pipefail
+          latest_tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1 || true)
+          if [ -z "$latest_tag" ]; then
+            echo "::notice title=Release drift check::No v*.*.* release tags found in repository history."
+            exit 0
+          fi
+          changed_src=$(git diff --name-only "${latest_tag}..HEAD" -- src/ || true)
+          if [ -z "$changed_src" ]; then
+            echo "[OK] No unreleased src/ changes ahead of ${latest_tag}."
+            exit 0
+          fi
+          commit_count=$(git rev-list --count "${latest_tag}..HEAD" -- src/)
+          file_count=$(printf '%s\n' "$changed_src" | wc -l | tr -d ' ')
+          echo "::warning title=Release drift detected::${commit_count} commit(s) and ${file_count} file(s) under src/ have changed since ${latest_tag}. Consider cutting a new v*.*.* release tag."
+          echo "Unreleased src/ files since ${latest_tag}:"
+          while IFS= read -r path; do
+            [ -n "$path" ] && echo "  - ${path}"
+          done <<< "$changed_src"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### Release Drift Warning"
+              echo ""
+              echo "**${commit_count}** commit(s) and **${file_count}** file(s) under \`src/\` are ahead of the latest release tag \`${latest_tag}\`."
+              echo ""
+              echo "Changed \`src/\` files:"
+              while IFS= read -r path; do
+                [ -n "$path" ] && echo "- \`${path}\`"
+              done <<< "$changed_src"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit 0
