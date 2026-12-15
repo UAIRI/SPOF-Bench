@@ -316,19 +316,31 @@ window.SPOF_I18N = (function () {
       "rep.h1": "Case studies and decision replays",
       "rep.lead": "Compare eight tool-calling LLMs on identical frozen checkpoints over eight rounds (18 verified models including System-1 decision models on the leaderboard). Switch between K-Line and Line charts, inspect per-round evidence and actions, or copy a link to any round.",
       "rep.kline.title": "Multi-model equity trajectory",
+      "rep.kline.hint": "Swipe chart to pan · Tap a round to inspect",
+      "rep.kline.readoutHead": "Round {round} · All {count} models",
+      "rep.kline.scrollAria": "Scrollable multi-model equity trajectory chart",
+      "rep.deeplink.reset": "Some link parameters were invalid and reset to defaults.",
       "rep.mode.kline": "K-Line",
       "rep.mode.line": "Line",
       "rep.compare": "Compare:",
       "rep.compare.left": "Left model",
       "rep.compare.right": "Right model",
       "rep.swap.aria": "Swap left and right models (s)",
+      "rep.swap.ariaNoShortcut": "Swap left and right models",
       "rep.swap.title": "Swap left and right models (s)",
+      "rep.swap.titleNoShortcut": "Swap left and right models",
       "rep.search.placeholder": "Search vendors, contracts, reasoning (/)",
+      "rep.search.placeholderNoShortcut": "Search vendors, contracts, reasoning",
       "rep.search.aria": "Search across all rounds",
       "rep.search.prev": "Previous match (p)",
+      "rep.search.prevNoShortcut": "Previous match",
       "rep.search.next": "Next match (n)",
+      "rep.search.nextNoShortcut": "Next match",
       "rep.diffsOnly": "Diffs only",
       "rep.diffsOnly.title": "Dim matching chips to focus on differences (d)",
+      "rep.diffsOnly.titleNoShortcut": "Dim matching chips to focus on differences",
+      "rep.shortcuts": "Shortcuts",
+      "rep.shortcuts.title": "Toggle single-key shortcuts (/, d, s, n, p)",
       "rep.prev": "← Prev",
       "rep.next": "Next →",
       "rep.play": "▶ Auto-step",
@@ -863,19 +875,31 @@ window.SPOF_I18N = (function () {
       "rep.h1": "案例回放与决策轨迹",
       "rep.lead": "在同一冻结存档点上对比八款工具调用大模型的 8 期走势（主榜共收录 18 个已验证模型，含决策型模型）。支持切换 K 线或折线视图、逐期审阅证据与动作，并复制单回合链接。",
       "rep.kline.title": "多模型净值走势图",
+      "rep.kline.hint": "左右滑动图表 · 点击回合查看详情",
+      "rep.kline.readoutHead": "第 {round} 期 · 全部 {count} 模型",
+      "rep.kline.scrollAria": "可横向滚动的多模型净值走势图",
+      "rep.deeplink.reset": "链接中的部分无效参数已重置为默认值。",
       "rep.mode.kline": "K 线",
       "rep.mode.line": "折线",
       "rep.compare": "并排对比：",
       "rep.compare.left": "左侧模型",
       "rep.compare.right": "右侧模型",
       "rep.swap.aria": "交换左右模型 (s)",
+      "rep.swap.ariaNoShortcut": "交换左右模型",
       "rep.swap.title": "交换左右模型 (s)",
+      "rep.swap.titleNoShortcut": "交换左右模型",
       "rep.search.placeholder": "搜索供应商、合同号、推理 (/)",
+      "rep.search.placeholderNoShortcut": "搜索供应商、合同号、推理",
       "rep.search.aria": "跨回合搜索",
       "rep.search.prev": "上一个命中 (p)",
+      "rep.search.prevNoShortcut": "上一个命中",
       "rep.search.next": "下一个命中 (n)",
+      "rep.search.nextNoShortcut": "下一个命中",
       "rep.diffsOnly": "仅看差异",
       "rep.diffsOnly.title": "淡化相同项以聚焦差异 (d)",
+      "rep.diffsOnly.titleNoShortcut": "淡化相同项以聚焦差异",
+      "rep.shortcuts": "快捷键",
+      "rep.shortcuts.title": "切换单键快捷键（/、d、s、n、p）",
       "rep.prev": "← 上一期",
       "rep.next": "下一期 →",
       "rep.play": "▶ 自动播放",
@@ -1100,6 +1124,9 @@ window.SPOF_I18N = (function () {
   };
 
   function safeStorageGet(key) {
+    if (window.SPOF && typeof window.SPOF.safeStorageGet === "function") {
+      return window.SPOF.safeStorageGet(key);
+    }
     try {
       return window.localStorage.getItem(key);
     } catch (_) {
@@ -1108,6 +1135,10 @@ window.SPOF_I18N = (function () {
   }
 
   function safeStorageSet(key, value) {
+    if (window.SPOF && typeof window.SPOF.safeStorageSet === "function") {
+      window.SPOF.safeStorageSet(key, value);
+      return;
+    }
     try {
       window.localStorage.setItem(key, value);
     } catch (_) {
