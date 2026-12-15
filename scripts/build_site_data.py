@@ -1233,7 +1233,7 @@ def render_llms_txt(benchmark_data: dict[str, Any]) -> str:
             "",
             "## Site Pages",
             "",
-            f"- [Leaderboard](https://spof-bench.uairi.org/): Core Base-64 {n_models}/{n_models} matched-budget results, protocol filters (All Matched / Tool-Calling LLMs / Decision Models Interactive / Decision Models Full-Ctx), split filters (All / 1-Hop / 2-Hop / Cold Takeover), 2D and 3D capability views, findings, and citation.",
+            f"- [Leaderboard](https://spof-bench.uairi.org/): Core Base-64 {n_models}/{n_models} matched-budget results, protocol filters (All Matched / Tool-Calling LLMs / Decision Models Interactive / Decision Models Full-Ctx), split filters (All / 1-Hop / 2-Hop / Cold Takeover), interactive 2D capability scatter plot with ranked legend, findings, and citation.",
             "- [Case Studies & Replays](https://spof-bench.uairi.org/replays.html): Round-by-round trajectories, tool calls, agent notes, and verbatim reasoning for Games #004, #038, #051, and #025.",
             "- [Try a Round](https://spof-bench.uairi.org/play.html): Interactive 60-second due-diligence round with four budgeted checks and five contract offers.",
             f"- [Methodology](https://spof-bench.uairi.org/methodology.html): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-{n_pairs} paired Holm-Bonferroni tests across all {n_models} matched-budget models.",

@@ -2,16 +2,19 @@
 <html lang="en" data-mode="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
   <title>Case Studies &amp; Replays — SPOF-Bench · UAIRI</title>
   <meta name="description" content="Compare round-by-round equity trajectories, tool calls, and raw reasoning across 8 tool-calling LLMs (part of the 19-model SPOF-Bench v0.7.0 suite including System-1 decision models)." />
   <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
-  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
   <link rel="canonical" href="https://spof-bench.uairi.org/replays.html" />
   <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/replays.html" />
   <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/replays.html?lang=zh" />
   <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/replays.html" />
   <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms.txt" title="LLM summary" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms-full.txt" title="Full LLM reference" />
+  <link rel="alternate" type="application/json" href="https://spof-bench.uairi.org/data/replays_index.json" title="SPOF-Bench Replays Index JSON" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
   <meta property="og:locale" content="en_US" />
@@ -19,12 +22,26 @@
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "CollectionPage",
-    "name": "Case Studies & Decision Replays — SPOF-Bench",
-    "url": "https://spof-bench.uairi.org/replays.html",
-    "description": "Multi-round trajectories, tool calls, agent notes, and verbatim reasoning across 8 tool-calling LLMs from the 19-model SPOF-Bench v0.7.0 suite (LLMs + System-1 decision models).",
-    "isPartOf": { "@id": "https://spof-bench.uairi.org/#website" },
-    "publisher": { "@type": "Organization", "name": "Universal Artificial Intelligence Research Institute", "url": "https://uairi.org/" }
+    "@graph": [
+      {
+        "@type": "CollectionPage",
+        "@id": "https://spof-bench.uairi.org/replays.html#webpage",
+        "name": "Case Studies & Decision Replays — SPOF-Bench",
+        "url": "https://spof-bench.uairi.org/replays.html",
+        "description": "Multi-round trajectories, tool calls, agent notes, and verbatim reasoning across 8 tool-calling LLMs from the 19-model SPOF-Bench v0.7.0 suite (LLMs + System-1 decision models).",
+        "dateModified": "2026-12-15",
+        "isPartOf": { "@id": "https://spof-bench.uairi.org/#website" },
+        "about": { "@id": "https://spof-bench.uairi.org/#dataset" },
+        "publisher": { "@type": "Organization", "@id": "https://uairi.org/#organization", "name": "Universal Artificial Intelligence Research Institute", "url": "https://uairi.org/" }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "SPOF-Bench", "item": "https://spof-bench.uairi.org/" },
+          { "@type": "ListItem", "position": 2, "name": "Case Studies & Replays", "item": "https://spof-bench.uairi.org/replays.html" }
+        ]
+      }
+    ]
   }
   </script>
   <meta property="og:title" content="Case Studies &amp; Decision Replays — SPOF-Bench · UAIRI" />
@@ -33,10 +50,12 @@
   <meta property="og:image" content="https://spof-bench.uairi.org/og-image.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="SPOF-Bench v0.7 case studies and round-by-round decision replays" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Case Studies &amp; Decision Replays — SPOF-Bench · UAIRI" />
   <meta name="twitter:description" content="Inspect exact tool calls, early exits, and verbatim reasoning on SPOF-Bench v0.7.0 (19 verified models across tool-calling LLMs and System-1 decision models)." />
   <meta name="twitter:image" content="https://spof-bench.uairi.org/og-image.png" />
+  <meta name="twitter:image:alt" content="SPOF-Bench v0.7 case studies chart" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

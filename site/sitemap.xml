@@ -7,6 +7,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/?lang=zh" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/" />
     <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
@@ -15,6 +16,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/replays.html?lang=zh" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/replays.html" />
     <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
@@ -23,6 +25,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/play.html?lang=zh" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/play.html" />
     <lastmod>2026-12-15</lastmod>
+    <changefreq>monthly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
@@ -31,6 +34,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/methodology.html?lang=zh" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/methodology.html" />
     <lastmod>2026-12-15</lastmod>
+    <changefreq>monthly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
@@ -39,16 +43,31 @@
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/submit.html?lang=zh" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/submit.html" />
     <lastmod>2026-12-15</lastmod>
+    <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://spof-bench.uairi.org/llms.txt</loc>
     <lastmod>2026-12-15</lastmod>
-    <priority>0.7</priority>
+    <changefreq>weekly</changefreq>
+    <priority>0.75</priority>
   </url>
   <url>
     <loc>https://spof-bench.uairi.org/llms-full.txt</loc>
     <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.75</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/data/benchmark_data.json</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/data/replays_index.json</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.65</priority>
   </url>
 </urlset>
