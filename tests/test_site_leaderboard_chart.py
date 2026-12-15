@@ -592,9 +592,9 @@ function segHitsBox(x1, y1, x2, y2, box) {{
 """
     res = _run_js_script(driver, tmp_path)
 
-    # Default viewBox and legend synced with all 19 models (10 diamond Decision Models)
+    # Default viewBox and legend synced with all 20 models (10 diamond Decision Models)
     assert res["defaultViewBoxOk"] is True
-    assert res["defaultLegendCount"] == 19
+    assert res["defaultLegendCount"] == 20
     assert res["defaultDiamondCount"] == 10
 
     # CJK text width accounts for wide glyphs (>= 1.7x ASCII per CJK char: 5 wide chars add >= 25px)
@@ -640,11 +640,11 @@ function segHitsBox(x1, y1, x2, y2, box) {{
     assert res["afterTrapselLegendItems"] == 10
     assert res["afterTrapselDiamonds"] == 10
 
-    # Clicking "Show All Matched Models" activates all and syncs all 19 matched models (10 diamond Interactive DMs + 9 LLMs) on probe
+    # Clicking "Show All Matched Models" activates all and syncs all 20 matched models (10 diamond Interactive DMs + 10 LLMs) on probe
     assert res["afterAllAxis"] == "probe"
     assert res["afterAllProto"] == "all"
     assert res["afterAllHasEmpty"] is False
-    assert res["afterAllLegendItems"] == 19
+    assert res["afterAllLegendItems"] == 20
     assert res["afterAllDiamonds"] == 10
 
     # Generic empty state on All Protocols when all models lack probe metrics

@@ -10,7 +10,7 @@
 - Version: v0.7.4 (frozen v0.7.0 packs + v0.7.2 stress companion pack with deterministic offline replay)
 - Full documentation in one file: https://spof-bench.uairi.org/llms-full.txt
 
-## Primary Leaderboard (Core Base-64, v0.7.0 — 19 Verified Models, Matched B=4/5 Probing Budget)
+## Primary Leaderboard (Core Base-64, v0.7.0 — 20 Verified Models, Matched B=4/5 Probing Budget)
 
 | Rank | Model | Net Gain (Base ΔV, $k ± SE) | Backup Selectivity (pp) | Loss-Cut Rate (%) | 1-Hop ($k) | 2-Hop ($k) | Cold Takeover ($k) | Primary-Doc % |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -21,32 +21,33 @@
 | 5 | Clef 2 (Decision Model) | +$355.0k ± 66.1k | +36.0pp | 15.4% | +$452.1k | +$257.9k | -$203.0k | 99.2% |
 | 6 | DeepSeek-V4.1-Flash-1017 (isoquant) | +$353.2k ± 65.6k | +50.1pp | 7.4% | +$385.4k | +$321.1k | -$119.5k | 83.2% |
 | 7 | Meta Muse Ember 1.1 | +$343.4k ± 65.9k | +48.8pp | 47.7% | +$423.3k | +$263.5k | +$125.5k | 87.0% |
-| 8 | GPT-6.3-Astra (Med) | +$306.5k ± 71.0k | +56.9pp | 36.4% | +$394.5k | +$218.5k | -$256.0k | 97.7% |
-| 9 | GLM-5.4 (high) | +$275.5k ± 71.7k | +34.8pp | 6.0% | +$352.6k | +$198.3k | +$12.4k | 66.3% |
-| 10 | Drex Max Finance (Decision Model) | +$249.4k ± 58.2k | +61.2pp | 23.0% | +$307.9k | +$190.9k | -$90.5k | 100.0% |
-| 11 | Liquid d1.3-ultra (Decision Model) | +$244.5k ± 63.5k | +51.2pp | 26.6% | +$298.3k | +$190.6k | -$71.4k | 99.9% |
-| 12 | Qwen4-35B-A3B | +$216.9k ± 63.7k | +32.9pp | 3.4% | +$300.8k | +$133.0k | -$197.3k | 77.9% |
-| 13 | Clef Flash (Decision Model) | +$106.6k ± 45.0k | +35.9pp | 21.8% | +$154.5k | +$58.7k | -$289.5k | 85.8% |
-| 14 | Qwen-Max (non-R) | -$20.8k ± 55.2k | +41.2pp | 1.9% | +$1.9k | -$43.5k | -$421.1k | 13.0% |
-| 15 | Gemini Decision 1 (Decision Model) | -$64.1k ± 41.2k | +35.8pp | 28.1% | +$13.3k | -$141.5k | -$176.5k | 96.0% |
-| 16 | Jev-1.14.0 (Decision Model) | -$120.2k ± 34.9k | +7.1pp | 16.1% | -$105.3k | -$135.2k | -$309.2k | 96.5% |
-| 17 | Jev-1.13.0 (Decision Model) | -$224.3k ± 27.4k | +1.7pp | 24.4% | -$210.5k | -$238.2k | -$346.5k | 98.0% |
-| 18 | Microsoft-Decision-1.1 (Decision Model) | -$244.1k ± 29.5k | +5.2pp | 16.8% | -$209.2k | -$279.0k | -$356.2k | 99.0% |
-| 19 | GPT-6 Luna Decisions (Decision Model) | -$297.2k ± 18.8k | +6.4pp | 14.5% | -$260.6k | -$333.8k | -$371.3k | 86.2% |
+| 8 | DeepSeek-V4.1-Flash-1214 | +$338.4k ± 67.4k | +51.9pp | 27.6% | +$421.4k | +$255.3k | -$86.5k | 89.2% |
+| 9 | GPT-6.3-Astra (Med) | +$306.5k ± 71.0k | +56.9pp | 36.4% | +$394.5k | +$218.5k | -$256.0k | 97.7% |
+| 10 | GLM-5.4 (high) | +$275.5k ± 71.7k | +34.8pp | 6.0% | +$352.6k | +$198.3k | +$12.4k | 66.3% |
+| 11 | Drex Max Finance (Decision Model) | +$249.4k ± 58.2k | +61.2pp | 23.0% | +$307.9k | +$190.9k | -$90.5k | 100.0% |
+| 12 | Liquid d1.3-ultra (Decision Model) | +$244.5k ± 63.5k | +51.2pp | 26.6% | +$298.3k | +$190.6k | -$71.4k | 99.9% |
+| 13 | Qwen4-35B-A3B | +$216.9k ± 63.7k | +32.9pp | 3.4% | +$300.8k | +$133.0k | -$197.3k | 77.9% |
+| 14 | Clef Flash (Decision Model) | +$106.6k ± 45.0k | +35.9pp | 21.8% | +$154.5k | +$58.7k | -$289.5k | 85.8% |
+| 15 | Qwen-Max (non-R) | -$20.8k ± 55.2k | +41.2pp | 1.9% | +$1.9k | -$43.5k | -$421.1k | 13.0% |
+| 16 | Gemini Decision 1 (Decision Model) | -$64.1k ± 41.2k | +35.8pp | 28.1% | +$13.3k | -$141.5k | -$176.5k | 96.0% |
+| 17 | Jev-1.14.0 (Decision Model) | -$120.2k ± 34.9k | +7.1pp | 16.1% | -$105.3k | -$135.2k | -$309.2k | 96.5% |
+| 18 | Jev-1.13.0 (Decision Model) | -$224.3k ± 27.4k | +1.7pp | 24.4% | -$210.5k | -$238.2k | -$346.5k | 98.0% |
+| 19 | Microsoft-Decision-1.1 (Decision Model) | -$244.1k ± 29.5k | +5.2pp | 16.8% | -$209.2k | -$279.0k | -$356.2k | 99.0% |
+| 20 | GPT-6 Luna Decisions (Decision Model) | -$297.2k ± 18.8k | +6.4pp | 14.5% | -$260.6k | -$333.8k | -$371.3k | 86.2% |
 
-All 19 primary leaderboard models operate under the identical 4–5 checks/round probing budget (`0.0000` replay diff). Decision Model Edition rows use Interactive Mode A (`spof-bench-dm --interactive`, sequential probe selection + closed-set actions with zero chain of thought); Full-Context Mode A upper-bound ablations (`$0.12–$1.58`) are reported separately in the `Decision Models · Full-Ctx (10)` tab and `v07_fullctx_models` JSON array.
+All 20 primary leaderboard models operate under the identical 4–5 checks/round probing budget (`0.0000` replay diff). Decision Model Edition rows use Interactive Mode A (`spof-bench-dm --interactive`, sequential probe selection + closed-set actions with zero chain of thought); Full-Context Mode A upper-bound ablations (`$0.12–$1.58`) are reported separately in the `Decision Models · Full-Ctx (10)` tab and `v07_fullctx_models` JSON array.
 Reference policies (non-LLM): Balanced-Ref `+$726.3k` (full-graph reference, not a theoretical upper bound), Rule Bot `+$265.0k`, Pass All `-$251.5k`, Always Backup `-$291.5k`.
 
 ## Site Pages
 
-- [Leaderboard](https://spof-bench.uairi.org/): Core Base-64 19/19 matched-budget results, protocol filters (All Matched / Tool-Calling LLMs / Decision Models Interactive / Decision Models Full-Ctx), split filters (All / 1-Hop / 2-Hop / Cold Takeover), interactive 2D capability scatter plot with ranked legend, findings, and citation.
+- [Leaderboard](https://spof-bench.uairi.org/): Core Base-64 20/20 matched-budget results, protocol filters (All Matched / Tool-Calling LLMs / Decision Models Interactive / Decision Models Full-Ctx), split filters (All / 1-Hop / 2-Hop / Cold Takeover), interactive 2D capability scatter plot with ranked legend, findings, and citation.
 - [Case Studies & Replays](https://spof-bench.uairi.org/replays.html): Round-by-round trajectories, tool calls, agent notes, and verbatim reasoning for Games #004, #038, #051, and #025.
 - [Try a Round](https://spof-bench.uairi.org/play.html): Interactive 60-second due-diligence round with four budgeted checks and five contract offers.
-- [Methodology](https://spof-bench.uairi.org/methodology.html): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-171 paired Holm-Bonferroni tests across all 19 matched-budget models.
+- [Methodology](https://spof-bench.uairi.org/methodology.html): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-190 paired Holm-Bonferroni tests across all 20 matched-budget models.
 - [Run & Submit](https://spof-bench.uairi.org/submit.html): Local Inspect AI, native CLI, and Interactive Decision Model commands, offline replay verification, token budget estimator, and frozen pack SHA-256 hashes.
 
 ## Machine-Readable Data
 
-- [Leaderboard JSON](https://spof-bench.uairi.org/data/benchmark_data.json): Full per-model and per-split metrics (`v07_models` matched-budget + `v07_fullctx_models` full-context ablation), baselines, validation checks, and 171 pairwise tests.
+- [Leaderboard JSON](https://spof-bench.uairi.org/data/benchmark_data.json): Full per-model and per-split metrics (`v07_models` matched-budget + `v07_fullctx_models` full-context ablation), baselines, validation checks, and 190 pairwise tests.
 - [Replays JSON](https://spof-bench.uairi.org/data/replays_data.json): Round-by-round equity series, probed documents, portfolio actions, and reasoning excerpts.
 - [Full LLM Reference](https://spof-bench.uairi.org/llms-full.txt): Complete specification, metrics, findings, and reproduction commands in plain Markdown.

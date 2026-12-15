@@ -132,10 +132,10 @@ if (typeof globalThis.CustomEvent === "undefined") {
 
 
 def test_benchmark_data_preserves_cost_and_token_fields() -> None:
-    """All 19 v07_models retain expected cost, token, and cache fields without schema changes."""
+    """All 20 v07_models retain expected cost, token, and cache fields without schema changes."""
     data = json.loads(BENCHMARK_DATA.read_text(encoding="utf-8"))
     models = data["v07_models"]
-    assert len(models) == 19
+    assert len(models) == 20
 
     usd_priced = [m for m in models if m.get("est_usd") is not None]
     rmb_priced = [
@@ -145,11 +145,13 @@ def test_benchmark_data_preserves_cost_and_token_fields() -> None:
         m for m in models if m.get("est_usd") is None and m.get("est_rmb") is None
     ]
 
-    assert len(usd_priced) == 14
+    assert len(usd_priced) == 15
     assert len(rmb_priced) == 4
     assert [m["key"] for m in unpriced] == ["deepseek-v4.1-flash-isoquant"]
     meta_muse = next(m for m in models if m["key"] == "meta-muse-ember-1.1")
     assert meta_muse["est_usd"] == 0.0
+    ds_1214 = next(m for m in models if m["key"] == "deepseek-v4.1-flash-1214")
+    assert ds_1214["est_usd"] == 7.08
     for m in models:
         assert isinstance(m.get("total_tokens_m"), (int, float))
         assert isinstance(m.get("cache_hit_pct"), (int, float))
@@ -733,16 +735,16 @@ function plotNodeKeys(svgHtml) {{
     assert res["metaMuseDrawerHasZeroUsd"] is True
 
     # Pareto cost & tokens plots ($0.00 free-tier meta-muse excluded from log10 cost axis, included in tokens)
-    assert res["costNodeCount"] == 17
+    assert res["costNodeCount"] == 18
     assert res["costIncludesDeepseek"] is False
     assert res["costIncludesMetaMuse"] is False
-    assert res["costLegendCount"] == 17
+    assert res["costLegendCount"] == 18
     assert res["costHasInvalidNumber"] is False
 
-    assert res["tokensNodeCount"] == 19
+    assert res["tokensNodeCount"] == 20
     assert res["tokensIncludesDeepseek"] is True
     assert res["tokensIncludesMetaMuse"] is True
-    assert res["tokensLegendCount"] == 19
+    assert res["tokensLegendCount"] == 20
     assert res["tokensHasInvalidNumber"] is False
 
     # PR #43 empty-state overlay preserved for dm_fullctx+probe and all-unpriced cost; interactive dm+probe plots 10

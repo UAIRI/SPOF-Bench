@@ -533,7 +533,9 @@
 
   function shortChartLabel(label) {
     if (label.length <= 22) return label;
-    if (label.toLowerCase().startsWith("deepseek-v4.1-flash")) return "DeepSeek-V4.1-1017 (iq)";
+    const low = label.toLowerCase();
+    if (low.startsWith("deepseek-v4.1-flash-1214")) return "DeepSeek-V4.1-1214";
+    if (low.startsWith("deepseek-v4.1-flash")) return "DeepSeek-V4.1-1017 (iq)";
     return label.slice(0, 20) + "…";
   }
 
