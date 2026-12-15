@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import importlib.util
 import json
 from pathlib import Path
@@ -9,6 +10,8 @@ from typing import Any
 
 import pytest
 
+from spof_bench import privacy as privacy_mod
+from spof_bench.archive_security import read_gzip_text_bounded
 from spof_bench.benchmark_pack import BenchmarkPack, resolve_pack_path
 from spof_bench.privacy import main as privacy_cli_main
 from spof_bench.privacy import (
@@ -705,3 +708,110 @@ def test_ingest_submission_rejects_leaky_cli_metadata_flags(
     assert expected_rule in captured.err
     assert leaky_value not in captured.err
     assert leaky_value not in captured.out
+
+
+# ---------------------------------------------------------------------------
+# 6. Bounded gzip decompression protection tests
+# ---------------------------------------------------------------------------
+
+
+def test_read_gzip_text_bounded_enforces_exact_and_over_limit_caps(
+    tmp_path: Path,
+) -> None:
+    payload = '{"items": []}' + (" " * 1024)
+    raw_bytes = payload.encode("utf-8")
+    gz_path = tmp_path / "sample.json.gz"
+    with gzip.open(gz_path, "wb") as fh:
+        fh.write(raw_bytes)
+
+    # Exact cap succeeds
+    assert (
+        read_gzip_text_bounded(gz_path, max_bytes=len(raw_bytes), chunk_size=128)
+        == payload
+    )
+
+    # One byte below actual size fails immediately with ValueError
+    with pytest.raises(ValueError, match="exceeds maximum allowed size"):
+        read_gzip_text_bounded(gz_path, max_bytes=len(raw_bytes) - 1, chunk_size=128)
+
+
+def test_privacy_scan_and_cli_reject_over_limit_gzip(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Valid .json.gz scans cleanly and detects secrets
+    clean_gz = tmp_path / "clean.json.gz"
+    with gzip.open(clean_gz, "wt", encoding="utf-8") as fh:
+        json.dump({"items": [], "note": "all clear"}, fh)
+    assert scan_json_file(clean_gz) == []
+
+    # Over-limit .json.gz is rejected by scan_json_file and CLI with clear error
+    bomb_gz = tmp_path / "bomb.json.gz"
+    with gzip.open(bomb_gz, "wb", compresslevel=9) as fh:
+        fh.write(b'{"items": []}')
+        fh.write(b" " * 8192)
+
+    monkeypatch.setattr(
+        privacy_mod,
+        "read_gzip_text_bounded",
+        lambda p: read_gzip_text_bounded(p, max_bytes=1024, chunk_size=256),
+    )
+
+    with pytest.raises(ValueError, match="exceeds maximum allowed size"):
+        scan_json_file(bomb_gz)
+
+    with pytest.raises(SystemExit) as exc_info:
+        privacy_cli_main([str(bomb_gz)])
+    assert exc_info.value.code == 1
+    captured = capsys.readouterr()
+    assert f"ERROR: failed to scan {bomb_gz}:" in captured.err
+    assert "exceeds maximum allowed size" in captured.err
+
+
+def test_ingest_submission_rejects_over_limit_gzip_cleanly(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    ingest_mod = _load_script_module(
+        "scripts/ingest_submission.py", "ingest_submission_test_bounded_gz"
+    )
+
+    lb_path = tmp_path / "leaderboard.json"
+    initial_lb = json.dumps(
+        {"site": {"updated": "2026-12-01"}, "v07_models": []}, indent=2
+    )
+    lb_path.write_text(initial_lb, encoding="utf-8")
+
+    bomb_gz = tmp_path / "bomb.submission.json.gz"
+    with gzip.open(bomb_gz, "wb", compresslevel=9) as fh:
+        fh.write(b'{"items": []}')
+        fh.write(b" " * 8192)
+
+    monkeypatch.setattr(
+        privacy_mod,
+        "read_gzip_text_bounded",
+        lambda p: read_gzip_text_bounded(p, max_bytes=1024, chunk_size=256),
+    )
+
+    with pytest.raises(SystemExit) as exc_info:
+        ingest_mod.main(
+            [
+                "--submission",
+                str(bomb_gz),
+                "--leaderboard",
+                str(lb_path),
+                "--key",
+                "test-model",
+                "--label",
+                "Test Model",
+                "--family",
+                "Test Org",
+            ]
+        )
+    assert exc_info.value.code == 1
+    assert lb_path.read_text(encoding="utf-8") == initial_lb
+    captured = capsys.readouterr()
+    assert f"ERROR: failed to scan submission {bomb_gz}:" in captured.err
+    assert "exceeds maximum allowed size" in captured.err

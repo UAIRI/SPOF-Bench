@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import copy
 import gzip
+import io
 import json
 import subprocess
 import sys
+import types
 import zipfile
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -14,6 +16,8 @@ from typing import Any
 
 import pytest
 
+from spof_bench import verify_replay as verify_replay_mod
+from spof_bench.archive_security import read_gzip_text_bounded
 from spof_bench.benchmark_pack import BenchmarkPack, resolve_pack_path
 from spof_bench.runner import (
     BenchmarkRunner,
@@ -1807,3 +1811,203 @@ def test_default_mode_rejects_forged_profile_axis1_axis5_and_axis6_cache(
     assert "axis6_cached_prompt_tokens=500 > axis6_prompt_tokens=100" in (
         capsys.readouterr().err
     )
+
+
+def test_verify_replay_rejects_over_limit_gzip_stream(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Over-limit `.json.gz` streams must fail during loading with a clear size-limit error."""
+    bomb_gz = tmp_path / "bomb.json.gz"
+    with gzip.open(bomb_gz, "wb", compresslevel=9) as fh:
+        fh.write(b'{"items": []}')
+        fh.write(b" " * 8192)
+
+    monkeypatch.setattr(
+        verify_replay_mod,
+        "read_gzip_text_bounded",
+        lambda p: read_gzip_text_bounded(p, max_bytes=1024, chunk_size=256),
+    )
+
+    with pytest.raises(ValueError, match="exceeds maximum allowed size"):
+        load_eval_payload(bomb_gz)
+
+    rc = verify_eval("mini", bomb_gz)
+    captured = capsys.readouterr()
+    assert rc == 1
+    assert "[PASS]" not in captured.out
+    assert f"ERROR: failed to load {bomb_gz}:" in captured.err
+    assert "exceeds maximum allowed size" in captured.err
+
+
+def test_verify_replay_rejects_over_limit_eval_zip_entry_declared_and_forged(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Over-limit `.eval` entries must be rejected both on declared `file_size` and forged headers."""
+    eval_zip = tmp_path / "oversized_entry.eval"
+    with zipfile.ZipFile(
+        eval_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9
+    ) as zf:
+        zf.writestr("header.json", "{}" + (" " * 4096))
+
+    monkeypatch.setattr(verify_replay_mod, "DEFAULT_MAX_ZIP_ENTRY_BYTES", 1024)
+    monkeypatch.setattr(verify_replay_mod, "DEFAULT_MAX_DECOMPRESSED_BYTES", 8192)
+
+    # 1. Declared ZipInfo.file_size > per-entry cap rejects before opening the entry
+    with pytest.raises(ValueError, match="exceeding maximum allowed per-entry size"):
+        load_eval_payload(eval_zip)
+
+    rc = verify_eval("mini", eval_zip)
+    captured = capsys.readouterr()
+    assert rc == 1
+    assert f"ERROR: failed to load {eval_zip}:" in captured.err
+    assert "per-entry size" in captured.err
+
+    # 2. Forged ZipInfo.file_size = 0 still aborts while streaming actual bytes
+    orig_infolist = zipfile.ZipFile.infolist
+    orig_getinfo = zipfile.ZipFile.getinfo
+    forged_payload = b"{}" + (b" " * 4096)
+
+    def _forged_infolist(self: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
+        infos = orig_infolist(self)
+        for info in infos:
+            info.file_size = 0
+        return infos
+
+    def _forged_getinfo(self: zipfile.ZipFile, name: str) -> zipfile.ZipInfo:
+        info = orig_getinfo(self, name)
+        info.file_size = 0
+        return info
+
+    def _forged_open(
+        self: zipfile.ZipFile, info: Any, mode: str = "r", *args: Any, **kwargs: Any
+    ) -> io.BytesIO:
+        return io.BytesIO(forged_payload)
+
+    monkeypatch.setattr(zipfile.ZipFile, "infolist", _forged_infolist)
+    monkeypatch.setattr(zipfile.ZipFile, "getinfo", _forged_getinfo)
+    monkeypatch.setattr(zipfile.ZipFile, "open", _forged_open)
+
+    with pytest.raises(ValueError, match="exceeds maximum allowed per-entry size"):
+        load_eval_payload(eval_zip)
+
+
+def test_verify_replay_rejects_cumulative_multi_entry_eval_zip_expansion(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Multiple `.eval` entries individually under per-entry cap must fail when cumulative size exceeds cap."""
+    eval_zip = tmp_path / "cumulative_bomb.eval"
+    with zipfile.ZipFile(
+        eval_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9
+    ) as zf:
+        zf.writestr("header.json", '{"eval": {}}')
+        for idx in range(5):
+            zf.writestr(f"samples/{idx:03d}.json", "{}" + (" " * 600))
+
+    # Each entry is ~602 bytes (< 1024 per-entry cap), but 5 entries > 2048 cumulative cap
+    monkeypatch.setattr(verify_replay_mod, "DEFAULT_MAX_ZIP_ENTRY_BYTES", 1024)
+    monkeypatch.setattr(verify_replay_mod, "DEFAULT_MAX_DECOMPRESSED_BYTES", 2048)
+
+    # 1. Declared cumulative sum > cap
+    with pytest.raises(ValueError, match="exceeding maximum allowed cumulative size"):
+        load_eval_payload(eval_zip)
+
+    rc = verify_eval("mini", eval_zip)
+    captured = capsys.readouterr()
+    assert rc == 1
+    assert f"ERROR: failed to load {eval_zip}:" in captured.err
+    assert "cumulative size" in captured.err
+
+    # 2. Forged ZipInfo.file_size = 0 still aborts when actual cumulative bytes exceed cap
+    orig_infolist = zipfile.ZipFile.infolist
+    orig_getinfo = zipfile.ZipFile.getinfo
+    header_bytes = b'{"eval": {}}'
+    sample_bytes = b"{}" + (b" " * 600)
+
+    def _forged_infolist(self: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
+        infos = orig_infolist(self)
+        for info in infos:
+            info.file_size = 0
+        return infos
+
+    def _forged_getinfo(self: zipfile.ZipFile, name: str) -> zipfile.ZipInfo:
+        info = orig_getinfo(self, name)
+        info.file_size = 0
+        return info
+
+    def _forged_open(
+        self: zipfile.ZipFile, info: Any, mode: str = "r", *args: Any, **kwargs: Any
+    ) -> io.BytesIO:
+        fname = info.filename if isinstance(info, zipfile.ZipInfo) else str(info)
+        return io.BytesIO(header_bytes if fname == "header.json" else sample_bytes)
+
+    monkeypatch.setattr(zipfile.ZipFile, "infolist", _forged_infolist)
+    monkeypatch.setattr(zipfile.ZipFile, "getinfo", _forged_getinfo)
+    monkeypatch.setattr(zipfile.ZipFile, "open", _forged_open)
+
+    with pytest.raises(ValueError, match="exceeds maximum allowed cumulative size"):
+        load_eval_payload(eval_zip)
+
+
+def test_verify_replay_rejects_excessive_eval_zip_entry_count(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """`.eval` zip archives exceeding `DEFAULT_MAX_ZIP_ENTRIES` must fail before reading entries."""
+    eval_zip = tmp_path / "many_entries.eval"
+    with zipfile.ZipFile(eval_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("header.json", '{"eval": {}}')
+        for idx in range(12):
+            zf.writestr(f"samples/{idx:03d}.json", "{}")
+
+    monkeypatch.setattr(verify_replay_mod, "DEFAULT_MAX_ZIP_ENTRIES", 10)
+
+    with pytest.raises(ValueError, match="exceeding maximum allowed count"):
+        load_eval_payload(eval_zip)
+
+    rc = verify_eval("mini", eval_zip)
+    captured = capsys.readouterr()
+    assert rc == 1
+    assert f"ERROR: failed to load {eval_zip}:" in captured.err
+    assert "exceeding maximum allowed count" in captured.err
+
+
+def test_eval_zip_inspect_fallback_guards_limits_before_read_eval_log(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ZSTD/`NotImplementedError` fallback must never call `inspect_ai.log.read_eval_log` on over-limit zips."""
+    eval_zip = tmp_path / "zstd_oversized.eval"
+    with zipfile.ZipFile(eval_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("header.json", "{}" + (" " * 4096))
+
+    called: list[str] = []
+    fake_inspect = types.ModuleType("inspect_ai")
+    fake_log = types.ModuleType("inspect_ai.log")
+
+    def _spy_read_eval_log(path: str) -> Any:
+        called.append(path)
+        raise AssertionError("read_eval_log must not be called for over-limit archive")
+
+    fake_log.read_eval_log = _spy_read_eval_log  # type: ignore[attr-defined]
+    fake_inspect.log = fake_log  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "inspect_ai", fake_inspect)
+    monkeypatch.setitem(sys.modules, "inspect_ai.log", fake_log)
+    monkeypatch.setattr(verify_replay_mod, "DEFAULT_MAX_ZIP_ENTRY_BYTES", 1024)
+
+    # Even if zf.open would raise NotImplementedError (like ZSTD method 93),
+    # validate_zip_archive_limits rejects the archive first.
+    def _raise_zstd(self: zipfile.ZipFile, *args: Any, **kwargs: Any) -> Any:
+        raise NotImplementedError("That compression method is not supported")
+
+    monkeypatch.setattr(zipfile.ZipFile, "open", _raise_zstd)
+
+    with pytest.raises(ValueError, match="exceeding maximum allowed per-entry size"):
+        load_eval_payload(eval_zip)
+    assert called == []

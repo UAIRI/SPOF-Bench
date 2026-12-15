@@ -147,8 +147,30 @@ function makeHost(id) {
       if (sel === ".dec-btn") {
         return buttons.filter((b) => b.className.split(/\s+/).includes("dec-btn"));
       }
+      if (sel === ".dec-group") {
+        const byCid = new Map();
+        for (const b of buttons) {
+          if (!b.className.split(/\s+/).includes("dec-btn")) continue;
+          const cid = b.getAttribute("data-cid");
+          if (!cid) continue;
+          if (!byCid.has(cid)) byCid.set(cid, []);
+          byCid.get(cid).push(b);
+        }
+        return Array.from(byCid.entries()).map(([cid, groupBtns]) => ({
+          getAttribute(name) {
+            return name === "data-cid" ? cid : null;
+          },
+          querySelectorAll(innerSel) {
+            return innerSel === ".dec-btn" ? groupBtns : [];
+          },
+        }));
+      }
       return [];
     },
+    querySelector() {
+      return null;
+    },
+    setAttribute() {},
     scrollIntoView() {},
   };
 }
@@ -331,15 +353,20 @@ app4.findById("btn-to-step2").click();
 app4.stage.querySelectorAll(".doc-btn")[0].click();
 const throwingStorageWorks = app4.stage
   .querySelectorAll(".doc-btn")
-  .some((b) => b.className.includes("opened") && b.disabled);
+  .some((b) => b.className.includes("opened") && b.getAttribute("aria-pressed") === "true");
 
 process.stdout.write(
   JSON.stringify({
+    openedHasClass: openedBtn.className.includes("opened"),
     openedDisabled: openedBtn.disabled,
     openedAriaPressed: openedBtn.getAttribute("aria-pressed"),
     unopenedDisabled: unopenedBtn.disabled,
     unopenedAriaPressed: unopenedBtn.getAttribute("aria-pressed"),
-    reloadedOpenedDisabled: Boolean(reloadedOpenedBtn && reloadedOpenedBtn.disabled),
+    reloadedOpened: Boolean(
+      reloadedOpenedBtn &&
+        reloadedOpenedBtn.className.includes("opened") &&
+        reloadedOpenedBtn.getAttribute("aria-pressed") === "true"
+    ),
     resetBtnInitialText,
     resetBtnConfirmText,
     resetBtnConfirmAttr,
@@ -368,11 +395,12 @@ process.stdout.write(
     )
     out = json.loads(proc.stdout)
 
-    assert out["openedDisabled"] is True
+    assert out["openedHasClass"] is True
+    assert out["openedDisabled"] is False
     assert out["openedAriaPressed"] == "true"
     assert out["unopenedDisabled"] is False
     assert out["unopenedAriaPressed"] == "false"
-    assert out["reloadedOpenedDisabled"] is True
+    assert out["reloadedOpened"] is True
     assert out["resetBtnInitialText"] == "Reset"
     assert out["resetBtnConfirmText"] == "Confirm reset?"
     assert out["resetBtnConfirmAttr"] == "true"
