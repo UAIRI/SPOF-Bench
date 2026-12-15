@@ -381,7 +381,7 @@
   </header>
 
   <main id="main-content" tabindex="-1">
-    <!-- 02 · Leaderboard & 2D/3D Capability Profile -->
+    <!-- 02 · Leaderboard & 2D Capability Profile -->
     <section class="section" id="leaderboard">
       <div class="container">
         <div class="section-head">
@@ -459,8 +459,8 @@
           <div id="lb-ref-strip" class="ref-policy-block"></div>
         </div>
 
-        <!-- Kumo LayerCard: 2D Plot & 3D Three.js Capability Space -->
-        <div class="kumo-layer-card">
+        <!-- Kumo LayerCard: 2D Capability Profile Scatter Plot -->
+        <div class="kumo-layer-card pareto-card" id="capability-chart">
           <div class="kumo-layer-head">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
               <span style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="home.pareto.title">Net gain vs. backup selectivity, loss-cutting &amp; primary checks</span>
@@ -475,18 +475,6 @@
                 <button class="tab-btn" type="button" data-xaxis="cost" aria-pressed="false" data-i18n="home.xaxis.cost">Run cost ($)</button>
                 <button class="tab-btn" type="button" data-xaxis="tokens" aria-pressed="false" data-i18n="home.xaxis.tokens">Tokens (M)</button>
               </div>
-              <div class="tabs" id="cap-view-tabs" role="group" aria-label="Switch 2D plot or 3D capability space">
-                <button class="tab-btn active" type="button" data-cap-view="2d" aria-pressed="true" data-i18n="home.cap.2d">2D plot</button>
-                <button class="tab-btn" type="button" data-cap-view="3d" aria-pressed="false" data-i18n="home.cap.3d">3D space</button>
-              </div>
-              <div class="cap3d-head-controls" id="cap3d-head-controls" hidden>
-                <div class="tabs" id="cap3d-label-tabs" role="group" aria-label="3D label density">
-                  <button class="tab-btn active" type="button" data-cap3d-labels="top3" aria-pressed="true" data-i18n="home.cap3d.labelsTop3">Top 3</button>
-                  <button class="tab-btn" type="button" data-cap3d-labels="focus" aria-pressed="false" data-i18n="home.cap3d.labelsFocus">Focus</button>
-                </div>
-                <button class="btn btn-sm" type="button" id="btn-cap3d-reset" data-i18n="home.3d.reset">Reset view</button>
-              </div>
-              <span class="three-inline-note" id="cap-3d-unavailable-note" role="status" data-i18n="home.cap3d.unavailableInline" hidden>3D unavailable · WebGL required</span>
             </div>
           </div>
 
@@ -499,24 +487,9 @@
               <div class="pareto-scroll-cue" data-i18n="home.pareto.scrollCue">Swipe horizontally to inspect all models · Tap a marker for metrics</div>
               <div id="pareto-tooltip" class="chart-tooltip"></div>
             </div>
-
-            <!-- 3D Three.js Interactive Capability Space -->
-            <div id="cap-view-3d" style="display:none;">
-              <div class="three-stage compact" id="pareto-3d-stage">
-                <div class="three-label-layer"></div>
-                <div class="three-tooltip"></div>
-                <div class="three-fallback three-fallback-panel" id="pareto-3d-fallback" role="status" hidden>
-                  <p class="three-fallback-msg" data-i18n="home.cap3d.fallbackMsg">3D capability space requires WebGL, which is unavailable in this browser.</p>
-                  <button class="btn btn-sm" type="button" data-cap-back-2d data-i18n="home.cap3d.back2d">Back to 2D plot</button>
-                </div>
-              </div>
-              <div class="three-stage-caption">
-                <div class="three-hud-hint" id="pareto-3d-hint" data-i18n="home.cap3d.hint">Drag to orbit · Hover or click any model sphere for split metrics</div>
-              </div>
-            </div>
           </div>
 
-          <div class="kumo-layer-foot">
+          <div class="kumo-layer-foot pareto-foot">
             <div class="legend-items" id="pareto-legend-items">
               <span class="legend-item"><span class="dot" style="background:#f472b6"></span> <span data-i18n="home.legend.gem4">Gemini 4 Neon (Med)</span></span>
               <span class="legend-item"><span class="dot" style="background:#d97757"></span> <span data-i18n="home.legend.opus55">Claude Opus 5.5 (Med)</span></span>
@@ -538,7 +511,13 @@
               <span class="legend-item"><span class="dot model-dot-diamond" style="background:#fb923c"></span> <span data-i18n="home.legend.ms11">Microsoft-Decision-1.1 (Decision Model)</span></span>
               <span class="legend-item"><span class="dot model-dot-diamond" style="background:#fb7185"></span> <span data-i18n="home.legend.gpt6luna">GPT-6 Luna Decisions (Decision Model)</span></span>
             </div>
-            <span style="font-size:12px;color:var(--text-color-kumo-subtle);" data-i18n="home.pareto.desc">Dashed lines show non-AI reference policies for the active split.</span>
+            <div class="pareto-foot-meta">
+              <div class="pareto-shape-guide">
+                <span class="pareto-shape-key"><span class="pareto-shape-dot" aria-hidden="true"></span><span data-i18n="home.pareto.shapeLlm">Tool-Calling LLM</span></span>
+                <span class="pareto-shape-key"><span class="pareto-shape-diamond" aria-hidden="true"></span><span data-i18n="home.pareto.shapeDm">Decision Model</span></span>
+              </div>
+              <span class="pareto-foot-note" data-i18n="home.pareto.desc">Dashed lines show non-AI reference policies for the active split.</span>
+            </div>
           </div>
         </div>
       </div>

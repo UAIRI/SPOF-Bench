@@ -153,17 +153,14 @@ def test_html_pages_load_spof_three_loader_with_strict_csp_and_a11y() -> None:
             f"{page_path.name} must not eagerly load three.module.min.js"
         )
 
-    # Verify Home page preserves #hero-three-bg, #cap-view-tabs segmented control a11y, and #pareto-3d-stage
+    # Verify Home page preserves #hero-three-bg and keeps the main capability chart 2D-only
     home = _parse_page(INDEX_HTML)
     assert "hero-three-bg" in home.elements_by_id
-    assert "pareto-3d-stage" in home.elements_by_id
-    assert "btn-cap3d-reset" in home.elements_by_id
-    assert "cap-view-tabs" in home.elements_by_id
-    assert home.elements_by_id["cap-view-tabs"].get("role") == "group"
-    cap_btns = {b["data-cap-view"]: b for b in home.buttons_by_attr["data-cap-view"]}
-    assert set(cap_btns.keys()) == {"2d", "3d"}
-    assert cap_btns["2d"].get("aria-pressed") == "true"
-    assert cap_btns["3d"].get("aria-pressed") == "false"
+    assert "cap-view-2d" in home.elements_by_id
+    assert "pareto-3d-stage" not in home.elements_by_id
+    assert "btn-cap3d-reset" not in home.elements_by_id
+    assert "cap-view-tabs" not in home.elements_by_id
+    assert not home.buttons_by_attr["data-cap-view"]
 
     # Verify Methodology page preserves [data-spof-3d-explorer], #meth-3d-stage, and segmented-control a11y
     meth = _parse_page(METHODOLOGY_HTML)
@@ -194,13 +191,12 @@ def test_spof_three_loader_source_is_readable_and_well_structured() -> None:
     assert len(re.findall(r"matchMedia\(", src)) == 1
     assert 'addEventListener("change"' in src
 
-    # Must use shared PR #18 segmented control helper, lazy dynamic import, error handling, and setActive
+    # Must use shared PR #18 segmented control helper, lazy dynamic import, error handling, and IO rootMargin
     assert "initSegmentedControl" in src
     assert 'import("./spof-three.js")' in src
     assert "threeModulePromise = null" in src
     assert "console.error" in src
     assert 'rootMargin: "200px 0px"' in src
-    assert "setActive(" in src
     assert "clipSegmentToNearPlane" in src
 
     # Strict CSP hygiene
@@ -216,9 +212,6 @@ def test_spof_three_js_and_styles_preserve_security_and_runtime_wins() -> None:
     # PR #4 security fixes
     assert "window.SPOF.esc" in src
     assert "window.SPOF.safeColor" in src
-    assert "safeColor(m.color)" in src
-    assert "safeColor(model.color)" in src
-    assert "esc(model.label)" in src
 
     # PR #25 memoized hasWebGL + WEBGL_lose_context cleanup, and removal of eager bootstrap / hero WebGL
     assert "cachedWebGL" in src
@@ -226,8 +219,9 @@ def test_spof_three_js_and_styles_preserve_security_and_runtime_wins() -> None:
     assert "loseContext()" in src
     assert "DOMContentLoaded" not in src
     assert "initHeroAmbientLattice" not in src
+    assert "initCapabilitySpace3D" not in src
 
-    # PR #15 runtime wins: cached matchMedia, translate3d labels, ResizeObserver, pointerdown button guard, setActive
+    # PR #15 runtime wins: cached matchMedia, translate3d labels, ResizeObserver, pointerdown button guard
     assert len(re.findall(r"matchMedia\(", src)) == 1
     assert 'addEventListener("change"' in src
     assert "translate3d(" in src
@@ -236,7 +230,6 @@ def test_spof_three_js_and_styles_preserve_security_and_runtime_wins() -> None:
     assert "IntersectionObserver" in src
     assert "document.hidden" in src
     assert 'closest("button")' in src
-    assert "setActive:" in src
 
     # Ensure .three-node-tag labels are never positioned via left/top in animate()
     assert "tag.style.left" not in src
@@ -656,19 +649,6 @@ function makeEl(tag, attrs = {{}}, id = "") {{
   return el;
 }}
 
-// Build Home capability space DOM
-const btn2d = makeEl("button", {{ class: "tab-btn active", "data-cap-view": "2d", "aria-pressed": "true" }});
-const btn3d = makeEl("button", {{ class: "tab-btn", "data-cap-view": "3d", "aria-pressed": "false" }});
-const capViewTabs = makeEl("div", {{ class: "tabs", role: "group" }}, "cap-view-tabs");
-capViewTabs.appendChild(btn2d);
-capViewTabs.appendChild(btn3d);
-const wrap2d = makeEl("div", {{}}, "cap-view-2d");
-const wrap3d = makeEl("div", {{}}, "cap-view-3d");
-wrap3d.style.display = "none";
-const xaxisTabs = makeEl("div", {{}}, "xaxis-tabs");
-const paretoStage = makeEl("div", {{ class: "three-stage compact" }}, "pareto-3d-stage");
-const reset3dBtn = makeEl("button", {{}}, "btn-cap3d-reset");
-
 // Build Methodology supply-chain explorer DOM
 const methCard = makeEl("div", {{ "data-spof-3d-explorer": "" }});
 const methStage = makeEl("div", {{ class: "three-stage" }}, "meth-3d-stage");
@@ -681,19 +661,12 @@ const mReset = makeEl("button", {{ "data-3d-reset": "" }});
 [mD2, mD3, mSwitch, mOutage, mReset, methStage].forEach((c) => methCard.appendChild(c));
 
 const byId = {{
-  "cap-view-tabs": capViewTabs,
-  "cap-view-2d": wrap2d,
-  "cap-view-3d": wrap3d,
-  "xaxis-tabs": xaxisTabs,
-  "pareto-3d-stage": paretoStage,
-  "btn-cap3d-reset": reset3dBtn,
   "meth-3d-stage": methStage,
 }};
 
 const observedIO = [];
 globalThis.window = {{
   SPOF_I18N: {{ getLang: () => "en" }},
-  __SPOF_LATEST_CAP_DATA__: {{ models: [{{ key: "m1" }}], baselines: [], split: "base" }},
   addEventListener() {{}},
 }};
 globalThis.IntersectionObserver = class {{
@@ -713,7 +686,7 @@ globalThis.document = {{
   readyState: "loading",
   hidden: false,
   getElementById(id) {{ return byId[id] || null; }},
-  querySelector(sel) {{ return sel === "[data-cap-view]" ? btn2d : null; }},
+  querySelector() {{ return null; }},
   querySelectorAll(sel) {{ return sel === "[data-spof-3d-explorer]" ? [methCard] : []; }},
   createElement(tag) {{ return makeEl(tag); }},
   addEventListener() {{}},
@@ -724,60 +697,13 @@ globalThis.document = {{
 
 const loader = await import({json.dumps(loader_uri)});
 
-// --- Part A: Capability space switcher + import failure + retry ---
-let capImportAttempts = 0;
-let capMounts = 0;
-const capEvents = [];
-const capImporter = async () => {{
-  capImportAttempts += 1;
-  if (capImportAttempts === 1) {{
-    throw new Error("simulated network failure");
-  }}
-  return {{
-    initCapabilitySpace3D(stageId) {{
-      capMounts += 1;
-      capEvents.push(["mount", stageId]);
-      return {{
-        setData(models, baselines, split) {{ capEvents.push(["setData", models.length, split]); }},
-        setActive(v) {{ capEvents.push(["setActive", v]); }},
-        resize() {{ capEvents.push(["resize"]); }},
-        reset() {{ capEvents.push(["reset"]); }},
-      }};
-    }},
-  }};
-}};
-
 async function flushMicrotasks() {{
   for (let i = 0; i < 8; i++) {{
     await Promise.resolve();
   }}
 }}
 
-loader.resetThreeModuleCache();
-loader.initCapabilitySpaceSwitcher({{ importer: capImporter }});
-const capImportsBeforeClick = capImportAttempts;
-
-// Click 3D space -> 1st import fails gracefully with localized fallback
-btn3d.click();
-await flushMicrotasks();
-const fallbackAfterFirstFail = paretoStage.querySelector(".three-fallback");
-const fallbackTextFirstFail = fallbackAfterFirstFail ? fallbackAfterFirstFail.textContent : "";
-const fallbackRoleFirstFail = fallbackAfterFirstFail ? fallbackAfterFirstFail.getAttribute("role") : "";
-const ariaAfter3dClick = [btn2d.getAttribute("aria-pressed"), btn3d.getAttribute("aria-pressed")];
-
-// Retry by clicking 3D space again -> 2nd import succeeds, fallback cleared, data synced, setActive(true)
-btn3d.click();
-await flushMicrotasks();
-const fallbackAfterRetry = paretoStage.querySelector(".three-fallback");
-
-// Toggle back to 2D -> setActive(false), aria-pressed flipped
-btn2d.click();
-const ariaAfter2dClick = [btn2d.getAttribute("aria-pressed"), btn3d.getAttribute("aria-pressed")];
-
-// Toggle to 3D again -> reuses mounted instance (no new import/mount), calls setActive(true) + resize
-btn3d.click();
-
-// --- Part B: Methodology explorer IO lazy mount + pending interaction replay ---
+// Methodology explorer IO lazy mount + failure fallback + pending interaction retry
 loader.resetThreeModuleCache();
 let methImportAttempts = 0;
 const methEvents = [];
@@ -805,7 +731,10 @@ const methImportsBeforeIO = methImportAttempts;
 // Trigger intersection -> 1st attempt fails cleanly with fallback notice
 methIo.cb([{{ isIntersecting: true }}]);
 await flushMicrotasks();
-const methFallbackPresent = Boolean(methStage.querySelector(".three-fallback"));
+const fallbackEl = methStage.querySelector(".three-fallback");
+const methFallbackPresent = Boolean(fallbackEl);
+const methFallbackText = fallbackEl ? fallbackEl.textContent : "";
+const methFallbackRole = fallbackEl ? fallbackEl.getAttribute("role") : "";
 
 // User clicks "switch" mode -> updates aria-pressed via initSegmentedControl & retries import cleanly
 mSwitch.click();
@@ -819,22 +748,14 @@ const methAriaAfterSwitch = [
 
 const out = {{
   hasSharedSegmentedControl: typeof globalThis.window.SPOF.initSegmentedControl === "function",
-  capImportsBeforeClick,
-  capImportAttempts,
-  capMounts,
-  fallbackTextFirstFail,
-  fallbackRoleFirstFail,
-  fallbackClearedAfterRetry: fallbackAfterRetry === null,
-  ariaAfter3dClick,
-  ariaAfter2dClick,
-  capEvents,
-  cap3dGlobalSet: Boolean(globalThis.window.SPOF_CAP_3D),
   methIoRootMargin: methIo && methIo.opts ? methIo.opts.rootMargin : null,
   methIoTargetId: methIo && methIo.target ? methIo.target.id : null,
   methIoDisconnectedAfterMount: Boolean(methIo && methIo.disconnected),
   methImportsBeforeIO,
   methImportAttempts,
   methFallbackPresent,
+  methFallbackText,
+  methFallbackRole,
   methFallbackAfterRetry,
   methAriaAfterSwitch,
   methEvents,
@@ -844,35 +765,18 @@ emit(JSON.stringify(out));
 """
     res = _run_js_module(driver, tmp_path)
     assert res["hasSharedSegmentedControl"] is True
-    assert res["capImportsBeforeClick"] == 0
-    assert res["capImportAttempts"] == 2
-    assert res["capMounts"] == 1
-    assert "Unable to load" in res["fallbackTextFirstFail"]
-    assert res["fallbackRoleFirstFail"] == "status"
-    assert res["fallbackClearedAfterRetry"] is True
-    assert res["ariaAfter3dClick"] == ["false", "true"]
-    assert res["ariaAfter2dClick"] == ["true", "false"]
-    assert res["cap3dGlobalSet"] is True
-    assert res["capEvents"] == [
-        ["mount", "pareto-3d-stage"],
-        ["setData", 1, "base"],
-        ["setActive", True],
-        ["resize"],
-        ["setActive", False],
-        ["setActive", True],
-        ["resize"],
-    ]
-
     assert res["methIoRootMargin"] == "200px 0px"
     assert res["methIoTargetId"] == "meth-3d-stage"
     assert res["methIoDisconnectedAfterMount"] is True
     assert res["methImportsBeforeIO"] == 0
     assert res["methImportAttempts"] == 2
     assert res["methFallbackPresent"] is True
+    assert "Unable to load" in res["methFallbackText"]
+    assert res["methFallbackRole"] == "status"
     assert res["methFallbackAfterRetry"] is False
     assert res["methAriaAfterSwitch"] == ["false", "false", "true"]
     assert res["methEvents"] == [["mount", "meth-3d-stage", "switch"]]
-    assert res["consoleErrorCount"] == 2
+    assert res["consoleErrorCount"] == 1
 
 
 def test_spof_three_js_has_webgl_memoization_and_exports_runtime(
@@ -934,7 +838,7 @@ const out = {{
 (typeof print === "function" ? print : console.log)(JSON.stringify(out));
 """
     res = _run_js_module(driver, tmp_path)
-    assert res["exports"] == ["hasWebGL", "initCapabilitySpace3D", "initSupplyChain3D"]
+    assert res["exports"] == ["hasWebGL", "initSupplyChain3D"]
     assert res["first"] is True
     assert res["second"] is True
     assert res["matchMediaCalls"] == 1

@@ -657,186 +657,180 @@ function segHitsBox(x1, y1, x2, y2, box) {{
 @pytest.mark.skipif(
     shutil.which("node") is None, reason="Node.js runtime not available"
 )
-def test_capability_3d_dynamic_scaling_across_splits_and_protocols(
+def test_provider_logos_and_openrouter_ranked_legend_across_all_models(
     tmp_path: Path,
 ) -> None:
-    """3D capability space scaling must remain unclipped and anchored at y=0 across all splits & protocols."""
-    assets_dir = tmp_path / "assets"
-    assets_dir.mkdir(parents=True, exist_ok=True)
-    (assets_dir / "package.json").write_text('{"type": "module"}\n', encoding="utf-8")
-    three_copy = assets_dir / "spof-three.js"
-    three_copy.write_text(THREE_JS.read_text(encoding="utf-8"), encoding="utf-8")
-    vendor_src = SITE_DIR / "assets" / "vendor"
-    vendor_dst = assets_dir / "vendor"
-    if vendor_src.is_dir() and not vendor_dst.exists():
-        vendor_dst.symlink_to(vendor_src)
+    """Every model must resolve to a named vendor SVG logo in both table & 2-column ranked legend, with 2D-only chart markup."""
+    index_html = INDEX_HTML.read_text(encoding="utf-8")
+    assert 'id="cap-view-2d"' in index_html
+    assert 'id="cap-view-3d"' not in index_html
+    assert 'id="cap-view-tabs"' not in index_html
+    assert 'id="pareto-3d-stage"' not in index_html
+    assert "pareto-foot-meta" in index_html
 
-    driver_path = tmp_path / "verify_3d.mjs"
-    driver_path.write_text(
-        """
-import fs from "node:fs";
-import { initCapabilitySpace3D } from "./assets/spof-three.js";
-const computeCapability3DScale = initCapabilitySpace3D.computeScale;
+    common_src = COMMON_JS.read_text(encoding="utf-8")
+    i18n_src = I18N_JS.read_text(encoding="utf-8")
+    lb_src = LEADERBOARD_JS.read_text(encoding="utf-8")
+    bundle_json = json.dumps(common_src + "\n" + i18n_src + "\n" + lb_src)
+    data_json = BENCHMARK_DATA_JSON.read_text(encoding="utf-8")
 
-const data = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
-const splits = ["all", "d2", "d3", "cold"];
-const protocols = ["all", "llm", "dm"];
+    driver = tmp_path / "verify_logos_legend.mjs"
+    driver.write_text(
+        f"""
+import vm from "node:vm";
 
-const failures = [];
-const snapshots = {};
+const data = {data_json};
+const byId = {{}};
+const domListeners = {{}};
 
-for (const proto of protocols) {
-  const models = proto === "llm"
-    ? data.v07_models.filter((m) => !m.is_decision_model)
-    : proto === "dm"
-      ? data.v07_models.filter((m) => Boolean(m.is_decision_model))
-      : data.v07_models;
+function makeEl(id = "") {{
+  const attrs = {{}};
+  const listeners = {{}};
+  const classes = new Set();
+  return {{
+    id,
+    innerHTML: "",
+    textContent: "",
+    checked: true,
+    dataset: {{}},
+    style: {{}},
+    classList: {{
+      add(c) {{ classes.add(c); }},
+      remove(c) {{ classes.delete(c); }},
+      contains(c) {{ return classes.has(c); }},
+      toggle(c, force) {{
+        const on = force === undefined ? !classes.has(c) : Boolean(force);
+        if (on) classes.add(c);
+        else classes.delete(c);
+        return on;
+      }},
+    }},
+    getAttribute(k) {{ return attrs[k] ?? null; }},
+    setAttribute(k, v) {{ attrs[k] = String(v); }},
+    addEventListener(evt, fn) {{ (listeners[evt] = listeners[evt] || []).push(fn); }},
+    querySelector() {{ return null; }},
+    querySelectorAll() {{ return []; }},
+  }};
+}}
 
-  for (const split of splits) {
-    const scale = computeCapability3DScale(models, data.offline_baselines, split);
-    if (scale.mapY(0) !== 0) {
-      failures.push(`${proto}/${split}: mapY(0) !== 0 (${scale.mapY(0)})`);
-    }
+for (const id of [
+  "pareto-chart-container",
+  "pareto-tooltip",
+  "pareto-legend-items",
+  "lb-thead",
+  "lb-tbody",
+  "lb-ref-strip",
+  "show-advanced",
+]) {{
+  byId[id] = makeEl(id);
+}}
 
-    const mapped = {};
-    for (const m of models) {
-      const sp = scale.getSplit(m);
-      const x = scale.mapX(sp.trap_sel_plain);
-      const y = scale.mapY(sp.delta_v);
-      const z = scale.mapZ(sp.active_recall);
-      if (![x, y, z].every(Number.isFinite)) {
-        failures.push(`${proto}/${split}/${m.key}: non-finite coords (${x}, ${y}, ${z})`);
-      }
-      if (Math.abs(x) >= 3.0) {
-        failures.push(`${proto}/${split}/${m.key}: X clipped or at boundary (${x})`);
-      }
-      if (y <= -2.0 || y >= 2.0) {
-        failures.push(`${proto}/${split}/${m.key}: Y clipped or out of (-2.0, 2.0) (${y})`);
-      }
-      if (z < -2.9 - 1e-9 || z > 2.9 + 1e-9) {
-        failures.push(`${proto}/${split}/${m.key}: Z out of [-2.9, 2.9] (${z})`);
-      }
-      mapped[m.key] = { x, y, z, dv: sp.delta_v, sel: sp.trap_sel_plain };
-    }
+const ctx = {{
+  console,
+  Math,
+  Number,
+  String,
+  Boolean,
+  Array,
+  Object,
+  Set,
+  Map,
+  RegExp,
+  JSON,
+  Promise,
+  encodeURIComponent,
+  URLSearchParams,
+  URL,
+  setTimeout,
+  clearTimeout,
+  window: {{
+    location: {{ search: "", href: "http://localhost/" }},
+    addEventListener() {{}},
+    dispatchEvent() {{}},
+    matchMedia: () => ({{ matches: false }}),
+  }},
+  localStorage: {{
+    getItem: () => "en",
+    setItem() {{}},
+  }},
+  document: {{
+    documentElement: {{ lang: "en" }},
+    body: {{ getAttribute: () => null }},
+    activeElement: null,
+    getElementById: (id) => byId[id] || null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener(evt, fn) {{ (domListeners[evt] = domListeners[evt] || []).push(fn); }},
+  }},
+  fetch: async () => ({{ ok: true, json: async () => data }}),
+}};
+ctx.globalThis = ctx;
+vm.createContext(ctx);
+vm.runInContext({bundle_json}, ctx);
 
-    const baselineCoords = {};
-    for (const b of data.offline_baselines) {
-      if (b.key === "do_nothing" || b.key === "overcautious_all_red") {
-        const dv = scale.getBaselineDeltaV(b);
-        if (split === "cold" && b.key === "overcautious_all_red") {
-          if (dv !== null) {
-            failures.push(`${proto}/${split}/baseline:${b.key}: expected null on cold, got ${dv}`);
-          }
-          baselineCoords[b.key] = { dv };
-          continue;
-        }
-        if (dv === null || !Number.isFinite(Number(dv))) {
-          failures.push(`${proto}/${split}/baseline:${b.key}: unexpected missing dv (${dv})`);
-          continue;
-        }
-        const x = scale.mapX(0);
-        const y = scale.mapY(dv);
-        const z = scale.mapZ(0);
-        if (!Number.isFinite(x) || Math.abs(x) >= 3.0) {
-          failures.push(`${proto}/${split}/baseline:${b.key}: X out of (-3.0, 3.0) (${x})`);
-        }
-        if (!Number.isFinite(y) || y <= -2.0 || y >= 2.0) {
-          failures.push(`${proto}/${split}/baseline:${b.key}: Y out of bounds (${y})`);
-        }
-        if (!Number.isFinite(z) || z < -2.9 - 1e-9 || z > 2.9 + 1e-9) {
-          failures.push(`${proto}/${split}/baseline:${b.key}: Z out of [-2.9, 2.9] (${z})`);
-        }
-        baselineCoords[b.key] = { dv, x, y, z };
-      }
-    }
+for (const fn of domListeners.DOMContentLoaded || []) fn();
+for (let i = 0; i < 8; i++) await Promise.resolve();
 
-    snapshots[`${proto}/${split}`] = mapped;
-    snapshots[`${proto}/${split}__baselines`] = baselineCoords;
-  }
-}
+const utils = ctx.window.SPOF_LEADERBOARD_UTILS;
+const allModels = [...data.v07_models, ...(data.v07_fullctx_models || [])];
+const brandResults = allModels.map((m) => {{
+  const b = utils.getProviderBrand(m);
+  return {{ key: m.key, id: b.id, name: b.name, hasSvg: b.svg.includes("<svg ") && b.svg.includes('viewBox="0 0 24 24"') }};
+}});
 
-// Verify synthetic extreme models (> +60pp, > +$512.79k) remain distinct & unclipped
-const synthetic = [
-  { key: "m1", base_delta_v: 600, trap_sel_plain: 62, active_recall: 50 },
-  { key: "m2", base_delta_v: 900, trap_sel_plain: 85, active_recall: 110 },
-];
-const synScale = computeCapability3DScale(synthetic, [], "all");
-const synOut = {
-  m1: { x: synScale.mapX(62), y: synScale.mapY(600), z: synScale.mapZ(50) },
-  m2: { x: synScale.mapX(85), y: synScale.mapY(900), z: synScale.mapZ(110) },
-};
+const tbodyHtml = byId["lb-tbody"].innerHTML;
+const legendHtml = byId["pareto-legend-items"].innerHTML;
+const chartHtml = byId["pareto-chart-container"].innerHTML;
 
-// Verify empty models fallback returns finite values
-const emptyScale = computeCapability3DScale([], [], "all");
-const emptyOut = {
-  x: emptyScale.mapX(0),
-  y: emptyScale.mapY(0),
-  z: emptyScale.mapZ(50),
-};
+const tableLogos = (tbodyHtml.match(/class="provider-logo /g) || []).length;
+const legendLogos = (legendHtml.match(/class="provider-logo /g) || []).length;
+const legendItems = (legendHtml.match(/class="legend-item"/g) || []).length;
+const legendRanks = (legendHtml.match(/class="legend-rank"/g) || []).length;
+const legendMetrics = (legendHtml.match(/class="legend-metrics"/g) || []).length;
+const legendDiamonds = (legendHtml.match(/model-dot-diamond/g) || []).length;
+const hasCrosshairs = chartHtml.includes("pareto-crosshairs") && chartHtml.includes("pareto-xhair-v") && chartHtml.includes("pareto-xhair-h");
 
-console.log(JSON.stringify({ failures, snapshots, synOut, emptyOut }));
+console.log(JSON.stringify({{
+  brandResults,
+  expectedModelCount: data.v07_models.length,
+  expectedDmCount: data.v07_models.filter((m) => Boolean(m.is_decision_model)).length,
+  tableLogos,
+  legendLogos,
+  legendItems,
+  legendRanks,
+  legendMetrics,
+  legendDiamonds,
+  hasCrosshairs,
+}}));
 """,
         encoding="utf-8",
     )
 
-    proc = subprocess.run(
-        ["node", str(driver_path), str(BENCHMARK_DATA_JSON)],
-        capture_output=True,
-        text=True,
+    proc = subprocess.run(["node", str(driver)], capture_output=True, text=True)
+    assert proc.returncode == 0, (
+        f"Logo/legend test failed:\n{proc.stderr}\n{proc.stdout}"
     )
-    if proc.returncode != 0:
-        raise AssertionError(
-            f"3D scale verification failed (rc={proc.returncode}):\n{proc.stderr}\n{proc.stdout}"
-        )
     res = json.loads(proc.stdout)
 
-    assert res["failures"] == [], f"3D scaling failures: {res['failures']}"
+    # Every single model (all 19 matched + 10 full-ctx) must map to a dedicated named vendor logo
+    generics = [
+        b for b in res["brandResults"] if b["id"] == "generic" or not b["hasSvg"]
+    ]
+    assert generics == [], f"Models missing dedicated provider SVG logos: {generics}"
+    distinct_vendors = {b["id"] for b in res["brandResults"]}
+    assert len(distinct_vendors) >= 13, (
+        f"Expected >= 13 distinct vendors, got {distinct_vendors}"
+    )
 
-    # On d2 under matched probing, Gemini 4 Neon (+$533.99k) leads Claude Opus 5.5 (+$512.94k) and Clef 2 (+$452.06k), all strictly distinct
-    d2 = res["snapshots"]["all/d2"]
-    assert d2["gemini-4-neon"]["y"] > d2["claude-opus-5.5"]["y"] > d2["clef-2-dm"]["y"]
-    assert d2["gemini-4-neon"]["x"] < 3.0
-
-    # On cold split, Qwen-Max (-$421.13k) stays strictly above the -2.0 floor
-    cold = res["snapshots"]["all/cold"]
-    assert -2.0 < cold["qwen-max"]["y"] < 0
-
-    # On cold split, overcautious_all_red returns null while do_nothing plots at (0pp, 0%)
-    for proto in ("all", "llm", "dm"):
-        cold_bl = res["snapshots"][f"{proto}/cold__baselines"]
-        assert cold_bl["overcautious_all_red"]["dv"] is None
-        assert cold_bl["do_nothing"]["dv"] is not None
-        assert -3.0 < cold_bl["do_nothing"]["x"] < 3.0
-        assert -2.9 - 1e-9 <= cold_bl["do_nothing"]["z"] <= 2.9 + 1e-9
-
-    # On Tool-Calling LLMs cohort (all models > +32.9pp), mapX(0) and mapZ(0) stay inside bounds
-    llm_all_bl = res["snapshots"]["llm/all__baselines"]
-    assert llm_all_bl["do_nothing"]["x"] == llm_all_bl["overcautious_all_red"]["x"]
-    assert llm_all_bl["do_nothing"]["z"] == llm_all_bl["overcautious_all_red"]["z"]
-    assert -3.0 < llm_all_bl["do_nothing"]["x"] < 3.0
-    assert -2.9 - 1e-9 <= llm_all_bl["do_nothing"]["z"] <= 2.9 + 1e-9
-
-    # Synthetic extreme models above +60pp / +$512.79k remain strictly ordered and unclipped
-    assert res["synOut"]["m2"]["x"] > res["synOut"]["m1"]["x"]
-    assert res["synOut"]["m2"]["x"] < 3.0
-    assert res["synOut"]["m2"]["y"] > res["synOut"]["m1"]["y"]
-    assert res["synOut"]["m2"]["y"] < 2.0
-    assert res["synOut"]["m2"]["z"] <= 2.9 + 1e-9
-
-    # Empty fallback is finite and anchored at y=0
-    assert res["emptyOut"]["y"] == 0
-    assert all(isinstance(v, (int, float)) for v in res["emptyOut"].values())
-
-    # spof-three.js dynamically maps baselines and renders cost, tokens, and cache hit % in 3D hover tooltip
-    three_src = THREE_JS.read_text(encoding="utf-8")
-    assert "mapX(0)" in three_src
-    assert "mapZ(0)" in three_src
-    assert "SPOF_LEADERBOARD_UTILS" in three_src
-    assert "lb.tt.cost" in three_src
-    assert "lb.tt.tokens" in three_src
-    assert "lb.tt.cache" in three_src
-    assert "offsetWidth" in three_src
-    assert "offsetHeight" in three_src
+    # Both the leaderboard table and 2-column ranked legend must show a provider logo for every model
+    n = res["expectedModelCount"]
+    assert res["tableLogos"] == n
+    assert res["legendLogos"] == n
+    assert res["legendItems"] == n
+    assert res["legendRanks"] == n
+    assert res["legendMetrics"] == n
+    assert res["legendDiamonds"] == res["expectedDmCount"]
+    assert res["hasCrosshairs"] is True
 
 
 def test_drawer_replay_links_pass_left_param_and_match_replay_data(

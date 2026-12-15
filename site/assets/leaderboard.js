@@ -20,6 +20,120 @@
     "qwen-max",
   ]);
 
+  // Authentic dark-mode-native inline SVG brand marks (24x24 viewBox, zero duplicate <defs> IDs)
+  const PROVIDER_BRANDS = {
+    google: {
+      id: "google",
+      name: "Google",
+      tone: "dark",
+      svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M12 2.4C12.95 7.45 16.55 11.05 21.6 12C16.55 12.95 12.95 16.55 12 21.6C11.05 16.55 7.45 12.95 2.4 12C7.45 11.05 11.05 7.45 12 2.4Z" fill="#4285F4"/><path d="M12 2.4C12.95 7.45 16.55 11.05 21.6 12C16.55 12.95 12.95 16.55 12 21.6V2.4Z" fill="#A855F7" fill-opacity="0.58"/><path d="M12 12H21.6C16.55 12.95 12.95 16.55 12 21.6V12Z" fill="#EC4899" fill-opacity="0.45"/></svg>`,
+    },
+    anthropic: {
+      id: "anthropic",
+      name: "Anthropic",
+      tone: "dark",
+      svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M13.85 5H16.4L21.2 19H18.55L13.85 5Z" fill="#F5F0E8"/><path d="M8.6 5H11.2L16.05 19H13.4L12.32 15.65H7.45L6.35 19H3.75L8.6 5ZM11.55 13.3L9.88 8.05L8.2 13.3H11.55Z" fill="#F5F0E8"/></svg>`,
+    },
+    qwen: {
+      id: "qwen",
+      name: "Alibaba Qwen",
+      tone: "dark",
+      svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M12 2.5L15.1 6.3L20 5.9L18.4 10.6L21.4 14.5L16.7 16L15.1 20.6L11.2 17.6L6.6 19.3L7.1 14.4L3.2 11.4L7.7 9.4L8.2 4.5L12 2.5Z" fill="#615CED"/><path d="M12 7.2L15.8 9.4V14.2L12 16.4L8.2 14.2V9.4L12 7.2Z" fill="#14161C"/><circle cx="12" cy="11.8" r="2.1" fill="#A5B4FC"/></svg>`,
+    },
+    perplexity: {
+      id: "perplexity",
+      name: "Perplexity",
+      tone: "dark",
+      svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#20B8CD" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3V21"/><path d="M5.5 7.5L12 11.5L18.5 7.5"/><path d="M5.5 16.5L12 12.5L18.5 16.5"/><path d="M5.5 7.5V16.5"/><path d="M18.5 7.5V16.5"/><path d="M7.5 4.2L12 8.2L16.5 4.2"/><path d="M7.5 19.8L12 15.8L16.5 19.8"/></svg>`,
+    },
+    cloudflare: {
+      id: "cloudflare",
+      name: "Cloudflare",
+      tone: "dark",
+      svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M16.9 16.5H6.6C4.85 16.5 3.5 15.2 3.5 13.55C3.5 12.1 4.55 10.88 5.95 10.65C6.32 8.25 8.4 6.5 10.9 6.5C13.18 6.5 15.1 8.02 15.72 10.12C16.1 9.96 16.52 9.88 16.95 9.88C18.78 9.88 20.25 11.35 20.25 13.18C20.25 15.02 18.75 16.5 16.9 16.5Z" fill="#F38020"/><path d="M17.2 16.5H20.6C21.35 16.5 21.9 15.85 21.8 15.1C21.65 13.92 20.68 13.05 19.48 13.05C18.92 13.05 18.42 13.25 18.02 13.58L17.2 16.5Z" fill="#FAAE40"/></svg>`,
+    },
+    deepseek: {
+      id: "deepseek",
+      name: "DeepSeek",
+      tone: "dark",
+      svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M19.8 8.3C18.9 7.6 17.6 8.1 16.9 9.1C16.4 9.8 16.1 10.7 15.4 11.2C14.7 11.7 13.7 11.3 13 10.5C11.9 9.2 10.3 8.4 8.5 8.4C5.4 8.4 3 10.8 3 13.8C3 16.8 5.5 19 8.9 19C12.5 19 15.3 16.9 16.8 13.7C17.4 12.4 18.1 11.6 19.3 11.2C20.4 10.8 20.8 9.1 19.8 8.3Z" fill="#4D6BFE"/><path d="M15.4 7.5C15.9 6.1 17.4 5.2 18.8 5.7C18.2 6.8 17.3 7.6 16.2 8.1L15.4 7.5Z" fill="#7C9BFF"/><circle cx="7.4" cy="13.2" r="1.15" fill="#F8FAFC"/></svg>`,
+    },
+    meta: {
+      id: "meta",
+      name: "Meta",
+      tone: "dark",
+      svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#0081FB" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 15.3C3.1 13.7 3.3 10.1 5.1 8.1C6.5 6.6 8.3 6.7 9.9 8.7L14.1 14.3C15.6 16.3 17.5 16.6 19 15.1C20.8 13.3 20.9 9.6 19.3 8C17.8 6.5 15.8 6.9 14.2 9L9.8 14.8C8.3 16.7 5.7 17.2 4.2 15.3Z"/></svg>`,
+    },
+    openai: {
+      id: "openai",
+      name: "OpenAI",
+      tone: "dark",
+      svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="#F8FAFC" aria-hidden="true"><path d="M21.38 10.02A5.57 5.57 0 0 0 20.9 5.44A5.64 5.64 0 0 0 14.83 2.75A5.57 5.57 0 0 0 10.63 0.9C8.22 0.9 6.08 2.45 5.34 4.74A5.56 5.56 0 0 0 1.62 7.44A5.64 5.64 0 0 0 2.31 14.04A5.57 5.57 0 0 0 2.79 18.62A5.64 5.64 0 0 0 8.86 21.31A5.57 5.57 0 0 0 13.06 23.16C15.47 23.16 17.61 21.61 18.35 19.32A5.56 5.56 0 0 0 22.07 16.62A5.64 5.64 0 0 0 21.38 10.02ZM13.06 21.72C12.1 21.72 11.17 21.38 10.43 20.77L10.56 20.7L14.92 18.18C15.14 18.05 15.28 17.82 15.28 17.56V11.41L17.12 12.47C17.14 12.48 17.15 12.5 17.15 12.52V17.61C17.15 19.88 15.32 21.72 13.06 21.72ZM4.25 17.95C3.77 17.12 3.6 16.14 3.77 15.2L3.9 15.28L8.26 17.8C8.48 17.93 8.76 17.93 8.98 17.8L14.3 14.73V16.86C14.3 16.88 14.29 16.9 14.27 16.91L9.86 19.45C7.9 20.58 5.39 19.91 4.25 17.95ZM3.1 8.43C3.58 7.6 4.35 6.96 5.25 6.62V11.79C5.25 12.05 5.39 12.28 5.61 12.41L10.93 15.48L9.09 16.54C9.07 16.55 9.05 16.55 9.03 16.54L4.62 14C2.66 12.87 1.98 10.38 3.1 8.43ZM18.23 11.95L12.91 8.88L14.75 7.82C14.77 7.81 14.79 7.81 14.81 7.82L19.22 10.36C21.18 11.49 21.85 14 20.72 15.96C20.24 16.79 19.48 17.42 18.58 17.76V12.57C18.58 12.31 18.45 12.08 18.23 11.95ZM20.06 9.19L19.93 9.11L15.57 6.59C15.35 6.46 15.07 6.46 14.85 6.59L9.53 9.66V7.53C9.53 7.51 9.54 7.49 9.56 7.48L13.97 4.94C15.93 3.81 18.44 4.48 19.58 6.44C20.06 7.27 20.23 8.24 20.06 9.19ZM8.55 12.98L6.71 11.92C6.69 11.91 6.68 11.89 6.68 11.87V6.78C6.68 4.51 8.51 2.67 10.77 2.67C11.73 2.67 12.66 3.01 13.4 3.62L13.27 3.69L8.91 6.21C8.69 6.34 8.55 6.57 8.55 6.83V12.98ZM9.55 10.82L11.92 9.45L14.29 10.82V13.56L11.92 14.93L9.55 13.56V10.82Z"/></svg>`,
+    },
+    zhipu: {
+      id: "zhipu",
+      name: "Z.ai / Zhipu",
+      tone: "light",
+      svg: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true"><path d="M5.5 6.2H18.5V8.7L9.3 15.3H18.5V17.8H5.5V15.3L14.7 8.7H5.5V6.2Z" fill="#0F1117"/></svg>`,
+    },
+    nace: {
+      id: "nace",
+      name: "Nace.AI",
+      tone: "dark",
+      svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M12 2.8L20.4 12L12 21.2L3.6 12L12 2.8Z" stroke="#FACC15" stroke-width="1.8" fill="#FACC15" fill-opacity="0.16"/><path d="M9.6 8.6H12.3C14.1 8.6 15.3 9.9 15.3 12C15.3 14.1 14.1 15.4 12.3 15.4H9.6V8.6Z" stroke="#FACC15" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
+    },
+    liquid: {
+      id: "liquid",
+      name: "Liquid AI",
+      tone: "dark",
+      svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M12 3C12 3 6.2 9.6 6.2 14.2C6.2 17.55 8.8 20.2 12 20.2C15.2 20.2 17.8 17.55 17.8 14.2C17.8 9.6 12 3 12 3Z" fill="#818CF8" fill-opacity="0.24" stroke="#818CF8" stroke-width="1.8"/><path d="M8.5 14.4C9.7 13.3 11.1 13.3 12.1 14.4C13.1 15.5 14.5 15.5 15.6 14.4" stroke="#C7D2FE" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+    },
+    typesafe: {
+      id: "typesafe",
+      name: "TypeSafe",
+      tone: "dark",
+      svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M12 3L19.2 6.2V11.8C19.2 16.3 16.1 19.6 12 21C7.9 19.6 4.8 16.3 4.8 11.8V6.2L12 3Z" fill="#38BDF8" fill-opacity="0.18" stroke="#38BDF8" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.8 9.2H15.2M12 9.2V15.6" stroke="#7DD3FC" stroke-width="1.9" stroke-linecap="round"/></svg>`,
+    },
+    microsoft: {
+      id: "microsoft",
+      name: "Microsoft",
+      tone: "dark",
+      svg: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true"><rect x="3.5" y="3.5" width="7.7" height="7.7" rx="0.8" fill="#F25022"/><rect x="12.8" y="3.5" width="7.7" height="7.7" rx="0.8" fill="#7FBA00"/><rect x="3.5" y="12.8" width="7.7" height="7.7" rx="0.8" fill="#00A4EF"/><rect x="12.8" y="12.8" width="7.7" height="7.7" rx="0.8" fill="#FFB900"/></svg>`,
+    },
+  };
+
+  function getProviderBrand(m) {
+    const raw = `${(m && m.family) || ""} ${(m && m.key) || ""} ${(m && m.label) || ""}`.toLowerCase();
+    if (raw.includes("google") || raw.includes("gemini")) return PROVIDER_BRANDS.google;
+    if (raw.includes("anthropic") || raw.includes("claude")) return PROVIDER_BRANDS.anthropic;
+    if (raw.includes("alibaba") || raw.includes("qwen")) return PROVIDER_BRANDS.qwen;
+    if (raw.includes("perplexity") || raw.includes("pplx")) return PROVIDER_BRANDS.perplexity;
+    if (raw.includes("cloudflare") || raw.includes("clef")) return PROVIDER_BRANDS.cloudflare;
+    if (raw.includes("deepseek")) return PROVIDER_BRANDS.deepseek;
+    if (raw.includes("meta") || raw.includes("muse") || raw.includes("llama")) return PROVIDER_BRANDS.meta;
+    if (raw.includes("openai") || raw.includes("gpt")) return PROVIDER_BRANDS.openai;
+    if (raw.includes("zhipu") || raw.includes("glm") || raw.includes("z.ai")) return PROVIDER_BRANDS.zhipu;
+    if (raw.includes("nace") || raw.includes("drex")) return PROVIDER_BRANDS.nace;
+    if (raw.includes("liquid")) return PROVIDER_BRANDS.liquid;
+    if (raw.includes("typesafe") || raw.includes("jev")) return PROVIDER_BRANDS.typesafe;
+    if (raw.includes("microsoft") || raw.includes("ms-decision")) return PROVIDER_BRANDS.microsoft;
+    const ch = ((m && (m.family || m.label)) || "M").trim().charAt(0).toUpperCase() || "M";
+    const col = safeColor(m && m.color);
+    return {
+      id: "generic",
+      name: (m && m.family) || "Model",
+      tone: "dark",
+      svg: `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><text x="12" y="16" text-anchor="middle" font-family="var(--mono)" font-size="13" font-weight="700" fill="${col}">${esc(ch)}</text></svg>`,
+    };
+  }
+
+  function renderProviderLogo(m, size) {
+    const brand = getProviderBrand(m);
+    const sizeCls = size === "sm" ? " provider-logo-sm" : "";
+    const toneCls = brand.tone === "light" ? " provider-logo--light" : "";
+    return `<span class="provider-logo provider-logo--${esc(brand.id)}${toneCls}${sizeCls}" title="${esc(brand.name)}" aria-hidden="true">${brand.svg}</span>`;
+  }
+
   function toFiniteNumber(v) {
     if (v === "" || v === null || v === undefined || typeof v === "boolean") return null;
     if (typeof v === "string" && v.trim() === "") return null;
@@ -337,19 +451,6 @@
     if (Number.isNaN(num)) return "—";
     const mag = Math.round(Math.abs(num));
     return num >= 0 ? `+$${mag}k` : `-$${mag}k`;
-  }
-
-  function syncCap3D() {
-    if (!DATA) return;
-    const filtered = getFilteredModels();
-    window.__SPOF_LATEST_CAP_DATA__ = {
-      models: filtered,
-      baselines: DATA.offline_baselines,
-      split: state.split,
-    };
-    if (window.SPOF_CAP_3D && typeof window.SPOF_CAP_3D.setData === "function") {
-      window.SPOF_CAP_3D.setData(filtered, DATA.offline_baselines, state.split);
-    }
   }
 
   function initHeroXrayShutter() {
@@ -821,22 +922,48 @@
     });
   }
 
-  function formatLegendLabel(m, zh) {
+  function fmtLegendXMetric(m) {
+    const s = getSplit(m);
+    if (state.xAxis === "trapsel") {
+      return Number.isFinite(s.trap_sel_plain)
+        ? `${s.trap_sel_plain >= 0 ? "+" : ""}${s.trap_sel_plain.toFixed(1)}pp`
+        : "—";
+    }
+    if (state.xAxis === "actrec") {
+      return Number.isFinite(s.active_recall) ? `${s.active_recall.toFixed(1)}%` : "—";
+    }
+    if (state.xAxis === "probe") {
+      return Number.isFinite(s.underlying_probe_pct) ? `${s.underlying_probe_pct.toFixed(1)}%` : "—";
+    }
+    if (state.xAxis === "d3") {
+      return fmtMoneyK(m.d3_delta_v);
+    }
+    if (state.xAxis === "cost") {
+      return fmtCost(normalizeCost(m));
+    }
+    if (state.xAxis === "tokens") {
+      return fmtTokens(m.total_tokens_m);
+    }
+    return "—";
+  }
+
+  function formatLegendSubtitle(m, zh) {
+    const fam = m.family || getProviderBrand(m).name;
     if (m.is_decision_model) {
-      return zh
-        ? `${m.label}（${m.edition_badge_zh || "决策型模型"}）`
-        : `${m.label} (${m.edition_badge || "Decision Model"})`;
+      const dmTag = zh ? (m.edition_badge_zh || "决策型模型") : (m.edition_badge || "Decision Model");
+      return `${fam} · ${dmTag}`;
     }
     if (m.key === "qwen-max") {
-      return zh ? "Qwen-Max（非推理）" : "Qwen-Max (non-reasoning)";
+      return zh ? `${fam} · 非推理` : `${fam} · non-reasoning`;
     }
-    return m.label;
+    return fam;
   }
 
   function renderLegend(plotModels) {
     const host = document.getElementById("pareto-legend-items");
     if (!host) return;
     const zh = isZh();
+    if (host.classList) host.classList.remove("has-hover");
 
     if (!plotModels || plotModels.length === 0) {
       const isDmProbe = (state.protocol === "dm_fullctx" || state.protocol === "dm") && state.xAxis === "probe";
@@ -847,12 +974,16 @@
       return;
     }
 
-    host.innerHTML = plotModels
-      .map((m) => {
+    const ranked = [...plotModels].sort((a, b) => getSplit(b).delta_v - getSplit(a).delta_v);
+    host.innerHTML = ranked
+      .map((m, idx) => {
+        const s = getSplit(m);
         const isDm = Boolean(m.is_decision_model);
         const color = safeColor(m.color);
-        const label = formatLegendLabel(m, zh);
-        return `<span class="legend-item"><span class="dot${isDm ? " model-dot-diamond" : ""}" style="background:${color}"></span> <span>${esc(label)}</span></span>`;
+        const sub = formatLegendSubtitle(m, zh);
+        const xTxt = fmtLegendXMetric(m);
+        const valCls = fmtValClass(s.delta_v);
+        return `<div class="legend-item" data-model-key="${esc(m.key)}" role="button" tabindex="0"><span class="legend-rank">${idx + 1}.</span>${renderProviderLogo(m)}<span class="legend-identity"><span class="legend-name">${esc(m.label)}</span><span class="legend-sub">${esc(sub)}</span></span><span class="legend-metrics"><span class="legend-primary ${valCls}">${esc(fmtMoneyK(s.delta_v))}</span><span class="legend-secondary">${esc(xTxt)}</span></span><span class="dot${isDm ? " model-dot-diamond" : ""}" style="background:${color}"></span></div>`;
       })
       .join("");
   }
@@ -929,11 +1060,11 @@
     for (const yt of yB.ticks) {
       const py = yScale(yt);
       const isZero = Math.abs(yt) < 0.01;
-      svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${py.toFixed(1)}" y2="${py.toFixed(1)}" stroke="var(--border)" stroke-width="${isZero ? 1.5 : 1}" />`;
+      svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${py.toFixed(1)}" y2="${py.toFixed(1)}" stroke="${isZero ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.075)"}" stroke-width="${isZero ? 1.25 : 1}"${isZero ? "" : ' stroke-dasharray="3,3"'} />`;
     }
     for (const xt of xB.ticks) {
       const px = xScale(xt);
-      svg += `<line x1="${px.toFixed(1)}" x2="${px.toFixed(1)}" y1="${pad.top}" y2="${H - pad.bottom}" stroke="var(--border)" stroke-width="1" stroke-dasharray="2,4" />`;
+      svg += `<line x1="${px.toFixed(1)}" x2="${px.toFixed(1)}" y1="${pad.top}" y2="${H - pad.bottom}" stroke="rgba(255,255,255,0.07)" stroke-width="1" stroke-dasharray="3,3" />`;
     }
 
     // De-overlap right-hand reference line labels and record them as hard obstacles
@@ -949,7 +1080,7 @@
       const refX = W - pad.right + 8;
       const refW = Math.ceil(estimateTextWidth(lbl, 6.7, 12.4)) + 8;
       refLabelBoxes.push({ xMin: refX - 4, xMax: refX + refW, yMin: rl.ly - 10, yMax: rl.ly + 8 });
-      svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${rl.py.toFixed(1)}" y2="${rl.py.toFixed(1)}" stroke="${rl.color}" stroke-width="1.2" stroke-dasharray="${rl.dash}" opacity="0.6" />`;
+      svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${rl.py.toFixed(1)}" y2="${rl.py.toFixed(1)}" stroke="${rl.color}" stroke-width="1.15" stroke-dasharray="${rl.dash}" opacity="0.55" />`;
       svg += `<text class="pareto-ref-label" x="${refX}" y="${(rl.ly + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="10.5" font-weight="600" fill="${rl.color}">${esc(lbl)}</text>`;
     }
     svg += `</g>`;
@@ -974,8 +1105,8 @@
         : (zh ? "全部 64 局 (Core Base-64)" : "All 64 Games (Core Base-64)");
 
     const xAxisLabel = cfg.labelKey ? t(cfg.labelKey, zh ? cfg.label_zh : cfg.label) : zh ? cfg.label_zh : cfg.label;
-    svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${H - pad.bottom}" y2="${H - pad.bottom}" stroke="var(--border-strong)" stroke-width="1.2" />`;
-    svg += `<line x1="${pad.left}" x2="${pad.left}" y1="${pad.top}" y2="${H - pad.bottom}" stroke="var(--border-strong)" stroke-width="1.2" />`;
+    svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${H - pad.bottom}" y2="${H - pad.bottom}" stroke="rgba(255,255,255,0.16)" stroke-width="1" />`;
+    svg += `<line x1="${pad.left}" x2="${pad.left}" y1="${pad.top}" y2="${H - pad.bottom}" stroke="rgba(255,255,255,0.16)" stroke-width="1" />`;
     svg += `<text x="${pad.left + pw / 2}" y="${H - 14}" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">${esc(xAxisLabel)}</text>`;
     svg += `<text x="20" y="${pad.top + ph / 2}" text-anchor="middle" transform="rotate(-90 20 ${pad.top + ph / 2})" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">${zh ? "平均净收益 ($k)" : "Mean Net Gain ($k)"}</text>`;
     svg += `<g class="pareto-dimmable"><text x="${pad.left}" y="${pad.top - 14}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(splitTitleTag)}</text></g>`;
@@ -1020,21 +1151,25 @@
     let connectorsSvg = "";
     let markersSvg = "";
     let labelsSvg = "";
+    const nodeByKey = {};
 
     for (const item of placedItems) {
       const { node, anchor, lx, ly, subY, conn } = item;
       const { key, cx, cy, yTop, yBot, isDm, r, isHi, color, titleText, subMeta } = node;
+      nodeByKey[key] = node;
 
+      errorBarsSvg += `<g class="pareto-errorbar" data-key="${esc(key)}">`;
       errorBarsSvg += `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.2" opacity="0.38" />`;
       errorBarsSvg += `<line x1="${(cx - 3).toFixed(1)}" x2="${(cx + 3).toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yTop.toFixed(1)}" stroke="${color}" stroke-width="1.2" opacity="0.5" />`;
       errorBarsSvg += `<line x1="${(cx - 3).toFixed(1)}" x2="${(cx + 3).toFixed(1)}" y1="${yBot.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.2" opacity="0.5" />`;
+      errorBarsSvg += `</g>`;
 
       if (conn.show) {
         connectorsSvg += `<line class="pareto-label-connector" data-key="${esc(key)}" x1="${conn.x1.toFixed(1)}" y1="${conn.y1.toFixed(1)}" x2="${conn.x2.toFixed(1)}" y2="${conn.y2.toFixed(1)}" stroke="${color}" stroke-width="1.1" stroke-dasharray="2.5,2.5" opacity="0.55" />`;
       }
 
       if (isHi) {
-        markersSvg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r + 5).toFixed(1)}" fill="${color}" opacity="0.22" stroke="${color}" stroke-width="1" stroke-opacity="0.55" />`;
+        markersSvg += `<circle class="pareto-selected-ring" data-key="${esc(key)}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r + 5).toFixed(1)}" fill="${color}" opacity="0.22" stroke="${color}" stroke-width="1" stroke-opacity="0.55" />`;
       }
 
       if (isDm) {
@@ -1047,6 +1182,11 @@
       labelsSvg += `<text class="pareto-label-sub" data-key="${esc(key)}" x="${lx.toFixed(1)}" y="${subY.toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(subMeta)}</text>`;
     }
 
+    svg += `<g class="pareto-crosshairs" style="display:none;pointer-events:none;">`;
+    svg += `<line class="pareto-xhair pareto-xhair-v" x1="0" x2="0" y1="${pad.top}" y2="${H - pad.bottom}" stroke="rgba(255,255,255,0.34)" stroke-width="1" stroke-dasharray="3,3" />`;
+    svg += `<line class="pareto-xhair pareto-xhair-h" x1="${pad.left}" x2="${W - pad.right}" y1="0" y2="0" stroke="rgba(255,255,255,0.34)" stroke-width="1" stroke-dasharray="3,3" />`;
+    svg += `<circle class="pareto-xhair-halo" cx="0" cy="0" r="10" fill="none" stroke="#ffffff" stroke-width="1.5" opacity="0.7" />`;
+    svg += `</g>`;
     svg += `<g class="pareto-errorbars">${errorBarsSvg}</g>`;
     svg += `<g class="pareto-connectors">${connectorsSvg}</g>`;
     svg += `<g class="pareto-markers">${markersSvg}</g>`;
@@ -1095,7 +1235,6 @@
             state.highlightedKey = null;
             renderTable();
             renderPareto();
-            syncCap3D();
           }
         });
       }
@@ -1106,6 +1245,60 @@
 
     const modelByKey = Object.fromEntries(models.map((m) => [m.key, m]));
     const stageEl = (typeof host.closest === "function" && host.closest(".chart-stage")) || host;
+    const svgEl = host.querySelector ? host.querySelector(".pareto-svg") : null;
+    const xhairGroup = svgEl && svgEl.querySelector ? svgEl.querySelector(".pareto-crosshairs") : null;
+    const xhairV = xhairGroup && xhairGroup.querySelector ? xhairGroup.querySelector(".pareto-xhair-v") : null;
+    const xhairH = xhairGroup && xhairGroup.querySelector ? xhairGroup.querySelector(".pareto-xhair-h") : null;
+    const xhairHalo = xhairGroup && xhairGroup.querySelector ? xhairGroup.querySelector(".pareto-xhair-halo") : null;
+    const legendHost = document.getElementById("pareto-legend-items");
+
+    const setFocusedModel = (key) => {
+      const target = key ? nodeByKey[key] : null;
+      if (svgEl && svgEl.classList) {
+        svgEl.classList.toggle("has-focus", Boolean(target));
+        if (typeof svgEl.querySelectorAll === "function") {
+          svgEl.querySelectorAll("[data-key]").forEach((el) => {
+            if (el.classList) {
+              el.classList.toggle("is-focused", Boolean(target && el.getAttribute("data-key") === key));
+            }
+          });
+        }
+      }
+      if (xhairGroup && xhairGroup.style) {
+        if (target) {
+          xhairGroup.style.display = "";
+          if (xhairV) {
+            xhairV.setAttribute("x1", target.cx.toFixed(1));
+            xhairV.setAttribute("x2", target.cx.toFixed(1));
+            xhairV.setAttribute("stroke", target.color);
+          }
+          if (xhairH) {
+            xhairH.setAttribute("y1", target.cy.toFixed(1));
+            xhairH.setAttribute("y2", target.cy.toFixed(1));
+            xhairH.setAttribute("stroke", target.color);
+          }
+          if (xhairHalo) {
+            xhairHalo.setAttribute("cx", target.cx.toFixed(1));
+            xhairHalo.setAttribute("cy", target.cy.toFixed(1));
+            xhairHalo.setAttribute("r", (target.r + 5.5).toFixed(1));
+            xhairHalo.setAttribute("stroke", target.color);
+          }
+        } else {
+          xhairGroup.style.display = "none";
+        }
+      }
+      if (legendHost && legendHost.classList) {
+        legendHost.classList.toggle("has-hover", Boolean(target));
+        if (typeof legendHost.querySelectorAll === "function") {
+          legendHost.querySelectorAll(".legend-item[data-model-key]").forEach((row) => {
+            if (row.classList) {
+              row.classList.toggle("is-active", Boolean(target && row.getAttribute("data-model-key") === key));
+            }
+          });
+        }
+      }
+    };
+
     const isCompactOrTouch = (e) =>
       Boolean(
         (e && e.pointerType === "touch") ||
@@ -1128,6 +1321,16 @@
       tt.style.top = `${Math.round(top)}px`;
     };
 
+    const positionTooltipForNode = (key) => {
+      const target = nodeByKey[key];
+      if (!target || !svgEl || typeof svgEl.getBoundingClientRect !== "function") return;
+      const svgRect = svgEl.getBoundingClientRect();
+      if (!svgRect || !svgRect.width || !svgRect.height) return;
+      const cx = svgRect.left + (target.cx / W) * svgRect.width;
+      const cy = svgRect.top + (target.cy / H) * svgRect.height;
+      positionParetoTooltip(cx, cy);
+    };
+
     const showParetoTooltip = (m, clientX, clientY) => {
       if (!m || !tt) return;
       const s = getSplit(m);
@@ -1148,7 +1351,7 @@
         : "—";
       tt.innerHTML = `
           <div class="tt-head">
-            <span><span class="dot" style="background:${safeColor(m.color)};margin-right:6px;"></span>${esc(m.label)}</span>
+            <span class="tt-model-title">${renderProviderLogo(m, "sm")}<span class="dot${m.is_decision_model ? " model-dot-diamond" : ""}" style="background:${safeColor(m.color)};"></span><span>${esc(m.label)}</span></span>
             <span class="pill" style="font-size:10px;padding:1px 6px;">${esc(tag)}</span>
           </div>
           <div class="tt-grid">
@@ -1167,10 +1370,22 @@
       }
     };
 
+    const selectModelRow = (key) => {
+      state.expandedKey = state.expandedKey === key ? null : key;
+      state.highlightedKey = state.expandedKey;
+      renderTable();
+      renderPareto();
+      const tr = document.querySelector(`tr[data-model-row="${key}"]`);
+      if (tr) tr.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+
     host.querySelectorAll(".pareto-node").forEach((node) => {
       node.addEventListener("mouseenter", (e) => {
-        const m = modelByKey[node.getAttribute("data-key")];
-        if (!m || !tt) return;
+        const key = node.getAttribute("data-key");
+        const m = modelByKey[key];
+        if (!m) return;
+        setFocusedModel(key);
+        if (!tt) return;
         if (tt.dataset) delete tt.dataset.pinnedKey;
         showParetoTooltip(m, e ? e.clientX : undefined, e ? e.clientY : undefined);
       });
@@ -1179,6 +1394,7 @@
         positionParetoTooltip(e.clientX, e.clientY);
       });
       node.addEventListener("mouseleave", () => {
+        setFocusedModel(null);
         if (!tt || (tt.dataset && tt.dataset.pinnedKey)) return;
         tt.classList.remove("visible");
       });
@@ -1190,6 +1406,7 @@
           if (tt.dataset && tt.dataset.pinnedKey === key && tt.classList.contains("visible")) {
             tt.classList.remove("visible");
             delete tt.dataset.pinnedKey;
+            setFocusedModel(null);
           } else {
             const nodeRect = typeof node.getBoundingClientRect === "function" ? node.getBoundingClientRect() : null;
             const cx = e && Number.isFinite(e.clientX) && e.clientX > 0
@@ -1199,18 +1416,46 @@
               ? e.clientY
               : nodeRect ? nodeRect.top + nodeRect.height / 2 : 0;
             if (tt.dataset) tt.dataset.pinnedKey = key;
+            setFocusedModel(key);
             showParetoTooltip(m, cx, cy);
           }
           return;
         }
-        state.expandedKey = state.expandedKey === key ? null : key;
-        state.highlightedKey = state.expandedKey;
-        renderTable();
-        renderPareto();
-        const tr = document.querySelector(`tr[data-model-row="${key}"]`);
-        if (tr) tr.scrollIntoView({ behavior: "smooth", block: "center" });
+        selectModelRow(key);
       });
     });
+
+    if (legendHost && typeof legendHost.querySelectorAll === "function") {
+      legendHost.querySelectorAll(".legend-item[data-model-key]").forEach((row) => {
+        const key = row.getAttribute("data-model-key");
+        const m = modelByKey[key];
+        if (!m) return;
+        const onEnter = () => {
+          setFocusedModel(key);
+          if (tt && !(tt.dataset && tt.dataset.pinnedKey)) {
+            showParetoTooltip(m);
+            positionTooltipForNode(key);
+          }
+        };
+        const onLeave = () => {
+          setFocusedModel(null);
+          if (tt && !(tt.dataset && tt.dataset.pinnedKey)) {
+            tt.classList.remove("visible");
+          }
+        };
+        row.addEventListener("mouseenter", onEnter);
+        row.addEventListener("focus", onEnter);
+        row.addEventListener("mouseleave", onLeave);
+        row.addEventListener("blur", onLeave);
+        row.addEventListener("click", () => selectModelRow(key));
+        row.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            selectModelRow(key);
+          }
+        });
+      });
+    }
   }
 
   function renderRefStrip() {
@@ -1514,9 +1759,12 @@
         <td class="left"><span class="rank-badge rank-${rk}">${rk}</span></td>
         <td class="left">
           <div class="model-cell">
-            <span class="model-dot ${isDm ? "model-dot-diamond" : ""}" style="background:${color}"></span>
-            <div>
-              <span class="model-name">${esc(m.label)}${editionBadgeHtml}</span>
+            ${renderProviderLogo(m)}
+            <div class="model-cell-text">
+              <span class="model-name">
+                <span class="model-dot ${isDm ? "model-dot-diamond" : ""}" style="background:${color}" aria-hidden="true"></span>
+                <span>${esc(m.label)}</span>${editionBadgeHtml}
+              </span>
               <span class="model-meta">${esc(tag)}</span>
             </div>
           </div>
@@ -1760,7 +2008,6 @@
         state.highlightedKey = state.expandedKey;
         renderTable();
         renderPareto();
-        syncCap3D();
       });
     });
   }
@@ -1841,7 +2088,6 @@
         state.sortDir = "desc";
         renderTable();
         renderPareto();
-        syncCap3D();
       },
     });
 
@@ -1854,7 +2100,6 @@
         state.highlightedKey = null;
         renderTable();
         renderPareto();
-        syncCap3D();
       },
     });
 
@@ -1876,7 +2121,6 @@
       syncProtocolTabs();
       renderPareto();
       renderTable();
-      syncCap3D();
     });
 
     document.addEventListener("keydown", (e) => {
@@ -1935,7 +2179,6 @@
         bindControlsOnce();
         renderPareto();
         renderTable();
-        syncCap3D();
       },
     });
     return loader.run();
@@ -1946,6 +2189,8 @@
     LABEL_BOX_H,
     LABEL_TITLE_OFFSET_Y,
     MARKER_OBSTACLE_PAD,
+    getProviderBrand,
+    renderProviderLogo,
     niceBounds,
     niceLogBounds,
     normalizeCost,
