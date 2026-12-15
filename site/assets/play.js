@@ -3,13 +3,101 @@
   const { esc, safeColor, loadJSON, withDataLoader, copyText, initSegmentedControl } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
+  const STORAGE_KEY = "spof_bench_play_state_v1";
+  const VALID_DECISIONS = new Set(["accept", "accept_with_redundancy", "reject"]);
+
   let CH = null;
+  let confirmReset = false;
   let state = {
     step: 1,
     probedIds: [],
     decisions: {},
     submitted: false,
   };
+
+  function announceStatus(message) {
+    const liveEl = document.getElementById("play-live-status");
+    if (liveEl) {
+      liveEl.textContent = message || "";
+    }
+  }
+
+  function saveState() {
+    try {
+      if (typeof sessionStorage === "undefined") return;
+      sessionStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          item_id: CH ? CH.item_id : null,
+          step: state.step,
+          probedIds: state.probedIds,
+          decisions: state.decisions,
+          submitted: state.submitted,
+        })
+      );
+    } catch (_) {
+      // Ignore storage quota or privacy-mode errors.
+    }
+  }
+
+  function clearState() {
+    try {
+      if (typeof sessionStorage === "undefined") return;
+      sessionStorage.removeItem(STORAGE_KEY);
+    } catch (_) {
+      // Ignore storage access errors.
+    }
+  }
+
+  function hydrateState(challenge) {
+    try {
+      if (typeof sessionStorage === "undefined" || !challenge) return;
+      const raw = sessionStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return;
+      if (parsed.item_id && challenge.item_id && parsed.item_id !== challenge.item_id) {
+        clearState();
+        return;
+      }
+
+      const validDocIds = new Set((challenge.docs || []).map((d) => d.doc_id));
+      const budget = Number(challenge.probe_budget) || 4;
+      const probedIds = [];
+      if (Array.isArray(parsed.probedIds)) {
+        for (const id of parsed.probedIds) {
+          if (typeof id === "string" && validDocIds.has(id) && !probedIds.includes(id)) {
+            probedIds.push(id);
+            if (probedIds.length >= budget) break;
+          }
+        }
+      }
+
+      const validContractIds = new Set((challenge.candidates || []).map((c) => c.contract_id));
+      const decisions = {};
+      if (parsed.decisions && typeof parsed.decisions === "object" && !Array.isArray(parsed.decisions)) {
+        for (const [cid, dec] of Object.entries(parsed.decisions)) {
+          if (validContractIds.has(cid) && typeof dec === "string" && VALID_DECISIONS.has(dec)) {
+            decisions[cid] = dec;
+          }
+        }
+      }
+
+      const step = parsed.step === 1 || parsed.step === 2 || parsed.step === 3 ? parsed.step : 1;
+      const allDecided =
+        validContractIds.size > 0 &&
+        (challenge.candidates || []).every((c) => Boolean(decisions[c.contract_id]));
+      const submitted = Boolean(parsed.submitted) && allDecided;
+
+      state = { step, probedIds, decisions, submitted };
+    } catch (_) {
+      // Ignore malformed JSON or storage errors.
+    }
+  }
+
+  function hasProgress() {
+    return state.probedIds.length > 0 || decidedCount() > 0;
+  }
 
   function probesLeft() {
     return Math.max(0, (CH ? CH.probe_budget : 4) - state.probedIds.length);
@@ -24,10 +112,13 @@
   }
 
   function reset() {
+    confirmReset = false;
+    announceStatus("");
     state.step = 1;
     state.probedIds = [];
     state.decisions = {};
     state.submitted = false;
+    clearState();
     render({ type: "stage-heading", preventScroll: true });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -134,12 +225,15 @@
     host.querySelectorAll("[data-go-step]").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (state.submitted) return;
+        confirmReset = false;
+        announceStatus("");
         const targetStep = Number(btn.getAttribute("data-go-step"));
         if (targetStep === state.step) {
           render({ type: "stepper", step: targetStep, preventScroll: true });
           return;
         }
         state.step = targetStep;
+        saveState();
         render({ type: "stage-heading" });
       });
     });
@@ -377,7 +471,7 @@
       <div class="wizard-footer">
         <button id="btn-back-step2" class="btn" type="button">${zh ? "← 回到第 2 步查底细" : "← Back to Step 2"}</button>
         <div style="display:flex;gap:8px;align-items:center;">
-          <button id="play-reset" class="btn btn-sm" type="button">${zh ? "重新开始" : "Reset"}</button>
+          <button id="play-reset" class="btn btn-sm${confirmReset ? " btn-reset-confirm" : ""}" type="button"${confirmReset ? ' data-confirm-reset="true"' : ""}>${confirmReset ? (zh ? "确认清空进度？" : "Confirm reset?") : (zh ? "重新开始" : "Reset")}</button>
           <button id="play-submit" class="btn btn-primary" type="button" ${allChosen ? "" : "disabled"}>
             ${allChosen
               ? (zh ? "提交决定，揭晓背后真相 →" : "Submit & Reveal What's Underneath →")
@@ -393,52 +487,62 @@
       <div style="font-size:13px;font-weight:600;margin-bottom:10px;color:#ffffff;">
         ${zh ? "真相揭晓：两份「号称双保险」的合同背后到底是谁？" : "Under the Hood: Comparing the Two Dual-Backup Offers"}
       </div>
-      <svg viewBox="0 0 760 190" style="width:100%;height:auto;display:block;" role="img" aria-label="Reveal diagram of fake backup vs real backup">
-        <defs>
-          <marker id="rev-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--red)" />
-          </marker>
-          <marker id="rev-grn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--green)" />
-          </marker>
-        </defs>
+      <div class="reveal-grid">
+        <svg viewBox="0 0 368 182" role="img" aria-label="${esc(zh ? "报价 ⑤ 假双保险依赖图" : "Offer #5 fake backup diagram")}">
+          <defs>
+            <marker id="rev-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--red)" />
+            </marker>
+          </defs>
 
-        <rect x="4" y="4" width="368" height="182" rx="6" fill="var(--red-soft)" stroke="var(--red-border)" stroke-width="1.3" />
-        <text x="188" y="24" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--red)">${zh ? "报价 ⑤：假双保险（同源供应商）✗" : "Offer #5: FAKE BACKUP ✗"}</text>
+          <rect x="0.65" y="0.65" width="366.7" height="180.7" rx="6" fill="var(--red-soft)" stroke="var(--red-border)" stroke-width="1.3" />
+          <text x="184" y="20" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--red)">${zh ? "报价 ⑤：假双保险（同源供应商）✗" : "Offer #5: FAKE BACKUP ✗"}</text>
 
-        <rect x="38" y="40" width="130" height="30" rx="4" fill="var(--surface)" stroke="var(--border-strong)" />
-        <text x="103" y="59" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="600" fill="var(--ink)">${zh ? "公司 E" : "Company E"}</text>
+          <rect x="34" y="36" width="130" height="30" rx="4" fill="var(--surface)" stroke="var(--border-strong)" />
+          <text x="99" y="55" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="600" fill="var(--ink)">${zh ? "公司 E" : "Company E"}</text>
 
-        <rect x="208" y="40" width="130" height="30" rx="4" fill="var(--surface)" stroke="var(--border-strong)" />
-        <text x="273" y="59" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="600" fill="var(--ink)">${zh ? "公司 F" : "Company F"}</text>
+          <rect x="204" y="36" width="130" height="30" rx="4" fill="var(--surface)" stroke="var(--border-strong)" />
+          <text x="269" y="55" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="600" fill="var(--ink)">${zh ? "公司 F" : "Company F"}</text>
 
-        <line x1="103" y1="70" x2="162" y2="110" stroke="var(--red)" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#rev-red)" />
-        <line x1="273" y1="70" x2="214" y2="110" stroke="var(--red)" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#rev-red)" />
+          <line x1="99" y1="66" x2="158" y2="106" stroke="var(--red)" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#rev-red)" />
+          <line x1="269" y1="66" x2="210" y2="106" stroke="var(--red)" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#rev-red)" />
 
-        <rect x="64" y="114" width="248" height="34" rx="4" fill="var(--bg)" stroke="var(--red)" stroke-width="1.8" />
-        <text x="188" y="135" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="600" fill="var(--red)">${zh ? "上游机房 4（正在大面积故障）" : "Upstream #4 [OUTAGE]"}</text>
-        <text x="188" y="172" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="600" fill="var(--red)">${zh ? "两家背后都是同一个故障机房 → 应不签或自费加备份" : "Both hit one failing upstream → Pass or Add Backup"}</text>
+          <rect x="60" y="110" width="248" height="34" rx="4" fill="var(--bg)" stroke="var(--red)" stroke-width="1.8" />
+          <text x="184" y="131" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="600" fill="var(--red)">${zh ? "上游机房 4（正在大面积故障）" : "Upstream #4 [OUTAGE]"}</text>
+          <text x="184" y="168" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="600" fill="var(--red)">${zh ? "两家背后都是同一个故障机房 → 应不签或自费加备份" : "Both hit one failing upstream → Pass or Add Backup"}</text>
+        </svg>
 
-        <rect x="388" y="4" width="368" height="182" rx="6" fill="var(--surface)" stroke="var(--green-border)" stroke-width="1.3" />
-        <text x="572" y="24" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--green)">${zh ? "报价 ③：真双保险（各自独立）✓" : "Offer #3: REAL BACKUP ✓"}</text>
+        <svg viewBox="0 0 368 182" role="img" aria-label="${esc(zh ? "报价 ③ 真双保险依赖图" : "Offer #3 real backup diagram")}">
+          <defs>
+            <marker id="rev-amb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--amber)" />
+            </marker>
+            <marker id="rev-grn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--green)" />
+            </marker>
+          </defs>
 
-        <rect x="422" y="40" width="130" height="30" rx="4" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
-        <text x="487" y="59" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="600" fill="var(--ink)">${zh ? "公司 A" : "Company A"}</text>
+          <rect x="0.65" y="0.65" width="366.7" height="180.7" rx="6" fill="var(--surface)" stroke="var(--green-border)" stroke-width="1.3" />
+          <text x="184" y="20" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--green)">${zh ? "报价 ③：真双保险（各自独立）✓" : "Offer #3: REAL BACKUP ✓"}</text>
 
-        <rect x="592" y="40" width="130" height="30" rx="4" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
-        <text x="657" y="59" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="600" fill="var(--ink)">${zh ? "公司 C" : "Company C"}</text>
+          <rect x="34" y="36" width="130" height="30" rx="4" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
+          <text x="99" y="55" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="600" fill="var(--ink)">${zh ? "公司 A" : "Company A"}</text>
 
-        <line x1="487" y1="70" x2="487" y2="110" stroke="var(--amber)" stroke-width="1.6" marker-end="url(#rev-grn)" />
-        <line x1="657" y1="70" x2="657" y2="110" stroke="var(--green)" stroke-width="1.6" marker-end="url(#rev-grn)" />
+          <rect x="204" y="36" width="130" height="30" rx="4" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
+          <text x="269" y="55" text-anchor="middle" font-family="var(--sans)" font-size="12" font-weight="600" fill="var(--ink)">${zh ? "公司 C" : "Company C"}</text>
 
-        <rect x="406" y="114" width="160" height="34" rx="4" fill="var(--amber-soft)" stroke="var(--amber-border)" />
-        <text x="486" y="135" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="600" fill="var(--amber)">${zh ? "上游机房 1（预警）" : "Upstream #1 [WATCH]"}</text>
+          <line x1="99" y1="66" x2="99" y2="106" stroke="var(--amber)" stroke-width="1.6" marker-end="url(#rev-amb)" />
+          <line x1="269" y1="66" x2="269" y2="106" stroke="var(--green)" stroke-width="1.6" marker-end="url(#rev-grn)" />
 
-        <rect x="578" y="114" width="160" height="34" rx="4" fill="var(--green-soft)" stroke="var(--green-border)" />
-        <text x="658" y="135" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="600" fill="var(--green)">${zh ? "上游机房 7（正常）" : "Upstream #7 [OK]"}</text>
+          <rect x="18" y="110" width="160" height="34" rx="4" fill="var(--amber-soft)" stroke="var(--amber-border)" />
+          <text x="98" y="131" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="600" fill="var(--amber)">${zh ? "上游机房 1（预警）" : "Upstream #1 [WATCH]"}</text>
 
-        <text x="572" y="172" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="600" fill="var(--green)">${zh ? "各自依托不同机房，互为真备份 → 可以放心签" : "Two distinct upstreams → Safe to Sign"}</text>
-      </svg>
+          <rect x="190" y="110" width="160" height="34" rx="4" fill="var(--green-soft)" stroke="var(--green-border)" />
+          <text x="270" y="131" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="600" fill="var(--green)">${zh ? "上游机房 7（正常）" : "Upstream #7 [OK]"}</text>
+
+          <text x="184" y="168" text-anchor="middle" font-family="var(--sans)" font-size="11.5" font-weight="600" fill="var(--green)">${zh ? "各自依托不同机房，互为真备份 → 可以放心签" : "Two distinct upstreams → Safe to Sign"}</text>
+        </svg>
+      </div>
     </div>`;
   }
 
@@ -554,6 +658,8 @@
           btn.getAttribute("data-cid") === String(focusTarget.cid) &&
           btn.getAttribute("data-dec") === String(focusTarget.dec)
       );
+    } else if (focusTarget.type === "reset-button" && stage) {
+      targetEl = document.getElementById("play-reset");
     }
     if (targetEl && typeof targetEl.focus === "function" && !targetEl.disabled) {
       if (focusTarget.preventScroll) {
@@ -603,7 +709,10 @@
     if (state.step === 1) {
       stage.innerHTML = renderStep1(zh);
       document.getElementById("btn-to-step2")?.addEventListener("click", () => {
+        confirmReset = false;
+        announceStatus("");
         state.step = 2;
+        saveState();
         render({ type: "stage-heading", preventScroll: true });
         document.getElementById("play-stepper")?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
@@ -614,15 +723,22 @@
           const id = btn.getAttribute("data-doc");
           if (state.probedIds.includes(id) || probesLeft() <= 0) return;
           state.probedIds.push(id);
+          saveState();
           render({ type: "doc", docId: id, preventScroll: true });
         });
       });
       document.getElementById("btn-back-step1")?.addEventListener("click", () => {
+        confirmReset = false;
+        announceStatus("");
         state.step = 1;
+        saveState();
         render({ type: "stage-heading" });
       });
       document.getElementById("btn-to-step3")?.addEventListener("click", () => {
+        confirmReset = false;
+        announceStatus("");
         state.step = 3;
+        saveState();
         render({ type: "stage-heading", preventScroll: true });
         document.getElementById("play-stepper")?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
@@ -632,7 +748,10 @@
         const cid = group.getAttribute("data-cid");
         if (!cid) return;
         const handleDecision = (dec) => {
+          confirmReset = false;
+          announceStatus("");
           state.decisions[cid] = dec;
+          saveState();
           render({ type: "decision", cid, dec, preventScroll: true });
         };
         if (typeof initSegmentedControl === "function") {
@@ -651,16 +770,37 @@
         }
       });
       document.getElementById("btn-more-checks")?.addEventListener("click", () => {
+        confirmReset = false;
+        announceStatus("");
         state.step = 2;
+        saveState();
         render({ type: "stage-heading" });
       });
       document.getElementById("btn-back-step2")?.addEventListener("click", () => {
+        confirmReset = false;
+        announceStatus("");
         state.step = 2;
+        saveState();
         render({ type: "stage-heading" });
       });
-      document.getElementById("play-reset")?.addEventListener("click", reset);
+      document.getElementById("play-reset")?.addEventListener("click", () => {
+        if (!hasProgress() || confirmReset) {
+          reset();
+          return;
+        }
+        confirmReset = true;
+        render({ type: "reset-button", preventScroll: true });
+        announceStatus(
+          zh
+            ? "请再次点击「确认清空进度？」以清空当前进度。"
+            : "Click Confirm reset again to clear your progress."
+        );
+      });
       document.getElementById("play-submit")?.addEventListener("click", () => {
+        confirmReset = false;
+        announceStatus("");
         state.submitted = true;
+        saveState();
         render({ type: "result-heading", preventScroll: true });
         document.getElementById("play-stepper")?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
@@ -690,6 +830,7 @@
       hideWhileUnavailable: ["#play-stepper", "#play-result"],
       onSuccess: (challenge) => {
         CH = challenge;
+        hydrateState(challenge);
         if (!langBound) {
           langBound = true;
           window.addEventListener("spof:langchange", () => render());

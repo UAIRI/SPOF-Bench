@@ -291,12 +291,14 @@ let syncScrollableCalls = 0;
 const bodyEl = new MiniEl("body");
 const langBtnEn = new MiniEl("button", { class: "lang-btn active", "data-lang": "en" });
 const stepperEl = new MiniEl("div", { id: "play-stepper", class: "wizard-stepper", role: "group", "aria-label": "Due-diligence steps" });
+const liveStatusEl = new MiniEl("div", { id: "play-live-status", class: "sr-only", role: "status", "aria-live": "polite" });
 const stageEl = new MiniEl("div", { id: "play-stage" });
 const resultEl = new MiniEl("div", { id: "play-result" });
 const humanLinkEl = new MiniEl("a", { id: "role-human", href: "play.html" });
 const aiLinkEl = new MiniEl("a", { id: "role-ai", href: "submit.html" });
 bodyEl.appendChild(langBtnEn);
 bodyEl.appendChild(stepperEl);
+bodyEl.appendChild(liveStatusEl);
 bodyEl.appendChild(stageEl);
 bodyEl.appendChild(resultEl);
 bodyEl.appendChild(humanLinkEl);
@@ -474,10 +476,19 @@ async function run() {
   docMock.getElementById("btn-back-step2").click();
   results.t7_backToStep2 = describeActive();
 
-  // 8. Go to Step 3 and click Reset (#play-reset) -> focus Step 1 heading with preventScroll
+  // 8. Go to Step 3 and click Reset (#play-reset):
+  //    1st click enters confirm state, restores focus to #play-reset, and announces via #play-live-status;
+  //    2nd click performs reset and focuses Step 1 heading with preventScroll
   stepperEl.querySelectorAll(".wizard-step")[2].click();
   docMock.getElementById("play-reset").click();
+  results.t8_resetConfirm = {
+    active: describeActive(),
+    confirmAttr: docMock.getElementById("play-reset").getAttribute("data-confirm-reset"),
+    liveStatus: liveStatusEl.textContent,
+  };
+  docMock.getElementById("play-reset").click();
   results.t8_resetFromStep3 = describeActive();
+  results.t8_liveStatusAfterReset = liveStatusEl.textContent;
 
   // 9. Go to Step 3 with probes left and click Check More (#btn-more-checks) -> focus Step 2 heading
   stepperEl.querySelectorAll(".wizard-step")[2].click();
@@ -620,11 +631,17 @@ run().catch((err) => {
     assert out["step3GroupsZh"]["activeIsLangBtn"] is True
     assert out["step3GroupsZh"]["labels"][0] == "报价 ① 的签约决定"
 
-    # 7-9. Back to Step 2, Reset from Step 3, Check More
+    # 7-9. Back to Step 2, Reset confirm + Reset from Step 3, Check More
     assert out["t7_backToStep2"]["tag"] == "H2"
     assert out["t7_backToStep2"]["tabindex"] == "-1"
+    assert out["t8_resetConfirm"]["active"]["tag"] == "BUTTON"
+    assert out["t8_resetConfirm"]["active"]["id"] == "play-reset"
+    assert out["t8_resetConfirm"]["active"]["lastFocusOpts"] == {"preventScroll": True}
+    assert out["t8_resetConfirm"]["confirmAttr"] == "true"
+    assert "confirm" in out["t8_resetConfirm"]["liveStatus"].lower()
     assert out["t8_resetFromStep3"]["tag"] == "H2"
     assert out["t8_resetFromStep3"]["lastFocusOpts"] == {"preventScroll": True}
+    assert out["t8_liveStatusAfterReset"] == ""
     assert out["t9_moreChecks"]["tag"] == "H2"
     assert out["t9_moreChecks"]["tabindex"] == "-1"
 
