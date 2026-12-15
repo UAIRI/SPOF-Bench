@@ -13,7 +13,6 @@ Design guarantees:
 from __future__ import annotations
 
 import argparse
-import gzip
 import json
 import re
 import sys
@@ -21,6 +20,8 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from .archive_security import read_gzip_text_bounded
 
 
 @dataclass(frozen=True)
@@ -272,8 +273,7 @@ def scan_json_file(path: str | Path) -> list[PrivacyFinding]:
     if not file_path.exists():
         raise FileNotFoundError(f"File not found: {file_path}")
     if file_path.suffix.lower() == ".gz":
-        with gzip.open(file_path, "rt", encoding="utf-8") as fh:
-            payload = json.load(fh)
+        payload = json.loads(read_gzip_text_bounded(file_path))
     else:
         payload = json.loads(file_path.read_text(encoding="utf-8"))
     return scan_mapping(payload, file_path=str(file_path))

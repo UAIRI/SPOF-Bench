@@ -28,7 +28,6 @@ Safety & audit guarantees:
 from __future__ import annotations
 
 import argparse
-import gzip
 import json
 import math
 import sys
@@ -39,6 +38,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .archive_security import (
+    DEFAULT_MAX_DECOMPRESSED_BYTES,
+    DEFAULT_MAX_ZIP_ENTRIES,
+    DEFAULT_MAX_ZIP_ENTRY_BYTES,
+    read_gzip_text_bounded,
+    read_zip_entry_text_bounded,
+    validate_zip_archive_limits,
+    validate_zip_file_limits,
+)
 from .benchmark_pack import BenchmarkPack, ForkItem, resolve_pack_path
 from .harness import AgentHarness
 from .http_security import sanitize_endpoint_url
@@ -846,11 +854,28 @@ def load_eval_payload(
         items: list[dict[str, Any]] = []
         missing_samples: list[str] = []
         run_meta: dict[str, Any] = {"source_format": "inspect_ai_eval_zip"}
+        limits_validated = False
+        remaining_bytes = DEFAULT_MAX_DECOMPRESSED_BYTES
         try:
             with zipfile.ZipFile(eval_path, "r") as zf:
+                validate_zip_archive_limits(
+                    zf,
+                    archive_path=eval_path,
+                    max_entries=DEFAULT_MAX_ZIP_ENTRIES,
+                    max_entry_bytes=DEFAULT_MAX_ZIP_ENTRY_BYTES,
+                    max_total_bytes=DEFAULT_MAX_DECOMPRESSED_BYTES,
+                )
+                limits_validated = True
                 names = sorted(zf.namelist())
                 if "header.json" in names:
-                    hdr_text = zf.read("header.json").decode("utf-8")
+                    hdr_text, hdr_bytes = read_zip_entry_text_bounded(
+                        zf,
+                        zf.getinfo("header.json"),
+                        archive_path=eval_path,
+                        max_entry_bytes=DEFAULT_MAX_ZIP_ENTRY_BYTES,
+                        remaining_total_bytes=remaining_bytes,
+                    )
+                    remaining_bytes -= hdr_bytes
                     try:
                         hdr = _strict_json_loads(
                             hdr_text, context=f"{eval_path}:header.json"
@@ -869,7 +894,14 @@ def load_eval_payload(
                     _extract_inspect_task_meta(hdr.get("eval"), run_meta)
                 for name in names:
                     if name.startswith("samples/") and name.endswith(".json"):
-                        sample_text = zf.read(name).decode("utf-8")
+                        sample_text, sample_bytes = read_zip_entry_text_bounded(
+                            zf,
+                            zf.getinfo(name),
+                            archive_path=eval_path,
+                            max_entry_bytes=DEFAULT_MAX_ZIP_ENTRY_BYTES,
+                            remaining_total_bytes=remaining_bytes,
+                        )
+                        remaining_bytes -= sample_bytes
                         try:
                             sample = _strict_json_loads(
                                 sample_text, context=f"{eval_path}:{name}"
@@ -910,6 +942,13 @@ def load_eval_payload(
         except NotImplementedError:
             # Newer inspect-ai writes ZSTD-compressed .eval archives (method 93), which stdlib
             # zipfile does not support on Python < 3.14; fall back to inspect_ai if installed.
+            if not limits_validated:
+                validate_zip_file_limits(
+                    eval_path,
+                    max_entries=DEFAULT_MAX_ZIP_ENTRIES,
+                    max_entry_bytes=DEFAULT_MAX_ZIP_ENTRY_BYTES,
+                    max_total_bytes=DEFAULT_MAX_DECOMPRESSED_BYTES,
+                )
             try:
                 from inspect_ai.log import read_eval_log
             except ImportError as exc:
@@ -960,8 +999,7 @@ def load_eval_payload(
         return items, run_meta, None
 
     if eval_path.suffix.lower() == ".gz":
-        with gzip.open(eval_path, "rt", encoding="utf-8") as fh:
-            raw_text = fh.read()
+        raw_text = read_gzip_text_bounded(eval_path)
     else:
         raw_text = eval_path.read_text(encoding="utf-8")
     used_inspect_nan_fallback = False

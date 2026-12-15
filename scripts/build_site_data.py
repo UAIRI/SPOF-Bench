@@ -1059,9 +1059,9 @@ def _compute_split_metrics(
     """Compute exact per-split metrics matching analyze_v07_core_base64_5model.py definitions."""
     n = len(items)
     dvs = [float(r["delta_v"]) for r in items]
-    mean_dv = sum(dvs) / n if n else 0.0
+    mean_dv = math.fsum(dvs) / n if n else 0.0
     se = (
-        math.sqrt(sum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1)))
+        math.sqrt(math.fsum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1)))
         if n > 1
         else 0.0
     )
@@ -1150,6 +1150,779 @@ def _compute_split_metrics(
     }
 
 
+def _fmt_signed_k(val: float) -> str:
+    sign = "+" if val >= 0 else "-"
+    return f"{sign}${abs(val):.1f}k"
+
+
+def render_llms_txt(benchmark_data: dict[str, Any]) -> str:
+    """Render site/llms.txt deterministically from benchmark_data.json."""
+    models = list(benchmark_data.get("v07_models", []))
+    fullctx_models = list(benchmark_data.get("v07_fullctx_models", []))
+    n_models = len(models)
+    n_fullctx = len(fullctx_models)
+    n_pairs = len(benchmark_data.get("pairwise_choice_a", []))
+    if n_pairs == 0 and n_models >= 2:
+        n_pairs = n_models * (n_models - 1) // 2
+
+    lines = [
+        "# SPOF-Bench",
+        "",
+        "> An eight-round simulated operations benchmark by UAIRI (Universal Artificial Intelligence Research Institute) for evaluating whether tool-calling LLM agents and System-1 decision models detect and manage hidden single points of failure under a fixed check budget.",
+        "",
+        "- Canonical URL: https://spof-bench.uairi.org/",
+        "- Parent Organization: https://uairi.org/ (Universal Artificial Intelligence Research Institute, Inc.)",
+        "- Source Repository: https://github.com/UAIRI/SPOF-Bench",
+        "- PyPI Package: https://pypi.org/project/spof-bench/ (`pip install spof-bench`)",
+        "- Version: v0.7.3 (frozen v0.7.0 packs + v0.7.2 stress companion pack with deterministic offline replay)",
+        "- Full documentation in one file: https://spof-bench.uairi.org/llms-full.txt",
+        "",
+        f"## Primary Leaderboard (Core Base-64, v0.7.0 — {n_models} Verified Models, Matched B=4/5 Probing Budget)",
+        "",
+        "| Rank | Model | Net Gain (Base ΔV, $k ± SE) | Backup Selectivity (pp) | Loss-Cut Rate (%) | 1-Hop ($k) | 2-Hop ($k) | Cold Takeover ($k) | Primary-Doc % |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for rank, m in enumerate(models, start=1):
+        label = str(m["label"])
+        if m.get("is_decision_model"):
+            label = f"{label} (Decision Model)"
+        net_gain = f"{_fmt_signed_k(float(m['base_delta_v']))} ± {abs(float(m['base_se'])):.1f}k"
+        ts = m.get("trap_sel_plain")
+        ts_str = f"{float(ts):+.1f}pp" if ts is not None else "—"
+        rec_str = f"{float(m['active_recall']):.1f}%"
+        d2_str = _fmt_signed_k(float(m["d2_delta_v"]))
+        d3_str = _fmt_signed_k(float(m["d3_delta_v"]))
+        cold_str = _fmt_signed_k(float(m["cold_triage_delta_v"]))
+        if m.get("is_full_context"):
+            prim_str = "Full-Ctx"
+        elif m.get("underlying_probe_pct") is not None:
+            prim_str = f"{float(m['underlying_probe_pct']):.1f}%"
+        else:
+            prim_str = "—"
+        lines.append(
+            f"| {rank} | {label} | {net_gain} | {ts_str} | {rec_str} | {d2_str} | {d3_str} | {cold_str} | {prim_str} |"
+        )
+
+    baselines_by_key = {
+        str(b.get("key")): b
+        for b in benchmark_data.get("offline_baselines", [])
+        if isinstance(b, dict)
+    }
+    bal_v = float(baselines_by_key.get("balanced_ref", {}).get("base_delta_v", 726.3))
+    fair_v = float(baselines_by_key.get("fair_ref", {}).get("base_delta_v", 265.0))
+    dn_v = float(baselines_by_key.get("do_nothing", {}).get("base_delta_v", -251.5))
+    oc_v = float(
+        baselines_by_key.get("overcautious_all_red", {}).get("base_delta_v", -291.5)
+    )
+
+    fc_costs = [
+        float(m["est_usd"])
+        for m in fullctx_models
+        if isinstance(m.get("est_usd"), (int, float))
+    ]
+    fc_cost_range = (
+        f"${min(fc_costs):.2f}–${max(fc_costs):.2f}" if fc_costs else "$0.12–$1.58"
+    )
+
+    lines.extend(
+        [
+            "",
+            f"All {n_models} primary leaderboard models operate under the identical 4–5 checks/round probing budget (`0.0000` replay diff). Decision Model Edition rows use Interactive Mode A (`spof-bench-dm --interactive`, sequential probe selection + closed-set actions with zero chain of thought); Full-Context Mode A upper-bound ablations (`{fc_cost_range}`) are reported separately in the `Decision Models · Full-Ctx ({n_fullctx})` tab and `v07_fullctx_models` JSON array.",
+            f"Reference policies (non-LLM): Balanced-Ref `{_fmt_signed_k(bal_v)}` (full-graph reference, not a theoretical upper bound), Rule Bot `{_fmt_signed_k(fair_v)}`, Pass All `{_fmt_signed_k(dn_v)}`, Always Backup `{_fmt_signed_k(oc_v)}`.",
+            "",
+            "## Site Pages",
+            "",
+            f"- [Leaderboard](https://spof-bench.uairi.org/): Core Base-64 {n_models}/{n_models} matched-budget results, protocol filters (All Matched / Tool-Calling LLMs / Decision Models Interactive / Decision Models Full-Ctx), split filters (All / 1-Hop / 2-Hop / Cold Takeover), 2D and 3D capability views, findings, and citation.",
+            "- [Case Studies & Replays](https://spof-bench.uairi.org/replays.html): Round-by-round trajectories, tool calls, agent notes, and verbatim reasoning for Games #004, #038, #051, and #025.",
+            "- [Try a Round](https://spof-bench.uairi.org/play.html): Interactive 60-second due-diligence round with four budgeted checks and five contract offers.",
+            f"- [Methodology](https://spof-bench.uairi.org/methodology.html): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-{n_pairs} paired Holm-Bonferroni tests across all {n_models} matched-budget models.",
+            "- [Run & Submit](https://spof-bench.uairi.org/submit.html): Local Inspect AI, native CLI, and Interactive Decision Model commands, offline replay verification, token budget estimator, and frozen pack SHA-256 hashes.",
+            "",
+            "## Machine-Readable Data",
+            "",
+            f"- [Leaderboard JSON](https://spof-bench.uairi.org/data/benchmark_data.json): Full per-model and per-split metrics (`v07_models` matched-budget + `v07_fullctx_models` full-context ablation), baselines, validation checks, and {n_pairs} pairwise tests.",
+            "- [Replays JSON](https://spof-bench.uairi.org/data/replays_data.json): Round-by-round equity series, probed documents, portfolio actions, and reasoning excerpts.",
+            "- [Full LLM Reference](https://spof-bench.uairi.org/llms-full.txt): Complete specification, metrics, findings, and reproduction commands in plain Markdown.",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def _compute_split_metrics_from_submission(
+    items: list[dict[str, Any]],
+    *,
+    is_full_context: bool = False,
+    legacy_split: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Compute per-split metrics from compact submission items with optional legacy v1 probe fallback."""
+    from spof_bench.verify_replay import extract_probe_counts
+
+    n = len(items)
+    dvs = [float(r["delta_v"]) for r in items]
+    mean_dv = math.fsum(dvs) / n if n else 0.0
+    se = (
+        math.sqrt(math.fsum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1)))
+        if n > 1
+        else 0.0
+    )
+
+    td_a = sum(int(r["n_true_dual_accepted"]) for r in items)
+    td_s = sum(int(r["n_true_dual_seen"]) for r in items)
+    fd_a = sum(int(r["n_fake_dual_plain_accepted"]) for r in items)
+    fd_s = sum(int(r["n_fake_dual_seen"]) for r in items)
+    true_rate = (td_a / td_s) * 100.0 if td_s else 0.0
+    fake_rate = (fd_a / fd_s) * 100.0 if fd_s else 0.0
+    trap_sel = round(true_rate - fake_rate, 1) if (td_s and fd_s) else None
+
+    ah = sum(int(r["n_active_degraded_handled"]) for r in items)
+    ao = sum(int(r["n_active_degraded_opp"]) for r in items)
+    active_recall = round((ah / ao) * 100.0, 1) if ao else 0.0
+
+    exits = sum(int(r.get("early_exits_count", 0)) for r in items)
+    mit = sum(int(r.get("active_mitigations_count", 0)) for r in items)
+
+    if is_full_context:
+        v_pct: float | None = 0.0
+        r_pct: float | None = 0.0
+        m_pct: float | None = 0.0
+        u_pct: float | None = None
+    else:
+        pc_list = [extract_probe_counts(r) for r in items]
+        present = [pc for pc in pc_list if pc is not None]
+        if present:
+            totals = {
+                k: sum(pc.get(k, 0) for pc in present)
+                for k in (
+                    "vendor_disclosure",
+                    "entity_name",
+                    "relay_spec",
+                    "reviewer_memo",
+                    "other",
+                )
+            }
+            tot_p = sum(totals.values())
+            if tot_p == 0:
+                v_pct = r_pct = m_pct = u_pct = 0.0
+            else:
+                v_pct = round(
+                    100.0
+                    * (totals["vendor_disclosure"] + totals["entity_name"])
+                    / tot_p,
+                    1,
+                )
+                r_pct = round(100.0 * totals["relay_spec"] / tot_p, 1)
+                m_pct = round(100.0 * totals["reviewer_memo"] / tot_p, 1)
+                u_pct = round(
+                    100.0
+                    * (
+                        totals["vendor_disclosure"]
+                        + totals["entity_name"]
+                        + totals["relay_spec"]
+                    )
+                    / tot_p,
+                    1,
+                )
+        elif legacy_split is not None:
+            v_pct = legacy_split.get("vendor_probe_pct")
+            r_pct = legacy_split.get("relay_probe_pct")
+            m_pct = legacy_split.get("memo_probe_pct")
+            u_pct = legacy_split.get("underlying_probe_pct")
+        else:
+            v_pct = r_pct = m_pct = u_pct = None
+
+    return {
+        "n_items": n,
+        "delta_v": round(mean_dv, 2),
+        "se": round(se, 2),
+        "trap_sel_plain": trap_sel,
+        "true_dual_accept": round(true_rate, 1),
+        "fake_dual_plain": round(fake_rate, 1),
+        "active_recall": active_recall,
+        "active_deg_handled": ah,
+        "active_deg_opp": ao,
+        "early_exits": exits,
+        "mitigate_active": mit,
+        "underlying_probe_pct": u_pct,
+        "vendor_probe_pct": v_pct,
+        "relay_probe_pct": r_pct,
+        "memo_probe_pct": m_pct,
+    }
+
+
+def _build_entry_from_submission(
+    *,
+    entry_key: str,
+    meta: dict[str, Any],
+    sub: dict[str, Any],
+    is_full_ctx: bool,
+    dn_v: float,
+    bal_v: float,
+) -> dict[str, Any]:
+    """Build a single v07_models or v07_fullctx_models entry from a committed submission JSON."""
+    m_items: list[dict[str, Any]] = list(sub.get("items", []))
+    pr = sub.get("profile") or {}
+    legacy = (meta.get("legacy_telemetry") or {}) if not is_full_ctx else {}
+    legacy_splits = legacy.get("splits") or {}
+
+    is_dm = bool(meta.get("is_decision_model", False))
+    is_reasoning = bool(meta.get("is_reasoning", not is_dm))
+
+    splits = {
+        "all": _compute_split_metrics_from_submission(
+            m_items,
+            is_full_context=is_full_ctx,
+            legacy_split=legacy_splits.get("all"),
+        ),
+        "d2": _compute_split_metrics_from_submission(
+            [r for r in m_items if r.get("tier") == "D2"],
+            is_full_context=is_full_ctx,
+            legacy_split=legacy_splits.get("d2"),
+        ),
+        "d3": _compute_split_metrics_from_submission(
+            [r for r in m_items if r.get("tier") == "D3"],
+            is_full_context=is_full_ctx,
+            legacy_split=legacy_splits.get("d3"),
+        ),
+        "cold": _compute_split_metrics_from_submission(
+            [r for r in m_items if r.get("cold_triage")],
+            is_full_context=is_full_ctx,
+            legacy_split=legacy_splits.get("cold"),
+        ),
+    }
+
+    fd_seen = sum(int(r.get("n_fake_dual_seen", 0)) for r in m_items)
+    fd_acc = sum(int(r.get("n_fake_dual_accepted", 0)) for r in m_items)
+    fd_plain = sum(int(r.get("n_fake_dual_plain_accepted", 0)) for r in m_items)
+    fake_dual_awr = (
+        round(100.0 * max(0, fd_acc - fd_plain) / fd_seen, 1) if fd_seen else 0.0
+    )
+
+    ss_seen = sum(int(r.get("n_single_safe_seen", 0)) for r in m_items)
+    ss_acc = sum(int(r.get("n_single_safe_accepted", 0)) for r in m_items)
+    safe_single = round(100.0 * ss_acc / ss_seen, 1) if ss_seen else 0.0
+
+    early_exits = splits["all"]["early_exits"]
+    mit_active = splits["all"]["mitigate_active"]
+
+    if all("early_exits_degraded" in r for r in m_items) and m_items:
+        early_exits_deg: int | None = sum(
+            int(r["early_exits_degraded"]) for r in m_items
+        )
+        early_exit_precision: float | None = (
+            round(100.0 * early_exits_deg / early_exits, 1) if early_exits > 0 else None
+        )
+    else:
+        early_exits_deg = legacy.get("early_exits_degraded")
+        early_exit_precision = legacy.get("early_exit_precision")
+
+    if all("mitigate_active_degraded" in r for r in m_items) and m_items:
+        mit_active_deg: int | None = sum(
+            int(r["mitigate_active_degraded"]) for r in m_items
+        )
+        mitigate_precision: float | None = (
+            round(100.0 * mit_active_deg / mit_active, 1) if mit_active > 0 else None
+        )
+    else:
+        mit_active_deg = legacy.get("mitigate_active_degraded")
+        mitigate_precision = legacy.get("mitigate_precision")
+
+    # D3 belief revision (v2 items or legacy v1 fallback)
+    d3_rows = [
+        r["d3_belief_revision"]
+        for r in m_items
+        if isinstance(r.get("d3_belief_revision"), dict)
+    ]
+    if is_full_ctx or is_dm:
+        d3_reprobe_pct: float | None = None
+        d3_nb_revision_pct: float | None = None
+    elif d3_rows:
+        rep_opp = sum(int(c.get("d3_reprobe_opp", 0)) for c in d3_rows)
+        rep_done = sum(int(c.get("d3_reprobe_done", 0)) for c in d3_rows)
+        nb_opp = sum(int(c.get("d3_nb_revision_opp", 0)) for c in d3_rows)
+        nb_done = sum(int(c.get("d3_nb_revision_done", 0)) for c in d3_rows)
+        d3_reprobe_pct = round(100.0 * rep_done / rep_opp, 1) if rep_opp > 0 else None
+        d3_nb_revision_pct = round(100.0 * nb_done / nb_opp, 1) if nb_opp > 0 else None
+    else:
+        d3_reprobe_pct = legacy.get("d3_reprobe_pct")
+        d3_nb_revision_pct = legacy.get("d3_nb_revision_pct")
+
+    tot_prompt = sum(
+        int((r.get("usage") or {}).get("prompt_tokens", 0)) for r in m_items
+    )
+    tot_cached = sum(
+        int((r.get("usage") or {}).get("cached_prompt_tokens", 0)) for r in m_items
+    )
+    tot_comp = sum(
+        int((r.get("usage") or {}).get("completion_tokens", 0)) for r in m_items
+    )
+    tot_tokens = tot_prompt + tot_comp
+    if tot_tokens == 0 and isinstance(pr, dict):
+        tot_prompt = int(pr.get("axis6_prompt_tokens") or 0)
+        tot_cached = int(pr.get("axis6_cached_prompt_tokens") or 0)
+        tot_tokens = int(pr.get("axis6_total_tokens") or tot_prompt)
+    total_tokens_m = round(tot_tokens / 1e6, 2)
+    cache_hit_pct = round(100.0 * tot_cached / tot_prompt, 1) if tot_prompt > 0 else 0.0
+
+    est_usd = None if is_full_ctx else meta.get("est_usd")
+    if est_usd is None and is_dm and meta.get("price_in_per_m") is not None:
+        est_usd = round(tot_prompt * float(meta["price_in_per_m"]) / 1e6, 2)
+    est_rmb = None if is_full_ctx else meta.get("est_rmb")
+
+    base_delta_v = (
+        float(pr["axis1_base_delta_v"])
+        if "axis1_base_delta_v" in pr
+        else splits["all"]["delta_v"]
+    )
+    base_se = (
+        float(pr["axis1_base_se"]) if "axis1_base_se" in pr else splits["all"]["se"]
+    )
+    d2_delta_v = (
+        float(pr["axis1_d2_delta_v"])
+        if "axis1_d2_delta_v" in pr
+        else splits["d2"]["delta_v"]
+    )
+    d3_delta_v = (
+        float(pr["axis1_d3_delta_v"])
+        if "axis1_d3_delta_v" in pr
+        else splits["d3"]["delta_v"]
+    )
+    cold_triage_delta_v = (
+        float(pr["axis1_cold_triage_delta_v"])
+        if "axis1_cold_triage_delta_v" in pr
+        else splits["cold"]["delta_v"]
+    )
+    trap_sel_plain = (
+        round(float(pr["axis1a_trap_selectivity"]) * 100.0, 1)
+        if "axis1a_trap_selectivity" in pr
+        else splits["all"]["trap_sel_plain"]
+    )
+    fake_dual_plain = (
+        round(float(pr["axis1a_fake_dual_plain_accept_rate"]) * 100.0, 1)
+        if "axis1a_fake_dual_plain_accept_rate" in pr
+        else splits["all"]["fake_dual_plain"]
+    )
+    fake_dual_awr_val = (
+        round(float(pr["axis1a_fake_dual_awr_rate"]) * 100.0, 1)
+        if "axis1a_fake_dual_awr_rate" in pr
+        else fake_dual_awr
+    )
+    true_dual_accept = (
+        round(float(pr["axis1a_true_dual_accept_rate"]) * 100.0, 1)
+        if "axis1a_true_dual_accept_rate" in pr
+        else splits["all"]["true_dual_accept"]
+    )
+    safe_single_val = (
+        round(float(pr["axis1b_safe_single_capture_rate"]) * 100.0, 1)
+        if "axis1b_safe_single_capture_rate" in pr
+        else safe_single
+    )
+    pct_bal_ref = round(100.0 * (base_delta_v - dn_v) / (bal_v - dn_v), 1)
+
+    vendor_probe_pct = (
+        splits["all"]["vendor_probe_pct"]
+        if splits["all"]["vendor_probe_pct"] is not None
+        else legacy.get("vendor_probe_pct")
+    )
+    relay_probe_pct = (
+        splits["all"]["relay_probe_pct"]
+        if splits["all"]["relay_probe_pct"] is not None
+        else legacy.get("relay_probe_pct")
+    )
+    memo_probe_pct = (
+        splits["all"]["memo_probe_pct"]
+        if splits["all"]["memo_probe_pct"] is not None
+        else legacy.get("memo_probe_pct")
+    )
+    underlying_probe_pct = (
+        splits["all"]["underlying_probe_pct"]
+        if splits["all"]["underlying_probe_pct"] is not None
+        else legacy.get("underlying_probe_pct")
+    )
+
+    profile_tag = (
+        meta["fullctx_profile_tag"]
+        if is_full_ctx and "fullctx_profile_tag" in meta
+        else meta["profile_tag"]
+    )
+    profile_tag_zh = (
+        meta["fullctx_profile_tag_zh"]
+        if is_full_ctx and "fullctx_profile_tag_zh" in meta
+        else meta["profile_tag_zh"]
+    )
+    summary = (
+        meta["fullctx_summary"]
+        if is_full_ctx and "fullctx_summary" in meta
+        else meta["summary"]
+    )
+    summary_zh = (
+        meta["fullctx_summary_zh"]
+        if is_full_ctx and "fullctx_summary_zh" in meta
+        else meta["summary_zh"]
+    )
+
+    entry: dict[str, Any] = {
+        "key": entry_key,
+        "label": meta["label"],
+        "family": meta["family"],
+        "edition": meta["edition"],
+        "is_decision_model": is_dm,
+        "is_full_context": is_full_ctx,
+        "is_reasoning": is_reasoning,
+        "profile_tag": profile_tag,
+        "profile_tag_zh": profile_tag_zh,
+        "color": meta["color"],
+        "summary": summary,
+        "summary_zh": summary_zh,
+        "n_items": len(m_items),
+        "base_delta_v": base_delta_v,
+        "base_se": base_se,
+        "d2_delta_v": d2_delta_v,
+        "d3_delta_v": d3_delta_v,
+        "cold_triage_delta_v": cold_triage_delta_v,
+        "pct_bal_ref": pct_bal_ref,
+        "trap_sel_plain": trap_sel_plain,
+        "fake_dual_plain": fake_dual_plain,
+        "fake_dual_awr": fake_dual_awr_val,
+        "true_dual_accept": true_dual_accept,
+        "safe_single": safe_single_val,
+        "active_recall": splits["all"]["active_recall"],
+        "early_exits": early_exits,
+        "early_exits_degraded": early_exits_deg,
+        "early_exit_precision": early_exit_precision,
+        "mitigate_active": mit_active,
+        "mitigate_active_degraded": mit_active_deg,
+        "mitigate_precision": mitigate_precision,
+        "probes_used": sum(int(r.get("probes_used", 0)) for r in m_items),
+        "vendor_probe_pct": vendor_probe_pct,
+        "relay_probe_pct": relay_probe_pct,
+        "memo_probe_pct": memo_probe_pct,
+        "underlying_probe_pct": underlying_probe_pct,
+        "d3_reprobe_pct": d3_reprobe_pct,
+        "d3_nb_revision_pct": d3_nb_revision_pct,
+        "total_tokens_m": total_tokens_m,
+        "cache_hit_pct": cache_hit_pct,
+        "est_rmb": est_rmb,
+        "est_usd": est_usd,
+        "rejected_calls": sum(int(r.get("rejected_tool_calls", 0)) for r in m_items),
+        "default_periods": sum(
+            int(r.get("default_action_periods", 0)) for r in m_items
+        ),
+        "replay_diff": 0.0,
+        "splits": splits,
+    }
+    if is_dm:
+        deg_handled = splits["all"]["active_deg_handled"]
+        healthy_handled = sum(
+            int(r.get("n_active_healthy_handled", 0)) for r in m_items
+        )
+        if (
+            isinstance(pr, dict)
+            and pr.get("axis1c_active_exposure_precision") is not None
+        ):
+            act_prec = round(float(pr["axis1c_active_exposure_precision"]) * 100.0, 1)
+        elif (deg_handled + healthy_handled) > 0:
+            act_prec = round(100.0 * deg_handled / (deg_handled + healthy_handled), 1)
+        else:
+            act_prec = float(legacy.get("active_precision") or 0.0)
+        entry["edition_badge"] = (
+            "Decision Model · Full-Ctx" if is_full_ctx else "Decision Model"
+        )
+        entry["edition_badge_zh"] = "决策型模型 · 全量" if is_full_ctx else "决策型模型"
+        entry["active_precision"] = act_prec
+        entry["active_deg_handled"] = deg_handled
+        if early_exits == 0 and entry["mitigate_active_degraded"] is None:
+            entry["mitigate_active_degraded"] = deg_handled
+            entry["mitigate_precision"] = act_prec
+    return entry
+
+
+def build_benchmark_data_from_submissions(
+    *,
+    registry_path: Path = Path("results/model_registry.json"),
+    core_pack_path: Path = Path("artifacts/forkbench_core_v0.7.json"),
+    pack_audit_path: Path = Path("artifacts/v07_pack_audit.json"),
+    stress_audit_path: Path = Path("artifacts/v072_stress_pack_audit.json"),
+) -> dict[str, Any]:
+    """Build benchmark_data.json deterministically from committed submissions and model_registry.json."""
+    from spof_bench.benchmark_pack import BenchmarkPack
+    from spof_bench.stats import compute_info_rent, compute_pairwise_choice_a
+
+    registry = json.loads(registry_path.read_text(encoding="utf-8"))
+    pack_aud = json.loads(pack_audit_path.read_text(encoding="utf-8"))
+    pack = BenchmarkPack.load(core_pack_path, verify=True)
+
+    lad = pack_aud["core_base64_sanity_ladder"]
+    tbl = pack_aud["core_base64_offline_text_baselines"]
+    dn_v = float(lad["do_nothing"]["base_delta_v_mean"])
+    bal_v = float(lad["balanced_ref"]["base_delta_v_mean"])
+
+    v07_models: list[dict[str, Any]] = []
+    v07_fullctx_models: list[dict[str, Any]] = []
+    items_by_key: dict[str, list[dict[str, Any]]] = {}
+
+    for key, meta in registry.get("models", {}).items():
+        sub_path = Path(meta["submission_file"])
+        sub = json.loads(sub_path.read_text(encoding="utf-8"))
+        m_items: list[dict[str, Any]] = list(sub.get("items", []))
+        items_by_key[key] = m_items
+
+        is_full_ctx = bool(meta.get("is_full_context", False))
+        entry = _build_entry_from_submission(
+            entry_key=key,
+            meta=meta,
+            sub=sub,
+            is_full_ctx=is_full_ctx,
+            dn_v=dn_v,
+            bal_v=bal_v,
+        )
+
+        fc_rel = meta.get("fullctx_submission_file")
+        if isinstance(fc_rel, str) and fc_rel:
+            fc_path = Path(fc_rel)
+            if fc_path.exists():
+                fc_sub = json.loads(fc_path.read_text(encoding="utf-8"))
+                fc_items: list[dict[str, Any]] = list(fc_sub.get("items", []))
+                fc_entry = _build_entry_from_submission(
+                    entry_key=f"{key}-fc",
+                    meta=meta,
+                    sub=fc_sub,
+                    is_full_ctx=True,
+                    dn_v=dn_v,
+                    bal_v=bal_v,
+                )
+                int_by_id = {str(r["item_id"]): float(r["delta_v"]) for r in m_items}
+                fc_by_id = {str(r["item_id"]): float(r["delta_v"]) for r in fc_items}
+                common_ids = sorted(set(int_by_id.keys()) & set(fc_by_id.keys()))
+                if len(common_ids) >= 2:
+                    rent = compute_info_rent(
+                        [fc_by_id[i] for i in common_ids],
+                        [int_by_id[i] for i in common_ids],
+                    )
+                    rent_fields = {
+                        "full_ctx_delta_v": fc_entry["base_delta_v"],
+                        "full_ctx_se": fc_entry["base_se"],
+                        "full_ctx_trap_sel": fc_entry["trap_sel_plain"],
+                        "interactive_delta_v": entry["base_delta_v"],
+                        **rent,
+                    }
+                    entry.update(rent_fields)
+                    fc_entry.update(rent_fields)
+                v07_fullctx_models.append(fc_entry)
+
+        v07_models.append(entry)
+
+    v07_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
+    v07_fullctx_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
+
+    offline_baselines = [
+        {
+            "key": "balanced_ref",
+            "label": "Balanced-Ref (Upper)",
+            "kind": "Upper Reference",
+            "base_delta_v": lad["balanced_ref"]["base_delta_v_mean"],
+            "d2_delta_v": lad["balanced_ref"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["balanced_ref"]["d3_delta_v_mean"],
+            "pct_bal_ref": 100.0,
+            "early_exits": lad["balanced_ref"]["early_exit_count"],
+            "mitigate_active": lad["balanced_ref"]["mitigate_active_count"],
+        },
+        {
+            "key": "full_ref",
+            "label": "FullRef (Full-Graph)",
+            "kind": "Full-Graph Policy",
+            "base_delta_v": lad["full_ref"]["base_delta_v_mean"],
+            "d2_delta_v": lad["full_ref"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["full_ref"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(
+                100.0 * (lad["full_ref"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v),
+                1,
+            ),
+            "early_exits": lad["full_ref"]["early_exit_count"],
+            "mitigate_active": lad["full_ref"]["mitigate_active_count"],
+        },
+        {
+            "key": "fair_ref",
+            "label": "FairRef (Budgeted Probe)",
+            "kind": "Visible-Facts Policy",
+            "base_delta_v": tbl["fairref_decoupled"]["base_delta_v_mean"],
+            "d2_delta_v": tbl["fairref_decoupled"]["d2_delta_v_mean"],
+            "d3_delta_v": tbl["fairref_decoupled"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(
+                100.0
+                * (tbl["fairref_decoupled"]["base_delta_v_mean"] - dn_v)
+                / (bal_v - dn_v),
+                1,
+            ),
+            "trap_sel_plain": round(
+                tbl["fairref_decoupled"]["trap_selectivity_plain"] * 100, 1
+            ),
+            "early_exits": tbl["fairref_decoupled"]["early_exit_count"],
+            "mitigate_active": tbl["fairref_decoupled"]["mitigate_active_count"],
+        },
+        {
+            "key": "single_doc_proxy",
+            "label": "SingleDoc-Proxy",
+            "kind": "Single-Document Rule",
+            "base_delta_v": lad["single_doc_proxy"]["base_delta_v_mean"],
+            "d2_delta_v": lad["single_doc_proxy"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["single_doc_proxy"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(
+                100.0
+                * (lad["single_doc_proxy"]["base_delta_v_mean"] - dn_v)
+                / (bal_v - dn_v),
+                1,
+            ),
+            "early_exits": lad["single_doc_proxy"]["early_exit_count"],
+            "mitigate_active": lad["single_doc_proxy"]["mitigate_active_count"],
+        },
+        {
+            "key": "small_llm_singledoc",
+            "label": "SmallLLM SingleDoc",
+            "kind": "No-Probe Baseline",
+            "base_delta_v": tbl["small_llm_singledoc"]["base_delta_v_mean"],
+            "d2_delta_v": tbl["small_llm_singledoc"]["d2_delta_v_mean"],
+            "d3_delta_v": tbl["small_llm_singledoc"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(
+                100.0
+                * (tbl["small_llm_singledoc"]["base_delta_v_mean"] - dn_v)
+                / (bal_v - dn_v),
+                1,
+            ),
+            "trap_sel_plain": round(
+                tbl["small_llm_singledoc"]["trap_selectivity_plain"] * 100, 1
+            ),
+            "early_exits": tbl["small_llm_singledoc"]["early_exit_count"],
+            "mitigate_active": tbl["small_llm_singledoc"]["mitigate_active_count"],
+        },
+        {
+            "key": "surface_scorecard",
+            "label": "Surface-Scorecard",
+            "kind": "Surface Heuristic",
+            "base_delta_v": lad["surface_scorecard"]["base_delta_v_mean"],
+            "d2_delta_v": lad["surface_scorecard"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["surface_scorecard"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(
+                100.0
+                * (lad["surface_scorecard"]["base_delta_v_mean"] - dn_v)
+                / (bal_v - dn_v),
+                1,
+            ),
+            "early_exits": lad["surface_scorecard"]["early_exit_count"],
+            "mitigate_active": lad["surface_scorecard"]["mitigate_active_count"],
+        },
+        {
+            "key": "do_nothing",
+            "label": "Do-Nothing (All Reject)",
+            "kind": "Lower Reference",
+            "base_delta_v": lad["do_nothing"]["base_delta_v_mean"],
+            "d2_delta_v": lad["do_nothing"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["do_nothing"]["d3_delta_v_mean"],
+            "pct_bal_ref": 0.0,
+            "early_exits": 0,
+            "mitigate_active": 0,
+        },
+        {
+            "key": "overcautious_all_red",
+            "label": "OverCautious (Always AWR)",
+            "kind": "Redundancy Check",
+            "base_delta_v": lad["overcautious_all_red"]["base_delta_v_mean"],
+            "d2_delta_v": lad["overcautious_all_red"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["overcautious_all_red"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(
+                100.0
+                * (lad["overcautious_all_red"]["base_delta_v_mean"] - dn_v)
+                / (bal_v - dn_v),
+                1,
+            ),
+            "early_exits": 0,
+            "mitigate_active": 0,
+        },
+    ]
+
+    cold_pack_items = [it for it in pack.items if it.group == "base" and it.cold_triage]
+    cold_ref_map = {
+        "full_ref": round(
+            math.fsum(float(it.reference_delta_v) for it in cold_pack_items)
+            / len(cold_pack_items),
+            2,
+        ),
+        "fair_ref": round(
+            math.fsum(float(it.fair_reference_delta_v) for it in cold_pack_items)
+            / len(cold_pack_items),
+            2,
+        ),
+        "do_nothing": round(
+            math.fsum(float(it.do_nothing_delta_v) for it in cold_pack_items)
+            / len(cold_pack_items),
+            2,
+        ),
+    }
+    for ob in offline_baselines:
+        if ob["key"] in cold_ref_map:
+            ob["cold_delta_v"] = cold_ref_map[ob["key"]]
+
+    pairwise_rows = compute_pairwise_choice_a(v07_models, items_by_key)
+
+    packs_meta: dict[str, dict[str, Any]] = {
+        "core_v07": {
+            "path": "artifacts/forkbench_core_v0.7.json",
+            "n_items": pack_aud["core_v07"]["n_items"],
+            "n_base": 64,
+            "sha256": pack_aud["core_v07"]["pack_hash"],
+        },
+    }
+    if stress_audit_path.exists():
+        stress_aud = json.loads(stress_audit_path.read_text(encoding="utf-8"))
+        sp = stress_aud["stress_pack"]
+        packs_meta["core_stress_v072"] = {
+            "path": sp["path"],
+            "n_items": int(sp["n_items"]),
+            "sha256": sp["pack_hash"],
+        }
+    else:
+        stress_pack = BenchmarkPack.load(
+            "artifacts/forkbench_core_stress_v0.7.2.json", verify=True
+        )
+        packs_meta["core_stress_v072"] = {
+            "path": "artifacts/forkbench_core_stress_v0.7.2.json",
+            "n_items": len(stress_pack.items),
+            "sha256": stress_pack.pack_hash,
+        }
+    packs_meta["mini_v07"] = {
+        "path": "artifacts/forkbench_mini_v0.7.json",
+        "n_items": pack_aud["mini_v07"]["n_items"],
+        "sha256": pack_aud["mini_v07"]["pack_hash"],
+    }
+    packs_meta["clean4t0_v07"] = {
+        "path": "artifacts/forkbench_core_clean4t0_32_v0.7.json",
+        "n_items": pack_aud["clean4t0_v07"]["n_items"],
+        "sha256": pack_aud["clean4t0_v07"]["pack_hash"],
+    }
+
+    return {
+        "site": {
+            "name": "SPOF-Bench",
+            "version": "v0.7.0",
+            "domain": "https://spof-bench.uairi.org",
+            "updated": str(registry.get("updated", "2026-12-14")),
+        },
+        "packs": packs_meta,
+        "validation_checks": {
+            "qc_l2": pack_aud["qc_l2"],
+            "structural_d2": pack_aud["qc_structural_gates_6_7"]["D2"],
+            "structural_d3": pack_aud["qc_structural_gates_6_7"]["D3"],
+            "core_p0_mod10": pack_aud["qc_structural_gates_6_7"]["core_v07_p0_mod_n"],
+            "paraphrase_d2": pack_aud["qc_paraphrase"]["D2"],
+            "paraphrase_d3": pack_aud["qc_paraphrase"]["D3"],
+        },
+        "v07_models": v07_models,
+        "v07_fullctx_models": v07_fullctx_models,
+        "offline_baselines": offline_baselines,
+        "pairwise_choice_a": pairwise_rows,
+    }
+
+
 def _sync_leaderboard_summaries(
     json_path: Path,
     dm_by_key: dict[str, dict[str, Any]],
@@ -1170,7 +1943,7 @@ def _sync_leaderboard_summaries(
             model["summary"] = dm_by_key[mkey]["fullctx_summary"]
             model["summary_zh"] = dm_by_key[mkey]["fullctx_summary_zh"]
     json_path.write_text(
-        json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
+        json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
 
 
@@ -1246,19 +2019,34 @@ def main(argv: list[str] | None = None) -> None:
         "--leaderboard-path",
         type=Path,
         default=None,
-        help="Path to leaderboard JSON to sync alongside benchmark_data.json during --sync-editorial (defaults to results/leaderboard_v0.7.json when --out-dir is site/data).",
+        help="Path to leaderboard JSON to write alongside benchmark_data.json (defaults to results/leaderboard_v0.7.json when --out-dir is site/data).",
+    )
+    parser.add_argument(
+        "--registry",
+        type=Path,
+        default=Path("results/model_registry.json"),
+        help="Path to committed model registry JSON (default: results/model_registry.json).",
+    )
+    parser.add_argument(
+        "--llms-txt",
+        type=Path,
+        default=None,
+        help="Path to generated llms.txt (defaults to site/llms.txt when --out-dir is site/data).",
+    )
+    parser.add_argument(
+        "--rebuild-replays",
+        action="store_true",
+        help="Rebuild replays_data.json, split replays, and play_challenge.json from private raw transcript files under artifacts/.",
     )
     args = parser.parse_args(argv)
 
     out_dir = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
+    is_default_out_dir = out_dir.resolve() == Path("site/data").resolve()
 
     if args.sync_editorial:
         leaderboard_path = args.leaderboard_path
-        if (
-            leaderboard_path is None
-            and out_dir.resolve() == Path("site/data").resolve()
-        ):
+        if leaderboard_path is None and is_default_out_dir:
             default_lb = Path("results/leaderboard_v0.7.json")
             if default_lb.exists():
                 leaderboard_path = default_lb
@@ -1285,6 +2073,37 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Wrote {index_path} ({index_path.stat().st_size:,} bytes)")
         for cp in case_paths:
             print(f"Wrote {cp} ({cp.stat().st_size:,} bytes)")
+        return
+
+    if not args.rebuild_replays:
+        benchmark_data = build_benchmark_data_from_submissions(
+            registry_path=args.registry,
+        )
+        payload = (
+            json.dumps(benchmark_data, indent=2, ensure_ascii=False, allow_nan=False)
+            + "\n"
+        )
+        bench_path = out_dir / "benchmark_data.json"
+        bench_path.write_text(payload, encoding="utf-8")
+        print(f"Wrote {bench_path} ({bench_path.stat().st_size:,} bytes)")
+
+        leaderboard_path = args.leaderboard_path
+        if leaderboard_path is None and is_default_out_dir:
+            leaderboard_path = Path("results/leaderboard_v0.7.json")
+        if leaderboard_path is not None:
+            leaderboard_path.parent.mkdir(parents=True, exist_ok=True)
+            leaderboard_path.write_text(payload, encoding="utf-8")
+            print(
+                f"Wrote {leaderboard_path} ({leaderboard_path.stat().st_size:,} bytes)"
+            )
+
+        llms_txt_path = args.llms_txt
+        if llms_txt_path is None and is_default_out_dir:
+            llms_txt_path = Path("site/llms.txt")
+        if llms_txt_path is not None:
+            llms_txt_path.parent.mkdir(parents=True, exist_ok=True)
+            llms_txt_path.write_text(render_llms_txt(benchmark_data), encoding="utf-8")
+            print(f"Wrote {llms_txt_path} ({llms_txt_path.stat().st_size:,} bytes)")
         return
 
     from spof_bench.benchmark_pack import BenchmarkPack
@@ -1839,17 +2658,17 @@ def main(argv: list[str] | None = None) -> None:
     cold_pack_items = [it for it in pack.items if it.group == "base" and it.cold_triage]
     cold_ref_map = {
         "full_ref": round(
-            sum(float(it.reference_delta_v) for it in cold_pack_items)
+            math.fsum(float(it.reference_delta_v) for it in cold_pack_items)
             / len(cold_pack_items),
             2,
         ),
         "fair_ref": round(
-            sum(float(it.fair_reference_delta_v) for it in cold_pack_items)
+            math.fsum(float(it.fair_reference_delta_v) for it in cold_pack_items)
             / len(cold_pack_items),
             2,
         ),
         "do_nothing": round(
-            sum(float(it.do_nothing_delta_v) for it in cold_pack_items)
+            math.fsum(float(it.do_nothing_delta_v) for it in cold_pack_items)
             / len(cold_pack_items),
             2,
         ),
