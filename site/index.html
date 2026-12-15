@@ -2,31 +2,43 @@
 <html lang="en" data-mode="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
   <title>SPOF-Bench 0.7 — UAIRI Open Benchmark for Hidden Single Points of Failure</title>
-  <meta name="description" content="SPOF-Bench v0.7.0 by UAIRI evaluates whether LLM agents detect and manage hidden single points of failure across 64 paired eight-round simulations." />
+  <meta name="description" content="SPOF-Bench v0.7.0 by UAIRI evaluates whether LLM agents and System-1 decision models detect and manage hidden single points of failure across 64 paired eight-round simulations." />
   <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
-  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
-  <meta name="keywords" content="SPOF-Bench, UAIRI, LLM agent benchmark, hidden single point of failure, supply chain due diligence, multi-round evaluation, Inspect AI" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <meta name="keywords" content="SPOF-Bench, UAIRI, LLM agent benchmark, decision model benchmark, hidden single point of failure, supply chain due diligence, multi-round evaluation, Inspect AI" />
+  <meta name="citation_title" content="SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure" />
+  <meta name="citation_author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
+  <meta name="citation_publication_date" content="2026/12/15" />
+  <meta name="citation_doi" content="10.5281/zenodo.25221039" />
+  <meta name="citation_public_url" content="https://spof-bench.uairi.org/" />
+  <meta name="citation_abstract_html_url" content="https://spof-bench.uairi.org/" />
+  <meta name="citation_technical_report_institution" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
   <link rel="canonical" href="https://spof-bench.uairi.org/" />
   <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/" />
   <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/?lang=zh" />
   <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/" />
   <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms.txt" title="LLM summary" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms-full.txt" title="Full LLM reference" />
+  <link rel="alternate" type="application/json" href="https://spof-bench.uairi.org/data/benchmark_data.json" title="SPOF-Bench Leaderboard JSON" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
   <meta property="og:locale" content="en_US" />
   <meta property="og:locale:alternate" content="zh_CN" />
   <meta property="og:title" content="SPOF-Bench 0.7 — Hidden Single Point of Failure Benchmark by UAIRI" />
-  <meta property="og:description" content="An eight-round operations benchmark by UAIRI evaluating whether LLM agents detect fake backups and manage hidden upstream risk." />
+  <meta property="og:description" content="An eight-round operations benchmark by UAIRI evaluating whether LLM agents and System-1 decision models detect fake backups and manage hidden upstream risk." />
   <meta property="og:url" content="https://spof-bench.uairi.org/" />
   <meta property="og:image" content="https://spof-bench.uairi.org/og-image.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="SPOF-Bench v0.7 leaderboard comparing tool-calling LLMs and System-1 decision models on Net Gain and Backup Selectivity" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="SPOF-Bench 0.7 — Hidden Single Point of Failure Benchmark by UAIRI" />
   <meta name="twitter:description" content="64 frozen multi-round simulations by UAIRI evaluating fake-backup detection, active loss cutting, and cold-takeover risk control." />
   <meta name="twitter:image" content="https://spof-bench.uairi.org/og-image.png" />
+  <meta name="twitter:image:alt" content="SPOF-Bench v0.7 leaderboard chart" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -55,20 +67,24 @@
         "@id": "https://spof-bench.uairi.org/#dataset",
         "name": "SPOF-Bench v0.7.0",
         "alternateName": "Hidden Single Point of Failure Benchmark",
-        "description": "A frozen 64-game paired eight-round simulated operations benchmark evaluating how LLM agents detect fake dual-vendor backups, re-check silent 2-hop upstream migrations, and manage active risk under a fixed check budget.",
+        "description": "A frozen 64-game paired eight-round simulated operations benchmark evaluating how tool-calling LLM agents and System-1 decision models detect fake dual-vendor backups, re-check silent 2-hop upstream migrations, and manage active risk under a fixed check budget.",
         "url": "https://spof-bench.uairi.org/",
         "identifier": "https://doi.org/10.5281/zenodo.25221039",
         "sameAs": [
           "https://doi.org/10.5281/zenodo.25221039",
-          "https://github.com/UAIRI/SPOF-Bench"
+          "https://github.com/UAIRI/SPOF-Bench",
+          "https://pypi.org/project/spof-bench/"
         ],
         "version": "0.7.0",
+        "datePublished": "2026-12-01",
+        "dateModified": "2026-12-15",
         "isAccessibleForFree": true,
         "license": "https://opensource.org/licenses/MIT",
         "creator": { "@id": "https://uairi.org/#organization" },
         "publisher": { "@id": "https://uairi.org/#organization" },
         "keywords": [
           "LLM agent benchmark",
+          "decision model benchmark",
           "hidden single point of failure",
           "supply-chain risk",
           "multi-round due diligence",
@@ -96,11 +112,36 @@
           },
           {
             "@type": "DataDownload",
-            "encodingFormat": "text/plain",
+            "encodingFormat": "text/markdown",
             "contentUrl": "https://spof-bench.uairi.org/llms-full.txt",
             "name": "LLM Full Markdown Reference"
           }
         ]
+      },
+      {
+        "@type": "SoftwareSourceCode",
+        "@id": "https://spof-bench.uairi.org/#software",
+        "name": "spof-bench",
+        "description": "Open-source Python benchmark harness, UK AISI Inspect AI adapter, native CLI, Decision Model runner, and deterministic offline replay verifier for SPOF-Bench.",
+        "codeRepository": "https://github.com/UAIRI/SPOF-Bench",
+        "downloadUrl": "https://pypi.org/project/spof-bench/",
+        "identifier": "https://doi.org/10.5281/zenodo.25221039",
+        "programmingLanguage": "Python",
+        "runtimePlatform": "Python 3.10+",
+        "version": "0.7.4",
+        "license": "https://opensource.org/licenses/MIT",
+        "author": { "@id": "https://uairi.org/#organization" }
+      },
+      {
+        "@type": "ScholarlyArticle",
+        "@id": "https://spof-bench.uairi.org/#preprint",
+        "headline": "SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure",
+        "url": "https://doi.org/10.5281/zenodo.25221039",
+        "sameAs": "https://doi.org/10.5281/zenodo.25221039",
+        "datePublished": "2026-12-15",
+        "author": { "@id": "https://uairi.org/#organization" },
+        "publisher": { "@id": "https://uairi.org/#organization" },
+        "about": { "@id": "https://spof-bench.uairi.org/#dataset" }
       },
       {
         "@type": "FAQPage",
@@ -111,7 +152,7 @@
             "name": "What does SPOF-Bench evaluate?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "SPOF-Bench evaluates whether LLM agents detect and manage hidden single points of failure over eight operating rounds. Two direct vendors presented as mutual backups may depend on the same hidden upstream provider, causing both paths to fail together during an outage."
+              "text": "SPOF-Bench evaluates whether tool-calling LLM agents and System-1 decision models detect and manage hidden single points of failure over eight operating rounds. Two direct vendors presented as mutual backups may depend on the same hidden upstream provider, causing both paths to fail together during an outage."
             }
           },
           {
@@ -119,7 +160,7 @@
             "name": "What are the primary metrics in SPOF-Bench v0.7.0?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "SPOF-Bench reports two co-primary endpoints across 64 paired games: Net Gain (Base Delta-V, expected portfolio value change over 1,500 paired simulated futures) and Backup Selectivity (true-backup signing rate minus unhedged fake-backup signing rate in percentage points)."
+              "text": "SPOF-Bench reports two co-primary endpoints across 64 paired games: Net Gain (Base Delta-V, expected portfolio value change over 1,500 paired simulated futures) and Backup Selectivity (true-backup signing rate minus unhedged fake-backup signing rate in percentage points), alongside Active Loss-Cut Recall and Primary-Document Check Share."
             }
           },
           {
@@ -132,10 +173,26 @@
           },
           {
             "@type": "Question",
+            "name": "How do System-1 Decision Models compare against reasoning LLMs on SPOF-Bench?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "All primary leaderboard models operate under the identical 4-5 checks/round matched-budget protocol. Frontier reasoning LLMs lead overall Net Gain (Gemini 4 Neon, Claude Opus 5.5, Qwen4-Max), while zero-chain-of-thought Decision Models such as Perplexity Decider V1.2 (+$385.7k at $0.37, +69.8pp selectivity) and Clef 2 (+$355.0k) outperform half of all tool-calling LLMs at a fraction of API cost. Full-context zero-check ablations are reported separately to quantify information rent."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I install and run SPOF-Bench locally?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Install from PyPI via pip install \"spof-bench[inspect]\" (all four frozen v0.7.x packs are bundled), then run inspect eval spof_bench/spofbench_mini_v07 for a 12-game smoke test or inspect eval spof_bench/spofbench_core_v07 for the full 64-game primary split. Native CLI runners (spof-bench and spof-bench-dm) and offline replay verification (spof-bench-verify) are included."
+            }
+          },
+          {
+            "@type": "Question",
             "name": "How are SPOF-Bench leaderboard submissions verified?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Every submission includes saved action transcripts that are deterministically replayed offline against the frozen v0.7.0 pack using verify_replay.py to confirm exact 0.0000 score parity. A held-out private split with fresh fictional vendor vocabularies is also available."
+              "text": "Every submission includes saved action transcripts that are deterministically replayed offline against the frozen v0.7.0 pack using spof-bench-verify --strict-submission to confirm exact 0.0000 score parity and zero credential leakage before merging."
             }
           }
         ]
@@ -457,6 +514,7 @@
               </tbody>
             </table>
           </div>
+          <div class="table-scroll-cue" data-i18n="home.lb.scrollCue">Swipe table horizontally for full metrics · Tap any row for details</div>
           <div id="lb-ref-strip" class="ref-policy-block"></div>
         </div>
 
