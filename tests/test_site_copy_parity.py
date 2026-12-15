@@ -558,3 +558,44 @@ def test_zenodo_concept_doi_and_citation_parity() -> None:
     llms_full = LLMS_FULL_PATH.read_text(encoding="utf-8")
     assert concept_url in llms_full
     assert f"doi          = {{{concept_doi}}}" in llms_full
+
+
+def test_no_shell_expanded_currency_in_model_copy() -> None:
+    """Guard against shell-eaten `$<digits>` variables (e.g. `+$338.4k` -> `+.4k`, `$7.08` -> `.08`) in model copy."""
+    mangled_currency_re = re.compile(
+        r"(?:[+\-]\.\d+k\b|(?:^|[\s(（/~·以])\.\d{2}(?=$|[\s,.)）;，。、]|k\b))"
+    )
+
+    registry = _load_json(REGISTRY_JSON_PATH)["models"]
+    bench = _load_json(BENCHMARK_DATA_PATH)
+    sources: list[tuple[str, dict[str, Any]]] = [
+        *(("model_registry", m) for m in registry.values()),
+        *(("benchmark_data.v07_models", m) for m in bench["v07_models"]),
+        *(
+            ("benchmark_data.v07_fullctx_models", m)
+            for m in bench.get("v07_fullctx_models", [])
+        ),
+    ]
+
+    for source_name, model in sources:
+        mkey = model.get("key", "<unknown>")
+        for field in ("profile_tag", "profile_tag_zh", "summary", "summary_zh"):
+            text = model.get(field)
+            if not isinstance(text, str):
+                continue
+            match = mangled_currency_re.search(text)
+            assert match is None, (
+                f"{source_name}[{mkey}].{field} contains suspected shell-eaten currency "
+                f"{match.group(0)!r}: {text}"
+            )
+
+    ds1214 = next(
+        m for m in bench["v07_models"] if m["key"] == "deepseek-v4.1-flash-1214"
+    )
+    for token in ("+$338.4k", "$7.08", "+$421.4k", "+$385.4k", "+$255.3k"):
+        assert token in ds1214["summary"], (
+            f"deepseek-v4.1-flash-1214 summary missing {token}"
+        )
+        assert token in ds1214["summary_zh"], (
+            f"deepseek-v4.1-flash-1214 summary_zh missing {token}"
+        )
