@@ -676,6 +676,25 @@ window.SPOF = (function () {
     return targets.length;
   }
 
+  function centerActiveNavLink() {
+    if (typeof document === "undefined" || typeof document.querySelector !== "function") return;
+    const navLinks = document.querySelector(".nav-links");
+    if (!navLinks || typeof navLinks.querySelector !== "function") return;
+    const active = navLinks.querySelector("a.active, a[aria-current='page']");
+    if (!active) return;
+    const scrollW = Number(navLinks.scrollWidth) || 0;
+    const clientW = Number(navLinks.clientWidth) || 0;
+    if (scrollW <= clientW + 1) return;
+    const targetLeft = Math.max(
+      0,
+      Math.min(
+        scrollW - clientW,
+        Math.round((Number(active.offsetLeft) || 0) - (clientW - (Number(active.offsetWidth) || 0)) / 2)
+      )
+    );
+    navLinks.scrollLeft = targetLeft;
+  }
+
   function bindScrollableRegionEvents() {
     if (scrollEventsBound) return;
     scrollEventsBound = true;
@@ -697,14 +716,19 @@ window.SPOF = (function () {
       if (typeof ResizeObserver !== "function") {
         window.addEventListener("resize", () => scheduleScrollableSync(document));
       }
-      window.addEventListener("resize", () => scheduleStickyOffsetSync());
+      window.addEventListener("resize", () => {
+        scheduleStickyOffsetSync();
+        centerActiveNavLink();
+      });
       window.addEventListener("load", () => {
         syncScrollableRegions(document);
         syncStickyScrollOffset();
+        centerActiveNavLink();
       });
       window.addEventListener("spof:langchange", () => {
         syncScrollableRegions(document);
         syncStickyScrollOffset();
+        centerActiveNavLink();
       });
     }
 
@@ -720,6 +744,7 @@ window.SPOF = (function () {
     scheduleScrollableSync(document);
     syncStickyScrollOffset();
     scheduleStickyOffsetSync();
+    centerActiveNavLink();
   });
 
   function safeStorageGet(key) {
@@ -760,5 +785,6 @@ window.SPOF = (function () {
     initSegmentedControl,
     syncScrollableRegions,
     syncStickyScrollOffset,
+    centerActiveNavLink,
   };
 })();
