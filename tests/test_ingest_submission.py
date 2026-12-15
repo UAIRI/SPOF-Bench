@@ -723,3 +723,197 @@ def test_build_leaderboard_entry_rejects_unchecked_raw_telemetry() -> None:
             summary="Test",
             summary_zh="测试",
         )
+
+
+@pytest.mark.parametrize("bad_runoff_samples", [1, 100000])
+def test_ingest_rejects_non_canonical_runoff_samples(
+    tmp_path: Path, bad_runoff_samples: int
+) -> None:
+    """scripts/ingest_submission.py must enforce runoff_samples=1500 under strict_submission."""
+    import sys
+
+    sub_data = json.loads(GEMINI_SUBMISSION.read_text(encoding="utf-8"))
+    sub_data["run_metadata"]["runoff_samples"] = bad_runoff_samples
+    if bad_runoff_samples == 100000:
+        # Keep replay fast while still verifying strict runoff_samples rejection
+        sub_data["items"] = sub_data["items"][:1]
+    bad_path = tmp_path / f"runoff_{bad_runoff_samples}.submission.json"
+    bad_path.write_text(json.dumps(sub_data), encoding="utf-8")
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(INGEST_SCRIPT),
+            "--submission",
+            str(bad_path),
+            "--leaderboard",
+            str(LEADERBOARD_JSON),
+            "--pack",
+            "core",
+            "--key",
+            f"canary-runoff-{bad_runoff_samples}",
+            "--label",
+            "Canary",
+            "--family",
+            "Canary",
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode != 0
+    assert "{" not in proc.stdout
+    assert "runoff_samples mismatch" in proc.stderr
+    assert f"(eval={bad_runoff_samples} != expected=1500)" in proc.stderr
+
+
+def test_ingest_rejects_missing_profile_and_missing_model_metadata(
+    tmp_path: Path,
+) -> None:
+    """scripts/ingest_submission.py must reject null/missing profile and missing model metadata."""
+    import sys
+
+    base_sub = json.loads(GEMINI_SUBMISSION.read_text(encoding="utf-8"))
+
+    # 1. Null profile
+    no_profile = json.loads(json.dumps(base_sub))
+    no_profile["profile"] = None
+    no_profile_path = tmp_path / "no_profile.submission.json"
+    no_profile_path.write_text(json.dumps(no_profile), encoding="utf-8")
+
+    proc_profile = subprocess.run(
+        [
+            sys.executable,
+            str(INGEST_SCRIPT),
+            "--submission",
+            str(no_profile_path),
+            "--leaderboard",
+            str(LEADERBOARD_JSON),
+            "--pack",
+            "core",
+            "--key",
+            "no-profile-model",
+            "--label",
+            "No Profile",
+            "--family",
+            "Test",
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_profile.returncode != 0
+    assert "{" not in proc_profile.stdout
+    assert "profile is null or missing" in proc_profile.stderr
+
+    # 2. Missing model metadata
+    no_model_meta = json.loads(json.dumps(base_sub))
+    no_model_meta["run_metadata"].pop("model", None)
+    no_model_meta["run_metadata"].pop("backend", None)
+    no_model_path = tmp_path / "no_model_meta.submission.json"
+    no_model_path.write_text(json.dumps(no_model_meta), encoding="utf-8")
+
+    proc_meta = subprocess.run(
+        [
+            sys.executable,
+            str(INGEST_SCRIPT),
+            "--submission",
+            str(no_model_path),
+            "--leaderboard",
+            str(LEADERBOARD_JSON),
+            "--pack",
+            "core",
+            "--key",
+            "no-model-meta",
+            "--label",
+            "No Model Meta",
+            "--family",
+            "Test",
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_meta.returncode != 0
+    assert "{" not in proc_meta.stdout
+    assert "non-empty run_metadata with model identifier required" in proc_meta.stderr
+
+
+def test_ingest_non_reasoning_llm_and_rebuilds_pairwise_choice_a_153_to_171(
+    tmp_path: Path,
+) -> None:
+    """Ingesting a 19th model with --edition llm --non-reasoning sets is_reasoning=False and
+    updates pairwise_choice_a from 153 to 171 rows identically in leaderboard and site JSONs."""
+    qwen_sub = REPO_ROOT / "results" / "submissions" / "qwen-max.submission.json"
+    reg_src = REPO_ROOT / "results" / "model_registry.json"
+    tmp_lb = tmp_path / "leaderboard_v0.7.json"
+    tmp_site = tmp_path / "benchmark_data.json"
+    tmp_reg = tmp_path / "model_registry.json"
+    tmp_llms = tmp_path / "llms.txt"
+    shutil.copy2(LEADERBOARD_JSON, tmp_lb)
+    shutil.copy2(LEADERBOARD_JSON, tmp_site)
+    shutil.copy2(reg_src, tmp_reg)
+
+    initial_lb = json.loads(tmp_lb.read_text(encoding="utf-8"))
+    assert len(initial_lb["v07_models"]) == 18
+    assert len(initial_lb["pairwise_choice_a"]) == 153
+
+    mod = _load_ingest_module()
+    mod.main(
+        [
+            "--submission",
+            str(qwen_sub),
+            "--leaderboard",
+            str(tmp_lb),
+            "--site-data",
+            str(tmp_site),
+            "--registry",
+            str(tmp_reg),
+            "--llms-txt",
+            str(tmp_llms),
+            "--key",
+            "qwen-max-ext",
+            "--label",
+            "Qwen-Max External (non-R)",
+            "--family",
+            "Alibaba Qwen",
+            "--edition",
+            "llm",
+            "--non-reasoning",
+            "--color",
+            "#a78bfa",
+        ]
+    )
+
+    lb_text = tmp_lb.read_text(encoding="utf-8")
+    site_text = tmp_site.read_text(encoding="utf-8")
+    assert lb_text == site_text, (
+        "Leaderboard and site JSON must remain byte-for-byte identical"
+    )
+
+    updated = json.loads(lb_text)
+    assert len(updated["v07_models"]) == 19
+    ingested = next(m for m in updated["v07_models"] if m["key"] == "qwen-max-ext")
+    qwen_canonical = next(m for m in updated["v07_models"] if m["key"] == "qwen-max")
+    assert ingested["is_decision_model"] is False
+    assert ingested["is_reasoning"] is False
+    assert ingested["is_reasoning"] == qwen_canonical["is_reasoning"]
+
+    updated_reg = json.loads(tmp_reg.read_text(encoding="utf-8"))
+    assert updated_reg["models"]["qwen-max-ext"]["is_reasoning"] is False
+    assert "Qwen-Max External (non-R)" in tmp_llms.read_text(encoding="utf-8")
+
+    rows = updated["pairwise_choice_a"]
+    assert len(rows) == 171, f"Expected 19*18/2=171 pairwise rows, got {len(rows)}"
+    ext_pairs = [r for r in rows if "qwen-max-ext" in r["pair_key"].split("__vs__")]
+    assert len(ext_pairs) == 18
+    for row in rows:
+        assert 0.0 <= row["dv_p"] <= 1.0
+        assert 0.0 <= row["trapsel_p"] <= 1.0
+        assert row["dv_p"] - 1e-5 <= row["dv_p_holm_all_pairs"] <= 1.0
+        assert row["dv_p"] - 1e-5 <= row["dv_p_holm_family"] <= 1.0
+        assert row["trapsel_p"] - 1e-5 <= row["trapsel_p_holm_all_pairs"] <= 1.0
+        assert row["trapsel_p"] - 1e-5 <= row["trapsel_p_holm_family"] <= 1.0

@@ -388,3 +388,86 @@ def test_agents_md_documents_local_release_checks() -> None:
         assert required in content, f"AGENTS.md must document {required!r}"
     assert "from forkbench.benchmark_pack" not in content
     assert "forkbench/packs/forkbench_" not in content
+
+
+def test_release_workflow_uses_strict_submission_parity() -> None:
+    """release.yml submission replay gate must use --strict-submission matching ci.yml."""
+    release_text = RELEASE_WORKFLOW_PATH.read_text(encoding="utf-8")
+    assert (
+        'spof-bench-verify --pack core --eval "$f" --strict-submission' in release_text
+    )
+    assert "--require-group base --expected-runoff-samples 1500" not in release_text
+
+
+def test_ci_wheel_smoke_test_and_documented_verify_flags() -> None:
+    """ci.yml wheel smoke test must check documented spof-bench-verify flags and all must exist in --help."""
+    ci_path = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+    ci_text = ci_path.read_text(encoding="utf-8")
+    assert "submission_guide.md" in ci_text
+    assert "PULL_REQUEST_TEMPLATE.md" in ci_text
+    assert "spof-bench-verify" in ci_text
+
+    proc = subprocess.run(
+        [sys.executable, "-m", "spof_bench.verify_replay", "--help"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    help_text = proc.stdout + "\n" + proc.stderr
+
+    doc_files = [
+        REPO_ROOT / "docs" / "submission_guide.md",
+        REPO_ROOT / ".github" / "PULL_REQUEST_TEMPLATE.md",
+    ]
+    documented_flags: set[str] = set()
+    for doc_path in doc_files:
+        text = re.sub(r"\\\n\s*", " ", doc_path.read_text(encoding="utf-8"))
+        invocations = re.findall(r"spof-bench-verify[^\n`]*", text)
+        file_flags = {
+            flag
+            for inv in invocations
+            for flag in re.findall(r"(?<!\S)(--[a-z0-9][a-z0-9-]*)", inv)
+        }
+        assert file_flags, f"No spof-bench-verify flags found in {doc_path}"
+        documented_flags.update(file_flags)
+
+    assert "--strict-submission" in documented_flags
+    assert "--export-submission" in documented_flags
+    missing = sorted(
+        flag
+        for flag in documented_flags
+        if not re.search(rf"(?<!\S){re.escape(flag)}(?=[,\s]|$)", help_text)
+    )
+    assert not missing, f"spof-bench-verify --help missing documented flags: {missing}"
+
+
+def test_ci_release_drift_check_is_non_blocking_and_offline() -> None:
+    """ci.yml must include a non-blocking, offline release-drift-check job comparing src/ against latest v*.*.* tag."""
+    ci_path = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+    ci_text = ci_path.read_text(encoding="utf-8")
+    match = re.search(
+        r"^  release-drift-check:\n((?:    .*\n|\n)*)", ci_text, flags=re.MULTILINE
+    )
+    assert match is not None, "Missing release-drift-check job in ci.yml"
+    drift_block = match.group(1)
+
+    assert "persist-credentials: false" in drift_block
+    assert "fetch-depth: 0" in drift_block
+    assert "pypi.org" not in drift_block
+    assert "curl" not in drift_block
+    assert "urllib" not in drift_block
+    assert "::warning" in drift_block
+    assert "-- src/" in drift_block
+    assert "exit 0" in drift_block
+    assert "exit 1" not in drift_block
+    assert "${{" not in drift_block
+
+    uses_matches = re.findall(
+        r"^\s*-?\s*uses:\s*([^\s#]+)", drift_block, flags=re.MULTILINE
+    )
+    assert uses_matches, "release-drift-check must check out repository"
+    for ref in uses_matches:
+        assert SHA_PIN_RE.match(ref), (
+            f"Action {ref!r} in release-drift-check must be pinned to a 40-char SHA"
+        )
