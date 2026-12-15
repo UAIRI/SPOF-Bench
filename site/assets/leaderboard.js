@@ -1780,31 +1780,6 @@
     });
   }
 
-  function updateProtocolTabCounts() {
-    if (!DATA) return;
-    const primary = Array.isArray(DATA.v07_models) ? DATA.v07_models : [];
-    const fullctx = Array.isArray(DATA.v07_fullctx_models) ? DATA.v07_fullctx_models : [];
-    const counts = {
-      all: primary.length,
-      llm: primary.filter((m) => !m.is_decision_model).length,
-      dm: primary.filter((m) => Boolean(m.is_decision_model)).length,
-      dm_fullctx: fullctx.length,
-    };
-    const keyByProto = {
-      all: ["home.proto.all", "All · Matched Budget"],
-      llm: ["home.proto.llm", "Tool-Calling LLMs"],
-      dm: ["home.proto.dm", "Decision Models · Interactive"],
-      dm_fullctx: ["home.proto.dmFullctx", "Decision Models · Full-Ctx"],
-    };
-    document.querySelectorAll("#protocol-tabs [data-protocol]").forEach((btn) => {
-      const proto = btn.getAttribute("data-protocol");
-      const spec = keyByProto[proto];
-      if (!spec) return;
-      const base = t(spec[0], spec[1]);
-      btn.textContent = `${base} (${counts[proto] ?? 0})`;
-    });
-  }
-
   function populateFamilyOptions() {
     const sel = document.getElementById("lb-family-select");
     if (!sel || !DATA) return;
@@ -2269,6 +2244,58 @@
 
   let controlsBound = false;
 
+  function syncProtocolTabs() {
+    if (!DATA || !Array.isArray(DATA.v07_models)) return;
+    const allCount = DATA.v07_models.length;
+    const dmCount = DATA.v07_models.filter((m) => Boolean(m.is_decision_model)).length;
+    const llmCount = allCount - dmCount;
+    const fullctxCount = Array.isArray(DATA.v07_fullctx_models)
+      ? DATA.v07_fullctx_models.length
+      : 0;
+    const zh = isZh();
+    const labels = {
+      all: t(
+        "home.proto.allTpl",
+        zh ? "全部 · 同口径限额 ({n})" : "All · Matched Budget ({n})"
+      ).replace(/\{n\}/g, String(allCount)),
+      llm: t(
+        "home.proto.llmTpl",
+        zh ? "工具调用大模型 ({n})" : "Tool-Calling LLMs ({n})"
+      ).replace(/\{n\}/g, String(llmCount)),
+      dm: t(
+        "home.proto.dmTpl",
+        zh ? "决策型模型 · 交互查档 ({n})" : "Decision Models · Interactive ({n})"
+      ).replace(/\{n\}/g, String(dmCount)),
+      dm_fullctx: t(
+        "home.proto.dmFullctxTpl",
+        zh ? "决策型模型 · 全量对照 ({n})" : "Decision Models · Full-Ctx ({n})"
+      ).replace(/\{n\}/g, String(fullctxCount)),
+    };
+    const root = document.getElementById("protocol-tabs");
+    if (root) {
+      root.querySelectorAll("button[data-protocol]").forEach((btn) => {
+        const key = btn.getAttribute("data-protocol");
+        if (key && Object.prototype.hasOwnProperty.call(labels, key)) {
+          btn.textContent = labels[key];
+        }
+      });
+    }
+    const noticeEl = document.querySelector('[data-i18n-html="home.proto.notice"]');
+    if (noticeEl) {
+      const noticeTpl = t(
+        "home.proto.noticeTpl",
+        zh
+          ? "<strong>统一同口径协议：</strong>主榜全部 {all} 款模型（{llm} 款工具调用大模型与 {dm} 款 <span class=\"edition-pill\">决策型模型</span>）均在完全一致的每期 4–5 次查档预算下完成评测（决策型模型全程无思维链）。点击上方 <strong>决策型模型 · 全量对照 ({fullctx})</strong> 可查看零查档全量披露上界及各模型的信息红利。"
+          : "<strong>Unified matched-budget protocol:</strong> All {all} primary leaderboard models ({llm} tool-calling LLMs and {dm} <span class=\"edition-pill\">Decision Model</span> entries) operate under the identical 4–5 checks/round inspection budget with zero chain of thought for decision models. Switch to <strong>Decision Models · Full-Ctx ({fullctx})</strong> above to inspect zero-check full-context upper bounds and information rent."
+      );
+      noticeEl.innerHTML = noticeTpl
+        .replace(/\{all\}/g, String(allCount))
+        .replace(/\{llm\}/g, String(llmCount))
+        .replace(/\{dm\}/g, String(dmCount))
+        .replace(/\{fullctx\}/g, String(fullctxCount));
+    }
+  }
+
   function bindControlsOnce() {
     if (controlsBound) return;
     controlsBound = true;
@@ -2390,7 +2417,7 @@
 
     window.addEventListener("spof:langchange", () => {
       if (!DATA) return;
-      updateProtocolTabCounts();
+      syncProtocolTabs();
       populateFamilyOptions();
       renderPareto();
       renderTable();
@@ -2435,7 +2462,7 @@
       onSuccess: (data) => {
         DATA = data;
         hydrateHeroKpis();
-        updateProtocolTabCounts();
+        syncProtocolTabs();
         populateFamilyOptions();
         hydrateStateFromUrl();
         bindControlsOnce();

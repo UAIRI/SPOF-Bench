@@ -142,7 +142,7 @@ jobs:
       - name: Privacy scan published datasets and submissions
         run: |
           shopt -s nullglob globstar
-          spof-bench-privacy-check site/data/**/*.json results/submissions/*.submission.json results/leaderboard_v0.7.json
+          spof-bench-privacy-check site/data/**/*.json results/submissions/*.submission.json results/submissions_fullctx/*.submission.json results/leaderboard_v0.7.json results/model_registry.json
 
       - name: Verify frozen v0.7.x pack SHA-256 hashes
         run: |
@@ -178,6 +178,18 @@ jobs:
         run: |
           diff -u results/leaderboard_v0.7.json site/data/benchmark_data.json
           echo "[OK] results/leaderboard_v0.7.json and site/data/benchmark_data.json are identical"
+
+      - name: Verify submission-driven rebuild parity (no private artifacts)
+        run: |
+          rm -rf /tmp/ci-rebuild
+          python scripts/build_site_data.py \
+            --out-dir /tmp/ci-rebuild \
+            --leaderboard-path /tmp/ci-rebuild/leaderboard_v0.7.json \
+            --llms-txt /tmp/ci-rebuild/llms.txt
+          diff -u site/data/benchmark_data.json /tmp/ci-rebuild/benchmark_data.json
+          diff -u results/leaderboard_v0.7.json /tmp/ci-rebuild/leaderboard_v0.7.json
+          diff -u site/llms.txt /tmp/ci-rebuild/llms.txt
+          echo "[OK] Submission-driven rebuild matches committed benchmark_data.json, leaderboard_v0.7.json, and site/llms.txt"
 
   inspect-and-packaging:
     runs-on: ubuntu-latest
