@@ -80,9 +80,9 @@ def test_webgl_renderer_calls_are_guarded_and_css_disables_tabs() -> None:
     )
     assert "function createWebGLRenderer(" in three_src
     helper_calls = re.findall(r"createWebGLRenderer\s*\(", three_src)
-    # 1 definition + 2 call sites (initSupplyChain3D, initCapabilitySpace3D)
-    assert len(helper_calls) >= 3, (
-        f"Expected createWebGLRenderer to be used in all 3D initializers, found {len(helper_calls)}"
+    # 1 definition + initSupplyChain3D call site
+    assert len(helper_calls) >= 2, (
+        f"Expected createWebGLRenderer to be used in initSupplyChain3D, found {len(helper_calls)}"
     )
     assert "webglcontextlost" in three_src
 
@@ -93,21 +93,18 @@ def test_webgl_renderer_calls_are_guarded_and_css_disables_tabs() -> None:
     assert ".three-fallback[hidden]" in css_src
     assert ".three-stage.is-fallback" in css_src
 
-    # Defensive markup in index.html
-    assert 'id="cap-3d-unavailable-note"' in index_src
-    assert 'id="pareto-3d-fallback"' in index_src
-    assert "data-cap-back-2d" in index_src
+    # Homepage main capability chart is 2D-only (no 3D capability space controls/stages)
+    assert 'id="cap-view-2d"' in index_src
+    assert 'id="cap-view-3d"' not in index_src
+    assert 'id="cap-3d-unavailable-note"' not in index_src
+    assert 'id="pareto-3d-fallback"' not in index_src
+    assert "data-cap-back-2d" not in index_src
 
 
 def test_i18n_contains_en_and_zh_webgl_fallback_keys(tmp_path: Path) -> None:
     """All WebGL fallback i18n keys must exist and be non-empty in both EN and ZH dictionaries."""
     i18n_src = I18N_JS.read_text(encoding="utf-8")
     required_keys = [
-        "home.cap3d.unavailableInline",
-        "home.cap3d.unavailableTitle",
-        "home.cap3d.fallbackMsg",
-        "home.cap3d.contextLost",
-        "home.cap3d.back2d",
         "home.3d.unavailableTitle",
         "meth.3d.webglUnavailable",
         "meth.3d.webglLost",
@@ -152,7 +149,7 @@ emit(JSON.stringify(result));
 
 
 def test_create_webgl_renderer_catches_errors_and_returns_null(tmp_path: Path) -> None:
-    """initSupplyChain3D and initCapabilitySpace3D must catch WebGLRenderer errors and return null."""
+    """initSupplyChain3D must catch WebGLRenderer errors and return null."""
     _, three_copy = _stage_esm_assets(tmp_path)
     three_uri = three_copy.resolve().as_uri()
     driver = f"""
@@ -170,7 +167,7 @@ globalThis.window = {{
   addEventListener() {{}},
 }};
 globalThis.document = {{
-  getElementById(id) {{ return id === "stage-a" || id === "stage-b" ? stage : null; }},
+  getElementById(id) {{ return id === "stage-b" ? stage : null; }},
   createElement() {{
     canvasCount += 1;
     // 1st canvas is the hasWebGL() probe (succeeds); subsequent canvases throw inside WebGLRenderer
@@ -189,16 +186,13 @@ globalThis.document = {{
   addEventListener() {{}},
 }};
 const mod = await import({json.dumps(three_uri)});
-const capRes = mod.initCapabilitySpace3D("stage-a");
 const supplyRes = mod.initSupplyChain3D("stage-b");
 emit(JSON.stringify({{
-  capIsNull: capRes === null,
   supplyIsNull: supplyRes === null,
   hasWebGLAfterFail: mod.hasWebGL(),
 }}));
 """
     res = _run_js_module(driver, tmp_path)
-    assert res["capIsNull"] is True
     assert res["supplyIsNull"] is True
     assert res["hasWebGLAfterFail"] is False
 
@@ -348,29 +342,7 @@ globalThis.document = {{
 
 const loader = await import({json.dumps(loader_uri)});
 
-// --- Scenario 1: WebGL unavailable on initial load (index.html + methodology.html) ---
-const btn2d = makeEl("button", {{ class: "tab-btn active", "data-cap-view": "2d", "aria-pressed": "true" }});
-const btn3d = makeEl("button", {{ class: "tab-btn", "data-cap-view": "3d", "aria-pressed": "false" }});
-const capViewTabs = makeEl("div", {{ class: "tabs", role: "group" }}, "cap-view-tabs");
-capViewTabs.appendChild(btn2d);
-capViewTabs.appendChild(btn3d);
-const inlineNote = makeEl("span", {{ class: "three-inline-note", hidden: "" }}, "cap-3d-unavailable-note");
-const wrap2d = makeEl("div", {{}}, "cap-view-2d");
-const wrap3d = makeEl("div", {{}}, "cap-view-3d");
-wrap3d.style.display = "none";
-const xaxisTabs = makeEl("div", {{}}, "xaxis-tabs");
-const paretoStage = makeEl("div", {{ class: "three-stage compact" }}, "pareto-3d-stage");
-const paretoHint = makeEl("div", {{ class: "three-hud-hint" }});
-const reset3dBtn = makeEl("button", {{}}, "btn-cap3d-reset");
-const fallbackPanel = makeEl("div", {{ class: "three-fallback three-fallback-panel", hidden: "" }}, "pareto-3d-fallback");
-const fallbackMsg = makeEl("p", {{ class: "three-fallback-msg" }});
-const back2dBtn = makeEl("button", {{ "data-cap-back-2d": "" }});
-fallbackPanel.appendChild(fallbackMsg);
-fallbackPanel.appendChild(back2dBtn);
-paretoStage.appendChild(paretoHint);
-paretoStage.appendChild(reset3dBtn);
-paretoStage.appendChild(fallbackPanel);
-
+// --- Scenario 1: WebGL unavailable on initial load (methodology.html) ---
 const methCard = makeEl("div", {{ "data-spof-3d-explorer": "" }});
 const methStage = makeEl("div", {{ class: "three-stage" }}, "meth-3d-stage");
 methStage.dataset.initialMode = "d3";
@@ -385,128 +357,66 @@ const mReset = makeEl("button", {{ "data-3d-reset": "" }});
 [mD2, mD3, mOutage, mReset, methStage].forEach((c) => methCard.appendChild(c));
 
 byId = {{
-  "cap-view-tabs": capViewTabs,
-  "cap-3d-unavailable-note": inlineNote,
-  "cap-view-2d": wrap2d,
-  "cap-view-3d": wrap3d,
-  "xaxis-tabs": xaxisTabs,
-  "pareto-3d-stage": paretoStage,
-  "btn-cap3d-reset": reset3dBtn,
-  "pareto-3d-fallback": fallbackPanel,
   "meth-3d-stage": methStage,
 }};
 explorerCards = [methCard];
 webglContextAvailable = false;
 
 let importCalled = 0;
-loader.initCapabilitySpaceSwitcher({{ importer: async () => {{ importCalled++; return {{}}; }} }});
 loader.initSupplyChainExplorers({{ importer: async () => {{ importCalled++; return {{}}; }} }});
 
-btn3d.click();
-
 const methFallbackEn = methStage.querySelector(".three-fallback")?.textContent || "";
-const capTitleEn = btn3d.getAttribute("title") || "";
-const inlineEn = inlineNote.textContent;
 const methTitleEn = mOutage.getAttribute("title") || "";
 
 // Switch language to ZH and verify sync
 globalThis.window.SPOF_I18N.setLang("zh");
 const methFallbackZh = methStage.querySelector(".three-fallback")?.textContent || "";
-const capTitleZh = btn3d.getAttribute("title") || "";
-const inlineZh = inlineNote.textContent;
 const methTitleZh = mOutage.getAttribute("title") || "";
 globalThis.window.SPOF_I18N.setLang("en");
 
-// --- Scenario 2: Runtime webglcontextlost while in 3D space ---
-const btn2dR = makeEl("button", {{ class: "tab-btn active", "data-cap-view": "2d", "aria-pressed": "true" }});
-const btn3dR = makeEl("button", {{ class: "tab-btn", "data-cap-view": "3d", "aria-pressed": "false" }});
-const capTabsR = makeEl("div", {{ class: "tabs", role: "group" }}, "cap-view-tabs");
-capTabsR.appendChild(btn2dR);
-capTabsR.appendChild(btn3dR);
-const inlineNoteR = makeEl("span", {{ class: "three-inline-note", hidden: "" }}, "cap-3d-unavailable-note");
-const wrap2dR = makeEl("div", {{}}, "cap-view-2d");
-const wrap3dR = makeEl("div", {{}}, "cap-view-3d");
-wrap3dR.style.display = "none";
-const xaxisTabsR = makeEl("div", {{}}, "xaxis-tabs");
-const stageR = makeEl("div", {{ class: "three-stage compact" }}, "pareto-3d-stage");
-const hintR = makeEl("div", {{ class: "three-hud-hint" }});
-const resetR = makeEl("button", {{}}, "btn-cap3d-reset");
-const panelR = makeEl("div", {{ class: "three-fallback three-fallback-panel", hidden: "" }}, "pareto-3d-fallback");
-const msgR = makeEl("p", {{ class: "three-fallback-msg" }});
-const backBtnR = makeEl("button", {{ "data-cap-back-2d": "" }});
-panelR.appendChild(msgR);
-panelR.appendChild(backBtnR);
-stageR.appendChild(hintR);
-stageR.appendChild(resetR);
-stageR.appendChild(panelR);
+// --- Scenario 2: Runtime webglcontextlost in methodology 3D explorer ---
+const methCardR = makeEl("div", {{ "data-spof-3d-explorer": "" }});
+const methStageR = makeEl("div", {{ class: "three-stage" }}, "meth-3d-stage-r");
+methStageR.dataset.initialMode = "d3";
+const methHintR = makeEl("div", {{ class: "three-hud-hint" }});
+const methStatusR = makeEl("div", {{ class: "three-hud-status" }});
+methStageR.appendChild(methHintR);
+methStageR.appendChild(methStatusR);
+const mD2R = makeEl("button", {{ class: "tab-btn", "data-3d-mode": "d2" }});
+const mD3R = makeEl("button", {{ class: "tab-btn active", "data-3d-mode": "d3" }});
+const mOutageR = makeEl("button", {{ "data-3d-outage": "" }});
+const mResetR = makeEl("button", {{ "data-3d-reset": "" }});
+[mD2R, mD3R, mOutageR, mResetR, methStageR].forEach((c) => methCardR.appendChild(c));
 
-byId = {{
-  "cap-view-tabs": capTabsR,
-  "cap-3d-unavailable-note": inlineNoteR,
-  "cap-view-2d": wrap2dR,
-  "cap-view-3d": wrap3dR,
-  "xaxis-tabs": xaxisTabsR,
-  "pareto-3d-stage": stageR,
-  "btn-cap3d-reset": resetR,
-  "pareto-3d-fallback": panelR,
-}};
+byId = {{ "meth-3d-stage-r": methStageR }};
+explorerCards = [methCardR];
 webglContextAvailable = true;
 loader.resetThreeModuleCache();
 loader.resetWebGLCache();
 
 let triggerContextLost = null;
-loader.initCapabilitySpaceSwitcher({{
+loader.initSupplyChainExplorers({{
   importer: async () => ({{
-    initCapabilitySpace3D(_id, opts) {{
+    initSupplyChain3D(_id, opts) {{
       triggerContextLost = opts.onContextLost;
-      return {{ setActive() {{}}, resize() {{}}, reset() {{}} }};
+      return {{ setMode() {{}}, triggerOutage() {{}}, resetCamera() {{}} }};
     }},
   }}),
 }});
 
-btn3dR.click();
 for (let i = 0; i < 6; i++) await Promise.resolve();
-const in3dBeforeLoss = wrap3dR.style.display === "" && wrap2dR.style.display === "none";
-
+const mountedBeforeLoss = typeof triggerContextLost === "function";
 triggerContextLost();
 const afterLoss = {{
-  panelVisible: !panelR.hidden,
-  wrap3dVisible: wrap3dR.style.display === "",
-  wrap2dHidden: wrap2dR.style.display === "none",
-  msgText: msgR.textContent,
-  hintHidden: hintR.hidden,
-  resetHidden: resetR.hidden,
-  btn2dActive: btn2dR.classList.contains("active"),
-  btn2dPressed: btn2dR.getAttribute("aria-pressed"),
-  btn3dActive: btn3dR.classList.contains("active"),
-  btn3dPressed: btn3dR.getAttribute("aria-pressed"),
-  btn3dDisabled: btn3dR.disabled,
-  inlineNoteVisible: !inlineNoteR.hidden,
-}};
-
-backBtnR.click();
-const afterBack2d = {{
-  wrap2dVisible: wrap2dR.style.display === "",
-  wrap3dHidden: wrap3dR.style.display === "none",
-  xaxisVisible: xaxisTabsR.style.display === "",
-  btn2dActive: btn2dR.classList.contains("active"),
-  btn2dPressed: btn2dR.getAttribute("aria-pressed"),
-  btn3dPressed: btn3dR.getAttribute("aria-pressed"),
+  fallbackText: methStageR.querySelector(".three-fallback")?.textContent || "",
+  hintHidden: methHintR.hidden,
+  statusHidden: methStatusR.hidden,
+  controlsDisabled: [mD2R.disabled, mD3R.disabled, mOutageR.disabled, mResetR.disabled],
 }};
 
 emit(JSON.stringify({{
   importCalled,
   s1: {{
-    btn3dDisabled: btn3d.disabled,
-    btn3dAriaDisabled: btn3d.getAttribute("aria-disabled"),
-    wrap2dDisplay: wrap2d.style.display,
-    wrap3dDisplay: wrap3d.style.display,
-    xaxisDisplay: xaxisTabs.style.display,
-    inlineNoteVisible: !inlineNote.hidden,
-    inlineEn,
-    inlineZh,
-    capTitleEn,
-    capTitleZh,
     methControlsDisabled: [mD2.disabled, mD3.disabled, mOutage.disabled, mReset.disabled],
     methControlsAriaDisabled: [
       mD2.getAttribute("aria-disabled"),
@@ -522,9 +432,8 @@ emit(JSON.stringify({{
     methTitleZh,
   }},
   s2: {{
-    in3dBeforeLoss,
+    mountedBeforeLoss,
     afterLoss,
-    afterBack2d,
   }},
 }}));
 """
@@ -535,17 +444,6 @@ emit(JSON.stringify({{
         "Should not import Three.js when WebGL is unavailable"
     )
     s1 = res["s1"]
-    assert s1["btn3dDisabled"] is True
-    assert s1["btn3dAriaDisabled"] == "true"
-    assert s1["wrap2dDisplay"] == ""
-    assert s1["wrap3dDisplay"] == "none"
-    assert s1["xaxisDisplay"] == ""
-    assert s1["inlineNoteVisible"] is True
-    assert s1["inlineEn"] == "3D unavailable · WebGL required"
-    assert "WebGL" in s1["inlineZh"] and s1["inlineZh"] != s1["inlineEn"]
-    assert "WebGL" in s1["capTitleEn"]
-    assert "WebGL" in s1["capTitleZh"] and s1["capTitleZh"] != s1["capTitleEn"]
-
     assert s1["methControlsDisabled"] == [True, True, True, True]
     assert s1["methControlsAriaDisabled"] == ["true", "true", "true", "true"]
     assert s1["methHintHidden"] is True
@@ -559,25 +457,11 @@ emit(JSON.stringify({{
 
     # Scenario 2 assertions
     s2 = res["s2"]
-    assert s2["in3dBeforeLoss"] is True
-    assert s2["afterLoss"]["panelVisible"] is True
-    assert s2["afterLoss"]["wrap3dVisible"] is True
-    assert s2["afterLoss"]["wrap2dHidden"] is True
-    assert "WebGL" in s2["afterLoss"]["msgText"]
+    assert s2["mountedBeforeLoss"] is True
+    assert "WebGL" in s2["afterLoss"]["fallbackText"]
     assert s2["afterLoss"]["hintHidden"] is True
-    assert s2["afterLoss"]["resetHidden"] is True
-    assert s2["afterLoss"]["btn2dActive"] is False
-    assert s2["afterLoss"]["btn2dPressed"] == "false"
-    assert s2["afterLoss"]["btn3dActive"] is False
-    assert s2["afterLoss"]["btn3dPressed"] == "false"
-    assert s2["afterLoss"]["btn3dDisabled"] is True
-    assert s2["afterLoss"]["inlineNoteVisible"] is True
-    assert s2["afterBack2d"]["wrap2dVisible"] is True
-    assert s2["afterBack2d"]["wrap3dHidden"] is True
-    assert s2["afterBack2d"]["xaxisVisible"] is True
-    assert s2["afterBack2d"]["btn2dActive"] is True
-    assert s2["afterBack2d"]["btn2dPressed"] == "true"
-    assert s2["afterBack2d"]["btn3dPressed"] == "false"
+    assert s2["afterLoss"]["statusHidden"] is True
+    assert s2["afterLoss"]["controlsDisabled"] == [True, True, True, True]
 
 
 def test_index_load_creates_zero_webgl_contexts_and_memoizes_probe(
@@ -699,9 +583,8 @@ globalThis.document = {{
 (new Function("window", "document", {json.dumps(common_src)}))(globalThis.window, globalThis.document);
 const loader = await import({json.dumps(loader_uri)});
 
-// Simulate index.html boot (no [data-spof-3d-explorer] cards, has #pareto-3d-stage)
-loader.initSupplyChainExplorers();
-loader.initCapabilitySpaceSwitcher();
+// Simulate index.html boot (no [data-spof-3d-explorer] cards, 2D-only capability chart)
+loader.bootstrapThreeLoader();
 const contextsAfterIndexLoad = webglContextCreations;
 
 // Subsequent hasWebGL() calls must be memoized

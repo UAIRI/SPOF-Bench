@@ -9,8 +9,6 @@
    - Gates hero rAF strictly via IntersectionObserver, document.hidden, and
      non-zero stage size.
    - Lazily imports ./spof-three.js on demand:
-     * Home (#pareto-3d-stage): only when the user activates "3D space" via
-       window.SPOF.initSegmentedControl (preserving aria-pressed / a11y).
      * Methodology ([data-spof-3d-explorer]): via IntersectionObserver with
        200px rootMargin (or immediately on interaction / when IO is absent).
    - Handles dynamic import failures gracefully without unhandled rejections,
@@ -200,11 +198,6 @@ export function resetThreeModuleCache() {
    Localized fallback notice for failed dynamic imports or unavailable WebGL
    -------------------------------------------------------------------------- */
 const FALLBACK_MESSAGES = {
-  load_error_cap3d: {
-    key: null,
-    en: "Unable to load the interactive 3D view right now. Switch tabs or reload to retry.",
-    zh: "暂时无法加载 3D 交互视图，请切换标签或刷新页面重试。",
-  },
   load_error_explorer: {
     key: null,
     en: "Unable to load the interactive 3D architecture view right now. Click a mode or reload to retry.",
@@ -220,37 +213,11 @@ const FALLBACK_MESSAGES = {
     en: "WebGL context was lost, so the 3D architecture explorer cannot be displayed.",
     zh: "WebGL 渲染上下文已丢失，无法继续显示 3D 架构视图。",
   },
-  cap3d_webgl_unavailable: {
-    key: "home.cap3d.fallbackMsg",
-    en: "3D capability space requires WebGL, which is unavailable in this browser.",
-    zh: "3D 能力空间需要 WebGL 支持，当前浏览器环境不可用。",
-  },
-  cap3d_webgl_lost: {
-    key: "home.cap3d.contextLost",
-    en: "WebGL context was lost, so the 3D capability space cannot be displayed.",
-    zh: "WebGL 渲染上下文已丢失，无法继续显示 3D 能力空间。",
-  },
 };
 
 function getFallbackText(reasonKey) {
-  const entry = FALLBACK_MESSAGES[reasonKey] || FALLBACK_MESSAGES.load_error_cap3d;
+  const entry = FALLBACK_MESSAGES[reasonKey] || FALLBACK_MESSAGES.load_error_explorer;
   return entry.key ? tr(entry.key, entry.en, entry.zh) : (isZh() ? entry.zh : entry.en);
-}
-
-function getCap3DUnavailableTitle() {
-  return tr(
-    "home.cap3d.unavailableTitle",
-    "3D space is unavailable because WebGL is disabled or unsupported in this browser.",
-    "当前浏览器未启用或不支持 WebGL，无法使用 3D 空间视图。"
-  );
-}
-
-function getCap3DUnavailableInline() {
-  return tr(
-    "home.cap3d.unavailableInline",
-    "3D unavailable · WebGL required",
-    "3D 不可用 · 需要 WebGL"
-  );
 }
 
 function getExplorerUnavailableTitle() {
@@ -773,279 +740,7 @@ export function initHeroAmbientLattice(containerId) {
 }
 
 /* --------------------------------------------------------------------------
-   2. On-Demand 3D Capability Space Switcher (Home #pareto-3d-stage)
-   -------------------------------------------------------------------------- */
-export function initCapabilitySpaceSwitcher(options = {}) {
-  const stage = document.getElementById("pareto-3d-stage");
-  if (!stage) return null;
-
-  const importer = options.importer;
-  const checkWebGL = () =>
-    typeof options.webglSupported === "boolean" ? options.webglSupported : hasWebGL();
-  const eagerWebGLUnavailable =
-    options.webglSupported === false ||
-    (options.webglSupported === undefined && isWebGLApiAbsent());
-  const capViewGroup =
-    document.getElementById("cap-view-tabs") ||
-    (document.querySelector("[data-cap-view]") && document.querySelector("[data-cap-view]").closest(".tabs"));
-  const wrap2d = document.getElementById("cap-view-2d");
-  const wrap3d = document.getElementById("cap-view-3d");
-  const xaxisTabs = document.getElementById("xaxis-tabs");
-  const cap3dHeadControls = document.getElementById("cap3d-head-controls");
-  const labelTabsGroup = document.getElementById("cap3d-label-tabs");
-  const reset3dBtn = document.getElementById("btn-cap3d-reset");
-  const inlineNote = document.getElementById("cap-3d-unavailable-note");
-  const fallbackPanel =
-    document.getElementById("pareto-3d-fallback") || stage.querySelector(".three-fallback-panel");
-  const fallbackMsg = fallbackPanel ? fallbackPanel.querySelector(".three-fallback-msg") : null;
-  const back2dBtn = fallbackPanel ? fallbackPanel.querySelector("[data-cap-back-2d]") : null;
-  const hudCaption = wrap3d ? wrap3d.querySelector(".three-stage-caption") : null;
-  const hudHint =
-    stage.querySelector(".three-hud-hint") ||
-    (wrap3d && wrap3d.querySelector(".three-hud-hint")) ||
-    document.getElementById("pareto-3d-hint");
-  const capButtons = capViewGroup
-    ? Array.from(capViewGroup.querySelectorAll("[data-cap-view]"))
-    : [];
-  const btn2d = capButtons.find((b) => b.getAttribute("data-cap-view") === "2d") || null;
-  const btn3d = capButtons.find((b) => b.getAttribute("data-cap-view") === "3d") || null;
-
-  let cap3d = null;
-  let mounting = false;
-  let currentView = "2d";
-  let currentLabelMode = "top3";
-  let pendingReset = false;
-  let webglDisabled = false;
-  let fallbackReason = null;
-
-  function syncCapFallbackLang() {
-    if (webglDisabled && btn3d) {
-      btn3d.setAttribute("title", getCap3DUnavailableTitle());
-    }
-    if (inlineNote && !inlineNote.hidden) {
-      inlineNote.textContent = getCap3DUnavailableInline();
-    }
-    if (fallbackPanel && !fallbackPanel.hidden && fallbackMsg && fallbackReason) {
-      fallbackMsg.textContent = getFallbackText(fallbackReason);
-    }
-    const dynNotice = findDynamicFallback(stage);
-    if (dynNotice && dynNotice.dataset.fallbackReason) {
-      dynNotice.textContent = getFallbackText(dynNotice.dataset.fallbackReason);
-    }
-  }
-
-  function disable3DTab() {
-    webglDisabled = true;
-    if (btn3d) {
-      btn3d.disabled = true;
-      btn3d.setAttribute("aria-disabled", "true");
-      btn3d.setAttribute("aria-pressed", "false");
-      btn3d.classList.remove("active");
-      btn3d.setAttribute("title", getCap3DUnavailableTitle());
-    }
-    if (inlineNote) {
-      inlineNote.hidden = false;
-      inlineNote.textContent = getCap3DUnavailableInline();
-    }
-  }
-
-  function show2DView() {
-    currentView = "2d";
-    if (wrap2d) wrap2d.style.display = "";
-    if (wrap3d) wrap3d.style.display = "none";
-    if (xaxisTabs) xaxisTabs.style.display = "";
-    if (cap3dHeadControls) {
-      cap3dHeadControls.hidden = true;
-      cap3dHeadControls.style.display = "none";
-    }
-    if (btn2d) {
-      btn2d.classList.add("active");
-      btn2d.setAttribute("aria-pressed", "true");
-    }
-    if (btn3d) {
-      btn3d.classList.remove("active");
-      btn3d.setAttribute("aria-pressed", "false");
-    }
-    if (cap3d && typeof cap3d.setActive === "function") {
-      cap3d.setActive(false);
-    }
-  }
-
-  function showCap3DFallback(reasonKey) {
-    fallbackReason = reasonKey;
-    cachedWebGL = false;
-    disable3DTab();
-    if (currentView === "3d" && btn2d) {
-      btn2d.classList.remove("active");
-      btn2d.setAttribute("aria-pressed", "false");
-    }
-    stage.classList.add("is-fallback");
-    if (hudCaption) {
-      hudCaption.hidden = true;
-      hudCaption.style.display = "none";
-    }
-    if (hudHint) {
-      hudHint.hidden = true;
-      hudHint.style.display = "none";
-    }
-    if (cap3dHeadControls) {
-      cap3dHeadControls.hidden = true;
-      cap3dHeadControls.style.display = "none";
-    }
-    if (reset3dBtn) {
-      reset3dBtn.hidden = true;
-      reset3dBtn.style.display = "none";
-    }
-    if (fallbackPanel) {
-      clearThreeFallback(stage);
-      fallbackPanel.hidden = false;
-      if (fallbackMsg) {
-        fallbackMsg.textContent = getFallbackText(reasonKey);
-      }
-    } else {
-      renderThreeFallback(stage, reasonKey);
-    }
-  }
-
-  if (back2dBtn) {
-    back2dBtn.addEventListener("click", show2DView);
-  }
-
-  window.addEventListener("spof:langchange", syncCapFallbackLang);
-
-  if (eagerWebGLUnavailable) {
-    disable3DTab();
-    show2DView();
-    return { viewControl: null, mountCap3D: async () => null };
-  }
-
-  function applyActiveState() {
-    if (!cap3d) return;
-    if (currentView === "3d") {
-      if (typeof cap3d.setActive === "function") cap3d.setActive(true);
-      requestAnimationFrame(() => {
-        if (currentView === "3d" && cap3d && typeof cap3d.resize === "function") {
-          cap3d.resize();
-        }
-      });
-    } else if (typeof cap3d.setActive === "function") {
-      cap3d.setActive(false);
-    }
-  }
-
-  async function mountCap3D() {
-    if (cap3d || mounting || webglDisabled) return cap3d;
-    if (!checkWebGL()) {
-      showCap3DFallback("cap3d_webgl_unavailable");
-      return null;
-    }
-    mounting = true;
-    try {
-      const mod = await loadThreeModule(importer);
-      const instance = mod.initCapabilitySpace3D("pareto-3d-stage", {
-        onContextLost: () => {
-          cap3d = null;
-          window.SPOF_CAP_3D = null;
-          showCap3DFallback("cap3d_webgl_lost");
-        },
-      });
-      if (!instance) {
-        showCap3DFallback("cap3d_webgl_unavailable");
-        return null;
-      }
-      clearThreeFallback(stage);
-      if (fallbackPanel) fallbackPanel.hidden = true;
-      stage.classList.remove("is-fallback");
-      cap3d = instance;
-      window.SPOF_CAP_3D = cap3d;
-
-      const latest = window.__SPOF_LATEST_CAP_DATA__;
-      if (latest && typeof cap3d.setData === "function") {
-        cap3d.setData(latest.models, latest.baselines, latest.split);
-      }
-      if (typeof cap3d.setLabelMode === "function") {
-        cap3d.setLabelMode(currentLabelMode);
-      }
-      if (pendingReset && typeof cap3d.reset === "function") {
-        cap3d.reset();
-        pendingReset = false;
-      }
-      applyActiveState();
-      return cap3d;
-    } catch (err) {
-      if (typeof console !== "undefined" && typeof console.error === "function") {
-        console.error("Failed to load 3D capability space module:", err);
-      }
-      renderThreeFallback(stage, "load_error_cap3d");
-      return null;
-    } finally {
-      mounting = false;
-    }
-  }
-
-  if (reset3dBtn) {
-    reset3dBtn.addEventListener("click", () => {
-      if (webglDisabled) return;
-      if (cap3d) {
-        cap3d.reset();
-      } else if (currentView === "3d") {
-        pendingReset = true;
-        mountCap3D();
-      }
-    });
-  }
-
-  if (labelTabsGroup) {
-    bindSegmentedControl(labelTabsGroup, {
-      buttonSelector: "[data-cap3d-labels]",
-      valueAttr: "data-cap3d-labels",
-      initialValue: currentLabelMode,
-      onChange: (nextMode) => {
-        currentLabelMode = nextMode === "focus" ? "focus" : "top3";
-        if (cap3d && typeof cap3d.setLabelMode === "function") {
-          cap3d.setLabelMode(currentLabelMode);
-        }
-      },
-    });
-  }
-
-  const viewControl = bindSegmentedControl(capViewGroup, {
-    buttonSelector: "[data-cap-view]",
-    valueAttr: "data-cap-view",
-    initialValue: "2d",
-    onChange: (mode) => {
-      if (mode === "3d" && (webglDisabled || !checkWebGL())) {
-        disable3DTab();
-        show2DView();
-        return;
-      }
-      currentView = mode;
-      if (wrap2d) wrap2d.style.display = mode === "2d" ? "" : "none";
-      if (wrap3d) wrap3d.style.display = mode === "3d" ? "" : "none";
-      if (xaxisTabs) xaxisTabs.style.display = mode === "2d" ? "" : "none";
-      if (cap3dHeadControls) {
-        const show3dControls = mode === "3d" && !webglDisabled;
-        cap3dHeadControls.hidden = !show3dControls;
-        cap3dHeadControls.style.display = show3dControls ? "" : "none";
-      }
-
-      if (mode === "3d") {
-        if (cap3d) {
-          applyActiveState();
-        } else {
-          mountCap3D();
-        }
-      } else if (cap3d && typeof cap3d.setActive === "function") {
-        cap3d.setActive(false);
-      }
-    },
-  });
-
-  return { viewControl, mountCap3D };
-}
-
-/* --------------------------------------------------------------------------
-   3. Lazy-Loaded 3D Supply-Chain Explorers (Methodology [data-spof-3d-explorer])
+   2. Lazy-Loaded 3D Supply-Chain Explorers (Methodology [data-spof-3d-explorer])
    -------------------------------------------------------------------------- */
 export function initSupplyChainExplorers(options = {}) {
   const cards = Array.from(document.querySelectorAll("[data-spof-3d-explorer]"));
@@ -1247,7 +942,6 @@ export function initSupplyChainExplorers(options = {}) {
 export function bootstrapThreeLoader() {
   initHeroAmbientLattice("hero-three-bg");
   initSupplyChainExplorers();
-  initCapabilitySpaceSwitcher();
 }
 
 if (typeof document !== "undefined" && typeof window !== "undefined") {
