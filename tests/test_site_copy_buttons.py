@@ -61,7 +61,7 @@ def _parse_html(path: Path) -> _SiteCopyHTMLParser:
 def test_site_copy_targets_match_existing_element_ids() -> None:
     """Every data-copy-target on index.html and submit.html must reference a non-empty element ID."""
     expected_pages = {
-        "index.html": ["home-bibtex"],
+        "index.html": ["home-quickstart", "home-bibtex"],
         "submit.html": [
             "cmd-setup",
             "cmd-inspect",

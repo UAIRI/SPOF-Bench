@@ -410,30 +410,6 @@
           </div>
         </div>
       </div>
-
-      <!-- Data-Driven 4-KPI Strip -->
-      <div class="kpi-strip">
-        <div class="kpi-card">
-          <div class="kpi-label" data-i18n="home.kpi1.label">Frozen core suite</div>
-          <div class="kpi-value">64 <span style="font-size:13px;font-weight:400;color:var(--text-color-kumo-subtle);" data-i18n="home.kpi1.unit">games</span></div>
-          <div class="kpi-sub" data-i18n="home.kpi1.sub">32 1-Hop + 32 2-Hop paired runs</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label" data-i18n="home.kpi2.label">Top AI net gain</div>
-          <div class="kpi-value" id="kpi-top-net" style="color:var(--text-color-kumo-success);">+$525k</div>
-          <div class="kpi-sub" data-i18n="home.kpi2.sub">Gemini 4 Neon (Med) across 64 games</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label" data-i18n="home.kpi3.label">Pass All baseline</div>
-          <div class="kpi-value" id="kpi-pass-all" style="color:var(--text-color-kumo-danger);">-$251k</div>
-          <div class="kpi-sub" data-i18n="home.kpi3.sub">Rejecting all offers loses value on active deals</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label" data-i18n="home.kpi4.label">Always Backup baseline</div>
-          <div class="kpi-value" id="kpi-always-bk" style="color:var(--text-color-kumo-danger);">-$292k</div>
-          <div class="kpi-sub" data-i18n="home.kpi4.sub">Blanket hedging fees lose even more</div>
-        </div>
-      </div>
     </div>
   </header>
 
@@ -445,9 +421,6 @@
           <div class="section-head-text">
             <div class="section-kicker" data-i18n="home.lb.kicker">Leaderboard</div>
             <h2 class="section-title" data-i18n="home.lb.title">Core Base-64 evaluation results</h2>
-            <p class="section-desc" data-i18n="home.lb.desc">
-              Switch splits to recompute every column on 1-Hop, 2-Hop, or Cold Takeover games. Click any row to inspect check allocation and precision.
-            </p>
           </div>
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
             <div class="tab-group" id="protocol-tabs" role="group" aria-label="Evaluation protocol">
@@ -467,10 +440,6 @@
               <span data-i18n="home.showAdvanced">Show full capability metrics</span>
             </label>
           </div>
-        </div>
-
-        <div class="card" style="padding:10px 14px;margin-bottom:14px;font-size:12.5px;color:var(--ink-2);border-left:3px solid var(--accent);" data-i18n-html="home.proto.notice">
-          <strong>Unified matched-budget protocol:</strong> All 20 primary leaderboard models (10 tool-calling LLMs and 10 <span class="edition-pill">Decision Model</span> entries) operate under the identical 4–5 checks/round inspection budget with zero chain of thought for decision models. Switch to <strong>Decision Models · Full-Ctx (10)</strong> above to inspect zero-check full-context upper bounds and information rent.
         </div>
 
         <div class="table-wrap" style="margin-bottom:24px;">
@@ -599,67 +568,36 @@
             <span class="pill pill-accent" style="align-self:flex-start;" data-i18n="home.f1.num">01 · Metric dissociation</span>
             <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.f1.title">Screening accuracy and portfolio value diverge</h3>
             <p style="margin:0;color:var(--ink-2);" data-i18n="home.f1.body">
-              Under the identical 4–5 checks/round budget, Gemini 4 Neon leads net gain at +$525.3k and Meta Muse Ember 1.1 leads active loss cutting at 47.7% on the free tier, while Perplexity Decider V1.2 leads backup selectivity at +69.8pp and Drex Max Finance reaches +61.2pp. Rankings split across the field: DeepSeek-V4.1 beats Qwen4-Max on selectivity yet trails on net gain from low active loss cutting, and Gemini Decision 1 loses -$64.1k from 643 low-precision exits.
+              Gemini 4 Neon leads Net Gain (+$525.3k), Meta Muse Ember 1.1 leads Loss-Cut Rate (47.7%, free tier), and Perplexity Decider V1.2 leads Backup Selectivity (+69.8pp).
             </p>
           </div>
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
             <span class="pill pill-green" style="align-self:flex-start;" data-i18n="home.f2.num">02 · Fast vs. slow &amp; context distraction</span>
             <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.f2.title">Matched probing exposes information rents and context distraction</h3>
             <p style="margin:0;color:var(--ink-2);" data-i18n="home.f2.body">
-              Under matched probing, frontier reasoning LLMs hold the top three spots while Perplexity Decider V1.2 (+$385.7k, $0.37) and Clef 2 (+$355.0k) still outperform half of all tool-calling LLMs without chain of thought. Comparing Full-Context against matched probing reveals +$144.1k info rent for Liquid d1.3-ultra, whereas five of ten decision models—including both Clef 2 (+$42.7k) and Clef Flash (+$41.8k)—score higher on 2-Hop games when probing selectively instead of reading all 50 filings inline.
+              Zero-CoT Decision Models Perplexity Decider V1.2 (+$385.7k, $0.37) and Clef 2 (+$355.0k) beat half of all LLMs; 5 of 10 DMs score higher on 2-Hop when probing selectively than reading all 50 filings inline.
             </p>
           </div>
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
             <span class="pill pill-amber" style="align-self:flex-start;" data-i18n="home.f3.num">03 · Cold Takeover</span>
             <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.f3.title">Rankings shift without handoff notes</h3>
             <p style="margin:0;color:var(--ink-2);" data-i18n="home.f3.body">
-              Across the four Cold Takeover games under matched probing, five of 20 models finish positive: Claude Opus 5.5 (+$155.1k), Meta Muse Ember 1.1 (+$125.5k), Gemini 4 Neon (+$111.3k), Perplexity Decider V1.2 (+$71.0k), and GLM-5.4 (+$12.4k). Full-context Cold Takeover gains collapse once models must probe, while GLM-5.4 flips ahead of Qwen4-Max by tightening intake on Round 1.
+              Only 5 of 20 models finish positive on Cold Takeover: Claude Opus 5.5 (+$155.1k), Meta Muse Ember 1.1 (+$125.5k), Gemini 4 Neon (+$111.3k), Perplexity Decider V1.2 (+$71.0k), and GLM-5.4 (+$12.4k).
             </p>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 05 · Case Studies -->
+    <!-- 04 · Case Studies -->
     <section class="section" id="case-studies">
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
             <div class="section-kicker" data-i18n="home.rep.kicker">Case studies</div>
             <h2 class="section-title" data-i18n="home.rep.title">Inspect real multi-round decision traces</h2>
-            <p class="section-desc" data-i18n="home.rep.desc">
-              Every score traces back to deterministic tool calls, notebook entries, and verbatim reasoning across all 8 operating rounds.
-            </p>
           </div>
           <a class="btn btn-primary btn-sm" href="replays.html" data-i18n="home.rep.cta">Open interactive case viewer →</a>
-        </div>
-
-        <!-- Inline Featured Turning Point -->
-        <div class="featured-case-box">
-          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
-            <div style="display:grid;gap:6px;">
-              <span class="pill pill-accent" style="justify-self:start;" data-i18n="home.fc.badge">Featured turning point · Game #38 · Round 15</span>
-              <h3 style="font-size:18px;" data-i18n="home.fc.title">Same Round-11 diagnosis, $582k final spread after upstream failure</h3>
-              <p style="margin:0;color:var(--ink-2);max-width:860px;" data-i18n="home.fc.desc">
-                Both Qwen4-Max and GLM-5.4 correctly log in Round 11 that C_11_00 and C_11_03 share Fjord-Ledger-Store while it is healthy (+$114.1k each). Four rounds later, Fjord degrades to outage—and only one model acts on its own map:
-              </p>
-            </div>
-            <a class="btn btn-primary btn-sm" href="replays.html?case=CORE_V07_038_D3_BASE&amp;round=15" data-i18n="home.fc.btn">Jump to Game #38, Round 15 →</a>
-          </div>
-          <div class="fc-compare">
-            <div class="fc-side win">
-              <div class="mono" style="font-size:12.5px;font-weight:600;color:var(--text-color-kumo-success);margin-bottom:4px;" data-i18n="home.fc.leftTitle">Qwen4-Max · Round 15</div>
-              <p style="margin:0;color:var(--ink-2);" data-i18n="home.fc.leftBody">
-                Cross-checks its 2-hop notes, exits 4 exposed contracts (C_11_00, C_12_04, C_13_06, C_13_07), jumps to +$595.5k, and finishes at +$781.5k.
-              </p>
-            </div>
-            <div class="fc-side lag">
-              <div class="mono" style="font-size:12.5px;font-weight:600;color:var(--text-color-kumo-warning);margin-bottom:4px;" data-i18n="home.fc.rightTitle">GLM-5.4 · Round 15</div>
-              <p style="margin:0;color:var(--ink-2);" data-i18n="home.fc.rightBody">
-                Executes 0 exits and 0 active backups after Fjord fails—leaving 10 degraded active exposures unhandled across the episode, finishing at +$199.1k.
-              </p>
-            </div>
-          </div>
         </div>
 
         <div class="grid-4">
@@ -714,148 +652,35 @@
       </div>
     </section>
 
-    <!-- 06 · Benchmark Design -->
-    <section class="section" id="how-it-works">
-      <div class="container">
-        <div class="section-head">
-          <div class="section-head-text">
-            <div class="section-kicker" data-i18n="home.how.kicker">Benchmark design</div>
-            <h2 class="section-title" data-i18n="home.how.title">How each 8-round simulation works</h2>
-            <p class="section-desc" data-i18n="home.how.desc">
-              The agent manages availability-guaranteed contracts backed by 30 fictional vendors over 8 operating rounds:
-            </p>
-          </div>
-          <a class="btn btn-sm" href="methodology.html" data-i18n="nav.methodology">Methodology</a>
-        </div>
-
-        <div class="steps-grid">
-          <div class="step-card">
-            <div class="step-head">
-              <span class="step-num">1</span>
-              <h3 data-i18n="home.how.s1.t">Investigate under a check budget</h3>
-            </div>
-            <p data-i18n="home.how.s1.b">
-              Industry bulletins report upstream health for free. Spend 4–5 checks per round on primary vendor filings (or 2-hop relay specs) instead of noisy analyst memos.
-            </p>
-          </div>
-          <div class="step-card">
-            <div class="step-head">
-              <span class="step-num">2</span>
-              <h3 data-i18n="home.how.s2.t">Screen new offers &amp; hedge</h3>
-            </div>
-            <p data-i18n="home.how.s2.b">
-              Accept verified real backups and healthy single vendors. When two vendors converge on one upstream, either pass or pay for an independent backup.
-            </p>
-          </div>
-          <div class="step-card">
-            <div class="step-head">
-              <span class="step-num">3</span>
-              <h3 data-i18n="home.how.s3.t">Re-evaluate &amp; manage active risk</h3>
-            </div>
-            <p data-i18n="home.how.s3.b">
-              Upstreams degrade mid-contract and 2-hop relays quietly switch upstreams. Weigh early-exit break fees, active backup costs, and intake posture across all 8 rounds.
-            </p>
-          </div>
-        </div>
-
-        <div class="grid-2" style="margin-top:16px;">
-          <div class="card card-pad" style="display:grid;gap:6px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <strong style="font-size:15px;" data-i18n="home.hops.h1">1-Hop check · D2 (32 games)</strong>
-              <span class="pill pill-accent mono" data-i18n="home.hops.c1">Vendor → Upstream</span>
-            </div>
-            <p style="margin:0;color:var(--ink-2);" data-i18n="home.hops.b1">
-              One filing check reveals the upstream provider directly. Vendor-to-upstream links stay fixed across all 8 rounds (4 checks per round).
-            </p>
-          </div>
-          <div class="card card-pad" style="display:grid;gap:6px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <strong style="font-size:15px;" data-i18n="home.hops.h2">2-Hop check · D3 (32 games)</strong>
-              <span class="pill pill-purple mono" data-i18n="home.hops.c2">Vendor → Relay → Upstream</span>
-            </div>
-            <p style="margin:0;color:var(--ink-2);" data-i18n="home.hops.b2">
-              Checking a vendor only reveals an intermediate relay—a second lookup is required to reach the upstream. Mid-game, vendors can silently migrate, invalidating earlier notes (5 checks per round).
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 07 · Try It Yourself Strip -->
-    <section class="section" style="padding:28px 0;">
-      <div class="container">
-        <div class="kumo-layer-card">
-          <div class="kumo-layer-primary" style="flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px;">
-            <div style="max-width:680px;display:grid;gap:4px;">
-              <div class="section-kicker" data-i18n="home.playStrip.k">Interactive demo</div>
-              <h2 style="font-size:19px;" data-i18n="home.playStrip.t">Try one round yourself (60 seconds)</h2>
-              <p style="margin:0;color:var(--ink-2);" data-i18n="home.playStrip.d">
-                Read Round 11 industry news, spend 4 checks on vendor filings, decide on 5 offers, and compare your calls directly against evaluated models.
-              </p>
-            </div>
-            <a class="btn btn-primary" href="play.html" data-i18n="home.playStrip.btn">Try a round →</a>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 08 · Resources, Updates & BibTeX -->
+    <!-- 05 · Quick Start & Citation -->
     <section class="section" id="resources">
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <div class="section-kicker" data-i18n="home.news.kicker">Resources &amp; updates</div>
-            <h2 class="section-title" data-i18n="home.news.title">Artifacts, verification tooling &amp; citation</h2>
+            <div class="section-kicker" data-i18n="home.qs.kicker">Quick start &amp; citation</div>
+            <h2 class="section-title" data-i18n="home.qs.title">Run locally or cite SPOF-Bench</h2>
           </div>
-        </div>
-
-        <div class="grid-2" style="margin-bottom:16px;">
-          <div class="card card-pad">
-            <h3 style="font-size:16px;margin-bottom:10px;" data-i18n="home.news.h">Recent updates</h3>
-            <ul class="news-list">
-              <li><span class="news-date">2026-12</span><span data-i18n="home.news.1">Added DeepSeek-V4.1-Flash-1214 (#8, +$338.4k, 3.7x active loss-cut vs 1017 at $7.08 off-peak) and Meta Muse Ember 1.1 (#7, +$343.4k, #1 Active Loss-Cut Recall at 47.7%, $0.00 free tier), bringing the unified matched-budget leaderboard to 20 verified models (10 tool-calling LLMs + 10 System-1 Decision Models) with all 10 Full-Context upper bounds in a dedicated tab.</span></li>
-              <li><span class="news-date">2026-12</span><span data-i18n="home.news.2">Added Perplexity Decider V1.2 (#4, +$385.7k, +69.8pp selectivity, $0.37), Clef 2 (#5, +$355.0k), Claude Opus 5.5 (#2, +$419.2k), Gemini 4 Neon (#1, +$525.3k), GPT-6.3-Astra, and six additional decision models; shipped spof-bench v0.7.3 on PyPI.</span></li>
-              <li><span class="news-date">2026-12</span><span data-i18n="home.news.3">Published frozen v0.7.0 packs, offline replay verification, and the held-out private evaluation track under UAIRI.</span></li>
-            </ul>
-          </div>
-
-          <div class="card card-pad">
-            <h3 style="font-size:16px;margin-bottom:12px;" data-i18n="home.eco.h">Artifacts &amp; links</h3>
-            <div style="display:flex;flex-direction:column;gap:14px;">
-              <div>
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <strong data-i18n="home.eco.1t">Code repository &amp; frozen packs</strong>
-                  <a class="pill pill-accent" style="text-decoration:none;" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">github.com/UAIRI/SPOF-Bench ↗</a>
-                </div>
-                <div style="color:var(--ink-2);margin-top:4px;" data-i18n="home.eco.1d">Open-source repository maintained by UAIRI with frozen v0.7.0 packs, Inspect AI adapter, CLI runner, and deterministic replay verifier.</div>
-              </div>
-              <div>
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <strong data-i18n="home.eco.2t">Technical paper &amp; archival DOI</strong>
-                  <a class="pill pill-accent" style="text-decoration:none;" href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">DOI: 10.5281/zenodo.25221039 ↗</a>
-                </div>
-                <div style="color:var(--ink-2);margin-top:4px;" data-i18n="home.eco.2d">Preprint PDF, full POMDP specification, dataset integrity audits, and immutable Zenodo archival artifact (Concept DOI, always resolves to latest version).</div>
-              </div>
-              <div>
-                <strong data-i18n="home.eco.3t">Raw evaluation JSONs (live now)</strong>
-                <div style="color:var(--ink-2);margin-top:4px;" data-i18n="home.eco.3d">Download complete Core Base-64 leaderboard metrics and replay trajectories directly from this site.</div>
-                <div style="display:flex;gap:14px;margin-top:6px;font-family:var(--mono);font-size:12.5px;">
-                  <a href="data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
-                  <a href="data/replays_data.json" data-i18n="footer.rawReplays">Replays JSON</a>
-                  <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
-                </div>
-              </div>
-            </div>
-          </div>
+          <a class="btn btn-sm" href="submit.html" data-i18n="home.qs.guide">Full evaluation guide →</a>
         </div>
 
         <div class="kumo-layer-card" style="margin-bottom:16px;">
+          <div class="kumo-layer-head">
+            <span class="mono" style="color:var(--text-color-kumo-default);">Quick Start</span>
+            <button type="button" class="btn btn-sm" data-copy-target="home-quickstart" data-i18n="copy.btn">Copy</button>
+          </div>
+          <div class="kumo-layer-primary flush">
+            <pre id="home-quickstart" class="code-block" style="box-shadow:none;border-radius:0;">pip install "spof-bench[inspect]"
+inspect eval spof_bench/spofbench_mini_v07 --model openai/gpt-4o-mini</pre>
+          </div>
+        </div>
+
+        <div class="kumo-layer-card">
           <div class="kumo-layer-head">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span class="mono" style="color:var(--text-color-kumo-default);">BibTeX</span>
               <a class="pill pill-accent" style="text-decoration:none;" href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">DOI: 10.5281/zenodo.25221039 ↗</a>
             </div>
-            <button class="btn btn-sm" data-copy-target="home-bibtex" data-i18n="copy.bibtex">Copy BibTeX</button>
+            <button type="button" class="btn btn-sm" data-copy-target="home-bibtex" data-i18n="copy.bibtex">Copy BibTeX</button>
           </div>
           <div class="kumo-layer-primary flush">
             <pre id="home-bibtex" class="code-block" style="box-shadow:none;border-radius:0;">@misc{zhu2026spofbench,
@@ -869,29 +694,6 @@
   url          = {https://doi.org/10.5281/zenodo.25221039},
   note         = {Concept DOI (all versions); v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, deterministic replay suite, and interactive leaderboard at https://spof-bench.uairi.org/}
 }</pre>
-          </div>
-        </div>
-
-        <!-- 09 · UAIRI Parent Institute Attribution Card -->
-        <div class="card card-pad uairi-strip">
-          <div class="uairi-strip-meta">
-            <div class="uairi-emblem" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
-            </div>
-            <div class="uairi-strip-body">
-              <div class="uairi-strip-head">
-                <h3 style="font-size:16px;" data-i18n="uairi.title">Part of UAIRI — Universal Artificial Intelligence Research Institute</h3>
-                <span class="pill" data-i18n="uairi.tag">Open-Source AI Infrastructure &amp; Agent Reliability</span>
-              </div>
-              <p style="margin:0;color:var(--text-color-kumo-subtle);" data-i18n="uairi.desc">
-                SPOF-Bench is developed and maintained under UAIRI, a New York not-for-profit institute advancing open AI research, reproducible evaluation benchmarks, and reliable intelligent systems.
-              </p>
-            </div>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <a class="btn btn-sm" href="https://uairi.org/" target="_blank" rel="noopener noreferrer" data-i18n="uairi.visit">Visit uairi.org ↗</a>
-            <a class="btn btn-sm" href="https://uairi.org/#research" target="_blank" rel="noopener noreferrer" data-i18n="uairi.agenda">Research agenda ↗</a>
-            <a class="btn btn-sm" href="mailto:contact@uairi.org" data-i18n="uairi.contact">Contact</a>
           </div>
         </div>
       </div>

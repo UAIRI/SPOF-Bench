@@ -36,7 +36,6 @@ TEMPLATE_I18N_KEYS = [
     "home.proto.llmTpl",
     "home.proto.dmTpl",
     "home.proto.dmFullctxTpl",
-    "home.proto.noticeTpl",
     "meth.pf.llmTpl",
     "meth.pf.dmTpl",
     "meth.pf.crossTpl",
@@ -379,9 +378,6 @@ protoTabs.appendChild(btnLlm);
 protoTabs.appendChild(btnDm);
 protoTabs.appendChild(btnFc);
 root.appendChild(protoTabs);
-
-const notice = new FakeElement("DIV", {{ "data-i18n-html": "home.proto.notice" }}, "");
-root.appendChild(notice);
 root.appendChild(new FakeElement("DIV", {{ id: "pareto-chart-container" }}));
 root.appendChild(new FakeElement("DIV", {{ id: "pareto-legend-items" }}));
 root.appendChild(new FakeElement("DIV", {{ id: "lb-ref-strip" }}));
@@ -399,7 +395,6 @@ function snap() {{
     llm: btnLlm.textContent,
     dm: btnDm.textContent,
     dm_fullctx: btnFc.textContent,
-    notice: notice.innerHTML,
   }};
 }}
 
@@ -531,18 +526,12 @@ def test_leaderboard_dynamic_protocol_tabs_real_20_and_synthetic_21_models(
         assert snap["llm"] == "Tool-Calling LLMs (10)"
         assert snap["dm"] == "Decision Models · Interactive (10)"
         assert snap["dm_fullctx"] == "Decision Models · Full-Ctx (10)"
-        assert "All 20 primary leaderboard models" in snap["notice"]
-        assert "(10 tool-calling LLMs and 10 " in snap["notice"]
-        assert "Decision Models · Full-Ctx (10)" in snap["notice"]
 
     zh_20 = res_20["zhAfterToggle"]
     assert zh_20["all"] == "全部 · 同口径限额 (20)"
     assert zh_20["llm"] == "工具调用大模型 (10)"
     assert zh_20["dm"] == "决策型模型 · 交互查档 (10)"
     assert zh_20["dm_fullctx"] == "决策型模型 · 全量对照 (10)"
-    assert "主榜全部 20 款模型" in zh_20["notice"]
-    assert "10 款工具调用大模型与 10 款" in zh_20["notice"]
-    assert "决策型模型 · 全量对照 (10)" in zh_20["notice"]
 
     # Synthetic 21-model dataset (+1 LLM -> 21 / 11 / 10 / 10)
     synth_21 = _make_21_model_dataset(real_data)
@@ -553,8 +542,6 @@ def test_leaderboard_dynamic_protocol_tabs_real_20_and_synthetic_21_models(
         assert snap["llm"] == "Tool-Calling LLMs (11)"
         assert snap["dm"] == "Decision Models · Interactive (10)"
         assert snap["dm_fullctx"] == "Decision Models · Full-Ctx (10)"
-        assert "All 21 primary leaderboard models" in snap["notice"]
-        assert "(11 tool-calling LLMs and 10 " in snap["notice"]
         assert "{n}" not in snap["all"]
 
     zh_21 = res_21["zhAfterToggle"]
@@ -562,8 +549,6 @@ def test_leaderboard_dynamic_protocol_tabs_real_20_and_synthetic_21_models(
     assert zh_21["llm"] == "工具调用大模型 (11)"
     assert zh_21["dm"] == "决策型模型 · 交互查档 (10)"
     assert zh_21["dm_fullctx"] == "决策型模型 · 全量对照 (10)"
-    assert "主榜全部 21 款模型" in zh_21["notice"]
-    assert "11 款工具调用大模型与 10 款" in zh_21["notice"]
 
 
 def test_methodology_dynamic_pair_tabs_heading_and_summary_20_and_21_models(

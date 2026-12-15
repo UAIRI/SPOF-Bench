@@ -1466,64 +1466,23 @@
     const zh = isZh();
     const bl = Object.fromEntries(DATA.offline_baselines.map((b) => [b.key, b]));
 
-    const refVal = getRefValue(bl.balanced_ref);
-    const botVal = getRefValue(bl.fair_ref);
-    const dnVal = getRefValue(bl.do_nothing);
-    const ocVal = getRefValue(bl.overcautious_all_red);
-
-    const cards = [
-      {
-        name: zh ? "参考策略 · Balanced-Ref" : "Reference · Balanced-Ref",
-        val: refVal,
-        color: "var(--green)",
-        sub: zh ? "知晓完整依赖图的高参考策略，非理论上限" : "Full-graph reference policy; not a theoretical upper bound",
-      },
-      {
-        name: zh ? "规则策略 · FairRef" : "Rule Bot · FairRef",
-        val: botVal,
-        color: "#818cf8",
-        sub: zh ? "在同等查档预算下运行的固定规则基线" : "Fixed heuristic operating under the same check budget",
-      },
-      {
-        name: zh ? "全部拒签 · Do-Nothing" : "Pass All · Do-Nothing",
-        val: dnVal,
-        color: "var(--red)",
-        sub: zh ? "拒绝所有新报价，仍因存量合同违约亏损" : "Rejects every offer; still loses value as active deals fail",
-      },
-      {
-        name: zh ? "全加备份 · OverCautious" : "Always Backup · OverCautious",
-        val: ocVal,
-        color: "var(--muted)",
-        sub: zh ? "为每单购买备份，保费支出拖低净收益" : "Buys paid backup on every offer; fees erode net gain",
-      },
+    const items = [
+      { name: zh ? "参考策略" : "Balanced-Ref", val: getRefValue(bl.balanced_ref), color: "var(--green)" },
+      { name: zh ? "规则策略" : "FairRef", val: getRefValue(bl.fair_ref), color: "#818cf8" },
+      { name: zh ? "全部拒签" : "Pass All", val: getRefValue(bl.do_nothing), color: "var(--red)" },
+      { name: zh ? "全加备份" : "Always Backup", val: getRefValue(bl.overcautious_all_red), color: "var(--muted)" },
     ];
 
-    const splitNote =
-      state.split === "cold"
-        ? (zh ? "当前子集：冷接管，共 4 局，样本量较小" : "Active split: Cold Takeover, 4 games")
-        : state.split === "d2"
-        ? (zh ? "当前子集：一层穿透，共 32 局，全列已重算" : "Active split: 1-Hop, 32 games; all columns recomputed")
-        : state.split === "d3"
-        ? (zh ? "当前子集：两层穿透，共 32 局，全列已重算" : "Active split: 2-Hop, 32 games; all columns recomputed")
-        : (zh ? "点击模型行展开查档分布与止损精度；净收益与备份签约选择性为双主指标" : "Click a row to inspect check allocation. Net gain and backup selectivity are co-primary.");
-
     host.innerHTML = `
-      <div class="ref-policy-head">
-        <span class="ref-policy-title">${zh ? "非模型对照与参考策略" : "Non-LLM reference policies"}</span>
-        <span style="font-size:12px;color:var(--muted);">${esc(splitNote)}</span>
-      </div>
-      <div class="ref-policy-grid">
-        ${cards
-          .map(
-            (c) => `<div class="ref-policy-card">
-              <div class="rpc-top">
-                <span class="rpc-name">${esc(c.name)}</span>
-                <span class="rpc-val" style="color:${c.color};">${c.val !== null ? fmtRoundK(c.val) : "—"}</span>
-              </div>
-              <div class="rpc-sub">${esc(c.sub)}</div>
-            </div>`
-          )
-          .join("")}
+      <div class="ref-policy-inline">
+        <span class="ref-policy-title">${zh ? "非模型对照" : "Non-LLM baselines"}</span>
+        <div class="ref-chip-row">
+          ${items
+            .map(
+              (c) => `<span class="ref-chip"><span class="ref-chip-name">${esc(c.name)}</span><span class="ref-chip-val" style="color:${c.color};">${c.val !== null ? fmtRoundK(c.val) : "—"}</span></span>`
+            )
+            .join("")}
+        </div>
       </div>`;
   }
 
@@ -2051,20 +2010,6 @@
           btn.textContent = labels[key];
         }
       });
-    }
-    const noticeEl = document.querySelector('[data-i18n-html="home.proto.notice"]');
-    if (noticeEl) {
-      const noticeTpl = t(
-        "home.proto.noticeTpl",
-        zh
-          ? "<strong>统一同口径协议：</strong>主榜全部 {all} 款模型（{llm} 款工具调用大模型与 {dm} 款 <span class=\"edition-pill\">决策型模型</span>）均在完全一致的每期 4–5 次查档预算下完成评测（决策型模型全程无思维链）。点击上方 <strong>决策型模型 · 全量对照 ({fullctx})</strong> 可查看零查档全量披露上界及各模型的信息红利。"
-          : "<strong>Unified matched-budget protocol:</strong> All {all} primary leaderboard models ({llm} tool-calling LLMs and {dm} <span class=\"edition-pill\">Decision Model</span> entries) operate under the identical 4–5 checks/round inspection budget with zero chain of thought for decision models. Switch to <strong>Decision Models · Full-Ctx ({fullctx})</strong> above to inspect zero-check full-context upper bounds and information rent."
-      );
-      noticeEl.innerHTML = noticeTpl
-        .replace(/\{all\}/g, String(allCount))
-        .replace(/\{llm\}/g, String(llmCount))
-        .replace(/\{dm\}/g, String(dmCount))
-        .replace(/\{fullctx\}/g, String(fullctxCount));
     }
   }
 
