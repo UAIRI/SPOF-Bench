@@ -94,26 +94,29 @@ Set the API key environment variable for your chosen provider before running liv
 
 #### Option A — UK AISI Inspect AI (Tool-Calling LLMs, Recommended)
 
+Saves `.eval` logs with replayable transcripts under `logs/` by default:
+
 ```bash
 # Fast 12-game smoke test
 inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
-# Full 64-game primary leaderboard run (saves replayable transcripts by default)
+# Full 64-game primary leaderboard run
 inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 # Wheel compatibility alias: inspect eval forkbench/spofbench_core_v07 --model openai/your-model
+
+# Hardened 168-item Core Stress v0.7.2 companion pack
+inspect eval spof_bench/spofbench_core_stress_v07 --model openai/your-model
 ```
 
 #### Option B — Native CLI (Tool-Calling LLMs with Resumable Checkpoints)
 
-Supports OpenAI-compatible APIs (OpenAI, OpenRouter, DeepSeek, DashScope, local vLLM / Ollama / SGLang, etc.), Anthropic, and Google Gemini. Output JSON and `.ckpt.jsonl` checkpoints are auto-created under timestamped `logs/` directories by default:
+Supports OpenAI-compatible APIs (OpenAI, OpenRouter, DeepSeek, DashScope, local vLLM / Ollama / SGLang, etc.), Anthropic, and Google Gemini. Transcripts are saved by default and timestamped outputs and `.ckpt.jsonl` checkpoints are auto-created under `logs/` automatically:
 
 ```bash
-export OPENAI_API_KEY="sk-..."   # or OPENROUTER_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY
 spof-bench \
   --pack core --groups base \
   --provider openai --model your-model \
-  --max-tool-rounds 12 --workers 8 \
-  --save-transcripts
+  --max-tool-rounds 12 --workers 8
 
 # Resume the newest interrupted run under logs/ (reuses its checkpoint and sibling output JSON)
 spof-bench --pack core --groups base --provider openai --model your-model --resume
@@ -138,39 +141,44 @@ spof-bench \
 
 #### Option C — Decision Model Protocol (System-1 Models)
 
-Runs any supported System-1 decision model under the primary **Matched-Budget Interactive Mode A (`--interactive`, `B = 4/5` checks/round, `$0.37–$4.44` for 64 games)**; omit `--interactive` for the Full-Context upper-bound ablation (`$0.12–$1.58`). Supports `--resume` to continue the latest `logs/` checkpoint and `--continue-on-error` to record per-item failures without aborting the run:
+Runs any supported System-1 decision model under the primary **Matched-Budget Interactive Mode A (`--interactive`, `B = 4/5` checks/round, `$0.37–$4.44` for 64 games)**; omit `--interactive` for the Full-Context upper-bound ablation (`$0.12–$1.58`). Transcripts, checkpoints, and outputs are written under `logs/` by default; supports `--resume` to continue the latest `logs/` checkpoint and `--continue-on-error` to record per-item failures without aborting the run:
 
 ```bash
-# OpenRouter Decisions API — Primary Matched-Budget Interactive Mode A
-export OPENROUTER_API_KEY="sk-or-..."
+# OpenRouter Decisions API (requires OPENROUTER_API_KEY) — Primary Matched-Budget Interactive Mode A
 spof-bench-dm \
   --provider openrouter --model perplexity/pplx-decider-v1.2 \
   --interactive \
   --pack core --groups base --workers 8 \
-  --continue-on-error --save-transcripts
+  --continue-on-error
 
 # Resume the newest interrupted Decision Model run under logs/
 spof-bench-dm \
   --provider openrouter --model perplexity/pplx-decider-v1.2 \
   --interactive --pack core --groups base --resume
 
-# TypeSafe Jev System One API — Primary Matched-Budget Interactive Mode A
-export TYPESAFE_API_KEY="..."
+# TypeSafe Jev System One API (requires TYPESAFE_API_KEY) — Primary Matched-Budget Interactive Mode A
 spof-bench-dm \
   --provider jev --model jev-latest \
   --interactive \
-  --pack core --groups base --workers 8 \
-  --save-transcripts
+  --pack core --groups base --workers 8
 ```
 
 ### 3. Verify Deterministic Offline Replay Parity
 
-Before submitting any LLM, Inspect AI, or Decision Model result to the leaderboard, confirm exact `0.0000` valuation parity against the frozen pack and export a compact CI-replayable submission (~300 KB). Do **not** commit multi-megabyte raw transcripts or `.ckpt.jsonl` files into git:
+Before submitting any LLM, Inspect AI, or Decision Model result to the leaderboard, run `spof-bench-verify` with `--strict-submission` (matching PR CI) to confirm exact `0.0000` valuation parity against the frozen pack and export a compact CI-replayable submission (~300 KB). For Inspect AI runs, pass the default `logs/<run>.eval` path together with `--export-submission` so the verifier computes and populates the required `profile` summary from replay. Do **not** commit multi-megabyte raw transcripts or `.ckpt.jsonl` files into git:
 
 ```bash
+# Native CLI / Decision Model JSON log (written under logs/ by default)
 spof-bench-verify \
   --pack core \
-  --eval eval_out.json \
+  --eval logs/<run>/eval_<run>.json \
+  --strict-submission \
+  --export-submission results/submissions/your-model.submission.json
+
+# Inspect AI .eval log (written to logs/*.eval by default; --export-submission populates profile)
+spof-bench-verify \
+  --pack core \
+  --eval logs/<run>.eval \
   --strict-submission \
   --export-submission results/submissions/your-model.submission.json
 ```
@@ -240,7 +248,7 @@ SPOF-Bench/
 
 See [docs/submission_guide.md](docs/submission_guide.md) and [CONTRIBUTING.md](CONTRIBUTING.md):
 
-1. **Public Track (CI Replay-Verified PR):** Run `core` (`--groups base`, 64 games) using `spof-bench`, `spof-bench-dm`, or Inspect AI, run `spof-bench-verify --pack core --eval eval_out.json --strict-submission --export-submission results/submissions/<model>.submission.json` to confirm `0.0000` parity and privacy cleanliness, and open a Pull Request committing that compact submission file (CI replays it automatically).
+1. **Public Track (CI Replay-Verified PR):** Run `core` (`--groups base`, 64 games) using `spof-bench`, `spof-bench-dm`, or Inspect AI (which write logs under `logs/` by default), run `spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json` (or `--eval logs/<run>.eval` for Inspect AI) to confirm `0.0000` parity and privacy cleanliness, and open a Pull Request committing that compact submission file (CI replays it automatically).
 2. **Held-Out Private Split:** Open an issue using the [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) template for contamination-free server-side verification on undisclosed vendor vocabularies and seeds (`50,000–59,999`).
 
 ---
