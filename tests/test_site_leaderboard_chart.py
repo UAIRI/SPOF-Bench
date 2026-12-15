@@ -592,9 +592,9 @@ function segHitsBox(x1, y1, x2, y2, box) {{
 """
     res = _run_js_script(driver, tmp_path)
 
-    # Default viewBox and legend synced with all 18 models (10 diamond Decision Models)
+    # Default viewBox and legend synced with all 19 models (10 diamond Decision Models)
     assert res["defaultViewBoxOk"] is True
-    assert res["defaultLegendCount"] == 18
+    assert res["defaultLegendCount"] == 19
     assert res["defaultDiamondCount"] == 10
 
     # CJK text width accounts for wide glyphs (>= 1.7x ASCII per CJK char: 5 wide chars add >= 25px)
@@ -640,11 +640,11 @@ function segHitsBox(x1, y1, x2, y2, box) {{
     assert res["afterTrapselLegendItems"] == 10
     assert res["afterTrapselDiamonds"] == 10
 
-    # Clicking "Show All Matched Models" activates all and syncs all 18 matched models (10 diamond Interactive DMs + 8 LLMs) on probe
+    # Clicking "Show All Matched Models" activates all and syncs all 19 matched models (10 diamond Interactive DMs + 9 LLMs) on probe
     assert res["afterAllAxis"] == "probe"
     assert res["afterAllProto"] == "all"
     assert res["afterAllHasEmpty"] is False
-    assert res["afterAllLegendItems"] == 18
+    assert res["afterAllLegendItems"] == 19
     assert res["afterAllDiamonds"] == 10
 
     # Generic empty state on All Protocols when all models lack probe metrics
@@ -842,7 +842,7 @@ console.log(JSON.stringify({ failures, snapshots, synOut, emptyOut }));
 def test_drawer_replay_links_pass_left_param_and_match_replay_data(
     tmp_path: Path,
 ) -> None:
-    """Every Tool-Calling LLM row drawer must link to replays.html?left=<key> with valid replay keys."""
+    """Replayed Tool-Calling LLMs must link to replays.html?left=<key>; non-replayed LLMs must fall back to replays.html."""
     common_src = COMMON_JS.read_text(encoding="utf-8")
     i18n_src = I18N_JS.read_text(encoding="utf-8")
     lb_src = LEADERBOARD_JS.read_text(encoding="utf-8")
@@ -975,19 +975,28 @@ runCode();
     assert monolithic_cases, "Expected at least one replay case in replays_data.json"
     monolithic_model_keys = [set(c["models"].keys()) for c in monolithic_cases]
 
+    replay_model_keys = set.intersection(*per_case_model_keys)
+    assert replay_model_keys, "Expected shared replayed model keys across split cases"
+    for cid, model_keys in zip(case_ids, per_case_model_keys, strict=True):
+        assert model_keys == replay_model_keys, (
+            f"Split replay case {cid} models drifted from shared replay set"
+        )
+    for idx, model_keys in enumerate(monolithic_model_keys):
+        assert model_keys == replay_model_keys, (
+            f"replays_data.json case[{idx}] models drifted from shared replay set"
+        )
+
     for key, info in links.items():
         if info["is_decision_model"]:
             assert info["href"] == "submit.html#decision-model", (
                 f"{key}: unexpected DM href {info['href']}"
             )
-        else:
+        elif key in replay_model_keys:
             expected_href = f"replays.html?left={key}"
             assert info["href"] == expected_href, (
                 f"{key}: expected {expected_href}, got {info['href']}"
             )
-            for cid, model_keys in zip(case_ids, per_case_model_keys, strict=True):
-                assert key in model_keys, f"{key} missing from split replay case {cid}"
-            for idx, model_keys in enumerate(monolithic_model_keys):
-                assert key in model_keys, (
-                    f"{key} missing from replays_data.json case[{idx}]"
-                )
+        else:
+            assert info["href"] == "replays.html", (
+                f"{key}: non-replayed LLM should link to replays.html, got {info['href']}"
+            )

@@ -132,10 +132,10 @@ if (typeof globalThis.CustomEvent === "undefined") {
 
 
 def test_benchmark_data_preserves_cost_and_token_fields() -> None:
-    """All 18 v07_models retain expected cost, token, and cache fields without schema changes."""
+    """All 19 v07_models retain expected cost, token, and cache fields without schema changes."""
     data = json.loads(BENCHMARK_DATA.read_text(encoding="utf-8"))
     models = data["v07_models"]
-    assert len(models) == 18
+    assert len(models) == 19
 
     usd_priced = [m for m in models if m.get("est_usd") is not None]
     rmb_priced = [
@@ -145,9 +145,11 @@ def test_benchmark_data_preserves_cost_and_token_fields() -> None:
         m for m in models if m.get("est_usd") is None and m.get("est_rmb") is None
     ]
 
-    assert len(usd_priced) == 13
+    assert len(usd_priced) == 14
     assert len(rmb_priced) == 4
     assert [m["key"] for m in unpriced] == ["deepseek-v4.1-flash-isoquant"]
+    meta_muse = next(m for m in models if m["key"] == "meta-muse-ember-1.1")
+    assert meta_muse["est_usd"] == 0.0
     for m in models:
         assert isinstance(m.get("total_tokens_m"), (int, float))
         assert isinstance(m.get("cache_hit_pct"), (int, float))
@@ -241,6 +243,8 @@ const out = {{
   qwen4Title: U.fmtCostTitle(U.normalizeCost(byKey["qwen4-max"])),
   deepseek: U.normalizeCost(byKey["deepseek-v4.1-flash-isoquant"]),
   deepseekFmt: U.fmtCost(U.normalizeCost(byKey["deepseek-v4.1-flash-isoquant"])),
+  metaMuse: U.normalizeCost(byKey["meta-muse-ember-1.1"]),
+  metaMuseFmt: U.fmtCost(U.normalizeCost(byKey["meta-muse-ember-1.1"])),
   emptyStringCost: U.normalizeCost({{ est_usd: "", est_rmb: "   " }}),
   infinityCost: U.normalizeCost({{ est_usd: Infinity, est_rmb: -Infinity }}),
   boolCost: U.normalizeCost({{ est_usd: false, est_rmb: true }}),
@@ -299,6 +303,8 @@ __emit(JSON.stringify(out));
     assert "208.57" in res["qwen4Title"]
     assert res["deepseek"] is None
     assert res["deepseekFmt"] == "—"
+    assert res["metaMuse"] == {"usd": 0, "converted": False, "nativeRmb": None}
+    assert res["metaMuseFmt"] == "$0.00"
 
     # Empty string, whitespace, Infinity, and boolean must not coerce to 0 or finite
     assert res["emptyStringCost"] is None
@@ -594,13 +600,15 @@ function plotNodeKeys(svgHtml) {{
   env.theadEl.querySelector('[data-sort="run_cost_usd"]').click();
   const costAscOrder = rowOrder(env.tbodyEl.innerHTML);
 
-  // 3. Expand qwen4-max drawer (RMB native note) and deepseek drawer (unpriced dash)
+  // 3. Expand qwen4-max drawer (RMB native note), deepseek drawer (unpriced dash), and meta-muse drawer ($0.00 free tier)
   env.tbodyEl.querySelector('[data-model-row="qwen4-max"]').click();
   const qwenDrawerHtml = env.tbodyEl.innerHTML;
   env.tbodyEl.querySelector('[data-model-row="deepseek-v4.1-flash-isoquant"]').click();
   const dsDrawerHtml = env.tbodyEl.innerHTML;
+  env.tbodyEl.querySelector('[data-model-row="meta-muse-ember-1.1"]').click();
+  const metaMuseDrawerHtml = env.tbodyEl.innerHTML;
 
-  // 4. Pareto X-axis: cost excludes unpriced deepseek (11 nodes), tokens plots all 12
+  // 4. Pareto X-axis: cost excludes unpriced deepseek & $0.00 free-tier meta-muse (17 nodes), tokens plots all 19
   env.xaxisGroup.clickValue("cost");
   const costSvg = env.paretoHost.innerHTML;
   const costNodeKeys = plotNodeKeys(costSvg);
@@ -676,12 +684,15 @@ function plotNodeKeys(svgHtml) {{
     qwenDrawerHasCard: qwenDrawerHtml.includes('data-drawer-card="cost-tokens"'),
     qwenDrawerHasConverted: qwenDrawerHtml.includes("~$28.77") && qwenDrawerHtml.includes("¥208.57"),
     dsDrawerHasDash: dsDrawerHtml.includes('data-drawer-card="cost-tokens"') && dsDrawerHtml.includes("—"),
+    metaMuseDrawerHasZeroUsd: metaMuseDrawerHtml.includes('data-drawer-card="cost-tokens"') && metaMuseDrawerHtml.includes("$0.00"),
     costNodeCount: costNodeKeys.length,
     costIncludesDeepseek: costNodeKeys.includes("deepseek-v4.1-flash-isoquant"),
+    costIncludesMetaMuse: costNodeKeys.includes("meta-muse-ember-1.1"),
     costLegendCount,
     costHasInvalidNumber: costSvg.includes("NaN") || costSvg.includes("Infinity"),
     tokensNodeCount: tokensNodeKeys.length,
     tokensIncludesDeepseek: tokensNodeKeys.includes("deepseek-v4.1-flash-isoquant"),
+    tokensIncludesMetaMuse: tokensNodeKeys.includes("meta-muse-ember-1.1"),
     tokensLegendCount,
     tokensHasInvalidNumber: tokensSvg.includes("NaN") || tokensSvg.includes("Infinity"),
     dmInteractiveProbeNodeCount,
@@ -708,26 +719,30 @@ function plotNodeKeys(svgHtml) {{
     assert res["coreHasTokens"] is False
     assert res["coreHasCache"] is False
 
-    # Cost sorting keeps unpriced model last in both directions
+    # Cost sorting keeps unpriced model last in both directions and places $0.00 free tier first ascending
     assert res["costDescOrder"][0] == "claude-opus-5.5"
     assert res["costDescOrder"][-1] == "deepseek-v4.1-flash-isoquant"
-    assert res["costAscOrder"][0] == "pplx-decider-v1.2-dm"
+    assert res["costAscOrder"][0] == "meta-muse-ember-1.1"
+    assert res["costAscOrder"][1] == "pplx-decider-v1.2-dm"
     assert res["costAscOrder"][-1] == "deepseek-v4.1-flash-isoquant"
 
     # Row drawers
     assert res["qwenDrawerHasCard"] is True
     assert res["qwenDrawerHasConverted"] is True
     assert res["dsDrawerHasDash"] is True
+    assert res["metaMuseDrawerHasZeroUsd"] is True
 
-    # Pareto cost & tokens plots
+    # Pareto cost & tokens plots ($0.00 free-tier meta-muse excluded from log10 cost axis, included in tokens)
     assert res["costNodeCount"] == 17
     assert res["costIncludesDeepseek"] is False
+    assert res["costIncludesMetaMuse"] is False
     assert res["costLegendCount"] == 17
     assert res["costHasInvalidNumber"] is False
 
-    assert res["tokensNodeCount"] == 18
+    assert res["tokensNodeCount"] == 19
     assert res["tokensIncludesDeepseek"] is True
-    assert res["tokensLegendCount"] == 18
+    assert res["tokensIncludesMetaMuse"] is True
+    assert res["tokensLegendCount"] == 19
     assert res["tokensHasInvalidNumber"] is False
 
     # PR #43 empty-state overlay preserved for dm_fullctx+probe and all-unpriced cost; interactive dm+probe plots 10

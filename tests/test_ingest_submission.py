@@ -842,11 +842,11 @@ def test_ingest_rejects_missing_profile_and_missing_model_metadata(
     assert "non-empty run_metadata with model identifier required" in proc_meta.stderr
 
 
-def test_ingest_non_reasoning_llm_and_rebuilds_pairwise_choice_a_153_to_171(
+def test_ingest_non_reasoning_llm_and_rebuilds_pairwise_choice_a(
     tmp_path: Path,
 ) -> None:
-    """Ingesting a 19th model with --edition llm --non-reasoning sets is_reasoning=False and
-    updates pairwise_choice_a from 153 to 171 rows identically in leaderboard and site JSONs."""
+    """Ingesting an additional model with --edition llm --non-reasoning sets is_reasoning=False and
+    updates pairwise_choice_a from N*(N-1)/2 to (N+1)*N/2 rows identically in leaderboard and site JSONs."""
     qwen_sub = REPO_ROOT / "results" / "submissions" / "qwen-max.submission.json"
     reg_src = REPO_ROOT / "results" / "model_registry.json"
     tmp_lb = tmp_path / "leaderboard_v0.7.json"
@@ -858,8 +858,9 @@ def test_ingest_non_reasoning_llm_and_rebuilds_pairwise_choice_a_153_to_171(
     shutil.copy2(reg_src, tmp_reg)
 
     initial_lb = json.loads(tmp_lb.read_text(encoding="utf-8"))
-    assert len(initial_lb["v07_models"]) == 18
-    assert len(initial_lb["pairwise_choice_a"]) == 153
+    n_before = len(initial_lb["v07_models"])
+    assert n_before >= 19
+    assert len(initial_lb["pairwise_choice_a"]) == n_before * (n_before - 1) // 2
 
     mod = _load_ingest_module()
     mod.main(
@@ -895,7 +896,9 @@ def test_ingest_non_reasoning_llm_and_rebuilds_pairwise_choice_a_153_to_171(
     )
 
     updated = json.loads(lb_text)
-    assert len(updated["v07_models"]) == 19
+    n_after = n_before + 1
+    expected_pairs = n_after * (n_after - 1) // 2
+    assert len(updated["v07_models"]) == n_after
     ingested = next(m for m in updated["v07_models"] if m["key"] == "qwen-max-ext")
     qwen_canonical = next(m for m in updated["v07_models"] if m["key"] == "qwen-max")
     assert ingested["is_decision_model"] is False
@@ -907,9 +910,11 @@ def test_ingest_non_reasoning_llm_and_rebuilds_pairwise_choice_a_153_to_171(
     assert "Qwen-Max External (non-R)" in tmp_llms.read_text(encoding="utf-8")
 
     rows = updated["pairwise_choice_a"]
-    assert len(rows) == 171, f"Expected 19*18/2=171 pairwise rows, got {len(rows)}"
+    assert len(rows) == expected_pairs, (
+        f"Expected {n_after}*{n_before}/2={expected_pairs} pairwise rows, got {len(rows)}"
+    )
     ext_pairs = [r for r in rows if "qwen-max-ext" in r["pair_key"].split("__vs__")]
-    assert len(ext_pairs) == 18
+    assert len(ext_pairs) == n_before
     for row in rows:
         assert 0.0 <= row["dv_p"] <= 1.0
         assert 0.0 <= row["trapsel_p"] <= 1.0

@@ -8,6 +8,18 @@
   // Fixed FX conversion constant used to normalize RMB-denominated runs into USD
   const RMB_PER_USD = 7.25;
 
+  // Tool-calling LLM keys with full multi-round replay traces in site/data/replays/
+  const REPLAY_MODEL_KEYS = new Set([
+    "gemini-4-neon",
+    "claude-opus-5.5",
+    "qwen4-max",
+    "deepseek-v4.1-flash-isoquant",
+    "gpt-6.3-astra",
+    "glm-5.4",
+    "qwen4-35b-a3b",
+    "qwen-max",
+  ]);
+
   function toFiniteNumber(v) {
     if (v === "" || v === null || v === undefined || typeof v === "boolean") return null;
     if (typeof v === "string" && v.trim() === "") return null;
@@ -1598,9 +1610,14 @@
                ${zh ? "笔记更新" : "Notes Updated"}: ${nbRevTxt}
              </div>`;
 
+        const hasReplayTrace = Array.isArray(DATA.replay_models)
+          ? DATA.replay_models.includes(m.key)
+          : REPLAY_MODEL_KEYS.has(m.key);
         const ctaHtml = isDm
           ? `<a class="btn btn-sm btn-primary" href="submit.html#decision-model">${zh ? "运行决策型模型协议 →" : "Run Decision Model Protocol →"}</a>`
-          : `<a class="btn btn-sm btn-primary" href="replays.html?left=${encodeURIComponent(m.key)}">${zh ? `查看 ${esc(m.label)} 案例回放 →` : `Inspect ${esc(m.label)} Case Studies →`}</a>`;
+          : hasReplayTrace
+            ? `<a class="btn btn-sm btn-primary" href="replays.html?left=${encodeURIComponent(m.key)}">${zh ? `查看 ${esc(m.label)} 案例回放 →` : `Inspect ${esc(m.label)} Case Studies →`}</a>`
+            : `<a class="btn btn-sm btn-primary" href="replays.html">${zh ? "查看案例回放 →" : "Browse Case Studies →"}</a>`;
 
         const probesUsedTxt = Number.isFinite(m.probes_used) ? m.probes_used.toLocaleString() : "—";
         const fakeDualTxt = Number.isFinite(s.fake_dual_plain) ? `${s.fake_dual_plain}%` : "—";
