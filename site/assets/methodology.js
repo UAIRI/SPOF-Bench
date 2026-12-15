@@ -2,6 +2,8 @@
 (function () {
   const { esc, fmtSigned, fmtP, loadJSON, withDataLoader, initSegmentedControl } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
+  const t = (key, fallback) =>
+    window.SPOF_I18N && typeof window.SPOF_I18N.t === "function" ? window.SPOF_I18N.t(key, fallback) : fallback;
 
   let DATA = null;
   let pairFilter = "llm"; // llm (15) | dm (10) | cross (30) | all (55)
@@ -11,7 +13,7 @@
     const zh = isZh();
 
     const gBody = document.getElementById("gates-tbody");
-    if (gBody) {
+    if (gBody && DATA.validation_checks) {
       const sd2 = DATA.validation_checks.structural_d2;
       const sd3 = DATA.validation_checks.structural_d3;
       const p0 = DATA.validation_checks.core_p0_mod10;
@@ -96,8 +98,88 @@
     }
 
     const pBody = document.getElementById("pairwise-tbody");
+    const allRows = Array.isArray(DATA.pairwise_choice_a) ? DATA.pairwise_choice_a : [];
+    const modelCount = Array.isArray(DATA.v07_models) ? DATA.v07_models.length : 0;
+    const counts = {
+      llm: allRows.filter((r) => (r.pair_kind || "llm") === "llm").length,
+      dm: allRows.filter((r) => r.pair_kind === "dm").length,
+      cross: allRows.filter((r) => r.pair_kind === "cross").length,
+      all: allRows.length,
+    };
+    const tabLabels = {
+      llm: t(
+        "meth.pf.llmTpl",
+        zh ? "工具调用大模型 ({n})" : "Tool-Calling LLMs ({n})"
+      ).replace(/\{n\}/g, String(counts.llm)),
+      dm: t(
+        "meth.pf.dmTpl",
+        zh ? "决策型模型 ({n})" : "Decision Models ({n})"
+      ).replace(/\{n\}/g, String(counts.dm)),
+      cross: t(
+        "meth.pf.crossTpl",
+        zh ? "跨协议对比 ({n})" : "Cross-Protocol ({n})"
+      ).replace(/\{n\}/g, String(counts.cross)),
+      all: t(
+        "meth.pf.allTpl",
+        zh ? "全部 {n} 对" : "All Pairs ({n})"
+      ).replace(/\{n\}/g, String(counts.all)),
+    };
+    const pairTabs = document.getElementById("pair-filter-tabs");
+    if (pairTabs) {
+      pairTabs.querySelectorAll("button[data-pair-filter]").forEach((btn) => {
+        const key = btn.getAttribute("data-pair-filter");
+        if (key && Object.prototype.hasOwnProperty.call(tabLabels, key)) {
+          btn.textContent = tabLabels[key];
+        }
+      });
+    }
+    const techSummary = document.querySelector("#tech-details > summary");
+    if (techSummary) {
+      techSummary.textContent = t(
+        "meth.tech.summaryTpl",
+        zh
+          ? "技术附录：POMDP 设定、题包校验（含 L2 数值泄漏复检）与全 {models} 模型 {pairs} 对检验"
+          : "Technical appendix: POMDP formulation, pack validation (incl. L2 leakage), and all-{pairs} Holm-Bonferroni tests"
+      )
+        .replace(/\{models\}/g, String(modelCount))
+        .replace(/\{pairs\}/g, String(counts.all));
+    }
+    const techIntro = document.querySelector('[data-i18n="meth.tech.intro"]');
+    if (techIntro) {
+      techIntro.textContent = t(
+        "meth.tech.introTpl",
+        zh
+          ? "SPOF-Bench 是定义在 10 个三态隐马尔可夫上游节点上的有限期 POMDP，采用固定随机种子的 1,500 条蒙特卡洛径流路径评分。下表完整呈现 v0.7.0 冻结题包质检项（包含 45 世界与 200 世界 L2 数值泄漏检测）以及覆盖全部 {models} 款模型的 {pairs} 对配对 Student-t 检验。"
+          : "SPOF-Bench is a finite-horizon POMDP over 10 latent upstream nodes governed by a three-state hidden Markov model, scored by fixed-seed 1,500-path Monte Carlo runoff valuation. Tables below report automated pack validation checks (including the L2 numeric leakage audit and 200-world follow-up) and paired Student-t tests across all {models} verified models."
+      )
+        .replace(/\{models\}/g, String(modelCount))
+        .replace(/\{pairs\}/g, String(counts.all));
+    }
+    const stTitle =
+      document.querySelector("#pairwise-stats h3") ||
+      document.querySelector('[data-i18n="meth.st.title"]');
+    if (stTitle) {
+      stTitle.textContent = t(
+        "meth.st.titleTpl",
+        zh
+          ? "全 {models} 模型配对 Student-t 与 Holm-Bonferroni 检验 (n = 64)"
+          : "Paired Student-t and Holm-Bonferroni tests across all {models} models (n = 64)"
+      )
+        .replace(/\{models\}/g, String(modelCount))
+        .replace(/\{pairs\}/g, String(counts.all));
+    }
+    const stDesc = document.querySelector('[data-i18n="meth.st.desc"]');
+    if (stDesc) {
+      stDesc.textContent = t(
+        "meth.st.descTpl",
+        zh
+          ? "全部 {models} 款模型均在相同的 64 局冻结存档、共享随机种子与完全一致的每期 4–5 次查档预算下配对检验。两项主指标按当前筛选簇执行 Holm-Bonferroni 步降校正（“全部 {pairs} 对”视图下按 {pairs} 对联合校正）；跨协议行对应限额查档大模型与同等限额交互式决策型模型的直接对照。"
+          : "All {models} models are paired on identical snapshots, shared seeds, and the identical 4–5 checks/round inspection budget across all 64 games. Both co-primary endpoints apply step-down Holm-Bonferroni adjustment within the active pair family (or across all {pairs} pairs when viewing All Pairs); Cross-Protocol rows compare budgeted LLMs directly against budgeted Interactive Decision Models."
+      )
+        .replace(/\{models\}/g, String(modelCount))
+        .replace(/\{pairs\}/g, String(counts.all));
+    }
     if (pBody) {
-      const allRows = DATA.pairwise_choice_a || [];
       const visRows = pairFilter === "all" ? allRows : allRows.filter((r) => (r.pair_kind || "llm") === pairFilter);
       const useFamily = pairFilter !== "all";
       pBody.innerHTML = visRows
