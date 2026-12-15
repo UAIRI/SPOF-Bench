@@ -510,3 +510,50 @@ def test_sync_editorial_cli_patches_only_editorial_strings(tmp_path: Path) -> No
     assert (out_dir / "replays" / "CORE_V07_025_D2_BASE.json").read_text(
         encoding="utf-8"
     ) == (REPLAYS_DIR / "CORE_V07_025_D2_BASE.json").read_text(encoding="utf-8")
+
+
+def test_zenodo_concept_doi_and_citation_parity() -> None:
+    """CITATION.cff, multilingual READMEs, site pages, and LLM references must publish the canonical Zenodo Concept DOI."""
+    concept_doi = "10.5281/zenodo.25221039"
+    concept_url = f"https://doi.org/{concept_doi}"
+    badge_url = f"https://zenodo.org/badge/DOI/{concept_doi}.svg"
+
+    citation_cff = (REPO_ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    assert f'doi: "{concept_doi}"' in citation_cff
+    assert "0009-0000-6891-574X" in citation_cff
+
+    for readme_path in README_FILES:
+        text = readme_path.read_text(encoding="utf-8")
+        assert badge_url in text, f"{readme_path.name} missing Zenodo DOI badge"
+        assert concept_url in text, f"{readme_path.name} missing Zenodo Concept DOI URL"
+        assert f"doi          = {{{concept_doi}}}" in text, (
+            f"{readme_path.name} BibTeX missing Zenodo Concept DOI"
+        )
+
+    index_html = INDEX_HTML_PATH.read_text(encoding="utf-8")
+    submit_html = (SITE_DIR / "submit.html").read_text(encoding="utf-8")
+    assert concept_url in index_html
+    assert 'data-i18n="home.cta.paperDoi"' in index_html
+    assert 'class="placeholder-pill"' not in index_html
+    assert f"doi          = {{{concept_doi}}}" in index_html
+    assert f"doi          = {{{concept_doi}}}" in submit_html
+
+    for page_name in (
+        "index.html",
+        "replays.html",
+        "play.html",
+        "methodology.html",
+        "submit.html",
+    ):
+        page_html = (SITE_DIR / page_name).read_text(encoding="utf-8")
+        assert concept_url in page_html, (
+            f"site/{page_name} footer missing Zenodo Concept DOI link"
+        )
+
+    en_zh_cta = _extract_i18n_values("home.cta.paperDoi")
+    assert len(en_zh_cta) == 2, f"Expected EN + ZH home.cta.paperDoi, got {en_zh_cta}"
+
+    assert concept_url in (SITE_DIR / "llms.txt").read_text(encoding="utf-8")
+    llms_full = LLMS_FULL_PATH.read_text(encoding="utf-8")
+    assert concept_url in llms_full
+    assert f"doi          = {{{concept_doi}}}" in llms_full

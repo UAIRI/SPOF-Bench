@@ -3,6 +3,7 @@
 Canonical URL: https://spof-bench.uairi.org/
 Organization: Universal Artificial Intelligence Research Institute (UAIRI) — https://uairi.org/
 Repository: https://github.com/UAIRI/SPOF-Bench
+Preprint & Archival Artifact (Zenodo Concept DOI): https://doi.org/10.5281/zenodo.25221039
 PyPI: https://pypi.org/project/spof-bench/ (`pip install spof-bench`)
 Contact: contact@uairi.org
 Copyright: © 2026 Universal Artificial Intelligence Research Institute, Inc.
@@ -132,12 +133,15 @@ spof-bench-verify \
 ## 6. BibTeX Citation
 
 ```bibtex
-@misc{spofbench2026uairi,
-  title        = {SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure},
-  author       = {Universal Artificial Intelligence Research Institute (UAIRI)},
-  organization = {UAIRI},
+@misc{zhu2026spofbench,
+  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},
+  author       = {Zhu, Zidan},
+  organization = {Universal Artificial Intelligence Research Institute Inc},
+  publisher    = {Zenodo},
   year         = {2026},
-  note         = {v0.7.0 frozen packs, Inspect AI adapter, Interactive Decision Model protocol, and deterministic replay suite},
-  url          = {https://spof-bench.uairi.org/}
+  month        = dec,
+  doi          = {10.5281/zenodo.25221039},
+  url          = {https://doi.org/10.5281/zenodo.25221039},
+  note         = {Concept DOI (all versions); v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, deterministic replay suite, and interactive leaderboard at https://spof-bench.uairi.org/}
 }
 ```

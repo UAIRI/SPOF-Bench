@@ -57,6 +57,11 @@
         "alternateName": "Hidden Single Point of Failure Benchmark",
         "description": "A frozen 64-game paired eight-round simulated operations benchmark evaluating how LLM agents detect fake dual-vendor backups, re-check silent 2-hop upstream migrations, and manage active risk under a fixed check budget.",
         "url": "https://spof-bench.uairi.org/",
+        "identifier": "https://doi.org/10.5281/zenodo.25221039",
+        "sameAs": [
+          "https://doi.org/10.5281/zenodo.25221039",
+          "https://github.com/UAIRI/SPOF-Bench"
+        ],
         "version": "0.7.0",
         "isAccessibleForFree": true,
         "license": "https://opensource.org/licenses/MIT",
@@ -203,10 +208,7 @@
               <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
               <span>GitHub</span>
             </a>
-            <span class="placeholder-pill" style="height:36px;padding:0 12px;font-size:13.5px;border-radius:var(--radius-md);" title="Technical paper opens at release">
-              <span data-i18n="nav.paperSoon">Paper</span>
-              <span class="soon-tag" data-i18n="nav.soon">Soon</span>
-            </span>
+            <a class="btn" href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer" title="Preprint PDF and archival artifact bundle (Zenodo Concept DOI: 10.5281/zenodo.25221039)" data-i18n="home.cta.paperDoi">Preprint &amp; DOI ↗</a>
           </div>
         </div>
       </div>
@@ -790,10 +792,10 @@
               </div>
               <div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <strong data-i18n="home.eco.2t">Technical paper</strong>
-                  <span class="placeholder-pill" style="height:22px;padding:0 8px;font-size:11.5px;"><span data-i18n="nav.paperSoon">Paper</span> <span class="soon-tag" data-i18n="nav.soon">Soon</span></span>
+                  <strong data-i18n="home.eco.2t">Technical paper &amp; archival DOI</strong>
+                  <a class="pill pill-accent" style="text-decoration:none;" href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">DOI: 10.5281/zenodo.25221039 ↗</a>
                 </div>
-                <div style="color:var(--ink-2);margin-top:4px;" data-i18n="home.eco.2d">Full POMDP specification, dataset integrity audits, and multi-model analysis — arXiv / PDF link coming soon.</div>
+                <div style="color:var(--ink-2);margin-top:4px;" data-i18n="home.eco.2d">Preprint PDF, full POMDP specification, dataset integrity audits, and immutable Zenodo archival artifact (Concept DOI, always resolves to latest version).</div>
               </div>
               <div>
                 <strong data-i18n="home.eco.3t">Raw evaluation JSONs (live now)</strong>
@@ -810,17 +812,23 @@
 
         <div class="kumo-layer-card" style="margin-bottom:16px;">
           <div class="kumo-layer-head">
-            <span class="mono" style="color:var(--text-color-kumo-default);">BibTeX</span>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="mono" style="color:var(--text-color-kumo-default);">BibTeX</span>
+              <a class="pill pill-accent" style="text-decoration:none;" href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">DOI: 10.5281/zenodo.25221039 ↗</a>
+            </div>
             <button class="btn btn-sm" data-copy-target="home-bibtex" data-i18n="copy.bibtex">Copy BibTeX</button>
           </div>
           <div class="kumo-layer-primary flush">
-            <pre id="home-bibtex" class="code-block" style="box-shadow:none;border-radius:0;">@misc{spofbench2026uairi,
-  title        = {SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure},
-  author       = {Universal Artificial Intelligence Research Institute (UAIRI)},
-  organization = {UAIRI},
+            <pre id="home-bibtex" class="code-block" style="box-shadow:none;border-radius:0;">@misc{zhu2026spofbench,
+  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},
+  author       = {Zhu, Zidan},
+  organization = {Universal Artificial Intelligence Research Institute Inc},
+  publisher    = {Zenodo},
   year         = {2026},
-  note         = {v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, and deterministic replay suite},
-  url          = {https://spof-bench.uairi.org/}
+  month        = dec,
+  doi          = {10.5281/zenodo.25221039},
+  url          = {https://doi.org/10.5281/zenodo.25221039},
+  note         = {Concept DOI (all versions); v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, deterministic replay suite, and interactive leaderboard at https://spof-bench.uairi.org/}
 }</pre>
           </div>
         </div>
@@ -872,6 +880,7 @@
           <a href="play.html" data-i18n="nav.play">Try a round</a>
           <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
           <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+          <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
           <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
           <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
           <a href="mailto:contact@uairi.org">contact@uairi.org</a>
