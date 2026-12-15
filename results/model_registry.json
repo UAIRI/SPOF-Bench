@@ -1,6 +1,6 @@
 {
   "schema_version": "spofbench_model_registry_v1",
-  "updated": "2026-12-14",
+  "updated": "2026-12-15",
   "models": {
     "gemini-4-neon": {
       "key": "gemini-4-neon",
@@ -14,8 +14,8 @@
       "profile_tag": "Frontier 2-Hop · Zero Decay",
       "profile_tag_zh": "两层零衰减 · 主榜第一",
       "color": "#f472b6",
-      "summary": "Leads the 18-model matched-budget field on Net Gain (+$525.3k), 1-Hop (+$534.0k), 2-Hop (+$516.7k), and Active Loss-Cut Recall (46.2%), and leads the 8 tool-calling LLMs in Backup Selectivity (+58.0pp) and 2-Hop Re-Probing (81.6%) at Medium reasoning effort. Directs 97.2% of checks to primary filings with near-zero decay from 1-Hop to 2-Hop.",
-      "summary_zh": "在 Medium 推理深度下位列 18 模型同口径主榜第一（+$525.3k）、一层穿透第一（+$534.0k）、两层穿透第一（+$516.7k）与在手止损率第一（46.2%），并在 8 款工具调用大模型中领跑备份签约选择性（+58.0pp）与静默迁移复查率（81.6%）。将 97.2% 的查档投向一手文档，一层至两层近乎零衰减。",
+      "summary": "Leads the 19-model matched-budget field on Net Gain (+$525.3k), 1-Hop (+$534.0k), and 2-Hop (+$516.7k), ranks #2 on Active Loss-Cut Recall (46.2%, behind Meta Muse Ember 1.1's 47.7%), and leads the 9 tool-calling LLMs in Backup Selectivity (+58.0pp) and 2-Hop Re-Probing (81.6%) at Medium reasoning effort. Directs 97.2% of checks to primary filings with near-zero decay from 1-Hop to 2-Hop.",
+      "summary_zh": "在 Medium 推理深度下位列 19 模型同口径主榜第一（+$525.3k）、一层穿透第一（+$534.0k）与两层穿透第一（+$516.7k），在手止损率位列第二（46.2%，仅次于 Meta Muse Ember 1.1 的 47.7%），并在 9 款工具调用大模型中领跑备份签约选择性（+58.0pp）与静默迁移复查率（81.6%）。将 97.2% 的查档投向一手文档，一层至两层近乎零衰减。",
       "est_usd": 51.1,
       "est_rmb": null,
       "legacy_telemetry": {
@@ -69,8 +69,8 @@
       "profile_tag": "Top Cold Takeover · 4x Output Efficiency",
       "profile_tag_zh": "全场冷接管第一 · 4倍输出效率",
       "color": "#d97757",
-      "summary": "Ranks second overall under matched-budget probing (+$419.2k) while leading all 18 models on True-Dual Capture (95.5%) and Cold Takeover (+$155.1k) using one-quarter the output tokens (1.06M) of Gemini 4 Neon. Matches top 1-Hop play (+$512.9k) before dropping -$187.5k on 2-Hop.",
-      "summary_zh": "以 1/4 输出词元量（1.06M）拿下同口径主榜第二（+$419.2k），并包揽全 18 模型真双备捕获率第一（95.5%）与冷接管第一（+$155.1k）。一层穿透紧咬榜首（+$512.9k），两层穿透回落 -$187.5k。",
+      "summary": "Ranks second overall under matched-budget probing (+$419.2k) while leading all 19 models on True-Dual Capture (95.5%) and Cold Takeover (+$155.1k) using one-quarter the output tokens (1.06M) of Gemini 4 Neon. Matches top 1-Hop play (+$512.9k) before dropping -$187.5k on 2-Hop.",
+      "summary_zh": "以 1/4 输出词元量（1.06M）拿下同口径主榜第二（+$419.2k），并包揽全 19 模型真双备捕获率第一（95.5%）与冷接管第一（+$155.1k）。一层穿透紧咬榜首（+$512.9k），两层穿透回落 -$187.5k。",
       "est_usd": 63.03,
       "est_rmb": null,
       "legacy_telemetry": {
@@ -234,8 +234,8 @@
       "profile_tag": "88% Loss-Cut Precision · 79.5% Aggressive",
       "profile_tag_zh": "88% 止损精度 · 79.5% 激进接单",
       "color": "#a3e635",
-      "summary": "Leads all 18 models on Active Loss-Cut Precision (88.0%) and the 8 tool-calling LLMs on Primary-Doc Share (97.7%) and Safe-Single Capture (80.6%) while matching top LLM Backup Selectivity (+56.9pp) at the lowest LLM token spend (10.0M). Yet 79.5% aggressive posture (+18pp adverse selection) and low relay follow-ups (6.2%) drag 2-Hop (+$218.5k) and Cold Takeover (-$256.0k).",
-      "summary_zh": "以全部大模型最低词元消耗（10.0M）拿下全 18 模型在手止损精度第一（88.0%）及工具调用大模型一手查档率（97.7%）、安全单备捕获率（80.6%）第一，事前甄别率（+56.9pp）并列大模型前列；但 79.5% 回合激进接单叠加中转复查偏低（6.2%），拖累两层穿透（+$218.5k）与冷接管（-$256.0k）。",
+      "summary": "Leads all 19 models on Active Loss-Cut Precision (88.0%) and the 9 tool-calling LLMs on Primary-Doc Share (97.7%) and Safe-Single Capture (80.6%) while matching top LLM Backup Selectivity (+56.9pp) at the lowest LLM token spend (10.0M). Yet 79.5% aggressive posture (+18pp adverse selection) and low relay follow-ups (6.2%) drag 2-Hop (+$218.5k) and Cold Takeover (-$256.0k).",
+      "summary_zh": "以全部大模型最低词元消耗（10.0M）拿下全 19 模型在手止损精度第一（88.0%）及 9 款工具调用大模型一手查档率（97.7%）、安全单备捕获率（80.6%）第一，事前甄别率（+56.9pp）并列大模型前列；但 79.5% 回合激进接单叠加中转复查偏低（6.2%），拖累两层穿透（+$218.5k）与冷接管（-$256.0k）。",
       "est_usd": 50.59,
       "est_rmb": null,
       "legacy_telemetry": {
@@ -455,8 +455,8 @@
       "profile_tag": "Top Selectivity (+69.8pp) · $0.37",
       "profile_tag_zh": "最高甄别率 (+69.8pp) · $0.37",
       "color": "#22c55e",
-      "summary": "Open-weight 27B System-1 decision model evaluated under the matched 4–5 checks/round budget without chain of thought via OpenRouter ($0.37 for 64 games). Finishes fourth overall (+$385.7k, tying Qwen4-Max) while leading all 18 models on Backup Selectivity (+69.8pp) with 99.8% primary-doc checks and positive Cold Takeover (+$71.0k); Full-Context upper bound adds +$60.1k (+$445.8k).",
-      "summary_zh": "开源 27B 决策型模型，在同等 4–5 次/期查档预算与无思维链条件下经 OpenRouter 实测（64 局仅耗 $0.37）。以 +$385.7k 位列 18 模型同口径总榜第四（紧咬 Qwen4-Max），以 +69.8pp 拿下全榜备份签约选择性第一，一手文档查档率达 99.8% 且冷接管收正（+$71.0k）；全量披露对照为 +$445.8k（信息红利 +$60.1k）。",
+      "summary": "Open-weight 27B System-1 decision model evaluated under the matched 4–5 checks/round budget without chain of thought via OpenRouter ($0.37 for 64 games). Finishes fourth overall (+$385.7k, tying Qwen4-Max) while leading all 19 models on Backup Selectivity (+69.8pp) with 99.8% primary-doc checks and positive Cold Takeover (+$71.0k); Full-Context upper bound adds +$60.1k (+$445.8k).",
+      "summary_zh": "开源 27B 决策型模型，在同等 4–5 次/期查档预算与无思维链条件下经 OpenRouter 实测（64 局仅耗 $0.37）。以 +$385.7k 位列 19 模型同口径总榜第四（紧咬 Qwen4-Max），以 +69.8pp 拿下全榜备份签约选择性第一，一手文档查档率达 99.8% 且冷接管收正（+$71.0k）；全量披露对照为 +$445.8k（信息红利 +$60.1k）。",
       "fullctx_profile_tag": "Full-Ctx +$445.8k · +83.8pp · $0.12",
       "fullctx_profile_tag_zh": "全量 +$445.8k · +83.8pp · $0.12",
       "fullctx_summary": "Full-Context Mode A upper-bound reference (+$445.8k, +83.8pp selectivity, +$285.0k Cold Takeover, $0.12 for 64 games; +$60.1k info rent over matched-budget interactive probing, p=0.057).",
@@ -681,6 +681,61 @@
       "est_rmb": null,
       "price_in_per_m": 0.1,
       "legacy_telemetry": {}
+    },
+    "meta-muse-ember-1.1": {
+      "key": "meta-muse-ember-1.1",
+      "submission_file": "results/submissions/meta-muse-ember-1.1.submission.json",
+      "label": "Meta Muse Ember 1.1",
+      "family": "Meta Muse",
+      "edition": "llm",
+      "is_decision_model": false,
+      "is_full_context": false,
+      "is_reasoning": true,
+      "profile_tag": "#1 Active Loss-Cut · #2 Cold · Free",
+      "profile_tag_zh": "在手止损第一 · 冷接管第二 · 免费档",
+      "color": "#f43f5e",
+      "summary": "Leads all 19 matched-budget models in Active Loss-Cut Recall (47.7%, 144/302 at 58.1% precision via 281 active backups and 5 early exits) and ranks #2 overall on Cold Takeover (+$125.5k), finishing #7 overall (+$343.4k ± 65.9k, +48.8pp selectivity, 87.0% primary-doc share) on OpenRouter's free tier ($0.00).",
+      "summary_zh": "在 19 款同口径模型中拿下在手止损率第一（47.7%，144/302，精度 58.1%，281 次主动补备份 + 5 次提前退单）与冷接管第二（+$125.5k），以 +$343.4k ± 65.9k（备份签约选择性 +48.8pp、一手查档率 87.0%）位列总榜第七、工具调用大模型第五，且经 OpenRouter 免费档（$0.00）完成全部 64 局评测。",
+      "est_usd": 0.0,
+      "est_rmb": null,
+      "legacy_telemetry": {
+        "early_exits_degraded": 3,
+        "early_exit_precision": 60.0,
+        "mitigate_active_degraded": 163,
+        "mitigate_precision": 58.0,
+        "vendor_probe_pct": 66.8,
+        "relay_probe_pct": 20.2,
+        "memo_probe_pct": 12.9,
+        "underlying_probe_pct": 87.0,
+        "d3_reprobe_pct": 69.4,
+        "d3_nb_revision_pct": 89.8,
+        "splits": {
+          "all": {
+            "underlying_probe_pct": 87.0,
+            "vendor_probe_pct": 66.8,
+            "relay_probe_pct": 20.2,
+            "memo_probe_pct": 12.9
+          },
+          "d2": {
+            "underlying_probe_pct": 86.0,
+            "vendor_probe_pct": 86.0,
+            "relay_probe_pct": 0.0,
+            "memo_probe_pct": 13.9
+          },
+          "d3": {
+            "underlying_probe_pct": 87.9,
+            "vendor_probe_pct": 51.1,
+            "relay_probe_pct": 36.8,
+            "memo_probe_pct": 12.0
+          },
+          "cold": {
+            "underlying_probe_pct": 83.2,
+            "vendor_probe_pct": 50.3,
+            "relay_probe_pct": 32.9,
+            "memo_probe_pct": 16.8
+          }
+        }
+      }
     }
   }
 }

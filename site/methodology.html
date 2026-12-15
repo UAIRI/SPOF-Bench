@@ -22,21 +22,21 @@
     "@type": "TechArticle",
     "headline": "SPOF-Bench v0.7.0 Evaluation Protocol and Formal Specification",
     "url": "https://spof-bench.uairi.org/methodology.html",
-    "description": "POMDP formulation, 1-hop and 2-hop relay dependency graphs, co-primary endpoints, automated validation gates, and unified 153-pair Holm-Bonferroni tests across 18 models.",
+    "description": "POMDP formulation, 1-hop and 2-hop relay dependency graphs, co-primary endpoints, automated validation gates, and unified 171-pair Holm-Bonferroni tests across 19 models.",
     "author": { "@type": "Organization", "name": "Universal Artificial Intelligence Research Institute", "url": "https://uairi.org/" },
     "publisher": { "@type": "Organization", "name": "Universal Artificial Intelligence Research Institute", "url": "https://uairi.org/" },
-    "dateModified": "2026-12-14"
+    "dateModified": "2026-12-15"
   }
   </script>
   <meta property="og:title" content="Evaluation Protocol &amp; Methodology — SPOF-Bench · UAIRI" />
-  <meta property="og:description" content="POMDP specification, co-primary endpoints (Net Gain and Backup Selectivity), benchmark boundary positioning, and paired 153-pair Holm-Bonferroni statistical tests across 18 models." />
+  <meta property="og:description" content="POMDP specification, co-primary endpoints (Net Gain and Backup Selectivity), benchmark boundary positioning, and paired 171-pair Holm-Bonferroni statistical tests across 19 models." />
   <meta property="og:url" content="https://spof-bench.uairi.org/methodology.html" />
   <meta property="og:image" content="https://spof-bench.uairi.org/og-image.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Evaluation Protocol &amp; Methodology — SPOF-Bench · UAIRI" />
-  <meta name="twitter:description" content="How SPOF-Bench models hidden 1-hop and 2-hop upstream risks and evaluates 18 models via fixed-seed 1,500-path runoff valuation." />
+  <meta name="twitter:description" content="How SPOF-Bench models hidden 1-hop and 2-hop upstream risks and evaluates 19 models via fixed-seed 1,500-path runoff valuation." />
   <meta name="twitter:image" content="https://spof-bench.uairi.org/og-image.png" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -264,7 +264,7 @@
     <section class="section" id="stats">
       <div class="container">
         <details id="tech-details" class="tech-drawer">
-          <summary data-i18n="meth.tech.summary">Technical appendix: POMDP formulation, pack validation (incl. L2 leakage), and all-153 Holm-Bonferroni tests</summary>
+          <summary data-i18n="meth.tech.summary">Technical appendix: POMDP formulation, pack validation (incl. L2 leakage), and all-171 Holm-Bonferroni tests</summary>
           <div class="tech-drawer-body">
             <p style="margin:0;color:var(--ink-2);" data-i18n="meth.tech.intro">
               Formally, SPOF-Bench is a finite-horizon POMDP over 10 latent upstream nodes governed by a 3-state hidden Markov model (Healthy / Watch / Alert), valued by fixed-seed 1,500-path Monte Carlo runoff valuation. Below are automated dataset integrity checks and paired Student-t tests across all 64 primary games.
@@ -297,16 +297,16 @@
             <!-- Paired Student-t & All-Model Holm-Bonferroni Table -->
             <div id="pairwise-stats">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
-                <h3 style="font-size:16px;margin:0;" data-i18n="meth.st.title">Paired Student-t and Holm-Bonferroni tests across all 18 models (n = 64)</h3>
+                <h3 style="font-size:16px;margin:0;" data-i18n="meth.st.title">Paired Student-t and Holm-Bonferroni tests across all 19 models (n = 64)</h3>
                 <div class="tab-group" id="pair-filter-tabs" role="group" aria-label="Model pair filter">
-                  <button class="tab-btn active" type="button" data-pair-filter="llm" aria-pressed="true" data-i18n="meth.pf.llm">Tool-Calling LLMs (28)</button>
+                  <button class="tab-btn active" type="button" data-pair-filter="llm" aria-pressed="true" data-i18n="meth.pf.llm">Tool-Calling LLMs (36)</button>
                   <button class="tab-btn" type="button" data-pair-filter="dm" aria-pressed="false" data-i18n="meth.pf.dm">Decision Models (45)</button>
-                  <button class="tab-btn" type="button" data-pair-filter="cross" aria-pressed="false" data-i18n="meth.pf.cross">Cross-Protocol (80)</button>
-                  <button class="tab-btn" type="button" data-pair-filter="all" aria-pressed="false" data-i18n="meth.pf.all">All Pairs (153)</button>
+                  <button class="tab-btn" type="button" data-pair-filter="cross" aria-pressed="false" data-i18n="meth.pf.cross">Cross-Protocol (90)</button>
+                  <button class="tab-btn" type="button" data-pair-filter="all" aria-pressed="false" data-i18n="meth.pf.all">All Pairs (171)</button>
                 </div>
               </div>
               <p style="margin:0 0 12px;color:var(--ink-2);" data-i18n="meth.st.desc">
-                All 18 models are paired on identical snapshots, shared seeds, and the identical 4–5 checks/round inspection budget across all 64 games. Both co-primary endpoints apply step-down Holm-Bonferroni adjustment within the active pair family (or across all 153 pairs when viewing All Pairs); Cross-Protocol rows compare budgeted LLMs directly against budgeted Interactive Decision Models.
+                All 19 models are paired on identical snapshots, shared seeds, and the identical 4–5 checks/round inspection budget across all 64 games. Both co-primary endpoints apply step-down Holm-Bonferroni adjustment within the active pair family (or across all 171 pairs when viewing All Pairs); Cross-Protocol rows compare budgeted LLMs directly against budgeted Interactive Decision Models.
               </p>
               <div class="table-wrap">
                 <div class="table-scroll">
@@ -336,10 +336,10 @@
             <h3 style="font-size:16px;margin:0;" data-i18n="meth.scope.title">Known v0.7 boundaries and planned v0.8 upgrades</h3>
           </div>
           <p style="margin:0;color:var(--ink-2);" data-i18n="meth.scope.intro">
-            To preserve deterministic 0.0000 replay parity across all 18 verified v0.7 submissions, engine and frozen-pack changes are strictly deferred to v0.8. Key scope boundaries for interpreting v0.7 results:
+            To preserve deterministic 0.0000 replay parity across all 19 verified v0.7 submissions, engine and frozen-pack changes are strictly deferred to v0.8. Key scope boundaries for interpreting v0.7 results:
           </p>
           <ul style="margin:0;padding-left:18px;display:grid;gap:6px;color:var(--ink-2);font-size:14px;line-height:1.55;">
-            <li data-i18n-html="meth.scope.p1"><strong>Unified matched-budget primary track:</strong> All 18 primary leaderboard models (8 tool-calling LLMs and 10 Interactive Mode A System-1 decision models) run under the exact same 4–5 checks/round inspection budget and 0.0000 replay verification. Zero-probe Full-Context Mode A runs for all 10 decision models remain accessible in the dedicated Full-Ctx tab to measure information rent.</li>
+            <li data-i18n-html="meth.scope.p1"><strong>Unified matched-budget primary track:</strong> All 19 primary leaderboard models (9 tool-calling LLMs and 10 Interactive Mode A System-1 decision models) run under the exact same 4–5 checks/round inspection budget and 0.0000 replay verification. Zero-probe Full-Context Mode A runs for all 10 decision models remain accessible in the dedicated Full-Ctx tab to measure information rent.</li>
             <li data-i18n-html="meth.scope.p2"><strong>Primary split &amp; stress companion:</strong> Published v0.7 scores evaluate the 64-game <code>Base-64</code> IT availability split (<code>Skin A</code>). Optional counterfactual shock, saboteur, and KPI runs should use the unconfounded 168-item <code>core_stress</code> v0.7.2 companion pack.</li>
             <li data-i18n-html="meth.scope.p3"><strong>Fixed-seed runoff RNG stream:</strong> <code>v0.7.x</code> draws exogenous upstream shocks and portfolio-dependent churn from one shared per-item RNG stream, so differing portfolio sizes shift later runoff draws out of phase (higher paired variance, unbiased means). Decoupled exogenous/portfolio CRN streams are scheduled for <code>v0.8</code>.</li>
             <li data-i18n-html="meth.scope.p4"><strong>Planned for v0.8:</strong> Physical supply-chain packs (<code>Skin B</code>), correlated upstream and backup-path failure topologies, decoupled multi-period CRN runoff, and rebuilt D3 pack generation under a separate versioned pack series.</li>

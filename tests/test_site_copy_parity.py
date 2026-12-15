@@ -18,6 +18,7 @@ SITE_DIR = REPO_ROOT / "site"
 DATA_DIR = SITE_DIR / "data"
 BENCHMARK_DATA_PATH = DATA_DIR / "benchmark_data.json"
 LEADERBOARD_JSON_PATH = REPO_ROOT / "results" / "leaderboard_v0.7.json"
+REGISTRY_JSON_PATH = REPO_ROOT / "results" / "model_registry.json"
 REPLAYS_DATA_PATH = DATA_DIR / "replays_data.json"
 REPLAYS_DIR = DATA_DIR / "replays"
 I18N_JS_PATH = SITE_DIR / "assets" / "i18n.js"
@@ -86,8 +87,7 @@ def _extract_html_i18n_text(html_path: Path, key: str) -> str:
 
 
 def test_benchmark_data_and_results_leaderboard_match_builder_constants() -> None:
-    """Published benchmark_data.json and results/leaderboard_v0.7.json must stay in exact parity with build_site_data.py."""
-    mod = _load_build_module()
+    """Published benchmark_data.json and results/leaderboard_v0.7.json must stay in exact parity with model_registry.json."""
     bench_raw = BENCHMARK_DATA_PATH.read_text(encoding="utf-8")
     lb_raw = LEADERBOARD_JSON_PATH.read_text(encoding="utf-8")
     assert bench_raw == lb_raw, (
@@ -95,28 +95,49 @@ def test_benchmark_data_and_results_leaderboard_match_builder_constants() -> Non
     )
 
     bench = json.loads(bench_raw)
-    dm_by_key = {dm["key"]: dm for dm in mod.DECISION_MODEL_RUNS}
+    registry = _load_json(REGISTRY_JSON_PATH)["models"]
 
     v07_models = bench["v07_models"]
     llm_models = [m for m in v07_models if not m.get("is_decision_model")]
     dm_models = [m for m in v07_models if m.get("is_decision_model")]
-    assert len(llm_models) == len(mod.PROFILES) == len(mod.COMPLETE_MODELS)
-    assert len(dm_models) == len(mod.DECISION_MODEL_RUNS)
-    assert len(v07_models) == len(mod.PROFILES) + len(mod.DECISION_MODEL_RUNS)
+    reg_llms = [m for m in registry.values() if not m.get("is_decision_model")]
+    reg_dms = [m for m in registry.values() if m.get("is_decision_model")]
+    assert len(llm_models) == len(reg_llms)
+    assert len(dm_models) == len(reg_dms)
+    assert len(v07_models) == len(registry)
 
     for model in v07_models:
         mkey = model["key"]
-        if mkey in mod.PROFILES:
-            expected = mod.PROFILES[mkey]
-        elif mkey in dm_by_key:
-            expected = dm_by_key[mkey]
-        else:
-            raise AssertionError(f"Unexpected model key in benchmark_data.json: {mkey}")
+        assert mkey in registry, f"Unexpected model key in benchmark_data.json: {mkey}"
+        expected = registry[mkey]
+        assert model["profile_tag"] == expected["profile_tag"], (
+            f"{mkey} profile_tag drifted from model_registry.json"
+        )
+        assert model["profile_tag_zh"] == expected["profile_tag_zh"], (
+            f"{mkey} profile_tag_zh drifted from model_registry.json"
+        )
         assert model["summary"] == expected["summary"], (
-            f"{mkey} summary drifted from build_site_data.py"
+            f"{mkey} summary drifted from model_registry.json"
         )
         assert model["summary_zh"] == expected["summary_zh"], (
-            f"{mkey} summary_zh drifted from build_site_data.py"
+            f"{mkey} summary_zh drifted from model_registry.json"
+        )
+
+    for fc_model in bench.get("v07_fullctx_models", []):
+        base_key = fc_model["key"].removesuffix("-fc")
+        assert base_key in registry, f"Unexpected fullctx model key: {fc_model['key']}"
+        expected = registry[base_key]
+        assert fc_model["profile_tag"] == expected["fullctx_profile_tag"], (
+            f"{fc_model['key']} profile_tag drifted from model_registry.json"
+        )
+        assert fc_model["profile_tag_zh"] == expected["fullctx_profile_tag_zh"], (
+            f"{fc_model['key']} profile_tag_zh drifted from model_registry.json"
+        )
+        assert fc_model["summary"] == expected["fullctx_summary"], (
+            f"{fc_model['key']} summary drifted from model_registry.json"
+        )
+        assert fc_model["summary_zh"] == expected["fullctx_summary_zh"], (
+            f"{fc_model['key']} summary_zh drifted from model_registry.json"
         )
 
 
@@ -299,7 +320,7 @@ def test_cold_takeover_leader_copy_matches_metrics() -> None:
 
 
 def test_active_loss_cut_recall_leadership_matches_matched_budget_and_fullctx() -> None:
-    """Verify Active Loss-Cut Recall & Selectivity leadership claims match the 18/18 matched-budget primary track and 10-DM Full-Ctx ablation."""
+    """Verify Active Loss-Cut Recall & Selectivity leadership claims match the 19/19 matched-budget primary track and 10-DM Full-Ctx ablation."""
     bench = _load_json(BENCHMARK_DATA_PATH)
     all_models = bench["v07_models"]
     llm_models = [m for m in all_models if not m.get("is_decision_model")]
@@ -307,8 +328,13 @@ def test_active_loss_cut_recall_leadership_matches_matched_budget_and_fullctx() 
 
     overall_recall_leader = max(all_models, key=lambda m: float(m["active_recall"]))
     llm_recall_leader = max(llm_models, key=lambda m: float(m["active_recall"]))
-    assert overall_recall_leader["key"] == llm_recall_leader["key"] == "gemini-4-neon"
+    assert (
+        overall_recall_leader["key"]
+        == llm_recall_leader["key"]
+        == "meta-muse-ember-1.1"
+    )
     recall_str = f"{float(llm_recall_leader['active_recall']):.1f}%"
+    assert recall_str == "47.7%"
 
     # Backup Selectivity is led by an Interactive Decision Model (Perplexity Decider V1.2 +69.8pp)
     overall_sel_leader = max(all_models, key=lambda m: float(m["trap_sel_plain"]))
@@ -321,19 +347,24 @@ def test_active_loss_cut_recall_leadership_matches_matched_budget_and_fullctx() 
     fc_recall_leader = max(fc_models, key=lambda m: float(m["active_recall"]))
     assert fc_recall_leader["key"] == "gemini-decision-1-dm-fc"
 
-    # Primary leader summary (EN + ZH) reports real 46.2% active recall and does not claim overall selectivity lead
+    # Active recall leader summary (EN + ZH) reports real 47.7% active recall
     assert recall_str in llm_recall_leader["summary"]
     assert recall_str in llm_recall_leader["summary_zh"]
-    assert "同步领先备份签约选择性（+58.0pp）" not in llm_recall_leader["summary_zh"]
 
-    # site/llms-full.txt finding #1 matches the 18/18 matched-budget primary track
+    # Net-gain leader (Gemini 4 Neon) must not claim overall active recall or selectivity lead
+    gem4 = next(m for m in all_models if m["key"] == "gemini-4-neon")
+    assert "and Active Loss-Cut Recall (46.2%)" not in gem4["summary"]
+    assert "在手止损率第一" not in gem4["summary_zh"]
+    assert "同步领先备份签约选择性（+58.0pp）" not in gem4["summary_zh"]
+
+    # site/llms-full.txt finding #1 matches the 19/19 matched-budget primary track
     llms_text = LLMS_FULL_PATH.read_text(encoding="utf-8")
     llms_line = next(
         line for line in llms_text.splitlines() if "Active Loss-Cut Recall" in line
     )
     assert recall_str in llms_line
     assert (
-        "Perplexity Decider V1.2 leads all 18 models on Backup Selectivity" in llms_line
+        "Perplexity Decider V1.2 leads all 19 models on Backup Selectivity" in llms_line
     )
 
 
@@ -350,9 +381,9 @@ def test_readmes_llms_full_and_builder_have_no_stale_model_or_test_counts() -> N
         assert f"all {stale_llm_count} complete models" not in build_src
 
     stale_9_patterns = [
-        r"9\s*模型",
-        r"9\s*モデル",
-        r"9\s*modèles",
+        r"(?<!\d)9\s*模型",
+        r"(?<!\d)9\s*モデル",
+        r"(?<!\d)9\s*modèles",
         r"\b9-model\b",
         r"\b9\s+models\b",
     ]
@@ -399,12 +430,17 @@ def test_readmes_llms_full_and_builder_have_no_stale_model_or_test_counts() -> N
             f"site/llms.txt missing verified model {model['label']}"
         )
 
+    replays_bundle = _load_json(REPLAYS_DATA_PATH)
+    replays_llm_count = len(replays_bundle["replays"][0]["models"])
     replays_html = REPLAYS_HTML_PATH.read_text(encoding="utf-8")
-    assert f"{llm_count} tool-calling LLMs" in replays_html
+    assert f"{replays_llm_count} tool-calling LLMs" in replays_html
+    assert f"{total_models}-model" in replays_html
     assert f"{total_models} verified models" in replays_html
     assert "6 tool-calling LLMs" not in replays_html
     assert "11-model" not in replays_html
     assert "11 verified models" not in replays_html
+    assert "18-model" not in replays_html
+    assert "18 verified models" not in replays_html
 
     methodology_html = (SITE_DIR / "methodology.html").read_text(encoding="utf-8")
     assert f"{total_pairs}-pair Holm-Bonferroni" in methodology_html

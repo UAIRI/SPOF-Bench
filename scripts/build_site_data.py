@@ -1926,20 +1926,60 @@ def build_benchmark_data_from_submissions(
 def _sync_leaderboard_summaries(
     json_path: Path,
     dm_by_key: dict[str, dict[str, Any]],
+    registry_models: dict[str, dict[str, Any]] | None = None,
 ) -> None:
-    """Patch only `summary` and `summary_zh` in a leaderboard/benchmark JSON bundle."""
+    """Patch editorial strings in a leaderboard/benchmark JSON bundle.
+
+    Prefers `results/model_registry.json` (`profile_tag`, `profile_tag_zh`, `summary`,
+    `summary_zh`, plus `fullctx_*` variants) and falls back to legacy `PROFILES` /
+    `DECISION_MODEL_RUNS` only when the registry is absent.
+    """
     data = json.loads(json_path.read_text(encoding="utf-8"))
     for model in data.get("v07_models", []):
         mkey = model.get("key")
-        if mkey in PROFILES:
+        if registry_models is not None:
+            meta = registry_models.get(str(mkey))
+            if meta is not None:
+                if "profile_tag" in meta:
+                    model["profile_tag"] = meta["profile_tag"]
+                if "profile_tag_zh" in meta:
+                    model["profile_tag_zh"] = meta["profile_tag_zh"]
+                if "summary" in meta:
+                    model["summary"] = meta["summary"]
+                if "summary_zh" in meta:
+                    model["summary_zh"] = meta["summary_zh"]
+        elif mkey in PROFILES:
+            model["profile_tag"] = PROFILES[mkey]["tag"]
+            model["profile_tag_zh"] = PROFILES[mkey]["tag_zh"]
             model["summary"] = PROFILES[mkey]["summary"]
             model["summary_zh"] = PROFILES[mkey]["summary_zh"]
         elif mkey in dm_by_key:
+            model["profile_tag"] = dm_by_key[mkey]["tag"]
+            model["profile_tag_zh"] = dm_by_key[mkey]["tag_zh"]
             model["summary"] = dm_by_key[mkey]["summary"]
             model["summary_zh"] = dm_by_key[mkey]["summary_zh"]
     for model in data.get("v07_fullctx_models", []):
         mkey = str(model.get("key", "")).removesuffix("-fc")
-        if mkey in dm_by_key:
+        if registry_models is not None:
+            meta = registry_models.get(mkey)
+            if meta is not None:
+                if "fullctx_profile_tag" in meta or "profile_tag" in meta:
+                    model["profile_tag"] = meta.get(
+                        "fullctx_profile_tag", meta.get("profile_tag")
+                    )
+                if "fullctx_profile_tag_zh" in meta or "profile_tag_zh" in meta:
+                    model["profile_tag_zh"] = meta.get(
+                        "fullctx_profile_tag_zh", meta.get("profile_tag_zh")
+                    )
+                if "fullctx_summary" in meta or "summary" in meta:
+                    model["summary"] = meta.get("fullctx_summary", meta.get("summary"))
+                if "fullctx_summary_zh" in meta or "summary_zh" in meta:
+                    model["summary_zh"] = meta.get(
+                        "fullctx_summary_zh", meta.get("summary_zh")
+                    )
+        elif mkey in dm_by_key:
+            model["profile_tag"] = dm_by_key[mkey]["fullctx_tag"]
+            model["profile_tag_zh"] = dm_by_key[mkey]["fullctx_tag_zh"]
             model["summary"] = dm_by_key[mkey]["fullctx_summary"]
             model["summary_zh"] = dm_by_key[mkey]["fullctx_summary_zh"]
     json_path.write_text(
@@ -1950,19 +1990,40 @@ def _sync_leaderboard_summaries(
 def sync_editorial_bundles(
     out_dir: Path,
     leaderboard_path: Path | None = None,
+    registry_path: Path = Path("results/model_registry.json"),
 ) -> tuple[Path, Path, Path, list[Path], Path | None]:
     """Patch only editorial strings into existing benchmark_data.json, optional leaderboard JSON, and replays_data.json (plus split replays).
 
     Preserves all numeric scores, transcripts, equity curves, and key ordering while syncing
-    `summary`, `summary_zh`, `headline`, `headline_zh`, `annotation.note`, and `annotation.note_zh`.
+    `profile_tag`, `profile_tag_zh`, `summary`, `summary_zh`, `headline`, `headline_zh`,
+    `annotation.note`, and `annotation.note_zh`.
     """
+    resolved_registry = registry_path
+    if not resolved_registry.exists() and registry_path == Path(
+        "results/model_registry.json"
+    ):
+        repo_registry = (
+            Path(__file__).resolve().parent.parent / "results" / "model_registry.json"
+        )
+        if repo_registry.exists():
+            resolved_registry = repo_registry
+
+    registry_models: dict[str, dict[str, Any]] | None = None
+    if resolved_registry.exists():
+        reg_payload = json.loads(resolved_registry.read_text(encoding="utf-8"))
+        models_map = reg_payload.get("models")
+        if isinstance(models_map, dict):
+            registry_models = models_map
+
     dm_by_key = {dm["key"]: dm for dm in DECISION_MODEL_RUNS}
     bench_path = out_dir / "benchmark_data.json"
-    _sync_leaderboard_summaries(bench_path, dm_by_key)
+    _sync_leaderboard_summaries(bench_path, dm_by_key, registry_models=registry_models)
 
     synced_leaderboard: Path | None = None
     if leaderboard_path is not None:
-        _sync_leaderboard_summaries(leaderboard_path, dm_by_key)
+        _sync_leaderboard_summaries(
+            leaderboard_path, dm_by_key, registry_models=registry_models
+        )
         synced_leaderboard = leaderboard_path
 
     replays_path = out_dir / "replays_data.json"
@@ -2051,7 +2112,11 @@ def main(argv: list[str] | None = None) -> None:
             if default_lb.exists():
                 leaderboard_path = default_lb
         bench_path, replays_path, index_path, case_paths, synced_lb = (
-            sync_editorial_bundles(out_dir, leaderboard_path=leaderboard_path)
+            sync_editorial_bundles(
+                out_dir,
+                leaderboard_path=leaderboard_path,
+                registry_path=args.registry,
+            )
         )
         print(f"Synced {bench_path} ({bench_path.stat().st_size:,} bytes)")
         if synced_lb is not None:

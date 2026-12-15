@@ -1,4 +1,4 @@
-"""Tests for spof_bench.stats, dual-track submission-driven rebuilds, and 19th-model ingestion."""
+"""Tests for spof_bench.stats, dual-track submission-driven rebuilds, and 20th-model ingestion."""
 
 from __future__ import annotations
 
@@ -206,9 +206,9 @@ def test_submission_driven_rebuild_matches_committed_artifacts(tmp_path: Path) -
     assert rebuilt_llms_raw == LLMS_TXT.read_text(encoding="utf-8")
 
     rebuilt = json.loads(rebuilt_bench_raw)
-    assert len(rebuilt["v07_models"]) == 18
+    assert len(rebuilt["v07_models"]) == 19
     assert len(rebuilt["v07_fullctx_models"]) == 10
-    assert len(rebuilt["pairwise_choice_a"]) == 153
+    assert len(rebuilt["pairwise_choice_a"]) == 171
     assert "core_stress_v072" in rebuilt["packs"]
     assert set(rebuilt["packs"].keys()) == {
         "core_v07",
@@ -229,6 +229,10 @@ def test_reingesting_all_8_llm_v1_submissions_preserves_legacy_telemetry() -> No
         meta
         for meta in reg["models"].values()
         if not meta.get("is_decision_model", False)
+        and json.loads(
+            (REPO_ROOT / meta["submission_file"]).read_text(encoding="utf-8")
+        ).get("schema_version")
+        == "spofbench_submission_v1"
     ]
     assert len(llm_entries) == 8
 
@@ -399,17 +403,17 @@ def test_reingest_interactive_dm_preserves_info_rent_and_registry_fullctx_meta(
     assert "price_in_per_m" in clef_reg
 
 
-def test_ingest_synthetic_19th_model_recomputes_171_pairs_and_llms_txt(
+def test_ingest_synthetic_20th_model_recomputes_190_pairs_and_llms_txt(
     tmp_path: Path,
 ) -> None:
-    """Ingesting a synthetic 19th model updates v07_models to 19, pairwise_choice_a to 171 pairs, registry, and llms.txt."""
+    """Ingesting a synthetic 20th model updates v07_models to 20, pairwise_choice_a to 190 pairs, registry, and llms.txt."""
     mod = _load_ingest_module()
     base_lb = json.loads(LEADERBOARD_JSON.read_text(encoding="utf-8"))
     base_n = len(base_lb["v07_models"])
-    assert base_n == 18
+    assert base_n == 19
     expected_n = base_n + 1
     expected_pairs = expected_n * (expected_n - 1) // 2
-    assert expected_pairs == 171
+    assert expected_pairs == 190
 
     tmp_lb = tmp_path / "leaderboard_v0.7.json"
     tmp_site = tmp_path / "benchmark_data.json"
@@ -435,9 +439,9 @@ def test_ingest_synthetic_19th_model_recomputes_171_pairs_and_llms_txt(
             "--llms-txt",
             str(tmp_llms),
             "--key",
-            "synthetic-19th-model",
+            "synthetic-20th-model",
             "--label",
-            "Synthetic 19th Model",
+            "Synthetic 20th Model",
             "--family",
             "Synthetic Lab",
             "--color",
@@ -454,12 +458,12 @@ def test_ingest_synthetic_19th_model_recomputes_171_pairs_and_llms_txt(
     new_pairs = [
         r
         for r in updated_lb["pairwise_choice_a"]
-        if "synthetic-19th-model" in r["pair_key"]
+        if "synthetic-20th-model" in r["pair_key"]
     ]
     assert len(new_pairs) == base_n
 
     updated_reg = json.loads(tmp_reg.read_text(encoding="utf-8"))
-    assert "synthetic-19th-model" in updated_reg["models"]
+    assert "synthetic-20th-model" in updated_reg["models"]
     assert len(updated_reg["models"]) == expected_n
 
     llms_text = tmp_llms.read_text(encoding="utf-8")
@@ -468,4 +472,4 @@ def test_ingest_synthetic_19th_model_recomputes_171_pairs_and_llms_txt(
         f"all-{expected_pairs} paired Holm-Bonferroni tests across all {expected_n} matched-budget models"
         in llms_text
     )
-    assert "Synthetic 19th Model" in llms_text
+    assert "Synthetic 20th Model" in llms_text

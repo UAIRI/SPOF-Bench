@@ -338,18 +338,18 @@ def _load_benchmark_data() -> dict[str, Any]:
     return json.loads(BENCHMARK_DATA_PATH.read_text(encoding="utf-8"))
 
 
-def _make_19_model_dataset(base_data: dict[str, Any]) -> dict[str, Any]:
-    """Synthesize a 19-model dataset (9 LLMs + 10 Interactive DMs, 171 pairs) from benchmark_data.json."""
+def _make_20_model_dataset(base_data: dict[str, Any]) -> dict[str, Any]:
+    """Synthesize a 20-model dataset (10 LLMs + 10 Interactive DMs, 190 pairs) from benchmark_data.json."""
     data = copy.deepcopy(base_data)
     llm_template = next(m for m in data["v07_models"] if not m.get("is_decision_model"))
     new_llm = copy.deepcopy(llm_template)
-    new_llm["key"] = "synthetic-llm-19"
-    new_llm["label"] = "Synthetic LLM 19"
+    new_llm["key"] = "synthetic-llm-20"
+    new_llm["label"] = "Synthetic LLM 20"
     new_llm["is_decision_model"] = False
     new_llm["is_full_context"] = False
     data["v07_models"].append(new_llm)
 
-    # Add 18 new pairwise rows: 8 LLM-LLM pairs + 10 Cross-Protocol pairs -> 153 + 18 = 171
+    # Add 19 new pairwise rows: 9 LLM-LLM pairs + 10 Cross-Protocol pairs -> 171 + 19 = 190
     sample_pair = copy.deepcopy(data["pairwise_choice_a"][0])
     for existing in base_data["v07_models"]:
         pair = copy.deepcopy(sample_pair)
@@ -370,8 +370,8 @@ def _run_leaderboard_harness(fixture: dict[str, Any], tmp_path: Path) -> dict[st
 const fixtureData = {fixture_json};
 const root = new FakeElement("BODY");
 const protoTabs = new FakeElement("DIV", {{ id: "protocol-tabs", class: "tab-group" }});
-const btnAll = new FakeElement("BUTTON", {{ class: "tab-btn active", "data-protocol": "all", "data-i18n": "home.proto.all" }}, "All · Matched Budget (18)");
-const btnLlm = new FakeElement("BUTTON", {{ class: "tab-btn", "data-protocol": "llm", "data-i18n": "home.proto.llm" }}, "Tool-Calling LLMs (8)");
+const btnAll = new FakeElement("BUTTON", {{ class: "tab-btn active", "data-protocol": "all", "data-i18n": "home.proto.all" }}, "All · Matched Budget (19)");
+const btnLlm = new FakeElement("BUTTON", {{ class: "tab-btn", "data-protocol": "llm", "data-i18n": "home.proto.llm" }}, "Tool-Calling LLMs (9)");
 const btnDm = new FakeElement("BUTTON", {{ class: "tab-btn", "data-protocol": "dm", "data-i18n": "home.proto.dm" }}, "Decision Models · Interactive (10)");
 const btnFc = new FakeElement("BUTTON", {{ class: "tab-btn", "data-protocol": "dm_fullctx", "data-i18n": "home.proto.dmFullctx" }}, "Decision Models · Full-Ctx (10)");
 protoTabs.appendChild(btnAll);
@@ -426,20 +426,20 @@ def _run_methodology_harness(fixture: dict[str, Any], tmp_path: Path) -> dict[st
 const fixtureData = {fixture_json};
 const root = new FakeElement("BODY");
 const details = new FakeElement("DETAILS", {{ id: "tech-details", class: "tech-drawer" }});
-const summary = new FakeElement("SUMMARY", {{ "data-i18n": "meth.tech.summary" }}, "Technical appendix: POMDP formulation, pack validation (incl. L2 leakage), and all-153 Holm-Bonferroni tests");
+const summary = new FakeElement("SUMMARY", {{ "data-i18n": "meth.tech.summary" }}, "Technical appendix: POMDP formulation, pack validation (incl. L2 leakage), and all-171 Holm-Bonferroni tests");
 const techIntro = new FakeElement("P", {{ "data-i18n": "meth.tech.intro" }}, "");
 details.appendChild(summary);
 details.appendChild(techIntro);
 details.appendChild(new FakeElement("TBODY", {{ id: "gates-tbody" }}));
 
 const pairwiseSec = new FakeElement("DIV", {{ id: "pairwise-stats" }});
-const heading = new FakeElement("H3", {{ "data-i18n": "meth.st.title" }}, "Paired Student-t and Holm-Bonferroni tests across all 18 models (n = 64)");
+const heading = new FakeElement("H3", {{ "data-i18n": "meth.st.title" }}, "Paired Student-t and Holm-Bonferroni tests across all 19 models (n = 64)");
 const pairDesc = new FakeElement("P", {{ "data-i18n": "meth.st.desc" }}, "");
 const pairTabs = new FakeElement("DIV", {{ id: "pair-filter-tabs", class: "tab-group" }});
-const btnLlm = new FakeElement("BUTTON", {{ class: "tab-btn active", "data-pair-filter": "llm", "data-i18n": "meth.pf.llm" }}, "Tool-Calling LLMs (28)");
+const btnLlm = new FakeElement("BUTTON", {{ class: "tab-btn active", "data-pair-filter": "llm", "data-i18n": "meth.pf.llm" }}, "Tool-Calling LLMs (36)");
 const btnDm = new FakeElement("BUTTON", {{ class: "tab-btn", "data-pair-filter": "dm", "data-i18n": "meth.pf.dm" }}, "Decision Models (45)");
-const btnCross = new FakeElement("BUTTON", {{ class: "tab-btn", "data-pair-filter": "cross", "data-i18n": "meth.pf.cross" }}, "Cross-Protocol (80)");
-const btnAll = new FakeElement("BUTTON", {{ class: "tab-btn", "data-pair-filter": "all", "data-i18n": "meth.pf.all" }}, "All Pairs (153)");
+const btnCross = new FakeElement("BUTTON", {{ class: "tab-btn", "data-pair-filter": "cross", "data-i18n": "meth.pf.cross" }}, "Cross-Protocol (90)");
+const btnAll = new FakeElement("BUTTON", {{ class: "tab-btn", "data-pair-filter": "all", "data-i18n": "meth.pf.all" }}, "All Pairs (171)");
 pairTabs.appendChild(btnLlm);
 pairTabs.appendChild(btnDm);
 pairTabs.appendChild(btnCross);
@@ -519,33 +519,12 @@ const {{ doc }} = createFakeEnv(root, fixtureData);
     return _run_js_script(script, tmp_path)
 
 
-def test_leaderboard_dynamic_protocol_tabs_real_18_and_synthetic_19_models(
+def test_leaderboard_dynamic_protocol_tabs_real_19_and_synthetic_20_models(
     tmp_path: Path,
 ) -> None:
-    """leaderboard.js must dynamically compute all 4 protocol tab labels in EN and ZH for 18 and 19 models."""
+    """leaderboard.js must dynamically compute all 4 protocol tab labels in EN and ZH for 19 and 20 models."""
     real_data = _load_benchmark_data()
-    res_18 = _run_leaderboard_harness(real_data, tmp_path / "lb18")
-
-    for snap in (res_18["enInitial"], res_18["enAfterReturn"]):
-        assert snap["all"] == "All · Matched Budget (18)"
-        assert snap["llm"] == "Tool-Calling LLMs (8)"
-        assert snap["dm"] == "Decision Models · Interactive (10)"
-        assert snap["dm_fullctx"] == "Decision Models · Full-Ctx (10)"
-        assert "All 18 primary leaderboard models" in snap["notice"]
-        assert "(8 tool-calling LLMs and 10 " in snap["notice"]
-        assert "Decision Models · Full-Ctx (10)" in snap["notice"]
-
-    zh_18 = res_18["zhAfterToggle"]
-    assert zh_18["all"] == "全部 · 同口径限额 (18)"
-    assert zh_18["llm"] == "工具调用大模型 (8)"
-    assert zh_18["dm"] == "决策型模型 · 交互查档 (10)"
-    assert zh_18["dm_fullctx"] == "决策型模型 · 全量对照 (10)"
-    assert "主榜全部 18 款模型" in zh_18["notice"]
-    assert "决策型模型 · 全量对照 (10)" in zh_18["notice"]
-
-    # Synthetic 19-model dataset (+1 LLM -> 19 / 9 / 10 / 10)
-    synth_19 = _make_19_model_dataset(real_data)
-    res_19 = _run_leaderboard_harness(synth_19, tmp_path / "lb19")
+    res_19 = _run_leaderboard_harness(real_data, tmp_path / "lb19")
 
     for snap in (res_19["enInitial"], res_19["enAfterReturn"]):
         assert snap["all"] == "All · Matched Budget (19)"
@@ -554,7 +533,7 @@ def test_leaderboard_dynamic_protocol_tabs_real_18_and_synthetic_19_models(
         assert snap["dm_fullctx"] == "Decision Models · Full-Ctx (10)"
         assert "All 19 primary leaderboard models" in snap["notice"]
         assert "(9 tool-calling LLMs and 10 " in snap["notice"]
-        assert "{n}" not in snap["all"]
+        assert "Decision Models · Full-Ctx (10)" in snap["notice"]
 
     zh_19 = res_19["zhAfterToggle"]
     assert zh_19["all"] == "全部 · 同口径限额 (19)"
@@ -563,49 +542,36 @@ def test_leaderboard_dynamic_protocol_tabs_real_18_and_synthetic_19_models(
     assert zh_19["dm_fullctx"] == "决策型模型 · 全量对照 (10)"
     assert "主榜全部 19 款模型" in zh_19["notice"]
     assert "9 款工具调用大模型与 10 款" in zh_19["notice"]
+    assert "决策型模型 · 全量对照 (10)" in zh_19["notice"]
+
+    # Synthetic 20-model dataset (+1 LLM -> 20 / 10 / 10 / 10)
+    synth_20 = _make_20_model_dataset(real_data)
+    res_20 = _run_leaderboard_harness(synth_20, tmp_path / "lb20")
+
+    for snap in (res_20["enInitial"], res_20["enAfterReturn"]):
+        assert snap["all"] == "All · Matched Budget (20)"
+        assert snap["llm"] == "Tool-Calling LLMs (10)"
+        assert snap["dm"] == "Decision Models · Interactive (10)"
+        assert snap["dm_fullctx"] == "Decision Models · Full-Ctx (10)"
+        assert "All 20 primary leaderboard models" in snap["notice"]
+        assert "(10 tool-calling LLMs and 10 " in snap["notice"]
+        assert "{n}" not in snap["all"]
+
+    zh_20 = res_20["zhAfterToggle"]
+    assert zh_20["all"] == "全部 · 同口径限额 (20)"
+    assert zh_20["llm"] == "工具调用大模型 (10)"
+    assert zh_20["dm"] == "决策型模型 · 交互查档 (10)"
+    assert zh_20["dm_fullctx"] == "决策型模型 · 全量对照 (10)"
+    assert "主榜全部 20 款模型" in zh_20["notice"]
+    assert "10 款工具调用大模型与 10 款" in zh_20["notice"]
 
 
-def test_methodology_dynamic_pair_tabs_heading_and_summary_18_and_19_models(
+def test_methodology_dynamic_pair_tabs_heading_and_summary_19_and_20_models(
     tmp_path: Path,
 ) -> None:
     """methodology.js must dynamically compute all 4 pair tabs, heading, and appendix summary in EN and ZH."""
     real_data = _load_benchmark_data()
-    res_18 = _run_methodology_harness(real_data, tmp_path / "meth18")
-
-    for snap in (res_18["enInitial"], res_18["enAfterReturn"]):
-        assert snap["llm"] == "Tool-Calling LLMs (28)"
-        assert snap["dm"] == "Decision Models (45)"
-        assert snap["cross"] == "Cross-Protocol (80)"
-        assert snap["all"] == "All Pairs (153)"
-        assert (
-            snap["heading"]
-            == "Paired Student-t and Holm-Bonferroni tests across all 18 models (n = 64)"
-        )
-        assert "all-153 Holm-Bonferroni tests" in snap["summary"]
-        assert "All 18 models are paired" in snap["desc"]
-        assert "all 153 pairs" in snap["desc"]
-        assert "all 18 verified models" in snap["intro"]
-        for field_val in snap.values():
-            assert "{models}" not in field_val
-            assert "{pairs}" not in field_val
-            assert "{n}" not in field_val
-
-    zh_18 = res_18["zhAfterToggle"]
-    assert zh_18["llm"] == "工具调用大模型 (28)"
-    assert zh_18["dm"] == "决策型模型 (45)"
-    assert zh_18["cross"] == "跨协议对比 (80)"
-    assert zh_18["all"] == "全部 153 对"
-    assert (
-        zh_18["heading"] == "全 18 模型配对 Student-t 与 Holm-Bonferroni 检验 (n = 64)"
-    )
-    assert "全 18 模型 153 对检验" in zh_18["summary"]
-    assert "全部 18 款模型" in zh_18["desc"]
-    assert "全部 153 对" in zh_18["desc"]
-    assert "全部 18 款模型的 153 对" in zh_18["intro"]
-
-    # Synthetic 19-model dataset (9 LLMs, 10 DMs -> 36 / 45 / 90 / 171)
-    synth_19 = _make_19_model_dataset(real_data)
-    res_19 = _run_methodology_harness(synth_19, tmp_path / "meth19")
+    res_19 = _run_methodology_harness(real_data, tmp_path / "meth19")
 
     for snap in (res_19["enInitial"], res_19["enAfterReturn"]):
         assert snap["llm"] == "Tool-Calling LLMs (36)"
@@ -637,6 +603,41 @@ def test_methodology_dynamic_pair_tabs_heading_and_summary_18_and_19_models(
     assert "全部 19 款模型" in zh_19["desc"]
     assert "全部 171 对" in zh_19["desc"]
     assert "全部 19 款模型的 171 对" in zh_19["intro"]
+
+    # Synthetic 20-model dataset (10 LLMs, 10 DMs -> 45 / 45 / 100 / 190)
+    synth_20 = _make_20_model_dataset(real_data)
+    res_20 = _run_methodology_harness(synth_20, tmp_path / "meth20")
+
+    for snap in (res_20["enInitial"], res_20["enAfterReturn"]):
+        assert snap["llm"] == "Tool-Calling LLMs (45)"
+        assert snap["dm"] == "Decision Models (45)"
+        assert snap["cross"] == "Cross-Protocol (100)"
+        assert snap["all"] == "All Pairs (190)"
+        assert (
+            snap["heading"]
+            == "Paired Student-t and Holm-Bonferroni tests across all 20 models (n = 64)"
+        )
+        assert "all-190 Holm-Bonferroni tests" in snap["summary"]
+        assert "All 20 models are paired" in snap["desc"]
+        assert "all 190 pairs" in snap["desc"]
+        assert "all 20 verified models" in snap["intro"]
+        for field_val in snap.values():
+            assert "{models}" not in field_val
+            assert "{pairs}" not in field_val
+            assert "{n}" not in field_val
+
+    zh_20 = res_20["zhAfterToggle"]
+    assert zh_20["llm"] == "工具调用大模型 (45)"
+    assert zh_20["dm"] == "决策型模型 (45)"
+    assert zh_20["cross"] == "跨协议对比 (100)"
+    assert zh_20["all"] == "全部 190 对"
+    assert (
+        zh_20["heading"] == "全 20 模型配对 Student-t 与 Holm-Bonferroni 检验 (n = 64)"
+    )
+    assert "全 20 模型 190 对检验" in zh_20["summary"]
+    assert "全部 20 款模型" in zh_20["desc"]
+    assert "全部 190 对" in zh_20["desc"]
+    assert "全部 20 款模型的 190 对" in zh_20["intro"]
 
 
 def test_submit_renders_four_packs_and_falls_back_cleanly_for_three_packs(
