@@ -95,6 +95,36 @@ def test_site_copy_targets_match_existing_element_ids() -> None:
             )
 
 
+def test_submit_html_command_blocks_are_single_runnable_commands_with_tabs() -> None:
+    """submit.html command blocks must contain one runnable command without dummy API key exports."""
+    parsed = _parse_html(SITE_DIR / "submit.html")
+    for tab_id in (
+        "setup-tabs",
+        "inspect-tabs",
+        "cli-tabs",
+        "dm-tabs",
+        "verify-tabs",
+    ):
+        assert tab_id in parsed.ids, (
+            f"submit.html missing segmented tab group #{tab_id}"
+        )
+
+    for cmd_id in ("cmd-setup", "cmd-inspect", "cmd-cli", "cmd-dm", "cmd-verify"):
+        text = "".join(parsed.text_by_id.get(cmd_id, [])).strip()
+        assert text, f"#{cmd_id} must not be empty"
+        assert "\n" not in text, (
+            f"#{cmd_id} should be a single runnable command: {text!r}"
+        )
+        assert "export " not in text, f"#{cmd_id} must not embed dummy API key exports"
+        assert "sk-" not in text, (
+            f"#{cmd_id} must not contain dummy secret placeholders"
+        )
+        assert not text.startswith("#"), f"#{cmd_id} must not start with shell comments"
+    verify_text = "".join(parsed.text_by_id.get("cmd-verify", [])).strip()
+    assert "--strict-submission" in verify_text
+    assert "--export-submission" in verify_text
+
+
 def test_common_js_binds_data_copy_target_and_resolves_ids() -> None:
     """site/assets/common.js must bind [data-copy-target] on DOMContentLoaded and resolve bare IDs."""
     js = COMMON_JS.read_text(encoding="utf-8")

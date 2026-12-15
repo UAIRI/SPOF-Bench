@@ -92,59 +92,65 @@ Définissez la variable d'environnement de clé API correspondant à votre fourn
 
 #### Option A — UK AISI Inspect AI (Agents LLM, recommandé)
 
+Enregistre par défaut les journaux `.eval` avec transcriptions rejouables dans `logs/` :
+
 ```bash
 # Test rapide (12 parties)
 inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
-# Évaluation complète du classement (64 parties, enregistre les transcriptions par défaut)
+# Évaluation complète du classement (64 parties)
 inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 # Alias de compatibilité wheel : inspect eval forkbench/spofbench_core_v07 --model openai/your-model
+
+# Pack compagnon Core Stress v0.7.2 (168 scénarios)
+inspect eval spof_bench/spofbench_core_stress_v07 --model openai/your-model
 ```
 
 #### Option B — CLI native avec reprise par checkpoint (Agents LLM)
 
-Compatible avec les API OpenAI (OpenAI, OpenRouter, DeepSeek, DashScope, etc.), Anthropic et Google Gemini :
+Compatible avec les API OpenAI (OpenAI, OpenRouter, DeepSeek, DashScope, etc.), Anthropic et Google Gemini. Les transcriptions sont enregistrées par défaut et les fichiers horodatés de sortie et de checkpoint sont créés automatiquement sous `logs/` :
 
 ```bash
-export OPENAI_API_KEY="sk-..."   # ou OPENROUTER_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY
 spof-bench \
   --pack core --groups base \
   --provider openai --model your-model \
-  --max-tool-rounds 12 --workers 8 \
-  --checkpoint ckpt_core_base64.jsonl \
-  --save-transcripts --out eval_out.json
+  --max-tool-rounds 12 --workers 8
 ```
 
 #### Option C — Protocole Modèle de décision (Système-1)
 
-Exécute tout modèle de décision pris en charge selon le protocole principal **Interactive Mode A à budget apparié (`--interactive`, `B = 4/5`, `$0.37–$4.44` pour 64 parties)** ; omettez `--interactive` pour l'ablation contexte complet (`$0.12–$1.58`) :
+Exécute tout modèle de décision pris en charge selon le protocole principal **Interactive Mode A à budget apparié (`--interactive`, `B = 4/5`, `$0.37–$4.44` pour 64 parties)** ; omettez `--interactive` pour l'ablation contexte complet (`$0.12–$1.58`). Les transcriptions, checkpoints et sorties sont enregistrés sous `logs/` par défaut :
 
 ```bash
-# OpenRouter Decisions API — Interactive Mode A principal
-export OPENROUTER_API_KEY="sk-or-..."
+# OpenRouter Decisions API (requiert OPENROUTER_API_KEY) — Interactive Mode A principal
 spof-bench-dm \
   --provider openrouter --model perplexity/pplx-decider-v1.2 \
   --interactive \
-  --pack core --groups base --workers 8 \
-  --checkpoint ckpt_pplx12_int.jsonl --save-transcripts --out eval_pplx12_interactive.json
+  --pack core --groups base --workers 8
 
-# TypeSafe Jev System One API — Interactive Mode A principal
-export TYPESAFE_API_KEY="..."
+# TypeSafe Jev System One API (requiert TYPESAFE_API_KEY) — Interactive Mode A principal
 spof-bench-dm \
   --provider jev --model jev-latest \
   --interactive \
-  --pack core --groups base --workers 8 \
-  --checkpoint ckpt_jev_int.jsonl --save-transcripts --out eval_jev_interactive.json
+  --pack core --groups base --workers 8
 ```
 
 ### 3. Vérification déterministe hors ligne
 
-Avant toute soumission au classement, vérifiez une parité exacte à `0.0000` avec le pack figé et exportez un fichier de soumission compact vérifiable en CI (ne commitez pas de transcriptions brutes volumineuses ni de fichiers `.ckpt.jsonl` dans git) :
+Avant toute soumission au classement, exécutez `spof-bench-verify` avec `--strict-submission` (identique au contrôle CI des PR) pour vérifier une parité exacte à `0.0000` avec le pack figé et exporter un fichier de soumission compact (~300 Ko). Pour les journaux Inspect AI, passez le chemin par défaut `logs/<run>.eval` avec `--export-submission` afin que le vérificateur calcule et remplisse le résumé `profile` requis depuis le replay (ne commitez pas de transcriptions brutes volumineuses ni de fichiers `.ckpt.jsonl` dans git) :
 
 ```bash
+# Journal JSON CLI native / Modèle de décision (écrit sous logs/ par défaut)
 spof-bench-verify \
   --pack core \
-  --eval eval_out.json \
+  --eval logs/<run>/eval_<run>.json \
+  --strict-submission \
+  --export-submission results/submissions/your-model.submission.json
+
+# Journal .eval Inspect AI (écrit sous logs/*.eval par défaut ; --export-submission renseigne profile)
+spof-bench-verify \
+  --pack core \
+  --eval logs/<run>.eval \
   --strict-submission \
   --export-submission results/submissions/your-model.submission.json
 ```
@@ -190,7 +196,7 @@ SPOF-Bench/
 
 Consultez [docs/submission_guide.md](docs/submission_guide.md) et [CONTRIBUTING.md](CONTRIBUTING.md) :
 
-1. **Voie publique (PR vérifiée par replay) :** Exécutez `forkbench_core_v0.7.json` (`--groups base`, 64 parties) via le protocole LLM ou Modèle de décision, vérifiez `max |ΔV_live - ΔV_replay| == 0.0000` avec `verify_replay.py`, puis ouvrez une Pull Request via notre modèle.
+1. **Voie publique (PR vérifiée par replay) :** Exécutez `core` (`--groups base`, 64 parties) via `spof-bench`, `spof-bench-dm` ou Inspect AI (qui enregistrent les journaux dans `logs/` par défaut), vérifiez `max |ΔV_live - ΔV_replay| == 0.0000` avec `spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json` (ou `--eval logs/<run>.eval` pour Inspect AI), puis ouvrez une Pull Request via notre modèle.
 2. **Jeu privé hors distribution (Held-Out) :** Ouvrez une issue avec le modèle [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) pour une évaluation côté serveur sans contamination sur des vocabulaires et graines non publiés (`50 000–59 999`).
 
 ---

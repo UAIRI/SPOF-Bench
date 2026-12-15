@@ -344,6 +344,9 @@ def test_docs_and_submit_html_align_on_commands_api_keys_and_submission_rules() 
         assert "--export-submission" in text, (
             f"{path.name} must require --export-submission"
         )
+        assert "--strict-submission" in text, (
+            f"{path.name} must require --strict-submission"
+        )
         for env_var in required_env_vars:
             assert env_var in text, f"{path.name} must document {env_var}"
 
@@ -361,6 +364,7 @@ def test_docs_and_submit_html_align_on_commands_api_keys_and_submission_rules() 
     assert "spof_bench/spofbench_mini_v07" in steps_text
     assert "spof_bench/spofbench_core_v07" in steps_text
     assert "spof-bench-verify" in steps_text
+    assert "--strict-submission" in steps_text
     assert "--export-submission" in steps_text
     assert "do not commit raw transcripts" in steps_text.lower()
     assert "scripts/verify_replay.py" not in steps_text
@@ -378,6 +382,14 @@ def test_docs_and_submit_html_align_on_commands_api_keys_and_submission_rules() 
     assert "inspect eval spof_bench/spofbench_mini_v07" in llms_full
     assert "inspect eval spof_bench/spofbench_core_v07" in llms_full
     assert "inspect eval forkbench/" not in llms_full
+
+
+def test_resolve_pack_path_missing_error_lists_core_stress() -> None:
+    """Missing-pack FileNotFoundError must list core_stress among valid --pack aliases."""
+    from spof_bench.benchmark_pack import resolve_pack_path
+
+    with pytest.raises(FileNotFoundError, match=r"core\|core_stress\|mini\|clean4t0"):
+        resolve_pack_path("definitely_missing_pack_alias_xyz")
 
 
 def test_runner_user_agent_uses_spof_bench_version() -> None:
