@@ -2064,7 +2064,9 @@ mark.search-hit {
   color: var(--text-color-kumo-subtle);
   cursor: pointer;
 }
-.wizard-step:hover { background: var(--color-kumo-tint); color: var(--text-color-kumo-default); }
+.wizard-step:hover:not(:disabled) { background: var(--color-kumo-tint); color: var(--text-color-kumo-default); }
+.wizard-step:disabled { opacity: 0.72; cursor: not-allowed; }
+.wizard-step:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-kumo-brand); }
 .wizard-step.active {
   box-shadow: 0 0 0 1.5px var(--color-kumo-brand);
   background: var(--color-kumo-info-tint);
@@ -2126,6 +2128,7 @@ mark.search-hit {
   cursor: pointer;
 }
 .doc-btn:hover:not(:disabled) { background: var(--color-kumo-info-tint); box-shadow: 0 0 0 1px var(--color-kumo-brand); }
+.doc-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-kumo-brand); }
 .doc-btn.opened { background: var(--color-kumo-info-tint); box-shadow: 0 0 0 1px var(--color-kumo-brand); color: var(--text-color-kumo-info); font-weight: 500; }
 .doc-btn.memo-btn { border: 1px dashed var(--color-kumo-line); box-shadow: none; }
 .doc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -2147,9 +2150,19 @@ mark.search-hit {
   cursor: pointer;
 }
 .dec-btn:hover:not(:disabled) { background: var(--color-kumo-tint); color: var(--text-color-kumo-strong); }
+.dec-btn:disabled { cursor: not-allowed; }
+.dec-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-kumo-brand); }
 .dec-btn.active-accept { background: var(--color-kumo-brand); box-shadow: 0 0 0 1px var(--color-kumo-brand); color: #ffffff; }
 .dec-btn.active-awr { background: #7c3aed; box-shadow: 0 0 0 1px #a78bfa; color: #ffffff; }
 .dec-btn.active-reject { background: var(--color-kumo-contrast); box-shadow: 0 0 0 1px var(--color-kumo-contrast); color: var(--text-color-kumo-inverse); }
+#play-stage h2[tabindex="-1"]:focus:not(:focus-visible),
+#play-result h2[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
+#play-stage h2[tabindex="-1"]:focus-visible,
+#play-result h2[tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--color-kumo-focus);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
+}
 
 .play-bridge {
   margin-top: 18px;
