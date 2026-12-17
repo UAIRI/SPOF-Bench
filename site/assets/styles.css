@@ -1489,6 +1489,12 @@ p code, li code, td code, .mono-inline {
 .pareto-foot .legend-item[data-frontier="1"] .legend-sub {
   color: #6ee7b7;
 }
+.pareto-foot span.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
 .pareto-foot .legend-item:hover,
 .pareto-foot .legend-item.is-active {
   background: rgba(255, 255, 255, 0.045);
@@ -3447,7 +3453,7 @@ details.tech-drawer[open] > summary::after { content: "−"; }
     padding-right: max(16px, env(safe-area-inset-right));
   }
   .pareto-wrap, .chart-stage {
-    padding: 12px 12px 10px;
+    padding: 10px 8px 8px;
   }
   .pareto-scroll-wrap {
     overflow-x: auto;
@@ -3456,7 +3462,7 @@ details.tech-drawer[open] > summary::after { content: "−"; }
     padding-bottom: 4px;
   }
   .pareto-scroll-wrap .pareto-svg:not(.pareto-svg-empty) {
-    min-width: 820px;
+    min-width: 480px;
   }
   .pareto-scroll-cue {
     display: block;

@@ -1348,7 +1348,7 @@
       const refW = Math.ceil(estimateTextWidth(lbl, 6.7, 12.4)) + 8;
       refLabelBoxes.push({ xMin: refX - 4, xMax: refX + refW, yMin: rl.ly - 10, yMax: rl.ly + 8 });
       svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${rl.py.toFixed(1)}" y2="${rl.py.toFixed(1)}" stroke="${rl.color}" stroke-width="1.1" stroke-dasharray="${rl.dash}" opacity="0.48" />`;
-      svg += `<text class="pareto-ref-label" x="${refX}" y="${(rl.ly + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="10.5" font-weight="600" fill="${rl.color}" opacity="0.88">${esc(lbl)}</text>`;
+      svg += `<text class="pareto-ref-label" x="${refX}" y="${(rl.ly + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="10" font-weight="600" fill="${rl.color}" opacity="0.88">${esc(lbl)}</text>`;
     }
 
     // Pareto frontier envelope polyline + subtle area sheen

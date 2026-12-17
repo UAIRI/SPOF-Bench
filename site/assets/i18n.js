@@ -148,7 +148,7 @@ window.SPOF_I18N = (function () {
       "home.split.cold": "Cold Takeover (4)",
       "home.showAdvanced": "Show full capability metrics",
       "home.pareto.kicker": "Capability profile",
-      "home.pareto.title": "Net gain against selectivity, loss cutting, and primary checks",
+      "home.pareto.title": "Net gain vs. capability metrics",
       "home.pareto.desc": "Hover any badge or row for ±SE bars & full metrics · Dashed lines mark reference policies.",
       "home.pareto.shapeLlm": "Circle badge · Tool-Calling LLM",
       "home.pareto.shapeDm": "Rounded square · Decision Model",
