@@ -324,43 +324,58 @@
     trapsel: {
       label: "Backup Selectivity (pp, Co-Primary)",
       label_zh: "备份签约选择性（百分点，核心主指标）",
+      better: "high",
+      quadEn: "Frontier · High selectivity & gain",
+      quadZh: "前沿区 · 高甄别 × 高收益",
       fmt: (v) => `${v >= 0 ? "+" : ""}${Math.round(v)}pp`,
       getX: (m) => getSplit(m).trap_sel_plain ?? 0,
       minSpan: 18,
-      padRatio: 0.22,
+      padRatio: 0.14,
     },
     actrec: {
       label: "Loss-Cut Rate on Failing Active Contracts (%)",
       label_zh: "在手故障合同主动止损率 (%)",
+      better: "high",
+      quadEn: "Frontier · Strong loss cutting & gain",
+      quadZh: "前沿区 · 强止损 × 高收益",
       fmt: (v) => `${Math.round(v)}%`,
       getX: (m) => getSplit(m).active_recall ?? 0,
-      minSpan: 30,
-      padRatio: 0.16,
+      minSpan: 24,
+      padRatio: 0.14,
       clampMin: 0,
       clampMax: 100,
     },
     probe: {
       label: "Primary-Doc Share of Checks (%)",
       label_zh: "一手文档核查占比 (%)",
+      better: "high",
+      quadEn: "Primary-filing frontier",
+      quadZh: "一手查档密集前沿",
       fmt: (v) => `${Math.round(v)}%`,
       getX: (m) => getSplit(m).underlying_probe_pct ?? 0,
-      minSpan: 40,
-      padRatio: 0.12,
+      minSpan: 35,
+      padRatio: 0.1,
       clampMin: 0,
       clampMax: 100,
     },
     d3: {
       label: "2-Hop Multi-Relay Net Gain ($k)",
       label_zh: "两层穿透净收益 ($k)",
+      better: "high",
+      quadEn: "2-Hop resilience frontier",
+      quadZh: "两层抗衰减前沿",
       fmt: (v) => (v > 0 ? `+$${Math.round(v)}k` : v < 0 ? `-$${Math.abs(Math.round(v))}k` : "$0"),
       getX: (m) => m.d3_delta_v,
       minSpan: 200,
-      padRatio: 0.18,
+      padRatio: 0.14,
     },
     cost: {
       labelKey: "lb.axis.cost",
       label: "Normalized Run Cost (USD, All 64, log scale)",
       label_zh: "折算运行成本（美元，全 64 局，对数坐标）",
+      better: "low",
+      quadEn: "Efficiency frontier · Low cost & high gain",
+      quadZh: "前沿区 · 极低成本 × 高收益",
       scale: "log10",
       fmt: (v) => {
         if (!Number.isFinite(v)) return "—";
@@ -378,10 +393,13 @@
       labelKey: "lb.axis.tokens",
       label: "Total Tokens (M, All 64)",
       label_zh: "总消耗 Token（百万，全 64 局）",
+      better: "low",
+      quadEn: "Token-efficiency frontier",
+      quadZh: "低 Token 高效前沿",
       fmt: (v) => `${v}M`,
       getX: (m) => toFiniteNumber(m.total_tokens_m),
       minSpan: 10,
-      padRatio: 0.14,
+      padRatio: 0.12,
       clampMin: 0,
     },
   };
@@ -949,22 +967,185 @@
     return "—";
   }
 
-  function formatLegendSubtitle(m, zh) {
-    const fam = m.family || getProviderBrand(m).name;
-    if (m.is_decision_model) {
-      const dmTag = zh ? (m.edition_badge_zh || "决策型模型") : (m.edition_badge || "Decision Model");
-      return `${fam} · ${dmTag}`;
+  function extractBrandBadgeSvg(m) {
+    const brand = getProviderBrand(m);
+    const svgStr = String(brand.svg || "");
+    const openMatch = svgStr.match(/^<svg([^>]*)>/i);
+    const openAttrs = openMatch ? openMatch[1] : "";
+    const keptAttrs = [];
+    for (const attr of ["fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin"]) {
+      const mAttr = openAttrs.match(new RegExp(`\\b${attr}="([^"]+)"`, "i"));
+      if (mAttr) keptAttrs.push(`${attr}="${mAttr[1]}"`);
     }
-    if (m.key === "qwen-max") {
-      return zh ? `${fam} · 非推理` : `${fam} · non-reasoning`;
+    let inner = svgStr.replace(/^<svg[^>]*>/i, "").replace(/<\/svg>\s*$/i, "");
+    // Ensure dark-tile chart badges keep strong icon contrast across every vendor
+    if (brand.tone === "light") {
+      inner = inner.replace(/#0F1117/gi, "#E2E8F0");
     }
-    return fam;
+    return {
+      attrs: keptAttrs.length ? " " + keptAttrs.join(" ") : "",
+      inner,
+    };
   }
 
-  function renderLegend(plotModels) {
+  function computeParetoFrontier(nodes, better) {
+    if (!Array.isArray(nodes) || nodes.length === 0) return [];
+    const sorted = [...nodes].sort((a, b) =>
+      better === "low"
+        ? a.xVal - b.xVal || b.yVal - a.yVal
+        : b.xVal - a.xVal || b.yVal - a.yVal
+    );
+    const front = [];
+    let bestY = -Infinity;
+    for (const node of sorted) {
+      if (node.yVal > bestY + 1e-6) {
+        front.push(node);
+        bestY = node.yVal;
+      }
+    }
+    return front.sort((a, b) => a.cx - b.cx);
+  }
+
+  function shortLandmarkName(m) {
+    const label = String((m && m.label) || "");
+    const clean = label.replace(/\s*\(Med\)|\s*\(high\)|\s*\(non-R\)/gi, "").trim();
+    const low = clean.toLowerCase();
+    if (low === "perplexity decider v1.2") return "Perplexity V1.2";
+    if (low.startsWith("deepseek-v4.1-flash-1214")) return "DeepSeek-1214";
+    if (low.startsWith("deepseek-v4.1-flash")) return "DeepSeek-1017";
+    if (clean.length <= 23) return clean;
+    return clean.slice(0, 21) + "…";
+  }
+
+  function placeLandmarkPills(plotNodes, frontierKeys, refLabelBoxes, bounds) {
+    if (!plotNodes || plotNodes.length === 0) return [];
+    const pillH = 22;
+    const minX = bounds.left;
+    const maxX = bounds.right;
+    const minY = bounds.top;
+    const maxY = bounds.bottom;
+
+    // Select up to 6 key landmark models (frontier + top-2 Net Gain + notable anchor + lowest anchor)
+    const byGain = [...plotNodes].sort((a, b) => b.yVal - a.yVal);
+    const landmarkSet = new Set();
+    if (plotNodes.length <= 5) {
+      for (const n of plotNodes) landmarkSet.add(n.key);
+    } else {
+      for (const k of frontierKeys) landmarkSet.add(k);
+      if (byGain[0]) landmarkSet.add(byGain[0].key);
+      if (byGain[1]) landmarkSet.add(byGain[1].key);
+      if (plotNodes.some((n) => n.key === "gemini-decision-2-dm")) landmarkSet.add("gemini-decision-2-dm");
+      const last = byGain[byGain.length - 1];
+      if (last && last.yVal < 0) landmarkSet.add(last.key);
+    }
+
+    const candidates = plotNodes
+      .filter((n) => landmarkSet.has(n.key))
+      .sort((a, b) => (frontierKeys.has(b.key) ? 1 : 0) - (frontierKeys.has(a.key) ? 1 : 0) || b.yVal - a.yVal);
+
+    const badgeObstacles = plotNodes.map((n) => ({
+      key: n.key,
+      cx: n.cx,
+      cy: n.cy,
+      r: n.r,
+    }));
+
+    const placed = [];
+    const hardClear = (box, ownKey) => {
+      if (box.xMin < minX || box.xMax > maxX || box.yMin < minY || box.yMax > maxY) return false;
+      for (const rf of refLabelBoxes) {
+        if (boxesOverlap(box, rf, 4, 3)) return false;
+      }
+      for (const prev of placed) {
+        if (boxesOverlap(box, prev.box, 5, 3)) return false;
+      }
+      for (const mk of badgeObstacles) {
+        if (mk.key === ownKey) continue;
+        if (boxHitsMarker(box, mk, 3.5)) return false;
+      }
+      return true;
+    };
+
+    for (const node of candidates) {
+      const text = shortLandmarkName(node.m);
+      const w = Math.ceil(estimateTextWidth(text, 6.9, 12.6)) + 16;
+      const gap = node.r + 5.5;
+      const diag = node.r + 4.5;
+      const clampedX = Math.max(minX, Math.min(maxX - w, node.cx - w / 2));
+      const isTopGain = byGain[0] && node.key === byGain[0].key;
+      const topSlot = { xMin: clampedX, yMin: node.cy - gap - pillH };
+      const rightSlot = { xMin: node.cx + gap, yMin: node.cy - pillH / 2 };
+      const leftSlot = { xMin: node.cx - gap - w, yMin: node.cy - pillH / 2 };
+      const botSlot = { xMin: clampedX, yMin: node.cy + gap };
+      const slots = isTopGain
+        ? [
+            topSlot,
+            rightSlot,
+            leftSlot,
+            botSlot,
+            { xMin: maxX - w, yMin: node.cy - gap - pillH },
+            { xMin: maxX - w, yMin: node.cy + gap },
+            { xMin: node.cx + diag, yMin: node.cy - diag - pillH },
+            { xMin: node.cx - diag - w, yMin: node.cy - diag - pillH },
+          ]
+        : [
+            rightSlot,
+            leftSlot,
+            topSlot,
+            botSlot,
+            { xMin: maxX - w, yMin: node.cy - gap - pillH },
+            { xMin: maxX - w, yMin: node.cy + gap },
+            { xMin: node.cx + node.r - w, yMin: node.cy - gap - pillH },
+            { xMin: node.cx + node.r - w, yMin: node.cy + gap },
+            { xMin: node.cx - node.r, yMin: node.cy - gap - pillH },
+            { xMin: node.cx - node.r, yMin: node.cy + gap },
+            { xMin: node.cx + diag, yMin: node.cy - diag - pillH },
+            { xMin: node.cx - diag - w, yMin: node.cy - diag - pillH },
+            { xMin: node.cx + diag, yMin: node.cy + diag },
+            { xMin: node.cx - diag - w, yMin: node.cy + diag },
+          ];
+      let chosen = null;
+      for (const s of slots) {
+        const box = { xMin: s.xMin, xMax: s.xMin + w, yMin: s.yMin, yMax: s.yMin + pillH };
+        if (hardClear(box, node.key)) {
+          chosen = box;
+          break;
+        }
+      }
+      if (chosen) {
+        placed.push({
+          node,
+          text,
+          isFrontier: frontierKeys.has(node.key),
+          box: chosen,
+          w,
+          h: pillH,
+        });
+      }
+    }
+    return placed;
+  }
+
+  function formatLegendSubtitle(m, zh, isFrontier) {
+    const fam = m.family || getProviderBrand(m).name;
+    let base = fam;
+    if (m.is_decision_model) {
+      const dmTag = zh ? (m.edition_badge_zh || "决策型模型") : (m.edition_badge || "Decision Model");
+      base = `${fam} · ${dmTag}`;
+    } else if (m.key === "qwen-max") {
+      base = zh ? `${fam} · 非推理` : `${fam} · non-reasoning`;
+    }
+    if (isFrontier) {
+      return `${base} · ${zh ? "前沿" : "Frontier"}`;
+    }
+    return base;
+  }
+
+  function renderLegend(plotModels, frontierKeys) {
     const host = document.getElementById("pareto-legend-items");
     if (!host) return;
     const zh = isZh();
+    const fSet = frontierKeys instanceof Set ? frontierKeys : new Set();
     if (host.classList) host.classList.remove("has-hover");
 
     if (!plotModels || plotModels.length === 0) {
@@ -981,11 +1162,12 @@
       .map((m, idx) => {
         const s = getSplit(m);
         const isDm = Boolean(m.is_decision_model);
+        const isFront = fSet.has(m.key);
         const color = safeColor(m.color);
-        const sub = formatLegendSubtitle(m, zh);
+        const sub = formatLegendSubtitle(m, zh, isFront);
         const xTxt = fmtLegendXMetric(m);
         const valCls = fmtValClass(s.delta_v);
-        return `<div class="legend-item" data-model-key="${esc(m.key)}" role="button" tabindex="0"><span class="legend-rank">${idx + 1}.</span>${renderProviderLogo(m)}<span class="legend-identity"><span class="legend-name">${esc(m.label)}</span><span class="legend-sub">${esc(sub)}</span></span><span class="legend-metrics"><span class="legend-primary ${valCls}">${esc(fmtMoneyK(s.delta_v))}</span><span class="legend-secondary">${esc(xTxt)}</span></span><span class="dot${isDm ? " model-dot-diamond" : ""}" style="background:${color}"></span></div>`;
+        return `<div class="legend-item" data-model-key="${esc(m.key)}" data-frontier="${isFront ? "1" : "0"}" role="button" tabindex="0"><span class="legend-rank">${idx + 1}.</span>${renderProviderLogo(m)}<span class="legend-identity"><span class="legend-name">${esc(m.label)}</span><span class="legend-sub">${esc(sub)}</span></span><span class="legend-metrics"><span class="legend-primary ${valCls}">${esc(fmtMoneyK(s.delta_v))}</span><span class="legend-secondary">${esc(xTxt)}</span></span><span class="dot${isDm ? " model-dot-diamond" : ""}" style="background:${color}"></span></div>`;
       })
       .join("");
   }
@@ -1003,7 +1185,7 @@
 
     const W = 1000;
     const H = 540;
-    const pad = { top: 36, right: 178, bottom: 58, left: 76 };
+    const pad = { top: 42, right: 132, bottom: 58, left: 76 };
     const pw = W - pad.left - pad.right;
     const ph = H - pad.top - pad.bottom;
 
@@ -1032,20 +1214,37 @@
       return true;
     });
 
-    renderLegend(plotModels);
-
     const isEmpty = plotModels.length === 0;
 
-    // Dynamic Y domain from models (with SE) + visible reference lines
+    // Tight data-hugging Y domain: keep Balanced-Ref as an off-chart top pill when far above plotted models
+    const modelYVals = plotModels.map((m) => getSplit(m).delta_v);
+    const maxModelY = modelYVals.length ? Math.max(...modelYVals) : 500;
+    const minModelY = modelYVals.length ? Math.min(...modelYVals) : -300;
     const yVals = [];
     for (const m of plotModels) {
       const s = getSplit(m);
-      yVals.push(s.delta_v + (s.se || 0), s.delta_v - (s.se || 0));
+      const padSe = Math.min(45, (s.se || 0) * 0.5);
+      yVals.push(s.delta_v + padSe, s.delta_v - padSe);
     }
-    for (const r of activeRefs) yVals.push(r.val);
-    const yB = niceBounds(yVals, 0.08, 300);
 
-    // Dynamic X domain from models so future models never clip
+    const inCanvasRefs = [];
+    let topOffChartRef = null;
+    for (const r of activeRefs) {
+      if (r.key === "balanced_ref" && !isEmpty && r.val > maxModelY + 120) {
+        topOffChartRef = r;
+        continue;
+      }
+      if (r.key === "overcautious_all_red" && !isEmpty && r.val < minModelY - 120) {
+        continue;
+      }
+      inCanvasRefs.push(r);
+      if (r.key === "fair_ref" || r.key === "do_nothing") {
+        yVals.push(r.val);
+      }
+    }
+    const yB = niceBounds(yVals, 0.08, 280);
+
+    // Dynamic X domain tightly framing plotted models
     const xVals = plotModels.map((m) => cfg.getX(m));
     const xB = cfg.scale === "log10"
       ? niceLogBounds(xVals)
@@ -1056,21 +1255,87 @@
       ? (x) => pad.left + ((Math.log10(x) - xB.minLog) / (xB.maxLog - xB.minLog)) * pw
       : (x) => pad.left + ((x - xB.min) / (xB.max - xB.min)) * pw;
 
-    let svg = `<svg class="pareto-svg${isEmpty ? " pareto-svg-empty" : ""}" viewBox="0 0 ${W} ${H}" role="img" aria-label="SPOF-Bench Capability Profile Plot">`;
+    // Build plotted nodes first so we can compute exact Pareto frontier & pass frontierKeys to renderLegend
+    const rawNodes = plotModels.map((m) => {
+      const s = getSplit(m);
+      const xVal = cfg.getX(m);
+      const yVal = s.delta_v;
+      const cx = xScale(xVal);
+      const cy = yScale(yVal);
+      const yTop = Math.max(pad.top + 2, yScale(yVal + (s.se || 0)));
+      const yBot = Math.min(H - pad.bottom - 2, yScale(yVal - (s.se || 0)));
+      const isDm = Boolean(m.is_decision_model);
+      const isHi = state.highlightedKey === m.key || state.expandedKey === m.key;
+      const color = safeColor(m.color);
+      const subMeta =
+        state.xAxis === "cost"
+          ? `${fmtMoneyK(yVal)} · ${fmtCost(normalizeCost(m))}`
+          : state.xAxis === "tokens"
+          ? `${fmtMoneyK(yVal)} · ${fmtTokens(m.total_tokens_m)}`
+          : m.is_full_context
+          ? `${fmtMoneyK(yVal)} · ${zh ? "全量披露" : "Full-Ctx"}`
+          : m.is_decision_model
+          ? `${fmtMoneyK(yVal)} · ${zh ? "决策型模型" : "Decision Model"}`
+          : Number.isFinite(s.underlying_probe_pct)
+          ? `${fmtMoneyK(yVal)} · ${zh ? "一手" : "Prim"} ${s.underlying_probe_pct}%`
+          : `${fmtMoneyK(yVal)} · ${zh ? "一手" : "Prim"} —`;
+      return { m, key: m.key, xVal, yVal, cx, cy, yTop, yBot, isDm, isHi, color, subMeta, r: 11.5 };
+    });
+
+    const frontierNodes = computeParetoFrontier(rawNodes, cfg.better || "high");
+    const frontierKeys = new Set(frontierNodes.map((n) => n.key));
+    const plotNodes = rawNodes.map((n) => ({
+      ...n,
+      isFrontier: frontierKeys.has(n.key),
+      r: frontierKeys.has(n.key) ? 13 : 11.5,
+    }));
+
+    renderLegend(plotModels, frontierKeys);
+
+    let svg = `<svg class="pareto-svg${isEmpty ? " pareto-svg-empty" : ""}" viewBox="0 0 ${W} ${H}" role="img" aria-label="SPOF-Bench Capability Frontier Plot">`;
+    svg += `<defs>
+      <linearGradient id="spofFrontierFill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#10b981" stop-opacity="0.14" />
+        <stop offset="100%" stop-color="#10b981" stop-opacity="0.0" />
+      </linearGradient>
+    </defs>`;
 
     svg += `<g class="pareto-dimmable">`;
+    // Subtle optimal-corner quadrant tint
+    if (!isEmpty) {
+      const fairRefObj = activeRefs.find((r) => r.key === "fair_ref");
+      const quadY = fairRefObj && fairRefObj.val > yB.min && fairRefObj.val < yB.max
+        ? yScale(fairRefObj.val)
+        : pad.top + ph * 0.45;
+      const quadTxt = zh ? cfg.quadZh : cfg.quadEn;
+      if (cfg.better === "low") {
+        const quadW = pw * 0.44;
+        svg += `<rect x="${pad.left}" y="${pad.top}" width="${quadW.toFixed(1)}" height="${Math.max(24, quadY - pad.top).toFixed(1)}" rx="6" fill="rgba(16,185,129,0.036)" />`;
+        if (quadTxt) {
+          svg += `<text x="${pad.left + 10}" y="${pad.top + 17}" text-anchor="start" font-size="10.5" font-weight="500" fill="#34d399" fill-opacity="0.62">${esc(quadTxt)}</text>`;
+        }
+      } else {
+        const quadX = pad.left + pw * 0.56;
+        svg += `<rect x="${quadX.toFixed(1)}" y="${pad.top}" width="${(pw * 0.44).toFixed(1)}" height="${Math.max(24, quadY - pad.top).toFixed(1)}" rx="6" fill="rgba(16,185,129,0.036)" />`;
+        if (quadTxt) {
+          svg += `<text x="${W - pad.right - 10}" y="${pad.top + 17}" text-anchor="end" font-size="10.5" font-weight="500" fill="#34d399" fill-opacity="0.62">${esc(quadTxt)}</text>`;
+        }
+      }
+    }
+
     for (const yt of yB.ticks) {
       const py = yScale(yt);
       const isZero = Math.abs(yt) < 0.01;
-      svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${py.toFixed(1)}" y2="${py.toFixed(1)}" stroke="${isZero ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.075)"}" stroke-width="${isZero ? 1.25 : 1}"${isZero ? "" : ' stroke-dasharray="3,3"'} />`;
+      svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${py.toFixed(1)}" y2="${py.toFixed(1)}" stroke="${isZero ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.06)"}" stroke-width="${isZero ? 1.2 : 1}"${isZero ? "" : ' stroke-dasharray="3,4"'} />`;
     }
     for (const xt of xB.ticks) {
       const px = xScale(xt);
-      svg += `<line x1="${px.toFixed(1)}" x2="${px.toFixed(1)}" y1="${pad.top}" y2="${H - pad.bottom}" stroke="rgba(255,255,255,0.07)" stroke-width="1" stroke-dasharray="3,3" />`;
+      svg += `<line x1="${px.toFixed(1)}" x2="${px.toFixed(1)}" y1="${pad.top}" y2="${H - pad.bottom}" stroke="rgba(255,255,255,0.05)" stroke-width="1" stroke-dasharray="3,4" />`;
     }
 
-    // De-overlap right-hand reference line labels and record them as hard obstacles
-    const refPlaced = activeRefs
+    // In-canvas reference lines (clamped cleanly inside plot Y bounds)
+    const visibleRefs = inCanvasRefs.filter((r) => r.val >= yB.min && r.val <= yB.max);
+    const refPlaced = visibleRefs
       .map((rl) => ({ ...rl, py: yScale(rl.val), ly: yScale(rl.val) }))
       .sort((a, b) => a.py - b.py);
     for (let i = 1; i < refPlaced.length; i++) {
@@ -1082,8 +1347,18 @@
       const refX = W - pad.right + 8;
       const refW = Math.ceil(estimateTextWidth(lbl, 6.7, 12.4)) + 8;
       refLabelBoxes.push({ xMin: refX - 4, xMax: refX + refW, yMin: rl.ly - 10, yMax: rl.ly + 8 });
-      svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${rl.py.toFixed(1)}" y2="${rl.py.toFixed(1)}" stroke="${rl.color}" stroke-width="1.15" stroke-dasharray="${rl.dash}" opacity="0.55" />`;
-      svg += `<text class="pareto-ref-label" x="${refX}" y="${(rl.ly + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="10.5" font-weight="600" fill="${rl.color}">${esc(lbl)}</text>`;
+      svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${rl.py.toFixed(1)}" y2="${rl.py.toFixed(1)}" stroke="${rl.color}" stroke-width="1.1" stroke-dasharray="${rl.dash}" opacity="0.48" />`;
+      svg += `<text class="pareto-ref-label" x="${refX}" y="${(rl.ly + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="10" font-weight="600" fill="${rl.color}" opacity="0.88">${esc(lbl)}</text>`;
+    }
+
+    // Pareto frontier envelope polyline + subtle area sheen
+    if (!isEmpty && frontierNodes.length >= 2) {
+      const polyPts = frontierNodes.map((n) => `${n.cx.toFixed(1)},${n.cy.toFixed(1)}`).join(" ");
+      const firstN = frontierNodes[0];
+      const lastN = frontierNodes[frontierNodes.length - 1];
+      const areaPts = `${firstN.cx.toFixed(1)},${(H - pad.bottom).toFixed(1)} ${polyPts} ${lastN.cx.toFixed(1)},${(H - pad.bottom).toFixed(1)}`;
+      svg += `<polygon class="pareto-frontier-area" points="${areaPts}" fill="url(#spofFrontierFill)" />`;
+      svg += `<polyline class="pareto-frontier-line" points="${polyPts}" fill="none" stroke="#10b981" stroke-width="1.75" stroke-dasharray="5,4" stroke-opacity="0.72" />`;
     }
     svg += `</g>`;
 
@@ -1107,39 +1382,22 @@
         : (zh ? "全部 64 局 (Core Base-64)" : "All 64 Games (Core Base-64)");
 
     const xAxisLabel = cfg.labelKey ? t(cfg.labelKey, zh ? cfg.label_zh : cfg.label) : zh ? cfg.label_zh : cfg.label;
-    svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${H - pad.bottom}" y2="${H - pad.bottom}" stroke="rgba(255,255,255,0.16)" stroke-width="1" />`;
-    svg += `<line x1="${pad.left}" x2="${pad.left}" y1="${pad.top}" y2="${H - pad.bottom}" stroke="rgba(255,255,255,0.16)" stroke-width="1" />`;
+    svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${H - pad.bottom}" y2="${H - pad.bottom}" stroke="rgba(255,255,255,0.14)" stroke-width="1" />`;
+    svg += `<line x1="${pad.left}" x2="${pad.left}" y1="${pad.top}" y2="${H - pad.bottom}" stroke="rgba(255,255,255,0.14)" stroke-width="1" />`;
     svg += `<text x="${pad.left + pw / 2}" y="${H - 14}" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">${esc(xAxisLabel)}</text>`;
     svg += `<text x="20" y="${pad.top + ph / 2}" text-anchor="middle" transform="rotate(-90 20 ${pad.top + ph / 2})" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">${zh ? "平均净收益 ($k)" : "Mean Net Gain ($k)"}</text>`;
-    svg += `<g class="pareto-dimmable"><text x="${pad.left}" y="${pad.top - 14}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(splitTitleTag)}</text></g>`;
+    svg += `<g class="pareto-dimmable"><text x="${pad.left}" y="${pad.top - 16}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(splitTitleTag)}</text>`;
 
-    // First pass: collect all plotted marker positions and label metrics so every marker is a hard obstacle
-    const plotNodes = plotModels.map((m) => {
-      const s = getSplit(m);
-      const cx = xScale(cfg.getX(m));
-      const cy = yScale(s.delta_v);
-      const yTop = yScale(s.delta_v + (s.se || 0));
-      const yBot = yScale(s.delta_v - (s.se || 0));
-      const isDm = Boolean(m.is_decision_model);
-      const r = computeMarkerRadius(m, s, state.xAxis);
-      const isHi = state.highlightedKey === m.key || state.expandedKey === m.key;
-      const color = safeColor(m.color);
-      const titleText = shortChartLabel(m.label);
-      const subMeta =
-        state.xAxis === "cost"
-          ? `${fmtMoneyK(s.delta_v)} · ${fmtCost(normalizeCost(m))}`
-          : state.xAxis === "tokens"
-          ? `${fmtMoneyK(s.delta_v)} · ${fmtTokens(m.total_tokens_m)}`
-          : m.is_full_context
-          ? `${fmtMoneyK(s.delta_v)} · ${zh ? "全量披露" : "Full-Ctx"}`
-          : m.is_decision_model
-          ? `${fmtMoneyK(s.delta_v)} · ${zh ? "决策型模型" : "Decision Model"}`
-          : Number.isFinite(s.underlying_probe_pct)
-          ? `${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} ${s.underlying_probe_pct}%`
-          : `${fmtMoneyK(s.delta_v)} · ${zh ? "一手" : "Prim"} —`;
-      const estW = estimateLabelWidth(titleText, subMeta);
-      return { m, key: m.key, cx, cy, yTop, yBot, isDm, r, isHi, color, titleText, subMeta, estW, boxH: LABEL_BOX_H };
-    });
+    // Sleek top-right off-chart reference badge when Balanced-Ref sits above the plotted cluster
+    if (topOffChartRef) {
+      const pillTxt = `↑ ${zh ? topOffChartRef.labelZh : topOffChartRef.labelEn} ${fmtRoundK(topOffChartRef.val)}`;
+      const pillW = Math.ceil(estimateTextWidth(pillTxt, 6.6, 12.2)) + 16;
+      const pillX = W - pad.right - pillW;
+      const pillY = pad.top - 29;
+      svg += `<rect x="${pillX}" y="${pillY}" width="${pillW}" height="20" rx="10" fill="rgba(16,185,129,0.1)" stroke="rgba(52,211,153,0.34)" stroke-width="1" />`;
+      svg += `<text x="${(pillX + pillW / 2).toFixed(1)}" y="${(pillY + 13.5).toFixed(1)}" text-anchor="middle" font-family="var(--mono)" font-size="10.2" font-weight="600" fill="#6ee7b7">${esc(pillTxt)}</text>`;
+    }
+    svg += `</g>`;
 
     const labelBounds = {
       left: pad.left + 4,
@@ -1147,50 +1405,61 @@
       top: pad.top + 4,
       bottom: H - pad.bottom - 4,
     };
-    const placedItems = placeParetoLabels(plotNodes, refLabelBoxes, labelBounds);
+    const landmarkPills = placeLandmarkPills(plotNodes, frontierKeys, refLabelBoxes, labelBounds);
 
     let errorBarsSvg = "";
-    let connectorsSvg = "";
     let markersSvg = "";
     let labelsSvg = "";
     const nodeByKey = {};
 
-    for (const item of placedItems) {
-      const { node, anchor, lx, ly, subY, conn } = item;
-      const { key, cx, cy, yTop, yBot, isDm, r, isHi, color, titleText, subMeta } = node;
+    // Draw non-frontier badges first, frontier & highlighted badges on top
+    const drawOrder = [...plotNodes].sort(
+      (a, b) => (a.isFrontier ? 1 : 0) - (b.isFrontier ? 1 : 0) || (a.isHi ? 1 : 0) - (b.isHi ? 1 : 0)
+    );
+
+    for (const node of drawOrder) {
+      const { m, key, cx, cy, yTop, yBot, isDm, isFrontier, r, isHi, color, subMeta } = node;
       nodeByKey[key] = node;
 
-      errorBarsSvg += `<g class="pareto-errorbar" data-key="${esc(key)}">`;
-      errorBarsSvg += `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.2" opacity="0.38" />`;
-      errorBarsSvg += `<line x1="${(cx - 3).toFixed(1)}" x2="${(cx + 3).toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yTop.toFixed(1)}" stroke="${color}" stroke-width="1.2" opacity="0.5" />`;
-      errorBarsSvg += `<line x1="${(cx - 3).toFixed(1)}" x2="${(cx + 3).toFixed(1)}" y1="${yBot.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.2" opacity="0.5" />`;
+      errorBarsSvg += `<g class="pareto-errorbar${isHi ? " is-selected" : ""}" data-key="${esc(key)}">`;
+      errorBarsSvg += `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.5" />`;
+      errorBarsSvg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yTop.toFixed(1)}" stroke="${color}" stroke-width="1.5" />`;
+      errorBarsSvg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yBot.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.5" />`;
       errorBarsSvg += `</g>`;
 
-      if (conn.show) {
-        connectorsSvg += `<line class="pareto-label-connector" data-key="${esc(key)}" x1="${conn.x1.toFixed(1)}" y1="${conn.y1.toFixed(1)}" x2="${conn.x2.toFixed(1)}" y2="${conn.y2.toFixed(1)}" stroke="${color}" stroke-width="1.1" stroke-dasharray="2.5,2.5" opacity="0.55" />`;
-      }
+      const iconScale = isFrontier ? 0.68 : 0.6;
+      const iconOff = 12 * iconScale;
+      const brandBadge = extractBrandBadgeSvg(m);
 
-      if (isHi) {
-        markersSvg += `<circle class="pareto-selected-ring" data-key="${esc(key)}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r + 5).toFixed(1)}" fill="${color}" opacity="0.22" stroke="${color}" stroke-width="1" stroke-opacity="0.55" />`;
+      markersSvg += `<g class="pareto-node" data-key="${esc(key)}" data-cx="${cx.toFixed(1)}" data-cy="${cy.toFixed(1)}" data-r="${r.toFixed(1)}" data-is-dm="${isDm ? "1" : "0"}" data-frontier="${isFrontier ? "1" : "0"}" data-selected="${isHi ? "1" : "0"}" style="cursor:pointer;">`;
+      markersSvg += `<title>${esc(`${m.label} · ${subMeta}`)}</title>`;
+      if (isFrontier || isHi) {
+        const haloR = r + 3.5;
+        markersSvg += isDm
+          ? `<rect class="pareto-frontier-halo" x="${(cx - haloR).toFixed(1)}" y="${(cy - haloR).toFixed(1)}" width="${(haloR * 2).toFixed(1)}" height="${(haloR * 2).toFixed(1)}" rx="8.5" fill="none" stroke="${color}" stroke-opacity="${isHi ? "0.7" : "0.42"}" stroke-width="${isHi ? "1.6" : "1.2"}" />`
+          : `<circle class="pareto-frontier-halo" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${haloR.toFixed(1)}" fill="none" stroke="${color}" stroke-opacity="${isHi ? "0.7" : "0.42"}" stroke-width="${isHi ? "1.6" : "1.2"}" />`;
       }
+      markersSvg += isDm
+        ? `<rect class="pareto-badge-shell" x="${(cx - r).toFixed(1)}" y="${(cy - r).toFixed(1)}" width="${(r * 2).toFixed(1)}" height="${(r * 2).toFixed(1)}" rx="6" fill="#12151e" stroke="${color}" stroke-width="${isFrontier || isHi ? "1.85" : "1.35"}" />`
+        : `<circle class="pareto-badge-shell" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="#12151e" stroke="${color}" stroke-width="${isFrontier || isHi ? "1.85" : "1.35"}" />`;
+      markersSvg += `<g class="pareto-badge-icon" transform="translate(${(cx - iconOff).toFixed(2)}, ${(cy - iconOff).toFixed(2)}) scale(${iconScale})"${brandBadge.attrs}>${brandBadge.inner}</g>`;
+      markersSvg += `</g>`;
+    }
 
-      if (isDm) {
-        markersSvg += `<polygon class="pareto-node" data-key="${esc(key)}" points="${cx.toFixed(1)},${(cy - r).toFixed(1)} ${(cx + r).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + r).toFixed(1)} ${(cx - r).toFixed(1)},${cy.toFixed(1)}" fill="${color}" stroke="var(--bg)" stroke-width="1.8" style="cursor:pointer;" />`;
-      } else {
-        markersSvg += `<circle class="pareto-node" data-key="${esc(key)}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${color}" stroke="var(--bg)" stroke-width="1.8" style="cursor:pointer;" />`;
-      }
-
-      labelsSvg += `<text class="pareto-label-title" data-key="${esc(key)}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="#ffffff">${esc(titleText)}</text>`;
-      labelsSvg += `<text class="pareto-label-sub" data-key="${esc(key)}" x="${lx.toFixed(1)}" y="${subY.toFixed(1)}" text-anchor="${anchor}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(subMeta)}</text>`;
+    for (const pill of landmarkPills) {
+      const { node, text, isFrontier, box, w, h } = pill;
+      labelsSvg += `<g class="pareto-landmark-pill" data-key="${esc(node.key)}" data-xmin="${box.xMin.toFixed(1)}" data-xmax="${box.xMax.toFixed(1)}" data-ymin="${box.yMin.toFixed(1)}" data-ymax="${box.yMax.toFixed(1)}">`;
+      labelsSvg += `<rect x="${box.xMin.toFixed(1)}" y="${box.yMin.toFixed(1)}" width="${w.toFixed(1)}" height="${h}" rx="5" fill="rgba(12,15,22,0.9)" stroke="${isFrontier ? "rgba(52,211,153,0.42)" : "rgba(255,255,255,0.14)"}" stroke-width="1" />`;
+      labelsSvg += `<text class="pareto-label-title" data-key="${esc(node.key)}" x="${(box.xMin + w / 2).toFixed(1)}" y="${(box.yMin + 14.5).toFixed(1)}" text-anchor="middle" font-family="var(--mono)" font-size="10.8" font-weight="600" fill="${isFrontier ? "#ecfdf5" : "#d4d4d8"}">${esc(text)}</text>`;
+      labelsSvg += `</g>`;
     }
 
     svg += `<g class="pareto-crosshairs" style="display:none;pointer-events:none;">`;
     svg += `<line class="pareto-xhair pareto-xhair-v" x1="0" x2="0" y1="${pad.top}" y2="${H - pad.bottom}" stroke="rgba(255,255,255,0.34)" stroke-width="1" stroke-dasharray="3,3" />`;
     svg += `<line class="pareto-xhair pareto-xhair-h" x1="${pad.left}" x2="${W - pad.right}" y1="0" y2="0" stroke="rgba(255,255,255,0.34)" stroke-width="1" stroke-dasharray="3,3" />`;
-    svg += `<circle class="pareto-xhair-halo" cx="0" cy="0" r="10" fill="none" stroke="#ffffff" stroke-width="1.5" opacity="0.7" />`;
+    svg += `<circle class="pareto-xhair-halo" cx="0" cy="0" r="16" fill="none" stroke="#ffffff" stroke-width="1.5" opacity="0.7" />`;
     svg += `</g>`;
     svg += `<g class="pareto-errorbars">${errorBarsSvg}</g>`;
-    svg += `<g class="pareto-connectors">${connectorsSvg}</g>`;
     svg += `<g class="pareto-markers">${markersSvg}</g>`;
     svg += `<g class="pareto-labels">${labelsSvg}</g>`;
     svg += `</svg>`;
@@ -2148,6 +2417,8 @@
     shortChartLabel,
     estimateLabelWidth,
     computeMarkerRadius,
+    computeParetoFrontier,
+    placeLandmarkPills,
     placeParetoLabels,
   };
 
