@@ -1181,19 +1181,34 @@ p code, li code, td code, .mono-inline {
   stroke-linejoin: round;
   pointer-events: none;
 }
+.pareto-landmark-pill {
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+.pareto-landmark-pill .pareto-label-title {
+  stroke: none;
+}
 .pareto-label-connector {
   pointer-events: none;
   transition: opacity 0.14s ease;
 }
+.pareto-svg .pareto-errorbar {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+.pareto-svg .pareto-errorbar.is-focused,
+.pareto-svg:not(.has-focus) .pareto-errorbar.is-selected {
+  opacity: 0.92;
+}
 .pareto-svg .pareto-node,
-.pareto-svg .pareto-errorbar,
 .pareto-svg .pareto-label-title,
 .pareto-svg .pareto-label-sub,
 .pareto-svg .pareto-selected-ring {
   transition: opacity 0.14s ease;
 }
 .pareto-svg.has-focus .pareto-node:not(.is-focused),
-.pareto-svg.has-focus .pareto-errorbar:not(.is-focused),
+.pareto-svg.has-focus .pareto-landmark-pill:not(.is-focused),
 .pareto-svg.has-focus .pareto-label-connector:not(.is-focused),
 .pareto-svg.has-focus .pareto-label-title:not(.is-focused),
 .pareto-svg.has-focus .pareto-label-sub:not(.is-focused),
@@ -1201,6 +1216,7 @@ p code, li code, td code, .mono-inline {
   opacity: 0.24;
 }
 .pareto-svg.has-focus .pareto-node.is-focused,
+.pareto-svg.has-focus .pareto-landmark-pill.is-focused,
 .pareto-svg.has-focus .pareto-label-title.is-focused,
 .pareto-svg.has-focus .pareto-label-sub.is-focused {
   opacity: 1;
@@ -1436,7 +1452,7 @@ p code, li code, td code, .mono-inline {
 .legend-items { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
 .legend-item { display: inline-flex; align-items: center; gap: 6px; }
 
-/* OpenRouter #performance style 2-column ranked capability legend */
+/* Frontier + ranked capability legend (3-col desktop, 2-col tablet, 1-col mobile) */
 .kumo-layer-foot.pareto-foot {
   flex-direction: column;
   align-items: stretch;
@@ -1448,23 +1464,30 @@ p code, li code, td code, .mono-inline {
 }
 .pareto-foot .legend-items {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 28px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 18px;
   row-gap: 4px;
   align-items: stretch;
   min-width: 0;
 }
 .pareto-foot .legend-item {
   display: grid;
-  grid-template-columns: 24px 26px minmax(0, 1fr) auto 10px;
+  grid-template-columns: 22px 24px minmax(0, 1fr) auto 8px;
   align-items: center;
   min-width: 0;
-  gap: 10px;
-  padding: 7px 10px;
+  gap: 8px;
+  padding: 6px 8px;
   border-radius: var(--radius-md);
   color: var(--text-color-kumo-default);
   cursor: pointer;
   transition: background 0.14s ease, opacity 0.14s ease, box-shadow 0.14s ease;
+}
+.pareto-foot .legend-item[data-frontier="1"] {
+  background: rgba(16, 185, 129, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.18);
+}
+.pareto-foot .legend-item[data-frontier="1"] .legend-sub {
+  color: #6ee7b7;
 }
 .pareto-foot .legend-item:hover,
 .pareto-foot .legend-item.is-active {
@@ -1562,18 +1585,27 @@ p code, li code, td code, .mono-inline {
   color: var(--text-color-kumo-default);
 }
 .pareto-shape-dot {
-  width: 8px;
-  height: 8px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: var(--text-color-kumo-subtle);
+  background: #12151e;
+  border: 1.5px solid #f472b6;
   display: inline-block;
+  box-sizing: border-box;
 }
 .pareto-shape-diamond {
-  width: 7px;
-  height: 7px;
-  border-radius: 1.5px;
-  background: #67e8f9;
-  transform: rotate(45deg);
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: #12151e;
+  border: 1.5px solid #22c55e;
+  display: inline-block;
+  box-sizing: border-box;
+}
+.pareto-shape-frontier {
+  width: 18px;
+  height: 0;
+  border-top: 2px dashed #10b981;
   display: inline-block;
 }
 .pareto-foot-note {
@@ -3465,7 +3497,13 @@ details.tech-drawer[open] > summary::after { content: "−"; }
     padding: 4px 8px;
   }
 }
-@media (max-width: 820px) {
+@media (max-width: 1080px) {
+  .pareto-foot .legend-items {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+}
+@media (max-width: 720px) {
   .pareto-foot .legend-items {
     grid-template-columns: 1fr;
     column-gap: 0;

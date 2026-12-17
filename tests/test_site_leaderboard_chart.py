@@ -338,85 +338,45 @@ async function runSuite(dataOverride) {{
   }};
 }}
 
-function parseSvgGeometry(svgHtml, utils) {{
-  const {{ estimateLabelWidth, LABEL_BOX_H: boxH, LABEL_TITLE_OFFSET_Y: titleOff }} = utils;
-  const titles = [...svgHtml.matchAll(/<text class="pareto-label-title" data-key="([^"]+)" x="([^"]+)" y="([^"]+)" text-anchor="([^"]+)"[^>]*>([^<]*)<\\/text>/g)];
-  const subs = [...svgHtml.matchAll(/<text class="pareto-label-sub" data-key="([^"]+)" x="([^"]+)" y="([^"]+)" text-anchor="([^"]+)"[^>]*>([^<]*)<\\/text>/g)];
-  const subByKey = Object.fromEntries(subs.map((m) => [m[1], m[5]]));
-  const labels = titles.map((m) => {{
-    const key = m[1];
-    const x = parseFloat(m[2]);
-    const y = parseFloat(m[3]);
-    const anchor = m[4];
-    const title = m[5];
-    const sub = subByKey[key] || "";
-    const w = estimateLabelWidth(title, sub);
-    const xMin = anchor === "start" ? x : anchor === "middle" ? x - w / 2 : x - w;
-    const xMax = anchor === "start" ? x + w : anchor === "middle" ? x + w / 2 : x;
-    const yMin = y - titleOff;
-    const yMax = yMin + boxH;
-    return {{ key, x, y, anchor, title, sub, w, xMin, xMax, yMin, yMax }};
-  }});
+function parseSvgGeometry(svgHtml) {{
+  const pills = [
+    ...svgHtml.matchAll(
+      /<g class="pareto-landmark-pill" data-key="([^"]+)" data-xmin="([^"]+)" data-xmax="([^"]+)" data-ymin="([^"]+)" data-ymax="([^"]+)">/g
+    ),
+  ].map((m) => ({{
+    key: m[1],
+    xMin: parseFloat(m[2]),
+    xMax: parseFloat(m[3]),
+    yMin: parseFloat(m[4]),
+    yMax: parseFloat(m[5]),
+  }}));
 
-  const markers = [];
-  for (const m of svgHtml.matchAll(/<circle class="pareto-node" data-key="([^"]+)" cx="([^"]+)" cy="([^"]+)" r="([^"]+)"/g)) {{
-    markers.push({{ key: m[1], kind: "circle", cx: parseFloat(m[2]), cy: parseFloat(m[3]), r: parseFloat(m[4]) }});
-  }}
-  for (const m of svgHtml.matchAll(/<polygon class="pareto-node" data-key="([^"]+)" points="([^"]+)"/g)) {{
-    const pts = m[2].trim().split(/\\s+/).map((p) => p.split(",").map(Number));
-    const xs = pts.map((p) => p[0]);
-    const ys = pts.map((p) => p[1]);
-    markers.push({{
-      key: m[1],
-      kind: "diamond",
-      cx: (Math.min(...xs) + Math.max(...xs)) / 2,
-      cy: (Math.min(...ys) + Math.max(...ys)) / 2,
-      r: (Math.max(...xs) - Math.min(...xs)) / 2,
-    }});
-  }}
+  const markers = [
+    ...svgHtml.matchAll(
+      /<g class="pareto-node" data-key="([^"]+)" data-cx="([^"]+)" data-cy="([^"]+)" data-r="([^"]+)" data-is-dm="([^"]+)" data-frontier="([^"]+)"/g
+    ),
+  ].map((m) => ({{
+    key: m[1],
+    kind: m[5] === "1" ? "rounded-square" : "circle",
+    cx: parseFloat(m[2]),
+    cy: parseFloat(m[3]),
+    r: parseFloat(m[4]),
+    isFrontier: m[6] === "1",
+  }}));
 
-  const refLabels = [...svgHtml.matchAll(/<text class="pareto-ref-label" x="([^"]+)" y="([^"]+)"[^>]*>([^<]*)<\\/text>/g)].map((m) => ({{
+  const refLabels = [
+    ...svgHtml.matchAll(/<text class="pareto-ref-label" x="([^"]+)" y="([^"]+)"[^>]*>([^<]*)<\\/text>/g),
+  ].map((m) => ({{
     xMin: parseFloat(m[1]),
     xMax: parseFloat(m[1]) + 150,
     yMin: parseFloat(m[2]) - 12,
     yMax: parseFloat(m[2]) + 4,
   }}));
 
-  const connectors = [...svgHtml.matchAll(/<line class="pareto-label-connector" data-key="([^"]+)" x1="([^"]+)" y1="([^"]+)" x2="([^"]+)" y2="([^"]+)"/g)].map((m) => ({{
-    key: m[1],
-    x1: parseFloat(m[2]),
-    y1: parseFloat(m[3]),
-    x2: parseFloat(m[4]),
-    y2: parseFloat(m[5]),
-  }}));
+  const hasFrontierLine = svgHtml.includes('class="pareto-frontier-line"');
+  const connectorCount = (svgHtml.match(/class="pareto-label-connector"/g) || []).length;
 
-  return {{ labels, markers, refLabels, connectors }};
-}}
-
-function segIntersects(ax, ay, bx, by, cx, cy, dx, dy) {{
-  const cross = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
-  const d1 = cross(cx, cy, dx, dy, ax, ay);
-  const d2 = cross(cx, cy, dx, dy, bx, by);
-  const d3 = cross(ax, ay, bx, by, cx, cy);
-  const d4 = cross(ax, ay, bx, by, dx, dy);
-  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
-}}
-
-function segHitsBox(x1, y1, x2, y2, box) {{
-  if (Math.max(x1, x2) < box.xMin || Math.min(x1, x2) > box.xMax) return false;
-  if (Math.max(y1, y2) < box.yMin || Math.min(y1, y2) > box.yMax) return false;
-  if (
-    (x1 >= box.xMin && x1 <= box.xMax && y1 >= box.yMin && y1 <= box.yMax) ||
-    (x2 >= box.xMin && x2 <= box.xMax && y2 >= box.yMin && y2 <= box.yMax)
-  ) {{
-    return true;
-  }}
-  return (
-    segIntersects(x1, y1, x2, y2, box.xMin, box.yMin, box.xMax, box.yMin) ||
-    segIntersects(x1, y1, x2, y2, box.xMax, box.yMin, box.xMax, box.yMax) ||
-    segIntersects(x1, y1, x2, y2, box.xMax, box.yMax, box.xMin, box.yMax) ||
-    segIntersects(x1, y1, x2, y2, box.xMin, box.yMax, box.xMin, box.yMin)
-  );
+  return {{ labels: pills, markers, refLabels, hasFrontierLine, connectorCount }};
 }}
 
 (async () => {{
@@ -437,9 +397,11 @@ function segHitsBox(x1, y1, x2, y2, box) {{
   const overlapFailures = [];
   const markerOverlapFailures = [];
   const refOverlapFailures = [];
-  const connectorSelfFailures = [];
+  const connectorFailures = [];
   const radiusFailures = [];
   const boundFailures = [];
+  let defaultHasFrontier = false;
+  let defaultCostHasFrontier = false;
 
   for (const lang of ["en", "zh"]) {{
     env.win.SPOF_I18N.setLang(lang);
@@ -455,21 +417,27 @@ function segHitsBox(x1, y1, x2, y2, box) {{
           if (html.includes("Infinity") || html.includes("NaN")) {{
             boundFailures.push(`${{combo}}: contains Infinity or NaN`);
           }}
-          const {{ labels, markers, refLabels, connectors }} = parseSvgGeometry(html, utils);
+          const {{ labels, markers, refLabels, hasFrontierLine, connectorCount }} = parseSvgGeometry(html);
+          if (lang === "en" && proto === "all" && split === "all" && axis === "trapsel") {{
+            defaultHasFrontier = hasFrontierLine;
+          }}
+          if (lang === "en" && proto === "all" && split === "all" && axis === "cost") {{
+            defaultCostHasFrontier = hasFrontierLine;
+          }}
+          if (connectorCount > 0) {{
+            connectorFailures.push(`${{combo}}: unexpected spider-web connector lines (${{connectorCount}})`);
+          }}
 
           for (const mk of markers) {{
-            if (mk.kind === "circle" && (mk.r < 4.8 || mk.r > 7.6)) {{
-              radiusFailures.push(`${{combo}}/${{mk.key}}: circle r=${{mk.r}} out of [4.8, 7.6]`);
-            }}
-            if (mk.kind === "diamond" && (mk.r < 5.5 || mk.r > 6.5)) {{
-              radiusFailures.push(`${{combo}}/${{mk.key}}: diamond half=${{mk.r}} out of [5.5, 6.5]`);
+            if (mk.r < 11.0 || mk.r > 13.5) {{
+              radiusFailures.push(`${{combo}}/${{mk.key}}: badge r=${{mk.r}} out of [11.0, 13.5]`);
             }}
           }}
 
           for (const lbl of labels) {{
-            if (lbl.xMin < 76 || lbl.xMax > 822 || lbl.yMin < 36 || lbl.yMax > 482) {{
+            if (lbl.xMin < 76 || lbl.xMax > 868 || lbl.yMin < 42 || lbl.yMax > 482) {{
               boundFailures.push(
-                `${{combo}}/${{lbl.key}}: box [${{lbl.xMin.toFixed(1)}},${{lbl.xMax.toFixed(1)}}]x[${{lbl.yMin.toFixed(1)}},${{lbl.yMax.toFixed(1)}}] out of plot`
+                `${{combo}}/${{lbl.key}}: pill [${{lbl.xMin.toFixed(1)}},${{lbl.xMax.toFixed(1)}}]x[${{lbl.yMin.toFixed(1)}},${{lbl.yMax.toFixed(1)}}] out of plot`
               );
             }}
             for (const rf of refLabels) {{
@@ -489,20 +457,13 @@ function segHitsBox(x1, y1, x2, y2, box) {{
             }}
             for (const mk of markers) {{
               const a = labels[i];
+              if (mk.key === a.key) continue;
               const nx = Math.max(a.xMin, Math.min(mk.cx, a.xMax));
               const ny = Math.max(a.yMin, Math.min(mk.cy, a.yMax));
               const d = Math.hypot(mk.cx - nx, mk.cy - ny);
-              if (d < mk.r + 7.5) {{
-                markerOverlapFailures.push(`${{combo}}: label ${{a.key}} vs marker ${{mk.key}} (d=${{d.toFixed(1)}}, r=${{mk.r}})`);
+              if (d < mk.r + 1.5) {{
+                markerOverlapFailures.push(`${{combo}}: pill ${{a.key}} vs badge ${{mk.key}} (d=${{d.toFixed(1)}}, r=${{mk.r}})`);
               }}
-            }}
-          }}
-
-          const labelByKey = Object.fromEntries(labels.map((l) => [l.key, l]));
-          for (const c of connectors) {{
-            const own = labelByKey[c.key];
-            if (own && segHitsBox(c.x1, c.y1, c.x2, c.y2, own)) {{
-              connectorSelfFailures.push(`${{combo}}/${{c.key}}: connector enters own label box`);
             }}
           }}
         }}
@@ -565,9 +526,11 @@ function segHitsBox(x1, y1, x2, y2, box) {{
     overlapFailures,
     markerOverlapFailures,
     refOverlapFailures,
-    connectorSelfFailures,
+    connectorFailures,
     radiusFailures,
     boundFailures,
+    defaultHasFrontier,
+    defaultCostHasFrontier,
     dmProbeEnHtml,
     dmProbeEnLegend,
     dmProbeEnLegendItems,
@@ -615,9 +578,11 @@ function segHitsBox(x1, y1, x2, y2, box) {{
     assert res["refOverlapFailures"] == [], (
         f"Label-vs-ref overlap failures: {res['refOverlapFailures']}"
     )
-    assert res["connectorSelfFailures"] == [], (
-        f"Connector self-crossing failures: {res['connectorSelfFailures']}"
+    assert res["connectorFailures"] == [], (
+        f"Unexpected connector lines: {res['connectorFailures']}"
     )
+    assert res["defaultHasFrontier"] is True
+    assert res["defaultCostHasFrontier"] is True
 
     # dm_fullctx + probe empty state in EN
     assert "pareto-empty-overlay" in res["dmProbeEnHtml"]
