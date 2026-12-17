@@ -320,7 +320,7 @@ def test_cold_takeover_leader_copy_matches_metrics() -> None:
 
 
 def test_active_loss_cut_recall_leadership_matches_matched_budget_and_fullctx() -> None:
-    """Verify Active Loss-Cut Recall & Selectivity leadership claims match the 19/19 matched-budget primary track and 10-DM Full-Ctx ablation."""
+    """Verify Active Loss-Cut Recall & Selectivity leadership claims match the 21/21 matched-budget primary track and 11-DM Full-Ctx ablation."""
     bench = _load_json(BENCHMARK_DATA_PATH)
     all_models = bench["v07_models"]
     llm_models = [m for m in all_models if not m.get("is_decision_model")]
@@ -341,8 +341,8 @@ def test_active_loss_cut_recall_leadership_matches_matched_budget_and_fullctx() 
     assert overall_sel_leader["is_decision_model"] is True
     assert overall_sel_leader["is_full_context"] is False
 
-    # Full-Context ablation keeps 10 Full-Context DMs led in active recall by Gemini Decision 1
-    assert len(fc_models) == 10
+    # Full-Context ablation keeps 11 Full-Context DMs led in active recall by Gemini Decision 1
+    assert len(fc_models) == 11
     assert all(m.get("is_full_context") is True for m in fc_models)
     fc_recall_leader = max(fc_models, key=lambda m: float(m["active_recall"]))
     assert fc_recall_leader["key"] == "gemini-decision-1-dm-fc"
