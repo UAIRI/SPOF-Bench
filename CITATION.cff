@@ -2,8 +2,8 @@ cff-version: 1.2.0
 title: "SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models"
 message: "If you use SPOF-Bench in your research or evaluations, please cite it using this metadata."
 type: software
-version: "0.7.4"
-date-released: "2026-12-15"
+version: "0.7.4.post1"
+date-released: "2026-12-18"
 doi: "10.5281/zenodo.25221039"
 license: MIT
 url: "https://spof-bench.uairi.org/"

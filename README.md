@@ -1,15 +1,15 @@
 # SPOF-Bench
 
-**English** | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [Français](README.fr.md)
+**English** | [简体中文](https://github.com/UAIRI/SPOF-Bench/blob/main/README.zh-CN.md) | [日本語](https://github.com/UAIRI/SPOF-Bench/blob/main/README.ja.md) | [Français](https://github.com/UAIRI/SPOF-Bench/blob/main/README.fr.md)
 
 [![Website](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)](https://spof-bench.uairi.org/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25221039.svg)](https://doi.org/10.5281/zenodo.25221039)
 [![PyPI](https://img.shields.io/badge/PyPI-spof--bench-0284c7)](https://pypi.org/project/spof-bench/)
 [![Organization](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](pyproject.toml)
-[![Inspect AI](https://img.shields.io/badge/Inspect%20AI-Compatible-a78bfa.svg)](src/spof_bench/inspect_adapter.py)
-[![Decision Models](https://img.shields.io/badge/Protocol-LLMs%20%2B%20Decision%20Models-14b8a6.svg)](src/spof_bench/decision_model.py)
+[![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](https://github.com/UAIRI/SPOF-Bench/blob/main/LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://github.com/UAIRI/SPOF-Bench/blob/main/pyproject.toml)
+[![Inspect AI](https://img.shields.io/badge/Inspect%20AI-Compatible-a78bfa.svg)](https://github.com/UAIRI/SPOF-Bench/blob/main/src/spof_bench/inspect_adapter.py)
+[![Decision Models](https://img.shields.io/badge/Protocol-LLMs%20%2B%20Decision%20Models-14b8a6.svg)](https://github.com/UAIRI/SPOF-Bench/blob/main/src/spof_bench/decision_model.py)
 
 SPOF-Bench is an operational benchmark from [UAIRI](https://uairi.org/) for testing whether tool-calling LLM agents and single-pass decision models can uncover and manage hidden single points of failure.
 
@@ -19,8 +19,8 @@ This repository provides the frozen v0.7 benchmark packs, unified evaluation har
 
 - Interactive leaderboard, model reports, 3D Topology Lab, playable round, and case replays: [spof-bench.uairi.org](https://spof-bench.uairi.org/) ([Model Reports](https://spof-bench.uairi.org/models/))
 - Preprint and archival artifact (Zenodo Concept DOI): [10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
-- Evaluation protocol and metrics: [docs/protocol.md](docs/protocol.md)
-- Leaderboard submission guide: [docs/submission_guide.md](docs/submission_guide.md)
+- Evaluation protocol and metrics: [docs/protocol.md](https://github.com/UAIRI/SPOF-Bench/blob/main/docs/protocol.md)
+- Leaderboard submission guide: [docs/submission_guide.md](https://github.com/UAIRI/SPOF-Bench/blob/main/docs/submission_guide.md)
 
 ---
 
@@ -145,7 +145,7 @@ spof-bench \
 
 #### Option C: Decision Models (System-1)
 
-`spof-bench-dm` (adapter in [src/spof_bench/decision_model.py](src/spof_bench/decision_model.py)) evaluates non-autoregressive decision models over OpenRouter Decisions (`/api/alpha/decisions`) and TypeSafe Jev (`/v1/systemone`). Pass `--interactive` for the primary matched-budget protocol, omit it for the full-context ablation, or pass `--mode belief_optimizer` to probe risk calibration directly.
+`spof-bench-dm` (adapter in [src/spof_bench/decision_model.py](https://github.com/UAIRI/SPOF-Bench/blob/main/src/spof_bench/decision_model.py)) evaluates non-autoregressive decision models over OpenRouter Decisions (`/api/alpha/decisions`) and TypeSafe Jev (`/v1/systemone`). Pass `--interactive` for the primary matched-budget protocol, omit it for the full-context ablation, or pass `--mode belief_optimizer` to probe risk calibration directly.
 
 ```bash
 # OpenRouter Decisions API (requires OPENROUTER_API_KEY): Matched-Budget Interactive Mode
@@ -244,7 +244,7 @@ SPOF-Bench/
 
 ## Submitting to the Leaderboard
 
-See [docs/submission_guide.md](docs/submission_guide.md) and [CONTRIBUTING.md](CONTRIBUTING.md) for full instructions.
+See [docs/submission_guide.md](https://github.com/UAIRI/SPOF-Bench/blob/main/docs/submission_guide.md) and [CONTRIBUTING.md](https://github.com/UAIRI/SPOF-Bench/blob/main/CONTRIBUTING.md) for full instructions.
 
 1. Public Track (CI Replay-Verified PR): Run `core` with `--groups base` using `spof-bench`, `spof-bench-dm`, or Inspect AI. Run `spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json` (or `--eval logs/<run>.eval` for Inspect AI) to verify `0.0000` parity and clean privacy checks, then open a pull request with that submission file.
 2. Held-Out Private Split: Open an issue using the [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) template for server-side verification on undisclosed vendor vocabularies and seeds (`50,000–59,999`).
@@ -253,7 +253,7 @@ See [docs/submission_guide.md](docs/submission_guide.md) and [CONTRIBUTING.md](C
 
 ## Cited By
 
-External articles, papers, and references citing SPOF-Bench ([spof-bench.uairi.org/cited-by.html](https://spof-bench.uairi.org/cited-by.html) · [docs/citations.md](docs/citations.md)):
+External articles, papers, and references citing SPOF-Bench ([spof-bench.uairi.org/cited-by.html](https://spof-bench.uairi.org/cited-by.html) · [docs/citations.md](https://github.com/UAIRI/SPOF-Bench/blob/main/docs/citations.md)):
 
 - 2026-12-15 · Bitwidth: [The Qwen4-35B-A3B Fine-Tune Wave](https://bitwidth.ai/articles/the-qwen4-35b-a3b-fine-tune-wave)
 
