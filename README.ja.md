@@ -11,64 +11,68 @@
 [![Inspect AI](https://img.shields.io/badge/Inspect%20AI-Compatible-a78bfa.svg)](src/spof_bench/inspect_adapter.py)
 [![Decision Models](https://img.shields.io/badge/Protocol-LLMs%20%2B%20Decision%20Models-14b8a6.svg)](src/spof_bench/decision_model.py)
 
-**SPOF-Bench** は、[UAIRI](https://uairi.org/) が開発・保守する 8 ラウンド制の**シミュレーション経営 AI ベンチマーク**です。**ツール呼び出し型 LLM エージェント**および**単一パス System-1 意思決定モデル（Decision Model）**が、潜在的な単一障害点（SPOF）をどの程度検出し管理できるかを評価します。
+SPOF-Bench は、[UAIRI](https://uairi.org/) が保守する運用意思決定ベンチマークです。ツール呼び出し型 LLM エージェントと単一パス意思決定モデルが、潜在的な単一障害点（SPOF）をどこまで発見・管理できるかを評価します。
 
-表面上は冗長構成に見える 2 社のサードパーティ・ベンダーが、裏側で同一のフォースパーティ上流基盤に依存している場合、1 箇所の障害で両経路が同時に停止します。障害発生後の事後対応を測る従来の SRE ベンチマークとは異なり、SPOF-Bench では契約前に限られた調査予算内で依存関係を検証し、運用中に上流の劣化やリレーのサイレント移行に応じてリスクを再評価しながら、バックアップ追加・早期解約・継続保有のトレードオフを判断する能力を問います。
+表面上は冗長構成に見える 2 社のサードパーティ・ベンダーが、裏側で同じ上流基盤を共有していることがあります。その上流が停止すれば、両経路が同時に落ちます。モデルには、限られた調査予算内で契約前の依存関係を確認し、運用中の経路変化を追跡しながら、バックアップ追加・早期解約・継続保有を判断する能力が求められます。
 
-- **インタラクティブ・リーダーボード、3D トポロジーラボ、60 秒体験版、リプレイ解析：** [spof-bench.uairi.org](https://spof-bench.uairi.org/)
-- **プレプリントおよび永久アーカイブ（Zenodo Concept DOI）：** [10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
-- **評価プロトコルと指標定義：** [docs/protocol.md](docs/protocol.md)
-- **リーダーボード提出ガイド：** [docs/submission_guide.md](docs/submission_guide.md)
+本リポジトリには、凍結された `v0.7` ベンチマーク・パック、ツール呼び出し型 LLM と System-1 意思決定モデルの統一評価ハーネス、および完全なリプレイ一致を確認するオフライン検証器が含まれます。
+
+- インタラクティブ・リーダーボード、モデル別レポート、3D トポロジーラボ、体験版、リプレイ解析：[spof-bench.uairi.org](https://spof-bench.uairi.org/)（[モデル別レポート](https://spof-bench.uairi.org/models/)）
+- プレプリントおよび永久アーカイブ（Zenodo Concept DOI）：[10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
+- 評価プロトコルと指標定義：[docs/protocol.md](docs/protocol.md)
+- リーダーボード提出ガイド：[docs/submission_guide.md](docs/submission_guide.md)
 
 ---
 
-## Core v0.7.0 Base-64 リーダーボード（検証済み 21 モデル）
+## リーダーボード
 
-主要トラックは **凍結された 64 組のペア問題**（1-Hop D2 32 問 + 2-Hop D3 32 問、Cold Takeover 4 問を含む；各 8 ラウンド；10 個の隠れマルコフ上流コアに均一次数で接続された 30 社の合成ベンダー；1,500 パスのペア・モンテカルロ固定清算ランオフ評価）で構成されます。主要リーダーボードの**全 21 モデル**（ツール呼び出し型 LLM 10 機種 + 対話的調査 Mode A の System-1 意思決定モデル 11 機種；計 `210` ペア、Net Gain `164/164` ペア・Selectivity `168/170` ペアがグローバル BH-FDR `q_210 < 0.05` を通過）は、同一の**調査予算（4–5 回/期、`B = 4/5`）**の下で評価され、決定論的オフライン・リプレイ検証（`max |ΔV_live − ΔV_replay| == 0.0000`）を通過しています。現実的な `22` 通りの ±20%–30% 経済パラメータ摂動（18 モデル基準で計測）では `min Spearman ρ = 0.9959`（`min τ = 0.9739`；LLM 8 機種基準は `ρ = 1.0000` 完全同順、意思決定モデル 10 機種基準は `min ρ = 0.9879`、`1 位 Gemini 4 Neon (Med)`・`2 位 Claude Opus 5.5 (Med)` は極端な現金のみ条件を含む全 23 条件で完全不変、`min ρ = 0.9835`）を維持します。
+主要トラック `Core v0.7.0 Base-64` は、1-hop と 2-hop の依存グラフにわたる 64 問の凍結ペア問題で構成され、引き継ぎ情報なしで既存契約を引き継ぐ Cold Takeover も含みます。検証済み 21 モデル（ツール呼び出し型 LLM 10 機種、System-1 意思決定モデル 11 機種）はすべて同一の調査予算（1-hop 4 回、2-hop 5 回）で評価され、誤差 `0.0000` のオフライン・リプレイ検証を通過しています。
 
 [![SPOF-Bench v0.7.0 Core Base-64 リーダーボード](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
-> **詳細なインタラクティブ・リーダーボード、分割フィルター（`All / 1-Hop / 2-Hop / Cold`）、3D トポロジーラボ、60 秒体験版、リプレイ解析はこちら：**
-> **[https://spof-bench.uairi.org/](https://spof-bench.uairi.org/)**
+*1-hop、2-hop、Cold Takeover 各分割の純収益を比較しています。全 21 モデルの指標、統計検定、逐期リプレイは [spof-bench.uairi.org](https://spof-bench.uairi.org/) で確認できます。*
 
 ---
 
-## 意思決定モデル評価プロトコル（System-1 Decision Model）
+## 主な発見
 
-非自己回帰型の **System-1 意思決定モデル**（`Perplexity Decider V1.2`、`Clef 2`、`Drex Max Finance`、`Liquid d1.3-ultra`、`Gemini Decision 2`、`Clef Flash`、`Gemini Decision 1`、`Jev-1.14.0`、`Jev-1.13.0`、`Microsoft-Decision-1.1`、`GPT-6 Luna Decisions`）は、思考の連鎖（CoT）を生成せず、単一フォワードパス（中央値レイテンシ約 100–800 ms、対話的調査 64 問あたり `$0.37–$4.44`、フルコンテキスト対照 `$0.12–$1.58`）で型付き閉集合スキーマの校正確率を直接出力します。
+同一の調査予算では、フロンティア推論 LLM が上位 3 位を占めます。Gemini 4 Neon が全 21 モデル首位に立つ理由は、契約後も既存契約の再調査を継続し、2-hop のサイレント移行を捉えて他モデルのようなスコア低下を防いでいるためです。Claude Opus 5.5 ははるかに少ない出力トークンで 2 位に入り、Cold Takeover でも首位を取る一方、2-hop 連鎖ではやや失速します。
 
-SPOF-Bench は、**OpenRouter Decisions API**（`/api/alpha/decisions`）および **TypeSafe Jev**（`/v1/systemone`）の双方に対応するベンダー中立アダプタ（[src/spof_bench/decision_model.py](src/spof_bench/decision_model.py)）とインストール済み CLI ランナー（`spof-bench-dm`、互換ラッパーは [scripts/run_decision_model.py](scripts/run_decision_model.py)）を提供します。
+単一パスの System-1 意思決定モデルは、思考の連鎖（CoT）なしで中堅推論 LLM に迫ります。同じ調査予算の対話モードでは、Perplexity Decider V1.2 が Gemini 4 Neon の 100 分の 1 以下のコストで 3 位 Qwen4-Max とほぼ並び、Clef 2 もツール呼び出し型 LLM の過半数を上回ります。全資料を一括提示すれば必ず良くなるわけではありません。2-hop 問題では 11 機種中 5 機種がフルコンテキスト対照より限次調査で高得点を記録しており、過剰な文脈が注意散漫と過度なヘッジを招くことが分かります。
 
-- **公式同一予算プロトコル（`Interactive Mode A`、`--interactive`）：** 各ラウンドでツール呼び出し型 LLM と同一の調査予算（1-Hop 4 回 / 2-Hop 5 回）内で調査文書を逐次選択し、外部ソルバーや CoT を一切使わずに閉集合アクション（`next_posture`、候補契約ごとの `reject / accept / accept_with_redundancy`、既存契約ごとの `keep / mitigate / early_exit`）を直接出力します。
-- **フルコンテキスト上限アブレーション（`Mode A · Full-Context`、`--interactive` 省略）：** 全開示書を一括提示（調査 0 回）して各モデルの**情報レント**（`ΔV_FullCtx − ΔV_Interactive`）および 2-Hop 文脈妨害を測定します。結果は `results/submissions_fullctx/` に保存され、ウェブサイトの `Decision Models · Full-Ctx (11)` タブで比較できます。
-- **校正診断プローブ（`Mode B · Belief Optimizer`、`--mode belief_optimizer`）：** 二値リスク確率（`p_fake`、`p_deg`）を対話的またはフルコンテキストで照会し、CoT なしのマルチホップ識別性能（AUROC）と低頻度事象の経済校正誤差（ECE）を分離計測します。
+契約前の検出だけではポートフォリオ資産を守れません。候補ベンダーの選別が正確でも、既存契約の劣化時に損切りへ踏み切れないモデルが目立ちます。引き継ぎなしで始まる Cold Takeover でプラス収支を維持できたのは、21 モデル中 5 機種にとどまります。
 
-### 主な実証結果
+| モデル | 区分 | 純収益 | コスト / 消費量 | 主な特徴 |
+| :--- | :--- | :--- | :--- | :--- |
+| Gemini 4 Neon (Med) | LLM（#1） | `+$525.3k` | フロンティア推論 | 2-hop 減衰がほぼゼロ；サイレント移行再調査首位（`81.6%`） |
+| Claude Opus 5.5 (Med) | LLM（#2） | `+$419.2k` | 出力 `1.06M` トークン | 真バックアップ獲得率首位（`95.5%`）；Cold Takeover 首位（`+$155.1k`） |
+| Qwen4-Max | LLM（#3） | `+$386.3k` | 中堅推論 | 能動損切りが安定（`42.0%`） |
+| Perplexity Decider V1.2 | System-1（対話） | `+$385.7k` | `$0.37` / 64 問 | CoT なし；バックアップ選択性首位（`+69.8pp`） |
+| Clef 2 | System-1（対話） | `+$355.0k` | 単一パス System-1 | ツール呼び出し型 LLM の過半数を上回る |
+| Meta Muse Ember 1.1 | LLM（#7） | `+$343.4k` | 無料枠 | 能動損切り再現率首位（`47.7%`）；Cold Takeover 2 位 |
+| GPT-6.3-Astra (Med) | LLM（#9） | `+$306.5k` | LLM 最小トークン消費 | 損切り精度首位（`88.0%`）だが積極受注が収益を圧迫 |
 
-1. **フロンティア LLM の 2-Hop 耐性と同一予算 21 モデル首位：** 同一の調査予算（`B = 4/5`）の下で、フロンティア推論 LLM が純資産トップ 3 を独占します。`Gemini 4 Neon (Med)` は 1-Hop（`+$534.0k`）から 2-Hop（`+$516.7k`）までほぼ無減衰で全 21 モデル首位 `+$525.3k ± 61.7k`（`Claude Opus 5.5` に `+$106.1k` [$p_{\mathrm{Holm}} = 0.0230$]、`Qwen4-Max` に `+$139.0k` [$p_{\mathrm{Holm}} = 0.0013$]、対話型 `Perplexity Decider V1.2` に `+$139.6k` [$p_{\mathrm{Holm}} = 0.0019$]、`Meta Muse Ember 1.1` に `+$182.0k` [$p_{\mathrm{Holm}} = 0.0004$]、`DeepSeek-V4.1-Flash-1214` に `+$187.0k` [$p_{\mathrm{Holm}} = 0.0002$]、`GPT-6.3-Astra` に `+$218.8k` [$p_{\mathrm{Holm}} = 0.0001$]）を達成し、サイレント移行再調査率（`81.6%`）でも首位を維持します。一方、OpenRouter 無料枠（`$0.00`）の `Meta Muse Ember 1.1`（7 位、`+$343.4k`）が能動損切り再現率で全 21 モデル首位（`47.7%`、`Gemini 4 Neon` の `46.2%` を上回る）かつ Cold Takeover 2 位（`+$125.5k`）を獲得し、バックアップ選択性では対話型 `Perplexity Decider V1.2`（`+69.8pp`）、`Gemini Decision 2`（`+65.2pp`、一次資料 `100.0%`）、`Drex Max Finance`（`+61.2pp`、一次資料 `100.0%`）がトップ 3 を占めます。
-2. **低コスト System-1 モデルの健闘、情報レント、そして 2-Hop 文脈妨害の発見：** 64 問わずか `$0.37`（`Gemini 4 Neon` の約 `1/138`）の対話型 `Perplexity Decider V1.2`（`+$385.7k ± 67.4k`、一次資料 `99.8%`）は 3 位 `Qwen4-Max` とほぼ同点（`-$0.6k`, $p = 0.988$）に達し、対話型 `Clef 2`（`+$355.0k`、一次資料 `99.2%`）は CoT なしでツール呼び出し型 LLM の過半数を上回ります。フルコンテキストとの比較では `Liquid d1.3-ultra`（`+$144.1k`, $p = 3.7 \times 10^{-5}$）、`Gemini Decision 2`（`+$113.3k`, $p = 0.0004$）、`Drex Max Finance`（`+$62.7k`, $p = 0.028$）に大きな情報レントが現れる一方、**意思決定モデル 11 機種中 5 機種が 2-Hop D3 でフルコンテキスト（50 文書一括）より予算付き調査（`B = 5`）で高得点を記録**しました（`Clef 2` D3 `+$42.7k`、`Clef Flash` D3 `+$41.8k`・総合 `+$11.3k`、`Gemini Decision 1` D3 `+$50.7k`、`Microsoft-Decision-1.1` D3 `+$53.4k`、`GPT-6 Luna Decisions` D3 `+$126.7k`・総合 `+$102.4k` [$p = 1.6 \times 10^{-7}$]、ただし Do-Nothing より依然 `-$45.8k` [$p = 0.0061$]）。
-3. **`Claude Opus 5.5 (Med)`（2 位 `+$419.2k`）と `GPT-6.3-Astra (Med)`（9 位 `+$306.5k`）：トークン効率 vs. 積極受注の罠：** `Claude Opus 5.5` は出力わずか `1.06M`（思考 `0.52M`：`Gemini 4 Neon` の `1/6.8`）で全 21 モデル真バックアップ獲得率首位（`95.5%`）と Cold Takeover 首位（`+$155.1k`、第 51 局 `+$727.0k`）を達成。`GPT-6.3-Astra` は LLM 最小トークン量（`10.0M`）で能動損切り精度首位（`88.0%`、`132/150`）を取りながら、`79.5%` 積極受注（Cold Takeover `-$256.0k`）とリレー再調査 `6.2%` が響き 2-Hop（`+$218.5k`）で失速します。
-4. **診断と実行の乖離、Cold Takeover 逆転、世代解像度：** `DeepSeek-V4.1-Flash-1017 (isoquant)` は高い選択性（`+50.1pp`）ながら能動損切り `7.4%` に留まり `Qwen4-Max`（`+$386.3k`、`42.0%`）に後れを取る一方、公式新版 `DeepSeek-V4.1-Flash-1214`（8 位、`+$338.4k`、オフピーク `$7.08`）は能動損切り再現率を 3.7 倍の `27.6%`（精度 `65.3%`）、1-Hop を `+$421.4k` へ引き上げ、無料枠の `Meta Muse Ember 1.1`（7 位、`+$343.4k`）は全モデル首位の能動損切り再現率（`47.7%`）を示します。同一予算の Cold Takeover 4 局でプラス収支となったのは全 21 モデル中 5 機種（`Claude Opus 5.5` `+$155.1k`、`Meta Muse Ember 1.1` `+$125.5k`、`Gemini 4 Neon` `+$111.3k`、`Perplexity Decider V1.2` `+$71.0k`、`GLM-5.4` `+$12.4k`）です。同系列間では `Gemini Decision 1 → Gemini Decision 2` を `+$306.8 ± 37.1k`（$p = 1.2 \times 10^{-11}$、`55/64` 勝、`+$242.8k`、`$1.52`）、`Clef Flash → Clef 2` を `+$248.4k`（$p = 1.6 \times 10^{-8}$、`50/64` 勝）、`Jev-1.13.0 → 1.14.0` を `+$104.1 ± 18.4k`（$p = 4.0 \times 10^{-7}$、`46/64` 勝）で明瞭に分離します。
+全 21 モデルの詳細表、フルコンテキストとの情報レント比較（ウェブサイトの `Decision Models · Full-Ctx (11)` タブ）、および感度検証はプレプリントと [spof-bench.uairi.org](https://spof-bench.uairi.org/) に掲載しています。
 
 ---
 
 ## クイックスタート
 
-### 1. インストール（10 秒クイックスタート）
+### インストール
 
-凍結 `v0.7.0` パック（`core`、`mini`、`clean4t0`）は PyPI パッケージに同梱されているため、クローン不要で即座に実行できます：
+凍結 `v0.7.0` パック（`core`、`mini`、`clean4t0`）は PyPI ホイールに同梱されているため、インストール直後にオフライン・スモークテストを実行できます。
 
 ```bash
 pip install spof-bench
 # オプション: UK AISI Inspect AI 連携を追加
 pip install "spof-bench[inspect]"
 
-# 無料オフライン・スモークテスト（同梱 mini パックを使用）
+# 同梱 mini パックを使った無料オフライン・スモークテスト
 spof-bench --pack mini --provider mock --model frontier_multihop --max-items 2
 spof-bench-dm --pack mini --provider mock --max-items 2 --out /tmp/dm_smoke.json
 ```
 
-開発用にソースからインストールする場合：
+ソースから開発する場合：
 
 ```bash
 git clone https://github.com/UAIRI/SPOF-Bench.git
@@ -78,11 +82,11 @@ pip install -e ".[inspect,dev]"
 pytest -q
 ```
 
-> **パッケージ名前空間について：** `spof_bench` が正規の Python API および Inspect AI タスク名前空間（`spof_bench/spofbench_*`）です。旧来の `forkbench` インポート、CLI（`forkbench-eval`）、および Inspect エイリアスは v0.7.x 系を通じて後方互換のために引き続きサポートされます。
+正規の Python API および Inspect AI 名前空間は `spof_bench`（`spof_bench/spofbench_*`）です。旧来の `forkbench` インポート、`forkbench-eval`、Inspect エイリアスも `v0.7.x` 系で後方互換を維持します。
 
-### 2. 評価の実行
+### 評価の実行
 
-ライブ評価を実行する前に、使用するプロバイダーの API キー環境変数を設定してください：
+ライブ評価の前に、利用するプロバイダーの API キー環境変数を設定してください。
 
 | プロバイダー | 環境変数 |
 | :--- | :--- |
@@ -92,9 +96,9 @@ pytest -q
 | Google Gemini | `GEMINI_API_KEY` |
 | TypeSafe Jev（意思決定モデル） | `TYPESAFE_API_KEY` |
 
-#### Option A — UK AISI Inspect AI（ツール呼び出し LLM、推奨）
+#### Option A：Inspect AI（LLM 向け推奨）
 
-デフォルトで再現用トランスクリプトを含む `.eval` ログを `logs/` 配下に保存します：
+デフォルトでリプレイ可能な `.eval` ログを `logs/` に保存します。
 
 ```bash
 # 12 問スモークテスト
@@ -108,48 +112,74 @@ inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 inspect eval spof_bench/spofbench_core_stress_v07 --model openai/your-model
 ```
 
-#### Option B — ネイティブ CLI（チェックポイント再開対応）
+#### Option B：ネイティブ CLI
 
-OpenAI 互換 API（OpenAI、OpenRouter、DeepSeek、DashScope 等）、Anthropic、Google Gemini に対応しています。トランスクリプトはデフォルトで保存され、タイムスタンプ付きの出力ファイルとチェックポイントが `logs/` 配下に自動作成されます：
+OpenAI 互換 API（OpenAI、OpenRouter、DeepSeek、DashScope、vLLM、Ollama、SGLang 等）、Anthropic、Google Gemini に対応します。結果と `.ckpt.jsonl` チェックポイントは `logs/` に保存され、中断後も再開できます。
 
 ```bash
 spof-bench \
   --pack core --groups base \
   --provider openai --model your-model \
   --max-tool-rounds 12 --workers 8
+
+# logs/ 配下の最新の中断ジョブを再開
+spof-bench --pack core --groups base --provider openai --model your-model --resume
+
+# 推論 / 思考設定（プロバイダー依存）:
+#   --reasoning-effort {low,medium,high,xhigh}   (OpenAI / OpenRouter / Anthropic / Gemini)
+#   --thinking-budget <tokens>                   (Anthropic / Gemini)
+#   --enable-thinking                            (OpenAI 互換プロキシ、DashScope / Qwen / GLM 等)
+spof-bench \
+  --pack core --groups base \
+  --provider anthropic --model claude-sonnet-4-6 \
+  --thinking-budget 8192 --workers 8
+
+# ローカルまたはセルフホスト OpenAI 互換サーバー（vLLM、Ollama、SGLang）
+spof-bench \
+  --pack core --groups base \
+  --provider openai --model Qwen/Qwen3-32B \
+  --base-url http://localhost:8000/v1 \
+  --allow-empty-api-key --no-stream --api-mode chat \
+  --workers 4
 ```
 
-#### Option C — 意思決定モデル統一プロトコル（System-1 Decision Model）
+#### Option C：意思決定モデル（System-1）
 
-主要リーダーボードの**同一予算 Interactive Mode A（`--interactive`、`B = 4/5` 回/期、64 問 `$0.37–$4.44`）**で評価します（`--interactive` を省略するとフルコンテキスト上限アブレーション `$0.12–$1.58` を実行）。トランスクリプト、チェックポイント、出力はデフォルトで `logs/` に保存されます：
+`spof-bench-dm`（アダプタ：[src/spof_bench/decision_model.py](src/spof_bench/decision_model.py)）は OpenRouter Decisions（`/api/alpha/decisions`）および TypeSafe Jev（`/v1/systemone`）経由で非自己回帰型の意思決定モデルを評価します。`--interactive` を付けると公式の同一予算モード、省略するとフルコンテキスト対照、`--mode belief_optimizer` を指定するとリスク確率の校正診断を実行します。
 
 ```bash
-# OpenRouter Decisions API（OPENROUTER_API_KEY が必要）— 主要 Interactive Mode A
+# OpenRouter Decisions API（OPENROUTER_API_KEY が必要）: 同一予算対話モード
 spof-bench-dm \
   --provider openrouter --model perplexity/pplx-decider-v1.2 \
   --interactive \
-  --pack core --groups base --workers 8
+  --pack core --groups base --workers 8 \
+  --continue-on-error
 
-# TypeSafe Jev System One API（TYPESAFE_API_KEY が必要）— 主要 Interactive Mode A
+# logs/ 配下の最新の中断ジョブを再開
+spof-bench-dm \
+  --provider openrouter --model perplexity/pplx-decider-v1.2 \
+  --interactive --pack core --groups base --resume
+
+# TypeSafe Jev System One API（TYPESAFE_API_KEY が必要）: 同一予算対話モード
 spof-bench-dm \
   --provider jev --model jev-latest \
   --interactive \
   --pack core --groups base --workers 8
 ```
 
-### 3. 決定論的オフライン・リプレイ検証
+### リプレイ検証と結果比較
 
-リーダーボード提出前に、PR CI と同じ `--strict-submission` を付けて凍結パックとの評価誤差が厳密に `0.0000` であることを確認し、軽量な CI 検証用ファイル（約 300 KB）を出力してください。Inspect AI ログの場合は、デフォルトの `logs/<run>.eval` に `--export-submission` を併用してリプレイから必須の `profile` を生成します（数 MB の生トランスクリプトや `.ckpt.jsonl` ファイルは git にコミットしないでください）：
+提出前に `spof-bench-verify` で誤差 `0.0000` のリプレイ一致を確認し、軽量な提出ファイル（約 300 KB）を出力してください。生のトランスクリプトや `.ckpt.jsonl` ファイルは git にコミットしないでください。
 
 ```bash
-# ネイティブ CLI / 意思決定モデルの JSON ログ（デフォルトで logs/ に出力）
+# ネイティブ CLI または意思決定モデルの JSON ログ
 spof-bench-verify \
   --pack core \
   --eval logs/<run>/eval_<run>.json \
   --strict-submission \
   --export-submission results/submissions/your-model.submission.json
 
-# Inspect AI の .eval ログ（デフォルトで logs/*.eval に出力；--export-submission で profile を補完）
+# Inspect AI の .eval ログ（--export-submission でリプレイから profile を補完）
 spof-bench-verify \
   --pack core \
   --eval logs/<run>.eval \
@@ -157,15 +187,33 @@ spof-bench-verify \
   --export-submission results/submissions/your-model.submission.json
 ```
 
+`spof-bench-report` で保存済みログの要約やベースラインとのペア統計比較を行えます。
+
+```bash
+# Markdown 要約表を出力（--output-format table|json で形式切替可能）
+spof-bench-report summary \
+  results/submissions/gemini-4-neon.submission.json \
+  results/submissions/claude-opus-5.5.submission.json
+
+# ベースラインとのペア統計差分を比較
+spof-bench-report diff \
+  results/submissions/gemini-4-neon.submission.json \
+  results/submissions/claude-opus-5.5.submission.json \
+  results/submissions/qwen4-max.submission.json
+```
+
 ---
 
-## 凍結 v0.7.0 ベンチマーク・パック
+## 凍結ベンチマーク・パック
 
 | 分割 | ファイルパス | 問題数 | SHA-256 |
 | :--- | :--- | :--- | :--- |
 | **Core v0.7.0** | `artifacts/forkbench_core_v0.7.json` | 計 200 問（**主要 Base 64 問**） | `bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07` |
+| **Core Stress v0.7.2** | `artifacts/forkbench_core_stress_v0.7.2.json` | 168 問（反事実ストレス・KPI 項目） | `9d67d3c646548a5862c68d4958ae2d6962eee2fdaf90fb1efc6e78968abc7187` |
 | **Mini v0.7.0** | `artifacts/forkbench_mini_v0.7.json` | 計 42 問（**スモーク Base 12 問**） | `b9cf9a011101c9d0a79c98b1d5e4423daadf5f4e89a42f465b12789d2109312f` |
 | **Clean 4×T0 対照** | `artifacts/forkbench_core_clean4t0_32_v0.7.json` | 32 問 | `20c0e1844ea3557e9a0e95abba055951204af60351c39cd4cd04d6fb18777c18` |
+
+`v0.7.x` パックは IT 可用性シナリオ（`Skin A`）で永久凍結されており、すべてのリーダーボード結果を再現できます。反事実ストレス・妨害・KPI 評価には `--pack core_stress` を利用してください。物理サプライチェーン版（`Skin B`）、相関障害トポロジー、分離型マルチピリオド CRN 評価を含む `v0.8` は別バージョンのパック系列として公開予定です。
 
 ---
 
@@ -198,8 +246,8 @@ SPOF-Bench/
 
 詳細は [docs/submission_guide.md](docs/submission_guide.md) および [CONTRIBUTING.md](CONTRIBUTING.md) をご参照ください。
 
-1. **公開トラック（リプレイ検証済み PR）：** `spof-bench`、`spof-bench-dm`、または Inspect AI（ログはデフォルトで `logs/` に出力）で `core`（`--groups base`、64 問）を実行し、`spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json`（Inspect AI は `--eval logs/<run>.eval`）で `max |ΔV_live - ΔV_replay| == 0.0000` を確認のうえ PR テンプレートから提出します。
-2. **非公開ホールドアウト分割：** [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) テンプレートから Issue を作成すると、非公開語彙と独立シード（`50,000–59,999`）によるデータ汚染のないサーバー側検証を受けられます。
+1. 公開トラック（リプレイ検証済み PR）：`spof-bench`、`spof-bench-dm`、または Inspect AI で `core`（`--groups base`）を実行します。次に `spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json`（Inspect AI は `--eval logs/<run>.eval`）で誤差 `0.0000` とプライバシー検査を確認し、生成された提出ファイルで PR を作成してください。
+2. 非公開ホールドアウト分割：[Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) テンプレートから Issue を作成すると、非公開語彙とシード（`50,000–59,999`）によるサーバー側検証を受けられます。
 
 ---
 
@@ -207,7 +255,7 @@ SPOF-Bench/
 
 SPOF-Bench を引用している外部記事・論文・資料一覧（[spof-bench.uairi.org/cited-by.html](https://spof-bench.uairi.org/cited-by.html) · [docs/citations.md](docs/citations.md)）：
 
-- **2026-12-15 · Bitwidth** — [The Qwen4-35B-A3B Fine-Tune Wave](https://bitwidth.ai/articles/the-qwen4-35b-a3b-fine-tune-wave)
+- 2026-12-15 · Bitwidth：[The Qwen4-35B-A3B Fine-Tune Wave](https://bitwidth.ai/articles/the-qwen4-35b-a3b-fine-tune-wave)
 
 ---
 
