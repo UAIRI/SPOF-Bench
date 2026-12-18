@@ -82,6 +82,7 @@
       </div>
       <div class="nav-links">
         <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+        <a href="models/index.html" data-i18n="nav.models">Models</a>
         <a href="replays.html" data-i18n="nav.replays">Case studies</a>
         <a href="play.html" data-i18n="nav.play">Try a round</a>
         <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
@@ -108,7 +109,7 @@
       </div>
       <h1 data-i18n="sub.h1">Run SPOF-Bench locally and submit results</h1>
       <p class="hero-lead" data-i18n="sub.lead">
-        Install spof-bench from PyPI (frozen v0.7.0 packs bundled), run a 12-game smoke test, execute the 64-game primary split, and verify deterministic replay parity before submitting.
+        Install spof-bench from PyPI with frozen v0.7.0 packs included. Run the 12-game smoke test, complete the 64-game split, and verify offline replay parity before opening a PR.
       </p>
     </div>
   </header>
@@ -221,7 +222,7 @@
           </div>
           <div class="kumo-layer-primary" style="gap:10px;">
             <p style="margin:0;color:var(--ink-2);" data-i18n="sub.optC.d">
-              Unified protocol for non-autoregressive System-1 decision models via OpenRouter Decisions API (Perplexity Decider V1.2, Clef 2, Drex Max Finance, Liquid d1.3-ultra, and more) or TypeSafe Jev. Pass --interactive for the official matched 4–5 checks/round leaderboard track (omit --interactive for the optional Full-Context upper-bound ablation).
+              Unified runner for System-1 decision models via OpenRouter Decisions API or TypeSafe Jev. Pass --interactive for the matched leaderboard protocol, or omit it for the optional Full-Context ablation.
             </p>
             <p id="dm-prereq" class="submit-prereq" data-i18n="sub.optC.prereq.openrouter">
               Requires OPENROUTER_API_KEY in your shell environment. Saves transcripts and timestamped checkpoints/outputs under logs/ by default.
@@ -258,7 +259,7 @@
           </div>
           <div class="kumo-layer-primary" style="gap:10px;">
             <p id="verify-note" class="submit-prereq" data-i18n="sub.ver.note.native">
-              Native CLI and Decision Model runs write timestamped JSON logs under logs/. --strict-submission matches the PR CI gate (0.0000 parity + privacy scan) and --export-submission writes a compact (~300 KB) submission file.
+              Native CLI and Decision Model runs save JSON logs under logs/. Use --strict-submission to run the PR CI gate and --export-submission to write a compact submission file.
             </p>
             <pre id="cmd-verify" class="code-block">spof-bench-verify --pack core --eval logs/&lt;run&gt;/eval_&lt;run&gt;.json --strict-submission --export-submission results/submissions/&lt;model&gt;.submission.json</pre>
           </div>
@@ -281,7 +282,7 @@
             <div style="display:grid;gap:6px;">
               <h3 style="font-size:16px;" data-i18n="sub.tr1.t">Public track (64 games · CI replay verified)</h3>
               <p style="margin:0;color:var(--ink-2);" data-i18n="sub.tr1.d">
-                Open a pull request to UAIRI/SPOF-Bench committing your compact submission file (results/submissions/&lt;model&gt;.submission.json exported by spof-bench-verify). Automated CI replays every action bundle against the frozen core pack to confirm 0.0000 parity without committing multi-megabyte raw transcripts.
+                Open a pull request to UAIRI/SPOF-Bench with your compact submission file under results/submissions/. GitHub Actions replays every action bundle offline to verify 0.0000 parity, so raw transcripts stay local.
               </p>
             </div>
             <div>
@@ -436,10 +437,12 @@
         <div class="footer-links">
           <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
           <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+          <a href="models/index.html" data-i18n="nav.models">Models</a>
           <a href="replays.html" data-i18n="nav.replays">Case studies</a>
           <a href="play.html" data-i18n="nav.play">Try a round</a>
           <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
           <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+          <a href="cited-by.html" data-i18n="nav.citedBy">Cited By</a>
           <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
           <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
           <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>

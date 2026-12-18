@@ -1,0 +1,12 @@
+{
+  "schema_version": "spofbench_citations_v1",
+  "updated": "2026-12-17",
+  "citations": [
+    {
+      "date": "2026-12-15",
+      "source": "Bitwidth",
+      "title": "The Qwen4-35B-A3B Fine-Tune Wave",
+      "url": "https://bitwidth.ai/articles/the-qwen4-35b-a3b-fine-tune-wave"
+    }
+  ]
+}

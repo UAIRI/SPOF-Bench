@@ -81,6 +81,7 @@
       </div>
       <div class="nav-links">
         <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+        <a href="models/index.html" data-i18n="nav.models">Models</a>
         <a href="replays.html" class="active" aria-current="page" data-i18n="nav.replays">Case studies</a>
         <a href="play.html" data-i18n="nav.play">Try a round</a>
         <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
@@ -107,7 +108,7 @@
       </div>
       <h1 data-i18n="rep.h1">Case studies and decision replays</h1>
       <p class="hero-lead" data-i18n="rep.lead">
-        Track eight tool-calling LLMs on identical frozen checkpoints across 8 operating rounds (20 verified models including System-1 decision models on the leaderboard). Toggle K-Line or Line view, inspect Evidence → Actions → Impact per turn, or copy a direct link to any round.
+        Compare eight tool-calling LLMs on identical frozen checkpoints over eight rounds (21 verified models including System-1 decision models on the leaderboard). Switch between K-Line and Line charts, inspect per-round evidence and actions, or copy a link to any round.
       </p>
     </div>
   </header>
@@ -288,7 +289,7 @@
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
             <span class="pill pill-pink pill-wrap" style="align-self:flex-start;" data-i18n="rep.a0.pill">Gemini 4 Neon · 2-Hop zero decay</span>
             <div class="mono" style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="rep.a0.val">36 exits / 256 backups</div>
-            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a0.body">Directs 97.2% of checks to primary filings, re-checks 81.6% of silent switches, and leads overall net gain (+$525.3k) and LLM selectivity (+58.0pp), ranking second in active loss cutting (46.2%) and third on cold takeover (+$111.3k, behind Claude Opus 5.5 at +$155.1k and Meta Muse Ember 1.1 at +$125.5k).</p>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a0.body">Directs nearly all checks to primary filings and leads overall net gain and LLM backup selectivity. It ranks third on cold takeover, behind Claude Opus 5.5 at +$155.1k and Meta Muse Ember 1.1.</p>
           </div>
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
             <span class="pill pill-accent pill-wrap" style="align-self:flex-start;" data-i18n="rep.a1.pill">Qwen4-Max · Active loss-cutting</span>
@@ -303,7 +304,7 @@
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
             <span class="pill pill-green pill-wrap" style="align-self:flex-start;" data-i18n="rep.a3.pill">GLM-5.4 · Crisis intake throttling</span>
             <div class="mono" style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="rep.a3.val">10 exits / 32 backups</div>
-            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a3.body">Re-checks 75.5% of silent switches (third behind Gemini 4 Neon at 81.6% and Claude Opus 5.5 at 77.5%) and tightens intake immediately in cold takeovers, but rarely exits active deals.</p>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a3.body">Re-checks 75.5% of silent switches, trailing Gemini 4 Neon at 81.6% and Claude Opus 5.5 at 77.5%. In cold takeovers it tightens intake immediately, but it rarely exits active deals.</p>
           </div>
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
             <span class="pill pill-purple pill-wrap" style="align-self:flex-start;" data-i18n="rep.a4.pill">Qwen4-35B-A3B · Compact reasoning</span>
@@ -313,7 +314,7 @@
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;min-width:0;">
             <span class="pill pill-red pill-wrap" style="align-self:flex-start;" data-i18n="rep.a5.pill">Qwen-Max · Non-reasoning model</span>
             <div class="mono" style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="rep.a5.val">15 exits / 121 backups</div>
-            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a5.body">Achieves +41.2pp Backup Selectivity yet finishes at -$21k due to memo reliance, invalid lookups, and excessive backup fees on healthy deals.</p>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="rep.a5.body">Screens fake backups well on paper, but relies on analyst memos, makes invalid lookups, and over-buys backups on healthy deals.</p>
           </div>
         </div>
       </section>
@@ -337,10 +338,12 @@
         <div class="footer-links">
           <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
           <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+          <a href="models/index.html" data-i18n="nav.models">Models</a>
           <a href="replays.html" data-i18n="nav.replays">Case studies</a>
           <a href="play.html" data-i18n="nav.play">Try a round</a>
           <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
           <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+          <a href="cited-by.html" data-i18n="nav.citedBy">Cited By</a>
           <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
           <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
           <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>

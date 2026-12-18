@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <title>All 21 Verified Model Reports — SPOF-Bench v0.7 · UAIRI</title>
+  <meta name="description" content="Per-model verified SPOF-Bench v0.7.0 Core Base-64 evaluation reports (10 tool-calling LLMs and 11 Interactive Decision Models) with paired statistical comparisons, diagnostics, downloadable JSON, SVG/PNG charts, and press/Model Card citations." />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <link rel="canonical" href="https://spof-bench.uairi.org/models/" />
+  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/?lang=zh" />
+  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms.txt" title="LLM summary" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms-full.txt" title="Full LLM reference" />
+  <link rel="alternate" type="application/json" href="https://spof-bench.uairi.org/data/models/index.json" title="SPOF-Bench Models Directory JSON" />
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+</head>
+<body data-title-en="All 21 Verified Model Reports — SPOF-Bench v0.7 · UAIRI" data-title-zh="全部 21 款已验证模型档案 — SPOF-Bench v0.7 · UAIRI">
+  <a class="skip-link" href="#main-content" data-i18n="nav.skip">Skip to main content</a>
+  <nav class="site-nav" aria-label="Primary navigation" data-i18n-aria-label="nav.ariaPrimary">
+    <div class="container nav-inner">
+      <div class="brand-cluster">
+        <a class="uairi-parent-link" href="https://uairi.org/" target="_blank" rel="noopener noreferrer" title="Universal Artificial Intelligence Research Institute">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span>UAIRI</span>
+        </a>
+        <span class="brand-sep">/</span>
+        <a class="brand" href="../index.html">
+          <img src="../favicon.svg" alt="SPOF-Bench logo" />
+          <span>SPOF-Bench</span>
+          <span class="brand-ver">v0.7</span>
+        </a>
+      </div>
+      <div class="nav-links">
+        <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+        <a href="index.html" class="active" aria-current="page" data-en="Models" data-zh="模型档案">Models</a>
+        <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
+        <a href="../play.html" data-i18n="nav.play">Try a round</a>
+        <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
+        <a href="../submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+      </div>
+      <div class="nav-right">
+        <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <div class="lang-switch" role="group" aria-label="Language switcher" data-i18n-aria-label="nav.ariaLangSwitch">
+          <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false">中文</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero" style="padding:28px 0 20px;">
+    <div class="container">
+      <div class="eyebrow-row">
+        <span class="pill pill-accent" data-en="Model Reports Directory" data-zh="模型评测档案目录">Model Reports Directory</span>
+        <span class="pill mono">21 models · 10 LLMs + 11 Decision Models · 2026-12-17</span>
+      </div>
+      <h1 data-en="Verified Model Evaluation Reports" data-zh="已验证模型独立评测档案">Verified Model Evaluation Reports</h1>
+      <p class="hero-lead" data-en="Each verified model has a permanent report page with split metrics, paired peer diffs, downloadable JSON and SVG/PNG charts, and ready-to-paste citations." data-zh="每款通过离线重放校验的模型均有独立档案页，提供分项指标、配对对比、可下载 JSON 与图表，以及引用片段。">
+        Each verified model has a permanent report page with split metrics, paired peer diffs, downloadable JSON and SVG/PNG charts, and ready-to-paste citations.
+      </p>
+      <div class="hero-actions" style="justify-content:flex-start;margin-top:12px;">
+        <a class="btn btn-primary" href="../index.html#leaderboard" data-en="Interactive Leaderboard →" data-zh="返回交互主榜 →">Interactive Leaderboard →</a>
+        <a class="btn" href="../data/models/index.json" data-en="Directory JSON" data-zh="目录 JSON">Directory JSON</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <section class="section" style="padding-top:12px;">
+      <div class="container">
+        <div class="table-wrap">
+          <div class="table-scroll">
+            <table class="lb-table">
+              <thead>
+                <tr>
+                  <th class="left" scope="col">#</th>
+                  <th class="left" scope="col" data-en="Model" data-zh="模型">Model</th>
+                  <th scope="col" data-en="Net Gain (ΔV ± SE)" data-zh="净收益 (ΔV ± SE)">Net Gain (ΔV ± SE)</th>
+                  <th scope="col" data-en="Backup Selectivity" data-zh="备份选择性">Backup Selectivity</th>
+                  <th scope="col" data-en="Loss-Cut Recall" data-zh="在手止损率">Loss-Cut Recall</th>
+                  <th scope="col" data-en="Run Cost" data-zh="评测成本">Run Cost</th>
+                  <th scope="col" data-en="Artifacts" data-zh="档案与下载">Artifacts</th>
+                </tr>
+              </thead>
+              <tbody>
+                                <tr><td class="left"><span class="rank-badge rank-1">1</span></td><td class="left"><a href="gemini-4-neon.html" class="model-inline-link"><span class="model-dot " style="background:#f472b6" aria-hidden="true"></span><strong>Gemini 4 Neon (Med)</strong></a> <span class="pill" style="font-size:10.5px;" data-en="LLM Agent" data-zh="工具大模型">LLM Agent</span></td><td class="num val-pos">+$525.3k <span class="se-muted">±61.7k</span></td><td class="num">+58.0pp</td><td class="num">46.2%</td><td class="num">$51.10</td><td class="num"><a href="gemini-4-neon.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/gemini-4-neon.json">JSON</a> · <a href="../assets/charts/gemini-4-neon.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-2">2</span></td><td class="left"><a href="claude-opus-5.5.html" class="model-inline-link"><span class="model-dot " style="background:#d97757" aria-hidden="true"></span><strong>Claude Opus 5.5 (Med)</strong></a> <span class="pill" style="font-size:10.5px;" data-en="LLM Agent" data-zh="工具大模型">LLM Agent</span></td><td class="num val-pos">+$419.2k <span class="se-muted">±63.6k</span></td><td class="num">+56.7pp</td><td class="num">37.9%</td><td class="num">$63.03</td><td class="num"><a href="claude-opus-5.5.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/claude-opus-5.5.json">JSON</a> · <a href="../assets/charts/claude-opus-5.5.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-3">3</span></td><td class="left"><a href="qwen4-max.html" class="model-inline-link"><span class="model-dot " style="background:#60a5fa" aria-hidden="true"></span><strong>Qwen4-Max</strong></a> <span class="pill" style="font-size:10.5px;" data-en="LLM Agent" data-zh="工具大模型">LLM Agent</span></td><td class="num val-pos">+$386.3k <span class="se-muted">±67.0k</span></td><td class="num">+48.2pp</td><td class="num">42.0%</td><td class="num">~$28.77</td><td class="num"><a href="qwen4-max.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/qwen4-max.json">JSON</a> · <a href="../assets/charts/qwen4-max.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-4">4</span></td><td class="left"><a href="pplx-decider-v1.2-dm.html" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#22c55e" aria-hidden="true"></span><strong>Perplexity Decider V1.2</strong></a> <span class="edition-pill" data-en="Decision Model" data-zh="决策型模型">Decision Model</span></td><td class="num val-pos">+$385.7k <span class="se-muted">±67.4k</span></td><td class="num">+69.8pp</td><td class="num">34.4%</td><td class="num">$0.37</td><td class="num"><a href="pplx-decider-v1.2-dm.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/pplx-decider-v1.2-dm.json">JSON</a> · <a href="../assets/charts/pplx-decider-v1.2-dm.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-5">5</span></td><td class="left"><a href="clef-2-dm.html" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#06b6d4" aria-hidden="true"></span><strong>Clef 2</strong></a> <span class="edition-pill" data-en="Decision Model" data-zh="决策型模型">Decision Model</span></td><td class="num val-pos">+$355.0k <span class="se-muted">±66.1k</span></td><td class="num">+36.0pp</td><td class="num">15.4%</td><td class="num">$4.44</td><td class="num"><a href="clef-2-dm.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/clef-2-dm.json">JSON</a> · <a href="../assets/charts/clef-2-dm.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-6">6</span></td><td class="left"><a href="deepseek-v4.1-flash-isoquant.html" class="model-inline-link"><span class="model-dot " style="background:#f59e0b" aria-hidden="true"></span><strong>DeepSeek-V4.1-Flash-1017 (isoquant)</strong></a> <span class="pill" style="font-size:10.5px;" data-en="LLM Agent" data-zh="工具大模型">LLM Agent</span></td><td class="num val-pos">+$353.2k <span class="se-muted">±65.6k</span></td><td class="num">+50.1pp</td><td class="num">7.4%</td><td class="num">—</td><td class="num"><a href="deepseek-v4.1-flash-isoquant.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/deepseek-v4.1-flash-isoquant.json">JSON</a> · <a href="../assets/charts/deepseek-v4.1-flash-isoquant.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-7">7</span></td><td class="left"><a href="meta-muse-ember-1.1.html" class="model-inline-link"><span class="model-dot " style="background:#f43f5e" aria-hidden="true"></span><strong>Meta Muse Ember 1.1</strong></a> <span class="pill" style="font-size:10.5px;" data-en="LLM Agent" data-zh="工具大模型">LLM Agent</span></td><td class="num val-pos">+$343.4k <span class="se-muted">±65.9k</span></td><td class="num">+48.8pp</td><td class="num">47.7%</td><td class="num">$0.00</td><td class="num"><a href="meta-muse-ember-1.1.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/meta-muse-ember-1.1.json">JSON</a> · <a href="../assets/charts/meta-muse-ember-1.1.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-8">8</span></td><td class="left"><a href="deepseek-v4.1-flash-1214.html" class="model-inline-link"><span class="model-dot " style="background:#0ea5e9" aria-hidden="true"></span><strong>DeepSeek-V4.1-Flash-1214</strong></a> <span class="pill" style="font-size:10.5px;" data-en="LLM Agent" data-zh="工具大模型">LLM Agent</span></td><td class="num val-pos">+$338.4k <span class="se-muted">±67.4k</span></td><td class="num">+51.9pp</td><td class="num">27.6%</td><td class="num">$7.08</td><td class="num"><a href="deepseek-v4.1-flash-1214.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/deepseek-v4.1-flash-1214.json">JSON</a> · <a href="../assets/charts/deepseek-v4.1-flash-1214.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-9">9</span></td><td class="left"><a href="gpt-6.3-astra.html" class="model-inline-link"><span class="model-dot " style="background:#a3e635" aria-hidden="true"></span><strong>GPT-6.3-Astra (Med)</strong></a> <span class="pill" style="font-size:10.5px;" data-en="LLM Agent" data-zh="工具大模型">LLM Agent</span></td><td class="num val-pos">+$306.5k <span class="se-muted">±71.0k</span></td><td class="num">+56.9pp</td><td class="num">36.4%</td><td class="num">$50.59</td><td class="num"><a href="gpt-6.3-astra.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/gpt-6.3-astra.json">JSON</a> · <a href="../assets/charts/gpt-6.3-astra.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-10">10</span></td><td class="left"><a href="glm-5.4.html" class="model-inline-link"><span class="model-dot " style="background:#34d399" aria-hidden="true"></span><strong>GLM-5.4 (high)</strong></a> <span class="pill" style="font-size:10.5px;" data-en="LLM Agent" data-zh="工具大模型">LLM Agent</span></td><td class="num val-pos">+$275.5k <span class="se-muted">±71.7k</span></td><td class="num">+34.8pp</td><td class="num">6.0%</td><td class="num">~$18.38</td><td class="num"><a href="glm-5.4.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/glm-5.4.json">JSON</a> · <a href="../assets/charts/glm-5.4.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-11">11</span></td><td class="left"><a href="drex-max-finance-dm.html" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#facc15" aria-hidden="true"></span><strong>Drex Max Finance</strong></a> <span class="edition-pill" data-en="Decision Model" data-zh="决策型模型">Decision Model</span></td><td class="num val-pos">+$249.4k <span class="se-muted">±58.2k</span></td><td class="num">+61.2pp</td><td class="num">23.0%</td><td class="num">$0.96</td><td class="num"><a href="drex-max-finance-dm.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/drex-max-finance-dm.json">JSON</a> · <a href="../assets/charts/drex-max-finance-dm.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-12">12</span></td><td class="left"><a href="liquid-d1.3-ultra-dm.html" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#818cf8" aria-hidden="true"></span><strong>Liquid d1.3-ultra</strong></a> <span class="edition-pill" data-en="Decision Model" data-zh="决策型模型">Decision Model</span></td><td class="num val-pos">+$244.5k <span class="se-muted">±63.5k</span></td><td class="num">+51.2pp</td><td class="num">26.6%</td><td class="num">$0.72</td><td class="num"><a href="liquid-d1.3-ultra-dm.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/liquid-d1.3-ultra-dm.json">JSON</a> · <a href="../assets/charts/liquid-d1.3-ultra-dm.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-13">13</span></td><td class="left"><a href="gemini-decision-2-dm.html" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#c084fc" aria-hidden="true"></span><strong>Gemini Decision 2</strong></a> <span class="edition-pill" data-en="Decision Model" data-zh="决策型模型">Decision Model</span></td><td class="num val-pos">+$242.8k <span class="se-muted">±49.8k</span></td><td class="num">+65.2pp</td><td class="num">15.2%</td><td class="num">$1.52</td><td class="num"><a href="gemini-decision-2-dm.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/gemini-decision-2-dm.json">JSON</a> · <a href="../assets/charts/gemini-decision-2-dm.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-14">14</span></td><td class="left"><a href="qwen4-35b-a3b.html" class="model-inline-link"><span class="model-dot " style="background:#a78bfa" aria-hidden="true"></span><strong>Qwen4-35B-A3B</strong></a> <span class="pill" style="font-size:10.5px;" data-en="LLM Agent" data-zh="工具大模型">LLM Agent</span></td><td class="num val-pos">+$216.9k <span class="se-muted">±63.7k</span></td><td class="num">+32.9pp</td><td class="num">3.4%</td><td class="num">~$1.25</td><td class="num"><a href="qwen4-35b-a3b.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/qwen4-35b-a3b.json">JSON</a> · <a href="../assets/charts/qwen4-35b-a3b.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-15">15</span></td><td class="left"><a href="clef-flash-dm.html" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#2dd4bf" aria-hidden="true"></span><strong>Clef Flash</strong></a> <span class="edition-pill" data-en="Decision Model" data-zh="决策型模型">Decision Model</span></td><td class="num val-pos">+$106.6k <span class="se-muted">±45.0k</span></td><td class="num">+35.9pp</td><td class="num">21.8%</td><td class="num">$0.62</td><td class="num"><a href="clef-flash-dm.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/clef-flash-dm.json">JSON</a> · <a href="../assets/charts/clef-flash-dm.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-16">16</span></td><td class="left"><a href="qwen-max.html" class="model-inline-link"><span class="model-dot " style="background:#f87171" aria-hidden="true"></span><strong>Qwen-Max (non-R)</strong></a> <span class="pill" style="font-size:10.5px;" data-en="LLM Agent" data-zh="工具大模型">LLM Agent</span></td><td class="num val-neg">-$20.8k <span class="se-muted">±55.2k</span></td><td class="num">+41.2pp</td><td class="num">1.9%</td><td class="num">~$5.05</td><td class="num"><a href="qwen-max.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/qwen-max.json">JSON</a> · <a href="../assets/charts/qwen-max.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-17">17</span></td><td class="left"><a href="gemini-decision-1-dm.html" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#e879f9" aria-hidden="true"></span><strong>Gemini Decision 1</strong></a> <span class="edition-pill" data-en="Decision Model" data-zh="决策型模型">Decision Model</span></td><td class="num val-neg">-$64.1k <span class="se-muted">±41.2k</span></td><td class="num">+35.8pp</td><td class="num">28.1%</td><td class="num">$1.32</td><td class="num"><a href="gemini-decision-1-dm.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/gemini-decision-1-dm.json">JSON</a> · <a href="../assets/charts/gemini-decision-1-dm.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-18">18</span></td><td class="left"><a href="jev-1.14.0-dm.html" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#38bdf8" aria-hidden="true"></span><strong>Jev-1.14.0</strong></a> <span class="edition-pill" data-en="Decision Model" data-zh="决策型模型">Decision Model</span></td><td class="num val-neg">-$120.2k <span class="se-muted">±34.9k</span></td><td class="num">+7.1pp</td><td class="num">16.1%</td><td class="num">$0.74</td><td class="num"><a href="jev-1.14.0-dm.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/jev-1.14.0-dm.json">JSON</a> · <a href="../assets/charts/jev-1.14.0-dm.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-19">19</span></td><td class="left"><a href="jev-1.13.0-dm.html" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#94a3b8" aria-hidden="true"></span><strong>Jev-1.13.0</strong></a> <span class="edition-pill" data-en="Decision Model" data-zh="决策型模型">Decision Model</span></td><td class="num val-neg">-$224.3k <span class="se-muted">±27.4k</span></td><td class="num">+1.7pp</td><td class="num">24.4%</td><td class="num">$0.71</td><td class="num"><a href="jev-1.13.0-dm.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/jev-1.13.0-dm.json">JSON</a> · <a href="../assets/charts/jev-1.13.0-dm.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-20">20</span></td><td class="left"><a href="ms-decision-1.1-dm.html" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#fb923c" aria-hidden="true"></span><strong>Microsoft-Decision-1.1</strong></a> <span class="edition-pill" data-en="Decision Model" data-zh="决策型模型">Decision Model</span></td><td class="num val-neg">-$244.1k <span class="se-muted">±29.5k</span></td><td class="num">+5.2pp</td><td class="num">16.8%</td><td class="num">$0.69</td><td class="num"><a href="ms-decision-1.1-dm.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/ms-decision-1.1-dm.json">JSON</a> · <a href="../assets/charts/ms-decision-1.1-dm.svg">SVG</a></td></tr>
+                <tr><td class="left"><span class="rank-badge rank-21">21</span></td><td class="left"><a href="gpt-6-luna-decisions-dm.html" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#fb7185" aria-hidden="true"></span><strong>GPT-6 Luna Decisions</strong></a> <span class="edition-pill" data-en="Decision Model" data-zh="决策型模型">Decision Model</span></td><td class="num val-neg">-$297.2k <span class="se-muted">±18.8k</span></td><td class="num">+6.4pp</td><td class="num">14.5%</td><td class="num">$1.22</td><td class="num"><a href="gpt-6-luna-decisions-dm.html" data-en="Report →" data-zh="详情页 →">Report →</a> · <a href="../data/models/gpt-6-luna-decisions-dm.json">JSON</a> · <a href="../assets/charts/gpt-6-luna-decisions-dm.svg">SVG</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div style="display:grid;gap:6px;">
+          <div class="brand-cluster">
+            <a class="uairi-parent-link" style="padding:0;" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+              <span style="color:var(--text-color-kumo-strong);font-weight:600;">UAIRI</span>
+            </a>
+            <span class="brand-sep">/</span>
+            <span style="font-weight:600;color:var(--text-color-kumo-strong);">SPOF-Bench 0.7</span>
+          </div>
+          <div data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute · Open methods for reliable AI systems.</div>
+        </div>
+        <div class="footer-links">
+          <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
+          <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+          <a href="index.html" data-en="Models" data-zh="模型档案">Models</a>
+          <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
+          <a href="../play.html" data-i18n="nav.play">Try a round</a>
+          <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
+          <a href="../submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+          <a href="../cited-by.html" data-i18n="nav.citedBy">Cited By</a>
+          <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
+          <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
+          <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+          <a href="mailto:contact@uairi.org">contact@uairi.org</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc. All rights reserved.</span>
+        <div style="display:flex;gap:14px;">
+          <a href="../data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
+          <a href="../data/citations.json" data-en="Citations JSON" data-zh="引用记录 JSON">Citations JSON</a>
+          <a href="../llms.txt">llms.txt</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../assets/common.js"></script>
+  <script src="../assets/i18n.js"></script>
+  <script src="../assets/model-page.js"></script>
+</body>
+</html>

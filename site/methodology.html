@@ -82,6 +82,7 @@
       </div>
       <div class="nav-links">
         <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+        <a href="models/index.html" data-i18n="nav.models">Models</a>
         <a href="replays.html" data-i18n="nav.replays">Case studies</a>
         <a href="play.html" data-i18n="nav.play">Try a round</a>
         <a href="methodology.html" class="active" aria-current="page" data-i18n="nav.methodology">Methodology</a>
@@ -136,7 +137,7 @@
             <span class="pill pill-green" style="align-self:flex-start;" data-i18n="meth.r2.k">02 · Per-round loop</span>
             <h3 style="font-size:16px;" data-i18n="meth.r2.t">Check, decide, manage active deals &amp; set pace</h3>
             <p style="margin:0;color:var(--ink-2);" data-i18n="meth.r2.b">
-              Each round provides free ecosystem bulletins, 4–5 budgeted document checks (primary filings, relay specs, or analyst memos), and persistent notes. The agent decides Sign / Sign+Backup / Pass on new offers, optionally exits or adds backup to active deals, and sets next round's intake posture (Strict, Balanced, Aggressive).
+              Each round supplies free bulletins, four or five budgeted document checks, and persistent notes. The agent signs, hedges, or passes on new offers, optionally exits or backs up active contracts, and selects next round's intake pace.
             </p>
           </div>
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
@@ -256,7 +257,7 @@
             <span class="pill pill-green" style="align-self:flex-start;" data-i18n="meth.m2.k">Co-primary 2 · TrapSel (Plain)</span>
             <h3 style="font-size:16px;" data-i18n="meth.m2.t">Backup selectivity (pp)</h3>
             <p style="margin:0;color:var(--ink-2);" data-i18n="meth.m2.b">
-              True-backup sign rate minus unhedged fake-backup sign rate (percentage points). Separates genuine risk discrimination from blanket conservatism; spotting a fake backup and paying to hedge it is not penalized.
+              True-backup signing rate minus unhedged fake-backup signing rate in percentage points. Paying to hedge a detected fake backup is not penalized.
             </p>
           </div>
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
@@ -274,7 +275,7 @@
             <h3 style="font-size:16px;margin:0;" data-i18n="meth.dm.title">Unified evaluation protocol for System-1 decision models</h3>
           </div>
           <p style="margin:0;color:var(--ink-2);" data-i18n="meth.dm.body">
-            Non-autoregressive decision models do not generate free-text reasoning or tool calls. On the primary matched-budget leaderboard, all 11 System-1 decision models run under Interactive Mode A with the exact same 4–5 checks/round inspection budget, document expiry, and rolling raw probe log as tool-calling LLMs, answering closed-set probe and action choices with zero chain of thought and zero external solver. All 11 Full-Context Mode A upper-bound runs are preserved in a dedicated comparison tab to quantify per-model information rent.
+            Non-autoregressive decision models do not generate free-text reasoning or tool calls. On the primary leaderboard, all 11 System-1 models run under Interactive Mode A with the same 4–5 checks per round, document expiry, and raw probe log as tool-calling LLMs. We also keep all 11 Full-Context runs in a separate tab so readers can compare per-model information rent directly.
           </p>
         </div>
       </div>
@@ -287,11 +288,11 @@
           <summary data-i18n="meth.tech.summary">Technical appendix: POMDP formulation, pack validation (incl. L2 leakage), and all-210 Holm-Bonferroni tests</summary>
           <div class="tech-drawer-body">
             <p style="margin:0;color:var(--ink-2);" data-i18n="meth.tech.intro">
-              Formally, SPOF-Bench is a finite-horizon POMDP over 10 latent upstream nodes governed by a 3-state hidden Markov model (Healthy / Watch / Alert), valued by fixed-seed 1,500-path Monte Carlo runoff valuation. Below are automated dataset integrity checks and paired Student-t tests across all 64 primary games.
+              SPOF-Bench models 10 hidden upstreams as a three-state Markov chain over eight rounds, valued with 1,500 fixed-seed runoff paths. The tables below report pack validation gates and paired Student-t tests across all 21 verified models.
             </p>
 
             <div class="kumo-banner" data-i18n-html="meth.ext.box">
-              <strong>Optional Counterfactual Splits (Core Stress v0.7.2):</strong> Beyond the 64-game primary leaderboard, the frozen <code>Core-200</code> pack and hardened 168-item <code>core_stress</code> v0.7.2 companion pack provide paired state-forking splits for forced upstream shocks, noisy analyst memos, and incentive pressure, kept separate from the primary score.
+              <strong>Counterfactual splits:</strong> Beyond the 64 primary games, the frozen <code>Core-200</code> pack and the 168-item <code>core_stress</code> v0.7.2 pack test forced shocks, noisy memos, and incentive pressure separately from the main leaderboard.
             </div>
 
             <!-- Dataset Validation Checks -->
@@ -326,7 +327,7 @@
                 </div>
               </div>
               <p style="margin:0 0 12px;color:var(--ink-2);" data-i18n="meth.st.desc">
-                All 21 models are paired on identical snapshots, shared seeds, and the identical 4–5 checks/round inspection budget across all 64 games. Both co-primary endpoints apply step-down Holm-Bonferroni adjustment within the active pair family (or across all 210 pairs when viewing All Pairs); Cross-Protocol rows compare budgeted LLMs directly against budgeted Interactive Decision Models.
+                All 21 models are paired on identical snapshots, seeds, and 4–5 check budgets across 64 games. Both primary endpoints apply Holm-Bonferroni adjustment within the active filter, or across all 210 pairs in the All Pairs view.
               </p>
               <div class="table-wrap">
                 <div class="table-scroll">
@@ -356,13 +357,13 @@
             <h3 style="font-size:16px;margin:0;" data-i18n="meth.scope.title">Known v0.7 boundaries and planned v0.8 upgrades</h3>
           </div>
           <p style="margin:0;color:var(--ink-2);" data-i18n="meth.scope.intro">
-            To preserve deterministic 0.0000 replay parity across all 21 verified v0.7 submissions, engine and frozen-pack changes are strictly deferred to v0.8. Key scope boundaries for interpreting v0.7 results:
+            Engine mechanics and frozen packs stay fixed throughout v0.7 to preserve 0.0000 replay parity across all 21 submissions. Keep these scope boundaries in mind:
           </p>
           <ul style="margin:0;padding-left:18px;display:grid;gap:6px;color:var(--ink-2);font-size:14px;line-height:1.55;">
-            <li data-i18n-html="meth.scope.p1"><strong>Unified matched-budget primary track:</strong> All 21 primary leaderboard models (10 tool-calling LLMs and 11 Interactive Mode A System-1 decision models) run under the exact same 4–5 checks/round inspection budget and 0.0000 replay verification. Zero-probe Full-Context Mode A runs for all 11 decision models remain accessible in the dedicated Full-Ctx tab to measure information rent.</li>
-            <li data-i18n-html="meth.scope.p2"><strong>Primary split &amp; stress companion:</strong> Published v0.7 scores evaluate the 64-game <code>Base-64</code> IT availability split (<code>Skin A</code>). Optional counterfactual shock, saboteur, and KPI runs should use the unconfounded 168-item <code>core_stress</code> v0.7.2 companion pack.</li>
-            <li data-i18n-html="meth.scope.p3"><strong>Fixed-seed runoff RNG stream:</strong> <code>v0.7.x</code> draws exogenous upstream shocks and portfolio-dependent churn from one shared per-item RNG stream, so differing portfolio sizes shift later runoff draws out of phase (higher paired variance, unbiased means). Decoupled exogenous/portfolio CRN streams are scheduled for <code>v0.8</code>.</li>
-            <li data-i18n-html="meth.scope.p4"><strong>Planned for v0.8:</strong> Physical supply-chain packs (<code>Skin B</code>), correlated upstream and backup-path failure topologies, decoupled multi-period CRN runoff, and rebuilt D3 pack generation under a separate versioned pack series.</li>
+            <li data-i18n-html="meth.scope.p1"><strong>Matched-budget primary track:</strong> All 21 leaderboard models run under the same 4–5 checks per round and pass 0.0000 replay checks. Zero-probe Full-Context runs for the 11 decision models remain in a separate tab.</li>
+            <li data-i18n-html="meth.scope.p2"><strong>Primary split and stress pack:</strong> Published v0.7 scores cover the 64-game <code>Base-64</code> IT availability split. Use the 168-item <code>core_stress</code> v0.7.2 pack for forced shocks, saboteur memos, and KPI pressure.</li>
+            <li data-i18n-html="meth.scope.p3"><strong>Shared runoff RNG stream:</strong> <code>v0.7.x</code> draws upstream shocks and portfolio churn from one stream per item. Different portfolio sizes shift later draws out of phase, raising paired variance while keeping means unbiased. Decoupled streams are planned for <code>v0.8</code>.</li>
+            <li data-i18n-html="meth.scope.p4"><strong>Planned for v0.8:</strong> Physical supply-chain packs (<code>Skin B</code>), correlated upstream and backup failures, decoupled multi-period CRN runoff, and a new versioned 2-hop pack series.</li>
           </ul>
         </div>
       </div>
@@ -386,10 +387,12 @@
         <div class="footer-links">
           <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
           <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+          <a href="models/index.html" data-i18n="nav.models">Models</a>
           <a href="replays.html" data-i18n="nav.replays">Case studies</a>
           <a href="play.html" data-i18n="nav.play">Try a round</a>
           <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
           <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+          <a href="cited-by.html" data-i18n="nav.citedBy">Cited By</a>
           <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
           <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
           <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>

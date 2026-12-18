@@ -1234,15 +1234,34 @@ def render_llms_txt(benchmark_data: dict[str, Any]) -> str:
             "## Site Pages",
             "",
             f"- [Leaderboard](https://spof-bench.uairi.org/): Core Base-64 {n_models}/{n_models} matched-budget results, protocol filters (All Matched / Tool-Calling LLMs / Decision Models Interactive / Decision Models Full-Ctx), split filters (All / 1-Hop / 2-Hop / Cold Takeover), interactive 2D capability scatter plot with ranked legend, findings, and citation.",
+            f"- [Model Reports Directory](https://spof-bench.uairi.org/models/): Dedicated per-model evaluation pages for all {n_models} verified models with paired statistical comparisons, diagnostics, shareable SVG/PNG charts, and press/Model Card citations.",
             "- [Case Studies & Replays](https://spof-bench.uairi.org/replays.html): Round-by-round trajectories, tool calls, agent notes, and verbatim reasoning for Games #004, #038, #051, and #025.",
             "- [Try a Round](https://spof-bench.uairi.org/play.html): Interactive 60-second due-diligence round with four budgeted checks and five contract offers.",
             f"- [Methodology](https://spof-bench.uairi.org/methodology.html): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-{n_pairs} paired Holm-Bonferroni tests across all {n_models} matched-budget models.",
             "- [Run & Submit](https://spof-bench.uairi.org/submit.html): Local Inspect AI, native CLI, and Interactive Decision Model commands, offline replay verification, token budget estimator, and frozen pack SHA-256 hashes.",
+            "- [Cited By](https://spof-bench.uairi.org/cited-by.html): External articles, papers, and references citing SPOF-Bench.",
+            "",
+            "## Per-Model Report Pages",
+            "",
+        ]
+    )
+    for rank, m in enumerate(models, start=1):
+        mkey = str(m["key"])
+        lines.append(
+            f"- #{rank} [{m['label']}](https://spof-bench.uairi.org/models/{mkey}.html) "
+            f"(`{_fmt_signed_k(float(m['base_delta_v']))}`): "
+            f"[JSON](https://spof-bench.uairi.org/data/models/{mkey}.json) · "
+            f"[Chart SVG](https://spof-bench.uairi.org/assets/charts/{mkey}.svg)"
+        )
+    lines.extend(
+        [
             "",
             "## Machine-Readable Data",
             "",
             f"- [Leaderboard JSON](https://spof-bench.uairi.org/data/benchmark_data.json): Full per-model and per-split metrics (`v07_models` matched-budget + `v07_fullctx_models` full-context ablation), baselines, validation checks, and {n_pairs} pairwise tests.",
+            "- [Per-Model Directory JSON](https://spof-bench.uairi.org/data/models/index.json): Index of all verified per-model report pages, individual JSON downloads, and chart SVGs.",
             "- [Replays JSON](https://spof-bench.uairi.org/data/replays_data.json): Round-by-round equity series, probed documents, portfolio actions, and reasoning excerpts.",
+            "- [External Citations JSON](https://spof-bench.uairi.org/data/citations.json): External articles, papers, and references citing SPOF-Bench.",
             "- [Full LLM Reference](https://spof-bench.uairi.org/llms-full.txt): Complete specification, metrics, findings, and reproduction commands in plain Markdown.",
             "",
         ]
@@ -2170,6 +2189,30 @@ def main(argv: list[str] | None = None) -> None:
             llms_txt_path.parent.mkdir(parents=True, exist_ok=True)
             llms_txt_path.write_text(render_llms_txt(benchmark_data), encoding="utf-8")
             print(f"Wrote {llms_txt_path} ({llms_txt_path.stat().st_size:,} bytes)")
+
+        if is_default_out_dir:
+            import importlib.util
+
+            mp_script = Path(__file__).resolve().parent / "build_model_pages.py"
+            if mp_script.is_file():
+                spec = importlib.util.spec_from_file_location(
+                    "build_model_pages", mp_script
+                )
+                assert spec is not None and spec.loader is not None
+                mp_mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mp_mod)
+                mp_summary = mp_mod.build_all_model_pages(
+                    benchmark_data,
+                    site_dir=Path("site"),
+                    data_dir=out_dir,
+                    registry_path=args.registry,
+                    update_sitemap=True,
+                )
+                print(
+                    f"Wrote {len(mp_summary['html_pages'])} model pages, "
+                    f"{len(mp_summary['json_files'])} model JSONs, and "
+                    f"{len(mp_summary['svg_charts'])} SVG charts under site/"
+                )
         return
 
     from spof_bench.benchmark_pack import BenchmarkPack

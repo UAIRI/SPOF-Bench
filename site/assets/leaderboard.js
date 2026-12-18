@@ -1985,6 +1985,9 @@
         : "—";
       const recallCellTxt = Number.isFinite(s.active_recall) ? `${s.active_recall.toFixed(1)}%` : "—";
       const recallBarW = Number.isFinite(s.active_recall) ? Math.min(100, s.active_recall * 2) : 0;
+      const baseModelKey = String(m.key || "").replace(/-fc$/, "");
+      const modelPageHref = `models/${encodeURIComponent(baseModelKey)}.html`;
+      const reportBadgeTitle = zh ? `打开 ${m.label} 独立评测档案与引用` : `Open ${m.label} report & citation page`;
       html += `<tr class="lb-row ${isOpen ? "selected-row" : ""}" data-model-row="${esc(m.key)}">
         <td class="left"><span class="rank-badge rank-${rk}">${rk}</span></td>
         <td class="left">
@@ -1993,7 +1996,7 @@
             <div class="model-cell-text">
               <span class="model-name">
                 <span class="model-dot ${isDm ? "model-dot-diamond" : ""}" style="background:${color}" aria-hidden="true"></span>
-                <span>${esc(m.label)}</span>${editionBadgeHtml}
+                <span>${esc(m.label)}</span>${editionBadgeHtml}<a class="model-row-report-link" href="${modelPageHref}" title="${esc(reportBadgeTitle)}">${zh ? "档案 ↗" : "Report ↗"}</a>
               </span>
               <span class="model-meta">${esc(tag)}</span>
             </div>
@@ -2091,6 +2094,7 @@
         const hasReplayTrace = Array.isArray(DATA.replay_models)
           ? DATA.replay_models.includes(m.key)
           : REPLAY_MODEL_KEYS.has(m.key);
+        const modelPageBtnHtml = `<a class="btn btn-sm" href="${modelPageHref}">${zh ? "独立档案与引用 →" : "Model Report & Citation →"}</a>`;
         const ctaHtml = isDm
           ? `<a class="btn btn-sm btn-primary" href="submit.html#decision-model">${zh ? "运行决策型模型协议 →" : "Run Decision Model Protocol →"}</a>`
           : hasReplayTrace
@@ -2159,7 +2163,8 @@
                   ${zh ? "冷接管" : "Cold"}: ${fmtSigned(m.cold_triage_delta_v, 0, "k")}
                 </div>
               </div>
-              <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;">
+              <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+                ${modelPageBtnHtml}
                 ${ctaHtml}
               </div>
             </div>
@@ -2232,7 +2237,10 @@
       }
     }
     tbody.querySelectorAll("tr[data-model-row]").forEach((tr) => {
-      tr.addEventListener("click", () => {
+      tr.addEventListener("click", (e) => {
+        if (e && e.target && typeof e.target.closest === "function" && e.target.closest("a")) {
+          return;
+        }
         const k = tr.getAttribute("data-model-row");
         state.expandedKey = state.expandedKey === k ? null : k;
         state.highlightedKey = state.expandedKey;

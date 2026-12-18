@@ -42,13 +42,41 @@ Reference policies (non-LLM): Balanced-Ref `+$726.3k` (full-graph reference, not
 ## Site Pages
 
 - [Leaderboard](https://spof-bench.uairi.org/): Core Base-64 21/21 matched-budget results, protocol filters (All Matched / Tool-Calling LLMs / Decision Models Interactive / Decision Models Full-Ctx), split filters (All / 1-Hop / 2-Hop / Cold Takeover), interactive 2D capability scatter plot with ranked legend, findings, and citation.
+- [Model Reports Directory](https://spof-bench.uairi.org/models/): Dedicated per-model evaluation pages for all 21 verified models with paired statistical comparisons, diagnostics, shareable SVG/PNG charts, and press/Model Card citations.
 - [Case Studies & Replays](https://spof-bench.uairi.org/replays.html): Round-by-round trajectories, tool calls, agent notes, and verbatim reasoning for Games #004, #038, #051, and #025.
 - [Try a Round](https://spof-bench.uairi.org/play.html): Interactive 60-second due-diligence round with four budgeted checks and five contract offers.
 - [Methodology](https://spof-bench.uairi.org/methodology.html): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-210 paired Holm-Bonferroni tests across all 21 matched-budget models.
 - [Run & Submit](https://spof-bench.uairi.org/submit.html): Local Inspect AI, native CLI, and Interactive Decision Model commands, offline replay verification, token budget estimator, and frozen pack SHA-256 hashes.
+- [Cited By](https://spof-bench.uairi.org/cited-by.html): External articles, papers, and references citing SPOF-Bench.
+
+## Per-Model Report Pages
+
+- #1 [Gemini 4 Neon (Med)](https://spof-bench.uairi.org/models/gemini-4-neon.html) (`+$525.3k`): [JSON](https://spof-bench.uairi.org/data/models/gemini-4-neon.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/gemini-4-neon.svg)
+- #2 [Claude Opus 5.5 (Med)](https://spof-bench.uairi.org/models/claude-opus-5.5.html) (`+$419.2k`): [JSON](https://spof-bench.uairi.org/data/models/claude-opus-5.5.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/claude-opus-5.5.svg)
+- #3 [Qwen4-Max](https://spof-bench.uairi.org/models/qwen4-max.html) (`+$386.3k`): [JSON](https://spof-bench.uairi.org/data/models/qwen4-max.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/qwen4-max.svg)
+- #4 [Perplexity Decider V1.2](https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm.html) (`+$385.7k`): [JSON](https://spof-bench.uairi.org/data/models/pplx-decider-v1.2-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/pplx-decider-v1.2-dm.svg)
+- #5 [Clef 2](https://spof-bench.uairi.org/models/clef-2-dm.html) (`+$355.0k`): [JSON](https://spof-bench.uairi.org/data/models/clef-2-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/clef-2-dm.svg)
+- #6 [DeepSeek-V4.1-Flash-1017 (isoquant)](https://spof-bench.uairi.org/models/deepseek-v4.1-flash-isoquant.html) (`+$353.2k`): [JSON](https://spof-bench.uairi.org/data/models/deepseek-v4.1-flash-isoquant.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/deepseek-v4.1-flash-isoquant.svg)
+- #7 [Meta Muse Ember 1.1](https://spof-bench.uairi.org/models/meta-muse-ember-1.1.html) (`+$343.4k`): [JSON](https://spof-bench.uairi.org/data/models/meta-muse-ember-1.1.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/meta-muse-ember-1.1.svg)
+- #8 [DeepSeek-V4.1-Flash-1214](https://spof-bench.uairi.org/models/deepseek-v4.1-flash-1214.html) (`+$338.4k`): [JSON](https://spof-bench.uairi.org/data/models/deepseek-v4.1-flash-1214.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/deepseek-v4.1-flash-1214.svg)
+- #9 [GPT-6.3-Astra (Med)](https://spof-bench.uairi.org/models/gpt-6.3-astra.html) (`+$306.5k`): [JSON](https://spof-bench.uairi.org/data/models/gpt-6.3-astra.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/gpt-6.3-astra.svg)
+- #10 [GLM-5.4 (high)](https://spof-bench.uairi.org/models/glm-5.4.html) (`+$275.5k`): [JSON](https://spof-bench.uairi.org/data/models/glm-5.4.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/glm-5.4.svg)
+- #11 [Drex Max Finance](https://spof-bench.uairi.org/models/drex-max-finance-dm.html) (`+$249.4k`): [JSON](https://spof-bench.uairi.org/data/models/drex-max-finance-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/drex-max-finance-dm.svg)
+- #12 [Liquid d1.3-ultra](https://spof-bench.uairi.org/models/liquid-d1.3-ultra-dm.html) (`+$244.5k`): [JSON](https://spof-bench.uairi.org/data/models/liquid-d1.3-ultra-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/liquid-d1.3-ultra-dm.svg)
+- #13 [Gemini Decision 2](https://spof-bench.uairi.org/models/gemini-decision-2-dm.html) (`+$242.8k`): [JSON](https://spof-bench.uairi.org/data/models/gemini-decision-2-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/gemini-decision-2-dm.svg)
+- #14 [Qwen4-35B-A3B](https://spof-bench.uairi.org/models/qwen4-35b-a3b.html) (`+$216.9k`): [JSON](https://spof-bench.uairi.org/data/models/qwen4-35b-a3b.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/qwen4-35b-a3b.svg)
+- #15 [Clef Flash](https://spof-bench.uairi.org/models/clef-flash-dm.html) (`+$106.6k`): [JSON](https://spof-bench.uairi.org/data/models/clef-flash-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/clef-flash-dm.svg)
+- #16 [Qwen-Max (non-R)](https://spof-bench.uairi.org/models/qwen-max.html) (`-$20.8k`): [JSON](https://spof-bench.uairi.org/data/models/qwen-max.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/qwen-max.svg)
+- #17 [Gemini Decision 1](https://spof-bench.uairi.org/models/gemini-decision-1-dm.html) (`-$64.1k`): [JSON](https://spof-bench.uairi.org/data/models/gemini-decision-1-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/gemini-decision-1-dm.svg)
+- #18 [Jev-1.14.0](https://spof-bench.uairi.org/models/jev-1.14.0-dm.html) (`-$120.2k`): [JSON](https://spof-bench.uairi.org/data/models/jev-1.14.0-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/jev-1.14.0-dm.svg)
+- #19 [Jev-1.13.0](https://spof-bench.uairi.org/models/jev-1.13.0-dm.html) (`-$224.3k`): [JSON](https://spof-bench.uairi.org/data/models/jev-1.13.0-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/jev-1.13.0-dm.svg)
+- #20 [Microsoft-Decision-1.1](https://spof-bench.uairi.org/models/ms-decision-1.1-dm.html) (`-$244.1k`): [JSON](https://spof-bench.uairi.org/data/models/ms-decision-1.1-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/ms-decision-1.1-dm.svg)
+- #21 [GPT-6 Luna Decisions](https://spof-bench.uairi.org/models/gpt-6-luna-decisions-dm.html) (`-$297.2k`): [JSON](https://spof-bench.uairi.org/data/models/gpt-6-luna-decisions-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/gpt-6-luna-decisions-dm.svg)
 
 ## Machine-Readable Data
 
 - [Leaderboard JSON](https://spof-bench.uairi.org/data/benchmark_data.json): Full per-model and per-split metrics (`v07_models` matched-budget + `v07_fullctx_models` full-context ablation), baselines, validation checks, and 210 pairwise tests.
+- [Per-Model Directory JSON](https://spof-bench.uairi.org/data/models/index.json): Index of all verified per-model report pages, individual JSON downloads, and chart SVGs.
 - [Replays JSON](https://spof-bench.uairi.org/data/replays_data.json): Round-by-round equity series, probed documents, portfolio actions, and reasoning excerpts.
+- [External Citations JSON](https://spof-bench.uairi.org/data/citations.json): External articles, papers, and references citing SPOF-Bench.
 - [Full LLM Reference](https://spof-bench.uairi.org/llms-full.txt): Complete specification, metrics, findings, and reproduction commands in plain Markdown.

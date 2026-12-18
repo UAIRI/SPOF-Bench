@@ -132,7 +132,15 @@ spof-bench-verify \
 
 ---
 
-## 6. BibTeX Citation
+## 6. Per-Model Score Pages & Cited By
+
+- **Per-Model Evaluation Reports:** Every verified model has a stable, citable report page under `https://spof-bench.uairi.org/models/<key>.html` (directory at `https://spof-bench.uairi.org/models/`) with split breakdowns, paired statistical diffs, per-model JSON (`https://spof-bench.uairi.org/data/models/<key>.json`), shareable comparison SVG charts (`https://spof-bench.uairi.org/assets/charts/<key>.svg`), and copy-ready press / Model Card / BibTeX citations.
+- **Cited By:** External references list at `https://spof-bench.uairi.org/cited-by.html` (`https://spof-bench.uairi.org/data/citations.json`, `docs/citations.md`):
+  - `2026-12-15` · Bitwidth — [The Qwen4-35B-A3B Fine-Tune Wave](https://bitwidth.ai/articles/the-qwen4-35b-a3b-fine-tune-wave)
+
+---
+
+## 7. BibTeX Citation
 
 ```bibtex
 @misc{zhu2026spofbench,

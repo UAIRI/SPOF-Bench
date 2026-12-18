@@ -11,6 +11,15 @@
     <priority>1.0</priority>
   </url>
   <url>
+    <loc>https://spof-bench.uairi.org/models/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
     <loc>https://spof-bench.uairi.org/replays.html</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/replays.html" />
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/replays.html?lang=zh" />
@@ -45,6 +54,204 @@
     <lastmod>2026-12-17</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/cited-by.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/cited-by.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/cited-by.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/cited-by.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.75</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/gemini-4-neon.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/gemini-4-neon.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/gemini-4-neon.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/gemini-4-neon.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/claude-opus-5.5.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/claude-opus-5.5.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/claude-opus-5.5.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/claude-opus-5.5.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/qwen4-max.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/qwen4-max.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/qwen4-max.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/qwen4-max.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/clef-2-dm.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/clef-2-dm.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/clef-2-dm.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/clef-2-dm.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/deepseek-v4.1-flash-isoquant.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/deepseek-v4.1-flash-isoquant.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/deepseek-v4.1-flash-isoquant.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/deepseek-v4.1-flash-isoquant.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/meta-muse-ember-1.1.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/meta-muse-ember-1.1.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/meta-muse-ember-1.1.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/meta-muse-ember-1.1.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/deepseek-v4.1-flash-1214.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/deepseek-v4.1-flash-1214.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/deepseek-v4.1-flash-1214.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/deepseek-v4.1-flash-1214.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/gpt-6.3-astra.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/gpt-6.3-astra.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/gpt-6.3-astra.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/gpt-6.3-astra.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/glm-5.4.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/glm-5.4.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/glm-5.4.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/glm-5.4.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/drex-max-finance-dm.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/drex-max-finance-dm.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/drex-max-finance-dm.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/drex-max-finance-dm.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/liquid-d1.3-ultra-dm.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/liquid-d1.3-ultra-dm.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/liquid-d1.3-ultra-dm.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/liquid-d1.3-ultra-dm.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/gemini-decision-2-dm.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/gemini-decision-2-dm.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/gemini-decision-2-dm.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/gemini-decision-2-dm.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/qwen4-35b-a3b.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/qwen4-35b-a3b.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/qwen4-35b-a3b.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/qwen4-35b-a3b.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/clef-flash-dm.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/clef-flash-dm.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/clef-flash-dm.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/clef-flash-dm.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/qwen-max.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/qwen-max.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/qwen-max.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/qwen-max.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/gemini-decision-1-dm.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/gemini-decision-1-dm.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/gemini-decision-1-dm.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/gemini-decision-1-dm.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/jev-1.14.0-dm.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/jev-1.14.0-dm.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/jev-1.14.0-dm.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/jev-1.14.0-dm.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/jev-1.13.0-dm.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/jev-1.13.0-dm.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/jev-1.13.0-dm.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/jev-1.13.0-dm.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/ms-decision-1.1-dm.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/ms-decision-1.1-dm.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/ms-decision-1.1-dm.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/ms-decision-1.1-dm.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://spof-bench.uairi.org/models/gpt-6-luna-decisions-dm.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/gpt-6-luna-decisions-dm.html" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/models/gpt-6-luna-decisions-dm.html?lang=zh" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/gpt-6-luna-decisions-dm.html" />
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
   </url>
   <url>
     <loc>https://spof-bench.uairi.org/llms.txt</loc>

@@ -15,7 +15,7 @@
 
 Two third-party vendors presented as mutual backups may depend on the same upstream provider, causing one outage to take down both paths at once. Unlike post-incident debugging benchmarks, SPOF-Bench requires models to verify vendor dependencies under a fixed inspection budget before signing, re-assess active contracts as upstream health degrades or relays silently migrate, and trade off adding backup, exiting early, and holding active exposure.
 
-- **Interactive Leaderboard, 3D Topology Lab, 60s Playable Round & Case Replays:** [spof-bench.uairi.org](https://spof-bench.uairi.org/)
+- **Interactive Leaderboard, Per-Model Reports, 3D Topology Lab, 60s Playable Round & Case Replays:** [spof-bench.uairi.org](https://spof-bench.uairi.org/) ([Model Reports Directory](https://spof-bench.uairi.org/models/))
 - **Preprint & Immutable Archival Artifact (Zenodo Concept DOI):** [10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
 - **Evaluation Protocol & Metrics:** [docs/protocol.md](docs/protocol.md)
 - **Leaderboard Submission Guide:** [docs/submission_guide.md](docs/submission_guide.md)
@@ -252,6 +252,14 @@ See [docs/submission_guide.md](docs/submission_guide.md) and [CONTRIBUTING.md](C
 
 1. **Public Track (CI Replay-Verified PR):** Run `core` (`--groups base`, 64 games) using `spof-bench`, `spof-bench-dm`, or Inspect AI (which write logs under `logs/` by default), run `spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json` (or `--eval logs/<run>.eval` for Inspect AI) to confirm `0.0000` parity and privacy cleanliness, and open a Pull Request committing that compact submission file (CI replays it automatically).
 2. **Held-Out Private Split:** Open an issue using the [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) template for contamination-free server-side verification on undisclosed vendor vocabularies and seeds (`50,000–59,999`).
+
+---
+
+## Cited By
+
+External articles, papers, and references citing SPOF-Bench ([spof-bench.uairi.org/cited-by.html](https://spof-bench.uairi.org/cited-by.html) · [docs/citations.md](docs/citations.md)):
+
+- **2026-12-15 · Bitwidth** — [The Qwen4-35B-A3B Fine-Tune Wave](https://bitwidth.ai/articles/the-qwen4-35b-a3b-fine-tune-wave)
 
 ---
 

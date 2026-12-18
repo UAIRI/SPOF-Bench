@@ -203,6 +203,14 @@ Consultez [docs/submission_guide.md](docs/submission_guide.md) et [CONTRIBUTING.
 
 ---
 
+## Cited By
+
+Articles, publications et références externes citant SPOF-Bench ([spof-bench.uairi.org/cited-by.html](https://spof-bench.uairi.org/cited-by.html) · [docs/citations.md](docs/citations.md)) :
+
+- **2026-12-15 · Bitwidth** — [The Qwen4-35B-A3B Fine-Tune Wave](https://bitwidth.ai/articles/the-qwen4-35b-a3b-fine-tune-wave)
+
+---
+
 ## Citation
 
 ```bibtex

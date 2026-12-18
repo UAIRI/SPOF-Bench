@@ -203,6 +203,14 @@ SPOF-Bench/
 
 ---
 
+## Cited By（外部引用）
+
+引用 SPOF-Bench 的外部文章、论文与资料列表（[spof-bench.uairi.org/cited-by.html](https://spof-bench.uairi.org/cited-by.html) · [docs/citations.md](docs/citations.md)）：
+
+- **2026-12-15 · Bitwidth** — [The Qwen4-35B-A3B Fine-Tune Wave](https://bitwidth.ai/articles/the-qwen4-35b-a3b-fine-tune-wave)
+
+---
+
 ## 引用
 
 ```bibtex
