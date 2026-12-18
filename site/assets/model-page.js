@@ -78,9 +78,30 @@
     });
   }
 
+  function bindCiteAccordions() {
+    document.querySelectorAll(".cite-toggle-btn[aria-controls]").forEach((btn) => {
+      if (btn.dataset.accordionBound === "1") return;
+      btn.dataset.accordionBound = "1";
+      btn.addEventListener("click", () => {
+        const panelId = btn.getAttribute("aria-controls");
+        const panel = panelId ? document.getElementById(panelId) : null;
+        if (!panel) return;
+        const expanded = btn.getAttribute("aria-expanded") === "true";
+        const nextExpanded = !expanded;
+        btn.setAttribute("aria-expanded", nextExpanded ? "true" : "false");
+        panel.hidden = !nextExpanded;
+        const card = btn.closest(".cite-card");
+        if (card) {
+          card.classList.toggle("is-open", nextExpanded);
+        }
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     applyBilingualModelText();
     bindPngExport();
+    bindCiteAccordions();
   });
 
   window.addEventListener("spof:langchange", () => {

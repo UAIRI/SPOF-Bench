@@ -1155,10 +1155,25 @@ def _fmt_signed_k(val: float) -> str:
     return f"{sign}${abs(val):.1f}k"
 
 
-def render_llms_txt(benchmark_data: dict[str, Any]) -> str:
+def render_llms_txt(
+    benchmark_data: dict[str, Any],
+    *,
+    notes: list[dict[str, Any]] | None = None,
+) -> str:
     """Render site/llms.txt deterministically from benchmark_data.json."""
     models = list(benchmark_data.get("v07_models", []))
     fullctx_models = list(benchmark_data.get("v07_fullctx_models", []))
+    if notes is None:
+        notes_idx = Path("site/data/notes/index.json")
+        if notes_idx.is_file():
+            try:
+                notes = list(
+                    json.loads(notes_idx.read_text(encoding="utf-8")).get("notes", [])
+                )
+            except (OSError, json.JSONDecodeError):
+                notes = []
+        else:
+            notes = []
     n_models = len(models)
     n_fullctx = len(fullctx_models)
     n_pairs = len(benchmark_data.get("pairwise_choice_a", []))
@@ -1235,6 +1250,7 @@ def render_llms_txt(benchmark_data: dict[str, Any]) -> str:
             "",
             f"- [Leaderboard](https://spof-bench.uairi.org/): Core Base-64 {n_models}/{n_models} matched-budget results, protocol filters (All Matched / Tool-Calling LLMs / Decision Models Interactive / Decision Models Full-Ctx), split filters (All / 1-Hop / 2-Hop / Cold Takeover), interactive 2D capability scatter plot with ranked legend, findings, and citation.",
             f"- [Model Reports Directory](https://spof-bench.uairi.org/models/): Dedicated per-model evaluation pages for all {n_models} verified models with paired statistical comparisons, diagnostics, shareable SVG/PNG charts, and press/Model Card citations.",
+            f"- [Research Notes](https://spof-bench.uairi.org/notes/): {len(notes)} empirical deep-dive essays on context distraction, fast vs. slow decision economics, diagnosis-to-action gaps, generational upgrades, cold takeover, and replay-verified benchmark design.",
             "- [Case Studies & Replays](https://spof-bench.uairi.org/replays.html): Round-by-round trajectories, tool calls, agent notes, and verbatim reasoning for Games #004, #038, #051, and #025.",
             "- [Try a Round](https://spof-bench.uairi.org/play.html): Interactive 60-second due-diligence round with four budgeted checks and five contract offers.",
             f"- [Methodology](https://spof-bench.uairi.org/methodology.html): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-{n_pairs} paired Holm-Bonferroni tests across all {n_models} matched-budget models.",
@@ -1253,6 +1269,13 @@ def render_llms_txt(benchmark_data: dict[str, Any]) -> str:
             f"[JSON](https://spof-bench.uairi.org/data/models/{mkey}.json) · "
             f"[Chart SVG](https://spof-bench.uairi.org/assets/charts/{mkey}.svg)"
         )
+    if notes:
+        lines.extend(["", "## Research Notes", ""])
+        for note in notes:
+            nslug = str(note["slug"])
+            lines.append(
+                f"- [{note['title_en']}](https://spof-bench.uairi.org/notes/{nslug}.html): {note['deck_en']}"
+            )
     lines.extend(
         [
             "",
@@ -1260,6 +1283,7 @@ def render_llms_txt(benchmark_data: dict[str, Any]) -> str:
             "",
             f"- [Leaderboard JSON](https://spof-bench.uairi.org/data/benchmark_data.json): Full per-model and per-split metrics (`v07_models` matched-budget + `v07_fullctx_models` full-context ablation), baselines, validation checks, and {n_pairs} pairwise tests.",
             "- [Per-Model Directory JSON](https://spof-bench.uairi.org/data/models/index.json): Index of all verified per-model report pages, individual JSON downloads, and chart SVGs.",
+            "- [Research Notes JSON](https://spof-bench.uairi.org/data/notes/index.json): Index of all research notes, cover artwork URLs, and referenced models.",
             "- [Replays JSON](https://spof-bench.uairi.org/data/replays_data.json): Round-by-round equity series, probed documents, portfolio actions, and reasoning excerpts.",
             "- [External Citations JSON](https://spof-bench.uairi.org/data/citations.json): External articles, papers, and references citing SPOF-Bench.",
             "- [Full LLM Reference](https://spof-bench.uairi.org/llms-full.txt): Complete specification, metrics, findings, and reproduction commands in plain Markdown.",
@@ -2182,12 +2206,37 @@ def main(argv: list[str] | None = None) -> None:
                 f"Wrote {leaderboard_path} ({leaderboard_path.stat().st_size:,} bytes)"
             )
 
+        notes_list: list[dict[str, Any]] | None = None
+        if is_default_out_dir:
+            import importlib.util
+
+            notes_script = Path(__file__).resolve().parent / "build_notes.py"
+            if notes_script.is_file() and Path("docs/notes").is_dir():
+                nspec = importlib.util.spec_from_file_location(
+                    "build_notes", notes_script
+                )
+                assert nspec is not None and nspec.loader is not None
+                nmod = importlib.util.module_from_spec(nspec)
+                nspec.loader.exec_module(nmod)
+                notes_summary = nmod.build_all_notes(
+                    benchmark_data,
+                    notes_src_dir=Path("docs/notes"),
+                    site_dir=Path("site"),
+                    data_dir=out_dir,
+                )
+                notes_list = notes_summary["notes"]
+                print(
+                    f"Wrote {len(notes_summary['html_pages'])} research notes + index under site/notes/"
+                )
+
         llms_txt_path = args.llms_txt
         if llms_txt_path is None and is_default_out_dir:
             llms_txt_path = Path("site/llms.txt")
         if llms_txt_path is not None:
             llms_txt_path.parent.mkdir(parents=True, exist_ok=True)
-            llms_txt_path.write_text(render_llms_txt(benchmark_data), encoding="utf-8")
+            llms_txt_path.write_text(
+                render_llms_txt(benchmark_data, notes=notes_list), encoding="utf-8"
+            )
             print(f"Wrote {llms_txt_path} ({llms_txt_path.stat().st_size:,} bytes)")
 
         if is_default_out_dir:

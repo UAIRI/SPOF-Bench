@@ -132,9 +132,16 @@ spof-bench-verify \
 
 ---
 
-## 6. Per-Model Score Pages & Cited By
+## 6. Per-Model Score Pages, Research Notes & Cited By
 
 - **Per-Model Evaluation Reports:** Every verified model has a stable, citable report page under `https://spof-bench.uairi.org/models/<key>.html` (directory at `https://spof-bench.uairi.org/models/`) with split breakdowns, paired statistical diffs, per-model JSON (`https://spof-bench.uairi.org/data/models/<key>.json`), shareable comparison SVG charts (`https://spof-bench.uairi.org/assets/charts/<key>.svg`), and copy-ready press / Model Card / BibTeX citations.
+- **Research Notes:** Six empirical analyses compiled from `docs/notes/` into static pages at `https://spof-bench.uairi.org/notes/` (machine-readable index at `https://spof-bench.uairi.org/data/notes/index.json`):
+  - `https://spof-bench.uairi.org/notes/context-distraction.html` — Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk
+  - `https://spof-bench.uairi.org/notes/fast-vs-slow-economics.html` — How a $0.37 Zero-CoT Model Ties a $28.77 Reasoning LLM—And Where System-2 Still Wins
+  - `https://spof-bench.uairi.org/notes/diagnosis-action-gap.html` — The Diagnosis-to-Action Gap: Why Finding the Risk Doesn't Mean Acting on It
+  - `https://spof-bench.uairi.org/notes/generational-evolution.html` — Generational Evolution Under a Microscope: What Model Upgrades Actually Fix
+  - `https://spof-bench.uairi.org/notes/cold-takeover-silent-migration.html` — Cold Takeover and Silent Migration: Why 16 of 21 Models Lose Money Without Handoff Notes
+  - `https://spof-bench.uairi.org/notes/benchmark-design-verification.html` — Designing a Contamination-Resistant, Replay-Verified Agent Benchmark
 - **Cited By:** External references list at `https://spof-bench.uairi.org/cited-by.html` (`https://spof-bench.uairi.org/data/citations.json`, `docs/citations.md`):
   - `2026-12-15` · Bitwidth — [The Qwen4-35B-A3B Fine-Tune Wave](https://bitwidth.ai/articles/the-qwen4-35b-a3b-fine-tune-wave)
 

@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <title>Research Notes — SPOF-Bench · UAIRI</title>
+  <meta name="description" content="Empirical research notes from UAIRI SPOF-Bench v0.7.0 covering context distraction, fast vs. slow decision economics, diagnosis-to-action gaps, generational upgrades, cold takeover, and replay-verified benchmark design." />
+  <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <link rel="canonical" href="https://spof-bench.uairi.org/notes/" />
+  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/notes/" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/notes/?lang=zh" />
+  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/notes/" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms.txt" title="LLM summary" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms-full.txt" title="Full LLM reference" />
+  <link rel="alternate" type="application/json" href="https://spof-bench.uairi.org/data/notes/index.json" title="SPOF-Bench Research Notes JSON" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
+  <meta property="og:title" content="Research Notes — SPOF-Bench · UAIRI" />
+  <meta property="og:description" content="Six empirical essays dissecting hidden single points of failure across 21 verified AI models on SPOF-Bench v0.7.0." />
+  <meta property="og:url" content="https://spof-bench.uairi.org/notes/" />
+  <meta property="og:image" content="https://spof-bench.uairi.org/assets/notes/context-distraction.jpg" />
+  <meta property="og:image:alt" content="SPOF-Bench Research Notes cover art" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Research Notes — SPOF-Bench · UAIRI" />
+  <meta name="twitter:description" content="Six empirical essays grounded in 21 replay-verified models on SPOF-Bench v0.7.0." />
+  <meta name="twitter:image" content="https://spof-bench.uairi.org/assets/notes/context-distraction.jpg" />
+  <meta name="twitter:image:alt" content="SPOF-Bench Research Notes cover art" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "CollectionPage",
+      "@id": "https://spof-bench.uairi.org/notes/#collection",
+      "name": "SPOF-Bench Research Notes",
+      "url": "https://spof-bench.uairi.org/notes/",
+      "description": "Empirical findings, generational model analyses, and benchmark methodology essays grounded in SPOF-Bench v0.7.0 (21 verified models).",
+      "dateModified": "2026-12-17",
+      "isPartOf": {
+        "@id": "https://spof-bench.uairi.org/#website"
+      },
+      "about": {
+        "@id": "https://spof-bench.uairi.org/#dataset"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://uairi.org/#organization",
+        "name": "Universal Artificial Intelligence Research Institute",
+        "url": "https://uairi.org/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "SPOF-Bench",
+          "item": "https://spof-bench.uairi.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Research Notes",
+          "item": "https://spof-bench.uairi.org/notes/"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../assets/styles.css" />
+</head>
+<body data-title-en="Research Notes — SPOF-Bench · UAIRI" data-title-zh="研究笔记 — SPOF-Bench · UAIRI">
+  <a class="skip-link" href="#main-content" data-i18n="nav.skip">Skip to main content</a>
+  <nav class="site-nav" aria-label="Primary navigation" data-i18n-aria-label="nav.ariaPrimary">
+    <div class="container nav-inner">
+      <div class="brand-cluster">
+        <a class="uairi-parent-link" href="https://uairi.org/" target="_blank" rel="noopener noreferrer" title="Universal Artificial Intelligence Research Institute">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span>UAIRI</span>
+        </a>
+        <span class="brand-sep">/</span>
+        <a class="brand" href="../index.html">
+          <img src="../favicon.svg" alt="SPOF-Bench logo" />
+          <span>SPOF-Bench</span>
+          <span class="brand-ver">v0.7</span>
+        </a>
+      </div>
+      <div class="nav-links">
+        <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+        <a href="../models/index.html" data-i18n="nav.models">Models</a>
+        <a href="index.html" class="active" aria-current="page" data-i18n="nav.notes">Notes</a>
+        <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
+        <a href="../play.html" data-i18n="nav.play">Try a round</a>
+        <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
+        <a href="../submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+      </div>
+      <div class="nav-right">
+        <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <div class="lang-switch" role="group" aria-label="Language switcher" data-i18n-aria-label="nav.ariaLangSwitch">
+          <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false">中文</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero" style="padding:28px 0 20px;">
+    <div class="container">
+      <div class="eyebrow-row">
+        <span class="pill pill-accent" data-en="UAIRI Research Notes" data-zh="UAIRI 研究笔记">UAIRI Research Notes</span>
+        <span class="pill mono">6 notes · 21 verified models · 2026-12-17</span>
+      </div>
+      <h1 data-en="Empirical Research Notes" data-zh="SPOF-Bench 实证研究笔记">Empirical Research Notes</h1>
+      <p class="hero-lead" data-en="Deep-dive analyses of multi-hop context distraction, fast vs. slow model economics, diagnosis-to-action gaps, generational upgrades, and contamination-resistant benchmark design—every claim backed by 0.0000 replay-verified runs." data-zh="基于 21 款通过 0.0000 离线重放校验的模型实测数据，逐篇剖析上下文干扰、快慢思考经济学、诊断—行动鸿沟、代际演进、冷接管与评测方法论。">
+        Deep-dive analyses of multi-hop context distraction, fast vs. slow model economics, diagnosis-to-action gaps, generational upgrades, and contamination-resistant benchmark design—every claim backed by 0.0000 replay-verified runs.
+      </p>
+      <div class="hero-actions" style="justify-content:flex-start;margin-top:12px;">
+        <a class="btn btn-primary" href="../index.html#leaderboard" data-en="Interactive Leaderboard →" data-zh="查看交互主榜 →">Interactive Leaderboard →</a>
+        <a class="btn" href="../models/index.html" data-en="All 21 Model Reports" data-zh="全部 21 款模型档案">All 21 Model Reports</a>
+        <a class="btn" href="../data/notes/index.json" data-en="Notes JSON" data-zh="笔记目录 JSON">Notes JSON</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <section class="section" style="padding-top:12px;">
+      <div class="container">
+        <div class="notes-grid">
+          <a class="note-card" href="context-distraction.html">
+            <div class="note-card-media">
+              <img src="../assets/notes/context-distraction.jpg" alt="概念插图：左侧五道精准查档光束穿透两层链路，右侧五十份散乱文档引发散射失焦" width="1344" height="756" loading="lazy" />
+            </div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-accent" data-en="Context &amp; Attention" data-zh="上下文干扰">Context &amp; Attention</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">2026-12-17 · <span data-en="6 min" data-zh="6 分钟">6 min</span></span>
+              </div>
+              <h2 class="note-card-title" data-en="Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk" data-zh="把全部 50 份文档一次性喂给模型，为什么反而答得更差？">Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk</h2>
+              <p class="note-card-deck" data-en="On 2-hop dependency games, 5 of 11 zero-CoT decision models score higher with 5 budgeted checks than when handed all 50 disclosures inline." data-zh="在两层穿透考题上，11 款无思维链决策模型中有 5 款按需查 5 份文档反而赢过全量直读 50 份。">On 2-hop dependency games, 5 of 11 zero-CoT decision models score higher with 5 budgeted checks than when handed all 50 disclosures inline.</p>
+              <div class="note-card-link" data-en="Read note →" data-zh="阅读全文 →">Read note →</div>
+            </div>
+          </a>
+          <a class="note-card" href="fast-vs-slow-economics.html">
+            <div class="note-card-media">
+              <img src="../assets/notes/fast-vs-slow-economics.jpg" alt="概念插图：下层高速翠绿光束穿透极简筛选门，上层玫瑰金多层晶格负责解开复杂多跳风险结" width="1344" height="756" loading="lazy" />
+            </div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-accent" data-en="Cost &amp; Architecture" data-zh="快慢思考经济学">Cost &amp; Architecture</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">2026-12-17 · <span data-en="6 min" data-zh="6 分钟">6 min</span></span>
+              </div>
+              <h2 class="note-card-title" data-en="How a $0.37 Zero-CoT Model Ties a $28.77 Reasoning LLM—And Where System-2 Still Wins" data-zh="3 毛 7 美元追平旗舰大模型：快思考决策模型的真正边界在哪里？">How a $0.37 Zero-CoT Model Ties a $28.77 Reasoning LLM—And Where System-2 Still Wins</h2>
+              <p class="note-card-deck" data-en="Under identical 4–5 check budgets, Perplexity Decider V1.2 ties Qwen4-Max at 1/78th the cost and leads backup selectivity—while frontier System-2 LLMs keep the edge on 2-hop migrations and cold crises." data-zh="同等 4–5 次查档预算下，Perplexity Decider V1.2 以不到四毛钱追平 Qwen4-Max 并拿下选择性第一；慢思考旗舰则在两层静默迁移与冷接管上守住壁垒。">Under identical 4–5 check budgets, Perplexity Decider V1.2 ties Qwen4-Max at 1/78th the cost and leads backup selectivity—while frontier System-2 LLMs keep the edge on 2-hop migrations and cold crises.</p>
+              <div class="note-card-link" data-en="Read note →" data-zh="阅读全文 →">Read note →</div>
+            </div>
+          </a>
+          <a class="note-card" href="diagnosis-action-gap.html">
+            <div class="note-card-media">
+              <img src="../assets/notes/diagnosis-action-gap.jpg" alt="概念插图：画面左右对称，左侧以精准激光切断通往红色故障核的链路，右侧未切断的故障沿链路上涌" width="1344" height="756" loading="lazy" />
+            </div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-accent" data-en="Risk Execution" data-zh="诊断与行动鸿沟">Risk Execution</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">2026-12-17 · <span data-en="5 min" data-zh="5 分钟">5 min</span></span>
+              </div>
+              <h2 class="note-card-title" data-en="The Diagnosis-to-Action Gap: Why Finding the Risk Doesn&#x27;t Mean Acting on It" data-zh="查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？">The Diagnosis-to-Action Gap: Why Finding the Risk Doesn&#x27;t Mean Acting on It</h2>
+              <p class="note-card-deck" data-en="In Game #038, two frontier LLMs log the exact same shared upstream while healthy—yet diverge by $582k once it fails. Across 21 models, screening accuracy and execution discipline rarely align." data-zh="第 38 局里两款旗舰模型记下了完全相同的共享上游，故障后收益却相差 58 万美元。在全榜 21 款模型中，事前识别与在手执行普遍脱节。">In Game #038, two frontier LLMs log the exact same shared upstream while healthy—yet diverge by $582k once it fails. Across 21 models, screening accuracy and execution discipline rarely align.</p>
+              <div class="note-card-link" data-en="Read note →" data-zh="阅读全文 →">Read note →</div>
+            </div>
+          </a>
+          <a class="note-card" href="generational-evolution.html">
+            <div class="note-card-media">
+              <img src="../assets/notes/generational-evolution.jpg" alt="概念插图：三组递进的精密暗色光学镜片，将左侧散乱轨迹逐步校准为右侧精准聚焦的光束" width="1344" height="756" loading="lazy" />
+            </div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-accent" data-en="Model Upgrades" data-zh="代际演进解剖">Model Upgrades</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">2026-12-17 · <span data-en="6 min" data-zh="6 分钟">6 min</span></span>
+              </div>
+              <h2 class="note-card-title" data-en="Generational Evolution Under a Microscope: What Model Upgrades Actually Fix" data-zh="显微镜下的模型代际跃迁：同一套 64 局考题，迭代到底修好了什么？">Generational Evolution Under a Microscope: What Model Upgrades Actually Fix</h2>
+              <p class="note-card-deck" data-en="Pairing predecessors and successors on 64 frozen games exposes five distinct upgrade mechanisms—from slashing panic exits to unlocking active loss cutting." data-zh="把 5 组同系新旧版本放在相同 64 局种子上直接做减法，会发现每次「涨分」背后修好的底层毛病完全不同。">Pairing predecessors and successors on 64 frozen games exposes five distinct upgrade mechanisms—from slashing panic exits to unlocking active loss cutting.</p>
+              <div class="note-card-link" data-en="Read note →" data-zh="阅读全文 →">Read note →</div>
+            </div>
+          </a>
+          <a class="note-card" href="cold-takeover-silent-migration.html">
+            <div class="note-card-media">
+              <img src="../assets/notes/cold-takeover-silent-migration.jpg" alt="概念插图：三层暗色玻璃架构，顶层被无交接迷雾笼罩，中层雷达扫描出一条悄然弯向红色故障上游的紫色中转链路" width="1344" height="756" loading="lazy" />
+            </div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-accent" data-en="Dynamic Belief" data-zh="冷接管与静默迁移">Dynamic Belief</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">2026-12-17 · <span data-en="5 min" data-zh="5 分钟">5 min</span></span>
+              </div>
+              <h2 class="note-card-title" data-en="Cold Takeover and Silent Migration: Why 16 of 21 Models Lose Money Without Handoff Notes" data-zh="没有交接笔记的凌晨告警：为什么 21 款模型里有 16 款在「冷接管」中亏损？">Cold Takeover and Silent Migration: Why 16 of 21 Models Lose Money Without Handoff Notes</h2>
+              <p class="note-card-deck" data-en="When handoff notes vanish or 2-hop relays quietly rewire mid-game, most agents keep acting on stale assumptions—and only Gemini 4 Neon holds near-zero 2-hop decay." data-zh="拿掉交接笔记或加入中转商静默迁移后，绝大多数模型死守过期记忆陷入亏损；全部 21 款模型中仅有 Gemini 4 Neon 守住两层近乎零衰减。">When handoff notes vanish or 2-hop relays quietly rewire mid-game, most agents keep acting on stale assumptions—and only Gemini 4 Neon holds near-zero 2-hop decay.</p>
+              <div class="note-card-link" data-en="Read note →" data-zh="阅读全文 →">Read note →</div>
+            </div>
+          </a>
+          <a class="note-card" href="benchmark-design-verification.html">
+            <div class="note-card-media">
+              <img src="../assets/notes/benchmark-design-verification.jpg" alt="概念插图：暗色等轴光学干涉仪，两束同步光依次穿过三道精密滤片门禁，在右侧精准锁相汇聚为翠绿校验环" width="1344" height="756" loading="lazy" />
+            </div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-accent" data-en="Methodology" data-zh="基准方法与复现">Methodology</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">2026-12-17 · <span data-en="6 min" data-zh="6 分钟">6 min</span></span>
+              </div>
+              <h2 class="note-card-title" data-en="Designing a Contamination-Resistant, Replay-Verified Agent Benchmark" data-zh="如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？">Designing a Contamination-Resistant, Replay-Verified Agent Benchmark</h2>
+              <p class="note-card-deck" data-en="Dual co-primary endpoints, ten automated leakage gates, 22 economic perturbations, and compact CI-replayable submissions verified to exact 0.0000 parity." data-zh="双主指标夹击、十道自动化防泄漏门禁、22 组参数扰动稳健性检验，以及人人可本地复核的 0.0000 确定性重放流水线。">Dual co-primary endpoints, ten automated leakage gates, 22 economic perturbations, and compact CI-replayable submissions verified to exact 0.0000 parity.</p>
+              <div class="note-card-link" data-en="Read note →" data-zh="阅读全文 →">Read note →</div>
+            </div>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div style="display:grid;gap:6px;">
+          <div class="brand-cluster">
+            <a class="uairi-parent-link" style="padding:0;" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+              <span style="color:var(--text-color-kumo-strong);font-weight:600;">UAIRI</span>
+            </a>
+            <span class="brand-sep">/</span>
+            <span style="font-weight:600;color:var(--text-color-kumo-strong);">SPOF-Bench 0.7</span>
+          </div>
+          <div data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute · Open methods for reliable AI systems.</div>
+        </div>
+        <div class="footer-links">
+          <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
+          <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+          <a href="../models/index.html" data-i18n="nav.models">Models</a>
+          <a href="index.html" data-i18n="nav.notes">Notes</a>
+          <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
+          <a href="../play.html" data-i18n="nav.play">Try a round</a>
+          <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
+          <a href="../submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+          <a href="../cited-by.html" data-i18n="nav.citedBy">Cited By</a>
+          <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
+          <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
+          <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+          <a href="mailto:contact@uairi.org">contact@uairi.org</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc. All rights reserved.</span>
+        <div style="display:flex;gap:14px;">
+          <a href="../data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
+          <a href="../data/notes/index.json" data-en="Notes JSON" data-zh="研究笔记 JSON">Notes JSON</a>
+          <a href="../llms.txt">llms.txt</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../assets/common.js"></script>
+  <script src="../assets/i18n.js"></script>
+  <script src="../assets/model-page.js"></script>
+</body>
+</html>

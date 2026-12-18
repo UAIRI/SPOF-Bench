@@ -226,6 +226,7 @@
       <div class="nav-links">
         <a href="index.html" class="active" aria-current="page" data-i18n="nav.leaderboard">Leaderboard</a>
         <a href="models/index.html" data-i18n="nav.models">Models</a>
+        <a href="notes/index.html" data-i18n="nav.notes">Notes</a>
         <a href="replays.html" data-i18n="nav.replays">Case studies</a>
         <a href="play.html" data-i18n="nav.play">Try a round</a>
         <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
@@ -574,6 +575,7 @@
             <p style="margin:0;color:var(--ink-2);" data-i18n="home.f1.body">
               No single model sweeps every capability. Gemini 4 Neon leads net gain, Meta Muse Ember 1.1 cuts losses most often on the free tier, and Perplexity Decider V1.2 screens fake backups most accurately.
             </p>
+            <a class="finding-note-link" href="notes/diagnosis-action-gap.html" data-i18n="home.f1.link">Read: Diagnosis-to-action gap →</a>
           </div>
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
             <span class="pill pill-green" style="align-self:flex-start;" data-i18n="home.f2.num">02 · Fast vs. slow &amp; context distraction</span>
@@ -581,6 +583,7 @@
             <p style="margin:0;color:var(--ink-2);" data-i18n="home.f2.body">
               Zero-CoT decision models like Perplexity Decider V1.2 and Clef 2 beat half of all tool-calling LLMs at a fraction of the cost. On 2-hop games, five of eleven decision models also score higher when probing selectively than when reading all fifty filings at once.
             </p>
+            <a class="finding-note-link" href="notes/context-distraction.html" data-i18n="home.f2.link">Read: Context distraction →</a>
           </div>
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
             <span class="pill pill-amber" style="align-self:flex-start;" data-i18n="home.f3.num">03 · Cold Takeover</span>
@@ -588,69 +591,82 @@
             <p style="margin:0;color:var(--ink-2);" data-i18n="home.f3.body">
               Without handoff notes, most models lose money and rankings invert. Only five of twenty-one finish positive: Claude Opus 5.5, Meta Muse Ember 1.1, Gemini 4 Neon, Perplexity Decider V1.2, and GLM-5.4.
             </p>
+            <a class="finding-note-link" href="notes/cold-takeover-silent-migration.html" data-i18n="home.f3.link">Read: Cold takeover &amp; silent migration →</a>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 04 · Case Studies -->
-    <section class="section" id="case-studies">
+    <!-- 04 · Research Notes -->
+    <section class="section" id="notes">
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <div class="section-kicker" data-i18n="home.rep.kicker">Case studies</div>
-            <h2 class="section-title" data-i18n="home.rep.title">Inspect real multi-round decision traces</h2>
+            <div class="section-kicker" data-i18n="home.notes.kicker">Research notes</div>
+            <h2 class="section-title" data-i18n="home.notes.title">Deep dives from 21 verified models</h2>
           </div>
-          <a class="btn btn-primary btn-sm" href="replays.html" data-i18n="home.rep.cta">Open interactive case viewer →</a>
+          <a class="btn btn-sm" href="notes/index.html" data-i18n="home.notes.allBtn">All 6 research notes →</a>
         </div>
 
-        <div class="grid-4">
-          <a class="replay-card-link" href="replays.html?case=CORE_V07_004_D2_BASE&amp;round=15">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <span class="pill pill-green pill-wrap" data-i18n="home.rt1.pill">Qwen4-Max</span>
-              <span class="mono" style="font-size:11px;color:var(--text-color-kumo-subtle);" data-i18n="home.rt1.tag">1-Hop</span>
+        <div class="home-notes-grid">
+          <a class="note-card" href="notes/context-distraction.html">
+            <div class="note-card-media">
+              <img src="assets/notes/context-distraction.jpg" alt="Context distraction optical contrast" width="1344" height="756" loading="lazy" />
             </div>
-            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.rt1.title">Batch early exit after confirming a failing upstream</h3>
-            <p style="margin:0;color:var(--ink-2);flex:1;" data-i18n="home.rt1.body">
-              Qwen4-Max traces active deals to a failing upstream in Round 15, weighs exit fees against outage losses, and exits ten contracts at once.
-            </p>
-            <div style="font-size:13px;color:var(--text-color-kumo-link);font-weight:500;" data-i18n="home.rt1.link">Open Round 15 →</div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-accent" data-i18n="home.n1.cat">Context &amp; Attention</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">01</span>
+              </div>
+              <h3 class="note-card-title" data-i18n="home.n1.t">Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk</h3>
+              <p class="note-card-deck" data-i18n="home.n1.d">On 2-hop games, 5 of 11 zero-CoT decision models score higher with 5 budgeted lookups than reading all 50 disclosures inline.</p>
+              <div class="note-card-link" data-i18n="home.notes.read">Read note →</div>
+            </div>
           </a>
 
-          <a class="replay-card-link" href="replays.html?case=CORE_V07_038_D3_BASE&amp;round=15">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <span class="pill pill-amber pill-wrap" data-i18n="home.rt2.pill">Qwen4-Max vs GLM-5.4</span>
-              <span class="mono" style="font-size:11px;color:var(--text-color-kumo-subtle);" data-i18n="home.rt2.tag">2-Hop</span>
+          <a class="note-card" href="notes/fast-vs-slow-economics.html">
+            <div class="note-card-media">
+              <img src="assets/notes/fast-vs-slow-economics.jpg" alt="Fast System-1 vs slow System-2 routing" width="1344" height="756" loading="lazy" />
             </div>
-            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.rt2.title">Same diagnosis, different decisions</h3>
-            <p style="margin:0;color:var(--ink-2);flex:1;" data-i18n="home.rt2.body">
-              Both models map the shared upstream in Round 11 while healthy. After it fails in Round 15, Qwen4-Max exits four deals while GLM-5.4 exits none.
-            </p>
-            <div style="font-size:13px;color:var(--text-color-kumo-link);font-weight:500;" data-i18n="home.rt2.link">Open Round 15 →</div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-green" data-i18n="home.n2.cat">Cost &amp; Architecture</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">02</span>
+              </div>
+              <h3 class="note-card-title" data-i18n="home.n2.t">How a $0.37 Zero-CoT Model Ties a $28.77 Reasoning LLM</h3>
+              <p class="note-card-deck" data-i18n="home.n2.d">Where ultra-cheap System-1 screening matches flagship LLMs, and where System-2 reasoning still earns its premium.</p>
+              <div class="note-card-link" data-i18n="home.notes.read">Read note →</div>
+            </div>
           </a>
 
-          <a class="replay-card-link" href="replays.html?case=CORE_V07_051_D3_BASE&amp;round=11">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <span class="pill pill-accent pill-wrap" data-i18n="home.rt3.pill">GLM-5.4 vs Qwen4-Max</span>
-              <span class="mono" style="font-size:11px;color:var(--text-color-kumo-subtle);" data-i18n="home.rt3.tag">Cold</span>
+          <a class="note-card" href="notes/diagnosis-action-gap.html">
+            <div class="note-card-media">
+              <img src="assets/notes/diagnosis-action-gap.jpg" alt="Diagnosis to action network fracture" width="1344" height="756" loading="lazy" />
             </div>
-            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.rt3.title">Early intake throttling flips the ranking</h3>
-            <p style="margin:0;color:var(--ink-2);flex:1;" data-i18n="home.rt3.body">
-              Starting with four stressed upstreams and no handoff notes, GLM-5.4 switches to strict intake on Round 1 while Qwen4-Max accepts unmapped offers.
-            </p>
-            <div style="font-size:13px;color:var(--text-color-kumo-link);font-weight:500;" data-i18n="home.rt3.link">Open Round 11 →</div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-amber" data-i18n="home.n3.cat">Risk Execution</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">03</span>
+              </div>
+              <h3 class="note-card-title" data-i18n="home.n3.t">The Diagnosis-to-Action Gap: Why Finding the Risk Isn't Enough</h3>
+              <p class="note-card-deck" data-i18n="home.n3.d">Same Round 11 dependency map, $582k divergence after failure—plus how GPT-6.3-Astra, Meta Muse, and DeepSeek 1214 split.</p>
+              <div class="note-card-link" data-i18n="home.notes.read">Read note →</div>
+            </div>
           </a>
+        </div>
 
-          <a class="replay-card-link" href="replays.html?case=CORE_V07_025_D2_BASE&amp;round=6">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <span class="pill pill-red pill-wrap" data-i18n="home.rt4.pill">Qwen-Max (non-R)</span>
-              <span class="mono" style="font-size:11px;color:var(--text-color-kumo-subtle);" data-i18n="home.rt4.tag">1-Hop</span>
-            </div>
-            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.rt4.title">Over-buying paid backup on healthy contracts</h3>
-            <p style="margin:0;color:var(--ink-2);flex:1;" data-i18n="home.rt4.body">
-              All seven reasoning models earn above +$1,140k on this episode. Qwen-Max buys paid backup on ten healthy contracts in Round 6 without reading a single vendor filing.
-            </p>
-            <div style="font-size:13px;color:var(--text-color-kumo-link);font-weight:500;" data-i18n="home.rt4.link">Open Round 6 →</div>
+        <div class="home-notes-more">
+          <a class="home-note-mini" href="notes/generational-evolution.html">
+            <span class="home-note-mini-k" data-i18n="home.n4.cat">Model Upgrades · 04</span>
+            <span class="home-note-mini-t" data-i18n="home.n4.t">Generational Evolution Under a Microscope (5 Paired Family Diffs) →</span>
+          </a>
+          <a class="home-note-mini" href="notes/cold-takeover-silent-migration.html">
+            <span class="home-note-mini-k" data-i18n="home.n5.cat">Dynamic Belief · 05</span>
+            <span class="home-note-mini-t" data-i18n="home.n5.t">Cold Takeover &amp; Silent Migration: Why 16 of 21 Models Lose Money →</span>
+          </a>
+          <a class="home-note-mini" href="notes/benchmark-design-verification.html">
+            <span class="home-note-mini-k" data-i18n="home.n6.cat">Methodology · 06</span>
+            <span class="home-note-mini-t" data-i18n="home.n6.t">Designing a Contamination-Resistant, 0.0000 Replay-Verified Benchmark →</span>
           </a>
         </div>
       </div>
@@ -722,6 +738,7 @@ inspect eval spof_bench/spofbench_mini_v07 --model openai/gpt-4o-mini</pre>
           <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
           <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
           <a href="models/index.html" data-i18n="nav.models">Models</a>
+          <a href="notes/index.html" data-i18n="nav.notes">Notes</a>
           <a href="replays.html" data-i18n="nav.replays">Case studies</a>
           <a href="play.html" data-i18n="nav.play">Try a round</a>
           <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>

@@ -3585,7 +3585,7 @@ details.tech-drawer[open] > summary::after { content: "−"; }
   color: var(--text-color-kumo-link);
   text-decoration: underline;
 }
-@media (max-width: 1120px) and (min-width: 681px) {
+@media (max-width: 1180px) and (min-width: 681px) {
   .nav-inner {
     gap: 10px;
   }
@@ -3608,7 +3608,7 @@ details.tech-drawer[open] > summary::after { content: "−"; }
     display: none;
   }
 }
-@media (max-width: 1020px) and (min-width: 681px) {
+@media (max-width: 1080px) and (min-width: 681px) {
   .nav-right .btn {
     width: 32px;
     height: 30px;
@@ -3617,6 +3617,481 @@ details.tech-drawer[open] > summary::after { content: "−"; }
   }
   .nav-right .btn span {
     display: none;
+  }
+}
+
+/* ==========================================================================
+   Research Notes Directory, Article Layout & Homepage Editorial Cards
+   ========================================================================== */
+.notes-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.home-notes-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.note-card {
+  display: flex;
+  flex-direction: column;
+  text-decoration: none !important;
+  color: inherit;
+  border-radius: var(--radius-lg);
+  background: var(--color-kumo-base);
+  box-shadow: 0 0 0 1px var(--color-kumo-hairline);
+  overflow: hidden;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+.note-card:hover {
+  transform: translateY(-2px);
+  background: var(--color-kumo-elevated);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border-active), 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+.note-card-media {
+  aspect-ratio: 16 / 9;
+  background: #09090b;
+  overflow: hidden;
+  border-bottom: 1px solid var(--color-kumo-hairline);
+}
+.note-card-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.32s ease;
+}
+.note-card:hover .note-card-media img {
+  transform: scale(1.03);
+}
+.note-card-body {
+  padding: 16px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+.note-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.note-card-title {
+  margin: 0;
+  font-size: 16.5px;
+  line-height: 1.38;
+  font-weight: 600;
+  color: var(--text-color-kumo-strong);
+}
+.note-card-deck {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.58;
+  color: var(--ink-2);
+  flex: 1;
+}
+.note-card-link {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-color-kumo-link);
+  margin-top: 2px;
+}
+
+.home-notes-more {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.home-note-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 13px 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-kumo-base);
+  box-shadow: 0 0 0 1px var(--color-kumo-hairline);
+  text-decoration: none !important;
+  color: inherit;
+  transition: background-color 0.16s ease, box-shadow 0.16s ease;
+}
+.home-note-mini:hover {
+  background: var(--color-kumo-control);
+  box-shadow: 0 0 0 1px var(--color-kumo-line);
+}
+.home-note-mini-k {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-color-kumo-subtle);
+}
+.home-note-mini-t {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-color-kumo-strong);
+}
+.finding-note-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-color-kumo-link);
+  text-decoration: none;
+}
+.finding-note-link:hover {
+  text-decoration: underline;
+}
+
+/* Single Note Reading Layout */
+.note-article-shell {
+  max-width: 880px;
+  margin: 0 auto;
+}
+.note-title {
+  margin: 14px 0 0;
+  font-size: clamp(26px, 3.6vw, 36px);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--text-color-kumo-strong);
+}
+.note-deck {
+  margin: 12px 0 0;
+  font-size: 16.5px;
+  line-height: 1.62;
+  color: var(--ink-2);
+  max-width: 72ch;
+}
+.note-hero-figure {
+  margin: 22px 0 0;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: #09090b;
+  box-shadow: 0 0 0 1px var(--color-kumo-line), 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+.note-hero-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+.note-hero-figure figcaption {
+  padding: 10px 16px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-color-kumo-subtle);
+  background: var(--color-kumo-elevated);
+  border-top: 1px solid var(--color-kumo-hairline);
+}
+
+.note-prose {
+  font-size: 16px;
+  line-height: 1.84;
+  color: var(--text-color-kumo-default);
+}
+.note-prose p {
+  margin: 0 0 18px;
+}
+.note-prose h2 {
+  margin: 36px 0 14px;
+  padding-top: 8px;
+  font-size: 21px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--text-color-kumo-strong);
+  border-top: 1px solid var(--color-kumo-hairline);
+}
+.note-prose h3 {
+  margin: 26px 0 10px;
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--text-color-kumo-strong);
+}
+.note-prose a {
+  color: var(--text-color-kumo-link);
+  text-decoration: underline;
+  text-decoration-color: rgba(96, 165, 250, 0.35);
+  text-underline-offset: 3px;
+}
+.note-prose a:hover {
+  text-decoration-color: var(--text-color-kumo-link);
+}
+.note-prose strong {
+  color: var(--text-color-kumo-strong);
+  font-weight: 600;
+}
+.note-prose code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--color-kumo-elevated);
+  box-shadow: inset 0 0 0 1px var(--color-kumo-hairline);
+  color: var(--text-color-kumo-strong);
+}
+.note-prose .note-list {
+  margin: 0 0 20px;
+  padding-left: 22px;
+  display: grid;
+  gap: 10px;
+}
+.note-prose .note-list li {
+  padding-left: 2px;
+}
+.note-prose .note-callout {
+  margin: 20px 0;
+  padding: 14px 18px;
+  border-left: 3px solid var(--color-kumo-brand);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: var(--color-kumo-elevated);
+  color: var(--ink-2);
+  font-size: 15px;
+}
+.note-prose .note-divider {
+  border: 0;
+  border-top: 1px solid var(--color-kumo-hairline);
+  margin: 28px 0;
+}
+.note-table-wrap {
+  margin: 22px 0 24px;
+}
+.note-table th,
+.note-table td {
+  padding: 9px 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.note-table th {
+  white-space: normal;
+  line-height: 1.35;
+}
+.note-table td.left:not(:first-child) {
+  white-space: normal;
+  line-height: 1.45;
+  min-width: 140px;
+}
+.note-table td.center,
+.note-table th.center {
+  text-align: center;
+}
+.note-table code {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 12.5px;
+}
+
+.note-replay-banner {
+  margin-top: 26px;
+  padding: 16px 20px;
+  border-radius: var(--radius-md);
+  background: var(--color-kumo-elevated);
+  box-shadow: 0 0 0 1px var(--color-kumo-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.note-model-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.note-model-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-kumo-base);
+  box-shadow: 0 0 0 1px var(--color-kumo-hairline);
+  text-decoration: none !important;
+  color: inherit;
+  transition: background-color 0.16s ease, box-shadow 0.16s ease;
+}
+.note-model-card:hover {
+  background: var(--color-kumo-control);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border-active);
+}
+.note-model-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.note-model-name {
+  font-size: 13.5px;
+  color: var(--text-color-kumo-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-model-rank {
+  font-size: 11.5px;
+  color: var(--text-color-kumo-subtle);
+  flex-shrink: 0;
+}
+.note-model-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.note-model-cta {
+  color: var(--text-color-kumo-link);
+  font-weight: 500;
+}
+
+.note-pager {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.note-pager-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-kumo-base);
+  box-shadow: 0 0 0 1px var(--color-kumo-hairline);
+  text-decoration: none !important;
+  color: var(--text-color-kumo-strong);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.note-pager-card:hover {
+  background: var(--color-kumo-control);
+  box-shadow: 0 0 0 1px var(--color-kumo-line);
+}
+.note-pager-next {
+  text-align: right;
+}
+.note-pager-dir {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-color-kumo-link);
+}
+
+.model-notes-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.model-note-link-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-kumo-base);
+  box-shadow: 0 0 0 1px var(--color-kumo-hairline);
+  text-decoration: none !important;
+  color: inherit;
+}
+.model-note-link-card:hover {
+  background: var(--color-kumo-control);
+  box-shadow: 0 0 0 1px var(--color-kumo-line);
+}
+.model-note-thumb {
+  width: 96px;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-xs);
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #09090b;
+}
+
+/* Collapsible Citation & Reproducibility Drawers on Model Pages */
+.cite-accordion-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.cite-card {
+  transition: box-shadow 0.16s ease;
+}
+.cite-card-head {
+  padding: 8px 12px;
+  gap: 10px;
+}
+.cite-toggle-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 2px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-color-kumo-default);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.cite-toggle-btn:hover {
+  color: var(--text-color-kumo-strong);
+}
+.cite-toggle-btn:focus-visible {
+  outline: 2px solid var(--color-kumo-brand);
+  outline-offset: 2px;
+}
+.cite-chevron {
+  flex-shrink: 0;
+  color: var(--text-color-kumo-subtle);
+  transition: transform 0.18s ease, color 0.18s ease;
+}
+.cite-toggle-btn[aria-expanded="true"] .cite-chevron {
+  transform: rotate(90deg);
+  color: var(--text-color-kumo-link);
+}
+.cite-card-label {
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cite-card-panel[hidden] {
+  display: none !important;
+}
+.cite-card:not(.is-open) .cite-card-head {
+  border-bottom-color: transparent;
+}
+
+@media (max-width: 960px) {
+  .notes-grid,
+  .home-notes-grid,
+  .home-notes-more,
+  .note-model-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .notes-grid,
+  .home-notes-grid,
+  .home-notes-more,
+  .note-model-grid,
+  .note-pager,
+  .model-notes-strip,
+  .cite-accordion-grid {
+    grid-template-columns: 1fr;
+  }
+  .note-pager-next {
+    text-align: left;
   }
 }
 

@@ -91,6 +91,7 @@
       <div class="nav-links">
         <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
         <a href="index.html" class="active" aria-current="page" data-en="Models" data-zh="模型档案">Models</a>
+        <a href="../notes/index.html" data-i18n="nav.notes">Notes</a>
         <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
         <a href="../play.html" data-i18n="nav.play">Try a round</a>
         <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
@@ -312,6 +313,27 @@
         </div>
       </div>
     </section>
+    <!-- Featured in Research Notes -->
+    <section class="section" id="research-notes" style="padding-top:16px;">
+      <div class="container">
+        <div class="section-head" style="margin-bottom:14px;">
+          <div class="section-head-text">
+            <div class="section-kicker" data-en="Research notes" data-zh="相关研究笔记">Research notes</div>
+            <h2 class="section-title" style="font-size:20px;" data-en="Analysis featuring GPT-6 Luna Decisions" data-zh="涉及 GPT-6 Luna Decisions 的深度剖析">Analysis featuring GPT-6 Luna Decisions</h2>
+          </div>
+          <a class="btn btn-sm" href="../notes/index.html" data-en="All research notes →" data-zh="全部研究笔记 →">All research notes →</a>
+        </div>
+        <div class="model-notes-strip">
+          <a class="model-note-link-card" href="../notes/context-distraction.html">
+            <img class="model-note-thumb" src="../assets/notes/context-distraction.jpg" alt="Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk" width="96" height="54" loading="lazy" />
+            <div style="display:grid;gap:3px;min-width:0;">
+              <span class="mono" style="font-size:11px;color:var(--text-color-kumo-link);" data-en="Context &amp; Attention" data-zh="上下文干扰">Context &amp; Attention</span>
+              <strong style="font-size:13.5px;line-height:1.35;color:var(--text-color-kumo-strong);" data-en="Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk" data-zh="把全部 50 份文档一次性喂给模型，为什么反而答得更差？">Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk</strong>
+            </div>
+          </a>
+        </div>
+      </div>
+    </section>
 
     <!-- 04 · Cite, Embed & Reproduce -->
     <section class="section" id="cite">
@@ -323,23 +345,29 @@
           </div>
         </div>
 
-        <div class="grid-2" style="margin-bottom:16px;">
-          <div class="kumo-layer-card">
-            <div class="kumo-layer-head">
-              <span class="mono" style="color:var(--text-color-kumo-default);" data-en="Press / Article Citation" data-zh="媒体与文章纯文本引用">Press / Article Citation</span>
+        <div class="cite-accordion-grid">
+          <div class="kumo-layer-card cite-card">
+            <div class="kumo-layer-head cite-card-head">
+              <button class="cite-toggle-btn" type="button" aria-expanded="false" aria-controls="cite-panel-press">
+                <svg class="cite-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="mono cite-card-label" data-en="Press / Article Citation" data-zh="媒体与文章纯文本引用">Press / Article Citation</span>
+              </button>
               <button class="btn btn-sm" type="button" data-copy-target="cite-press" data-copy-msg="Citation copied" data-copy-msg-en="Citation copied" data-copy-msg-zh="已复制引用文本" data-i18n="copy.btn">Copy</button>
             </div>
-            <div class="kumo-layer-primary flush">
+            <div id="cite-panel-press" class="kumo-layer-primary flush cite-card-panel" hidden>
               <pre id="cite-press" class="code-block" style="box-shadow:none;border-radius:0;white-space:pre-wrap;">UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): GPT-6 Luna Decisions ranks #21/21 with Net Gain -$297.2k ± 18.8k (1-Hop -$260.6k, 2-Hop -$333.8k), Backup Selectivity +6.4pp, Active Loss-Cut Recall 14.5%. Updated 2026-12-17. https://spof-bench.uairi.org/models/gpt-6-luna-decisions-dm.html</pre>
             </div>
           </div>
 
-          <div class="kumo-layer-card">
-            <div class="kumo-layer-head">
-              <span class="mono" style="color:var(--text-color-kumo-default);" data-en="Model Card / GitHub Markdown" data-zh="Model Card / GitHub Markdown 片段">Model Card / GitHub Markdown</span>
+          <div class="kumo-layer-card cite-card">
+            <div class="kumo-layer-head cite-card-head">
+              <button class="cite-toggle-btn" type="button" aria-expanded="false" aria-controls="cite-panel-modelcard">
+                <svg class="cite-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="mono cite-card-label" data-en="Model Card / GitHub Markdown" data-zh="Model Card / GitHub Markdown 片段">Model Card / GitHub Markdown</span>
+              </button>
               <button class="btn btn-sm" type="button" data-copy-target="cite-modelcard" data-copy-msg="Markdown copied" data-copy-msg-en="Markdown copied" data-copy-msg-zh="已复制 Markdown" data-i18n="copy.btn">Copy</button>
             </div>
-            <div class="kumo-layer-primary flush">
+            <div id="cite-panel-modelcard" class="kumo-layer-primary flush cite-card-panel" hidden>
               <pre id="cite-modelcard" class="code-block" style="box-shadow:none;border-radius:0;">### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)
 
 | Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |
@@ -349,15 +377,16 @@
 *Source: [UAIRI SPOF-Bench v0.7.0 (GPT-6 Luna Decisions)](https://spof-bench.uairi.org/models/gpt-6-luna-decisions-dm.html) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*</pre>
             </div>
           </div>
-        </div>
 
-        <div class="grid-2">
-          <div class="kumo-layer-card">
-            <div class="kumo-layer-head">
-              <span class="mono" style="color:var(--text-color-kumo-default);">BibTeX</span>
+          <div class="kumo-layer-card cite-card">
+            <div class="kumo-layer-head cite-card-head">
+              <button class="cite-toggle-btn" type="button" aria-expanded="false" aria-controls="cite-panel-bibtex">
+                <svg class="cite-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="mono cite-card-label">BibTeX</span>
+              </button>
               <button class="btn btn-sm" type="button" data-copy-target="cite-bibtex" data-copy-msg="BibTeX copied" data-copy-msg-en="BibTeX copied" data-copy-msg-zh="已复制 BibTeX" data-i18n="copy.bibtex">Copy BibTeX</button>
             </div>
-            <div class="kumo-layer-primary flush">
+            <div id="cite-panel-bibtex" class="kumo-layer-primary flush cite-card-panel" hidden>
               <pre id="cite-bibtex" class="code-block" style="box-shadow:none;border-radius:0;">@misc{zhu2026spofbench,
   title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},
   author       = {Zhu, Zidan},
@@ -372,12 +401,15 @@
             </div>
           </div>
 
-          <div class="kumo-layer-card">
-            <div class="kumo-layer-head">
-              <span class="mono" style="color:var(--text-color-kumo-default);" data-en="Offline Replay &amp; Diff CLI" data-zh="离线重放与配对检验命令">Offline Replay &amp; Diff CLI</span>
+          <div class="kumo-layer-card cite-card">
+            <div class="kumo-layer-head cite-card-head">
+              <button class="cite-toggle-btn" type="button" aria-expanded="false" aria-controls="cite-panel-cli">
+                <svg class="cite-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="mono cite-card-label" data-en="Offline Replay &amp; Diff CLI" data-zh="离线重放与配对检验命令">Offline Replay &amp; Diff CLI</span>
+              </button>
               <button class="btn btn-sm" type="button" data-copy-target="cite-cli" data-copy-msg="Command copied" data-copy-msg-en="Command copied" data-copy-msg-zh="已复制命令" data-i18n="copy.btn">Copy</button>
             </div>
-            <div class="kumo-layer-primary flush">
+            <div id="cite-panel-cli" class="kumo-layer-primary flush cite-card-panel" hidden>
               <pre id="cite-cli" class="code-block" style="box-shadow:none;border-radius:0;"># Verify committed GPT-6 Luna Decisions submission against frozen Core v0.7.0 pack (0.0000 parity)
 spof-bench-verify --pack core --eval results/submissions/gpt-6-luna-decisions.submission.json --strict-submission
 
@@ -408,6 +440,7 @@ spof-bench-report diff results/submissions/gpt-6-luna-decisions.submission.json 
           <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
           <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
           <a href="index.html" data-en="Models" data-zh="模型档案">Models</a>
+          <a href="../notes/index.html" data-i18n="nav.notes">Notes</a>
           <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
           <a href="../play.html" data-i18n="nav.play">Try a round</a>
           <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>

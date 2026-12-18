@@ -229,6 +229,7 @@ def test_model_page_generation_is_deterministic(tmp_path: Path) -> None:
         submissions_dir=REPO_ROOT / "results" / "submissions",
         registry_path=REGISTRY_JSON,
         replays_data_path=SITE_DIR / "data" / "replays_data.json",
+        notes_index_path=SITE_DIR / "data" / "notes" / "index.json",
         update_sitemap=True,
     )
 

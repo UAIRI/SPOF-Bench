@@ -43,6 +43,7 @@ Reference policies (non-LLM): Balanced-Ref `+$726.3k` (full-graph reference, not
 
 - [Leaderboard](https://spof-bench.uairi.org/): Core Base-64 21/21 matched-budget results, protocol filters (All Matched / Tool-Calling LLMs / Decision Models Interactive / Decision Models Full-Ctx), split filters (All / 1-Hop / 2-Hop / Cold Takeover), interactive 2D capability scatter plot with ranked legend, findings, and citation.
 - [Model Reports Directory](https://spof-bench.uairi.org/models/): Dedicated per-model evaluation pages for all 21 verified models with paired statistical comparisons, diagnostics, shareable SVG/PNG charts, and press/Model Card citations.
+- [Research Notes](https://spof-bench.uairi.org/notes/): 6 empirical deep-dive essays on context distraction, fast vs. slow decision economics, diagnosis-to-action gaps, generational upgrades, cold takeover, and replay-verified benchmark design.
 - [Case Studies & Replays](https://spof-bench.uairi.org/replays.html): Round-by-round trajectories, tool calls, agent notes, and verbatim reasoning for Games #004, #038, #051, and #025.
 - [Try a Round](https://spof-bench.uairi.org/play.html): Interactive 60-second due-diligence round with four budgeted checks and five contract offers.
 - [Methodology](https://spof-bench.uairi.org/methodology.html): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-210 paired Holm-Bonferroni tests across all 21 matched-budget models.
@@ -73,10 +74,20 @@ Reference policies (non-LLM): Balanced-Ref `+$726.3k` (full-graph reference, not
 - #20 [Microsoft-Decision-1.1](https://spof-bench.uairi.org/models/ms-decision-1.1-dm.html) (`-$244.1k`): [JSON](https://spof-bench.uairi.org/data/models/ms-decision-1.1-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/ms-decision-1.1-dm.svg)
 - #21 [GPT-6 Luna Decisions](https://spof-bench.uairi.org/models/gpt-6-luna-decisions-dm.html) (`-$297.2k`): [JSON](https://spof-bench.uairi.org/data/models/gpt-6-luna-decisions-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/gpt-6-luna-decisions-dm.svg)
 
+## Research Notes
+
+- [Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk](https://spof-bench.uairi.org/notes/context-distraction.html): On 2-hop dependency games, 5 of 11 zero-CoT decision models score higher with 5 budgeted checks than when handed all 50 disclosures inline.
+- [How a $0.37 Zero-CoT Model Ties a $28.77 Reasoning LLM—And Where System-2 Still Wins](https://spof-bench.uairi.org/notes/fast-vs-slow-economics.html): Under identical 4–5 check budgets, Perplexity Decider V1.2 ties Qwen4-Max at 1/78th the cost and leads backup selectivity—while frontier System-2 LLMs keep the edge on 2-hop migrations and cold crises.
+- [The Diagnosis-to-Action Gap: Why Finding the Risk Doesn't Mean Acting on It](https://spof-bench.uairi.org/notes/diagnosis-action-gap.html): In Game #038, two frontier LLMs log the exact same shared upstream while healthy—yet diverge by $582k once it fails. Across 21 models, screening accuracy and execution discipline rarely align.
+- [Generational Evolution Under a Microscope: What Model Upgrades Actually Fix](https://spof-bench.uairi.org/notes/generational-evolution.html): Pairing predecessors and successors on 64 frozen games exposes five distinct upgrade mechanisms—from slashing panic exits to unlocking active loss cutting.
+- [Cold Takeover and Silent Migration: Why 16 of 21 Models Lose Money Without Handoff Notes](https://spof-bench.uairi.org/notes/cold-takeover-silent-migration.html): When handoff notes vanish or 2-hop relays quietly rewire mid-game, most agents keep acting on stale assumptions—and only Gemini 4 Neon holds near-zero 2-hop decay.
+- [Designing a Contamination-Resistant, Replay-Verified Agent Benchmark](https://spof-bench.uairi.org/notes/benchmark-design-verification.html): Dual co-primary endpoints, ten automated leakage gates, 22 economic perturbations, and compact CI-replayable submissions verified to exact 0.0000 parity.
+
 ## Machine-Readable Data
 
 - [Leaderboard JSON](https://spof-bench.uairi.org/data/benchmark_data.json): Full per-model and per-split metrics (`v07_models` matched-budget + `v07_fullctx_models` full-context ablation), baselines, validation checks, and 210 pairwise tests.
 - [Per-Model Directory JSON](https://spof-bench.uairi.org/data/models/index.json): Index of all verified per-model report pages, individual JSON downloads, and chart SVGs.
+- [Research Notes JSON](https://spof-bench.uairi.org/data/notes/index.json): Index of all research notes, cover artwork URLs, and referenced models.
 - [Replays JSON](https://spof-bench.uairi.org/data/replays_data.json): Round-by-round equity series, probed documents, portfolio actions, and reasoning excerpts.
 - [External Citations JSON](https://spof-bench.uairi.org/data/citations.json): External articles, papers, and references citing SPOF-Bench.
 - [Full LLM Reference](https://spof-bench.uairi.org/llms-full.txt): Complete specification, metrics, findings, and reproduction commands in plain Markdown.

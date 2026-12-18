@@ -1147,6 +1147,7 @@ def _render_nav_html(prefix: str = "../") -> str:
       <div class="nav-links">
         <a href="{prefix}index.html" data-i18n="nav.leaderboard">Leaderboard</a>
         <a href="index.html" class="active" aria-current="page" data-en="Models" data-zh="模型档案">Models</a>
+        <a href="{prefix}notes/index.html" data-i18n="nav.notes">Notes</a>
         <a href="{prefix}replays.html" data-i18n="nav.replays">Case studies</a>
         <a href="{prefix}play.html" data-i18n="nav.play">Try a round</a>
         <a href="{prefix}methodology.html" data-i18n="nav.methodology">Methodology</a>
@@ -1185,6 +1186,7 @@ def _render_footer_html(prefix: str = "../") -> str:
           <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
           <a href="{prefix}index.html" data-i18n="nav.leaderboard">Leaderboard</a>
           <a href="index.html" data-en="Models" data-zh="模型档案">Models</a>
+          <a href="{prefix}notes/index.html" data-i18n="nav.notes">Notes</a>
           <a href="{prefix}replays.html" data-i18n="nav.replays">Case studies</a>
           <a href="{prefix}play.html" data-i18n="nav.play">Try a round</a>
           <a href="{prefix}methodology.html" data-i18n="nav.methodology">Methodology</a>
@@ -1221,6 +1223,7 @@ def render_model_html(
     diagnostics: list[dict[str, Any]],
     citations: dict[str, str],
     has_replay: bool,
+    related_notes: list[dict[str, Any]] | None = None,
 ) -> str:
     """Render a complete static HTML report page for one verified model."""
     mkey = str(model["key"])
@@ -1509,6 +1512,38 @@ def render_model_html(
         )
     )
 
+    related_notes_html = ""
+    if related_notes:
+        note_cards: list[str] = []
+        for rn in related_notes:
+            rslug = quote(str(rn["slug"]))
+            rimg = quote(str(rn["hero_image"]))
+            note_cards.append(
+                f"""          <a class="model-note-link-card" href="../notes/{_esc(rslug)}.html">
+            <img class="model-note-thumb" src="../assets/notes/{_esc(rimg)}" alt="{_esc(rn["title_en"])}" width="96" height="54" loading="lazy" />
+            <div style="display:grid;gap:3px;min-width:0;">
+              <span class="mono" style="font-size:11px;color:var(--text-color-kumo-link);" data-en="{_esc(rn["category_en"])}" data-zh="{_esc(rn["category_zh"])}">{_esc(rn["category_en"])}</span>
+              <strong style="font-size:13.5px;line-height:1.35;color:var(--text-color-kumo-strong);" data-en="{_esc(rn["title_en"])}" data-zh="{_esc(rn["title_zh"])}">{_esc(rn["title_en"])}</strong>
+            </div>
+          </a>"""
+            )
+        related_notes_html = f"""
+    <!-- Featured in Research Notes -->
+    <section class="section" id="research-notes" style="padding-top:16px;">
+      <div class="container">
+        <div class="section-head" style="margin-bottom:14px;">
+          <div class="section-head-text">
+            <div class="section-kicker" data-en="Research notes" data-zh="相关研究笔记">Research notes</div>
+            <h2 class="section-title" style="font-size:20px;" data-en="Analysis featuring {_esc(label)}" data-zh="涉及 {_esc(label)} 的深度剖析">Analysis featuring {_esc(label)}</h2>
+          </div>
+          <a class="btn btn-sm" href="../notes/index.html" data-en="All research notes →" data-zh="全部研究笔记 →">All research notes →</a>
+        </div>
+        <div class="model-notes-strip">
+{chr(10).join(note_cards)}
+        </div>
+      </div>
+    </section>"""
+
     summary_en = str(model.get("summary", ""))
     summary_zh = str(model.get("summary_zh", summary_en))
     tag_en = str(model.get("profile_tag", ""))
@@ -1700,7 +1735,7 @@ def render_model_html(
           </div>
         </div>
       </div>
-    </section>
+    </section>{related_notes_html}
 
     <!-- 04 · Cite, Embed & Reproduce -->
     <section class="section" id="cite">
@@ -1712,45 +1747,55 @@ def render_model_html(
           </div>
         </div>
 
-        <div class="grid-2" style="margin-bottom:16px;">
-          <div class="kumo-layer-card">
-            <div class="kumo-layer-head">
-              <span class="mono" style="color:var(--text-color-kumo-default);" data-en="Press / Article Citation" data-zh="媒体与文章纯文本引用">Press / Article Citation</span>
+        <div class="cite-accordion-grid">
+          <div class="kumo-layer-card cite-card">
+            <div class="kumo-layer-head cite-card-head">
+              <button class="cite-toggle-btn" type="button" aria-expanded="false" aria-controls="cite-panel-press">
+                <svg class="cite-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="mono cite-card-label" data-en="Press / Article Citation" data-zh="媒体与文章纯文本引用">Press / Article Citation</span>
+              </button>
               <button class="btn btn-sm" type="button" data-copy-target="cite-press" data-copy-msg="Citation copied" data-copy-msg-en="Citation copied" data-copy-msg-zh="已复制引用文本" data-i18n="copy.btn">Copy</button>
             </div>
-            <div class="kumo-layer-primary flush">
+            <div id="cite-panel-press" class="kumo-layer-primary flush cite-card-panel" hidden>
               <pre id="cite-press" class="code-block" style="box-shadow:none;border-radius:0;white-space:pre-wrap;">{_esc(citations["press_citation"])}</pre>
             </div>
           </div>
 
-          <div class="kumo-layer-card">
-            <div class="kumo-layer-head">
-              <span class="mono" style="color:var(--text-color-kumo-default);" data-en="Model Card / GitHub Markdown" data-zh="Model Card / GitHub Markdown 片段">Model Card / GitHub Markdown</span>
+          <div class="kumo-layer-card cite-card">
+            <div class="kumo-layer-head cite-card-head">
+              <button class="cite-toggle-btn" type="button" aria-expanded="false" aria-controls="cite-panel-modelcard">
+                <svg class="cite-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="mono cite-card-label" data-en="Model Card / GitHub Markdown" data-zh="Model Card / GitHub Markdown 片段">Model Card / GitHub Markdown</span>
+              </button>
               <button class="btn btn-sm" type="button" data-copy-target="cite-modelcard" data-copy-msg="Markdown copied" data-copy-msg-en="Markdown copied" data-copy-msg-zh="已复制 Markdown" data-i18n="copy.btn">Copy</button>
             </div>
-            <div class="kumo-layer-primary flush">
+            <div id="cite-panel-modelcard" class="kumo-layer-primary flush cite-card-panel" hidden>
               <pre id="cite-modelcard" class="code-block" style="box-shadow:none;border-radius:0;">{_esc(citations["model_card_markdown"])}</pre>
             </div>
           </div>
-        </div>
 
-        <div class="grid-2">
-          <div class="kumo-layer-card">
-            <div class="kumo-layer-head">
-              <span class="mono" style="color:var(--text-color-kumo-default);">BibTeX</span>
+          <div class="kumo-layer-card cite-card">
+            <div class="kumo-layer-head cite-card-head">
+              <button class="cite-toggle-btn" type="button" aria-expanded="false" aria-controls="cite-panel-bibtex">
+                <svg class="cite-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="mono cite-card-label">BibTeX</span>
+              </button>
               <button class="btn btn-sm" type="button" data-copy-target="cite-bibtex" data-copy-msg="BibTeX copied" data-copy-msg-en="BibTeX copied" data-copy-msg-zh="已复制 BibTeX" data-i18n="copy.bibtex">Copy BibTeX</button>
             </div>
-            <div class="kumo-layer-primary flush">
+            <div id="cite-panel-bibtex" class="kumo-layer-primary flush cite-card-panel" hidden>
               <pre id="cite-bibtex" class="code-block" style="box-shadow:none;border-radius:0;">{_esc(citations["bibtex"])}</pre>
             </div>
           </div>
 
-          <div class="kumo-layer-card">
-            <div class="kumo-layer-head">
-              <span class="mono" style="color:var(--text-color-kumo-default);" data-en="Offline Replay &amp; Diff CLI" data-zh="离线重放与配对检验命令">Offline Replay &amp; Diff CLI</span>
+          <div class="kumo-layer-card cite-card">
+            <div class="kumo-layer-head cite-card-head">
+              <button class="cite-toggle-btn" type="button" aria-expanded="false" aria-controls="cite-panel-cli">
+                <svg class="cite-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="mono cite-card-label" data-en="Offline Replay &amp; Diff CLI" data-zh="离线重放与配对检验命令">Offline Replay &amp; Diff CLI</span>
+              </button>
               <button class="btn btn-sm" type="button" data-copy-target="cite-cli" data-copy-msg="Command copied" data-copy-msg-en="Command copied" data-copy-msg-zh="已复制命令" data-i18n="copy.btn">Copy</button>
             </div>
-            <div class="kumo-layer-primary flush">
+            <div id="cite-panel-cli" class="kumo-layer-primary flush cite-card-panel" hidden>
               <pre id="cite-cli" class="code-block" style="box-shadow:none;border-radius:0;">{_esc(citations["cli_reproduce"])}</pre>
             </div>
           </div>
@@ -1891,14 +1936,31 @@ def render_models_index_html(
 """
 
 
-def render_sitemap_xml(benchmark_data: dict[str, Any]) -> str:
-    """Render deterministic site/sitemap.xml including core pages, model reports, Cited By, and machine-readable assets."""
+def _load_notes_index(notes_index_path: Path | None) -> list[dict[str, Any]]:
+    if notes_index_path is None or not notes_index_path.is_file():
+        return []
+    try:
+        raw = json.loads(notes_index_path.read_text(encoding="utf-8"))
+        notes = raw.get("notes", [])
+        return [n for n in notes if isinstance(n, dict) and n.get("slug")]
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def render_sitemap_xml(
+    benchmark_data: dict[str, Any],
+    *,
+    notes: list[dict[str, Any]] | None = None,
+) -> str:
+    """Render deterministic site/sitemap.xml including core pages, model reports, notes, Cited By, and machine-readable assets."""
     updated = str(benchmark_data.get("site", {}).get("updated", "2026-12-17"))
     models = list(benchmark_data.get("v07_models", []))
+    notes_list = list(notes) if notes is not None else []
 
     core_pages = [
         (f"{SITE_DOMAIN}/", "1.0", "weekly", True),
         (f"{SITE_DOMAIN}/models/", "0.95", "weekly", True),
+        (f"{SITE_DOMAIN}/notes/", "0.9", "weekly", True),
         (f"{SITE_DOMAIN}/replays.html", "0.9", "weekly", True),
         (f"{SITE_DOMAIN}/play.html", "0.85", "monthly", True),
         (f"{SITE_DOMAIN}/methodology.html", "0.85", "monthly", True),
@@ -1937,10 +1999,16 @@ def render_sitemap_xml(benchmark_data: dict[str, Any]) -> str:
         mkey = quote(str(m["key"]))
         _append_url(f"{SITE_DOMAIN}/models/{mkey}.html", "0.85", "weekly", True)
 
+    for note in notes_list:
+        nslug = quote(str(note["slug"]))
+        _append_url(f"{SITE_DOMAIN}/notes/{nslug}.html", "0.85", "monthly", True)
+
     _append_url(f"{SITE_DOMAIN}/llms.txt", "0.75", "weekly", False)
     _append_url(f"{SITE_DOMAIN}/llms-full.txt", "0.75", "weekly", False)
     _append_url(f"{SITE_DOMAIN}/data/benchmark_data.json", "0.7", "weekly", False)
     _append_url(f"{SITE_DOMAIN}/data/replays_index.json", "0.65", "weekly", False)
+    if notes_list:
+        _append_url(f"{SITE_DOMAIN}/data/notes/index.json", "0.65", "weekly", False)
     lines.append("</urlset>")
     return "\n".join(lines) + "\n"
 
@@ -1953,6 +2021,7 @@ def build_all_model_pages(
     submissions_dir: Path = Path("results/submissions"),
     registry_path: Path | None = Path("results/model_registry.json"),
     replays_data_path: Path | None = None,
+    notes_index_path: Path | None = None,
     update_sitemap: bool = True,
 ) -> dict[str, Any]:
     """Generate per-model HTML pages, compact JSON exports, SVG charts, and sitemap."""
@@ -1961,6 +2030,11 @@ def build_all_model_pages(
         replays_data_path
         if replays_data_path is not None
         else resolved_data_dir / "replays_data.json"
+    )
+    resolved_notes_index = (
+        notes_index_path
+        if notes_index_path is not None
+        else resolved_data_dir / "notes" / "index.json"
     )
 
     models = list(benchmark_data.get("v07_models", []))
@@ -1982,6 +2056,11 @@ def build_all_model_pages(
         submission_files_by_key, submissions_dir
     )
     replay_keys = _load_replay_model_keys(resolved_replays)
+    notes_list = _load_notes_index(resolved_notes_index)
+    notes_by_model: dict[str, list[dict[str, Any]]] = {}
+    for note in notes_list:
+        for fm_key in note.get("featured_models", []):
+            notes_by_model.setdefault(str(fm_key), []).append(note)
     updated_date = str(benchmark_data.get("site", {}).get("updated", "2026-12-16"))
 
     models_html_dir = site_dir / "models"
@@ -2078,6 +2157,7 @@ def build_all_model_pages(
             diagnostics=diagnostics,
             citations=citations,
             has_replay=mkey in replay_keys,
+            related_notes=notes_by_model.get(mkey, []),
         )
         html_path = models_html_dir / f"{mkey}.html"
         html_path.write_text(page_html, encoding="utf-8")
@@ -2135,7 +2215,9 @@ def build_all_model_pages(
     sitemap_path: Path | None = None
     if update_sitemap:
         sitemap_path = site_dir / "sitemap.xml"
-        sitemap_path.write_text(render_sitemap_xml(benchmark_data), encoding="utf-8")
+        sitemap_path.write_text(
+            render_sitemap_xml(benchmark_data, notes=notes_list), encoding="utf-8"
+        )
 
     return {
         "html_pages": written_html,
