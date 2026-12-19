@@ -306,6 +306,51 @@
       </div>
     </section>
 
+    <!-- Model Provider Evaluation Policy -->
+    <section class="section" id="provider-policy">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-head-text">
+            <div class="section-kicker" data-i18n="sub.pol.k">For model providers</div>
+            <h2 class="section-title" data-i18n="sub.pol.t">Pre-release embargo &amp; configuration verification</h2>
+          </div>
+          <div>
+            <a class="btn btn-sm btn-primary" href="mailto:contact@uairi.org?subject=SPOF-Bench%20Model%20Provider%20Evaluation" data-i18n="sub.pol.cta">Email contact@uairi.org →</a>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card card-pad" style="display:grid;gap:6px;">
+            <h3 style="font-size:16px;" data-i18n="sub.pol.c1.t">Pre-release embargo testing</h3>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="sub.pol.c1.d">
+              Labs can share preview API access ahead of launch for coordinated Day-0 reporting. We keep model names, scores, and logs strictly confidential until the agreed public release time, and evaluations of canceled checkpoints remain private.
+            </p>
+          </div>
+
+          <div class="card card-pad" style="display:grid;gap:6px;">
+            <h3 style="font-size:16px;" data-i18n="sub.pol.c2.t">Vendor-verified configurations</h3>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="sub.pol.c2.d">
+              All prompts, runners, and replay logs are open source. If a provider flags a misconfigured API flag, reasoning effort, or wrapper parameter, we re-run under their recommended setting and note the verified configuration. Tasks, lookup budgets, and scoring rules never change.
+            </p>
+          </div>
+
+          <div class="card card-pad" style="display:grid;gap:6px;">
+            <h3 style="font-size:16px;" data-i18n="sub.pol.c3.t">Data handling &amp; Zero Data Retention</h3>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="sub.pol.c3.d">
+              UAIRI never uses provider responses for model training and does not publish raw transcripts beyond deterministic verification. For private held-out evaluations on unseen seeds and fresh vendor vocabularies, we request Zero Data Retention so private tasks do not enter future training sets.
+            </p>
+          </div>
+
+          <div class="card card-pad" style="display:grid;gap:6px;">
+            <h3 style="font-size:16px;" data-i18n="sub.pol.c4.t">Independent publication &amp; no cherry-picking</h3>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="sub.pol.c4.d">
+              For any public model, or any embargoed release that launches on schedule, UAIRI retains unconditional publication rights regardless of score. API credits or preview access never influence rankings, and we do not support selective score suppression or repeated cherry-picked runs.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Optional Planning Tool: Token & API Budget Estimator -->
     <section class="section">
       <div class="container">
