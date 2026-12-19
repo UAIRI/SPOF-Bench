@@ -1,0 +1,96 @@
+{
+  "name": "BayesHMM-EV (Budgeted)",
+  "base_dv_mean": 340.86,
+  "base_dv_se": 63.67,
+  "d2_mean": 425.16,
+  "d3_mean": 256.56,
+  "pct_balref": 60.6,
+  "trapsel_pp": 36.3,
+  "true_dual_acc_pct": 93.9,
+  "fake_dual_acc_pct": 57.6,
+  "act_rec_pct": 42.4,
+  "act_prec_pct": 52.0,
+  "pri_doc_pct": 88.9,
+  "total_probes": 2168,
+  "ruins": 0,
+  "replay_max_abs_diff": 0.0,
+  "paired_contrasts_bayes_minus_other": {
+    "FairRef": {
+      "diff": 75.83,
+      "se": 33.43,
+      "t": 2.27,
+      "p": 0.02675144766774887,
+      "wins": 40
+    },
+    "gemini-4-neon": {
+      "diff": -184.47,
+      "se": 50.76,
+      "t": -3.63,
+      "p": 0.0005618396328630636,
+      "wins": 15
+    },
+    "claude-opus-5.5": {
+      "diff": -78.33,
+      "se": 40.09,
+      "t": -1.95,
+      "p": 0.055172141337405486,
+      "wins": 22
+    },
+    "qwen4-max": {
+      "diff": -45.47,
+      "se": 39.76,
+      "t": -1.14,
+      "p": 0.25709503539509726,
+      "wins": 27
+    },
+    "pplx-decider-v1.2": {
+      "diff": -44.87,
+      "se": 44.15,
+      "t": -1.02,
+      "p": 0.313416439179084,
+      "wins": 29
+    },
+    "clef-2": {
+      "diff": -14.11,
+      "se": 40.41,
+      "t": -0.35,
+      "p": 0.728043332166457,
+      "wins": 34
+    },
+    "gpt-6.3-astra": {
+      "diff": 34.37,
+      "se": 39.39,
+      "t": 0.87,
+      "p": 0.38621288686397987,
+      "wins": 35
+    },
+    "glm-5.4": {
+      "diff": 65.4,
+      "se": 43.6,
+      "t": 1.5,
+      "p": 0.13859276045539523,
+      "wins": 37
+    },
+    "drex-max-finance": {
+      "diff": 91.46,
+      "se": 43.69,
+      "t": 2.09,
+      "p": 0.040376556965843705,
+      "wins": 42
+    },
+    "liquid-d1.3-ultra": {
+      "diff": 96.39,
+      "se": 43.83,
+      "t": 2.2,
+      "p": 0.03155501297104099,
+      "wins": 38
+    },
+    "gemini-decision-2": {
+      "diff": 98.11,
+      "se": 38.63,
+      "t": 2.54,
+      "p": 0.01356318946364123,
+      "wins": 38
+    }
+  }
+}

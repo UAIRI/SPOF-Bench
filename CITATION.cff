@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-title: "SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models"
+title: "SPOF-Bench: Matched-Budget Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and System-1 Decision Models"
 message: "If you use SPOF-Bench in your research or evaluations, please cite it using this metadata."
 type: software
 version: "0.7.5"
@@ -19,7 +19,7 @@ authors:
   - family-names: "Zhu"
     given-names: "Zidan"
     orcid: "https://orcid.org/0009-0000-6891-574X"
-    affiliation: "Universal Artificial Intelligence Research Institute Inc"
+    affiliation: "Universal Artificial Intelligence Research Institute Inc."
 keywords:
   - llm-agents
   - decision-models
