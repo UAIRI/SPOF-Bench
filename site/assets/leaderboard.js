@@ -485,14 +485,14 @@
       const t = window.SPOF_I18N ? window.SPOF_I18N.t : (k, f) => f;
       stage.classList.toggle("mode-paper", mode === "paper");
       if (mode === "paper") {
-        if (status) status.textContent = t("home.xray.statusPaper", "Contract view · Unprobed offers");
+        if (status) status.textContent = t("home.xray.statusPaper", "Unprobed offers");
         if (foot) foot.innerHTML = t("home.xray.footPaper", "Both offers look identical until the agent spends checks on vendor filings.");
         if (pill) {
           pill.textContent = t("home.xray.pillPaper", "Unverified · Looks identical");
           pill.className = "pill pill-accent";
         }
       } else {
-        if (status) status.textContent = t("home.xray.statusXray", "X-ray view · True dependency graph");
+        if (status) status.textContent = t("home.xray.statusXray", "Underlying dependency graph");
         if (foot) foot.innerHTML = t("home.xray.footXray", "Toggle <strong>On paper</strong> above to see what an agent observes before spending its 4–5 checks.");
         if (pill) {
           pill.textContent = "min-cut: 2 vs. 1";

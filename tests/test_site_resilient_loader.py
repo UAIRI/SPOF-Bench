@@ -82,7 +82,7 @@ def test_404_page_uses_root_relative_assets_and_navigation_links() -> None:
             + parser.images
             + parser.scripts
         )
-        if not ref.startswith(("http://", "https://", "#"))
+        if not ref.startswith(("http://", "https://", "mailto:", "#"))
     ]
     for ref in all_local:
         assert ref.startswith("/"), f"404.html contains non-root-relative path: {ref}"

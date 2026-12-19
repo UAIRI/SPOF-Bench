@@ -398,7 +398,7 @@ def _render_footer_html(prefix: str = "../") -> str:
     return f"""  <footer class="site-footer">
     <div class="container">
       <div class="footer-grid">
-        <div style="display:grid;gap:6px;">
+        <div class="footer-brand">
           <div class="brand-cluster">
             <a class="uairi-parent-link" style="padding:0;" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
@@ -407,29 +407,43 @@ def _render_footer_html(prefix: str = "../") -> str:
             <span class="brand-sep">/</span>
             <span style="font-weight:600;color:var(--text-color-kumo-strong);">SPOF-Bench 0.7</span>
           </div>
-          <div data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute · Open methods for reliable AI systems.</div>
+          <div class="footer-brand-org" data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute</div>
+          <a class="footer-brand-contact" href="mailto:contact@uairi.org">contact@uairi.org</a>
         </div>
-        <div class="footer-links">
-          <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
-          <a href="{prefix}index.html" data-i18n="nav.leaderboard">Leaderboard</a>
-          <a href="{prefix}models/index.html" data-i18n="nav.models">Models</a>
-          <a href="index.html" data-i18n="nav.notes">Notes</a>
-          <a href="{prefix}replays.html" data-i18n="nav.replays">Case studies</a>
-          <a href="{prefix}play.html" data-i18n="nav.play">Try a round</a>
-          <a href="{prefix}methodology.html" data-i18n="nav.methodology">Methodology</a>
-          <a href="{prefix}submit.html" data-i18n="nav.submit">Run &amp; submit</a>
-          <a href="{prefix}cited-by.html" data-i18n="nav.citedBy">Cited By</a>
-          <a href="{ZENODO_CONCEPT_URL}" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
-          <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
-          <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-          <a href="mailto:contact@uairi.org">contact@uairi.org</a>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.benchmark">Benchmark</div>
+          <div class="footer-links">
+            <a href="{prefix}index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+            <a href="{prefix}models/index.html" data-i18n="nav.models">Models</a>
+            <a href="{prefix}replays.html" data-i18n="nav.replays">Case studies</a>
+            <a href="{prefix}submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.research">Research</div>
+          <div class="footer-links">
+            <a href="index.html" data-i18n="nav.notes">Notes</a>
+            <a href="{prefix}play.html" data-i18n="nav.play">Try a round</a>
+            <a href="{prefix}methodology.html" data-i18n="nav.methodology">Methodology</a>
+            <a href="{prefix}cited-by.html" data-i18n="nav.citedBy">Cited By</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.project">Project</div>
+          <div class="footer-links">
+            <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            <a href="{ZENODO_CONCEPT_URL}" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
+            <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
+            <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
+          </div>
         </div>
       </div>
       <div class="footer-bottom">
-        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc. All rights reserved.</span>
-        <div style="display:flex;gap:14px;">
+        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc.</span>
+        <div class="footer-data-links">
           <a href="{prefix}data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
-          <a href="{prefix}data/notes/index.json" data-en="Notes JSON" data-zh="研究笔记 JSON">Notes JSON</a>
+          <a href="{prefix}data/replays_data.json" data-i18n="footer.rawReplays">Replays JSON</a>
+          <a href="{prefix}data/citations.json" data-i18n="footer.citationsJson">Citations JSON</a>
           <a href="{prefix}llms.txt">llms.txt</a>
         </div>
       </div>
@@ -523,10 +537,7 @@ def render_note_html(
         replay_href = f"../replays.html?case={note['featured_replay']}"
         replay_banner_html = f"""
       <div class="note-replay-banner">
-        <div>
-          <div class="mono" style="font-size:11.5px;color:var(--text-color-kumo-link);letter-spacing:0.04em;text-transform:uppercase;" data-en="Interactive decision trace" data-zh="配套交互式回放轨迹">Interactive decision trace</div>
-          <p style="margin:4px 0 0;color:var(--ink-2);font-size:14px;" data-en="Step round by round through the exact tool calls, notes, and actions discussed in this piece." data-zh="打开完整病例回放，逐回合检视文中所讨论的查档调用、智能体笔记与原始推理日志。">Step round by round through the exact tool calls, notes, and actions discussed in this piece.</p>
-        </div>
+        <p style="margin:0;color:var(--ink-2);font-size:14px;" data-en="Inspect the round-by-round tool calls and decisions from this note." data-zh="逐回合查看文中的查档调用与决策轨迹。">Inspect the round-by-round tool calls and decisions from this note.</p>
         <a class="btn btn-primary btn-sm" href="{_esc(replay_href)}" data-en="Inspect live replay →" data-zh="查看逐期回放 →">Inspect live replay →</a>
       </div>"""
 
@@ -556,7 +567,6 @@ def render_note_html(
             <div class="note-model-stats">
               <span class="mono {dv_cls}">{_esc(_fmt_signed_k(dv))}</span>
               <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel {_esc(_fmt_signed_pp(sel_val))}</span>
-              <span class="note-model-cta" data-en="Report →" data-zh="模型档案 →">Report →</span>
             </div>
           </a>"""
         )
@@ -569,8 +579,7 @@ def render_note_html(
         <div class="note-article-shell">
           <div class="section-head" style="margin-bottom:14px;">
             <div class="section-head-text">
-              <div class="section-kicker" data-en="Referenced models" data-zh="文中涉及模型">Referenced models</div>
-              <h2 class="section-title" style="font-size:20px;" data-en="Explore full verified reports &amp; downloadable charts" data-zh="查看对应模型完整档案与可下载图表">Explore full verified reports &amp; downloadable charts</h2>
+              <h2 class="section-title" style="font-size:20px;" data-en="Referenced models" data-zh="文中涉及模型">Referenced models</h2>
             </div>
             <a class="btn btn-sm" href="../index.html#leaderboard" data-en="Full leaderboard →" data-zh="返回总榜 →">Full leaderboard →</a>
           </div>
@@ -661,7 +670,6 @@ def render_note_html(
           <span class="pill pill-accent" data-en="{_esc(note["category_en"])}" data-zh="{_esc(note["category_zh"])}">{_esc(note["category_zh"])}</span>
           <span class="pill mono">{_esc(note["date"])}</span>
           <span class="pill mono" data-en="{note["reading_min"]} min read" data-zh="阅读约 {note["reading_min"]} 分钟">{note["reading_min"]} min read</span>
-          <span class="pill mono">v0.7.0 · {n_models} models</span>
         </div>
         <h1 class="note-title" data-en="{_esc(note["title_en"])}" data-zh="{_esc(note["title_zh"])}">{_esc(note["title_zh"])}</h1>
         <p class="hero-lead note-deck" data-en="{_esc(note["deck_en"])}" data-zh="{_esc(note["deck_zh"])}">{_esc(note["deck_zh"])}</p>
@@ -779,7 +787,6 @@ def render_notes_index_html(
               </div>
               <h2 class="note-card-title" data-en="{_esc(note["title_en"])}" data-zh="{_esc(note["title_zh"])}">{_esc(note["title_en"])}</h2>
               <p class="note-card-deck" data-en="{_esc(note["deck_en"])}" data-zh="{_esc(note["deck_zh"])}">{_esc(note["deck_en"])}</p>
-              <div class="note-card-link" data-en="Read note →" data-zh="阅读全文 →">Read note →</div>
             </div>
           </a>"""
         )
@@ -825,21 +832,12 @@ def render_notes_index_html(
 <body data-title-en="{_esc(title_en)}" data-title-zh="{_esc(title_zh)}">
 {_render_nav_html("../")}
 
-  <header class="hero" style="padding:28px 0 20px;">
+  <header class="hero" style="padding:28px 0 14px;">
     <div class="container">
       <div class="eyebrow-row">
-        <span class="pill pill-accent" data-en="UAIRI Research Notes" data-zh="UAIRI 研究笔记">UAIRI Research Notes</span>
-        <span class="pill mono">{n_notes} notes · {n_models} verified models · {_esc(updated_date)}</span>
+        <span class="pill mono">{n_notes} notes · {n_models} models · {_esc(updated_date)}</span>
       </div>
-      <h1 data-en="Empirical Research Notes" data-zh="SPOF-Bench 实证研究笔记">Empirical Research Notes</h1>
-      <p class="hero-lead" data-en="Deep-dive analyses of multi-hop context distraction, fast vs. slow model economics, diagnosis-to-action gaps, generational upgrades, and contamination-resistant benchmark design—every claim backed by 0.0000 replay-verified runs." data-zh="基于 {n_models} 款通过 0.0000 离线重放校验的模型实测数据，逐篇剖析上下文干扰、快慢思考经济学、诊断—行动鸿沟、代际演进、冷接管与评测方法论。">
-        Deep-dive analyses of multi-hop context distraction, fast vs. slow model economics, diagnosis-to-action gaps, generational upgrades, and contamination-resistant benchmark design—every claim backed by 0.0000 replay-verified runs.
-      </p>
-      <div class="hero-actions" style="justify-content:flex-start;margin-top:12px;">
-        <a class="btn btn-primary" href="../index.html#leaderboard" data-en="Interactive Leaderboard →" data-zh="查看交互主榜 →">Interactive Leaderboard →</a>
-        <a class="btn" href="../models/index.html" data-en="All {n_models} Model Reports" data-zh="全部 {n_models} 款模型档案">All {n_models} Model Reports</a>
-        <a class="btn" href="../data/notes/index.json" data-en="Notes JSON" data-zh="笔记目录 JSON">Notes JSON</a>
-      </div>
+      <h1 data-en="Research Notes" data-zh="研究笔记">Research Notes</h1>
     </div>
   </header>
 

@@ -883,7 +883,6 @@
         tt.innerHTML = `
           <div class="tt-head">
             <span>${zh ? `第 ${pnum} 期 · 全部 ${models.length} 模型累计净值` : `Round ${pnum} · All ${models.length} Models`}</span>
-            <span class="mono" style="font-size:10px;color:var(--muted);">${zh ? "点击锁定" : "Click"}</span>
           </div>
           <div class="tt-grid">${rows}</div>`;
         tt.classList.add("visible");

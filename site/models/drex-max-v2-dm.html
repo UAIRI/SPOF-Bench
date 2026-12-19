@@ -128,8 +128,6 @@
       <div class="eyebrow-row" style="margin-top:10px;">
         <span class="pill" style="border-color:#fbbf24;color:#fbbf24;" data-en="System-1 Decision Model · Interactive Mode A (B=4/5)" data-zh="System-1 决策型模型 · 交互查档模式 A (B=4/5)">System-1 Decision Model · Interactive Mode A (B=4/5)</span>
         <span class="pill pill-green mono" data-en="0.0000 Replay Verified" data-zh="0.0000 离线重放通过">0.0000 Replay Verified</span>
-        <span class="pill">Nace.AI Drex</span>
-        <span class="pill mono">v0.7.0 · 2026-12-19</span>
       </div>
       <h1 style="margin-top:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
         <span class="model-dot model-dot-diamond" style="width:12px;height:12px;background:#fbbf24;" aria-hidden="true"></span>
@@ -140,8 +138,6 @@
       <div class="hero-actions" style="justify-content:flex-start;margin-top:14px;">
         <a class="btn btn-primary" href="../submit.html" data-en="Run &amp; Compare Locally →" data-zh="本地复现与对比 →">Run &amp; Compare Locally →</a>
         <a class="btn" href="../data/models/drex-max-v2-dm.json" download="drex-max-v2-dm.spof-bench.json" data-en="Download JSON" data-zh="下载 JSON">Download JSON</a>
-        <a class="btn" href="../assets/charts/drex-max-v2-dm.svg" download="drex-max-v2-dm-spof-bench.svg" data-en="Download Chart (SVG)" data-zh="下载图表 (SVG)">Download Chart (SVG)</a>
-        <button class="btn" type="button" data-export-png="../assets/charts/drex-max-v2-dm.svg" data-export-filename="drex-max-v2-dm-spof-bench.png" data-en="Download Chart (PNG)" data-zh="下载图表 (PNG)">Download Chart (PNG)</button>
         <a class="btn" href="#cite" data-en="Cite &amp; Model Card ↓" data-zh="引用与模型卡 ↓">Cite &amp; Model Card ↓</a>
       </div>
 
@@ -176,8 +172,7 @@
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <div class="section-kicker" data-en="Per-split breakdown" data-zh="分场景成绩拆解">Per-split breakdown</div>
-            <h2 class="section-title" data-en="Core Base-64 results across 1-Hop, 2-Hop &amp; Cold Takeover" data-zh="一层穿透、两层穿透与冷接管分项表现">Core Base-64 results across 1-Hop, 2-Hop &amp; Cold Takeover</h2>
+            <h2 class="section-title" data-en="Split performance" data-zh="分场景成绩拆解">Split performance</h2>
           </div>
         </div>
         <div class="table-wrap">
@@ -223,7 +218,7 @@
               <div class="card card-pad">
                 <div class="kpi-label" data-en="2-Hop Budgeted vs. Full-Ctx" data-zh="两层预算查档 vs 全量披露">2-Hop Budgeted vs. Full-Ctx</div>
                 <div class="kpi-value val-neg" style="font-size:20px;">-$91.1k</div>
-                <div class="kpi-sub" data-en="Positive = budgeted probing beats 50-doc disclosure" data-zh="正值代表 B=5 预算查档反超全量 50 份披露">Positive = budgeted probing beats 50-doc disclosure</div>
+                <div class="kpi-sub" data-en="B=5 minus 50-doc full context" data-zh="B=5 查档减 50 份全量披露">B=5 minus 50-doc full context</div>
               </div>
               <div class="card card-pad">
                 <div class="kpi-label" data-en="Full-Ctx Selectivity &amp; Cost" data-zh="全量选择性与成本">Full-Ctx Selectivity &amp; Cost</div>
@@ -241,8 +236,7 @@
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <div class="section-kicker" data-en="Automated diagnostics" data-zh="预注册诊断画像">Automated diagnostics</div>
-            <h2 class="section-title" data-en="Key empirical signals for Drex Max V2" data-zh="Drex Max V2 核心实证特征">Key empirical signals for Drex Max V2</h2>
+            <h2 class="section-title" data-en="Key empirical signals" data-zh="核心实证特征">Key empirical signals</h2>
           </div>
         </div>
         <div class="grid-2">
@@ -275,11 +269,7 @@
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <div class="section-kicker" data-en="Paired comparisons" data-zh="同局配对统计对照">Paired comparisons</div>
-            <h2 class="section-title" data-en="Drex Max V2 vs. predecessor, base &amp; reference peers" data-zh="Drex Max V2 与上代、基座及参照模型配对对比">Drex Max V2 vs. predecessor, base &amp; reference peers</h2>
-            <p class="section-desc" data-en="All differences are computed on identical 64 paired games (Drex Max V2 minus peer) with two-sided paired t-tests and Holm-Bonferroni m=2 adjustment." data-zh="所有差值均基于完全相同的 64 局配对样本计算（Drex Max V2 减去对照模型），附双侧配对 t 检验与 Holm-Bonferroni (m=2) 校正 p 值。">
-              All differences are computed on identical 64 paired games (Drex Max V2 minus peer) with two-sided paired t-tests and Holm-Bonferroni m=2 adjustment.
-            </p>
+            <h2 class="section-title" data-en="Paired peer comparisons" data-zh="同局配对对比">Paired peer comparisons</h2>
           </div>
           <a class="btn btn-sm" href="../methodology.html#stats" data-en="All 231 pairwise tests →" data-zh="全部 231 组配对检验 →">All 231 pairwise tests →</a>
         </div>
@@ -328,8 +318,7 @@
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <div class="section-kicker" data-en="Citation &amp; reproducibility" data-zh="引用与复现">Citation &amp; reproducibility</div>
-            <h2 class="section-title" data-en="Press citation, Model Card snippet, BibTeX &amp; CLI verification" data-zh="媒体引用、模型卡片段、BibTeX 与本地复现命令">Press citation, Model Card snippet, BibTeX &amp; CLI verification</h2>
+            <h2 class="section-title" data-en="Cite &amp; reproduce" data-zh="引用与复现">Cite &amp; reproduce</h2>
           </div>
         </div>
 
@@ -413,7 +402,7 @@ spof-bench-report diff results/submissions/drex-max-v2.submission.json results/s
   <footer class="site-footer">
     <div class="container">
       <div class="footer-grid">
-        <div style="display:grid;gap:6px;">
+        <div class="footer-brand">
           <div class="brand-cluster">
             <a class="uairi-parent-link" style="padding:0;" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
@@ -422,29 +411,43 @@ spof-bench-report diff results/submissions/drex-max-v2.submission.json results/s
             <span class="brand-sep">/</span>
             <span style="font-weight:600;color:var(--text-color-kumo-strong);">SPOF-Bench 0.7</span>
           </div>
-          <div data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute · Open methods for reliable AI systems.</div>
+          <div class="footer-brand-org" data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute</div>
+          <a class="footer-brand-contact" href="mailto:contact@uairi.org">contact@uairi.org</a>
         </div>
-        <div class="footer-links">
-          <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
-          <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
-          <a href="index.html" data-en="Models" data-zh="模型档案">Models</a>
-          <a href="../notes/index.html" data-i18n="nav.notes">Notes</a>
-          <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
-          <a href="../play.html" data-i18n="nav.play">Try a round</a>
-          <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
-          <a href="../submit.html" data-i18n="nav.submit">Run &amp; submit</a>
-          <a href="../cited-by.html" data-i18n="nav.citedBy">Cited By</a>
-          <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
-          <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
-          <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-          <a href="mailto:contact@uairi.org">contact@uairi.org</a>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.benchmark">Benchmark</div>
+          <div class="footer-links">
+            <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+            <a href="index.html" data-i18n="nav.models">Models</a>
+            <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
+            <a href="../submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.research">Research</div>
+          <div class="footer-links">
+            <a href="../notes/index.html" data-i18n="nav.notes">Notes</a>
+            <a href="../play.html" data-i18n="nav.play">Try a round</a>
+            <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
+            <a href="../cited-by.html" data-i18n="nav.citedBy">Cited By</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.project">Project</div>
+          <div class="footer-links">
+            <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
+            <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
+            <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
+          </div>
         </div>
       </div>
       <div class="footer-bottom">
-        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc. All rights reserved.</span>
-        <div style="display:flex;gap:14px;">
+        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc.</span>
+        <div class="footer-data-links">
           <a href="../data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
-          <a href="../data/citations.json" data-en="Citations JSON" data-zh="引用记录 JSON">Citations JSON</a>
+          <a href="../data/replays_data.json" data-i18n="footer.rawReplays">Replays JSON</a>
+          <a href="../data/citations.json" data-i18n="footer.citationsJson">Citations JSON</a>
           <a href="../llms.txt">llms.txt</a>
         </div>
       </div>

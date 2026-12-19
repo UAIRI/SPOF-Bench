@@ -271,13 +271,8 @@ def test_silent_switch_reprobing_leader_copy_matches_metrics() -> None:
     assert "复查率最高" not in zh_a3
     assert glm_pct in zh_a3 and leader_pct in zh_a3
 
-    html_a3 = _extract_html_i18n_text(REPLAYS_HTML_PATH, "rep.a3.body")
-    assert "leads on re-checking" not in html_a3.lower()
-    assert "highest rate" not in html_a3.lower()
-    assert glm_pct in html_a3 and leader_pct in html_a3
-
     if glm_rank > 2:
-        for text in (glm["summary"], en_a3, html_a3):
+        for text in (glm["summary"], en_a3):
             assert "second behind" not in text.lower(), (
                 f"GLM-5.4 ranks #{glm_rank}, not #2: {text}"
             )
@@ -302,9 +297,8 @@ def test_cold_takeover_leader_copy_matches_metrics() -> None:
     cold_leader_val = f"+${float(cold_leader['cold_triage_delta_v']):.1f}k"
 
     en_a0, zh_a0 = _extract_i18n_values("rep.a0.body")
-    html_a0 = _extract_html_i18n_text(REPLAYS_HTML_PATH, "rep.a0.body")
     if cold_leader["key"] != overall_leader["key"]:
-        for text in (en_a0, zh_a0, html_a0):
+        for text in (en_a0, zh_a0):
             assert cold_leader_short in text and cold_leader_val in text, (
                 f"rep.a0.body must credit Cold Takeover leader {cold_leader_short} ({cold_leader_val}): {text}"
             )

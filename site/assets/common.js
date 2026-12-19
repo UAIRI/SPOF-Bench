@@ -696,21 +696,32 @@ window.SPOF = (function () {
   }
 
   let navDropdownsBound = false;
+  const navDropdownEntries = [];
 
-  function positionNavDropdownMenu(dropdown, trigger, menu) {
-    if (!dropdown || !trigger || !menu || !menu.style) return;
-    const navLinks = typeof dropdown.closest === "function" ? dropdown.closest(".nav-links") : null;
+  function positionNavDropdownMenu(entry) {
+    const { dd, trigger, menu } = entry;
+    if (!dd || !trigger || !menu || !menu.style) return;
+    const navLinks = typeof dd.closest === "function" ? dd.closest(".nav-links") : null;
     const cs =
       navLinks && typeof window !== "undefined" && typeof window.getComputedStyle === "function"
         ? window.getComputedStyle(navLinks)
         : null;
-    const clipsMenu = Boolean(cs && (cs.overflowX !== "visible" || cs.overflowY !== "visible"));
+    const hasMask = Boolean(
+      cs && ((cs.maskImage && cs.maskImage !== "none") || (cs.webkitMaskImage && cs.webkitMaskImage !== "none"))
+    );
+    const clipsMenu = Boolean(cs && (cs.overflowX !== "visible" || cs.overflowY !== "visible" || hasMask));
     if (!clipsMenu) {
+      if (menu.parentElement !== dd) {
+        dd.appendChild(menu);
+      }
       menu.style.position = "";
       menu.style.top = "";
       menu.style.left = "";
       menu.style.right = "";
       return;
+    }
+    if (document.body && menu.parentElement !== document.body) {
+      document.body.appendChild(menu);
     }
     const trigRect = typeof trigger.getBoundingClientRect === "function" ? trigger.getBoundingClientRect() : null;
     if (!trigRect) return;
@@ -728,22 +739,27 @@ window.SPOF = (function () {
     menu.style.right = "auto";
   }
 
-  function closeAllNavDropdowns(exceptDropdown = null) {
-    if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return;
-    document.querySelectorAll(".nav-dropdown.is-open").forEach((dd) => {
-      if (dd === exceptDropdown) return;
-      dd.classList.remove("is-open");
-      const trig = dd.querySelector(".nav-dropdown-trigger");
-      const menu = dd.querySelector(".nav-dropdown-menu");
-      if (trig) trig.setAttribute("aria-expanded", "false");
-      if (menu) {
-        menu.hidden = true;
-        if (menu.style) {
-          menu.style.position = "";
-          menu.style.top = "";
-          menu.style.left = "";
-          menu.style.right = "";
-        }
+  function closeNavDropdownEntry(entry) {
+    const { dd, trigger, menu } = entry;
+    dd.classList.remove("is-open");
+    trigger.setAttribute("aria-expanded", "false");
+    menu.hidden = true;
+    if (menu.parentElement !== dd) {
+      dd.appendChild(menu);
+    }
+    if (menu.style) {
+      menu.style.position = "";
+      menu.style.top = "";
+      menu.style.left = "";
+      menu.style.right = "";
+    }
+  }
+
+  function closeAllNavDropdowns(exceptEntry = null) {
+    navDropdownEntries.forEach((entry) => {
+      if (entry === exceptEntry) return;
+      if (entry.dd.classList.contains("is-open")) {
+        closeNavDropdownEntry(entry);
       }
     });
   }
@@ -759,28 +775,22 @@ window.SPOF = (function () {
       const trigger = dd.querySelector(".nav-dropdown-trigger");
       const menu = dd.querySelector(".nav-dropdown-menu");
       if (!trigger || !menu) return;
+      const entry = { dd, trigger, menu };
+      navDropdownEntries.push(entry);
 
       const setOpen = (open, { focusFirst = false } = {}) => {
         if (open) {
-          closeAllNavDropdowns(dd);
+          closeAllNavDropdowns(entry);
           dd.classList.add("is-open");
           trigger.setAttribute("aria-expanded", "true");
           menu.hidden = false;
-          positionNavDropdownMenu(dd, trigger, menu);
+          positionNavDropdownMenu(entry);
           if (focusFirst) {
             const firstLink = menu.querySelector("a");
             if (firstLink && typeof firstLink.focus === "function") firstLink.focus();
           }
         } else {
-          dd.classList.remove("is-open");
-          trigger.setAttribute("aria-expanded", "false");
-          menu.hidden = true;
-          if (menu.style) {
-            menu.style.position = "";
-            menu.style.top = "";
-            menu.style.left = "";
-            menu.style.right = "";
-          }
+          closeNavDropdownEntry(entry);
         }
       };
 
@@ -822,16 +832,23 @@ window.SPOF = (function () {
         }
       });
 
-      dd.addEventListener("focusout", (e) => {
+      const handleFocusOut = (e) => {
         const next = e.relatedTarget;
-        if (dd.classList.contains("is-open") && next && !dd.contains(next)) {
+        if (dd.classList.contains("is-open") && next && !dd.contains(next) && !menu.contains(next)) {
           setOpen(false);
         }
-      });
+      };
+      dd.addEventListener("focusout", handleFocusOut);
+      menu.addEventListener("focusout", handleFocusOut);
     });
 
     document.addEventListener("click", (e) => {
-      if (!e.target || typeof e.target.closest !== "function" || !e.target.closest(".nav-dropdown")) {
+      const target = e.target;
+      if (
+        !target ||
+        typeof target.closest !== "function" ||
+        (!target.closest(".nav-dropdown") && !target.closest(".nav-dropdown-menu"))
+      ) {
         closeAllNavDropdowns();
       }
     });
@@ -844,8 +861,10 @@ window.SPOF = (function () {
 
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
       window.addEventListener("resize", () => {
-        document.querySelectorAll(".nav-dropdown.is-open").forEach((dd) => {
-          positionNavDropdownMenu(dd, dd.querySelector(".nav-dropdown-trigger"), dd.querySelector(".nav-dropdown-menu"));
+        navDropdownEntries.forEach((entry) => {
+          if (entry.dd.classList.contains("is-open")) {
+            positionNavDropdownMenu(entry);
+          }
         });
       });
       const navLinksEl = document.querySelector(".nav-links");
@@ -853,8 +872,10 @@ window.SPOF = (function () {
         navLinksEl.addEventListener(
           "scroll",
           () => {
-            document.querySelectorAll(".nav-dropdown.is-open").forEach((dd) => {
-              positionNavDropdownMenu(dd, dd.querySelector(".nav-dropdown-trigger"), dd.querySelector(".nav-dropdown-menu"));
+            navDropdownEntries.forEach((entry) => {
+              if (entry.dd.classList.contains("is-open")) {
+                positionNavDropdownMenu(entry);
+              }
             });
           },
           { passive: true }

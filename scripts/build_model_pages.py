@@ -1183,7 +1183,7 @@ def _render_footer_html(prefix: str = "../") -> str:
     return f"""  <footer class="site-footer">
     <div class="container">
       <div class="footer-grid">
-        <div style="display:grid;gap:6px;">
+        <div class="footer-brand">
           <div class="brand-cluster">
             <a class="uairi-parent-link" style="padding:0;" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
@@ -1192,29 +1192,43 @@ def _render_footer_html(prefix: str = "../") -> str:
             <span class="brand-sep">/</span>
             <span style="font-weight:600;color:var(--text-color-kumo-strong);">SPOF-Bench 0.7</span>
           </div>
-          <div data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute · Open methods for reliable AI systems.</div>
+          <div class="footer-brand-org" data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute</div>
+          <a class="footer-brand-contact" href="mailto:contact@uairi.org">contact@uairi.org</a>
         </div>
-        <div class="footer-links">
-          <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
-          <a href="{prefix}index.html" data-i18n="nav.leaderboard">Leaderboard</a>
-          <a href="index.html" data-en="Models" data-zh="模型档案">Models</a>
-          <a href="{prefix}notes/index.html" data-i18n="nav.notes">Notes</a>
-          <a href="{prefix}replays.html" data-i18n="nav.replays">Case studies</a>
-          <a href="{prefix}play.html" data-i18n="nav.play">Try a round</a>
-          <a href="{prefix}methodology.html" data-i18n="nav.methodology">Methodology</a>
-          <a href="{prefix}submit.html" data-i18n="nav.submit">Run &amp; submit</a>
-          <a href="{prefix}cited-by.html" data-i18n="nav.citedBy">Cited By</a>
-          <a href="{ZENODO_CONCEPT_URL}" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
-          <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
-          <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-          <a href="mailto:contact@uairi.org">contact@uairi.org</a>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.benchmark">Benchmark</div>
+          <div class="footer-links">
+            <a href="{prefix}index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+            <a href="index.html" data-i18n="nav.models">Models</a>
+            <a href="{prefix}replays.html" data-i18n="nav.replays">Case studies</a>
+            <a href="{prefix}submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.research">Research</div>
+          <div class="footer-links">
+            <a href="{prefix}notes/index.html" data-i18n="nav.notes">Notes</a>
+            <a href="{prefix}play.html" data-i18n="nav.play">Try a round</a>
+            <a href="{prefix}methodology.html" data-i18n="nav.methodology">Methodology</a>
+            <a href="{prefix}cited-by.html" data-i18n="nav.citedBy">Cited By</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.project">Project</div>
+          <div class="footer-links">
+            <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            <a href="{ZENODO_CONCEPT_URL}" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
+            <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
+            <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
+          </div>
         </div>
       </div>
       <div class="footer-bottom">
-        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc. All rights reserved.</span>
-        <div style="display:flex;gap:14px;">
+        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc.</span>
+        <div class="footer-data-links">
           <a href="{prefix}data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
-          <a href="{prefix}data/citations.json" data-en="Citations JSON" data-zh="引用记录 JSON">Citations JSON</a>
+          <a href="{prefix}data/replays_data.json" data-i18n="footer.rawReplays">Replays JSON</a>
+          <a href="{prefix}data/citations.json" data-i18n="footer.citationsJson">Citations JSON</a>
           <a href="{prefix}llms.txt">llms.txt</a>
         </div>
       </div>
@@ -1240,7 +1254,6 @@ def render_model_html(
     """Render a complete static HTML report page for one verified model."""
     mkey = str(model["key"])
     label = str(model["label"])
-    family = str(model.get("family", ""))
     color = _safe_color(model.get("color"))
     is_dm = bool(model.get("is_decision_model"))
     canonical_url = f"{SITE_DOMAIN}/models/{quote(mkey)}.html"
@@ -1442,7 +1455,7 @@ def render_model_html(
               <div class="card card-pad">
                 <div class="kpi-label" data-en="2-Hop Budgeted vs. Full-Ctx" data-zh="两层预算查档 vs 全量披露">2-Hop Budgeted vs. Full-Ctx</div>
                 <div class="kpi-value {d3_gap_cls}" style="font-size:20px;">{_esc(_fmt_signed_k(d3_gap))}</div>
-                <div class="kpi-sub" data-en="Positive = budgeted probing beats 50-doc disclosure" data-zh="正值代表 B=5 预算查档反超全量 50 份披露">Positive = budgeted probing beats 50-doc disclosure</div>
+                <div class="kpi-sub" data-en="B=5 minus 50-doc full context" data-zh="B=5 查档减 50 份全量披露">B=5 minus 50-doc full context</div>
               </div>
               <div class="card card-pad">
                 <div class="kpi-label" data-en="Full-Ctx Selectivity &amp; Cost" data-zh="全量选择性与成本">Full-Ctx Selectivity &amp; Cost</div>
@@ -1545,8 +1558,7 @@ def render_model_html(
       <div class="container">
         <div class="section-head" style="margin-bottom:14px;">
           <div class="section-head-text">
-            <div class="section-kicker" data-en="Research notes" data-zh="相关研究笔记">Research notes</div>
-            <h2 class="section-title" style="font-size:20px;" data-en="Analysis featuring {_esc(label)}" data-zh="涉及 {_esc(label)} 的深度剖析">Analysis featuring {_esc(label)}</h2>
+            <h2 class="section-title" style="font-size:20px;" data-en="Analysis featuring {_esc(label)}" data-zh="涉及 {_esc(label)} 的研究笔记">Analysis featuring {_esc(label)}</h2>
           </div>
           <a class="btn btn-sm" href="../notes/index.html" data-en="All research notes →" data-zh="全部研究笔记 →">All research notes →</a>
         </div>
@@ -1610,8 +1622,6 @@ def render_model_html(
       <div class="eyebrow-row" style="margin-top:10px;">
         <span class="pill" style="border-color:{_esc(color)};color:{_esc(color)};" data-en="{_esc(proto_en)}" data-zh="{_esc(proto_zh)}">{_esc(proto_en)}</span>
         <span class="pill pill-green mono" data-en="0.0000 Replay Verified" data-zh="0.0000 离线重放通过">0.0000 Replay Verified</span>
-        <span class="pill">{_esc(family)}</span>
-        <span class="pill mono">v0.7.0 · {_esc(updated_date)}</span>
       </div>
       <h1 style="margin-top:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
         <span class="model-dot {"model-dot-diamond" if is_dm else ""}" style="width:12px;height:12px;background:{_esc(color)};" aria-hidden="true"></span>
@@ -1622,8 +1632,6 @@ def render_model_html(
       <div class="hero-actions" style="justify-content:flex-start;margin-top:14px;">
         {replay_cta_html}
         <a class="btn" href="{_esc(json_rel)}" download="{_esc(mkey)}.spof-bench.json" data-en="Download JSON" data-zh="下载 JSON">Download JSON</a>
-        <a class="btn" href="{_esc(chart_rel)}" download="{_esc(mkey)}-spof-bench.svg" data-en="Download Chart (SVG)" data-zh="下载图表 (SVG)">Download Chart (SVG)</a>
-        <button class="btn" type="button" data-export-png="{_esc(chart_rel)}" data-export-filename="{_esc(mkey)}-spof-bench.png" data-en="Download Chart (PNG)" data-zh="下载图表 (PNG)">Download Chart (PNG)</button>
         <a class="btn" href="#cite" data-en="Cite &amp; Model Card ↓" data-zh="引用与模型卡 ↓">Cite &amp; Model Card ↓</a>
       </div>
 
@@ -1658,8 +1666,7 @@ def render_model_html(
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <div class="section-kicker" data-en="Per-split breakdown" data-zh="分场景成绩拆解">Per-split breakdown</div>
-            <h2 class="section-title" data-en="Core Base-64 results across 1-Hop, 2-Hop &amp; Cold Takeover" data-zh="一层穿透、两层穿透与冷接管分项表现">Core Base-64 results across 1-Hop, 2-Hop &amp; Cold Takeover</h2>
+            <h2 class="section-title" data-en="Split performance" data-zh="分场景成绩拆解">Split performance</h2>
           </div>
         </div>
         <div class="table-wrap">
@@ -1690,8 +1697,7 @@ def render_model_html(
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <div class="section-kicker" data-en="Automated diagnostics" data-zh="预注册诊断画像">Automated diagnostics</div>
-            <h2 class="section-title" data-en="Key empirical signals for {_esc(label)}" data-zh="{_esc(label)} 核心实证特征">Key empirical signals for {_esc(label)}</h2>
+            <h2 class="section-title" data-en="Key empirical signals" data-zh="核心实证特征">Key empirical signals</h2>
           </div>
         </div>
         <div class="grid-2">
@@ -1705,11 +1711,7 @@ def render_model_html(
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <div class="section-kicker" data-en="Paired comparisons" data-zh="同局配对统计对照">Paired comparisons</div>
-            <h2 class="section-title" data-en="{_esc(label)} vs. predecessor, base &amp; reference peers" data-zh="{_esc(label)} 与上代、基座及参照模型配对对比">{_esc(label)} vs. predecessor, base &amp; reference peers</h2>
-            <p class="section-desc" data-en="All differences are computed on identical 64 paired games ({_esc(label)} minus peer) with two-sided paired t-tests and Holm-Bonferroni m=2 adjustment." data-zh="所有差值均基于完全相同的 64 局配对样本计算（{_esc(label)} 减去对照模型），附双侧配对 t 检验与 Holm-Bonferroni (m=2) 校正 p 值。">
-              All differences are computed on identical 64 paired games ({_esc(label)} minus peer) with two-sided paired t-tests and Holm-Bonferroni m=2 adjustment.
-            </p>
+            <h2 class="section-title" data-en="Paired peer comparisons" data-zh="同局配对对比">Paired peer comparisons</h2>
           </div>
           <a class="btn btn-sm" href="../methodology.html#stats" data-en="All {n_pairs} pairwise tests →" data-zh="全部 {n_pairs} 组配对检验 →">All {n_pairs} pairwise tests →</a>
         </div>
@@ -1754,8 +1756,7 @@ def render_model_html(
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <div class="section-kicker" data-en="Citation &amp; reproducibility" data-zh="引用与复现">Citation &amp; reproducibility</div>
-            <h2 class="section-title" data-en="Press citation, Model Card snippet, BibTeX &amp; CLI verification" data-zh="媒体引用、模型卡片段、BibTeX 与本地复现命令">Press citation, Model Card snippet, BibTeX &amp; CLI verification</h2>
+            <h2 class="section-title" data-en="Cite &amp; reproduce" data-zh="引用与复现">Cite &amp; reproduce</h2>
           </div>
         </div>
 
@@ -1894,20 +1895,12 @@ def render_models_index_html(
 <body data-title-en="{_esc(title_en)}" data-title-zh="{_esc(title_zh)}">
 {_render_nav_html("../")}
 
-  <header class="hero" style="padding:28px 0 20px;">
+  <header class="hero" style="padding:28px 0 14px;">
     <div class="container">
       <div class="eyebrow-row">
-        <span class="pill pill-accent" data-en="Model Reports Directory" data-zh="模型评测档案目录">Model Reports Directory</span>
         <span class="pill mono">{n_models} models · {n_llms} LLMs + {n_dms} Decision Models · {_esc(updated_date)}</span>
       </div>
-      <h1 data-en="Verified Model Evaluation Reports" data-zh="已验证模型独立评测档案">Verified Model Evaluation Reports</h1>
-      <p class="hero-lead" data-en="Each verified model has a permanent report page with split metrics, paired peer diffs, downloadable JSON and SVG/PNG charts, and ready-to-paste citations." data-zh="每款通过离线重放校验的模型均有独立档案页，提供分项指标、配对对比、可下载 JSON 与图表，以及引用片段。">
-        Each verified model has a permanent report page with split metrics, paired peer diffs, downloadable JSON and SVG/PNG charts, and ready-to-paste citations.
-      </p>
-      <div class="hero-actions" style="justify-content:flex-start;margin-top:12px;">
-        <a class="btn btn-primary" href="../index.html#leaderboard" data-en="Interactive Leaderboard →" data-zh="返回交互主榜 →">Interactive Leaderboard →</a>
-        <a class="btn" href="../data/models/index.json" data-en="Directory JSON" data-zh="目录 JSON">Directory JSON</a>
-      </div>
+      <h1 data-en="Verified Model Evaluation Reports" data-zh="已验证模型评测档案">Verified Model Evaluation Reports</h1>
     </div>
   </header>
 

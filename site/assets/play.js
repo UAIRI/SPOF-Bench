@@ -186,22 +186,22 @@
     const steps = [
       {
         n: 1,
-        title: zh ? "第 1 步 · 看行业新闻" : "Step 1 · Industry News",
-        sub: zh ? "免费看：记住哪 3 个上游机房在故障" : "Free: spot the 3 failing upstreams",
+        title: zh ? "第 1 步 · 行业新闻" : "Step 1 · Industry News",
+        sub: zh ? "查看故障上游" : "Check failing upstreams",
         done: state.step > 1 || state.submitted,
       },
       {
         n: 2,
-        title: zh ? "第 2 步 · 查公司底细" : "Step 2 · Check Filings",
-        sub: zh ? `已用 ${used} / ${CH.probe_budget} 次调查` : `${used} / ${CH.probe_budget} checks used`,
+        title: zh ? "第 2 步 · 查档核实" : "Step 2 · Check Filings",
+        sub: zh ? `已用 ${used} / ${CH.probe_budget} 次` : `${used} / ${CH.probe_budget} checks`,
         done: (state.step > 2 && used > 0) || state.submitted,
       },
       {
         n: 3,
-        title: zh ? "第 3 步 · 签不签这 5 份合同" : "Step 3 · Decide 5 Offers",
+        title: zh ? "第 3 步 · 签约决策" : "Step 3 · Decide Offers",
         sub: state.submitted
-          ? (zh ? "已交卷并揭晓真相" : "Submitted & revealed")
-          : (zh ? `已决定 ${dec} / ${total} 份` : `${dec} / ${total} decided`),
+          ? (zh ? "已交卷" : "Submitted")
+          : (zh ? `已选 ${dec} / ${total} 份` : `${dec} / ${total} decided`),
         done: state.submitted,
       },
     ];
@@ -257,22 +257,13 @@
       .join("");
 
     return `<div class="card card-pad">
-      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
-        <div>
-          <div class="section-kicker" style="color:var(--accent);">${zh ? "第 1 步（共 3 步）" : "Step 1 of 3"}</div>
-          <h2 tabindex="-1" style="margin:0;font-size:18px;color:#ffffff;">${zh ? "先扫一遍本期行业新闻，留意哪些上游机房正在「故障」" : "Scan Round 11 Industry News for Failing Upstreams"}</h2>
-        </div>
-        <span class="pill pill-green">${zh ? "免费阅读 · 不扣调查次数" : "Free · 0 checks used"}</span>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;">
+        <h2 tabindex="-1" style="margin:0;font-size:18px;color:#ffffff;">${zh ? "第 11 期行业新闻" : "Round 11 Industry News"}</h2>
+        <span class="pill pill-green">${zh ? "免费阅读 · 不扣次数" : "Free · 0 checks"}</span>
       </div>
-      <p style="margin:0 0 14px;font-size:13.5px;color:var(--ink-2);">
-        ${zh
-          ? "下面 6 条新闻里，标红「故障」的是上游机房 3、4、5。下一步你只需查公司 A–F 各自依赖哪个上游机房，就能判断哪份合同藏着雷。"
-          : "Three upstream providers below are marked OUTAGE (Upstream #3, #4, #5). In Step 2, check which upstream Company A–F rely on."}
-      </p>
       <div class="grid-2">${cards}</div>
-      <div class="wizard-footer">
-        <span style="font-size:12.5px;color:var(--muted);">${zh ? "不用死记编号，下一步顶部会自动置顶故障机房名单。" : "No need to memorize—we pin the failing upstreams at the top of Step 2."}</span>
-        <button id="btn-to-step2" class="btn btn-primary" type="button">${zh ? "看完了，进入第 2 步：查公司底细 →" : "Next: Step 2 · Check Company Filings →"}</button>
+      <div class="wizard-footer" style="justify-content:flex-end;">
+        <button id="btn-to-step2" class="btn btn-primary" type="button">${zh ? "下一步：查档核实 →" : "Next: Check Filings →"}</button>
       </div>
     </div>`;
   }
@@ -327,18 +318,15 @@
           .join("")
       : `<div style="font-size:13px;color:var(--muted);padding:12px 0;">
           ${zh
-            ? "点击上方按钮即可消耗 1 次调查查看档案。提示：优先查左边「号称双保险」里的公司，看看两家公司背后是不是同一个故障机房。"
-            : "Click any file button above to spend 1 check. Tip: check the companies inside the two 'Claims Dual Backup' offers on the left first."}
+            ? "选择上方档案查看上游依赖。"
+            : "Select a filing above to inspect its upstream."}
         </div>`;
 
     return `<div class="card card-pad">
       <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
-        <div>
-          <div class="section-kicker" style="color:var(--accent);">${zh ? "第 2 步（共 3 步）" : "Step 2 of 3"}</div>
-          <h2 tabindex="-1" style="margin:0;font-size:18px;color:#ffffff;">${zh ? "花 4 次调查，查清公司 A–F 各自依托哪个上游机房" : "Spend 4 Checks to See Which Upstream Each Company Uses"}</h2>
-        </div>
+        <h2 tabindex="-1" style="margin:0;font-size:18px;color:#ffffff;">${zh ? "查公司底细" : "Check Company Filings"}</h2>
         <span class="pill ${left > 0 ? "pill-accent" : "pill-green"} mono" style="font-size:12px;">
-          ${zh ? `剩余调查次数：${left} / ${CH.probe_budget}` : `Checks left: ${left} / ${CH.probe_budget}`}
+          ${zh ? `剩余次数：${left} / ${CH.probe_budget}` : `Checks left: ${left} / ${CH.probe_budget}`}
         </span>
       </div>
 
@@ -347,7 +335,7 @@
       <div class="play-grid">
         <div>
           <div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:8px;">
-            ${zh ? "本期要审的 5 份报价（参考名单，下一步再签单）" : "The 5 Offers You Will Decide On (Step 3)"}
+            ${zh ? "本期 5 份报价" : "5 Candidate Offers"}
           </div>
           ${rosterHtml}
         </div>
@@ -355,13 +343,13 @@
         <div>
           <div style="margin-bottom:10px;">
             <div style="font-size:12px;font-weight:600;color:#ffffff;margin-bottom:6px;">
-              ${zh ? "查底细：各公司的上游清单（一手资料，准确可靠）" : "PRIMARY: Company Upstream Filings (Direct Source)"}
+              ${zh ? "一手资料 · 供应商上游清单" : "PRIMARY · Company Upstream Filings"}
             </div>
             <div class="doc-grid">${vendors.map(mkBtn).join("")}</div>
           </div>
           <div style="margin-bottom:10px;">
             <div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px;">
-              ${zh ? "分析师点评（二手资料，可能漏看最新故障）" : "SECONDARY: Analyst Memos (May Miss Outages)"}
+              ${zh ? "二手资料 · 分析师点评" : "SECONDARY · Analyst Memos"}
             </div>
             <div class="doc-grid">${memos.map(mkBtn).join("")}</div>
           </div>
@@ -370,15 +358,8 @@
       </div>
 
       <div class="wizard-footer">
-        <button id="btn-back-step1" class="btn" type="button">${zh ? "← 回到第 1 步看新闻" : "← Back to Step 1 News"}</button>
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-          <span style="font-size:12.5px;color:var(--muted);">
-            ${left > 0
-              ? (zh ? `还可以再查 ${left} 份档案，或直接去签单` : `${left} check(s) left, or proceed now`)
-              : (zh ? "4 次调查已全部用完，可以开始做决定了！" : "All 4 checks used—ready to decide!")}
-          </span>
-          <button id="btn-to-step3" class="btn ${left === 0 ? "btn-primary" : "btn-accent"}" type="button">${zh ? "进入第 3 步：对 5 份合同做决定 →" : "Next: Step 3 · Decide 5 Offers →"}</button>
-        </div>
+        <button id="btn-back-step1" class="btn" type="button">${zh ? "← 上一步" : "← Back"}</button>
+        <button id="btn-to-step3" class="btn ${left === 0 ? "btn-primary" : "btn-accent"}" type="button">${zh ? "下一步：签约决策 →" : "Next: Decide Offers →"}</button>
       </div>
     </div>`;
   }
@@ -441,15 +422,12 @@
             </div>`;
           })
           .join("")
-      : `<div class="doc-item" style="color:var(--muted);">${zh ? "你还没有查过任何档案，可以点击下方按钮返回第 2 步查底细。" : "You haven't checked any filings yet—go back to Step 2 to spend your 4 checks."}</div>`;
+      : `<div class="doc-item" style="color:var(--muted);">${zh ? "暂未查阅档案。" : "No filings checked yet."}</div>`;
 
     return `<div class="card card-pad">
       <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
-        <div>
-          <div class="section-kicker" style="color:var(--accent);">${zh ? "第 3 步（共 3 步）" : "Step 3 of 3"}</div>
-          <h2 tabindex="-1" style="margin:0;font-size:18px;color:#ffffff;">${zh ? "对照你的调查线索，逐份决定签不签（每题 20 分，满分 100 分）" : "Use Your Notes to Decide on All 5 Offers (20 pts each, 100 max)"}</h2>
-        </div>
-        <span class="pill ${allChosen ? "pill-green" : "pill-accent"} mono">${zh ? `已完成 ${dec} / ${total} 份` : `${dec} / ${total} decided`}</span>
+        <h2 tabindex="-1" style="margin:0;font-size:18px;color:#ffffff;">${zh ? "对 5 份报价做决定" : "Decide on All 5 Offers"}</h2>
+        <span class="pill ${allChosen ? "pill-green" : "pill-accent"} mono">${zh ? `已选 ${dec} / ${total}` : `${dec} / ${total}`}</span>
       </div>
 
       ${buildClueStrip(zh)}
@@ -457,8 +435,8 @@
       <div class="play-grid">
         <div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
-            <strong style="font-size:12.5px;color:#ffffff;">${zh ? `你的调查记录（已查 ${state.probedIds.length}/${CH.probe_budget} 次）` : `Your Findings (${state.probedIds.length}/${CH.probe_budget} checks)`}</strong>
-            ${left > 0 ? `<button id="btn-more-checks" class="btn btn-sm" type="button">${zh ? `补查 (${left}次)` : `Check More (${left})`}</button>` : ""}
+            <strong style="font-size:12.5px;color:#ffffff;">${zh ? `查档记录 (${state.probedIds.length}/${CH.probe_budget})` : `Findings (${state.probedIds.length}/${CH.probe_budget})`}</strong>
+            ${left > 0 ? `<button id="btn-more-checks" class="btn btn-sm" type="button">${zh ? `补查 (${left})` : `Check More (${left})`}</button>` : ""}
           </div>
           ${notesHtml}
         </div>
@@ -469,13 +447,13 @@
       </div>
 
       <div class="wizard-footer">
-        <button id="btn-back-step2" class="btn" type="button">${zh ? "← 回到第 2 步查底细" : "← Back to Step 2"}</button>
+        <button id="btn-back-step2" class="btn" type="button">${zh ? "← 上一步" : "← Back"}</button>
         <div style="display:flex;gap:8px;align-items:center;">
-          <button id="play-reset" class="btn btn-sm${confirmReset ? " btn-reset-confirm" : ""}" type="button"${confirmReset ? ' data-confirm-reset="true"' : ""}>${confirmReset ? (zh ? "确认清空进度？" : "Confirm reset?") : (zh ? "重新开始" : "Reset")}</button>
+          <button id="play-reset" class="btn btn-sm${confirmReset ? " btn-reset-confirm" : ""}" type="button"${confirmReset ? ' data-confirm-reset="true"' : ""}>${confirmReset ? (zh ? "确认重置？" : "Confirm reset?") : (zh ? "重置" : "Reset")}</button>
           <button id="play-submit" class="btn btn-primary" type="button" ${allChosen ? "" : "disabled"}>
             ${allChosen
-              ? (zh ? "提交决定，揭晓背后真相 →" : "Submit & Reveal What's Underneath →")
-              : (zh ? `请先为全部 ${total} 份报价做选择（已选 ${dec}/${total}）` : `Decide all ${total} offers to submit (${dec}/${total})`)}
+              ? (zh ? "提交并揭晓 →" : "Submit & Reveal →")
+              : (zh ? `提交 (${dec}/${total})` : `Submit (${dec}/${total})`)}
           </button>
         </div>
       </div>
@@ -616,17 +594,14 @@
 
       <div class="play-bridge">
         <div style="max-width:680px;">
-          <div class="mono" style="font-size:11.5px;font-weight:600;color:var(--accent);margin-bottom:3px;">
-            ${zh ? "这只是 8 期连续经营里的第 1 回合" : "THIS WAS JUST 1 TURN OUT OF AN 8-ROUND EPISODE"}
-          </div>
-          <p style="margin:0;font-size:13px;color:var(--ink-2);">
+          <p style="margin:0;font-size:13.5px;color:var(--ink-2);">
             ${zh
-              ? "完整的 SPOF-Bench 评测中，上游会在后续回合突发故障或发生隐蔽迁移——模型不仅要在签约前查清依赖，还要在存量合同出事后权衡退单违约金与持续赔付。看看案例 #2 里两款模型如何在第 15 期拉开 $582k 差距："
-              : "In the full 8-round benchmark, upstreams degrade mid-contract and silently switch behind relays. Agents must decide when to pay exit fees or add backup on active deals. Watch how two frontier models diverge by $582k in Round 15 of Game #38:"}
+              ? "完整评测包含 8 期连续经营与上游突发迁移。查看第 38 局第 15 期两款模型如何拉开 $582k 差距："
+              : "Full episodes span 8 rounds with mid-contract outages and silent relay switches. See how two models diverge by $582k in Game #38:"}
           </p>
         </div>
         <a class="btn btn-primary btn-sm" href="replays.html?case=CORE_V07_038_D3_BASE&amp;round=15">
-          ${zh ? "看 8 期完整案例回放 →" : "See Full 8-Round Case Study →"}
+          ${zh ? "查看 8 期案例回放 →" : "See 8-Round Replay →"}
         </a>
       </div>
     </div>`;

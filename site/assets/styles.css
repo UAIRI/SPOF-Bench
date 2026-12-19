@@ -409,7 +409,7 @@ p code, li code, td code, .mono-inline {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  z-index: 80;
+  z-index: 90;
 }
 .nav-dropdown-menu[hidden] {
   display: none;
@@ -421,7 +421,11 @@ p code, li code, td code, .mono-inline {
   padding: 7px 10px;
   border-radius: var(--radius-sm);
   font-size: 13.5px;
+  font-weight: 500;
   color: var(--text-color-kumo-subtle);
+  text-decoration: none !important;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .nav-dropdown-menu a:hover {
   background: var(--color-kumo-tint);
@@ -431,6 +435,10 @@ p code, li code, td code, .mono-inline {
   background: var(--color-kumo-base);
   color: var(--text-color-kumo-strong);
   box-shadow: 0 0 0 1px var(--color-kumo-control-border-active);
+}
+.nav-dropdown-menu a:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-kumo-brand);
 }
 .nav-right {
   display: flex;
@@ -2982,34 +2990,105 @@ details.tech-drawer[open] > summary::after { content: "−"; }
 }
 
 .site-footer {
-  margin-top: 40px;
+  margin-top: 48px;
   border-top: 1px solid var(--color-kumo-hairline);
-  padding: 28px 0 36px;
+  padding: 36px 0 32px;
   color: var(--text-color-kumo-subtle);
   font-size: 13px;
   background: var(--color-kumo-elevated);
 }
 .footer-grid {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 20px;
-  padding-bottom: 18px;
+  display: grid;
+  grid-template-columns: minmax(220px, 1.5fr) repeat(3, minmax(120px, 1fr));
+  gap: 28px 36px;
+  align-items: start;
+  padding-bottom: 28px;
   border-bottom: 1px solid var(--color-kumo-hairline);
 }
-.footer-links { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; font-weight: 500; }
-.footer-links a { color: var(--text-color-kumo-subtle); }
-.footer-links a:hover { color: var(--text-color-kumo-strong); text-decoration: none; }
+.footer-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.footer-brand-org {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-color-kumo-subtle);
+  max-width: 280px;
+}
+.footer-brand-contact {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-color-kumo-subtle);
+  width: fit-content;
+}
+.footer-brand-contact:hover {
+  color: var(--text-color-kumo-strong);
+  text-decoration: none;
+}
+.footer-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.footer-col-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-color-kumo-inactive);
+}
+.footer-links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.footer-links a {
+  color: var(--text-color-kumo-subtle);
+  width: fit-content;
+}
+.footer-links a:hover {
+  color: var(--text-color-kumo-strong);
+  text-decoration: none;
+}
 .footer-bottom {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding-top: 16px;
-  font-size: 12.5px;
+  gap: 12px 20px;
+  padding-top: 18px;
+  font-size: 12px;
+  color: var(--text-color-kumo-inactive);
+}
+.footer-data-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.footer-data-links a {
   color: var(--text-color-kumo-subtle);
+}
+.footer-data-links a:hover {
+  color: var(--text-color-kumo-strong);
+  text-decoration: none;
+}
+@media (max-width: 900px) and (min-width: 681px) {
+  .footer-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
+  }
+  .footer-brand {
+    grid-column: 1 / -1;
+  }
 }
 
 /* ==========================================================================
@@ -3473,11 +3552,14 @@ details.tech-drawer[open] > summary::after { content: "−"; }
     font-size: 11.5px;
   }
   .footer-grid {
-    grid-template-columns: 1fr;
-    gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 20px;
+  }
+  .footer-brand {
+    grid-column: 1 / -1;
   }
   .site-footer {
-    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+    padding: 28px 0 calc(28px + env(safe-area-inset-bottom));
   }
   .kline-scroll {
     overflow-x: auto;

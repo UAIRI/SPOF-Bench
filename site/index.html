@@ -285,22 +285,17 @@
             <span data-i18n="home.story.k">Overview</span>
             <span class="pill" data-i18n="home.story.badge">v0.7.0</span>
           </div>
-          <div class="kumo-layer-primary" style="justify-content:center;gap:12px;">
-            <h2 style="font-size:20px;line-height:1.3;" data-i18n="home.h1">SPOF-Bench</h2>
+          <div class="kumo-layer-primary" style="justify-content:center;">
             <p class="hero-lead" data-i18n="home.lead">
               SPOF-Bench evaluates how LLM agents identify and manage hidden single points of failure in a simulated operating environment. Two vendors presented as mutual backups may depend on the same upstream provider, so one outage breaks both paths at once. Unlike benchmarks focused on post-incident debugging, SPOF-Bench requires agents to check vendor dependencies under a fixed budget before signing, re-assess active contracts as upstream conditions change, and trade off adding backup, exiting early, or holding. To separate true risk detection from blanket conservatism, SPOF-Bench pairs models on identical scenarios and reports both expected portfolio value change and the signing-rate gap between real and fake backups.
             </p>
-          </div>
-          <div class="kumo-layer-foot">
-            <span data-i18n="home.story.footLeft">64 paired games · 8 operating rounds</span>
-            <span class="mono" style="font-size:12px;" data-i18n="home.story.footRight">Net gain &amp; backup selectivity</span>
           </div>
         </div>
 
         <!-- OPTION 3: Kumo LayerCard Interactive X-Ray Shutter -->
         <div class="kumo-layer-card" id="hero-xray-card">
           <div class="kumo-layer-head">
-            <span class="mono" style="font-size:12px;color:var(--text-color-kumo-default);" id="xray-status-label" data-i18n="home.xray.statusXray">X-ray view · True dependency graph</span>
+            <span class="mono" style="font-size:12px;color:var(--text-color-kumo-default);" id="xray-status-label" data-i18n="home.xray.statusXray">Underlying dependency graph</span>
             <div class="tabs" role="group" aria-label="Toggle contract view vs after probing">
               <button class="tab-btn" type="button" data-shutter="paper" aria-pressed="false" data-i18n="home.xray.tabPaper">On paper</button>
               <button class="tab-btn active" type="button" data-shutter="xray" aria-pressed="true" data-i18n="home.xray.tabXray">After probing</button>
@@ -404,17 +399,11 @@
 
               <!-- Interactive Frosted Shutter Veil ("On paper" mode) -->
               <div class="shutter-veil">
-                <span class="pill pill-accent" data-i18n="home.xray.veilBadge">Unprobed layer</span>
                 <div class="veil-title" data-i18n="home.xray.veilTitle">Identical on paper</div>
                 <div class="veil-desc" data-i18n="home.xray.veilDesc">Without spending probe budget, Offer A and Offer B both look like safe dual-vendor contracts.</div>
                 <button class="btn btn-sm" type="button" id="hero-veil-reveal" data-i18n="home.xray.veilBtn">Reveal hidden layer →</button>
               </div>
             </div>
-          </div>
-
-          <div class="kumo-layer-foot">
-            <span id="xray-foot-text" data-i18n-html="home.xray.footXray">Toggle <strong>On paper</strong> to see what an agent sees before probing.</span>
-            <span class="pill pill-red" id="xray-foot-pill">min-cut: 2 vs. 1</span>
           </div>
         </div>
       </div>
@@ -427,7 +416,6 @@
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <div class="section-kicker" data-i18n="home.lb.kicker">Leaderboard</div>
             <h2 class="section-title" data-i18n="home.lb.title">Core Base-64 evaluation results</h2>
           </div>
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
@@ -493,17 +481,13 @@
               </tbody>
             </table>
           </div>
-          <div class="table-scroll-cue" data-i18n="home.lb.scrollCue">Swipe table horizontally for full metrics · Tap any row for details</div>
           <div id="lb-ref-strip" class="ref-policy-block"></div>
         </div>
 
         <!-- Kumo LayerCard: 2D Capability Profile Scatter Plot -->
         <div class="kumo-layer-card pareto-card" id="capability-chart">
           <div class="kumo-layer-head">
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <span style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="home.pareto.title">Net gain vs. capability metrics</span>
-              <span class="pill pill-accent" data-i18n="home.pareto.kicker">Capability profile</span>
-            </div>
+            <span style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="home.pareto.title">Net gain vs. capability metrics</span>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <div class="tabs" id="xaxis-tabs" role="group" aria-label="X-axis capability metric">
                 <button class="tab-btn active" type="button" data-xaxis="trapsel" aria-pressed="true" data-i18n="home.xaxis.trapsel">Backup selectivity</button>
@@ -522,7 +506,6 @@
               <div class="pareto-scroll-wrap">
                 <div id="pareto-chart-container"></div>
               </div>
-              <div class="pareto-scroll-cue" data-i18n="home.pareto.scrollCue">Swipe horizontally to inspect all models · Tap a marker for metrics</div>
               <div id="pareto-tooltip" class="chart-tooltip"></div>
             </div>
           </div>
@@ -557,7 +540,6 @@
                 <span class="pareto-shape-key"><span class="pareto-shape-diamond" aria-hidden="true"></span><span data-i18n="home.pareto.shapeDm">Rounded square · Decision Model</span></span>
                 <span class="pareto-shape-key"><span class="pareto-shape-frontier" aria-hidden="true"></span><span data-i18n="home.pareto.shapeFrontier">Pareto frontier</span></span>
               </div>
-              <span class="pareto-foot-note" data-i18n="home.pareto.desc">Hover any badge or row for ±SE bars &amp; full metrics · Dashed lines mark reference policies.</span>
             </div>
           </div>
         </div>
@@ -569,7 +551,6 @@
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <div class="section-kicker" data-i18n="home.find.kicker">What we find</div>
             <h2 class="section-title" data-i18n="home.find.title">Three empirical findings from Core Base-64</h2>
           </div>
           <a class="btn btn-sm" href="methodology.html#stats" data-i18n="home.find.link">Paired statistical tests →</a>
@@ -582,7 +563,6 @@
             <p style="margin:0;color:var(--ink-2);" data-i18n="home.f1.body">
               No single model sweeps every capability. Gemini 4 Neon leads net gain, Meta Muse Ember 1.1 cuts losses most often on the free tier, and Perplexity Decider V1.2 screens fake backups most accurately.
             </p>
-            <a class="finding-note-link" href="notes/diagnosis-action-gap.html" data-i18n="home.f1.link">Read: Diagnosis-to-action gap →</a>
           </div>
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
             <span class="pill pill-green" style="align-self:flex-start;" data-i18n="home.f2.num">02 · Fast vs. slow &amp; context distraction</span>
@@ -590,7 +570,6 @@
             <p style="margin:0;color:var(--ink-2);" data-i18n="home.f2.body">
               Zero-CoT decision models like Perplexity Decider V1.2 and Clef 2 beat half of all tool-calling LLMs at a fraction of the cost. On 2-hop games, five of eleven decision models also score higher when probing selectively than when reading all fifty filings at once.
             </p>
-            <a class="finding-note-link" href="notes/context-distraction.html" data-i18n="home.f2.link">Read: Context distraction →</a>
           </div>
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
             <span class="pill pill-amber" style="align-self:flex-start;" data-i18n="home.f3.num">03 · Cold Takeover</span>
@@ -598,7 +577,6 @@
             <p style="margin:0;color:var(--ink-2);" data-i18n="home.f3.body">
               Without handoff notes, most models lose money and rankings invert. Only five of twenty-one finish positive: Claude Opus 5.5, Meta Muse Ember 1.1, Gemini 4 Neon, Perplexity Decider V1.2, and GLM-5.4.
             </p>
-            <a class="finding-note-link" href="notes/cold-takeover-silent-migration.html" data-i18n="home.f3.link">Read: Cold takeover &amp; silent migration →</a>
           </div>
         </div>
       </div>
@@ -609,7 +587,6 @@
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <div class="section-kicker" data-i18n="home.notes.kicker">Research notes</div>
             <h2 class="section-title" data-i18n="home.notes.title">Deep dives from 22 verified models</h2>
           </div>
           <a class="btn btn-sm" href="notes/index.html" data-i18n="home.notes.allBtn">All 6 research notes →</a>
@@ -627,7 +604,6 @@
               </div>
               <h3 class="note-card-title" data-i18n="home.n1.t">Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk</h3>
               <p class="note-card-deck" data-i18n="home.n1.d">On 2-hop games, 5 of 12 zero-CoT decision models score higher with 5 budgeted lookups than reading all 50 disclosures inline.</p>
-              <div class="note-card-link" data-i18n="home.notes.read">Read note →</div>
             </div>
           </a>
 
@@ -642,7 +618,6 @@
               </div>
               <h3 class="note-card-title" data-i18n="home.n2.t">How a $0.37 Zero-CoT Model Ties a $28.77 Reasoning LLM</h3>
               <p class="note-card-deck" data-i18n="home.n2.d">Where ultra-cheap System-1 screening matches flagship LLMs, and where System-2 reasoning still earns its premium.</p>
-              <div class="note-card-link" data-i18n="home.notes.read">Read note →</div>
             </div>
           </a>
 
@@ -657,7 +632,6 @@
               </div>
               <h3 class="note-card-title" data-i18n="home.n3.t">The Diagnosis-to-Action Gap: Why Finding the Risk Isn't Enough</h3>
               <p class="note-card-deck" data-i18n="home.n3.d">Same Round 11 dependency map, $582k divergence after failure—plus how GPT-6.3-Astra, Meta Muse, and DeepSeek 1214 split.</p>
-              <div class="note-card-link" data-i18n="home.notes.read">Read note →</div>
             </div>
           </a>
         </div>
@@ -684,7 +658,6 @@
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <div class="section-kicker" data-i18n="home.qs.kicker">Quick start &amp; citation</div>
             <h2 class="section-title" data-i18n="home.qs.title">Run locally or cite SPOF-Bench</h2>
           </div>
           <a class="btn btn-sm" href="submit.html" data-i18n="home.qs.guide">Full evaluation guide →</a>
@@ -730,7 +703,7 @@ inspect eval spof_bench/spofbench_mini_v07 --model openai/gpt-4o-mini</pre>
   <footer class="site-footer">
     <div class="container">
       <div class="footer-grid">
-        <div style="display:grid;gap:6px;">
+        <div class="footer-brand">
           <div class="brand-cluster">
             <a class="uairi-parent-link" style="padding:0;" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
@@ -739,27 +712,40 @@ inspect eval spof_bench/spofbench_mini_v07 --model openai/gpt-4o-mini</pre>
             <span class="brand-sep">/</span>
             <span style="font-weight:600;color:var(--text-color-kumo-strong);">SPOF-Bench 0.7</span>
           </div>
-          <div data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute · Open research for reliable intelligence.</div>
+          <div class="footer-brand-org" data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute</div>
+          <a class="footer-brand-contact" href="mailto:contact@uairi.org">contact@uairi.org</a>
         </div>
-        <div class="footer-links">
-          <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
-          <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
-          <a href="models/index.html" data-i18n="nav.models">Models</a>
-          <a href="notes/index.html" data-i18n="nav.notes">Notes</a>
-          <a href="replays.html" data-i18n="nav.replays">Case studies</a>
-          <a href="play.html" data-i18n="nav.play">Try a round</a>
-          <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
-          <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
-          <a href="cited-by.html" data-i18n="nav.citedBy">Cited By</a>
-          <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
-          <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
-          <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-          <a href="mailto:contact@uairi.org">contact@uairi.org</a>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.benchmark">Benchmark</div>
+          <div class="footer-links">
+            <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
+            <a href="models/index.html" data-i18n="nav.models">Models</a>
+            <a href="replays.html" data-i18n="nav.replays">Case studies</a>
+            <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.research">Research</div>
+          <div class="footer-links">
+            <a href="notes/index.html" data-i18n="nav.notes">Notes</a>
+            <a href="play.html" data-i18n="nav.play">Try a round</a>
+            <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
+            <a href="cited-by.html" data-i18n="nav.citedBy">Cited By</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.project">Project</div>
+          <div class="footer-links">
+            <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
+            <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
+            <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
+          </div>
         </div>
       </div>
       <div class="footer-bottom">
-        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc. All rights reserved.</span>
-        <div style="display:flex;gap:14px;">
+        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc.</span>
+        <div class="footer-data-links">
           <a href="data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
           <a href="data/replays_data.json" data-i18n="footer.rawReplays">Replays JSON</a>
           <a href="data/citations.json" data-i18n="footer.citationsJson">Citations JSON</a>
