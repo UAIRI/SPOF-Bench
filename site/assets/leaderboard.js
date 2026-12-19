@@ -1646,7 +1646,8 @@
       state.highlightedKey = state.expandedKey;
       renderTable();
       renderPareto();
-      const tr = document.querySelector(`tr[data-model-row="${key}"]`);
+      const safeKey = typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(key) : String(key).replace(/["\\]/g, "\\$&");
+      const tr = document.querySelector(`tr[data-model-row="${safeKey}"]`);
       if (tr) tr.scrollIntoView({ behavior: "smooth", block: "center" });
     };
 
@@ -1759,14 +1760,14 @@
     const s = getSplit(m);
     if (key === "label") return m.label;
     if (key === "delta_v") return s.delta_v;
-    if (key === "trap_sel_plain") return s.trap_sel_plain ?? -999;
-    if (key === "active_recall") return s.active_recall ?? -999;
+    if (key === "trap_sel_plain") return Number.isFinite(s.trap_sel_plain) ? s.trap_sel_plain : null;
+    if (key === "active_recall") return Number.isFinite(s.active_recall) ? s.active_recall : null;
     if (key === "early_exits") return s.early_exits;
     if (key === "underlying_probe_pct") {
-      return m.is_full_context || !Number.isFinite(s.underlying_probe_pct) ? -1 : s.underlying_probe_pct;
+      return m.is_full_context || !Number.isFinite(s.underlying_probe_pct) ? null : s.underlying_probe_pct;
     }
     if (key === "pct_bal_ref") {
-      return Number.isFinite(m.pct_bal_ref) ? m.pct_bal_ref : -999;
+      return Number.isFinite(m.pct_bal_ref) ? m.pct_bal_ref : null;
     }
     if (key === "run_cost_usd") {
       const c = normalizeCost(m);

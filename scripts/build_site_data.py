@@ -1180,6 +1180,8 @@ def render_llms_txt(
     if n_pairs == 0 and n_models >= 2:
         n_pairs = n_models * (n_models - 1) // 2
 
+    from spof_bench import __version__
+
     lines = [
         "# SPOF-Bench",
         "",
@@ -1190,7 +1192,7 @@ def render_llms_txt(
         "- Source Repository: https://github.com/UAIRI/SPOF-Bench",
         "- Preprint & Archival Artifact (Zenodo Concept DOI): https://doi.org/10.5281/zenodo.25221039",
         "- PyPI Package: https://pypi.org/project/spof-bench/ (`pip install spof-bench`)",
-        "- Version: v0.7.4 (frozen v0.7.0 packs + v0.7.2 stress companion pack with deterministic offline replay)",
+        f"- Version: v{__version__} (frozen v0.7.0 packs + v0.7.2 stress companion pack with deterministic offline replay)",
         "- Full documentation in one file: https://spof-bench.uairi.org/llms-full.txt",
         "",
         f"## Primary Leaderboard (Core Base-64, v0.7.0 — {n_models} Verified Models, Matched B=4/5 Probing Budget)",

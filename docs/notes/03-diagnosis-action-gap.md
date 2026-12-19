@@ -7,8 +7,8 @@ category_en: Risk Execution
 category_zh: 诊断与行动鸿沟
 title_en: The Diagnosis-to-Action Gap: Why Finding the Risk Doesn't Mean Acting on It
 title_zh: 查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？
-deck_en: In Game #038, two frontier LLMs log the exact same shared upstream while healthy—yet diverge by $582k once it fails. Across 21 models, screening accuracy and execution discipline rarely align.
-deck_zh: 第 38 局里两款旗舰模型记下了完全相同的共享上游，故障后收益却相差 58 万美元。在全榜 21 款模型中，事前识别与在手执行普遍脱节。
+deck_en: In Game #038, two frontier LLMs log the exact same shared upstream while healthy—yet diverge by $582k once it fails. Across 22 models, screening accuracy and execution discipline rarely align.
+deck_zh: 第 38 局里两款旗舰模型记下了完全相同的共享上游，故障后收益却相差 58 万美元。在全榜 22 款模型中，事前识别与在手执行普遍脱节。
 hero_image: diagnosis-action-gap.jpg
 hero_alt_en: Minimalist dark network illustration divided down the center where an emerald-blue beam severs links to a crimson core on the left while unsevered crimson fractures shatter nodes on the right
 hero_alt_zh: 概念插图：画面左右对称，左侧以精准激光切断通往红色故障核的链路，右侧未切断的故障沿链路上涌
@@ -39,9 +39,9 @@ featured_replay: CORE_V07_038_D3_BASE&round=15
 
 同样的起点，同样的诊断，相差 `$582.4k`。故障爆发时，`GLM-5.4` 并非不知道风险在哪，而是整个决策策略在「付一笔确定的小退单费」与「赌下回合上游自己恢复」之间陷入了行动瘫痪。
 
-## 放眼全榜 21 款模型：没有任何模型包揽全部维度
+## 放眼全榜 22 款模型：没有任何模型包揽全部维度
 
-Game #038 不是孤例。把全部 21 款模型在「事前甄别」「在手止损」与「最终净收益」三个维度上拉开，会看到极其清晰的指标分化。
+Game #038 不是孤例。把全部 22 款模型在「事前甄别」「在手止损」与「最终净收益」三个维度上拉开，会看到极其清晰的指标分化。
 
 | 模型 | 主榜排名 | 净收益 (ΔV) | 备份选择性 | 主动止损召回率 | 退单 / 补备份次数 | 核心行为特征 |
 | :--- | :---: | ---: | ---: | ---: | ---: | :--- |
@@ -51,7 +51,7 @@ Game #038 不是孤例。把全部 21 款模型在「事前甄别」「在手止
 | [DeepSeek-V4.1-Flash-1017](../models/deepseek-v4.1-flash-isoquant.html) | `#6` | `+$353.2k` | `+50.1pp` | `7.4%` | `8 / 42` | 事前极稳，事后几乎不动手 |
 | [DeepSeek-V4.1-Flash-1214](../models/deepseek-v4.1-flash-1214.html) | `#8` | `+$338.4k` | `+51.9pp` | `27.6%` | `24 / 101` | 止损召回较 1017 版暴涨 3.7 倍 |
 | [GPT-6.3-Astra](../models/gpt-6.3-astra.html) | `#9` | `+$306.5k` | `+56.9pp` | `36.4%` | `42 / 141` | 止损精度 `88.0%` 第一，被激进接单拖累 |
-| [Qwen4-35B-A3B](../models/qwen4-35b-a3b.html) | `#14` | `+$216.9k` | `+32.9pp` | `3.4%` | `0 / 25` | 64 局零次提前退单 |
+| [Qwen4-35B-A3B](../models/qwen4-35b-a3b.html) | `#15` | `+$216.9k` | `+32.9pp` | `3.4%` | `0 / 25` | 64 局零次提前退单 |
 | [Gemini Decision 1](../models/gemini-decision-1-dm.html) | `#17` | `-$64.1k` | `+35.8pp` | `28.1%` | `643 / 38` | 过度退单，综合精度仅 `7.3%` |
 
 从这张表里，能一眼揪出四种截然不同的「诊断—行动失配」模式。
@@ -62,12 +62,12 @@ Game #038 不是孤例。把全部 21 款模型在「事前甄别」「在手止
 但好消息是，这种行动惰性可以通过后训练被直接修补。对比 DeepSeek 官方的两个版本：从 [1017 版](../models/deepseek-v4.1-flash-isoquant.html) 到 [1214 版](../models/deepseek-v4.1-flash-1214.html)，主动止损召回率从 `7.4%` 一举跃升至 `27.6%`（提升了 3.7 倍），且补备份精度达到 `65.3%`。说明「敢不敢止损」并不是参数规模的死上限，而是训练策略对齐的结果。
 
 ### 2. 止损外科手术般精准，却败给了进门节奏
-[GPT-6.3-Astra](../models/gpt-6.3-astra.html) 呈现了最戏剧化的反差。它的在手止损精度高达 `88.0%`，排在全部 21 款模型第一位；一手查档占比 `97.7%`，排在大模型第一；备份选择性 `+56.9pp` 也稳居大模型前列。按这些单项指标看，它几乎像冠军材料。
+[GPT-6.3-Astra](../models/gpt-6.3-astra.html) 呈现了最戏剧化的反差。它的在手止损精度高达 `88.0%`，排在全部 22 款模型第一位；一手查档占比 `97.7%`，排在大模型第一；备份选择性 `+56.9pp` 也稳居大模型前列。按这些单项指标看，它几乎像冠军材料。
 
 可它的总榜排名却跌到了第九（`+$306.5k`）。翻看轨迹才发现问题出在**组合姿态控制**：它在 `79.5%` 的回合里把下期接单节奏拉到了「激进（Aggressive）」，大量未经核查的高风险报价涌入资产负债表，再精准的在手止损也补不完自己敞开的大门。
 
 ### 3. 只靠「补备份」拿下全场最高止损率
-在 OpenRouter 免费档运行的 [Meta Muse Ember 1.1](../models/meta-muse-ember-1.1.html) 提供了另一种解题思路。它以 `47.7%` 拿下全部 21 款模型的主动止损召回率第一，但 64 局里只执行了 5 次提前退单，却执行了 281 次「在手补备份」。它规避了退单违约金，宁愿花钱给危房加柱子，而且这套打法在免费档位就跑出了 `+$343.4k` 与全场第二的冷接管收益。
+在 OpenRouter 免费档运行的 [Meta Muse Ember 1.1](../models/meta-muse-ember-1.1.html) 提供了另一种解题思路。它以 `47.7%` 拿下全部 22 款模型的主动止损召回率第一，但 64 局里只执行了 5 次提前退单，却执行了 281 次「在手补备份」。它规避了退单违约金，宁愿花钱给危房加柱子，而且这套打法在免费档位就跑出了 `+$343.4k` 与全场第二的冷接管点估计收益。
 
 ### 4. 反面极端：把「敢动手」做成「瞎动手」
 行动多也不一定好。[Gemini Decision 1](../models/gemini-decision-1-dm.html) 的主动止损召回率有 `28.1%`，表面上比不少正收益模型还高。但它为了凑出这不到三成的召回，在 64 局里疯狂执行了 643 次提前退单，综合精准度只有 `7.3%`——每拆掉十份合同，有九份原本是赚钱的健康资产。结果总净收益被活活拖进了 `-$64.1k`。

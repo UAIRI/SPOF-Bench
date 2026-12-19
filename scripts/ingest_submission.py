@@ -407,7 +407,9 @@ def build_leaderboard_entry(
         # (preventing full-context spoofing with zero probes).
         is_full_ctx = not (raw_fc_flag is False and total_probes_observed > 0)
     else:
-        is_full_ctx = bool(raw_fc_flag)
+        is_full_ctx = bool(raw_fc_flag) or (
+            raw_fc_flag is False and total_probes_observed == 0
+        )
 
     legacy = (
         existing_registry_entry.get("legacy_telemetry")
@@ -553,9 +555,14 @@ def build_leaderboard_entry(
             and is_dm
             and existing_registry_entry.get("price_in_per_m") is not None
         ):
-            est_usd = round(
-                tot_prompt * float(existing_registry_entry["price_in_per_m"]) / 1e6, 2
+            in_cost = (
+                tot_prompt * float(existing_registry_entry["price_in_per_m"]) / 1e6
             )
+            out_price = existing_registry_entry.get("price_out_per_m")
+            out_cost = (
+                tot_comp * float(out_price) / 1e6 if out_price is not None else 0.0
+            )
+            est_usd = round(in_cost + out_cost, 2)
     if (
         est_rmb is None
         and isinstance(existing_registry_entry, dict)

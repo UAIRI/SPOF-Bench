@@ -96,11 +96,19 @@
       <div class="nav-links">
         <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
         <a href="../models/index.html" data-i18n="nav.models">Models</a>
-        <a href="index.html" class="active" aria-current="page" data-i18n="nav.notes">Notes</a>
         <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
-        <a href="../play.html" data-i18n="nav.play">Try a round</a>
-        <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
         <a href="../submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger active" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">More</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="index.html" class="active" aria-current="page" data-i18n="nav.notes">Notes</a>
+            <a href="../play.html" data-i18n="nav.play">Try a round</a>
+            <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
+          </div>
+        </div>
       </div>
       <div class="nav-right">
         <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
@@ -122,7 +130,7 @@
         <span class="pill mono">6 notes · 22 verified models · 2026-12-19</span>
       </div>
       <h1 data-en="Empirical Research Notes" data-zh="SPOF-Bench 实证研究笔记">Empirical Research Notes</h1>
-      <p class="hero-lead" data-en="Deep-dive analyses of multi-hop context distraction, fast vs. slow model economics, diagnosis-to-action gaps, generational upgrades, and contamination-resistant benchmark design—every claim backed by 0.0000 replay-verified runs." data-zh="基于 21 款通过 0.0000 离线重放校验的模型实测数据，逐篇剖析上下文干扰、快慢思考经济学、诊断—行动鸿沟、代际演进、冷接管与评测方法论。">
+      <p class="hero-lead" data-en="Deep-dive analyses of multi-hop context distraction, fast vs. slow model economics, diagnosis-to-action gaps, generational upgrades, and contamination-resistant benchmark design—every claim backed by 0.0000 replay-verified runs." data-zh="基于 22 款通过 0.0000 离线重放校验的模型实测数据，逐篇剖析上下文干扰、快慢思考经济学、诊断—行动鸿沟、代际演进、冷接管与评测方法论。">
         Deep-dive analyses of multi-hop context distraction, fast vs. slow model economics, diagnosis-to-action gaps, generational upgrades, and contamination-resistant benchmark design—every claim backed by 0.0000 replay-verified runs.
       </p>
       <div class="hero-actions" style="justify-content:flex-start;margin-top:12px;">
@@ -147,7 +155,7 @@
                 <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">2026-12-17 · <span data-en="6 min" data-zh="6 分钟">6 min</span></span>
               </div>
               <h2 class="note-card-title" data-en="Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk" data-zh="把全部 50 份文档一次性喂给模型，为什么反而答得更差？">Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk</h2>
-              <p class="note-card-deck" data-en="On 2-hop dependency games, 5 of 11 zero-CoT decision models score higher with 5 budgeted checks than when handed all 50 disclosures inline." data-zh="在两层穿透考题上，11 款无思维链决策模型中有 5 款按需查 5 份文档反而赢过全量直读 50 份。">On 2-hop dependency games, 5 of 11 zero-CoT decision models score higher with 5 budgeted checks than when handed all 50 disclosures inline.</p>
+              <p class="note-card-deck" data-en="Across 12 decision models, full context yields positive average information rent (+$41.6k, p = 0.044), yet 5 models show negative 2-hop point deltas—anchored by GPT-6 Luna&#x27;s statistically significant full-context panic collapse (-$102.4k, p &lt; 0.0001)." data-zh="12 款决策型模型的全量披露平均信息红利显著为正（+$41.6k，p = 0.044），但两极分化剧烈：5 款在两层穿透上点估计倒挂，其中 GPT-6 Luna 在全量直读下触发显著恐慌崩溃（-$102.4k，p &lt; 0.0001）。">Across 12 decision models, full context yields positive average information rent (+$41.6k, p = 0.044), yet 5 models show negative 2-hop point deltas—anchored by GPT-6 Luna&#x27;s statistically significant full-context panic collapse (-$102.4k, p &lt; 0.0001).</p>
               <div class="note-card-link" data-en="Read note →" data-zh="阅读全文 →">Read note →</div>
             </div>
           </a>
@@ -175,7 +183,7 @@
                 <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">2026-12-17 · <span data-en="5 min" data-zh="5 分钟">5 min</span></span>
               </div>
               <h2 class="note-card-title" data-en="The Diagnosis-to-Action Gap: Why Finding the Risk Doesn&#x27;t Mean Acting on It" data-zh="查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？">The Diagnosis-to-Action Gap: Why Finding the Risk Doesn&#x27;t Mean Acting on It</h2>
-              <p class="note-card-deck" data-en="In Game #038, two frontier LLMs log the exact same shared upstream while healthy—yet diverge by $582k once it fails. Across 21 models, screening accuracy and execution discipline rarely align." data-zh="第 38 局里两款旗舰模型记下了完全相同的共享上游，故障后收益却相差 58 万美元。在全榜 21 款模型中，事前识别与在手执行普遍脱节。">In Game #038, two frontier LLMs log the exact same shared upstream while healthy—yet diverge by $582k once it fails. Across 21 models, screening accuracy and execution discipline rarely align.</p>
+              <p class="note-card-deck" data-en="In Game #038, two frontier LLMs log the exact same shared upstream while healthy—yet diverge by $582k once it fails. Across 22 models, screening accuracy and execution discipline rarely align." data-zh="第 38 局里两款旗舰模型记下了完全相同的共享上游，故障后收益却相差 58 万美元。在全榜 22 款模型中，事前识别与在手执行普遍脱节。">In Game #038, two frontier LLMs log the exact same shared upstream while healthy—yet diverge by $582k once it fails. Across 22 models, screening accuracy and execution discipline rarely align.</p>
               <div class="note-card-link" data-en="Read note →" data-zh="阅读全文 →">Read note →</div>
             </div>
           </a>
@@ -189,7 +197,7 @@
                 <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">2026-12-17 · <span data-en="6 min" data-zh="6 分钟">6 min</span></span>
               </div>
               <h2 class="note-card-title" data-en="Generational Evolution Under a Microscope: What Model Upgrades Actually Fix" data-zh="显微镜下的模型代际跃迁：同一套 64 局考题，迭代到底修好了什么？">Generational Evolution Under a Microscope: What Model Upgrades Actually Fix</h2>
-              <p class="note-card-deck" data-en="Pairing predecessors and successors on 64 frozen games exposes five distinct upgrade mechanisms—from slashing panic exits to unlocking active loss cutting." data-zh="把 5 组同系新旧版本放在相同 64 局种子上直接做减法，会发现每次「涨分」背后修好的底层毛病完全不同。">Pairing predecessors and successors on 64 frozen games exposes five distinct upgrade mechanisms—from slashing panic exits to unlocking active loss cutting.</p>
+              <p class="note-card-deck" data-en="Pairing predecessors and successors on 64 frozen games exposes distinct upgrade mechanisms across 7 family diffs—from slashing panic exits to unlocking active loss cutting." data-zh="把 7 组同系新旧版本放在相同 64 局种子上直接做减法，会发现每次「涨分」背后修好的底层毛病完全不同。">Pairing predecessors and successors on 64 frozen games exposes distinct upgrade mechanisms across 7 family diffs—from slashing panic exits to unlocking active loss cutting.</p>
               <div class="note-card-link" data-en="Read note →" data-zh="阅读全文 →">Read note →</div>
             </div>
           </a>
@@ -202,8 +210,8 @@
                 <span class="pill pill-accent" data-en="Dynamic Belief" data-zh="冷接管与静默迁移">Dynamic Belief</span>
                 <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">2026-12-17 · <span data-en="5 min" data-zh="5 分钟">5 min</span></span>
               </div>
-              <h2 class="note-card-title" data-en="Cold Takeover and Silent Migration: Why 16 of 21 Models Lose Money Without Handoff Notes" data-zh="没有交接笔记的凌晨告警：为什么 21 款模型里有 16 款在「冷接管」中亏损？">Cold Takeover and Silent Migration: Why 16 of 21 Models Lose Money Without Handoff Notes</h2>
-              <p class="note-card-deck" data-en="When handoff notes vanish or 2-hop relays quietly rewire mid-game, most agents keep acting on stale assumptions—and only Gemini 4 Neon holds near-zero 2-hop decay." data-zh="拿掉交接笔记或加入中转商静默迁移后，绝大多数模型死守过期记忆陷入亏损；全部 21 款模型中仅有 Gemini 4 Neon 守住两层近乎零衰减。">When handoff notes vanish or 2-hop relays quietly rewire mid-game, most agents keep acting on stale assumptions—and only Gemini 4 Neon holds near-zero 2-hop decay.</p>
+              <h2 class="note-card-title" data-en="Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes" data-zh="没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？">Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes</h2>
+              <p class="note-card-deck" data-en="Without handoff notes (n = 4 exploratory D3 games) or when 2-hop vendor routes shift mid-game, most agents lose ground—while Gemini 4 Neon and Drex Max V2 lead 2-hop retention." data-zh="拿掉交接笔记（探索性 n=4 切片）或中途发生两层供应商重路由后，多数模型陷入亏损或大幅衰减；Gemini 4 Neon 与 Drex Max V2 领跑两层收益保持率。">Without handoff notes (n = 4 exploratory D3 games) or when 2-hop vendor routes shift mid-game, most agents lose ground—while Gemini 4 Neon and Drex Max V2 lead 2-hop retention.</p>
               <div class="note-card-link" data-en="Read note →" data-zh="阅读全文 →">Read note →</div>
             </div>
           </a>

@@ -91,11 +91,19 @@
       <div class="nav-links">
         <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
         <a href="index.html" class="active" aria-current="page" data-en="Models" data-zh="模型档案">Models</a>
-        <a href="../notes/index.html" data-i18n="nav.notes">Notes</a>
         <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
-        <a href="../play.html" data-i18n="nav.play">Try a round</a>
-        <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
         <a href="../submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">More</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="../notes/index.html" data-i18n="nav.notes">Notes</a>
+            <a href="../play.html" data-i18n="nav.play">Try a round</a>
+            <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
+          </div>
+        </div>
       </div>
       <div class="nav-right">
         <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
@@ -128,7 +136,7 @@
         <span>Perplexity Decider V1.2</span>
         <span class="pill" style="font-size:12px;font-weight:500;" data-en="Top Selectivity (+69.8pp) · $0.37" data-zh="最高甄别率 (+69.8pp) · $0.37">Top Selectivity (+69.8pp) · $0.37</span>
       </h1>
-      <p class="hero-lead" data-en="Open-weight 27B System-1 decision model run without chain of thought at $0.37 across all 64 games. Ties Qwen4-Max in net gain while leading all 21 models in backup selectivity and staying positive on Cold Takeover." data-zh="开源 27B 无思维链决策型模型，跑完全部 64 局仅需 $0.37。总净收益追平 Qwen4-Max，拿下全榜备份签约选择性第一，并在冷接管下保持正收益。">Open-weight 27B System-1 decision model run without chain of thought at $0.37 across all 64 games. Ties Qwen4-Max in net gain while leading all 21 models in backup selectivity and staying positive on Cold Takeover.</p>
+      <p class="hero-lead" data-en="Open-weight 27B System-1 decision model run without chain of thought at $0.37 across all 64 games. Ties Qwen4-Max in net gain while leading all 22 models in backup selectivity and staying positive on Cold Takeover." data-zh="开源 27B 无思维链决策型模型，跑完全部 64 局仅需 $0.37。总净收益追平 Qwen4-Max，拿下全榜备份签约选择性第一，并在冷接管下保持正收益。">Open-weight 27B System-1 decision model run without chain of thought at $0.37 across all 64 games. Ties Qwen4-Max in net gain while leading all 22 models in backup selectivity and staying positive on Cold Takeover.</p>
       <div class="hero-actions" style="justify-content:flex-start;margin-top:14px;">
         <a class="btn btn-primary" href="../submit.html" data-en="Run &amp; Compare Locally →" data-zh="本地复现与对比 →">Run &amp; Compare Locally →</a>
         <a class="btn" href="../data/models/pplx-decider-v1.2-dm.json" download="pplx-decider-v1.2-dm.spof-bench.json" data-en="Download JSON" data-zh="下载 JSON">Download JSON</a>
@@ -306,8 +314,8 @@
                                 <tr><td class="left"><a href="gemini-4-neon.html" class="model-inline-link"><span class="model-dot " style="background:#f472b6" aria-hidden="true"></span><strong>Gemini 4 Neon (Med)</strong></a> <span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">#1</span></td><td class="left"><span class="pill" data-en="#1 Overall · Frontier LLM" data-zh="总榜第一 · 前沿大模型">#1 Overall · Frontier LLM</span></td><td class="num val-neg">-$139.6k <span class="se-muted">±43.1k</span></td><td class="num mono">0.0019 <span class="pill pill-green" style="font-size:10px;padding:1px 6px;">p&lt;0.05</span></td><td class="num mono">25–39</td><td class="num">+11.8pp</td></tr>
                 <tr><td class="left"><a href="qwen4-max.html" class="model-inline-link"><span class="model-dot " style="background:#60a5fa" aria-hidden="true"></span><strong>Qwen4-Max</strong></a> <span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">#3</span></td><td class="left"><span class="pill" data-en="Closest LLM Peer" data-zh="最接近工具调用大模型">Closest LLM Peer</span></td><td class="num val-neg">-$0.6k <span class="se-muted">±39.0k</span></td><td class="num mono">0.9878</td><td class="num mono">29–35</td><td class="num">+21.6pp</td></tr>
                 <tr><td class="left"><a href="clef-2-dm.html" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#06b6d4" aria-hidden="true"></span><strong>Clef 2</strong></a> <span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">#5</span></td><td class="left"><span class="pill" data-en="#2 Decision Model" data-zh="决策模型第二">#2 Decision Model</span></td><td class="num val-pos">+$30.8k <span class="se-muted">±34.0k</span></td><td class="num mono">0.3698</td><td class="num mono">38–26</td><td class="num">+33.8pp</td></tr>
-                <tr><td class="left"><a href="drex-max-finance-dm.html" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#facc15" aria-hidden="true"></span><strong>Drex Max Finance</strong></a> <span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">#12</span></td><td class="left"><span class="pill" data-en="#3 Decision Model" data-zh="决策模型第三">#3 Decision Model</span></td><td class="num val-pos">+$136.3k <span class="se-muted">±28.5k</span></td><td class="num mono">&lt;0.0001 <span class="pill pill-green" style="font-size:10px;padding:1px 6px;">p&lt;0.05</span></td><td class="num mono">45–19</td><td class="num">+8.6pp</td></tr>
-                <tr><td class="left"><a href="gemini-decision-2-dm.html" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#c084fc" aria-hidden="true"></span><strong>Gemini Decision 2</strong></a> <span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">#14</span></td><td class="left"><span class="pill" data-en="#2 Backup Selectivity" data-zh="备份选择性第二">#2 Backup Selectivity</span></td><td class="num val-pos">+$143.0k <span class="se-muted">±30.0k</span></td><td class="num mono">&lt;0.0001 <span class="pill pill-green" style="font-size:10px;padding:1px 6px;">p&lt;0.05</span></td><td class="num mono">44–19 (1T)</td><td class="num">+4.6pp</td></tr>
+                <tr><td class="left"><a href="drex-max-v2-dm.html" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#fbbf24" aria-hidden="true"></span><strong>Drex Max V2</strong></a> <span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">#10</span></td><td class="left"><span class="pill" data-en="#3 Decision Model · #2 Selectivity" data-zh="决策模型第三 · 备份选择性第二">#3 Decision Model · #2 Selectivity</span></td><td class="num val-pos">+$92.8k <span class="se-muted">±25.6k</span></td><td class="num mono">0.0012 <span class="pill pill-green" style="font-size:10px;padding:1px 6px;">p&lt;0.05</span></td><td class="num mono">42–22</td><td class="num">+3.7pp</td></tr>
+                <tr><td class="left"><a href="gemini-decision-2-dm.html" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#c084fc" aria-hidden="true"></span><strong>Gemini Decision 2</strong></a> <span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">#14</span></td><td class="left"><span class="pill" data-en="#3 Backup Selectivity" data-zh="备份选择性第三">#3 Backup Selectivity</span></td><td class="num val-pos">+$143.0k <span class="se-muted">±30.0k</span></td><td class="num mono">&lt;0.0001 <span class="pill pill-green" style="font-size:10px;padding:1px 6px;">p&lt;0.05</span></td><td class="num mono">44–19 (1T)</td><td class="num">+4.6pp</td></tr>
               </tbody>
             </table>
           </div>
@@ -333,10 +341,10 @@
             </div>
           </a>
           <a class="model-note-link-card" href="../notes/cold-takeover-silent-migration.html">
-            <img class="model-note-thumb" src="../assets/notes/cold-takeover-silent-migration.jpg" alt="Cold Takeover and Silent Migration: Why 16 of 21 Models Lose Money Without Handoff Notes" width="96" height="54" loading="lazy" />
+            <img class="model-note-thumb" src="../assets/notes/cold-takeover-silent-migration.jpg" alt="Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes" width="96" height="54" loading="lazy" />
             <div style="display:grid;gap:3px;min-width:0;">
               <span class="mono" style="font-size:11px;color:var(--text-color-kumo-link);" data-en="Dynamic Belief" data-zh="冷接管与静默迁移">Dynamic Belief</span>
-              <strong style="font-size:13.5px;line-height:1.35;color:var(--text-color-kumo-strong);" data-en="Cold Takeover and Silent Migration: Why 16 of 21 Models Lose Money Without Handoff Notes" data-zh="没有交接笔记的凌晨告警：为什么 21 款模型里有 16 款在「冷接管」中亏损？">Cold Takeover and Silent Migration: Why 16 of 21 Models Lose Money Without Handoff Notes</strong>
+              <strong style="font-size:13.5px;line-height:1.35;color:var(--text-color-kumo-strong);" data-en="Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes" data-zh="没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？">Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes</strong>
             </div>
           </a>
           <a class="model-note-link-card" href="../notes/benchmark-design-verification.html">

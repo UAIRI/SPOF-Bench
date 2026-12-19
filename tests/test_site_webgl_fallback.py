@@ -111,6 +111,12 @@ def test_i18n_contains_en_and_zh_webgl_fallback_keys(tmp_path: Path) -> None:
     ]
     driver = f"""
 const emit = typeof print === "function" ? print : console.log.bind(console);
+if (typeof globalThis.URLSearchParams === "undefined") {{
+  globalThis.URLSearchParams = class URLSearchParams {{
+    constructor(s) {{ this._s = String(s || ""); }}
+    get() {{ return null; }}
+  }};
+}}
 globalThis.window = {{
   location: {{ search: "", href: "http://localhost/" }},
   addEventListener() {{}},
@@ -206,6 +212,12 @@ def test_index_and_methodology_webgl_fallback_runtime(tmp_path: Path) -> None:
 
     driver = f"""
 const emit = typeof print === "function" ? print : console.log.bind(console);
+if (typeof globalThis.URLSearchParams === "undefined") {{
+  globalThis.URLSearchParams = class URLSearchParams {{
+    constructor(s) {{ this._s = String(s || ""); }}
+    get() {{ return null; }}
+  }};
+}}
 
 function makeEl(tag, attrs = {{}}, id = "") {{
   const listeners = {{}};

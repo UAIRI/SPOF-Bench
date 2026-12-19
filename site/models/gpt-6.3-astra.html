@@ -91,11 +91,19 @@
       <div class="nav-links">
         <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
         <a href="index.html" class="active" aria-current="page" data-en="Models" data-zh="模型档案">Models</a>
-        <a href="../notes/index.html" data-i18n="nav.notes">Notes</a>
         <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
-        <a href="../play.html" data-i18n="nav.play">Try a round</a>
-        <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
         <a href="../submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">More</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="../notes/index.html" data-i18n="nav.notes">Notes</a>
+            <a href="../play.html" data-i18n="nav.play">Try a round</a>
+            <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
+          </div>
+        </div>
       </div>
       <div class="nav-right">
         <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
@@ -128,7 +136,7 @@
         <span>GPT-6.3-Astra (Med)</span>
         <span class="pill" style="font-size:12px;font-weight:500;" data-en="88% Loss-Cut Precision · 79.5% Aggressive" data-zh="88% 止损精度 · 79.5% 激进接单">88% Loss-Cut Precision · 79.5% Aggressive</span>
       </h1>
-      <p class="hero-lead" data-en="Leads all 21 models in active loss-cutting precision while using the fewest tokens among tool-calling LLMs. However, frequent aggressive intake and sparse relay checks hurt its 2-Hop and Cold Takeover results." data-zh="在全部工具调用大模型中词元消耗最低，且在手止损精度位列全榜第一。但高比例激进接单与偏少的中转复查拖累了两层穿透与冷接管表现。">Leads all 21 models in active loss-cutting precision while using the fewest tokens among tool-calling LLMs. However, frequent aggressive intake and sparse relay checks hurt its 2-Hop and Cold Takeover results.</p>
+      <p class="hero-lead" data-en="Leads all 22 models in active loss-cutting precision while using the fewest tokens among tool-calling LLMs. However, frequent aggressive intake and sparse relay checks hurt its 2-Hop and Cold Takeover results." data-zh="在全部工具调用大模型中词元消耗最低，且在手止损精度位列全榜第一。但高比例激进接单与偏少的中转复查拖累了两层穿透与冷接管表现。">Leads all 22 models in active loss-cutting precision while using the fewest tokens among tool-calling LLMs. However, frequent aggressive intake and sparse relay checks hurt its 2-Hop and Cold Takeover results.</p>
       <div class="hero-actions" style="justify-content:flex-start;margin-top:14px;">
         <a class="btn btn-primary" href="../replays.html?left=gpt-6.3-astra" data-en="Inspect Case Replays →" data-zh="查看案例回放 →">Inspect Case Replays →</a>
         <a class="btn" href="../data/models/gpt-6.3-astra.json" download="gpt-6.3-astra.spof-bench.json" data-en="Download JSON" data-zh="下载 JSON">Download JSON</a>

@@ -151,7 +151,11 @@ class _HTTPDecisionClient(DecisionClient):
         )
         self.timeout_s = timeout_s
         self.max_retries = max_retries
-        self.max_questions_per_batch = max_questions_per_batch
+        if max_questions_per_batch <= 0:
+            raise ValueError(
+                f"max_questions_per_batch must be >= 1, got {max_questions_per_batch!r}."
+            )
+        self.max_questions_per_batch = int(max_questions_per_batch)
         self._api_key = self._resolve_api_key(
             api_key=api_key, api_key_file=api_key_file
         )
@@ -806,13 +810,17 @@ class DecisionModelBackend(LLMBackend):
         self.model_name = f"{client.model_name} [{mode}]"
 
     def get_backend_metadata(self) -> dict[str, Any]:
-        return {
+        meta: dict[str, Any] = {
             **self.client.metadata(),
             "protocol": "spof_decision_protocol_v1.1",
             "decision_mode": self.mode,
             "memory_mode": self.memory_mode,
             "notebook_max_chars": self.notebook_max_chars,
         }
+        max_q = getattr(self.client, "max_questions_per_batch", None)
+        if max_q is not None:
+            meta["max_questions_per_batch"] = int(max_q)
+        return meta
 
     @property
     def progress_cost_mode(self) -> str:

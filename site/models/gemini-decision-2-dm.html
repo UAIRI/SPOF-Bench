@@ -91,11 +91,19 @@
       <div class="nav-links">
         <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
         <a href="index.html" class="active" aria-current="page" data-en="Models" data-zh="模型档案">Models</a>
-        <a href="../notes/index.html" data-i18n="nav.notes">Notes</a>
         <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
-        <a href="../play.html" data-i18n="nav.play">Try a round</a>
-        <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
         <a href="../submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">More</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="../notes/index.html" data-i18n="nav.notes">Notes</a>
+            <a href="../play.html" data-i18n="nav.play">Try a round</a>
+            <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
+          </div>
+        </div>
       </div>
       <div class="nav-right">
         <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
@@ -126,9 +134,9 @@
       <h1 style="margin-top:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
         <span class="model-dot model-dot-diamond" style="width:12px;height:12px;background:#c084fc;" aria-hidden="true"></span>
         <span>Gemini Decision 2</span>
-        <span class="pill" style="font-size:12px;font-weight:500;" data-en="#2 Selectivity (+65.2pp) · +$307k Over v1" data-zh="全榜第二甄别 (+65.2pp) · 领先一代 +$307k">#2 Selectivity (+65.2pp) · +$307k Over v1</span>
+        <span class="pill" style="font-size:12px;font-weight:500;" data-en="#3 Selectivity (+65.2pp) · +$307k Over v1" data-zh="全榜第三甄别 (+65.2pp) · 领先一代 +$307k">#3 Selectivity (+65.2pp) · +$307k Over v1</span>
       </h1>
-      <p class="hero-lead" data-en="Google&#x27;s second-generation decision model jumps +$306.8k over Gemini Decision 1 and ranks second overall in backup selectivity. Very strict intake and light active loss cutting still leave large upside under full context." data-zh="Google 第二代决策型模型，净收益较一代暴涨 +$306.8k，并拿下全榜备份签约选择性第二。极高比例的保守接单与偏少的主动止损使其在全量模式下仍有可观提升空间。">Google&#x27;s second-generation decision model jumps +$306.8k over Gemini Decision 1 and ranks second overall in backup selectivity. Very strict intake and light active loss cutting still leave large upside under full context.</p>
+      <p class="hero-lead" data-en="Google&#x27;s second-generation decision model jumps +$306.8k over Gemini Decision 1 and ranks third overall in backup selectivity. Very strict intake and light active loss cutting still leave large upside under full context." data-zh="Google 第二代决策型模型，净收益较一代暴涨 +$306.8k，并拿下全榜备份签约选择性第三。极高比例的保守接单与偏少的主动止损使其在全量模式下仍有可观提升空间。">Google&#x27;s second-generation decision model jumps +$306.8k over Gemini Decision 1 and ranks third overall in backup selectivity. Very strict intake and light active loss cutting still leave large upside under full context.</p>
       <div class="hero-actions" style="justify-content:flex-start;margin-top:14px;">
         <a class="btn btn-primary" href="../submit.html" data-en="Run &amp; Compare Locally →" data-zh="本地复现与对比 →">Run &amp; Compare Locally →</a>
         <a class="btn" href="../data/models/gemini-decision-2-dm.json" download="gemini-decision-2-dm.spof-bench.json" data-en="Download JSON" data-zh="下载 JSON">Download JSON</a>

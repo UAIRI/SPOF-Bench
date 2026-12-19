@@ -366,11 +366,19 @@ def _render_nav_html(prefix: str = "../") -> str:
       <div class="nav-links">
         <a href="{prefix}index.html" data-i18n="nav.leaderboard">Leaderboard</a>
         <a href="{prefix}models/index.html" data-i18n="nav.models">Models</a>
-        <a href="index.html" class="active" aria-current="page" data-i18n="nav.notes">Notes</a>
         <a href="{prefix}replays.html" data-i18n="nav.replays">Case studies</a>
-        <a href="{prefix}play.html" data-i18n="nav.play">Try a round</a>
-        <a href="{prefix}methodology.html" data-i18n="nav.methodology">Methodology</a>
         <a href="{prefix}submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger active" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">More</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="index.html" class="active" aria-current="page" data-i18n="nav.notes">Notes</a>
+            <a href="{prefix}play.html" data-i18n="nav.play">Try a round</a>
+            <a href="{prefix}methodology.html" data-i18n="nav.methodology">Methodology</a>
+          </div>
+        </div>
       </div>
       <div class="nav-right">
         <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
@@ -824,7 +832,7 @@ def render_notes_index_html(
         <span class="pill mono">{n_notes} notes · {n_models} verified models · {_esc(updated_date)}</span>
       </div>
       <h1 data-en="Empirical Research Notes" data-zh="SPOF-Bench 实证研究笔记">Empirical Research Notes</h1>
-      <p class="hero-lead" data-en="Deep-dive analyses of multi-hop context distraction, fast vs. slow model economics, diagnosis-to-action gaps, generational upgrades, and contamination-resistant benchmark design—every claim backed by 0.0000 replay-verified runs." data-zh="基于 21 款通过 0.0000 离线重放校验的模型实测数据，逐篇剖析上下文干扰、快慢思考经济学、诊断—行动鸿沟、代际演进、冷接管与评测方法论。">
+      <p class="hero-lead" data-en="Deep-dive analyses of multi-hop context distraction, fast vs. slow model economics, diagnosis-to-action gaps, generational upgrades, and contamination-resistant benchmark design—every claim backed by 0.0000 replay-verified runs." data-zh="基于 {n_models} 款通过 0.0000 离线重放校验的模型实测数据，逐篇剖析上下文干扰、快慢思考经济学、诊断—行动鸿沟、代际演进、冷接管与评测方法论。">
         Deep-dive analyses of multi-hop context distraction, fast vs. slow model economics, diagnosis-to-action gaps, generational upgrades, and contamination-resistant benchmark design—every claim backed by 0.0000 replay-verified runs.
       </p>
       <div class="hero-actions" style="justify-content:flex-start;margin-top:12px;">

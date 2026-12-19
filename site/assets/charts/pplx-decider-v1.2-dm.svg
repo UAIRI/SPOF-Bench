@@ -56,19 +56,19 @@
   <text x="702" y="236.0" text-anchor="end" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11.5" font-weight="500" fill="#86efac">+$355.0k</text>
   <text x="786" y="236.0" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10.5" fill="#a1a1aa">+$452k / +$258k</text>
   <line x1="20" y1="298" x2="840" y2="298" stroke="#1e1e28" stroke-width="1"/>
-  <polygon points="30,271.5 34.5,276.0 30,280.5 25.5,276.0" fill="#facc15"/>
-  <text x="42" y="274.0" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#d4d4d8">Drex Max Finance</text>
-  <text x="42" y="288.0" font-family="JetBrains Mono, ui-monospace, monospace" font-size="9.5" fill="#8b8b98">#12 · #3 Decision Model</text>
-  <rect x="380.4" y="268.0" width="91.3" height="16" rx="3" fill="#facc15" fill-opacity="0.62"/>
-  <line x1="450.4" y1="276.0" x2="493.0" y2="276.0" stroke="#f4f4f6" stroke-opacity="0.72" stroke-width="1.3"/>
-  <line x1="450.4" y1="272.5" x2="450.4" y2="279.5" stroke="#f4f4f6" stroke-opacity="0.72" stroke-width="1.2"/>
-  <line x1="493.0" y1="272.5" x2="493.0" y2="279.5" stroke="#f4f4f6" stroke-opacity="0.72" stroke-width="1.2"/>
-  <text x="702" y="280.0" text-anchor="end" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11.5" font-weight="500" fill="#86efac">+$249.4k</text>
-  <text x="786" y="280.0" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10.5" fill="#a1a1aa">+$308k / +$191k</text>
+  <polygon points="30,271.5 34.5,276.0 30,280.5 25.5,276.0" fill="#fbbf24"/>
+  <text x="42" y="274.0" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#d4d4d8">Drex Max V2</text>
+  <text x="42" y="288.0" font-family="JetBrains Mono, ui-monospace, monospace" font-size="9.5" fill="#8b8b98">#10 · #3 Decision Model · #2 …</text>
+  <rect x="380.4" y="268.0" width="107.2" height="16" rx="3" fill="#fbbf24" fill-opacity="0.62"/>
+  <line x1="464.6" y1="276.0" x2="510.6" y2="276.0" stroke="#f4f4f6" stroke-opacity="0.72" stroke-width="1.3"/>
+  <line x1="464.6" y1="272.5" x2="464.6" y2="279.5" stroke="#f4f4f6" stroke-opacity="0.72" stroke-width="1.2"/>
+  <line x1="510.6" y1="272.5" x2="510.6" y2="279.5" stroke="#f4f4f6" stroke-opacity="0.72" stroke-width="1.2"/>
+  <text x="702" y="280.0" text-anchor="end" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11.5" font-weight="500" fill="#86efac">+$292.9k</text>
+  <text x="786" y="280.0" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10.5" fill="#a1a1aa">+$313k / +$273k</text>
   <line x1="20" y1="342" x2="840" y2="342" stroke="#1e1e28" stroke-width="1"/>
   <polygon points="30,315.5 34.5,320.0 30,324.5 25.5,320.0" fill="#c084fc"/>
   <text x="42" y="318.0" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#d4d4d8">Gemini Decision 2</text>
-  <text x="42" y="332.0" font-family="JetBrains Mono, ui-monospace, monospace" font-size="9.5" fill="#8b8b98">#14 · #2 Backup Selectivity</text>
+  <text x="42" y="332.0" font-family="JetBrains Mono, ui-monospace, monospace" font-size="9.5" fill="#8b8b98">#14 · #3 Backup Selectivity</text>
   <rect x="380.4" y="312.0" width="88.8" height="16" rx="3" fill="#c084fc" fill-opacity="0.62"/>
   <line x1="451.0" y1="320.0" x2="487.4" y2="320.0" stroke="#f4f4f6" stroke-opacity="0.72" stroke-width="1.3"/>
   <line x1="451.0" y1="316.5" x2="451.0" y2="323.5" stroke="#f4f4f6" stroke-opacity="0.72" stroke-width="1.2"/>

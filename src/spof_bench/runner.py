@@ -318,6 +318,7 @@ def _post_json_with_retry(
     timeout_s: int = 120,
     max_retries: int = 5,
     allow_insecure_http: bool = False,
+    before_attempt: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
     validate_url(url, allow_insecure_http=allow_insecure_http)
     data = json.dumps(payload).encode("utf-8")
@@ -325,6 +326,8 @@ def _post_json_with_retry(
     req_secrets = _extract_header_secrets(headers)
     last_err: Exception | None = None
     for attempt in range(max_retries):
+        if before_attempt is not None:
+            before_attempt()
         req = urllib.request.Request(url, data=data, headers=headers, method="POST")
         try:
             with safe_urlopen(
@@ -369,6 +372,7 @@ def _post_sse_openai_with_retry(
     max_retries: int = 5,
     include_usage: bool = True,
     allow_insecure_http: bool = False,
+    before_attempt: Callable[[], None] | None = None,
 ) -> tuple[str, str | None, list[dict[str, Any]], dict[str, Any]]:
     """Stream OpenAI-compatible Chat Completions over SSE to prevent proxy idle timeouts."""
     validate_url(url, allow_insecure_http=allow_insecure_http)
@@ -383,6 +387,8 @@ def _post_sse_openai_with_retry(
     dropped_stream_opts = False
 
     for attempt in range(max_retries):
+        if before_attempt is not None:
+            before_attempt()
         req = urllib.request.Request(url, data=data, headers=headers, method="POST")
         try:
             content_parts: list[str] = []
@@ -511,6 +517,7 @@ def _post_sse_openai_responses_with_retry(
     timeout_s: int = 240,
     max_retries: int = 5,
     allow_insecure_http: bool = False,
+    before_attempt: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
     """Stream OpenAI Responses API (/v1/responses) over SSE and reconstruct the response object."""
     validate_url(url, allow_insecure_http=allow_insecure_http)
@@ -522,6 +529,8 @@ def _post_sse_openai_responses_with_retry(
     last_err: Exception | None = None
 
     for attempt in range(max_retries):
+        if before_attempt is not None:
+            before_attempt()
         req = urllib.request.Request(url, data=data, headers=headers, method="POST")
         try:
             output_items: dict[int, dict[str, Any]] = {}
@@ -875,6 +884,18 @@ def _is_openai_reasoning_model_name(model_name: str) -> bool:
     return base.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4"))
 
 
+def _is_openrouter_host(base_url: str) -> bool:
+    """Return True iff ``base_url`` targets an exact openrouter.ai host."""
+    host = (urllib.parse.urlsplit(base_url).hostname or "").strip().lower()
+    return host == "openrouter.ai" or host.endswith(".openrouter.ai")
+
+
+def _is_official_openai_host(base_url: str) -> bool:
+    """Return True iff ``base_url`` targets the official OpenAI API host."""
+    host = (urllib.parse.urlsplit(base_url).hostname or "").strip().lower()
+    return host == "api.openai.com"
+
+
 class OpenAICompatibleBackend(LLMBackend):
     """Zero-dependency OpenAI-compatible Chat/Responses backend with SSE streaming & retry."""
 
@@ -897,18 +918,23 @@ class OpenAICompatibleBackend(LLMBackend):
         allow_insecure_http: bool = False,
         rpm_cap: float | None = None,
         max_price: float | None = None,
+        is_openrouter: bool | None = None,
     ):
         self.model_name = model_name
         self.allow_insecure_http = bool(allow_insecure_http)
         validate_url(base_url, allow_insecure_http=self.allow_insecure_http)
         self.base_url = base_url.rstrip("/")
-        is_openrouter = "openrouter.ai" in self.base_url.lower()
+        self.is_openrouter: bool = (
+            _is_openrouter_host(self.base_url)
+            if is_openrouter is None
+            else bool(is_openrouter)
+        )
         is_local = _is_local_base_url(self.base_url)
         # Strict credential isolation: NEVER fall back to OPENAI_API_KEY when targeting OpenRouter
         # or when caller explicitly supplied an empty string (e.g. keyless local servers).
         if api_key is not None:
             self.api_key = api_key.strip()
-        elif is_openrouter:
+        elif self.is_openrouter:
             self.api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
         elif is_local:
             self.api_key = ""
@@ -949,18 +975,25 @@ class OpenAICompatibleBackend(LLMBackend):
         )
         self._rpm_lock = threading.Lock()
         self._next_request_at: float = 0.0
+        self._rpm_abort = threading.Event()
+
+    def cancel_rpm_waiters(self) -> None:
+        """Wake any threads sleeping on the RPM rate limiter during fatal shutdown."""
+        self._rpm_abort.set()
 
     def _wait_for_rpm_slot(self) -> None:
         if self.rpm_cap is None:
             return
+        if self._rpm_abort.is_set():
+            raise RuntimeError("RPM rate-limit wait cancelled due to shutdown.")
         min_interval = 60.0 / self.rpm_cap
         with self._rpm_lock:
             now = time.monotonic()
             slot = max(now, self._next_request_at)
             self._next_request_at = slot + min_interval
         delay = slot - now
-        if delay > 0.0:
-            time.sleep(delay)
+        if delay > 0.0 and self._rpm_abort.wait(delay):
+            raise RuntimeError("RPM rate-limit wait cancelled due to shutdown.")
 
     @property
     def progress_cost_mode(self) -> str:
@@ -1073,11 +1106,17 @@ class OpenAICompatibleBackend(LLMBackend):
             payload["max_output_tokens"] = self.max_tokens
         if self.service_tier:
             payload["service_tier"] = self.service_tier
+        if self.is_openrouter and self.max_price is not None:
+            payload["provider"] = {
+                "max_price": {
+                    "prompt": self.max_price,
+                    "completion": self.max_price,
+                }
+            }
 
         headers = self._build_auth_headers()
         url = f"{self.base_url}/responses"
         validate_url(url, allow_insecure_http=self.allow_insecure_http)
-        self._wait_for_rpm_slot()
         req_timeout = max(240, self.timeout_s)
         req_retries = 8 if self.service_tier == "flex" else 5
         post_kwargs: dict[str, Any] = {}
@@ -1085,6 +1124,8 @@ class OpenAICompatibleBackend(LLMBackend):
             post_kwargs["allow_insecure_http"] = True
         if req_retries != 5:
             post_kwargs["max_retries"] = req_retries
+        if self.rpm_cap is not None:
+            post_kwargs["before_attempt"] = self._wait_for_rpm_slot
         if self.use_streaming:
             body = _post_sse_openai_responses_with_retry(
                 url, payload, headers=headers, timeout_s=req_timeout, **post_kwargs
@@ -1161,8 +1202,7 @@ class OpenAICompatibleBackend(LLMBackend):
 
     def validate_credentials(self) -> None:
         if not self.api_key and not self.allow_empty_api_key:
-            is_openrouter = "openrouter.ai" in self.base_url.lower()
-            env_hint = "OPENROUTER_API_KEY" if is_openrouter else "OPENAI_API_KEY"
+            env_hint = "OPENROUTER_API_KEY" if self.is_openrouter else "OPENAI_API_KEY"
             raise RuntimeError(
                 f"Missing API key for OpenAICompatibleBackend ({_redact_url(self.base_url)}). "
                 f"Set {env_hint}, pass --api-key-file, or pass --allow-empty-api-key for keyless servers."
@@ -1172,8 +1212,8 @@ class OpenAICompatibleBackend(LLMBackend):
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
     ) -> LLMResponse:
         self.validate_credentials()
-        is_official_oai = "api.openai.com" in self.base_url.lower()
-        is_openrouter = "openrouter.ai" in self.base_url.lower()
+        is_official_oai = _is_official_openai_host(self.base_url)
+        is_openrouter = self.is_openrouter
         is_openrouter_anthropic = is_openrouter and self.model_name.startswith(
             "anthropic/"
         )
@@ -1288,7 +1328,6 @@ class OpenAICompatibleBackend(LLMBackend):
         headers = self._build_auth_headers()
         url = f"{self.base_url}/chat/completions"
         validate_url(url, allow_insecure_http=self.allow_insecure_http)
-        self._wait_for_rpm_slot()
 
         reas_details: Any = None
         req_retries = 8 if self.service_tier == "flex" else 5
@@ -1298,6 +1337,8 @@ class OpenAICompatibleBackend(LLMBackend):
                 sse_kwargs["allow_insecure_http"] = True
             if req_retries != 5:
                 sse_kwargs["max_retries"] = req_retries
+            if self.rpm_cap is not None:
+                sse_kwargs["before_attempt"] = self._wait_for_rpm_slot
             text, reas_content, raw_tool_calls, u = _post_sse_openai_with_retry(
                 url,
                 payload,
@@ -1315,6 +1356,8 @@ class OpenAICompatibleBackend(LLMBackend):
                 post_kwargs["allow_insecure_http"] = True
             if req_retries != 5:
                 post_kwargs["max_retries"] = req_retries
+            if self.rpm_cap is not None:
+                post_kwargs["before_attempt"] = self._wait_for_rpm_slot
             body = _post_json_with_retry(
                 url, payload, headers=headers, timeout_s=self.timeout_s, **post_kwargs
             )
@@ -3546,6 +3589,11 @@ class BenchmarkRunner:
                             fut.result()
                         except Exception as exc:
                             if not continue_on_error:
+                                cancel_fn = getattr(
+                                    self.backend, "cancel_rpm_waiters", None
+                                )
+                                if callable(cancel_fn):
+                                    cancel_fn()
                                 raise
                             _record_failure(it, exc)
                 finally:

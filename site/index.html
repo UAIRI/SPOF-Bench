@@ -9,8 +9,8 @@
   <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
   <meta name="keywords" content="SPOF-Bench, UAIRI, LLM agent benchmark, decision model benchmark, hidden single point of failure, supply chain due diligence, multi-round evaluation, Inspect AI" />
-  <meta name="citation_title" content="SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure" />
-  <meta name="citation_author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
+  <meta name="citation_title" content="SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models" />
+  <meta name="citation_author" content="Zhu, Zidan" />
   <meta name="citation_publication_date" content="2026/12/15" />
   <meta name="citation_doi" content="10.5281/zenodo.25221039" />
   <meta name="citation_public_url" content="https://spof-bench.uairi.org/" />
@@ -77,7 +77,7 @@
         ],
         "version": "0.7.0",
         "datePublished": "2026-12-01",
-        "dateModified": "2026-12-17",
+        "dateModified": "2026-12-19",
         "isAccessibleForFree": true,
         "license": "https://opensource.org/licenses/MIT",
         "creator": { "@id": "https://uairi.org/#organization" },
@@ -127,19 +127,19 @@
         "downloadUrl": "https://pypi.org/project/spof-bench/",
         "identifier": "https://doi.org/10.5281/zenodo.25221039",
         "programmingLanguage": "Python",
-        "runtimePlatform": "Python 3.10+",
-        "version": "0.7.4",
+        "runtimePlatform": "Python 3.11+",
+        "version": "0.7.5",
         "license": "https://opensource.org/licenses/MIT",
         "author": { "@id": "https://uairi.org/#organization" }
       },
       {
         "@type": "ScholarlyArticle",
         "@id": "https://spof-bench.uairi.org/#preprint",
-        "headline": "SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure",
+        "headline": "SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models",
         "url": "https://doi.org/10.5281/zenodo.25221039",
         "sameAs": "https://doi.org/10.5281/zenodo.25221039",
         "datePublished": "2026-12-15",
-        "author": { "@id": "https://uairi.org/#organization" },
+        "author": { "@type": "Person", "name": "Zidan Zhu", "sameAs": "https://orcid.org/0009-0000-6891-574X" },
         "publisher": { "@id": "https://uairi.org/#organization" },
         "about": { "@id": "https://spof-bench.uairi.org/#dataset" }
       },
@@ -226,11 +226,19 @@
       <div class="nav-links">
         <a href="index.html" class="active" aria-current="page" data-i18n="nav.leaderboard">Leaderboard</a>
         <a href="models/index.html" data-i18n="nav.models">Models</a>
-        <a href="notes/index.html" data-i18n="nav.notes">Notes</a>
         <a href="replays.html" data-i18n="nav.replays">Case studies</a>
-        <a href="play.html" data-i18n="nav.play">Try a round</a>
-        <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
         <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">More</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="notes/index.html" data-i18n="nav.notes">Notes</a>
+            <a href="play.html" data-i18n="nav.play">Try a round</a>
+            <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
+          </div>
+        </div>
       </div>
       <div class="nav-right">
         <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
@@ -261,8 +269,6 @@
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#leaderboard" data-i18n="home.cta.lb">Leaderboard ↓</a>
-            <a class="btn" href="replays.html" data-i18n="home.cta.replays">Case studies →</a>
-            <a class="btn" href="submit.html" data-i18n="home.cta.submit">Run locally</a>
             <a class="btn" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
               <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
               <span>GitHub</span>

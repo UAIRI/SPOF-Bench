@@ -212,10 +212,10 @@
       "dv_se": 38.77,
       "dv_t": 0.38,
       "dv_p": 0.70213,
-      "dv_p_holm_m2": 0.986301,
+      "dv_p_holm_m2": 1.0,
       "trapsel_diff_pp": -1.8,
-      "trapsel_p": 0.493151,
-      "trapsel_p_holm_m2": 0.986301,
+      "trapsel_p": 0.508329,
+      "trapsel_p_holm_m2": 1.0,
       "h2h": {
         "wins": 32,
         "losses": 32,
@@ -242,8 +242,8 @@
       "dv_p": 0.963863,
       "dv_p_holm_m2": 0.963863,
       "trapsel_diff_pp": 14.1,
-      "trapsel_p": 0.0002,
-      "trapsel_p_holm_m2": 0.0004,
+      "trapsel_p": 3e-05,
+      "trapsel_p_holm_m2": 6.1e-05,
       "h2h": {
         "wins": 32,
         "losses": 32,
@@ -270,7 +270,7 @@
       "dv_p": 0.830959,
       "dv_p_holm_m2": 1.0,
       "trapsel_diff_pp": 1.3,
-      "trapsel_p": 0.717328,
+      "trapsel_p": 0.724923,
       "trapsel_p_holm_m2": 1.0,
       "h2h": {
         "wins": 31,
@@ -298,7 +298,7 @@
       "dv_p": 0.373261,
       "dv_p_holm_m2": 0.746521,
       "trapsel_diff_pp": 1.9,
-      "trapsel_p": 0.518348,
+      "trapsel_p": 0.524247,
       "trapsel_p_holm_m2": 0.746521,
       "h2h": {
         "wins": 35,
@@ -326,8 +326,8 @@
       "dv_p": 0.00023,
       "dv_p_holm_m2": 0.00046,
       "trapsel_diff_pp": -7.8,
-      "trapsel_p": 0.007999,
-      "trapsel_p_holm_m2": 0.007999,
+      "trapsel_p": 0.008799,
+      "trapsel_p_holm_m2": 0.008799,
       "h2h": {
         "wins": 23,
         "losses": 41,

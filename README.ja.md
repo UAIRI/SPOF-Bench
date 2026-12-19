@@ -60,7 +60,7 @@ SPOF-Bench は、[UAIRI](https://uairi.org/) が保守する運用意思決定�
 
 ### インストール
 
-凍結 `v0.7.0` パック（`core`、`mini`、`clean4t0`）は PyPI ホイールに同梱されているため、インストール直後にオフライン・スモークテストを実行できます。
+凍結 `v0.7.x` パック（`core`、`core_stress`、`mini`、`clean4t0`）は PyPI ホイールに同梱されているため、インストール直後にオフライン・スモークテストを実行できます。
 
 ```bash
 pip install spof-bench

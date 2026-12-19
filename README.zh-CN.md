@@ -52,7 +52,7 @@ SPOF-Bench 是由 [UAIRI](https://uairi.org/) 维护的运营决策评测基准�
 | Meta Muse Ember 1.1 | 大模型（#7） | `+$343.4k` | 免费档 | 在手止损率第一（`47.7%`）；冷接管第二 |
 | GPT-6.3-Astra (Med) | 大模型（#9） | `+$306.5k` | 大模型最低词元消耗 | 止损精度最高（`88.0%`），但激进接单拖累总收益 |
 
-完整 22 模型明细、全上下文信息租金对比（官网「决策型模型 · 全上下文（12）」标签页）及参数扰动分析见预印本与 [spof-bench.uairi.org](https://spof-bench.uairi.org/)。
+完整 22 模型明细、全上下文信息租金对比（官网「决策型模型 · 全量对照 (12)」标签页）及参数扰动分析见预印本与 [spof-bench.uairi.org](https://spof-bench.uairi.org/)。
 
 ---
 
@@ -60,7 +60,7 @@ SPOF-Bench 是由 [UAIRI](https://uairi.org/) 维护的运营决策评测基准�
 
 ### 安装
 
-冻结的 `v0.7.0` 考题包（`core`、`mini`、`clean4t0`）已直接内置在 PyPI 安装包中，安装后即可运行离线冒烟测试。
+冻结的 `v0.7.x` 考题包（`core`、`core_stress`、`mini`、`clean4t0`）已直接内置在 PyPI 安装包中，安装后即可运行离线冒烟测试。
 
 ```bash
 pip install spof-bench

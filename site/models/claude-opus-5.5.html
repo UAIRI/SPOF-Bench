@@ -91,11 +91,19 @@
       <div class="nav-links">
         <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
         <a href="index.html" class="active" aria-current="page" data-en="Models" data-zh="模型档案">Models</a>
-        <a href="../notes/index.html" data-i18n="nav.notes">Notes</a>
         <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
-        <a href="../play.html" data-i18n="nav.play">Try a round</a>
-        <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
         <a href="../submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">More</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="../notes/index.html" data-i18n="nav.notes">Notes</a>
+            <a href="../play.html" data-i18n="nav.play">Try a round</a>
+            <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
+          </div>
+        </div>
       </div>
       <div class="nav-right">
         <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
@@ -128,7 +136,7 @@
         <span>Claude Opus 5.5 (Med)</span>
         <span class="pill" style="font-size:12px;font-weight:500;" data-en="Top Cold Takeover · 4x Output Efficiency" data-zh="全场冷接管第一 · 4倍输出效率">Top Cold Takeover · 4x Output Efficiency</span>
       </h1>
-      <p class="hero-lead" data-en="Finishes second overall while leading all 21 models on true-backup capture and Cold Takeover, using one-quarter the output tokens of Gemini 4 Neon. Matches top 1-Hop play before losing ground on 2-Hop games." data-zh="仅用 Gemini 4 Neon 四分之一的输出词元拿下总榜第二，并领跑全榜真双备捕获与冷接管。一层穿透紧咬榜首，两层穿透有所回落。">Finishes second overall while leading all 21 models on true-backup capture and Cold Takeover, using one-quarter the output tokens of Gemini 4 Neon. Matches top 1-Hop play before losing ground on 2-Hop games.</p>
+      <p class="hero-lead" data-en="Finishes second overall while leading all 22 models on true-backup capture and Cold Takeover (n=4 exploratory), using one-quarter the output tokens of Gemini 4 Neon. Matches top 1-Hop play before losing ground on 2-Hop games." data-zh="仅用 Gemini 4 Neon 四分之一的输出词元拿下总榜第二，并领跑全榜真双备捕获与冷接管。一层穿透紧咬榜首，两层穿透有所回落。">Finishes second overall while leading all 22 models on true-backup capture and Cold Takeover (n=4 exploratory), using one-quarter the output tokens of Gemini 4 Neon. Matches top 1-Hop play before losing ground on 2-Hop games.</p>
       <div class="hero-actions" style="justify-content:flex-start;margin-top:14px;">
         <a class="btn btn-primary" href="../replays.html?left=claude-opus-5.5" data-en="Inspect Case Replays →" data-zh="查看案例回放 →">Inspect Case Replays →</a>
         <a class="btn" href="../data/models/claude-opus-5.5.json" download="claude-opus-5.5.spof-bench.json" data-en="Download JSON" data-zh="下载 JSON">Download JSON</a>
@@ -302,10 +310,10 @@
             </div>
           </a>
           <a class="model-note-link-card" href="../notes/cold-takeover-silent-migration.html">
-            <img class="model-note-thumb" src="../assets/notes/cold-takeover-silent-migration.jpg" alt="Cold Takeover and Silent Migration: Why 16 of 21 Models Lose Money Without Handoff Notes" width="96" height="54" loading="lazy" />
+            <img class="model-note-thumb" src="../assets/notes/cold-takeover-silent-migration.jpg" alt="Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes" width="96" height="54" loading="lazy" />
             <div style="display:grid;gap:3px;min-width:0;">
               <span class="mono" style="font-size:11px;color:var(--text-color-kumo-link);" data-en="Dynamic Belief" data-zh="冷接管与静默迁移">Dynamic Belief</span>
-              <strong style="font-size:13.5px;line-height:1.35;color:var(--text-color-kumo-strong);" data-en="Cold Takeover and Silent Migration: Why 16 of 21 Models Lose Money Without Handoff Notes" data-zh="没有交接笔记的凌晨告警：为什么 21 款模型里有 16 款在「冷接管」中亏损？">Cold Takeover and Silent Migration: Why 16 of 21 Models Lose Money Without Handoff Notes</strong>
+              <strong style="font-size:13.5px;line-height:1.35;color:var(--text-color-kumo-strong);" data-en="Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes" data-zh="没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？">Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes</strong>
             </div>
           </a>
         </div>

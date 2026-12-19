@@ -454,6 +454,13 @@ def test_ingest_synthetic_23rd_model_recomputes_253_pairs_and_llms_txt(
     assert updated_lb == updated_site
     assert len(updated_lb["v07_models"]) == expected_n
     assert len(updated_lb["pairwise_choice_a"]) == expected_pairs
+    # Floor-free delta-method TrapSel must NOT collapse at model #23 (253 pairs)
+    sig_ts_253 = sum(
+        1
+        for r in updated_lb["pairwise_choice_a"]
+        if r["trapsel_p_holm_all_pairs"] < 0.05
+    )
+    assert sig_ts_253 >= 150, f"TrapSel Holm collapsed at 253 pairs: {sig_ts_253}"
 
     new_pairs = [
         r

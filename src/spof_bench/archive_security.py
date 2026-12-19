@@ -81,7 +81,13 @@ def validate_zip_archive_limits(
         )
 
     declared_total = 0
+    seen_names: set[str] = set()
     for info in infos:
+        if info.filename in seen_names:
+            raise ValueError(
+                f"Zip archive {label} contains duplicate entry name {info.filename!r}"
+            )
+        seen_names.add(info.filename)
         entry_size = max(0, int(info.file_size))
         if entry_size > max_entry_bytes:
             raise ValueError(

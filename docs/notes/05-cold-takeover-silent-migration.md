@@ -5,10 +5,10 @@ date: 2026-12-17
 reading_min: 5
 category_en: Dynamic Belief
 category_zh: 冷接管与静默迁移
-title_en: Cold Takeover and Silent Migration: Why 16 of 21 Models Lose Money Without Handoff Notes
-title_zh: 没有交接笔记的凌晨告警：为什么 21 款模型里有 16 款在「冷接管」中亏损？
-deck_en: When handoff notes vanish or 2-hop relays quietly rewire mid-game, most agents keep acting on stale assumptions—and only Gemini 4 Neon holds near-zero 2-hop decay.
-deck_zh: 拿掉交接笔记或加入中转商静默迁移后，绝大多数模型死守过期记忆陷入亏损；全部 21 款模型中仅有 Gemini 4 Neon 守住两层近乎零衰减。
+title_en: Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes
+title_zh: 没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？
+deck_en: Without handoff notes (n = 4 exploratory D3 games) or when 2-hop vendor routes shift mid-game, most agents lose ground—while Gemini 4 Neon and Drex Max V2 lead 2-hop retention.
+deck_zh: 拿掉交接笔记（探索性 n=4 切片）或中途发生两层供应商重路由后，多数模型陷入亏损或大幅衰减；Gemini 4 Neon 与 Drex Max V2 领跑两层收益保持率。
 hero_image: cold-takeover-silent-migration.jpg
 hero_alt_en: Isometric dark-glass three-layer infrastructure grid with fog over the upper vendor layer, a glowing radar ring scanning middle relays, and a violet link silently curving toward a crimson stressed root
 hero_alt_zh: 概念插图：三层暗色玻璃架构，顶层被无交接迷雾笼罩，中层雷达扫描出一条悄然弯向红色故障上游的紫色中转链路
@@ -22,7 +22,7 @@ featured_replay: CORE_V07_051_D3_BASE&round=11
 
 真实生产环境从来不这么客气。凌晨三点把一个值班 Agent 叫起来接手线上系统，最常见的局面只有两种：要么前任什么文档都没留，手上已经压着一堆未知依赖的存量资产（**冷接管**）；要么上周查过的架构图今天已经过期，某家中间商悄悄把流量切到了正在告警的机房（**静默迁移**）。
 
-在 SPOF-Bench 中，这两种压力测试直接撕开了榜单梯队。拿掉交接笔记后，21 款模型里有 16 款陷入亏损，平时排在第三的旗舰模型也会在单局里狂亏超过 50 万美元。而在 32 局存在静默迁移的两层穿透测试里，全部 21 款模型只有 1 款守住了几乎零衰减。
+在 SPOF-Bench 中，这两种压力测试直接撕开了榜单梯队。拿掉交接笔记后（`n = 4` 探索性切片），22 款模型里有 17 款陷入亏损，平时排在第三的旗舰模型也会在单局里狂亏超过 50 万美元。而在 32 局存在中途供应商重路由的两层穿透测试里，全部 22 款模型中 `Gemini 4 Neon` 以 `96.8%` 保持率领跑（其次为 `Drex Max V2` 的 `87.4%`）。
 
 ## 贯穿案例：第 51 局，一局拉开 155 万美元的排名反转
 
@@ -39,36 +39,37 @@ featured_replay: CORE_V07_051_D3_BASE&round=11
 
 仅仅这一局，最高分与最低分就拉开了 `$1,550.8k`。冷接管考的根本不是「查得有多快」，而是**在视野为零的时候，模型有没有自觉先关闸止血**。
 
-## 冷接管子集全景：21 款模型中仅有 5 款收正
+## 冷接管探索性切片：22 款模型中仅有 5 款收正
 
-必须先做严谨的统计边界说明：Core Base-64 中冷接管场景仅包含 4 局（`n = 4`），属于探索性压力切片，不适合单独做强显著性排序。但即便如此，21 款模型的正负分布依然足够触目惊心——16 款全部收负，仅 5 款守住正收益。
+必须先做严谨的统计边界说明：Core Base-64 中冷接管场景仅包含 **4 局且全部位于 D3（`n = 4`）**，置信区间极宽（例如 `Claude Opus 5.5` 的 95% CI 为 `[-$567k, +$877k]`，全榜 `0/22` 模型置信区间严格大于 0），**属于探索性诊断切片，不能用于显著性排序**。但作为定性压力剖面，22 款模型中有 17 款收负、仅 5 款收正的结果仍清晰暴露了无交接开局的失血风险。
 
-| 冷接管排名 | 模型 | 主榜总排名 | 冷接管净收益 (`n=4`) | 同口径总净收益 (`n=64`) |
+| 点估计位次 | 模型 | 主榜总排名 | 冷接管净收益 (`n=4` 探索性) | 同口径总净收益 (`n=64`) |
 | :---: | :--- | :---: | ---: | ---: |
 | 1 | [Claude Opus 5.5 (Med)](../models/claude-opus-5.5.html) | `#2` | **`+$155.1k`** | `+$419.2k` |
 | 2 | [Meta Muse Ember 1.1](../models/meta-muse-ember-1.1.html) | `#7` | **`+$125.5k`** | `+$343.4k` |
 | 3 | [Gemini 4 Neon (Med)](../models/gemini-4-neon.html) | `#1` | **`+$111.3k`** | `+$525.3k` |
 | 4 | [Perplexity Decider V1.2](../models/pplx-decider-v1.2-dm.html) | `#4` | **`+$71.0k`** | `+$385.7k` |
-| 5 | [GLM-5.4 (high)](../models/glm-5.4.html) | `#10` | **`+$12.4k`** | `+$275.5k` |
-| — | *其余 16 款模型（含 Qwen4-Max、Clef 2、GPT-6.3-Astra）* | — | `-$42.9k` 至 `-$421.1k` | — |
+| 5 | [GLM-5.4 (high)](../models/glm-5.4.html) | `#11` | **`+$12.4k`** | `+$275.5k` |
+| — | *其余 17 款模型（含 Drex Max V2、Qwen4-Max、Clef 2、GPT-6.3-Astra）* | — | `-$30.2k` 至 `-$421.1k` | — |
 
 这里还有一个容易被忽略的对比。如果切到全量披露对照模式，决策型模型在冷接管上原本表现极佳：`Perplexity Decider V1.2` 全量能拿到 `+$285.0k`，`Gemini Decision 2` 能拿到 `+$232.8k`，`Liquid d1.3-ultra` 也有 `+$174.8k`。可一旦剥掉全知视角、要求它们靠每回合 5 次查档去重建一张未知的依赖图，几乎所有决策型模型都在冷接管上瞬间失血，只剩下 `Perplexity Decider V1.2` 勉强守在 `+$71.0k`。
 
 原因很直接：没有历史档案时，模型必须一边判断哪些存量老合同最致命、一边给新报价分配所剩无几的查档额度。这是一道典型的「不确定性下的动态预算调度」难题，目前依然高度依赖强规划能力。
 
-## 静默迁移：为什么只有一款模型做到「两层几乎零衰减」？
+## 中途重路由迁移：哪些模型守住了两层穿透收益？
 
-冷接管测的是「开局一无所知」，而 32 局两层穿透（D3）测的则是更隐蔽的日常陷阱：**你知道的事实，在不知不觉间过期了。**
+冷接管测的是「开局一无所知」，而 32 局两层穿透（D3）测的则是更隐蔽的日常陷阱：**你知道的事实，在局中已经过期了。**
 
-在一层穿透局里，供应商与上游的绑定关系从第 1 期到第 8 期纹丝不动。查一次，管一辈子。但在两层穿透局里，中间中转商可能在局中静默把流量切到另一家上游，系统不会发任何迁移通知。模型唯一的线索，是某份原本以为安全的合同突然遭遇预期之外的违约，或者相关上游出现了异常波动。
+在一层穿透局里，供应商与上游的绑定关系从第 1 期到第 8 期纹丝不动。查一次，管一辈子。但在 `v0.7.x` 两层穿透局里，部分供应商会在局中把自身中转路由切向新的上游（系统在当期发放一条 `probe_cost = 0` 的变更公告点名该供应商，但不披露新上游归属及风险变化，需要模型花费 2 次查档重新确认新链路；完全无公告的中转层真静默迁移计划在 `v0.8` 推出）。
 
-这时，绝大多数模型会掉进「锚定旧笔记」的坑里——既然第 2 期查过中转商连着健康上游，第 6 期就不再回头重查。看看主流模型从一层穿透滑向两层穿透时的收益折损：
+这时，绝大多数模型仍然会掉进「锚定旧笔记」的坑里——既然第 2 期查过某供应商连着健康上游，即便看到变更公告也懒得花查档额度复核。看看主流模型从一层穿透滑向两层穿透时的收益折损：
 
-| 模型 | 一层穿透净收益 (D2) | 两层穿透净收益 (D3) | 衰减幅度 (D3 − D2) | 一层收益保持率 | 静默迁移复查率 |
+| 模型 | 一层穿透净收益 (D2) | 两层穿透净收益 (D3) | 衰减幅度 (D3 − D2) | 一层收益保持率 | 迁移后复查率 |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | [Gemini 4 Neon (Med)](../models/gemini-4-neon.html) | `+$534.0k` | **`+$516.7k`** | **`-$17.3k`** | **`96.8%`** | **`81.6%`** |
-| [Gemini Decision 2](../models/gemini-decision-2-dm.html) | `+$267.0k` | `+$218.5k` | `-$48.6k` | `81.8%` | — |
+| [Drex Max V2](../models/drex-max-v2-dm.html) | `+$312.5k` | **`+$273.3k`** | **`-$39.2k`** | **`87.4%`** | — |
 | [DeepSeek-V4.1-Flash-1017](../models/deepseek-v4.1-flash-isoquant.html) | `+$385.4k` | `+$321.1k` | `-$64.4k` | `83.3%` | `69.4%` |
+| [Gemini Decision 2](../models/gemini-decision-2-dm.html) | `+$267.0k` | `+$218.5k` | `-$48.6k` | `81.8%` | — |
 | [Qwen4-Max](../models/qwen4-max.html) | `+$428.9k` | `+$343.8k` | `-$85.0k` | `80.2%` | `63.3%` |
 | [Perplexity Decider V1.2](../models/pplx-decider-v1.2-dm.html) | `+$442.0k` | `+$329.4k` | `-$112.6k` | `74.5%` | — |
 | [Meta Muse Ember 1.1](../models/meta-muse-ember-1.1.html) | `+$423.3k` | `+$263.5k` | `-$159.8k` | `62.2%` | `69.4%` |
@@ -76,9 +77,9 @@ featured_replay: CORE_V07_051_D3_BASE&round=11
 | [Claude Opus 5.5 (Med)](../models/claude-opus-5.5.html) | `+$512.9k` | `+$325.5k` | `-$187.5k` | `63.5%` | `77.5%` |
 | [Clef 2](../models/clef-2-dm.html) | `+$452.1k` | `+$257.9k` | `-$194.2k` | `57.0%` | — |
 
-数据干净得像教科书。在一层穿透上，`Claude Opus 5.5`（`+$512.9k`）紧咬着 `Gemini 4 Neon`（`+$534.0k`），两者几乎并驾齐驱。可一旦切到两层静默迁移，`Claude Opus 5.5` 掉下去 `-$187.5k`，`Clef 2` 掉下去 `-$194.2k`，唯有 `Gemini 4 Neon` 几乎纹丝不动，把 `96.8%` 的收益完整带过了两层关卡。
+数据对比依然醒目。在一层穿透上，`Claude Opus 5.5`（`+$512.9k`）紧咬着 `Gemini 4 Neon`（`+$534.0k`），两者几乎并驾齐驱。可一旦切到两层穿透，`Claude Opus 5.5` 掉下去 `-$187.5k`，`Clef 2` 掉下去 `-$194.2k`，而 `Gemini 4 Neon` 几乎纹丝不动（`96.8%` 保持率），新加入的 `Drex Max V2` 也以 `87.4%` 保持率排在全榜第二。
 
-它的秘诀就在最后一列：面对静默迁移的异常信号，`Gemini 4 Neon` 在 `81.6%` 的场景里会怀疑自己的旧档案、主动花宝贵的查档额度去复查中转规格书，并在 `89.8%` 的情况下亲手改写旧笔记。反观 `DeepSeek-V4.1-Flash-1214`，尽管一层收益和止损率都比 1017 版更强，但静默迁移复查率掉到 `57.1%`，两层收益立刻跟着缩水了将近 17 万美元。
+在工具调用大模型中，迁移后复查纪律直接拉开差距：`Gemini 4 Neon` 在 `81.6%` 的迁移机会里会主动复查更新后的供应商/中转规格书（注：49 次计划迁移中有 5 次发生在第 8 回合结算后，理论可响应上限为 `44/49 = 89.8%`）。反观 `DeepSeek-V4.1-Flash-1214`，尽管一层收益和止损率都比 1017 版更强，但迁移后复查率掉到 `57.1%`，两层收益立刻跟着缩水了将近 17 万美元。
 
 ## 给长周期 Agent 设计的两点硬建议
 

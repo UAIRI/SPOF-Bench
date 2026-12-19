@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#09090b" />
   <title>Generational Evolution Under a Microscope: What Model Upgrades Actually Fix — SPOF-Bench Notes · UAIRI</title>
-  <meta name="description" content="Pairing predecessors and successors on 64 frozen games exposes five distinct upgrade mechanisms—from slashing panic exits to unlocking active loss cutting." />
+  <meta name="description" content="Pairing predecessors and successors on 64 frozen games exposes distinct upgrade mechanisms across 7 family diffs—from slashing panic exits to unlocking active loss cutting." />
   <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
   <link rel="canonical" href="https://spof-bench.uairi.org/notes/generational-evolution.html" />
@@ -18,7 +18,7 @@
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
   <meta property="og:title" content="Generational Evolution Under a Microscope: What Model Upgrades Actually Fix" />
-  <meta property="og:description" content="Pairing predecessors and successors on 64 frozen games exposes five distinct upgrade mechanisms—from slashing panic exits to unlocking active loss cutting." />
+  <meta property="og:description" content="Pairing predecessors and successors on 64 frozen games exposes distinct upgrade mechanisms across 7 family diffs—from slashing panic exits to unlocking active loss cutting." />
   <meta property="og:url" content="https://spof-bench.uairi.org/notes/generational-evolution.html" />
   <meta property="og:image" content="https://spof-bench.uairi.org/assets/notes/generational-evolution.jpg" />
   <meta property="og:image:width" content="1344" />
@@ -26,7 +26,7 @@
   <meta property="og:image:alt" content="Minimalist dark scientific optics illustration showing three sequential smoked-glass lenses transforming scattered red-amber rays into collimated violet, cyan, and emerald beams" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Generational Evolution Under a Microscope: What Model Upgrades Actually Fix" />
-  <meta name="twitter:description" content="Pairing predecessors and successors on 64 frozen games exposes five distinct upgrade mechanisms—from slashing panic exits to unlocking active loss cutting." />
+  <meta name="twitter:description" content="Pairing predecessors and successors on 64 frozen games exposes distinct upgrade mechanisms across 7 family diffs—from slashing panic exits to unlocking active loss cutting." />
   <meta name="twitter:image" content="https://spof-bench.uairi.org/assets/notes/generational-evolution.jpg" />
   <meta name="twitter:image:alt" content="Minimalist dark scientific optics illustration showing three sequential smoked-glass lenses transforming scattered red-amber rays into collimated violet, cyan, and emerald beams" />
   <script type="application/ld+json">
@@ -38,7 +38,7 @@
       "@id": "https://spof-bench.uairi.org/notes/generational-evolution.html#article",
       "headline": "Generational Evolution Under a Microscope: What Model Upgrades Actually Fix",
       "alternativeHeadline": "显微镜下的模型代际跃迁：同一套 64 局考题，迭代到底修好了什么？",
-      "description": "Pairing predecessors and successors on 64 frozen games exposes five distinct upgrade mechanisms—from slashing panic exits to unlocking active loss cutting.",
+      "description": "Pairing predecessors and successors on 64 frozen games exposes distinct upgrade mechanisms across 7 family diffs—from slashing panic exits to unlocking active loss cutting.",
       "url": "https://spof-bench.uairi.org/notes/generational-evolution.html",
       "image": {
         "@type": "ImageObject",
@@ -119,11 +119,19 @@
       <div class="nav-links">
         <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
         <a href="../models/index.html" data-i18n="nav.models">Models</a>
-        <a href="index.html" class="active" aria-current="page" data-i18n="nav.notes">Notes</a>
         <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
-        <a href="../play.html" data-i18n="nav.play">Try a round</a>
-        <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
         <a href="../submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger active" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">More</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="index.html" class="active" aria-current="page" data-i18n="nav.notes">Notes</a>
+            <a href="../play.html" data-i18n="nav.play">Try a round</a>
+            <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
+          </div>
+        </div>
       </div>
       <div class="nav-right">
         <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
@@ -153,7 +161,7 @@
           <span class="pill mono">v0.7.0 · 22 models</span>
         </div>
         <h1 class="note-title" data-en="Generational Evolution Under a Microscope: What Model Upgrades Actually Fix" data-zh="显微镜下的模型代际跃迁：同一套 64 局考题，迭代到底修好了什么？">显微镜下的模型代际跃迁：同一套 64 局考题，迭代到底修好了什么？</h1>
-        <p class="hero-lead note-deck" data-en="Pairing predecessors and successors on 64 frozen games exposes five distinct upgrade mechanisms—from slashing panic exits to unlocking active loss cutting." data-zh="把 5 组同系新旧版本放在相同 64 局种子上直接做减法，会发现每次「涨分」背后修好的底层毛病完全不同。">把 5 组同系新旧版本放在相同 64 局种子上直接做减法，会发现每次「涨分」背后修好的底层毛病完全不同。</p>
+        <p class="hero-lead note-deck" data-en="Pairing predecessors and successors on 64 frozen games exposes distinct upgrade mechanisms across 7 family diffs—from slashing panic exits to unlocking active loss cutting." data-zh="把 7 组同系新旧版本放在相同 64 局种子上直接做减法，会发现每次「涨分」背后修好的底层毛病完全不同。">把 7 组同系新旧版本放在相同 64 局种子上直接做减法，会发现每次「涨分」背后修好的底层毛病完全不同。</p>
 
         <figure class="note-hero-figure">
           <img src="../assets/notes/generational-evolution.jpg" alt="概念插图：三组递进的精密暗色光学镜片，将左侧散乱轨迹逐步校准为右侧精准聚焦的光束" width="1344" height="756" loading="eager" />
@@ -170,17 +178,17 @@
           <div class="note-prose">
             <p>每逢新模型发布，官方博客总会甩出一张柱状图：新版本总分高出旧版本几个百分点。但单一总分几乎没有解释力。新模型到底是查得更准了、少犯低级错误了，还是仅仅换了一套更激进的风险偏好？</p>
         <p>因为 SPOF-Bench 对所有模型冻结了完全相同的 64 局存档与随机种子，我们可以把同一家族的上下代模型直接配对做减法，不仅能算出精确的 64 局胜负盘，还能把总分差拆回具体的行为改动。</p>
-        <p>拆完榜单里 5 组完整的同系迭代样本后，我们发现了一个非常有意思的事实：<strong>同样是「新一代涨分」，每家模型修好的底层毛病完全不同。</strong></p>
-        <h2 id="sec-1">五组同系迭代全景对照</h2>
-        <p>下表汇总了 SPOF-Bench 中 5 组同家族模型的配对检验结果（所有差值均为「新版减去旧版」，基于完全一致的 64 局同种子样本）。</p>
-        <div class="table-wrap note-table-wrap"><div class="table-scroll"><table class="lb-table note-table"><thead><tr><th class="left" scope="col">迭代组合（旧版 → 新版）</th><th class="num" scope="col">配对净收益差</th><th class="center" scope="col">64 局胜负</th><th class="num" scope="col">显著性 (<code>p_Holm</code>)</th><th class="num" scope="col">备份选择性变化</th><th class="left" scope="col">迭代真正修好的核心短板</th></tr></thead><tbody><tr><td class="left"><a href="../models/gemini-decision-1-dm.html">Gemini Decision 1</a> → <a href="../models/gemini-decision-2-dm.html">Decision 2</a></td><td class="num"><strong><code>+$306.8k</code></strong></td><td class="center"><code>55–9</code></td><td class="num"><code>&lt; 0.0001</code></td><td class="num"><code>+35.8pp → +65.2pp</code></td><td class="left">砍掉 84% 误杀退单 + 拉满一手查档与选择性</td></tr><tr><td class="left"><a href="../models/clef-flash-dm.html">Clef Flash</a> → <a href="../models/clef-2-dm.html">Clef 2</a></td><td class="num"><strong><code>+$248.4k</code></strong></td><td class="center"><code>50–14</code></td><td class="num"><code>&lt; 0.0001</code></td><td class="num"><code>+35.9pp → +36.0pp</code></td><td class="left">选择性原地踏步，但止损精度翻了近五倍</td></tr><tr><td class="left"><a href="../models/qwen-max.html">Qwen-Max (非推理)</a> → <a href="../models/qwen4-35b-a3b.html">Qwen4-35B-A3B</a></td><td class="num"><strong><code>+$237.7k</code></strong></td><td class="center"><code>50–14</code></td><td class="num"><code>0.000001</code></td><td class="num"><code>+41.2pp → +32.9pp</code></td><td class="left">戒掉二手点评与乱买备份，建立一手查档纪律</td></tr><tr><td class="left"><a href="../models/qwen4-35b-a3b.html">Qwen4-35B-A3B</a> → <a href="../models/qwen4-max.html">Qwen4-Max</a></td><td class="num"><strong><code>+$169.5k</code></strong></td><td class="center"><code>45–19</code></td><td class="num"><code>0.000024</code></td><td class="num"><code>+32.9pp → +48.2pp</code></td><td class="left">从零退单进化到 42% 主动止损</td></tr><tr><td class="left"><a href="../models/jev-1.13.0-dm.html">Jev-1.13.0</a> → <a href="../models/jev-1.14.0-dm.html">Jev-1.14.0</a></td><td class="num"><strong><code>+$104.1k</code></strong></td><td class="center"><code>46–18</code></td><td class="num"><code>0.000001</code></td><td class="num"><code>+1.7pp → +7.1pp</code></td><td class="left">仅 0.01 小版本迭代，显著放宽过度拒签</td></tr><tr><td class="left"><a href="../models/deepseek-v4.1-flash-isoquant.html">DeepSeek-1017</a> → <a href="../models/deepseek-v4.1-flash-1214.html">1214</a></td><td class="num"><code>-$14.9k</code></td><td class="center"><code>32–32</code></td><td class="num"><code>0.986</code></td><td class="num"><code>+50.1pp → +51.9pp</code></td><td class="left">总分打平，但内部换成了高止损、低复查策略</td></tr></tbody></table></div></div>
+        <p>拆完榜单里 7 组完整的同系迭代样本后，我们发现了一个非常有意思的事实：<strong>同样是「新一代涨分」，每家模型修好的底层毛病完全不同。</strong></p>
+        <h2 id="sec-1">七组同系迭代全景对照</h2>
+        <p>下表汇总了 SPOF-Bench 中 7 组同家族模型的配对检验结果（所有差值均为「新版减去旧版」，基于完全一致的 64 局同种子样本，同时给出原始配对 <code>p_raw</code> 与全榜 231 对校正的 <code>p_Holm_all</code>）。</p>
+        <div class="table-wrap note-table-wrap"><div class="table-scroll"><table class="lb-table note-table"><thead><tr><th class="left" scope="col">迭代组合（旧版 → 新版）</th><th class="num" scope="col">配对净收益差</th><th class="center" scope="col">64 局胜负</th><th class="num" scope="col">显著性 (<code>p_raw</code> / <code>p_Holm_all</code>)</th><th class="num" scope="col">备份选择性变化</th><th class="left" scope="col">迭代真正修好的核心短板</th></tr></thead><tbody><tr><td class="left"><a href="../models/gemini-decision-1-dm.html">Gemini Decision 1</a> → <a href="../models/gemini-decision-2-dm.html">Decision 2</a></td><td class="num"><strong><code>+$306.8k</code></strong></td><td class="center"><code>55–9</code></td><td class="num"><code>&lt; 0.0001</code> / <code>&lt; 0.0001</code></td><td class="num"><code>+35.8pp → +65.2pp</code></td><td class="left">砍掉 84% 误杀退单 + 拉满一手查档与选择性</td></tr><tr><td class="left"><a href="../models/clef-flash-dm.html">Clef Flash</a> → <a href="../models/clef-2-dm.html">Clef 2</a></td><td class="num"><strong><code>+$248.4k</code></strong></td><td class="center"><code>50–14</code></td><td class="num"><code>&lt; 0.0001</code> / <code>&lt; 0.0001</code></td><td class="num"><code>+35.9pp → +36.0pp</code></td><td class="left">选择性原地踏步，但止损精度翻了近五倍</td></tr><tr><td class="left"><a href="../models/qwen-max.html">Qwen-Max (非推理)</a> → <a href="../models/qwen4-35b-a3b.html">Qwen4-35B-A3B</a></td><td class="num"><strong><code>+$237.7k</code></strong></td><td class="center"><code>50–14</code></td><td class="num"><code>0.000001</code> / <code>0.00008</code></td><td class="num"><code>+41.2pp → +32.9pp</code></td><td class="left">戒掉二手点评与乱买备份，建立一手查档纪律</td></tr><tr><td class="left"><a href="../models/qwen4-35b-a3b.html">Qwen4-35B-A3B</a> → <a href="../models/qwen4-max.html">Qwen4-Max</a></td><td class="num"><strong><code>+$169.5k</code></strong></td><td class="center"><code>45–19</code></td><td class="num"><code>0.000024</code> / <code>0.0013</code></td><td class="num"><code>+32.9pp → +48.2pp</code></td><td class="left">从零退单进化到 42% 主动止损</td></tr><tr><td class="left"><a href="../models/jev-1.13.0-dm.html">Jev-1.13.0</a> → <a href="../models/jev-1.14.0-dm.html">Jev-1.14.0</a></td><td class="num"><strong><code>+$104.1k</code></strong></td><td class="center"><code>46–18</code></td><td class="num"><code>&lt; 0.0001</code> / <code>&lt; 0.0001</code></td><td class="num"><code>+1.7pp → +7.1pp</code></td><td class="left">仅 0.01 小版本迭代，显著放宽过度拒签</td></tr><tr><td class="left"><a href="../models/drex-max-finance-dm.html">Drex Max Finance</a> → <a href="../models/drex-max-v2-dm.html">Drex Max V2</a></td><td class="num"><code>+$43.5k</code></td><td class="center"><code>38–26</code></td><td class="num"><code>0.078</code> / <code>1.000</code> (NS)</td><td class="num"><code>+61.2pp → +66.1pp</code></td><td class="left">两层穿透显著跃升 <code>+$82.4k</code>，总分点估计上升但全量未达 <code>p&lt;0.05</code></td></tr><tr><td class="left"><a href="../models/deepseek-v4.1-flash-isoquant.html">DeepSeek-1017</a> → <a href="../models/deepseek-v4.1-flash-1214.html">1214</a></td><td class="num"><code>-$14.9k</code></td><td class="center"><code>32–32</code></td><td class="num"><code>0.702</code> / <code>1.000</code> (NS)</td><td class="num"><code>+50.1pp → +51.9pp</code></td><td class="left">总分打平，但内部换成了高止损、低复查策略</td></tr></tbody></table></div></div>
         <p>把这几组数字逐个放到显微镜下，就能看到五种截然不同的模型演化路径。</p>
         <h2 id="sec-2">样本一：Gemini Decision 1 → 2，从「惊弓之鸟」到精准风控</h2>
         <p>榜单上跨度最大的一次换代来自 Google 的决策模型。<a href="../models/gemini-decision-2-dm.html">Gemini Decision 2</a> 比一代净涨 <code>+$306.8k</code>，64 局里赢下了整整 55 局（<code>t = +8.26</code>），花费仅 <code>$1.52</code>。</p>
-        <p>一代模型 <code>Gemini Decision 1</code> 的死穴非常明确：它在 64 局里盲目触发了 643 次提前退单，命中真实故障的精准度低到 <code>7.3%</code>，白白交掉了巨额解约费。到了二代，模型彻底戒掉了恐慌操作：提前退单砍到 102 次，动作精准度翻了四倍至 <code>29.8%</code>；同时把 <code>100.0%</code> 的查档额度全部投向一手文档，备份签约选择性猛增 <code>29.4</code> 个百分点至 <code>+65.2pp</code>，高居全部 21 款模型第二位。</p>
+        <p>一代模型 <code>Gemini Decision 1</code> 的死穴非常明确：它在 64 局里盲目触发了 643 次提前退单，命中真实故障的精准度低到 <code>7.3%</code>，白白交掉了巨额解约费。到了二代，模型彻底戒掉了恐慌操作：提前退单砍到 102 次，动作精准度翻了四倍至 <code>29.8%</code>；同时把 <code>100.0%</code> 的查档额度全部投向一手文档，备份签约选择性猛增 <code>29.4</code> 个百分点至 <code>+65.2pp</code>，位列全部 22 款模型第三位（紧随 <code>Perplexity Decider V1.2</code> 与 <code>Drex Max V2</code>）。</p>
         <p>有意思的是，二代模型并没有变得激进——它在超过九成的回合里依然采取保守接单，因此总净收益暂时停在 <code>+$242.8k</code>。一旦在全量对照模式下给足视野，它的收益立刻跃升至 <code>+$356.1k</code>，64 局里 62 局赢过一代。这是一次非常扎实的底层能力重建。</p>
         <h2 id="sec-3">样本二：Clef Flash → Clef 2，选择性几乎没变，钱是从哪多赚出来的？</h2>
-        <p>Cloudflare 的 <a href="../models/clef-2-dm.html">Clef 2</a> 在社区引发了不少关注（例如 Bitwidth 在分析 Qwen4-35B-A3B 微调生态时就引用了它与 Qwen4-35B-A3B、Clef Flash 的对比数据）。在 SPOF-Bench 里，<code>Clef 2</code> 比前代 <code>Clef Flash</code> 多赚了 <code>+$248.4k</code>（50 胜 14 负），同时领先开源 MoE 模型 <a href="../models/qwen4-35b-a3b.html">Qwen4-35B-A3B</a> 达 <code>+$138.1k</code>（45 胜 19 负，<code>p_Holm = 0.0003</code>）。</p>
+        <p>Cloudflare 的 <a href="../models/clef-2-dm.html">Clef 2</a> 在社区引发了不少关注（例如 Bitwidth 在分析 Qwen4-35B-A3B 微调生态时就引用了它与 Qwen4-35B-A3B、Clef Flash 的对比数据）。在 SPOF-Bench 里，<code>Clef 2</code> 比前代 <code>Clef Flash</code> 多赚了 <code>+$248.4k</code>（50 胜 14 负），同时领先开源 MoE 模型 <a href="../models/qwen4-35b-a3b.html">Qwen4-35B-A3B</a> 达 <code>+$138.1k</code>（45 胜 19 负，<code>p_raw = 0.00017</code>，<code>p_Holm_family = 0.0087</code>，<code>p_Holm_all = 0.017</code>）。</p>
         <p>但拆开 <code>Clef Flash</code> 到 <code>Clef 2</code> 的明细，你会看到一个极具迷惑性的数字：两者的备份签约选择性几乎一模一样——前代是 <code>+35.9pp</code>，新一代是 <code>+36.0pp</code>，只差了 <code>0.1</code> 个百分点。</p>
         <p>既然事前识别假备份的水平没变，多出来的将近 25 万美元从哪来？答案藏在<strong>无谓损耗的清除</strong>里。<code>Clef Flash</code> 在 64 局里给存量合同乱买了 392 次付费备份，真正打在故障敞口上的精度只有 <code>12.4%</code>，大部分利润都被无效保费吃掉了；而 <code>Clef 2</code> 把在手补备份压减到 15 次、提前退单精准化到 92 次，动作精度飙升近五倍至 <code>58.9%</code>，一手文档查档占比也从 <code>85.8%</code> 提升至 <code>99.2%</code>。少做蠢事，比多猜对一道题赚得多得多。</p>
         <h2 id="sec-4">样本三：Qwen 三级跳，拆解「推理范式」与「参数规模」各自贡献了什么</h2>
@@ -318,7 +326,7 @@
         <div class="note-article-shell">
           <nav class="note-pager" aria-label="Adjacent research notes">
             <a class="note-pager-card" href="diagnosis-action-gap.html"><span class="note-pager-dir" data-en="← Previous note" data-zh="← 上一篇研究笔记">← Previous note</span><strong data-en="The Diagnosis-to-Action Gap: Why Finding the Risk Doesn&#x27;t Mean Acting on It" data-zh="查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？">查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？</strong></a>
-            <a class="note-pager-card note-pager-next" href="cold-takeover-silent-migration.html"><span class="note-pager-dir" data-en="Next note →" data-zh="下一篇研究笔记 →">Next note →</span><strong data-en="Cold Takeover and Silent Migration: Why 16 of 21 Models Lose Money Without Handoff Notes" data-zh="没有交接笔记的凌晨告警：为什么 21 款模型里有 16 款在「冷接管」中亏损？">没有交接笔记的凌晨告警：为什么 21 款模型里有 16 款在「冷接管」中亏损？</strong></a>
+            <a class="note-pager-card note-pager-next" href="cold-takeover-silent-migration.html"><span class="note-pager-dir" data-en="Next note →" data-zh="下一篇研究笔记 →">Next note →</span><strong data-en="Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes" data-zh="没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？">没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？</strong></a>
           </nav>
         </div>
       </div>

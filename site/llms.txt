@@ -7,7 +7,7 @@
 - Source Repository: https://github.com/UAIRI/SPOF-Bench
 - Preprint & Archival Artifact (Zenodo Concept DOI): https://doi.org/10.5281/zenodo.25221039
 - PyPI Package: https://pypi.org/project/spof-bench/ (`pip install spof-bench`)
-- Version: v0.7.4 (frozen v0.7.0 packs + v0.7.2 stress companion pack with deterministic offline replay)
+- Version: v0.7.5 (frozen v0.7.0 packs + v0.7.2 stress companion pack with deterministic offline replay)
 - Full documentation in one file: https://spof-bench.uairi.org/llms-full.txt
 
 ## Primary Leaderboard (Core Base-64, v0.7.0 — 22 Verified Models, Matched B=4/5 Probing Budget)
@@ -78,11 +78,11 @@ Reference policies (non-LLM): Balanced-Ref `+$726.3k` (full-graph reference, not
 
 ## Research Notes
 
-- [Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk](https://spof-bench.uairi.org/notes/context-distraction.html): On 2-hop dependency games, 5 of 11 zero-CoT decision models score higher with 5 budgeted checks than when handed all 50 disclosures inline.
+- [Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk](https://spof-bench.uairi.org/notes/context-distraction.html): Across 12 decision models, full context yields positive average information rent (+$41.6k, p = 0.044), yet 5 models show negative 2-hop point deltas—anchored by GPT-6 Luna's statistically significant full-context panic collapse (-$102.4k, p < 0.0001).
 - [How a $0.37 Zero-CoT Model Ties a $28.77 Reasoning LLM—And Where System-2 Still Wins](https://spof-bench.uairi.org/notes/fast-vs-slow-economics.html): Under identical 4–5 check budgets, Perplexity Decider V1.2 ties Qwen4-Max at 1/78th the cost and leads backup selectivity—while frontier System-2 LLMs keep the edge on 2-hop migrations and cold crises.
-- [The Diagnosis-to-Action Gap: Why Finding the Risk Doesn't Mean Acting on It](https://spof-bench.uairi.org/notes/diagnosis-action-gap.html): In Game #038, two frontier LLMs log the exact same shared upstream while healthy—yet diverge by $582k once it fails. Across 21 models, screening accuracy and execution discipline rarely align.
-- [Generational Evolution Under a Microscope: What Model Upgrades Actually Fix](https://spof-bench.uairi.org/notes/generational-evolution.html): Pairing predecessors and successors on 64 frozen games exposes five distinct upgrade mechanisms—from slashing panic exits to unlocking active loss cutting.
-- [Cold Takeover and Silent Migration: Why 16 of 21 Models Lose Money Without Handoff Notes](https://spof-bench.uairi.org/notes/cold-takeover-silent-migration.html): When handoff notes vanish or 2-hop relays quietly rewire mid-game, most agents keep acting on stale assumptions—and only Gemini 4 Neon holds near-zero 2-hop decay.
+- [The Diagnosis-to-Action Gap: Why Finding the Risk Doesn't Mean Acting on It](https://spof-bench.uairi.org/notes/diagnosis-action-gap.html): In Game #038, two frontier LLMs log the exact same shared upstream while healthy—yet diverge by $582k once it fails. Across 22 models, screening accuracy and execution discipline rarely align.
+- [Generational Evolution Under a Microscope: What Model Upgrades Actually Fix](https://spof-bench.uairi.org/notes/generational-evolution.html): Pairing predecessors and successors on 64 frozen games exposes distinct upgrade mechanisms across 7 family diffs—from slashing panic exits to unlocking active loss cutting.
+- [Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes](https://spof-bench.uairi.org/notes/cold-takeover-silent-migration.html): Without handoff notes (n = 4 exploratory D3 games) or when 2-hop vendor routes shift mid-game, most agents lose ground—while Gemini 4 Neon and Drex Max V2 lead 2-hop retention.
 - [Designing a Contamination-Resistant, Replay-Verified Agent Benchmark](https://spof-bench.uairi.org/notes/benchmark-design-verification.html): Dual co-primary endpoints, ten automated leakage gates, 22 economic perturbations, and compact CI-replayable submissions verified to exact 0.0000 parity.
 
 ## Machine-Readable Data

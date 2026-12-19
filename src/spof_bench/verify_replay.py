@@ -858,7 +858,7 @@ def load_eval_payload(
         remaining_bytes = DEFAULT_MAX_DECOMPRESSED_BYTES
         try:
             with zipfile.ZipFile(eval_path, "r") as zf:
-                validate_zip_archive_limits(
+                infos = validate_zip_archive_limits(
                     zf,
                     archive_path=eval_path,
                     max_entries=DEFAULT_MAX_ZIP_ENTRIES,
@@ -866,11 +866,12 @@ def load_eval_payload(
                     max_total_bytes=DEFAULT_MAX_DECOMPRESSED_BYTES,
                 )
                 limits_validated = True
-                names = sorted(zf.namelist())
-                if "header.json" in names:
+                info_by_name = {info.filename: info for info in infos}
+                names = sorted(info_by_name.keys())
+                if "header.json" in info_by_name:
                     hdr_text, hdr_bytes = read_zip_entry_text_bounded(
                         zf,
-                        zf.getinfo("header.json"),
+                        info_by_name["header.json"],
                         archive_path=eval_path,
                         max_entry_bytes=DEFAULT_MAX_ZIP_ENTRY_BYTES,
                         remaining_total_bytes=remaining_bytes,
@@ -896,7 +897,7 @@ def load_eval_payload(
                     if name.startswith("samples/") and name.endswith(".json"):
                         sample_text, sample_bytes = read_zip_entry_text_bounded(
                             zf,
-                            zf.getinfo(name),
+                            info_by_name[name],
                             archive_path=eval_path,
                             max_entry_bytes=DEFAULT_MAX_ZIP_ENTRY_BYTES,
                             remaining_total_bytes=remaining_bytes,

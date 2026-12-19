@@ -56,8 +56,12 @@ CURATED_PEERS: dict[str, list[tuple[str, str, str]]] = {
         ("gemini-4-neon", "#1 Overall · Frontier LLM", "总榜第一 · 前沿大模型"),
         ("qwen4-max", "Closest LLM Peer", "最接近工具调用大模型"),
         ("clef-2-dm", "#2 Decision Model", "决策模型第二"),
-        ("drex-max-finance-dm", "#3 Decision Model", "决策模型第三"),
-        ("gemini-decision-2-dm", "#2 Backup Selectivity", "备份选择性第二"),
+        (
+            "drex-max-v2-dm",
+            "#3 Decision Model · #2 Selectivity",
+            "决策模型第三 · 备份选择性第二",
+        ),
+        ("gemini-decision-2-dm", "#3 Backup Selectivity", "备份选择性第三"),
     ],
     "deepseek-v4.1-flash-isoquant": [
         (
@@ -1147,11 +1151,19 @@ def _render_nav_html(prefix: str = "../") -> str:
       <div class="nav-links">
         <a href="{prefix}index.html" data-i18n="nav.leaderboard">Leaderboard</a>
         <a href="index.html" class="active" aria-current="page" data-en="Models" data-zh="模型档案">Models</a>
-        <a href="{prefix}notes/index.html" data-i18n="nav.notes">Notes</a>
         <a href="{prefix}replays.html" data-i18n="nav.replays">Case studies</a>
-        <a href="{prefix}play.html" data-i18n="nav.play">Try a round</a>
-        <a href="{prefix}methodology.html" data-i18n="nav.methodology">Methodology</a>
         <a href="{prefix}submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">More</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="{prefix}notes/index.html" data-i18n="nav.notes">Notes</a>
+            <a href="{prefix}play.html" data-i18n="nav.play">Try a round</a>
+            <a href="{prefix}methodology.html" data-i18n="nav.methodology">Methodology</a>
+          </div>
+        </div>
       </div>
       <div class="nav-right">
         <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">

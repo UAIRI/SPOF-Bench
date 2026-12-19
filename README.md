@@ -40,7 +40,7 @@ Frontier reasoning models take the top three spots under the matched probing bud
 
 Single-pass System-1 decision models close much of the gap without chain-of-thought generation. Running in interactive mode under the same check budget, Perplexity Decider V1.2 nearly matches third-place Qwen4-Max at over a hundred times lower cost than Gemini 4 Neon, and Clef 2 outperforms more than half of all tool-calling LLMs. Dumping every disclosure into context does not always help: on 2-hop games, five of the twelve decision models score higher under budgeted probing than in full-context ablations, where extra context distracts the model and encourages over-hedging.
 
-Pre-signing detection alone does not protect portfolio wealth. Several models screen candidate vendors well yet fail to cut losses once active contracts degrade. When models start mid-stream with no handoff notes in Cold Takeover games, only five of the 22 models finish positive.
+Pre-signing detection alone does not protect portfolio wealth. Several models screen candidate vendors well yet fail to cut losses once active contracts degrade. When models start mid-stream with no handoff notes in the exploratory Cold Takeover split (`n = 4` D3 games), only five of the 22 models finish positive.
 
 | Model | Track | Net Gain | Cost / Footprint | Highlight |
 | :--- | :--- | :--- | :--- | :--- |
@@ -60,7 +60,7 @@ See the preprint and [spof-bench.uairi.org](https://spof-bench.uairi.org/) for f
 
 ### Install
 
-Frozen `v0.7.0` packs (`core`, `mini`, `clean4t0`) ship inside the PyPI wheel, so you can run an offline smoke test right after installing.
+Frozen `v0.7.x` packs (`core`, `core_stress`, `mini`, `clean4t0`) ship inside the PyPI wheel, so you can run an offline smoke test right after installing.
 
 ```bash
 pip install spof-bench

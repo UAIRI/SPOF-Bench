@@ -60,7 +60,7 @@ Consultez la prépublication et [spof-bench.uairi.org](https://spof-bench.uairi.
 
 ### Installation
 
-Les packs figés `v0.7.0` (`core`, `mini`, `clean4t0`) sont inclus dans le paquet PyPI, permettant un test hors ligne dès l'installation.
+Les packs figés `v0.7.x` (`core`, `core_stress`, `mini`, `clean4t0`) sont inclus dans le paquet PyPI, permettant un test hors ligne dès l'installation.
 
 ```bash
 pip install spof-bench

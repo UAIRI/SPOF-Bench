@@ -28,6 +28,7 @@ artifacts/*.ckpt.jsonl
 artifacts/eval_*.json
 artifacts/smoke_*.json
 logs/
+eee_submission/
 *.tmp
 
 # OS / Editor junk

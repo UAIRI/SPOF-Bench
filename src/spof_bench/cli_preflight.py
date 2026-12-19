@@ -681,6 +681,7 @@ def build_llm_backend(
             allow_insecure_http=allow_insecure_http,
             rpm_cap=rpm_cap,
             max_price=max_price,
+            is_openrouter=True,
         )
 
     if prov == "openai":

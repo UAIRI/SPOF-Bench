@@ -164,9 +164,9 @@ jobs:
       - name: Replay-verify submitted leaderboard runs (0.0000 parity gate)
         run: |
           shopt -s nullglob
-          subs=(results/submissions/*.submission.json)
+          subs=(results/submissions/*.submission.json results/submissions_fullctx/*.submission.json)
           if [ ${#subs[@]} -eq 0 ]; then
-            echo "No submission files found under results/submissions/"
+            echo "No submission files found under results/submissions/ or results/submissions_fullctx/"
             exit 0
           fi
           for f in "${subs[@]}"; do

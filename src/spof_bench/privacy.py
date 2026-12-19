@@ -82,8 +82,14 @@ PRIVACY_RULES: tuple[PrivacyRule, ...] = (
         category="secret",
         placeholder="[REDACTED_SECRET]",
         pattern=re.compile(
-            r"(?i)[?&](?:api[_-]?key|token|secret|password|sig|access_token)=[^&\s\"'<>)}\]]+"
+            r"(?i)[?&](?:api[_-]?key|key|auth|token|secret|password|sig|access_token)=[^&\s\"'<>)}\]]+"
         ),
+    ),
+    PrivacyRule(
+        name="url_userinfo",
+        category="secret",
+        placeholder="[REDACTED_SECRET]",
+        pattern=re.compile(r"(?i)\bhttps?://[^/\s:@\"'<>]+:[^/\s@\"'<>]+@"),
     ),
     PrivacyRule(
         name="jwt_token",
@@ -113,7 +119,11 @@ PRIVACY_RULES: tuple[PrivacyRule, ...] = (
             r"|AIza[0-9A-Za-z_-]{35}"
             r"|xox[baprs]-[0-9A-Za-z-]{10,}"
             r"|hf_[A-Za-z0-9]{20,}"
+            r"|pplx-[A-Za-z0-9]{20,}"
+            r"|xai-[A-Za-z0-9]{20,}"
+            r"|gsk_[A-Za-z0-9]{20,}"
             r"|(?:sk|pk|rk)_(?:live|test)_[0-9A-Za-z]{16,}"
+            r"|TYPESAFE_API_KEY\s*=\s*['\"]?[A-Za-z0-9._-]{8,}['\"]?"
             r")\b"
         ),
     ),
@@ -151,6 +161,8 @@ PRIVACY_RULES: tuple[PrivacyRule, ...] = (
         pattern=re.compile(
             r"(?:"
             r"(?<![A-Za-z0-9_])/(?:Users|home)/[A-Za-z0-9._-]+(?:/[^\s\"'`,;)}\]]*)?"
+            r"|(?<![A-Za-z0-9_])/Volumes/[A-Za-z0-9._-]+(?:/[^\s\"'`,;)}\]]*)?"
+            r"|(?<![A-Za-z0-9_])/mnt/[a-zA-Z]/(?:Users|users)/[A-Za-z0-9._-]+(?:/[^\s\"'`,;)}\]]*)?"
             r"|(?<![A-Za-z0-9_])(?i:[A-Za-z]:(?:\\|/)users(?:\\|/)[A-Za-z0-9._-]+(?:(?:\\|/)[^\s\"'`,;)}\]]*)?)"
             r")"
         ),

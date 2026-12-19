@@ -82,11 +82,19 @@
       <div class="nav-links">
         <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
         <a href="models/index.html" data-i18n="nav.models">Models</a>
-        <a href="notes/index.html" data-i18n="nav.notes">Notes</a>
         <a href="replays.html" data-i18n="nav.replays">Case studies</a>
-        <a href="play.html" class="active" aria-current="page" data-i18n="nav.play">Try a round</a>
-        <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
         <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger active" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">More</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="notes/index.html" data-i18n="nav.notes">Notes</a>
+            <a href="play.html" class="active" aria-current="page" data-i18n="nav.play">Try a round</a>
+            <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
+          </div>
+        </div>
       </div>
       <div class="nav-right">
         <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">

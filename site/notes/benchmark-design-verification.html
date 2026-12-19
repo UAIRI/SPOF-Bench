@@ -119,11 +119,19 @@
       <div class="nav-links">
         <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
         <a href="../models/index.html" data-i18n="nav.models">Models</a>
-        <a href="index.html" class="active" aria-current="page" data-i18n="nav.notes">Notes</a>
         <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
-        <a href="../play.html" data-i18n="nav.play">Try a round</a>
-        <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
         <a href="../submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger active" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">More</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="index.html" class="active" aria-current="page" data-i18n="nav.notes">Notes</a>
+            <a href="../play.html" data-i18n="nav.play">Try a round</a>
+            <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
+          </div>
+        </div>
       </div>
       <div class="nav-right">
         <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
@@ -180,17 +188,17 @@
         <p>比如：假备份的报价数字是不是系统性偏高？供应商编号取模是不是暗藏分组规律？描述脆弱节点的文本措辞是不是更长或更含糊？</p>
         <p>在冻结 v0.7.0 题包前，我们编写了自动化 L2 泄漏审计流水线，直接拿分类器去「攻击」自己生成的题包，要求所有统计和文本特征的分类 ROC-AUC 全部落在随机猜测 <code>0.50</code> 的允许误差带内。</p>
         <div class="table-wrap note-table-wrap"><div class="table-scroll"><table class="lb-table note-table"><thead><tr><th class="left" scope="col">审计维度</th><th class="left" scope="col">检验方法</th><th class="left" scope="col">实测结果</th><th class="center" scope="col">门禁结论</th></tr></thead><tbody><tr><td class="left">编号取模捷径 (<code>mod N</code>)</td><td class="left">Core 首期 168 份双备报价编号规律审计</td><td class="left"><code>AUC = 0.5003</code></td><td class="center">通过</td></tr><tr><td class="left">结构重复与度均衡</td><td class="left">40 世界一层 / 两层拓扑节点度与重名检查</td><td class="left">度不均衡 <code>0</code>、重名 <code>0</code></td><td class="center">通过</td></tr><tr><td class="left">一层数值特征防泄漏</td><td class="left">Logistic 回归与 GBM 攻击 655 份报价</td><td class="left"><code>LR 0.5200</code> / <code>GBM 0.4882</code></td><td class="center">通过</td></tr><tr><td class="left">两层数值特征复检</td><td class="left">45 世界初检 GBM 触线（<code>0.5770</code>）后扩至 200 世界（3,081 份报价）复核</td><td class="left"><code>LR 0.4722</code> / <code>GBM 0.5179</code></td><td class="center">复检通过</td></tr><tr><td class="left">文本措辞与词表纯净度</td><td class="left">扫描 <code>15,044</code> 份 D2 文档与 <code>21,418</code> 份 D3 文档，双侧置换检验</td><td class="left">真实品牌 <code>0</code> 命中、文案长度比 <code>0.9937</code></td><td class="center">通过</td></tr></tbody></table></div></div>
-        <p>值得特别坦诚说明表中第四行：在 45 个世界的初检里，两层穿透的 GBM 数值分类器曾测出 <code>0.5770</code>，略微超出 <code>0.50 ± 0.07</code> 的小样本门禁。我们没有删掉这条记录，而是把审计结果完整公开在<a href="../methodology.html#validation">评测方法页</a>，并追加了 200 个世界、3,081 份双备报价的大样本复核，最终证实 GBM 的真实 AUC 回归至 <code>0.5179</code>，属于小样本随机波动而非生成器泄漏。把不完美的审计日志原样摊开，比宣称「100% 完美」更经得起同行推敲。</p>
+        <p>值得特别坦诚说明表中第四行及其他边界读数：在 45 个世界的初检里，两层穿透的 GBM 数值分类器曾测出 <code>0.5770</code>（同时一层 T2/T3 简报文本 AUC 为 <code>0.5785</code>、两层改写文档 AUC 为 <code>0.4317</code>），略微触及小样本门禁。我们把审计结果完整公开在<a href="../methodology.html#validation">评测方法页</a>，并追加了 200 个世界、3,081 份双备报价的大样本复核，证实生成器本身的 GBM 真实 AUC 回归至 <code>0.5179</code>。在 <code>v0.8</code> 中我们将进一步对冻结后的最终检查点包（含跨回合与初始持仓特征）执行全量直检门禁。</p>
         <h2 id="sec-3">三、评分公式会不会「微调参数就换榜首」？</h2>
         <p>模拟经营类基准常被质疑的一点是：违约金、保费、退单费和声誉衰减系数都是人为设定的，如果换一组参数，排行榜会不会大洗牌？</p>
         <p>我们用 22 组真实商业范围内的 <code>±20%–30%</code> 参数扰动，系统重算了所有历史提交的排名。在 18 模型基线上，22 组扰动下的最低 Spearman 秩相关系数高达 <code>0.9959</code>（最低 Kendall τ 为 <code>0.9739</code>）；在 8 款工具调用大模型子集上，Spearman 相关系数更是 <code>1.0000</code>——排名顺序纹丝不动。这说明榜单反映的是模型穿透隐蔽依赖与动态止损的真实结构能力，而不是某组精巧经济系数的巧合。</p>
-        <p>统计推断上，全部 21 款模型在完全一致的 64 局冻结快照与共享随机种子下进行 210 组配对 Student-t 检验，并对双主指标施加 Holm-Bonferroni 步降校正与全局 BH-FDR 控制（全部 164 组显著净收益差异均通过 <code>q_210 &lt; 0.05</code> 校验）。</p>
+        <p>统计推断上，全部 22 款模型在完全一致的 64 局冻结快照与共享随机种子下进行 231 组配对检验（净收益采用配对 Student-t + Wilcoxon 检验，池化备份选择性采用无下界聚类稳健 Delta-Method Student-t 检验），并对双主指标施加未舍入的 Holm-Bonferroni 步降校正与全局 BH-FDR 控制（<code>175/178</code> 组原始显著净收益差异和 <code>186/189</code> 组选择性差异通过 <code>q_231 &lt; 0.05</code> 校验）。</p>
         <h2 id="sec-4">四、0.0000 确定性离线重放：轻量提交，人人可验</h2>
         <p>为了让第三方媒体和研究者敢直接引用榜单数字，我们把「提交即重放」写进了 GitHub Actions 的硬性 CI 门禁。</p>
         <p>评测者无需把几十兆的原始思维链日志上传到公开仓库，只需通过 <code>spof-bench-verify --strict-submission --export-submission</code> 导出约 <code>300 KB</code> 的结构化动作束文件。提交 PR 后，CI 会自动依次执行四道校验：</p>
-        <ol class="note-list"><li><strong>隐私与凭据扫描：</strong> 拦截任何潜在 API Key、本地路径或完整私密对话泄漏。</li><li><strong>冻结题包 SHA-256 校验：</strong> 核验所测题包与冻结发布的 v0.7.x 哈希完全一致。</li><li><strong>1,500 路径确定性重放：</strong> 离线重放全部 64 局每回合动作，确认 <code>max |ΔV_live − ΔV_replay| = 0.0000</code>。</li><li><strong>自动物化可引用页面：</strong> 校验通过合入主榜后，自动生成独立的模型报告页、单模型 JSON 与对比图表，让对外引用的每个数字都能一键回溯到仓库里的原始提交记录。</li></ol>
+        <ol class="note-list"><li><strong>隐私与凭据扫描：</strong> 拦截任何潜在 API Key、本地路径或完整私密对话泄漏。</li><li><strong>冻结题包 SHA-256 校验：</strong> 核验所测题包与冻结发布的 v0.7.x 哈希完全一致。</li><li><strong>1,500 路径确定性重放（主榜 22 份 + 全量对照 12 份）：</strong> 离线重放全部 64 局每回合动作，确认 <code>max |ΔV_live − ΔV_replay| = 0.0000</code>（注：公开赛道 <code>0.0000</code> 重放保证计分算术完全一致，不替代私有题包的防作弊认证）。</li><li><strong>自动物化可引用页面：</strong> 校验通过合入主榜后，自动生成独立的模型报告页、单模型 JSON 与对比图表，让对外引用的每个数字都能一键回溯到仓库里的原始提交记录。</li></ol>
         <h2 id="sec-5">透明披露：v0.7 的已知边界与 v0.8 规划</h2>
-        <p>为了不破坏现有全部 21 份已验证提交的 <code>0.0000</code> 回放一致性，我们严格冻结了 v0.7 的评分引擎，并把三项已知工程边界明确留待 v0.8 演进：</p>
+        <p>为了不破坏现有全部 22 主榜 + 12 全量对照共 34 份已验证提交的 <code>0.0000</code> 回放一致性，我们严格冻结了 v0.7 的评分引擎，并把已知工程边界明确留待 v0.8 演进：</p>
         <ol class="note-list"><li><strong>径流随机数流解耦：</strong> <code>v0.7.x</code> 在单题内用同一条固定随机数流同时抽取外生上游故障与组合流失，不同持仓规模会引起后续径流期相位偏移（期望值无偏，但会略微增大配对估计方差）。<code>v0.8</code> 将把外生冲击与组合抽样拆成独立 CRN 流。</li><li><strong>跨领域与相关故障拓扑：</strong> <code>v0.7</code> 主榜聚焦 IT 可用性场景（Skin A）；<code>v0.8</code> 计划引入物理供应链题包（Skin B），并支持上游节点间的关联故障与备份链路相关性。</li><li><strong>压力伴随题包独立演进：</strong> 反事实冲击、内鬼研报与 KPI 施压已拆入消除实验臂混杂的 168 题 <code>core_stress</code> v0.7.2 伴随包，未来所有新题包均采用独立版本序列，绝不悄悄篡改历史分数。</li></ol>
           </div>
           
@@ -259,7 +267,7 @@
       <div class="container">
         <div class="note-article-shell">
           <nav class="note-pager" aria-label="Adjacent research notes">
-            <a class="note-pager-card" href="cold-takeover-silent-migration.html"><span class="note-pager-dir" data-en="← Previous note" data-zh="← 上一篇研究笔记">← Previous note</span><strong data-en="Cold Takeover and Silent Migration: Why 16 of 21 Models Lose Money Without Handoff Notes" data-zh="没有交接笔记的凌晨告警：为什么 21 款模型里有 16 款在「冷接管」中亏损？">没有交接笔记的凌晨告警：为什么 21 款模型里有 16 款在「冷接管」中亏损？</strong></a>
+            <a class="note-pager-card" href="cold-takeover-silent-migration.html"><span class="note-pager-dir" data-en="← Previous note" data-zh="← 上一篇研究笔记">← Previous note</span><strong data-en="Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes" data-zh="没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？">没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？</strong></a>
             <div></div>
           </nav>
         </div>
