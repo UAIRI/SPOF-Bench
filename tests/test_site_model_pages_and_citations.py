@@ -5,12 +5,11 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import struct
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
-
-from PIL import Image
 
 from spof_bench.privacy import scan_json_file
 
@@ -28,6 +27,17 @@ CITED_BY_HTML = SITE_DIR / "cited-by.html"
 SITEMAP_XML = SITE_DIR / "sitemap.xml"
 LLMS_TXT = SITE_DIR / "llms.txt"
 BUILD_MODEL_PAGES_SCRIPT = REPO_ROOT / "scripts" / "build_model_pages.py"
+
+
+def _read_png_dimensions(path: Path) -> tuple[int, int]:
+    """Read (width, height) from a PNG IHDR header using only the standard library."""
+    header = path.read_bytes()[:24]
+    assert len(header) == 24 and header[:8] == b"\x89PNG\r\n\x1a\n", (
+        f"{path.name} is not a valid PNG file"
+    )
+    assert header[12:16] == b"IHDR", f"{path.name} missing IHDR chunk"
+    width, height = struct.unpack(">II", header[16:24])
+    return int(width), int(height)
 
 
 def _resolve_site_route(site_dir: Path, ref: str, *, page_dir: Path) -> Path | None:
@@ -167,8 +177,8 @@ def test_all_models_have_verified_html_json_svg_and_sitemap_entries() -> None:
         assert json_path.is_file(), f"Missing model JSON: {json_path}"
         assert svg_path.is_file(), f"Missing model SVG chart: {svg_path}"
         assert og_path.is_file(), f"Missing model OG PNG card: {og_path}"
-        with Image.open(og_path) as im:
-            assert im.size == (1200, 630), f"{og_path.name} wrong dimensions: {im.size}"
+        dims = _read_png_dimensions(og_path)
+        assert dims == (1200, 630), f"{og_path.name} wrong dimensions: {dims}"
 
         # HTML structural, CSP, copy-target, Schema.org, semantic <details>, and clean route checks (EN & ZH)
         for cur_path, expected_lang, expected_canon in (
@@ -323,6 +333,10 @@ def test_model_page_generation_is_deterministic(tmp_path: Path) -> None:
     mod = _load_model_builder()
     bench = json.loads(BENCHMARK_JSON.read_text(encoding="utf-8"))
 
+    has_og_deps = (
+        importlib.util.find_spec("matplotlib") is not None
+        and importlib.util.find_spec("PIL") is not None
+    )
     tmp_site = tmp_path / "site"
     mod.build_all_model_pages(
         bench,
@@ -334,6 +348,7 @@ def test_model_page_generation_is_deterministic(tmp_path: Path) -> None:
         en_index_path=SITE_DIR / "index.html",
         i18n_js_path=SITE_DIR / "assets" / "i18n.js",
         update_sitemap=True,
+        generate_og_pngs=has_og_deps,
     )
 
     assert (tmp_site / "sitemap.xml").read_text(
@@ -370,9 +385,10 @@ def test_model_page_generation_is_deterministic(tmp_path: Path) -> None:
         assert (tmp_site / "assets" / "charts" / f"{sample_key}.svg").read_text(
             encoding="utf-8"
         ) == (CHARTS_DIR / f"{sample_key}.svg").read_text(encoding="utf-8")
-        assert (tmp_site / "assets" / "og" / f"{sample_key}.png").read_bytes() == (
-            OG_DIR / f"{sample_key}.png"
-        ).read_bytes()
+        if has_og_deps:
+            assert (tmp_site / "assets" / "og" / f"{sample_key}.png").read_bytes() == (
+                OG_DIR / f"{sample_key}.png"
+            ).read_bytes()
 
 
 def test_cited_by_standalone_page_and_parity() -> None:

@@ -3192,6 +3192,7 @@ def build_all_model_pages(
     en_index_path: Path | None = None,
     i18n_js_path: Path | None = None,
     update_sitemap: bool = True,
+    generate_og_pngs: bool = True,
 ) -> dict[str, Any]:
     """Generate EN/ZH per-model HTML pages, ZH home page, OG PNGs, JSON exports, SVG charts, and sitemap."""
     resolved_data_dir = data_dir if data_dir is not None else site_dir / "data"
@@ -3290,17 +3291,18 @@ def build_all_model_pages(
         svg_path.write_text(svg_text, encoding="utf-8")
         written_svg.append(svg_path)
 
-        # 2. Per-model 1200x630 PNG OG card
-        og_png_path = render_model_og_png(
-            model=model,
-            rank_overall=rank_overall,
-            n_models=len(models),
-            peers=peers,
-            baselines_by_key=baselines_by_key,
-            canonical_url=canonical_url,
-            out_path=og_dir / f"{mkey}.png",
-        )
-        written_og_png.append(og_png_path)
+        # 2. Per-model 1200x630 PNG OG card (requires optional matplotlib + Pillow)
+        if generate_og_pngs:
+            og_png_path = render_model_og_png(
+                model=model,
+                rank_overall=rank_overall,
+                n_models=len(models),
+                peers=peers,
+                baselines_by_key=baselines_by_key,
+                canonical_url=canonical_url,
+                out_path=og_dir / f"{mkey}.png",
+            )
+            written_og_png.append(og_png_path)
 
         # 3. Single-model compact JSON
         model_json_payload = {
