@@ -262,12 +262,16 @@ def test_run_fork_item_async_concurrency_low_event_loop_lag_and_parity():
     concurrent_outputs, lags_ms = asyncio.run(_run_concurrent())
 
     # Without executor offloading, 32 concurrent base items block the loop for >600 ms
-    # (median >20 ms). Offloading keeps median lag near ~1 ms and max lag well below 150 ms.
+    # (median >20 ms). Offloading keeps median lag near ~1 ms and p95 low, though shared
+    # 2-vCPU CI runners can see isolated single-sample GC/scheduling spikes (~150-200 ms).
     assert len(lags_ms) >= 20
+    sorted_lags = sorted(lags_ms)
+    p95_lag = sorted_lags[min(len(sorted_lags) - 1, int(0.95 * len(sorted_lags)))]
     assert statistics.median(lags_ms) < 15.0, (
         f"Median event-loop lag too high: {statistics.median(lags_ms):.2f}ms"
     )
-    assert max(lags_ms) < 150.0, f"Max event-loop lag too high: {max(lags_ms):.2f}ms"
+    assert p95_lag < 75.0, f"p95 event-loop lag too high: {p95_lag:.2f}ms"
+    assert max(lags_ms) < 400.0, f"Max event-loop lag too high: {max(lags_ms):.2f}ms"
 
     # Verify exact 0.000000 parity against BenchmarkRunner.run_item() and sequential async runs
     sync_runner = BenchmarkRunner(

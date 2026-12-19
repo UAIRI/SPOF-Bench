@@ -229,7 +229,8 @@ def test_archive_duplicate_zip_entry_rejected(tmp_path: Path) -> None:
     zpath = tmp_path / "dup.eval"
     with zipfile.ZipFile(zpath, "w") as zf:
         zf.writestr("header.json", "{}")
-        zf.writestr("header.json", '{"spoofed": true}')
+        with pytest.warns(UserWarning, match="Duplicate name"):
+            zf.writestr("header.json", '{"spoofed": true}')
     with pytest.raises(ValueError, match="duplicate entry"):
         validate_zip_file_limits(zpath)
 
