@@ -1,6 +1,6 @@
 # SPOF-Bench
 
-> An eight-round simulated operations benchmark by UAIRI (Universal Artificial Intelligence Research Institute) for evaluating whether tool-calling LLM agents and System-1 decision models detect and manage hidden single points of failure under a fixed check budget.
+> An AI benchmark by UAIRI (Universal Artificial Intelligence Research Institute) for detecting and managing hidden single points of failure across tool-calling LLM agents and System-1 decision models under a fixed check budget.
 
 - Canonical URL: https://spof-bench.uairi.org/
 - Parent Organization: https://uairi.org/ (Universal Artificial Intelligence Research Institute, Inc.)

@@ -12,7 +12,7 @@ Copyright: © 2026 Universal Artificial Intelligence Research Institute, Inc.
 
 ## 1. Overview
 
-SPOF-Bench evaluates how tool-calling LLM agents and System-1 decision models identify and manage hidden single points of failure in an eight-round simulated operating environment. Two vendors presented as mutual backups may depend on the same hidden upstream provider, so one upstream outage takes down both paths simultaneously.
+SPOF-Bench evaluates how tool-calling LLM agents and System-1 decision models identify and manage hidden single points of failure in a simulated operating environment. Two vendors presented as mutual backups may depend on the same hidden upstream provider, so one upstream outage takes down both paths simultaneously.
 
 Unlike benchmarks focused on post-incident troubleshooting or static multi-hop QA, SPOF-Bench requires agents to:
 1. Verify vendor dependencies under a fixed check budget before signing (4 checks/round in 1-hop games; 5 checks/round in 2-hop games).
