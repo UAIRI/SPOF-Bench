@@ -285,6 +285,8 @@ class _HTTPDecisionClient(DecisionClient):
         total_in = 0
         total_out = 0
         total_ms = 0
+        total_cost = 0.0
+        has_cost = False
         model_ver: str | None = None
         for i in range(0, len(q_items), self.max_questions_per_batch):
             chunk = dict(q_items[i : i + self.max_questions_per_batch])
@@ -294,12 +296,23 @@ class _HTTPDecisionClient(DecisionClient):
             total_out += res.output_tokens
             total_ms += res.latency_ms
             model_ver = res.model_version or model_ver
+            cost_str = (res.raw_headers or {}).get("x-openrouter-cost")
+            if cost_str is not None:
+                try:
+                    total_cost += float(cost_str)
+                    has_cost = True
+                except ValueError:
+                    pass
+        merged_hdrs: dict[str, str] = {}
+        if has_cost:
+            merged_hdrs["x-openrouter-cost"] = str(total_cost)
         return DecisionBatchResponse(
             answers=merged_answers,
             input_tokens=total_in,
             output_tokens=total_out,
             latency_ms=total_ms,
             model_version=model_ver,
+            raw_headers=merged_hdrs,
         )
 
 
@@ -1646,6 +1659,12 @@ def build_cli_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Allow plaintext http:// base URLs for non-local hosts (unsafe; credentials sent unencrypted) [providers: openrouter, jev].",
     )
+    transport_group.add_argument(
+        "--max-questions-per-batch",
+        type=int,
+        default=None,
+        help="Optional maximum number of questions per API request (deterministic chunking for endpoints with tighter batch caps, e.g. 16) [providers: openrouter, jev].",
+    )
 
     model_group = ap.add_argument_group("Model and Ablations")
     model_group.add_argument(
@@ -1712,6 +1731,7 @@ def cli_main(argv: list[str] | None = None) -> None:
             api_key=api_key,
             base_url=args.base_url,
             allow_insecure_http=args.allow_insecure_http,
+            max_questions_per_batch=args.max_questions_per_batch,
         ),
         prog="spof-bench-dm",
         argv=raw_argv,

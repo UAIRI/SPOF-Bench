@@ -566,6 +566,8 @@ def build_llm_backend(
     api_mode: str = "auto",
     allow_empty_api_key: bool | None = None,
     allow_insecure_http: bool = False,
+    rpm_cap: float | None = None,
+    max_price: float | None = None,
 ) -> LLMBackend:
     """Shared CLI backend factory with consistent flag wiring and unsupported-flag validation."""
     prov = provider.strip().lower()
@@ -604,6 +606,10 @@ def build_llm_backend(
             unsupported.append("--allow-empty-api-key")
         if allow_insecure_http:
             unsupported.append("--allow-insecure-http")
+        if rpm_cap is not None:
+            unsupported.append("--rpm-cap")
+        if max_price is not None:
+            unsupported.append("--max-price")
     elif prov == "openrouter":
         if thinking_budget is not None:
             unsupported.append("--thinking-budget")
@@ -612,6 +618,8 @@ def build_llm_backend(
     elif prov == "openai":
         if thinking_budget is not None:
             unsupported.append("--thinking-budget")
+        if max_price is not None:
+            unsupported.append("--max-price")
     elif prov == "anthropic":
         if service_tier is not None:
             unsupported.append("--service-tier")
@@ -623,6 +631,10 @@ def build_llm_backend(
             unsupported.append("--api-mode")
         if allow_empty_api_key:
             unsupported.append("--allow-empty-api-key")
+        if rpm_cap is not None:
+            unsupported.append("--rpm-cap")
+        if max_price is not None:
+            unsupported.append("--max-price")
     elif prov == "gemini":
         if no_stream:
             unsupported.append("--no-stream")
@@ -634,6 +646,10 @@ def build_llm_backend(
             unsupported.append("--api-mode")
         if allow_empty_api_key:
             unsupported.append("--allow-empty-api-key")
+        if rpm_cap is not None:
+            unsupported.append("--rpm-cap")
+        if max_price is not None:
+            unsupported.append("--max-price")
 
     if unsupported:
         raise ValueError(
@@ -663,6 +679,8 @@ def build_llm_backend(
             allow_empty_api_key=bool(allow_empty_api_key),
             api_mode=norm_api_mode,
             allow_insecure_http=allow_insecure_http,
+            rpm_cap=rpm_cap,
+            max_price=max_price,
         )
 
     if prov == "openai":
@@ -680,6 +698,7 @@ def build_llm_backend(
             api_mode=norm_api_mode,
             service_tier=service_tier,
             allow_insecure_http=allow_insecure_http,
+            rpm_cap=rpm_cap,
         )
 
     if prov == "anthropic":
@@ -726,6 +745,7 @@ def build_dm_client(
     api_key: str | None = None,
     base_url: str | None = None,
     allow_insecure_http: bool = False,
+    max_questions_per_batch: int | None = None,
 ) -> DecisionClient:
     """Shared Decision Model client factory with upfront unsupported-flag validation."""
     from .decision_model import (
@@ -744,6 +764,8 @@ def build_dm_client(
             unsupported.append("--base-url")
         if allow_insecure_http:
             unsupported.append("--allow-insecure-http")
+        if max_questions_per_batch is not None:
+            unsupported.append("--max-questions-per-batch")
 
     if unsupported:
         raise ValueError(
@@ -757,12 +779,19 @@ def build_dm_client(
     if not resolved_model:
         raise ValueError(f"--model is required for provider '{prov}'.")
 
+    if max_questions_per_batch is not None and max_questions_per_batch <= 0:
+        raise ValueError(
+            f"--max-questions-per-batch must be >= 1, got {max_questions_per_batch}."
+        )
+    batch_size = max_questions_per_batch if max_questions_per_batch is not None else 120
+
     if prov == "jev":
         return TypeSafeJevClient(
             model_name=resolved_model,
             api_key=api_key,
             base_url=base_url or "https://api.typesafe.ai/v1/systemone",
             allow_insecure_http=allow_insecure_http,
+            max_questions_per_batch=batch_size,
         )
 
     return OpenRouterDecisionsClient(
@@ -770,4 +799,5 @@ def build_dm_client(
         api_key=api_key,
         base_url=base_url or "https://openrouter.ai/api/alpha/decisions",
         allow_insecure_http=allow_insecure_http,
+        max_questions_per_batch=batch_size,
     )

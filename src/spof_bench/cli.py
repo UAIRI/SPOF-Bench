@@ -321,6 +321,18 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["standard", "flex", "priority"],
         help="API service tier for providers supporting tiered scheduling [providers: openai, gemini].",
     )
+    transport_group.add_argument(
+        "--rpm-cap",
+        type=float,
+        default=None,
+        help="Optional maximum requests-per-minute rate limit shared across worker threads [providers: openrouter, openai].",
+    )
+    transport_group.add_argument(
+        "--max-price",
+        type=float,
+        default=None,
+        help="Optional OpenRouter provider.max_price cap in USD/M tokens for prompt and completion (pass 0 to enforce free-only endpoints) [providers: openrouter].",
+    )
 
     model_group = ap.add_argument_group("Model and Ablations")
     model_group.add_argument(
@@ -428,6 +440,8 @@ def main(argv: list[str] | None = None) -> None:
             if args.provider == "openai"
             else args.allow_empty_api_key,
             allow_insecure_http=args.allow_insecure_http,
+            rpm_cap=args.rpm_cap,
+            max_price=args.max_price,
         )
         built.validate_credentials()
         return built

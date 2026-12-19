@@ -895,6 +895,8 @@ class OpenAICompatibleBackend(LLMBackend):
         stream_include_usage: bool = True,
         service_tier: str | None = None,
         allow_insecure_http: bool = False,
+        rpm_cap: float | None = None,
+        max_price: float | None = None,
     ):
         self.model_name = model_name
         self.allow_insecure_http = bool(allow_insecure_http)
@@ -931,6 +933,34 @@ class OpenAICompatibleBackend(LLMBackend):
         self.enable_thinking = enable_thinking
         self.api_mode = api_mode.strip().lower() if api_mode else "auto"
         self.resolved_model_id: str | None = None
+        if rpm_cap is not None:
+            if not math.isfinite(rpm_cap) or rpm_cap <= 0.0:
+                raise ValueError(
+                    f"rpm_cap must be a positive finite number, got {rpm_cap!r}."
+                )
+        if max_price is not None:
+            if not math.isfinite(max_price) or max_price < 0.0:
+                raise ValueError(
+                    f"max_price must be a non-negative finite number, got {max_price!r}."
+                )
+        self.rpm_cap: float | None = float(rpm_cap) if rpm_cap is not None else None
+        self.max_price: float | None = (
+            float(max_price) if max_price is not None else None
+        )
+        self._rpm_lock = threading.Lock()
+        self._next_request_at: float = 0.0
+
+    def _wait_for_rpm_slot(self) -> None:
+        if self.rpm_cap is None:
+            return
+        min_interval = 60.0 / self.rpm_cap
+        with self._rpm_lock:
+            now = time.monotonic()
+            slot = max(now, self._next_request_at)
+            self._next_request_at = slot + min_interval
+        delay = slot - now
+        if delay > 0.0:
+            time.sleep(delay)
 
     @property
     def progress_cost_mode(self) -> str:
@@ -964,6 +994,10 @@ class OpenAICompatibleBackend(LLMBackend):
         }
         if self.service_tier:
             meta["service_tier"] = self.service_tier
+        if self.rpm_cap is not None:
+            meta["rpm_cap"] = self.rpm_cap
+        if self.max_price is not None:
+            meta["max_price"] = self.max_price
         return meta
 
     def _complete_openai_responses(
@@ -1043,6 +1077,7 @@ class OpenAICompatibleBackend(LLMBackend):
         headers = self._build_auth_headers()
         url = f"{self.base_url}/responses"
         validate_url(url, allow_insecure_http=self.allow_insecure_http)
+        self._wait_for_rpm_slot()
         req_timeout = max(240, self.timeout_s)
         req_retries = 8 if self.service_tier == "flex" else 5
         post_kwargs: dict[str, Any] = {}
@@ -1242,10 +1277,18 @@ class OpenAICompatibleBackend(LLMBackend):
             payload[tok_key] = self.max_tokens
         if self.service_tier:
             payload["service_tier"] = self.service_tier
+        if is_openrouter and self.max_price is not None:
+            payload["provider"] = {
+                "max_price": {
+                    "prompt": self.max_price,
+                    "completion": self.max_price,
+                }
+            }
 
         headers = self._build_auth_headers()
         url = f"{self.base_url}/chat/completions"
         validate_url(url, allow_insecure_http=self.allow_insecure_http)
+        self._wait_for_rpm_slot()
 
         reas_details: Any = None
         req_retries = 8 if self.service_tier == "flex" else 5
