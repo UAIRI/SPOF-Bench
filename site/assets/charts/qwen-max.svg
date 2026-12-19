@@ -80,5 +80,5 @@
   <text x="477.4" y="357" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="9.5" fill="#34d399">Rule Bot +$265k</text>
   <line x1="20" y1="372" x2="840" y2="372" stroke="#1f202a"/>
   <text x="24" y="389" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" fill="#71717a">UAIRI · SPOF-Bench v0.7.0 (Circle = LLM · Diamond = Decision Model)</text>
-  <text x="836" y="389" text-anchor="end" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" fill="#93c5fd">spof-bench.uairi.org/models/qwen-max.html</text>
+  <text x="836" y="389" text-anchor="end" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" fill="#93c5fd">spof-bench.uairi.org/models/qwen-max</text>
 </svg>

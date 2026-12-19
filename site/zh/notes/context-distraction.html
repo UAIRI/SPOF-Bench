@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-Hans" data-mode="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <title>把全部 50 份文档一次性喂给模型，为什么反而答得更差？ — SPOF-Bench 研究笔记 · UAIRI</title>
+  <meta name="description" content="12 款决策型模型的全量披露平均信息红利显著为正（+$41.6k，p = 0.044），但两极分化剧烈：5 款在两层穿透上点估计倒挂，其中 GPT-6 Luna 在全量直读下触发显著恐慌崩溃（-$102.4k，p &lt; 0.0001）。" />
+  <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <link rel="canonical" href="https://spof-bench.uairi.org/zh/notes/context-distraction" />
+  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/notes/context-distraction" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/zh/notes/context-distraction" />
+  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/notes/context-distraction" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms.txt" title="LLM summary" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms-full.txt" title="Full LLM reference" />
+  <link rel="alternate" type="application/json" href="https://spof-bench.uairi.org/data/notes/index.json" title="SPOF-Bench Research Notes JSON" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:title" content="把全部 50 份文档一次性喂给模型，为什么反而答得更差？" />
+  <meta property="og:description" content="12 款决策型模型的全量披露平均信息红利显著为正（+$41.6k，p = 0.044），但两极分化剧烈：5 款在两层穿透上点估计倒挂，其中 GPT-6 Luna 在全量直读下触发显著恐慌崩溃（-$102.4k，p &lt; 0.0001）。" />
+  <meta property="og:url" content="https://spof-bench.uairi.org/zh/notes/context-distraction" />
+  <meta property="og:image" content="https://spof-bench.uairi.org/assets/notes/context-distraction.jpg" />
+  <meta property="og:image:width" content="1344" />
+  <meta property="og:image:height" content="756" />
+  <meta property="og:image:alt" content="概念插图：左侧五道精准查档光束穿透两层链路，右侧五十份散乱文档引发散射失焦" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="把全部 50 份文档一次性喂给模型，为什么反而答得更差？" />
+  <meta name="twitter:description" content="12 款决策型模型的全量披露平均信息红利显著为正（+$41.6k，p = 0.044），但两极分化剧烈：5 款在两层穿透上点估计倒挂，其中 GPT-6 Luna 在全量直读下触发显著恐慌崩溃（-$102.4k，p &lt; 0.0001）。" />
+  <meta name="twitter:image" content="https://spof-bench.uairi.org/assets/notes/context-distraction.jpg" />
+  <meta name="twitter:image:alt" content="概念插图：左侧五道精准查档光束穿透两层链路，右侧五十份散乱文档引发散射失焦" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://spof-bench.uairi.org/zh/notes/context-distraction#article",
+      "headline": "把全部 50 份文档一次性喂给模型，为什么反而答得更差？",
+      "alternativeHeadline": "Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk",
+      "description": "12 款决策型模型的全量披露平均信息红利显著为正（+$41.6k，p = 0.044），但两极分化剧烈：5 款在两层穿透上点估计倒挂，其中 GPT-6 Luna 在全量直读下触发显著恐慌崩溃（-$102.4k，p < 0.0001）。",
+      "url": "https://spof-bench.uairi.org/zh/notes/context-distraction",
+      "image": {
+        "@type": "ImageObject",
+        "url": "https://spof-bench.uairi.org/assets/notes/context-distraction.jpg",
+        "width": 1344,
+        "height": 756
+      },
+      "datePublished": "2026-12-17",
+      "dateModified": "2026-12-17",
+      "inLanguage": "zh-Hans",
+      "author": {
+        "@type": "Organization",
+        "@id": "https://uairi.org/#organization",
+        "name": "Universal Artificial Intelligence Research Institute",
+        "url": "https://uairi.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://uairi.org/#organization",
+        "name": "Universal Artificial Intelligence Research Institute",
+        "url": "https://uairi.org/"
+      },
+      "isPartOf": {
+        "@id": "https://spof-bench.uairi.org/#website"
+      },
+      "about": {
+        "@id": "https://spof-bench.uairi.org/#dataset"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "SPOF-Bench",
+          "item": "https://spof-bench.uairi.org/zh"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "研究笔记",
+          "item": "https://spof-bench.uairi.org/zh/notes"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "把全部 50 份文档一次性喂给模型，为什么反而答得更差？",
+          "item": "https://spof-bench.uairi.org/zh/notes/context-distraction"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body data-title-en="Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk — SPOF-Bench · UAIRI" data-title-zh="把全部 50 份文档一次性喂给模型，为什么反而答得更差？ — SPOF-Bench 研究笔记 · UAIRI">
+  <a class="skip-link" href="#main-content" data-i18n="nav.skip">跳至主要内容</a>
+  <nav class="site-nav" aria-label="主导航" data-i18n-aria-label="nav.ariaPrimary">
+    <div class="container nav-inner">
+      <div class="brand-cluster">
+        <a class="uairi-parent-link" href="https://uairi.org/" target="_blank" rel="noopener noreferrer" title="Universal Artificial Intelligence Research Institute">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span>UAIRI</span>
+        </a>
+        <span class="brand-sep">/</span>
+        <a class="brand" href="/zh">
+          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <span>SPOF-Bench</span>
+          <span class="brand-ver">v0.7</span>
+        </a>
+      </div>
+      <div class="nav-links">
+        <a href="/zh" data-i18n="nav.leaderboard">榜单</a>
+        <a href="/zh/models" data-i18n="nav.models">模型档案</a>
+        <a href="/replays" data-i18n="nav.replays">案例回放</a>
+        <a href="/submit" data-i18n="nav.submit">运行与提交</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger active" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">其他</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="/zh/notes" class="active" aria-current="page" data-i18n="nav.notes">研究笔记</a>
+            <a href="/play" data-i18n="nav.play">亲自试一局</a>
+            <a href="/methodology" data-i18n="nav.methodology">评测方法</a>
+          </div>
+        </div>
+      </div>
+      <div class="nav-right">
+        <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <div class="lang-switch" role="group" aria-label="语言切换" data-i18n-aria-label="nav.ariaLangSwitch">
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn active" data-lang="zh" aria-pressed="true">中文</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero note-hero" style="padding:28px 0 12px;">
+    <div class="container">
+      <div class="note-article-shell">
+        <div class="model-breadcrumb">
+          <a href="/zh" data-en="← SPOF-Bench" data-zh="← 返回官网首页">← 返回官网首页</a>
+          <span class="brand-sep">/</span>
+          <a href="/zh/notes" data-en="Research Notes" data-zh="研究笔记">研究笔记</a>
+        </div>
+        <div class="eyebrow-row" style="margin-top:12px;">
+          <span class="pill pill-accent" data-en="Context &amp; Attention" data-zh="上下文干扰">上下文干扰</span>
+          <span class="pill mono">2026-12-17</span>
+          <span class="pill mono" data-en="6 min read" data-zh="阅读约 6 分钟">阅读约 6 分钟</span>
+        </div>
+        <h1 class="note-title" data-en="Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk" data-zh="把全部 50 份文档一次性喂给模型，为什么反而答得更差？">把全部 50 份文档一次性喂给模型，为什么反而答得更差？</h1>
+        <p class="hero-lead note-deck" data-en="Across 12 decision models, full context yields positive average information rent (+$41.6k, p = 0.044), yet 5 models show negative 2-hop point deltas—anchored by GPT-6 Luna&#x27;s statistically significant full-context panic collapse (-$102.4k, p &lt; 0.0001)." data-zh="12 款决策型模型的全量披露平均信息红利显著为正（+$41.6k，p = 0.044），但两极分化剧烈：5 款在两层穿透上点估计倒挂，其中 GPT-6 Luna 在全量直读下触发显著恐慌崩溃（-$102.4k，p &lt; 0.0001）。">12 款决策型模型的全量披露平均信息红利显著为正（+$41.6k，p = 0.044），但两极分化剧烈：5 款在两层穿透上点估计倒挂，其中 GPT-6 Luna 在全量直读下触发显著恐慌崩溃（-$102.4k，p &lt; 0.0001）。</p>
+
+        <figure class="note-hero-figure">
+          <img src="/assets/notes/context-distraction.jpg" alt="概念插图：左侧五道精准查档光束穿透两层链路，右侧五十份散乱文档引发散射失焦" width="1344" height="756" loading="eager" />
+          <figcaption data-en="Selective probing acts as an external attention filter; uncurated 50-document disclosure diffuses single-pass multi-hop attention." data-zh="限额查档充当外部注意力过滤器；未经筛选的 50 份全量文档反而稀释单步模型的多跳注意力。">限额查档充当外部注意力过滤器；未经筛选的 50 份全量文档反而稀释单步模型的多跳注意力。</figcaption>
+        </figure>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <article class="section" style="padding-top:12px;padding-bottom:24px;">
+      <div class="container">
+        <div class="note-article-shell">
+          <div class="note-prose">
+            <p>行业里有一条近乎公理的直觉：模型之所以做错决策，是因为上下文给得不够全。只要窗口够长，把全部底层资料一次性塞进提示词，表现自然会逼近理论上限。</p>
+        <p>SPOF-Bench 对全部 12 款决策型模型的配对对照实验展示了更细腻的现实：<strong>总体平均来看，全量披露依然带来统计显著的正向信息红利</strong>（12 模型均值 <code>+$41.6k</code>，<code>p = 0.044</code>；一层 <code>+$55.6k</code>，两层 <code>+$27.7k</code>）。但不同模型对 50 份未筛选文档的消化能力严重两极分化：<code>Liquid d1.3-ultra</code>、<code>Gemini Decision 2</code>、<code>Drex Max V2</code> 与 <code>Drex Max Finance</code> 在两层穿透上获得显著正增益（<code>p = 0.0001–0.0496</code>）；而另一侧有 5 款模型在两层穿透上出现点估计倒挂——其中 4 款处于统计噪声区间（<code>p_D3 = 0.12–0.37</code>），唯独 <code>GPT-6 Luna Decisions</code> 在全量直读下出现极具破坏性的统计显著崩溃（全量比限额多亏 <code>-$102.4k</code>，<code>p &lt; 0.0001</code>）。</p>
+        <p>这说明「多给上下文」并非对所有单步架构都是免费午餐：当模型缺乏校准或注意力过滤能力时，未筛选的多跳文档洪流要么无法兑现理论红利，要么直接触发灾难性误判。</p>
+        <h2 id="sec-1">一场完全控制变量的配对实验</h2>
+        <p>要测出「信息变多究竟是增益还是干扰」，不能拿不同任务硬拼，必须把同一批模型放进完全相同的世界。</p>
+        <p>SPOF-Bench 的两层穿透局（D3，共 32 局）模拟了一个隐蔽供应链承保环境。每家直接供应商背后挂着一名中间中转商，中转商背后才连着真正的底层上游节点。两家看起来互为备份的供应商，可能在两跳之外共用同一个脆弱上游；在 8 个回合中途，部分供应商还会发生重路由迁移（系统发免费公告提示该供应商变更，需再查档核实新上游）。</p>
+        <p>我们对全部 12 款决策型模型运行了两组严格配对的实验，游戏快照、随机种子和评分公式完全一致，唯一的区别只有信息获取方式：</p>
+        <ul class="note-list"><li><strong>交互式限额查档（Interactive Mode A）：</strong> 模型每回合只能主动挑选最多 5 份文档查看，和工具调用大模型保持完全一致的信息预算。</li><li><strong>全量披露对照（Full-Context Mode A）：</strong> 取消查档预算，每回合把全部 30 份供应商清单与 20 份中转规格书原样平铺进上下文，让模型直接做最终决策。</li></ul>
+        <p>按常理，全量披露组掌握了 100% 的真实拓扑，理应全面碾压只看局部文档的限额组。两者在全部 64 局上的净收益之差，正是我们定义的<strong>信息红利（Information Rent）</strong>。</p>
+        <h2 id="sec-2">同一张考卷，撕裂成两种截然相反的架构表现</h2>
+        <p>把 12 款模型的配对结果排在同一张表里，两极分化非常清晰。表末同时给出两层穿透按需优势的配对 <code>p_D3</code> 值，便于区分统计显著效应与有限样本点估计波动。</p>
+        <div class="table-wrap note-table-wrap"><div class="table-scroll"><table class="lb-table note-table"><thead><tr><th class="left" scope="col">模型</th><th class="num" scope="col">交互查档总净收益</th><th class="num" scope="col">全量披露总净收益</th><th class="num" scope="col">信息红利（全量 − 交互）</th><th class="num" scope="col">两层穿透：交互 vs 全量</th><th class="num" scope="col">两层按需优势 (<code>p_D3</code>)</th></tr></thead><tbody><tr><td class="left"><a href="/zh/models/pplx-decider-v1.2-dm">Perplexity Decider V1.2</a></td><td class="num"><code>+$385.7k</code></td><td class="num"><code>+$445.8k</code></td><td class="num"><code>+$60.1k</code> (<code>p=0.057</code>)</td><td class="num"><code>+$329.4k</code> vs <code>+$416.6k</code></td><td class="num"><code>-$87.2k</code> (<code>0.122</code>)</td></tr><tr><td class="left"><a href="/zh/models/clef-2-dm">Clef 2</a></td><td class="num"><code>+$355.0k</code></td><td class="num"><code>+$382.0k</code></td><td class="num"><code>+$27.1k</code> (<code>p=0.312</code>)</td><td class="num"><code>+$257.9k</code> vs <code>+$215.2k</code></td><td class="num"><code>+$42.7k</code> (<code>0.239</code>, NS)</td></tr><tr><td class="left"><a href="/zh/models/drex-max-v2-dm">Drex Max V2</a></td><td class="num"><code>+$292.9k</code></td><td class="num"><code>+$389.9k</code></td><td class="num"><code>+$97.0k</code> (<code>p=0.0020</code>)</td><td class="num"><code>+$273.3k</code> vs <code>+$364.4k</code></td><td class="num"><strong><code>-$91.1k</code> (<code>0.0496</code>)</strong></td></tr><tr><td class="left"><a href="/zh/models/drex-max-finance-dm">Drex Max Finance</a></td><td class="num"><code>+$249.4k</code></td><td class="num"><code>+$312.1k</code></td><td class="num"><code>+$62.7k</code> (<code>p=0.028</code>)</td><td class="num"><code>+$190.9k</code> vs <code>+$297.7k</code></td><td class="num"><strong><code>-$106.9k</code> (<code>0.0340</code>)</strong></td></tr><tr><td class="left"><a href="/zh/models/liquid-d1.3-ultra-dm">Liquid d1.3-ultra</a></td><td class="num"><code>+$244.5k</code></td><td class="num"><code>+$388.5k</code></td><td class="num"><code>+$144.1k</code> (<code>p&lt;0.0001</code>)</td><td class="num"><code>+$190.6k</code> vs <code>+$373.2k</code></td><td class="num"><strong><code>-$182.6k</code> (<code>0.0001</code>)</strong></td></tr><tr><td class="left"><a href="/zh/models/gemini-decision-2-dm">Gemini Decision 2</a></td><td class="num"><code>+$242.8k</code></td><td class="num"><code>+$356.1k</code></td><td class="num"><code>+$113.3k</code> (<code>p=0.0004</code>)</td><td class="num"><code>+$218.5k</code> vs <code>+$342.7k</code></td><td class="num"><strong><code>-$124.2k</code> (<code>0.0049</code>)</strong></td></tr><tr><td class="left"><a href="/zh/models/clef-flash-dm">Clef Flash</a></td><td class="num"><code>+$106.6k</code></td><td class="num"><code>+$95.3k</code></td><td class="num"><code>-$11.3k</code> (<code>p=0.659</code>)</td><td class="num"><code>+$58.7k</code> vs <code>+$16.9k</code></td><td class="num"><code>+$41.8k</code> (<code>0.266</code>, NS)</td></tr><tr><td class="left"><a href="/zh/models/gemini-decision-1-dm">Gemini Decision 1</a></td><td class="num"><code>-$64.1k</code></td><td class="num"><code>-$40.9k</code></td><td class="num"><code>+$23.1k</code> (<code>p=0.545</code>)</td><td class="num"><code>-$141.5k</code> vs <code>-$192.2k</code></td><td class="num"><code>+$50.7k</code> (<code>0.367</code>, NS)</td></tr><tr><td class="left"><a href="/zh/models/jev-1.14.0-dm">Jev-1.14.0</a></td><td class="num"><code>-$120.2k</code></td><td class="num"><code>-$84.3k</code></td><td class="num"><code>+$35.9k</code> (<code>p=0.141</code>)</td><td class="num"><code>-$135.2k</code> vs <code>-$94.1k</code></td><td class="num"><code>-$41.1k</code> (<code>0.247</code>)</td></tr><tr><td class="left"><a href="/zh/models/jev-1.13.0-dm">Jev-1.13.0</a></td><td class="num"><code>-$224.3k</code></td><td class="num"><code>-$199.8k</code></td><td class="num"><code>+$24.5k</code> (<code>p=0.226</code>)</td><td class="num"><code>-$238.2k</code> vs <code>-$223.3k</code></td><td class="num"><code>-$14.9k</code> (<code>0.561</code>)</td></tr><tr><td class="left"><a href="/zh/models/ms-decision-1.1-dm">Microsoft-Decision-1.1</a></td><td class="num"><code>-$244.1k</code></td><td class="num"><code>-$218.6k</code></td><td class="num"><code>+$25.5k</code> (<code>p=0.283</code>)</td><td class="num"><code>-$279.0k</code> vs <code>-$332.4k</code></td><td class="num"><code>+$53.4k</code> (<code>0.122</code>, NS)</td></tr><tr><td class="left"><a href="/zh/models/gpt-6-luna-decisions-dm">GPT-6 Luna Decisions</a></td><td class="num"><code>-$297.2k</code></td><td class="num"><code>-$399.6k</code></td><td class="num"><strong><code>-$102.4k</code></strong> (<code>p&lt;0.0001</code>)</td><td class="num"><code>-$333.8k</code> vs <code>-$460.6k</code></td><td class="num"><strong><code>+$126.7k</code> (<code>&lt;0.0001</code>)</strong></td></tr></tbody></table></div></div>
+        <p>看表格最右一列，结论比「全量必然更好」或「全量必然更差」都更有工程指导意义：<code>Liquid d1.3-ultra</code>、<code>Gemini Decision 2</code>、<code>Drex Max V2</code> 与 <code>Drex Max Finance</code> 四款模型在两层穿透上拿到统计显著的全量正红利；而另外五款模型在两层穿透上未能把 50 份文档转化为正收益——其中 <code>Clef 2</code> 反映的是「单跳吃满红利、两跳干预不足（而非过度对冲）」，而 <code>GPT-6 Luna Decisions</code> 则是统计显著的「全知恐慌」。</p>
+        <h2 id="sec-3">机制一：Clef 2 的「单跳吃满红利，两跳干预不足」</h2>
+        <p><a href="/zh/models/clef-2-dm">Clef 2</a> 绝不是弱模型。在限额主榜上，它以 <code>+$355.0k</code> 排在全部 22 款模型的第五位，超过了半数工具调用大模型。更惊人的是，当它拿到全量文档去打一层穿透局（只需一次查找就能看到上游）时，它轰出了 <code>+$548.9k</code>（<code>+$96.8k</code>, <code>p = 0.011</code>），高居全量组第一。</p>
+        <p>可一进两层穿透局，它未能兑现全量红利：全量模式下的 <code>Clef 2</code> 净收益回落至 <code>+$215.2k</code>，点估计反而低于自己限额查档时的 <code>+$257.9k</code>（差值 <code>+$42.7k</code>，单模型 <code>p_D3 = 0.239</code> 未达显著，主要由少数极端局驱动）。拆开动作日志可见，它在两层全量模式下并非「过度对冲」，恰恰相反是<strong>干预不足</strong>：提前退单次数从 <code>47</code> 跌至 <code>26</code>（<code>-45%</code>），主动止损召回率从 <code>12.0%</code> 跌至 <code>8.4%</code>，假双备裸签率反从 <code>60.6%</code> 升至 <code>66.3%</code>。同门小模型 <a href="/zh/models/clef-flash-dm">Clef Flash</a> 呈现同方向点估计（<code>+$41.8k</code>, <code>p_D3 = 0.266</code>）。</p>
+        <p>为什么同一款模型在一层局里吃满信息红利，到了两层局却被全量文档拖了后腿？</p>
+        <p>根源在于「推理跳数」和「注意力的空间竞争」。一层穿透只需在上下文里完成一次键值匹配，30 份供应商文档再长也是平面查表。两层穿透则要求模型在不写思维链的前提下，在单次前向传播里完成 <code>供应商 → 中转商 → 上游</code> 的二次索引，同时核对多份新报价与存量合同。当 50 份文档一起涌入窗口，与当前待决合同毫无关系的 40 多份记录稀释了注意力权重。反观交互查档模式，模型必须先主动点名某家供应商、再顺藤摸瓜点名对应的中转商，查档动作本身充当了外部注意力过滤器，把 50 份杂音压缩成 5 份高相关证据。</p>
+        <h2 id="sec-4">机制二：GPT-6 Luna Decisions 的「全知恐慌」</h2>
+        <p>如果说 <code>Clef 2</code> 是被无关文档分散了注意力，<a href="/zh/models/gpt-6-luna-decisions-dm">GPT-6 Luna Decisions</a> 暴露的则是更危险的失效模式：信息越多，误报越疯。</p>
+        <p>在全量披露模式下，<code>GPT-6 Luna Decisions</code> 拿到全部 50 份底稿后，总净收益跌到了 <code>-$399.6k</code>，比一单不签的「全部拒签基线」（<code>-$251.5k</code>）还多亏了将近十五万美元。拆开动作日志就能看到原因：它在全量模式下执行了 524 次存量合同干预（提前退单或加买备份），但真正命中故障敞口的精度只有 <code>7.2%</code>。也就是说，每十次自以为是的「避险操作」里，有超过九次是在白白给健康合同交退单费和保费。</p>
+        <p>切换到限额查档后，它看不到满屏闪烁的局部风险，盲目干预次数直接腰斩至 258 次，总净收益一口气挽回了 <code>+$102.4k</code>（<code>p &lt; 0.0001</code>），其中两层穿透单靠少看文档就少亏了 <code>+$126.7k</code>。它依然没有跑赢基线，但这场对照清晰证明：<strong>当模型的风险校准能力不足时，扩大上下文不是赋能，而是把恐慌放大了一倍。</strong></p>
+        <h2 id="sec-5">对 Agent 系统工程的三点启示</h2>
+        <p>把这项发现拉回真实生产环境，会发现不少团队正在花冤枉钱。</p>
+        <p>第一，<strong>别盲目用「长上下文全塞」替代「按需工具检索」</strong>。尽管 12 款决策模型的整体信息红利显著为正，但只有能稳定消化多跳关联的模型才能兑现这笔收益；对校准不足的模型而言，受控的按需查档能有效隔离噪声与误触发。</p>
+        <p>第二，<strong>不要把单跳基准的表现外推到多跳场景</strong>。<code>Clef 2</code> 在全量一层穿透上排全场第一，但只要链路多加一层中转，它的全量表现立刻崩掉一半以上。选型时必须区分单跳查表和多跳关联。</p>
+        <p>第三，<strong>高风险执行器上线前，先测「信息扩容敏感度」</strong>。像 <code>Liquid d1.3-ultra</code> 与 <code>Gemini Decision 2</code> 这类能把完整拓扑转化为精准止损的模型，才适合接入全量监控流；而对于容易过度反应的模型，限制输入视野、先做前置筛选，往往比直接喂全量日志更安全。</p>
+          </div>
+          
+        </div>
+      </div>
+    </article>
+
+    <section class="section" id="referenced-models" style="padding-top:24px;">
+      <div class="container">
+        <div class="note-article-shell">
+          <div class="section-head" style="margin-bottom:14px;">
+            <div class="section-head-text">
+              <h2 class="section-title" style="font-size:20px;" data-en="Referenced models" data-zh="文中涉及模型">文中涉及模型</h2>
+            </div>
+            <a class="btn btn-sm" href="/zh#leaderboard" data-en="Full leaderboard →" data-zh="返回总榜 →">返回总榜 →</a>
+          </div>
+          <div class="note-model-grid">
+          <a class="note-model-card" href="/zh/models/clef-2-dm">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot model-dot-diamond" style="background:#06b6d4" aria-hidden="true"></span>
+                <strong class="note-model-name">Clef 2</strong>
+              </span>
+              <span class="mono note-model-rank">#5/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$355.0k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +36.0pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/clef-flash-dm">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot model-dot-diamond" style="background:#2dd4bf" aria-hidden="true"></span>
+                <strong class="note-model-name">Clef Flash</strong>
+              </span>
+              <span class="mono note-model-rank">#16/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$106.6k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +35.9pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/liquid-d1.3-ultra-dm">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot model-dot-diamond" style="background:#818cf8" aria-hidden="true"></span>
+                <strong class="note-model-name">Liquid d1.3-ultra</strong>
+              </span>
+              <span class="mono note-model-rank">#13/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$244.5k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +51.2pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/gemini-decision-2-dm">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot model-dot-diamond" style="background:#c084fc" aria-hidden="true"></span>
+                <strong class="note-model-name">Gemini Decision 2</strong>
+              </span>
+              <span class="mono note-model-rank">#14/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$242.8k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +65.2pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/gpt-6-luna-decisions-dm">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot model-dot-diamond" style="background:#fb7185" aria-hidden="true"></span>
+                <strong class="note-model-name">GPT-6 Luna Decisions</strong>
+              </span>
+              <span class="mono note-model-rank">#22/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-neg">-$297.2k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +6.4pp</span>
+            </div>
+          </a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="section" style="padding-top:12px;">
+      <div class="container">
+        <div class="note-article-shell">
+          <nav class="note-pager" aria-label="相邻研究笔记">
+            <div></div>
+            <a class="note-pager-card note-pager-next" href="/zh/notes/fast-vs-slow-economics"><span class="note-pager-dir" data-en="Next note →" data-zh="下一篇研究笔记 →">下一篇研究笔记 →</span><strong data-en="How a $0.37 Zero-CoT Model Ties a $28.77 Reasoning LLM—And Where System-2 Still Wins" data-zh="3 毛 7 美元追平旗舰大模型：快思考决策模型的真正边界在哪里？">3 毛 7 美元追平旗舰大模型：快思考决策模型的真正边界在哪里？</strong></a>
+          </nav>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <div class="brand-cluster">
+            <a class="uairi-parent-link" style="padding:0;" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+              <span style="color:var(--text-color-kumo-strong);font-weight:600;">UAIRI</span>
+            </a>
+            <span class="brand-sep">/</span>
+            <span style="font-weight:600;color:var(--text-color-kumo-strong);">SPOF-Bench 0.7</span>
+          </div>
+          <div class="footer-brand-org" data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute</div>
+          <a class="footer-brand-contact" href="mailto:contact@uairi.org">contact@uairi.org</a>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.benchmark">评测基准</div>
+          <div class="footer-links">
+            <a href="/zh" data-i18n="nav.leaderboard">榜单</a>
+            <a href="/zh/models" data-i18n="nav.models">模型档案</a>
+            <a href="/replays" data-i18n="nav.replays">案例回放</a>
+            <a href="/submit" data-i18n="nav.submit">运行与提交</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.research">研究与方法</div>
+          <div class="footer-links">
+            <a href="/zh/notes" data-i18n="nav.notes">研究笔记</a>
+            <a href="/play" data-i18n="nav.play">亲自试一局</a>
+            <a href="/methodology" data-i18n="nav.methodology">评测方法</a>
+            <a href="/cited-by" data-i18n="nav.citedBy">外部引用</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.project">项目链接</div>
+          <div class="footer-links">
+            <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
+            <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
+            <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc.</span>
+        <div class="footer-data-links">
+          <a href="/data/benchmark_data.json" data-i18n="footer.rawData">榜单 JSON</a>
+          <a href="/data/replays_data.json" data-i18n="footer.rawReplays">回放 JSON</a>
+          <a href="/data/citations.json" data-i18n="footer.citationsJson">引用 JSON</a>
+          <a href="/llms.txt">llms.txt</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/common.js"></script>
+  <script src="/assets/i18n.js"></script>
+  <script src="/assets/model-page.js"></script>
+</body>
+</html>

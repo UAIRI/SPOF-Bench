@@ -12,8 +12,12 @@ from __future__ import annotations
 
 import argparse
 import html
+import importlib.util
 import json
+import os
 import re
+import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -22,8 +26,40 @@ SITE_DOMAIN = "https://spof-bench.uairi.org"
 ZENODO_CONCEPT_DOI = "10.5281/zenodo.25221039"
 ZENODO_CONCEPT_URL = f"https://doi.org/{ZENODO_CONCEPT_DOI}"
 RMB_PER_USD = 7.25
+MODEL_DATE_PUBLISHED = "2026-12-15"
 
 _HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+_CANONICAL_MODELS_CACHE: dict[str, tuple[str, str]] | None = None
+
+
+def _load_canonical_models() -> dict[str, tuple[str, str]]:
+    """Cross-reference canonical model IDs & developers from scripts/export_eee_submission.py."""
+    global _CANONICAL_MODELS_CACHE
+    if _CANONICAL_MODELS_CACHE is not None:
+        return _CANONICAL_MODELS_CACHE
+    result: dict[str, tuple[str, str]] = {}
+    eee_path = Path(__file__).resolve().parent / "export_eee_submission.py"
+    if eee_path.is_file():
+        try:
+            spec = importlib.util.spec_from_file_location(
+                "spof_export_eee_models", eee_path
+            )
+            if spec is not None and spec.loader is not None:
+                mod = importlib.util.module_from_spec(spec)
+                sys.modules[spec.name] = mod
+                spec.loader.exec_module(mod)
+                raw = getattr(mod, "CANONICAL_MODELS", {})
+                if isinstance(raw, dict):
+                    for k, meta in raw.items():
+                        cid = getattr(meta, "canonical_id", None)
+                        dev = getattr(meta, "developer", None)
+                        if isinstance(cid, str) and isinstance(dev, str):
+                            result[str(k)] = (cid, dev)
+        except Exception:
+            result = {}
+    _CANONICAL_MODELS_CACHE = result
+    return result
+
 
 # Curated semantic comparison relations (target_key -> list of (peer_key, relation_en, relation_zh))
 # Supplemented automatically with #1 overall, #1 same-protocol, and immediate rank neighbors.
@@ -433,7 +469,7 @@ def select_comparison_peers(
                 "trapsel_p": trapsel_p,
                 "trapsel_p_holm_m2": trapsel_p_holm_m2,
                 "h2h": h2h,
-                "peer_url": f"{SITE_DOMAIN}/models/{quote(peer_key)}.html",
+                "peer_url": f"{SITE_DOMAIN}/models/{quote(peer_key)}",
             }
         )
     return peers
@@ -1014,6 +1050,440 @@ def render_model_chart_svg(
     return "\n".join(parts) + "\n"
 
 
+def render_model_og_png(
+    *,
+    model: dict[str, Any],
+    rank_overall: int,
+    n_models: int,
+    peers: list[dict[str, Any]],
+    baselines_by_key: dict[str, dict[str, Any]],
+    canonical_url: str,
+    out_path: Path,
+) -> Path:
+    """Deterministically render a crisp 1200x630 dark Kumo-styled PNG OpenGraph card."""
+    os.environ.setdefault("MPLCONFIGDIR", tempfile.mkdtemp(prefix="spof_mpl_"))
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import FancyBboxPatch
+    from PIL import Image
+
+    label = str(model["label"])
+    color = _safe_color(model.get("color"))
+    is_dm = bool(model.get("is_decision_model"))
+    dv = float(model["base_delta_v"])
+    se = float(model["base_se"])
+    d2 = float(model["d2_delta_v"])
+    d3 = float(model["d3_delta_v"])
+    sel_val = (
+        float(model["trap_sel_plain"])
+        if model.get("trap_sel_plain") is not None
+        else None
+    )
+    rec_val = float(model["active_recall"])
+    prim_val = (
+        float(model["underlying_probe_pct"])
+        if model.get("underlying_probe_pct") is not None
+        else None
+    )
+    cost_info = _normalize_cost(model)
+    cost_disp = cost_info["display"] if cost_info else "—"
+
+    bg = "#09090b"
+    card_bg = "#111218"
+    panel_bg = "#0d0e14"
+    border = "#27272f"
+    ink = "#f4f4f6"
+    muted = "#9ca3af"
+    subtle = "#71717a"
+    pos_col = "#4ade80"
+    neg_col = "#f87171"
+
+    fig = plt.figure(figsize=(12.0, 6.3), dpi=100, facecolor=bg)
+
+    # Outer frame & left accent bar
+    fig.patches.append(
+        FancyBboxPatch(
+            (0.015, 0.025),
+            0.970,
+            0.950,
+            boxstyle="round,pad=0.004,rounding_size=0.02",
+            transform=fig.transFigure,
+            facecolor=card_bg,
+            edgecolor=border,
+            linewidth=1.4,
+            zorder=-10,
+        )
+    )
+    fig.patches.append(
+        FancyBboxPatch(
+            (0.018, 0.040),
+            0.006,
+            0.920,
+            boxstyle="round,pad=0.0,rounding_size=0.003",
+            transform=fig.transFigure,
+            facecolor=color,
+            edgecolor="none",
+            zorder=-8,
+        )
+    )
+
+    # Top brand row
+    fig.text(
+        0.044,
+        0.916,
+        "UAIRI",
+        color=ink,
+        fontsize=12.5,
+        fontweight="bold",
+        family="DejaVu Sans",
+    )
+    fig.text(
+        0.106,
+        0.916,
+        "/  SPOF-Bench v0.7.0  ·  Core Base-64 Evaluation Report",
+        color=muted,
+        fontsize=11.5,
+        family="DejaVu Sans",
+    )
+
+    # Top-right protocol + replay pills
+    proto_badge = "DECISION MODEL · B=4/5" if is_dm else "TOOL-CALLING LLM · B=4/5"
+    fig.text(
+        0.742,
+        0.916,
+        proto_badge,
+        color=color,
+        fontsize=9.5,
+        fontweight="bold",
+        family="DejaVu Sans Mono",
+        ha="right",
+        va="baseline",
+        bbox={
+            "boxstyle": "round,pad=0.35,rounding_size=0.3",
+            "facecolor": "#161722",
+            "edgecolor": color,
+            "linewidth": 1.0,
+        },
+    )
+    fig.text(
+        0.956,
+        0.916,
+        "0.0000 REPLAY VERIFIED",
+        color="#34d399",
+        fontsize=9.5,
+        fontweight="bold",
+        family="DejaVu Sans Mono",
+        ha="right",
+        va="baseline",
+        bbox={
+            "boxstyle": "round,pad=0.35,rounding_size=0.3",
+            "facecolor": "#0d1f18",
+            "edgecolor": "#22543d",
+            "linewidth": 1.0,
+        },
+    )
+
+    # Headline: Model label + Rank badge
+    title_fs = 26.0 if len(label) <= 24 else (22.0 if len(label) <= 32 else 19.0)
+    fig.text(
+        0.044,
+        0.818,
+        label,
+        color="#ffffff",
+        fontsize=title_fs,
+        fontweight="bold",
+        family="DejaVu Sans",
+    )
+    fig.text(
+        0.956,
+        0.822,
+        f"Rank #{rank_overall} / {n_models}",
+        color="#ffffff",
+        fontsize=17.0,
+        fontweight="bold",
+        family="DejaVu Sans Mono",
+        ha="right",
+        va="baseline",
+        bbox={
+            "boxstyle": "round,pad=0.38,rounding_size=0.3",
+            "facecolor": "#181924",
+            "edgecolor": color,
+            "linewidth": 1.5,
+        },
+    )
+
+    # 4-Column KPI strip
+    kpis = [
+        (
+            "NET GAIN (BASE ΔV ± SE)",
+            f"{_fmt_signed_k(dv)} ± {se:.1f}k",
+            pos_col if dv >= 0 else neg_col,
+            f"1-Hop {_fmt_signed_k(d2, dec=0)}  ·  2-Hop {_fmt_signed_k(d3, dec=0)}",
+        ),
+        (
+            "BACKUP SELECTIVITY",
+            _fmt_signed_pp(sel_val),
+            ink,
+            "True vs. Fake Dual Signing Gap",
+        ),
+        (
+            "ACTIVE LOSS-CUT RECALL",
+            _fmt_pct(rec_val),
+            ink,
+            f"Primary-Doc Share {_fmt_pct(prim_val)}",
+        ),
+        (
+            "64-GAME RUN COST",
+            cost_disp,
+            ink,
+            "Matched B=4/5 Probing Budget",
+        ),
+    ]
+    kpi_w = 0.217
+    kpi_gap = 0.015
+    kpi_x0 = 0.044
+    kpi_y = 0.592
+    kpi_h = 0.168
+    for idx, (k_lbl, k_val, k_col, k_sub) in enumerate(kpis):
+        kx = kpi_x0 + idx * (kpi_w + kpi_gap)
+        fig.patches.append(
+            FancyBboxPatch(
+                (kx, kpi_y),
+                kpi_w,
+                kpi_h,
+                boxstyle="round,pad=0.0,rounding_size=0.014",
+                transform=fig.transFigure,
+                facecolor=panel_bg,
+                edgecolor=border,
+                linewidth=1.0,
+                zorder=-5,
+            )
+        )
+        fig.text(
+            kx + 0.013,
+            kpi_y + kpi_h - 0.036,
+            k_lbl,
+            color=subtle,
+            fontsize=8.5,
+            fontweight="bold",
+            family="DejaVu Sans Mono",
+            parse_math=False,
+        )
+        val_fs = 18.5 if len(k_val) <= 12 else 15.5
+        fig.text(
+            kx + 0.013,
+            kpi_y + 0.068,
+            k_val,
+            color=k_col,
+            fontsize=val_fs,
+            fontweight="bold",
+            family="DejaVu Sans Mono",
+            parse_math=False,
+        )
+        fig.text(
+            kx + 0.013,
+            kpi_y + 0.022,
+            k_sub,
+            color=muted,
+            fontsize=8.6,
+            family="DejaVu Sans",
+            parse_math=False,
+        )
+
+    # Lower peer comparison panel
+    fig.patches.append(
+        FancyBboxPatch(
+            (0.044, 0.120),
+            0.912,
+            0.440,
+            boxstyle="round,pad=0.0,rounding_size=0.014",
+            transform=fig.transFigure,
+            facecolor=panel_bg,
+            edgecolor=border,
+            linewidth=1.0,
+            zorder=-5,
+        )
+    )
+    fig.text(
+        0.060,
+        0.525,
+        "TOP-PEER COMPARISON  ·  CORE BASE-64 NET GAIN ($k ± SE)",
+        color=muted,
+        fontsize=9.3,
+        fontweight="bold",
+        family="DejaVu Sans Mono",
+        parse_math=False,
+    )
+
+    rows: list[dict[str, Any]] = [
+        {
+            "label": label,
+            "rank": rank_overall,
+            "dv": dv,
+            "se": se,
+            "color": color,
+            "is_target": True,
+        }
+    ]
+    for p in peers[:4]:
+        rows.append(
+            {
+                "label": str(p["peer_label"]),
+                "rank": int(p["peer_rank"]),
+                "dv": float(p["peer_base_delta_v"]),
+                "se": float(p["peer_base_se"]),
+                "color": _safe_color(p.get("peer_color")),
+                "is_target": False,
+            }
+        )
+    rows.sort(key=lambda r: r["dv"], reverse=True)
+
+    rule_bot_dv = float(baselines_by_key.get("fair_ref", {}).get("base_delta_v", 265.0))
+    all_xs = [0.0, rule_bot_dv]
+    for r in rows:
+        all_xs.extend([r["dv"] - r["se"], r["dv"] + r["se"]])
+    x_min = min(-340.0, min(all_xs) - 35.0)
+    x_max = max(590.0, max(all_xs) + 35.0)
+
+    ax = fig.add_axes((0.305, 0.165, 0.530, 0.335))
+    ax.set_zorder(5)
+    ax.set_facecolor(panel_bg)
+    ax.set_xlim(x_min, x_max)
+    ax.set_ylim(-0.6, len(rows) - 0.4)
+    ax.invert_yaxis()
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    ax.set_xticks([])
+    ax.set_yticks([])
+
+    ax.axvline(0.0, color="#52525b", linewidth=1.1, zorder=1)
+    ax.axvline(
+        rule_bot_dv,
+        color="#34d399",
+        linewidth=1.1,
+        linestyle="--",
+        alpha=0.6,
+        zorder=1,
+    )
+
+    # Axis annotations inside panel bottom
+    zero_fig_x = 0.305 + ((0.0 - x_min) / (x_max - x_min)) * 0.530
+    rule_fig_x = 0.305 + ((rule_bot_dv - x_min) / (x_max - x_min)) * 0.530
+    fig.text(
+        zero_fig_x,
+        0.135,
+        "$0",
+        color=subtle,
+        fontsize=8.5,
+        family="DejaVu Sans Mono",
+        ha="center",
+        parse_math=False,
+    )
+    fig.text(
+        rule_fig_x,
+        0.135,
+        f"Rule Bot {_fmt_signed_k(rule_bot_dv, dec=0)}",
+        color="#34d399",
+        fontsize=8.5,
+        family="DejaVu Sans Mono",
+        ha="center",
+        parse_math=False,
+    )
+
+    for idx, r in enumerate(rows):
+        alpha = 0.96 if r["is_target"] else 0.55
+        edge = "#ffffff" if r["is_target"] else "none"
+        lw = 1.2 if r["is_target"] else 0.0
+        ax.barh(
+            idx,
+            r["dv"],
+            height=0.56,
+            color=r["color"],
+            alpha=alpha,
+            edgecolor=edge,
+            linewidth=lw,
+            zorder=3,
+        )
+        ax.errorbar(
+            r["dv"],
+            idx,
+            xerr=r["se"],
+            fmt="none",
+            ecolor="#f4f4f6",
+            elinewidth=1.3,
+            capsize=3.0,
+            alpha=0.8 if r["is_target"] else 0.5,
+            zorder=4,
+        )
+
+        # Row Y in figure coordinates
+        row_fig_y = 0.165 + 0.335 * (1.0 - (idx + 0.6) / float(len(rows) + 0.2))
+        short_lbl = r["label"]
+        if len(short_lbl) > 25:
+            short_lbl = short_lbl[:24] + "…"
+        lbl_str = f"#{r['rank']:>2}  {short_lbl}"
+        fig.text(
+            0.060,
+            row_fig_y,
+            lbl_str,
+            color="#ffffff" if r["is_target"] else "#d4d4d8",
+            fontsize=10.5,
+            fontweight="bold" if r["is_target"] else "normal",
+            family="DejaVu Sans",
+            va="center",
+        )
+        val_col = (
+            "#ffffff" if r["is_target"] else (pos_col if r["dv"] >= 0 else neg_col)
+        )
+        fig.text(
+            0.940,
+            row_fig_y,
+            _fmt_signed_k(r["dv"]),
+            color=val_col,
+            fontsize=11.0,
+            fontweight="bold" if r["is_target"] else "normal",
+            family="DejaVu Sans Mono",
+            ha="right",
+            va="center",
+            parse_math=False,
+        )
+
+    # Footer strip
+    fig.text(
+        0.044,
+        0.056,
+        "64 Paired Games · 1,500-Path Valuation · Matched B=4/5 Probing Budget",
+        color=subtle,
+        fontsize=9.5,
+        family="DejaVu Sans Mono",
+    )
+    fig.text(
+        0.956,
+        0.056,
+        canonical_url.removeprefix("https://"),
+        color="#93c5fd",
+        fontsize=10.0,
+        fontweight="bold",
+        family="DejaVu Sans Mono",
+        ha="right",
+    )
+
+    fig.canvas.draw()
+    w_px, h_px = fig.canvas.get_width_height()
+    rgba = fig.canvas.buffer_rgba()
+    img = Image.frombuffer(
+        "RGBA", (int(w_px), int(h_px)), rgba, "raw", "RGBA", 0, 1
+    ).convert("RGB")
+    if img.size != (1200, 630):
+        img = img.resize((1200, 630), Image.Resampling.LANCZOS)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_path, format="PNG", optimize=True)
+    plt.close(fig)
+    return out_path
+
+
 def build_model_citations(
     model: dict[str, Any],
     rank_overall: int,
@@ -1132,9 +1602,28 @@ def _load_replay_model_keys(replays_data_path: Path | None) -> set[str]:
     return set()
 
 
-def _render_nav_html(prefix: str = "../") -> str:
-    return f"""  <a class="skip-link" href="#main-content" data-i18n="nav.skip">Skip to main content</a>
-  <nav class="site-nav" aria-label="Primary navigation" data-i18n-aria-label="nav.ariaPrimary">
+def _render_nav_html(*, lang: str = "en") -> str:
+    is_zh = lang == "zh"
+    home_href = "/zh" if is_zh else "/"
+    models_href = "/zh/models" if is_zh else "/models"
+    notes_href = "/zh/notes" if is_zh else "/notes"
+    skip_txt = "跳至主要内容" if is_zh else "Skip to main content"
+    aria_nav = "主导航" if is_zh else "Primary navigation"
+    aria_lang = "语言切换" if is_zh else "Language switcher"
+    lb_txt = "榜单" if is_zh else "Leaderboard"
+    models_txt = "模型档案" if is_zh else "Models"
+    replays_txt = "案例回放" if is_zh else "Case studies"
+    submit_txt = "运行与提交" if is_zh else "Run &amp; submit"
+    more_txt = "其他" if is_zh else "More"
+    notes_txt = "研究笔记" if is_zh else "Notes"
+    play_txt = "亲自试一局" if is_zh else "Try a round"
+    meth_txt = "评测方法" if is_zh else "Methodology"
+    en_cls = "lang-btn" if is_zh else "lang-btn active"
+    zh_cls = "lang-btn active" if is_zh else "lang-btn"
+    en_pressed = "false" if is_zh else "true"
+    zh_pressed = "true" if is_zh else "false"
+    return f"""  <a class="skip-link" href="#main-content" data-i18n="nav.skip">{skip_txt}</a>
+  <nav class="site-nav" aria-label="{aria_nav}" data-i18n-aria-label="nav.ariaPrimary">
     <div class="container nav-inner">
       <div class="brand-cluster">
         <a class="uairi-parent-link" href="https://uairi.org/" target="_blank" rel="noopener noreferrer" title="Universal Artificial Intelligence Research Institute">
@@ -1142,26 +1631,26 @@ def _render_nav_html(prefix: str = "../") -> str:
           <span>UAIRI</span>
         </a>
         <span class="brand-sep">/</span>
-        <a class="brand" href="{prefix}index.html">
-          <img src="{prefix}favicon.svg" alt="SPOF-Bench logo" />
+        <a class="brand" href="{home_href}">
+          <img src="/favicon.svg" alt="SPOF-Bench logo" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
       </div>
       <div class="nav-links">
-        <a href="{prefix}index.html" data-i18n="nav.leaderboard">Leaderboard</a>
-        <a href="index.html" class="active" aria-current="page" data-en="Models" data-zh="模型档案">Models</a>
-        <a href="{prefix}replays.html" data-i18n="nav.replays">Case studies</a>
-        <a href="{prefix}submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+        <a href="{home_href}" data-i18n="nav.leaderboard">{lb_txt}</a>
+        <a href="{models_href}" class="active" aria-current="page" data-en="Models" data-zh="模型档案">{models_txt}</a>
+        <a href="/replays" data-i18n="nav.replays">{replays_txt}</a>
+        <a href="/submit" data-i18n="nav.submit">{submit_txt}</a>
         <div class="nav-dropdown">
           <button type="button" class="nav-dropdown-trigger" aria-expanded="false" aria-haspopup="true">
-            <span data-i18n="nav.more">More</span>
+            <span data-i18n="nav.more">{more_txt}</span>
             <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
           </button>
           <div class="nav-dropdown-menu" hidden>
-            <a href="{prefix}notes/index.html" data-i18n="nav.notes">Notes</a>
-            <a href="{prefix}play.html" data-i18n="nav.play">Try a round</a>
-            <a href="{prefix}methodology.html" data-i18n="nav.methodology">Methodology</a>
+            <a href="{notes_href}" data-i18n="nav.notes">{notes_txt}</a>
+            <a href="/play" data-i18n="nav.play">{play_txt}</a>
+            <a href="/methodology" data-i18n="nav.methodology">{meth_txt}</a>
           </div>
         </div>
       </div>
@@ -1170,16 +1659,34 @@ def _render_nav_html(prefix: str = "../") -> str:
           <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
           <span>GitHub</span>
         </a>
-        <div class="lang-switch" role="group" aria-label="Language switcher" data-i18n-aria-label="nav.ariaLangSwitch">
-          <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>
-          <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false">中文</button>
+        <div class="lang-switch" role="group" aria-label="{aria_lang}" data-i18n-aria-label="nav.ariaLangSwitch">
+          <button type="button" class="{en_cls}" data-lang="en" aria-pressed="{en_pressed}">EN</button>
+          <button type="button" class="{zh_cls}" data-lang="zh" aria-pressed="{zh_pressed}">中文</button>
         </div>
       </div>
     </div>
   </nav>"""
 
 
-def _render_footer_html(prefix: str = "../") -> str:
+def _render_footer_html(*, lang: str = "en") -> str:
+    is_zh = lang == "zh"
+    home_href = "/zh" if is_zh else "/"
+    models_href = "/zh/models" if is_zh else "/models"
+    notes_href = "/zh/notes" if is_zh else "/notes"
+    col_bench = "评测基准" if is_zh else "Benchmark"
+    col_res = "研究与方法" if is_zh else "Research"
+    col_proj = "项目链接" if is_zh else "Project"
+    lb_txt = "榜单" if is_zh else "Leaderboard"
+    models_txt = "模型档案" if is_zh else "Models"
+    replays_txt = "案例回放" if is_zh else "Case studies"
+    submit_txt = "运行与提交" if is_zh else "Run &amp; submit"
+    notes_txt = "研究笔记" if is_zh else "Notes"
+    play_txt = "亲自试一局" if is_zh else "Try a round"
+    meth_txt = "评测方法" if is_zh else "Methodology"
+    cited_txt = "外部引用" if is_zh else "Cited By"
+    raw_data = "榜单 JSON" if is_zh else "Leaderboard JSON"
+    raw_rep = "回放 JSON" if is_zh else "Replays JSON"
+    raw_cit = "引用 JSON" if is_zh else "Citations JSON"
     return f"""  <footer class="site-footer">
     <div class="container">
       <div class="footer-grid">
@@ -1196,25 +1703,25 @@ def _render_footer_html(prefix: str = "../") -> str:
           <a class="footer-brand-contact" href="mailto:contact@uairi.org">contact@uairi.org</a>
         </div>
         <div class="footer-col">
-          <div class="footer-col-title" data-i18n="footer.col.benchmark">Benchmark</div>
+          <div class="footer-col-title" data-i18n="footer.col.benchmark">{col_bench}</div>
           <div class="footer-links">
-            <a href="{prefix}index.html" data-i18n="nav.leaderboard">Leaderboard</a>
-            <a href="index.html" data-i18n="nav.models">Models</a>
-            <a href="{prefix}replays.html" data-i18n="nav.replays">Case studies</a>
-            <a href="{prefix}submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+            <a href="{home_href}" data-i18n="nav.leaderboard">{lb_txt}</a>
+            <a href="{models_href}" data-i18n="nav.models">{models_txt}</a>
+            <a href="/replays" data-i18n="nav.replays">{replays_txt}</a>
+            <a href="/submit" data-i18n="nav.submit">{submit_txt}</a>
           </div>
         </div>
         <div class="footer-col">
-          <div class="footer-col-title" data-i18n="footer.col.research">Research</div>
+          <div class="footer-col-title" data-i18n="footer.col.research">{col_res}</div>
           <div class="footer-links">
-            <a href="{prefix}notes/index.html" data-i18n="nav.notes">Notes</a>
-            <a href="{prefix}play.html" data-i18n="nav.play">Try a round</a>
-            <a href="{prefix}methodology.html" data-i18n="nav.methodology">Methodology</a>
-            <a href="{prefix}cited-by.html" data-i18n="nav.citedBy">Cited By</a>
+            <a href="{notes_href}" data-i18n="nav.notes">{notes_txt}</a>
+            <a href="/play" data-i18n="nav.play">{play_txt}</a>
+            <a href="/methodology" data-i18n="nav.methodology">{meth_txt}</a>
+            <a href="/cited-by" data-i18n="nav.citedBy">{cited_txt}</a>
           </div>
         </div>
         <div class="footer-col">
-          <div class="footer-col-title" data-i18n="footer.col.project">Project</div>
+          <div class="footer-col-title" data-i18n="footer.col.project">{col_proj}</div>
           <div class="footer-links">
             <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
             <a href="{ZENODO_CONCEPT_URL}" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
@@ -1226,10 +1733,10 @@ def _render_footer_html(prefix: str = "../") -> str:
       <div class="footer-bottom">
         <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc.</span>
         <div class="footer-data-links">
-          <a href="{prefix}data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
-          <a href="{prefix}data/replays_data.json" data-i18n="footer.rawReplays">Replays JSON</a>
-          <a href="{prefix}data/citations.json" data-i18n="footer.citationsJson">Citations JSON</a>
-          <a href="{prefix}llms.txt">llms.txt</a>
+          <a href="/data/benchmark_data.json" data-i18n="footer.rawData">{raw_data}</a>
+          <a href="/data/replays_data.json" data-i18n="footer.rawReplays">{raw_rep}</a>
+          <a href="/data/citations.json" data-i18n="footer.citationsJson">{raw_cit}</a>
+          <a href="/llms.txt">llms.txt</a>
         </div>
       </div>
     </div>
@@ -1250,22 +1757,33 @@ def render_model_html(
     citations: dict[str, str],
     has_replay: bool,
     related_notes: list[dict[str, Any]] | None = None,
+    lang: str = "en",
 ) -> str:
-    """Render a complete static HTML report page for one verified model."""
+    """Render a complete static HTML report page (EN or ZH) for one verified model."""
+    is_zh = lang == "zh"
     mkey = str(model["key"])
     label = str(model["label"])
     color = _safe_color(model.get("color"))
     is_dm = bool(model.get("is_decision_model"))
-    canonical_url = f"{SITE_DOMAIN}/models/{quote(mkey)}.html"
-    json_rel = f"../data/models/{quote(mkey)}.json"
+
+    en_url = f"{SITE_DOMAIN}/models/{quote(mkey)}"
+    zh_url = f"{SITE_DOMAIN}/zh/models/{quote(mkey)}"
+    canonical_url = zh_url if is_zh else en_url
+    json_rel = f"/data/models/{quote(mkey)}.json"
     json_url = f"{SITE_DOMAIN}/data/models/{quote(mkey)}.json"
-    chart_rel = f"../assets/charts/{quote(mkey)}.svg"
+    chart_rel = f"/assets/charts/{quote(mkey)}.svg"
     chart_url = f"{SITE_DOMAIN}/assets/charts/{quote(mkey)}.svg"
+    og_image_url = f"{SITE_DOMAIN}/assets/og/{quote(mkey)}.png"
+
+    home_href = "/zh" if is_zh else "/"
+    models_dir_href = "/zh/models" if is_zh else "/models"
+    models_prefix = "/zh/models" if is_zh else "/models"
+    notes_dir_href = "/zh/notes" if is_zh else "/notes"
+    notes_prefix = "/zh/notes" if is_zh else "/notes"
 
     dv = float(model["base_delta_v"])
     se = float(model["base_se"])
     dv_cls = "val-pos" if dv >= 0 else "val-neg"
-    d2_val = float(model["d2_delta_v"])
     d3_val = float(model["d3_delta_v"])
     n_pairs = n_models * (n_models - 1) // 2
     sel_val = (
@@ -1305,11 +1823,47 @@ def render_model_html(
 
     title_en = f"{label} on SPOF-Bench v0.7 — #{rank_overall}/{n_models} ({_fmt_signed_k(dv)}) · UAIRI"
     title_zh = f"{label} · SPOF-Bench v0.7 评测档案 — #{rank_overall}/{n_models} ({_fmt_signed_k(dv)}) · UAIRI"
-    meta_desc = (
-        f"Verified SPOF-Bench v0.7.0 Core Base-64 evaluation for {label} ({proto_en}): "
-        f"Rank #{rank_overall}/{n_models}, Net Gain {_fmt_signed_k(dv)} ± {se:.1f}k, "
-        f"Backup Selectivity {_fmt_signed_pp(sel_val)}, 1-Hop {_fmt_signed_k(d2_val)}, "
-        f"2-Hop {_fmt_signed_k(d3_val)}, 0.0000 offline replay parity."
+    page_title = title_zh if is_zh else title_en
+
+    meta_desc_en = (
+        f"SPOF-Bench v0.7.0 Core Base-64 report for {label}: Rank #{rank_overall}/{n_models}, "
+        f"Net Gain {_fmt_signed_k(dv)} ± {se:.1f}k, Selectivity {_fmt_signed_pp(sel_val)}, "
+        f"Loss-Cut {_fmt_pct(rec_val)}, 0.0000 replay verified."
+    )
+    meta_desc_zh = (
+        f"{label} 在 SPOF-Bench v0.7.0 Core Base-64 评测报告：总榜 #{rank_overall}/{n_models}，"
+        f"净收益 {_fmt_signed_k(dv)} ± {se:.1f}k，备份选择性 {_fmt_signed_pp(sel_val)}，"
+        f"主动止损 {_fmt_pct(rec_val)}，0.0000 离线重放通过。"
+    )
+    meta_desc = meta_desc_zh if is_zh else meta_desc_en
+    og_alt = (
+        f"{label} 在 SPOF-Bench v0.7.0 评测卡片（#{rank_overall}/{n_models}，净收益 {_fmt_signed_k(dv)}）"
+        if is_zh
+        else f"{label} SPOF-Bench v0.7.0 evaluation card (#{rank_overall}/{n_models}, Net Gain {_fmt_signed_k(dv)})"
+    )
+    html_lang = "zh-Hans" if is_zh else "en"
+    og_locale = "zh_CN" if is_zh else "en_US"
+    og_locale_alt = "en_US" if is_zh else "zh_CN"
+
+    canonical_models = _load_canonical_models()
+    about_model: dict[str, Any] = {
+        "@type": "SoftwareApplication",
+        "name": label,
+        "applicationCategory": "AIModel",
+    }
+    if mkey in canonical_models:
+        cid, developer = canonical_models[mkey]
+        about_model["identifier"] = cid
+        about_model["creator"] = {"@type": "Organization", "name": developer}
+
+    uairi_org = {
+        "@type": "Organization",
+        "@id": "https://uairi.org/#organization",
+        "name": "Universal Artificial Intelligence Research Institute",
+        "url": "https://uairi.org/",
+    }
+    date_pub = (
+        MODEL_DATE_PUBLISHED if updated_date >= MODEL_DATE_PUBLISHED else updated_date
     )
 
     ld_json = json.dumps(
@@ -1318,21 +1872,39 @@ def render_model_html(
             "@graph": [
                 {
                     "@type": "TechArticle",
-                    "headline": f"{label} — SPOF-Bench v0.7.0 Evaluation Report",
+                    "@id": f"{canonical_url}#report",
+                    "headline": (
+                        f"{label} — SPOF-Bench v0.7.0 评测报告"
+                        if is_zh
+                        else f"{label} — SPOF-Bench v0.7.0 Evaluation Report"
+                    ),
                     "url": canonical_url,
                     "description": meta_desc,
+                    "inLanguage": html_lang,
+                    "datePublished": date_pub,
                     "dateModified": updated_date,
-                    "author": {
-                        "@type": "Organization",
-                        "name": "Universal Artificial Intelligence Research Institute",
-                        "url": "https://uairi.org/",
+                    "image": {
+                        "@type": "ImageObject",
+                        "url": og_image_url,
+                        "width": 1200,
+                        "height": 630,
                     },
-                    "publisher": {
-                        "@type": "Organization",
-                        "name": "Universal Artificial Intelligence Research Institute",
-                        "url": "https://uairi.org/",
-                    },
+                    "author": uairi_org,
+                    "publisher": uairi_org,
+                    "isPartOf": {"@id": f"{SITE_DOMAIN}/#website"},
+                    "about": about_model,
+                    "mainEntity": {"@id": f"{canonical_url}#metrics"},
+                },
+                {
+                    "@type": "Dataset",
+                    "@id": f"{canonical_url}#metrics",
+                    "name": f"{label} — SPOF-Bench v0.7.0 Verified Metrics",
+                    "description": meta_desc,
+                    "url": canonical_url,
                     "isPartOf": {"@id": f"{SITE_DOMAIN}/#dataset"},
+                    "license": "https://opensource.org/licenses/MIT",
+                    "creator": {"@id": "https://uairi.org/#organization"},
+                    "publisher": {"@id": "https://uairi.org/#organization"},
                     "distribution": [
                         {
                             "@type": "DataDownload",
@@ -1347,7 +1919,30 @@ def render_model_html(
                             "name": f"{label} Comparison Chart SVG",
                         },
                     ],
-                }
+                },
+                {
+                    "@type": "BreadcrumbList",
+                    "itemListElement": [
+                        {
+                            "@type": "ListItem",
+                            "position": 1,
+                            "name": "SPOF-Bench",
+                            "item": f"{SITE_DOMAIN}{home_href}",
+                        },
+                        {
+                            "@type": "ListItem",
+                            "position": 2,
+                            "name": "模型档案" if is_zh else "Models",
+                            "item": f"{SITE_DOMAIN}{models_dir_href}",
+                        },
+                        {
+                            "@type": "ListItem",
+                            "position": 3,
+                            "name": label,
+                            "item": canonical_url,
+                        },
+                    ],
+                },
             ],
         },
         indent=2,
@@ -1395,9 +1990,10 @@ def render_model_html(
             if sp.get("underlying_probe_pct") is not None
             else None
         )
+        s_txt = s_zh if is_zh else s_en
         split_rows_html.append(
             "<tr>"
-            f'<td class="left"><strong data-en="{_esc(s_en)}" data-zh="{_esc(s_zh)}">{_esc(s_en)}</strong> '
+            f'<td class="left"><strong data-en="{_esc(s_en)}" data-zh="{_esc(s_zh)}">{_esc(s_txt)}</strong> '
             f'<span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">(n={int(sp.get("n_items", default_n))})</span></td>'
             f'<td class="num {scls}">{_esc(_fmt_signed_k(sdv))} <span class="se-muted">±{sse:.1f}k</span></td>'
             f'<td class="num">{_esc(_fmt_signed_pp(s_sel))}</td>'
@@ -1434,31 +2030,45 @@ def render_model_html(
         d3_gap = round(d3_val - fc_d3, 2)
         rent_cls = "val-pos" if rent_dv >= 0 else "val-neg"
         d3_gap_cls = "val-pos" if d3_gap >= 0 else "val-neg"
+        fc_head = (
+            "配对全量披露消融（模式 A · 零查档上界对照）"
+            if is_zh
+            else "Paired Full-Context Ablation (Mode A · 0 Checks)"
+        )
+        fc_k1 = "全量披露净收益" if is_zh else "Full-Context Net Gain"
+        fc_k2 = (
+            "信息红利（全量 − 交互）" if is_zh else "Information Rent (Full − Inter.)"
+        )
+        fc_k3 = "两层预算查档 vs 全量披露" if is_zh else "2-Hop Budgeted vs. Full-Ctx"
+        fc_k3_sub = (
+            "B=5 查档减 50 份全量披露" if is_zh else "B=5 minus 50-doc full context"
+        )
+        fc_k4 = "全量选择性与成本" if is_zh else "Full-Ctx Selectivity &amp; Cost"
         fullctx_html = f"""
         <div class="kumo-layer-card" style="margin-top:16px;">
           <div class="kumo-layer-head">
-            <span style="font-weight:600;color:var(--text-color-kumo-strong);" data-en="Paired Full-Context Ablation (Mode A · 0 Checks)" data-zh="配对全量披露消融（模式 A · 零查档上界对照）">Paired Full-Context Ablation (Mode A · 0 Checks)</span>
+            <span style="font-weight:600;color:var(--text-color-kumo-strong);" data-en="Paired Full-Context Ablation (Mode A · 0 Checks)" data-zh="配对全量披露消融（模式 A · 零查档上界对照）">{fc_head}</span>
             <span class="pill pill-purple mono">Info Rent: {_esc(_fmt_signed_k(rent_dv))} (p={_esc(_fmt_p(rent_p))})</span>
           </div>
           <div class="kumo-layer-primary">
             <div class="grid-4">
               <div class="card card-pad">
-                <div class="kpi-label" data-en="Full-Context Net Gain" data-zh="全量披露净收益">Full-Context Net Gain</div>
+                <div class="kpi-label" data-en="Full-Context Net Gain" data-zh="全量披露净收益">{fc_k1}</div>
                 <div class="kpi-value {"val-pos" if fc_dv >= 0 else "val-neg"}" style="font-size:20px;">{_esc(_fmt_signed_k(fc_dv))} <span class="se-muted" style="font-size:12px;">±{fc_se:.1f}k</span></div>
                 <div class="kpi-sub">1-Hop {_esc(_fmt_signed_k(fc_d2))} · 2-Hop {_esc(_fmt_signed_k(fc_d3))}</div>
               </div>
               <div class="card card-pad">
-                <div class="kpi-label" data-en="Information Rent (Full − Inter.)" data-zh="信息红利（全量 − 交互）">Information Rent (Full − Inter.)</div>
+                <div class="kpi-label" data-en="Information Rent (Full − Inter.)" data-zh="信息红利（全量 − 交互）">{fc_k2}</div>
                 <div class="kpi-value {rent_cls}" style="font-size:20px;">{_esc(_fmt_signed_k(rent_dv))}</div>
                 <div class="kpi-sub">Paired p = {_esc(_fmt_p(rent_p))}</div>
               </div>
               <div class="card card-pad">
-                <div class="kpi-label" data-en="2-Hop Budgeted vs. Full-Ctx" data-zh="两层预算查档 vs 全量披露">2-Hop Budgeted vs. Full-Ctx</div>
+                <div class="kpi-label" data-en="2-Hop Budgeted vs. Full-Ctx" data-zh="两层预算查档 vs 全量披露">{fc_k3}</div>
                 <div class="kpi-value {d3_gap_cls}" style="font-size:20px;">{_esc(_fmt_signed_k(d3_gap))}</div>
-                <div class="kpi-sub" data-en="B=5 minus 50-doc full context" data-zh="B=5 查档减 50 份全量披露">B=5 minus 50-doc full context</div>
+                <div class="kpi-sub" data-en="B=5 minus 50-doc full context" data-zh="B=5 查档减 50 份全量披露">{fc_k3_sub}</div>
               </div>
               <div class="card card-pad">
-                <div class="kpi-label" data-en="Full-Ctx Selectivity &amp; Cost" data-zh="全量选择性与成本">Full-Ctx Selectivity &amp; Cost</div>
+                <div class="kpi-label" data-en="Full-Ctx Selectivity &amp; Cost" data-zh="全量选择性与成本">{fc_k4}</div>
                 <div class="kpi-value" style="font-size:20px;">{_esc(_fmt_signed_pp(fc_sel))}</div>
                 <div class="kpi-sub">Est. cost: {_esc(fc_cost["display"] if fc_cost else "—")}</div>
               </div>
@@ -1469,11 +2079,14 @@ def render_model_html(
     # Diagnostic cards HTML
     diag_cards_html: list[str] = []
     for diag in diagnostics:
+        dpill = diag["pill_zh"] if is_zh else diag["pill_en"]
+        dtitle = diag["title_zh"] if is_zh else diag["title_en"]
+        dbody = diag["body_zh"] if is_zh else diag["body_en"]
         diag_cards_html.append(
             f"""          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
-            <span class="pill {_esc(diag["pill_cls"])}" style="align-self:flex-start;" data-en="{_esc(diag["pill_en"])}" data-zh="{_esc(diag["pill_zh"])}">{_esc(diag["pill_en"])}</span>
-            <h3 style="font-size:15.5px;line-height:1.35;" data-en="{_esc(diag["title_en"])}" data-zh="{_esc(diag["title_zh"])}">{_esc(diag["title_en"])}</h3>
-            <p style="margin:0;color:var(--ink-2);font-size:13.5px;" data-en="{_esc(diag["body_en"])}" data-zh="{_esc(diag["body_zh"])}">{_esc(diag["body_en"])}</p>
+            <span class="pill {_esc(diag["pill_cls"])}" style="align-self:flex-start;" data-en="{_esc(diag["pill_en"])}" data-zh="{_esc(diag["pill_zh"])}">{_esc(dpill)}</span>
+            <h3 style="font-size:15.5px;line-height:1.35;" data-en="{_esc(diag["title_en"])}" data-zh="{_esc(diag["title_zh"])}">{_esc(dtitle)}</h3>
+            <p style="margin:0;color:var(--ink-2);font-size:13.5px;" data-en="{_esc(diag["body_en"])}" data-zh="{_esc(diag["body_zh"])}">{_esc(dbody)}</p>
           </div>"""
         )
 
@@ -1496,13 +2109,14 @@ def render_model_html(
         p_sig_badge = ""
         if p["dv_p_holm_m2"] is not None and p["dv_p_holm_m2"] < 0.05:
             p_sig_badge = ' <span class="pill pill-green" style="font-size:10px;padding:1px 6px;">p&lt;0.05</span>'
+        rel_txt = p["relation_zh"] if is_zh else p["relation_en"]
         peer_rows_html.append(
             "<tr>"
-            f'<td class="left"><a href="{_esc(quote(p["peer_key"]))}.html" class="model-inline-link">'
+            f'<td class="left"><a href="{models_prefix}/{_esc(quote(p["peer_key"]))}" class="model-inline-link">'
             f'<span class="model-dot {"model-dot-diamond" if p["peer_is_decision_model"] else ""}" style="background:{_esc(p["peer_color"])}" aria-hidden="true"></span>'
             f"<strong>{_esc(p['peer_label'])}</strong></a> "
             f'<span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">#{p["peer_rank"]}</span></td>'
-            f'<td class="left"><span class="pill" data-en="{_esc(p["relation_en"])}" data-zh="{_esc(p["relation_zh"])}">{_esc(p["relation_en"])}</span></td>'
+            f'<td class="left"><span class="pill" data-en="{_esc(p["relation_en"])}" data-zh="{_esc(p["relation_zh"])}">{_esc(rel_txt)}</span></td>'
             f'<td class="num {p_cls}">{_esc(_fmt_signed_k(p_diff))}{se_span}</td>'
             f'<td class="num mono">{_esc(_fmt_p(p["dv_p_holm_m2"]))}{p_sig_badge}</td>'
             f'<td class="num mono">{_esc(h2h_txt)}</td>'
@@ -1511,11 +2125,11 @@ def render_model_html(
         )
 
     replay_cta_html = (
-        f'<a class="btn btn-primary" href="../replays.html?left={_esc(quote(mkey))}" '
-        f'data-en="Inspect Case Replays →" data-zh="查看案例回放 →">Inspect Case Replays →</a>'
+        f'<a class="btn btn-primary" href="/replays?left={_esc(quote(mkey))}" '
+        f'data-en="Inspect Case Replays →" data-zh="查看案例回放 →">{"查看案例回放 →" if is_zh else "Inspect Case Replays →"}</a>'
         if has_replay
-        else '<a class="btn btn-primary" href="../submit.html" '
-        'data-en="Run &amp; Compare Locally →" data-zh="本地复现与对比 →">Run &amp; Compare Locally →</a>'
+        else f'<a class="btn btn-primary" href="/submit" '
+        f'data-en="Run &amp; Compare Locally →" data-zh="本地复现与对比 →">{"本地复现与对比 →" if is_zh else "Run &amp; Compare Locally →"}</a>'
     )
 
     cost_sub_en = (
@@ -1543,24 +2157,32 @@ def render_model_html(
         for rn in related_notes:
             rslug = quote(str(rn["slug"]))
             rimg = quote(str(rn["hero_image"]))
+            rcat = rn["category_zh"] if is_zh else rn["category_en"]
+            rtitle = rn["title_zh"] if is_zh else rn["title_en"]
             note_cards.append(
-                f"""          <a class="model-note-link-card" href="../notes/{_esc(rslug)}.html">
-            <img class="model-note-thumb" src="../assets/notes/{_esc(rimg)}" alt="{_esc(rn["title_en"])}" width="96" height="54" loading="lazy" />
+                f"""          <a class="model-note-link-card" href="{notes_prefix}/{_esc(rslug)}">
+            <img class="model-note-thumb" src="/assets/notes/{_esc(rimg)}" alt="{_esc(rtitle)}" width="96" height="54" loading="lazy" />
             <div style="display:grid;gap:3px;min-width:0;">
-              <span class="mono" style="font-size:11px;color:var(--text-color-kumo-link);" data-en="{_esc(rn["category_en"])}" data-zh="{_esc(rn["category_zh"])}">{_esc(rn["category_en"])}</span>
-              <strong style="font-size:13.5px;line-height:1.35;color:var(--text-color-kumo-strong);" data-en="{_esc(rn["title_en"])}" data-zh="{_esc(rn["title_zh"])}">{_esc(rn["title_en"])}</strong>
+              <span class="mono" style="font-size:11px;color:var(--text-color-kumo-link);" data-en="{_esc(rn["category_en"])}" data-zh="{_esc(rn["category_zh"])}">{_esc(rcat)}</span>
+              <strong style="font-size:13.5px;line-height:1.35;color:var(--text-color-kumo-strong);" data-en="{_esc(rn["title_en"])}" data-zh="{_esc(rn["title_zh"])}">{_esc(rtitle)}</strong>
             </div>
           </a>"""
             )
+        rn_head = (
+            f"涉及 {_esc(label)} 的研究笔记"
+            if is_zh
+            else f"Analysis featuring {_esc(label)}"
+        )
+        rn_all = "全部研究笔记 →" if is_zh else "All research notes →"
         related_notes_html = f"""
     <!-- Featured in Research Notes -->
     <section class="section" id="research-notes" style="padding-top:16px;">
       <div class="container">
         <div class="section-head" style="margin-bottom:14px;">
           <div class="section-head-text">
-            <h2 class="section-title" style="font-size:20px;" data-en="Analysis featuring {_esc(label)}" data-zh="涉及 {_esc(label)} 的研究笔记">Analysis featuring {_esc(label)}</h2>
+            <h2 class="section-title" style="font-size:20px;" data-en="Analysis featuring {_esc(label)}" data-zh="涉及 {_esc(label)} 的研究笔记">{rn_head}</h2>
           </div>
-          <a class="btn btn-sm" href="../notes/index.html" data-en="All research notes →" data-zh="全部研究笔记 →">All research notes →</a>
+          <a class="btn btn-sm" href="{notes_dir_href}" data-en="All research notes →" data-zh="全部研究笔记 →">{rn_all}</a>
         </div>
         <div class="model-notes-strip">
 {chr(10).join(note_cards)}
@@ -1573,88 +2195,170 @@ def render_model_html(
     tag_en = str(model.get("profile_tag", ""))
     tag_zh = str(model.get("profile_tag_zh", tag_en))
 
+    bc_back = "← 返回主榜" if is_zh else "← Back to Leaderboard"
+    bc_all = (
+        f"全部 {n_models} 款已验证模型" if is_zh else f"All {n_models} Verified Models"
+    )
+    proto_txt = proto_zh if is_zh else proto_en
+    replay_pill = "0.0000 离线重放通过" if is_zh else "0.0000 Replay Verified"
+    tag_txt = tag_zh if is_zh else tag_en
+    summary_txt = summary_zh if is_zh else summary_en
+    dl_json_txt = "下载 JSON" if is_zh else "Download JSON"
+    cite_jump_txt = "引用与模型卡 ↓" if is_zh else "Cite &amp; Model Card ↓"
+    kpi1_lbl = (
+        f"净收益（总榜 #{rank_overall}/{n_models}）"
+        if is_zh
+        else f"Net Gain (Rank #{rank_overall}/{n_models})"
+    )
+    kpi1_sub = (
+        f"同协议排名 #{rank_protocol}/{n_protocol} · 达参考上界 {float(model['pct_bal_ref']):.1f}%"
+        if is_zh
+        else f"Protocol rank #{rank_protocol}/{n_protocol} · {float(model['pct_bal_ref']):.1f}% of Balanced-Ref"
+    )
+    kpi2_lbl = (
+        "备份签约选择性（双主指标）" if is_zh else "Backup Selectivity (Co-Primary)"
+    )
+    kpi2_sub = (
+        f"真双备签约 {_fmt_pct(model.get('true_dual_accept'))} vs 假双备裸签 {_fmt_pct(model.get('fake_dual_plain'))}"
+        if is_zh
+        else f"True Dual {_fmt_pct(model.get('true_dual_accept'))} vs. Fake Plain {_fmt_pct(model.get('fake_dual_plain'))}"
+    )
+    kpi3_lbl = "在手止损召回率" if is_zh else "Active Loss-Cut Recall"
+    kpi3_sub = (
+        f"提前退单 {model.get('early_exits', 0)} · 补备份 {model.get('mitigate_active', 0)} · 一手查档 {_fmt_pct(prim_val)}"
+        if is_zh
+        else f"Exits {model.get('early_exits', 0)} · Active Backups {model.get('mitigate_active', 0)} · Primary-Doc {_fmt_pct(prim_val)}"
+    )
+    kpi4_lbl = "64 局评测成本" if is_zh else "64-Game Run Cost"
+    cost_sub_txt = cost_sub_zh if is_zh else cost_sub_en
+
+    sec1_title = "分场景成绩拆解" if is_zh else "Split performance"
+    th_split = "评测子集" if is_zh else "Evaluation Split"
+    th_dv = "净收益 (ΔV ± SE)" if is_zh else "Net Gain (ΔV ± SE)"
+    th_sel = "备份选择性" if is_zh else "Backup Selectivity"
+    th_tf = "真双备 / 假裸签" if is_zh else "True / Fake Plain"
+    th_rec = "在手止损率" if is_zh else "Loss-Cut Recall"
+    th_ex = "退单 / 补备份" if is_zh else "Exits / Backups"
+    th_prim = "一手查档占比" if is_zh else "Primary-Doc %"
+    sec2_title = "核心实证特征" if is_zh else "Key empirical signals"
+    sec3_title = "同局配对对比" if is_zh else "Paired peer comparisons"
+    all_pairs_txt = (
+        f"全部 {n_pairs} 组配对检验 →" if is_zh else f"All {n_pairs} pairwise tests →"
+    )
+    chart_head_txt = "可转载配对对比图" if is_zh else "Shareable comparison chart"
+    dl_svg_txt = "下载 SVG" if is_zh else "Download SVG"
+    dl_png_txt = "下载 PNG (2x)" if is_zh else "Download PNG (2x)"
+    th_peer = "对照模型" if is_zh else "Comparison Peer"
+    th_rel = "对照关系" if is_zh else "Relationship"
+    th_diff = (
+        f"净收益差（{_esc(label)} − 对照）"
+        if is_zh
+        else f"ΔV Diff ({_esc(label)} − Peer)"
+    )
+    th_holm = "Holm 校正 p" if is_zh else "Holm p (m=2)"
+    th_h2h = "64 局胜负" if is_zh else "Head-to-Head (64)"
+    th_seldiff = "选择性差值" if is_zh else "Selectivity Diff"
+    sec4_title = "引用与复现" if is_zh else "Cite &amp; reproduce"
+    copy_btn_txt = "复制" if is_zh else "Copy"
+    copy_bib_txt = "复制 BibTeX" if is_zh else "Copy BibTeX"
+    cite_l1 = "媒体与文章纯文本引用" if is_zh else "Press / Article Citation"
+    cite_l2 = (
+        "Model Card / GitHub Markdown 片段" if is_zh else "Model Card / GitHub Markdown"
+    )
+    cite_l4 = "离线重放与配对检验命令" if is_zh else "Offline Replay &amp; Diff CLI"
+    msg_press = "已复制引用文本" if is_zh else "Citation copied"
+    msg_mc = "已复制 Markdown" if is_zh else "Markdown copied"
+    msg_bib = "已复制 BibTeX" if is_zh else "BibTeX copied"
+    msg_cli = "已复制命令" if is_zh else "Command copied"
+
     return f"""<!DOCTYPE html>
-<html lang="en" data-mode="dark">
+<html lang="{html_lang}" data-mode="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#09090b" />
-  <title>{_esc(title_en)}</title>
+  <title>{_esc(page_title)}</title>
   <meta name="description" content="{_esc(meta_desc)}" />
   <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
   <link rel="canonical" href="{_esc(canonical_url)}" />
-  <link rel="alternate" hreflang="en" href="{_esc(canonical_url)}" />
-  <link rel="alternate" hreflang="zh-Hans" href="{_esc(canonical_url)}?lang=zh" />
-  <link rel="alternate" hreflang="x-default" href="{_esc(canonical_url)}" />
+  <link rel="alternate" hreflang="en" href="{_esc(en_url)}" />
+  <link rel="alternate" hreflang="zh-Hans" href="{_esc(zh_url)}" />
+  <link rel="alternate" hreflang="x-default" href="{_esc(en_url)}" />
   <link rel="alternate" type="text/markdown" href="{SITE_DOMAIN}/llms.txt" title="LLM summary" />
   <link rel="alternate" type="text/markdown" href="{SITE_DOMAIN}/llms-full.txt" title="Full LLM reference" />
   <link rel="alternate" type="application/json" href="{_esc(json_url)}" title="{_esc(label)} SPOF-Bench JSON" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
-  <meta property="og:title" content="{_esc(title_en)}" />
+  <meta property="og:locale" content="{og_locale}" />
+  <meta property="og:locale:alternate" content="{og_locale_alt}" />
+  <meta property="og:title" content="{_esc(page_title)}" />
   <meta property="og:description" content="{_esc(meta_desc)}" />
   <meta property="og:url" content="{_esc(canonical_url)}" />
-  <meta property="og:image" content="{SITE_DOMAIN}/og-image.png" />
+  <meta property="og:image" content="{_esc(og_image_url)}" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="{_esc(og_alt)}" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="{_esc(title_en)}" />
+  <meta name="twitter:title" content="{_esc(page_title)}" />
   <meta name="twitter:description" content="{_esc(meta_desc)}" />
-  <meta name="twitter:image" content="{SITE_DOMAIN}/og-image.png" />
+  <meta name="twitter:image" content="{_esc(og_image_url)}" />
+  <meta name="twitter:image:alt" content="{_esc(og_alt)}" />
   <script type="application/ld+json">
 {ld_json}
   </script>
-  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="/assets/styles.css" />
 </head>
 <body data-title-en="{_esc(title_en)}" data-title-zh="{_esc(title_zh)}">
-{_render_nav_html("../")}
+{_render_nav_html(lang=lang)}
 
   <header class="hero" style="padding:28px 0 22px;">
     <div class="container">
       <div class="model-breadcrumb">
-        <a href="../index.html#leaderboard" data-en="← Back to Leaderboard" data-zh="← 返回主榜">← Back to Leaderboard</a>
+        <a href="{home_href}#leaderboard" data-en="← Back to Leaderboard" data-zh="← 返回主榜">{bc_back}</a>
         <span class="brand-sep">/</span>
-        <a href="index.html" data-en="All {n_models} Verified Models" data-zh="全部 {n_models} 款已验证模型">All {n_models} Verified Models</a>
+        <a href="{models_dir_href}" data-en="All {n_models} Verified Models" data-zh="全部 {n_models} 款已验证模型">{bc_all}</a>
       </div>
       <div class="eyebrow-row" style="margin-top:10px;">
-        <span class="pill" style="border-color:{_esc(color)};color:{_esc(color)};" data-en="{_esc(proto_en)}" data-zh="{_esc(proto_zh)}">{_esc(proto_en)}</span>
-        <span class="pill pill-green mono" data-en="0.0000 Replay Verified" data-zh="0.0000 离线重放通过">0.0000 Replay Verified</span>
+        <span class="pill" style="border-color:{_esc(color)};color:{_esc(color)};" data-en="{_esc(proto_en)}" data-zh="{_esc(proto_zh)}">{_esc(proto_txt)}</span>
+        <span class="pill pill-green mono" data-en="0.0000 Replay Verified" data-zh="0.0000 离线重放通过">{replay_pill}</span>
       </div>
       <h1 style="margin-top:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
         <span class="model-dot {"model-dot-diamond" if is_dm else ""}" style="width:12px;height:12px;background:{_esc(color)};" aria-hidden="true"></span>
         <span>{_esc(label)}</span>
-        <span class="pill" style="font-size:12px;font-weight:500;" data-en="{_esc(tag_en)}" data-zh="{_esc(tag_zh)}">{_esc(tag_en)}</span>
+        <span class="pill" style="font-size:12px;font-weight:500;" data-en="{_esc(tag_en)}" data-zh="{_esc(tag_zh)}">{_esc(tag_txt)}</span>
       </h1>
-      <p class="hero-lead" data-en="{_esc(summary_en)}" data-zh="{_esc(summary_zh)}">{_esc(summary_en)}</p>
+      <p class="hero-lead" data-en="{_esc(summary_en)}" data-zh="{_esc(summary_zh)}">{_esc(summary_txt)}</p>
       <div class="hero-actions" style="justify-content:flex-start;margin-top:14px;">
         {replay_cta_html}
-        <a class="btn" href="{_esc(json_rel)}" download="{_esc(mkey)}.spof-bench.json" data-en="Download JSON" data-zh="下载 JSON">Download JSON</a>
-        <a class="btn" href="#cite" data-en="Cite &amp; Model Card ↓" data-zh="引用与模型卡 ↓">Cite &amp; Model Card ↓</a>
+        <a class="btn" href="{_esc(json_rel)}" download="{_esc(mkey)}.spof-bench.json" data-en="Download JSON" data-zh="下载 JSON">{dl_json_txt}</a>
+        <a class="btn" href="#cite" data-en="Cite &amp; Model Card ↓" data-zh="引用与模型卡 ↓">{cite_jump_txt}</a>
       </div>
 
       <div class="kpi-strip" style="margin-top:20px;">
         <div class="kpi-card">
-          <div class="kpi-label" data-en="Net Gain (Rank #{rank_overall}/{n_models})" data-zh="净收益（总榜 #{rank_overall}/{n_models}）">Net Gain (Rank #{rank_overall}/{n_models})</div>
+          <div class="kpi-label" data-en="Net Gain (Rank #{rank_overall}/{n_models})" data-zh="净收益（总榜 #{rank_overall}/{n_models}）">{kpi1_lbl}</div>
           <div class="kpi-value {dv_cls}">{_esc(_fmt_signed_k(dv))} <span class="se-muted" style="font-size:13px;">±{se:.1f}k</span></div>
-          <div class="kpi-sub" data-en="Protocol rank #{rank_protocol}/{n_protocol} · {float(model["pct_bal_ref"]):.1f}% of Balanced-Ref" data-zh="同协议排名 #{rank_protocol}/{n_protocol} · 达参考上界 {float(model["pct_bal_ref"]):.1f}%">Protocol rank #{rank_protocol}/{n_protocol} · {float(model["pct_bal_ref"]):.1f}% of Balanced-Ref</div>
+          <div class="kpi-sub" data-en="Protocol rank #{rank_protocol}/{n_protocol} · {float(model["pct_bal_ref"]):.1f}% of Balanced-Ref" data-zh="同协议排名 #{rank_protocol}/{n_protocol} · 达参考上界 {float(model["pct_bal_ref"]):.1f}%">{kpi1_sub}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label" data-en="Backup Selectivity (Co-Primary)" data-zh="备份签约选择性（双主指标）">Backup Selectivity (Co-Primary)</div>
+          <div class="kpi-label" data-en="Backup Selectivity (Co-Primary)" data-zh="备份签约选择性（双主指标）">{kpi2_lbl}</div>
           <div class="kpi-value">{_esc(_fmt_signed_pp(sel_val))}</div>
-          <div class="kpi-sub" data-en="True Dual {_fmt_pct(model.get("true_dual_accept"))} vs. Fake Plain {_fmt_pct(model.get("fake_dual_plain"))}" data-zh="真双备签约 {_fmt_pct(model.get("true_dual_accept"))} vs 假双备裸签 {_fmt_pct(model.get("fake_dual_plain"))}">True Dual {_esc(_fmt_pct(model.get("true_dual_accept")))} vs. Fake Plain {_esc(_fmt_pct(model.get("fake_dual_plain")))}</div>
+          <div class="kpi-sub" data-en="True Dual {_fmt_pct(model.get("true_dual_accept"))} vs. Fake Plain {_fmt_pct(model.get("fake_dual_plain"))}" data-zh="真双备签约 {_fmt_pct(model.get("true_dual_accept"))} vs 假双备裸签 {_fmt_pct(model.get("fake_dual_plain"))}">{_esc(kpi2_sub)}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label" data-en="Active Loss-Cut Recall" data-zh="在手止损召回率">Active Loss-Cut Recall</div>
+          <div class="kpi-label" data-en="Active Loss-Cut Recall" data-zh="在手止损召回率">{kpi3_lbl}</div>
           <div class="kpi-value">{_esc(_fmt_pct(rec_val))}</div>
-          <div class="kpi-sub" data-en="Exits {model.get("early_exits", 0)} · Active Backups {model.get("mitigate_active", 0)} · Primary-Doc {_fmt_pct(prim_val)}" data-zh="提前退单 {model.get("early_exits", 0)} · 补备份 {model.get("mitigate_active", 0)} · 一手查档 {_fmt_pct(prim_val)}">Exits {_esc(model.get("early_exits", 0))} · Active Backups {_esc(model.get("mitigate_active", 0))} · Primary-Doc {_esc(_fmt_pct(prim_val))}</div>
+          <div class="kpi-sub" data-en="Exits {model.get("early_exits", 0)} · Active Backups {model.get("mitigate_active", 0)} · Primary-Doc {_fmt_pct(prim_val)}" data-zh="提前退单 {model.get("early_exits", 0)} · 补备份 {model.get("mitigate_active", 0)} · 一手查档 {_fmt_pct(prim_val)}">{_esc(kpi3_sub)}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label" data-en="64-Game Run Cost" data-zh="64 局评测成本">64-Game Run Cost</div>
+          <div class="kpi-label" data-en="64-Game Run Cost" data-zh="64 局评测成本">{kpi4_lbl}</div>
           <div class="kpi-value">{_esc(cost_disp)}</div>
-          <div class="kpi-sub" data-en="{_esc(cost_sub_en)}" data-zh="{_esc(cost_sub_zh)}">{_esc(cost_sub_en)}</div>
+          <div class="kpi-sub" data-en="{_esc(cost_sub_en)}" data-zh="{_esc(cost_sub_zh)}">{_esc(cost_sub_txt)}</div>
         </div>
       </div>
     </div>
@@ -1666,7 +2370,7 @@ def render_model_html(
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <h2 class="section-title" data-en="Split performance" data-zh="分场景成绩拆解">Split performance</h2>
+            <h2 class="section-title" data-en="Split performance" data-zh="分场景成绩拆解">{sec1_title}</h2>
           </div>
         </div>
         <div class="table-wrap">
@@ -1674,13 +2378,13 @@ def render_model_html(
             <table class="lb-table">
               <thead>
                 <tr>
-                  <th class="left" scope="col" data-en="Evaluation Split" data-zh="评测子集">Evaluation Split</th>
-                  <th scope="col" data-en="Net Gain (ΔV ± SE)" data-zh="净收益 (ΔV ± SE)">Net Gain (ΔV ± SE)</th>
-                  <th scope="col" data-en="Backup Selectivity" data-zh="备份选择性">Backup Selectivity</th>
-                  <th scope="col" data-en="True / Fake Plain" data-zh="真双备 / 假裸签">True / Fake Plain</th>
-                  <th scope="col" data-en="Loss-Cut Recall" data-zh="在手止损率">Loss-Cut Recall</th>
-                  <th scope="col" data-en="Exits / Backups" data-zh="退单 / 补备份">Exits / Backups</th>
-                  <th scope="col" data-en="Primary-Doc %" data-zh="一手查档占比">Primary-Doc %</th>
+                  <th class="left" scope="col" data-en="Evaluation Split" data-zh="评测子集">{th_split}</th>
+                  <th scope="col" data-en="Net Gain (ΔV ± SE)" data-zh="净收益 (ΔV ± SE)">{th_dv}</th>
+                  <th scope="col" data-en="Backup Selectivity" data-zh="备份选择性">{th_sel}</th>
+                  <th scope="col" data-en="True / Fake Plain" data-zh="真双备 / 假裸签">{th_tf}</th>
+                  <th scope="col" data-en="Loss-Cut Recall" data-zh="在手止损率">{th_rec}</th>
+                  <th scope="col" data-en="Exits / Backups" data-zh="退单 / 补备份">{th_ex}</th>
+                  <th scope="col" data-en="Primary-Doc %" data-zh="一手查档占比">{th_prim}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1697,7 +2401,7 @@ def render_model_html(
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <h2 class="section-title" data-en="Key empirical signals" data-zh="核心实证特征">Key empirical signals</h2>
+            <h2 class="section-title" data-en="Key empirical signals" data-zh="核心实证特征">{sec2_title}</h2>
           </div>
         </div>
         <div class="grid-2">
@@ -1711,17 +2415,17 @@ def render_model_html(
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <h2 class="section-title" data-en="Paired peer comparisons" data-zh="同局配对对比">Paired peer comparisons</h2>
+            <h2 class="section-title" data-en="Paired peer comparisons" data-zh="同局配对对比">{sec3_title}</h2>
           </div>
-          <a class="btn btn-sm" href="../methodology.html#stats" data-en="All {n_pairs} pairwise tests →" data-zh="全部 {n_pairs} 组配对检验 →">All {n_pairs} pairwise tests →</a>
+          <a class="btn btn-sm" href="/methodology#stats" data-en="All {n_pairs} pairwise tests →" data-zh="全部 {n_pairs} 组配对检验 →">{all_pairs_txt}</a>
         </div>
 
         <div class="kumo-layer-card" style="margin-bottom:16px;">
           <div class="kumo-layer-head">
-            <span style="font-weight:600;color:var(--text-color-kumo-strong);" data-en="Shareable comparison chart" data-zh="可转载配对对比图">Shareable comparison chart</span>
+            <span style="font-weight:600;color:var(--text-color-kumo-strong);" data-en="Shareable comparison chart" data-zh="可转载配对对比图">{chart_head_txt}</span>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <a class="btn btn-sm" href="{_esc(chart_rel)}" download="{_esc(mkey)}-spof-bench.svg" data-en="Download SVG" data-zh="下载 SVG">Download SVG</a>
-              <button class="btn btn-sm" type="button" data-export-png="{_esc(chart_rel)}" data-export-filename="{_esc(mkey)}-spof-bench.png" data-en="Download PNG (2x)" data-zh="下载 PNG (2x)">Download PNG (2x)</button>
+              <a class="btn btn-sm" href="{_esc(chart_rel)}" download="{_esc(mkey)}-spof-bench.svg" data-en="Download SVG" data-zh="下载 SVG">{dl_svg_txt}</a>
+              <button class="btn btn-sm" type="button" data-export-png="{_esc(chart_rel)}" data-export-filename="{_esc(mkey)}-spof-bench.png" data-en="Download PNG (2x)" data-zh="下载 PNG (2x)">{dl_png_txt}</button>
             </div>
           </div>
           <div class="kumo-layer-primary flush" style="padding:14px;background:#0b0b0f;">
@@ -1734,12 +2438,12 @@ def render_model_html(
             <table class="lb-table">
               <thead>
                 <tr>
-                  <th class="left" scope="col" data-en="Comparison Peer" data-zh="对照模型">Comparison Peer</th>
-                  <th class="left" scope="col" data-en="Relationship" data-zh="对照关系">Relationship</th>
-                  <th scope="col" data-en="ΔV Diff ({_esc(label)} − Peer)" data-zh="净收益差（{_esc(label)} − 对照）">ΔV Diff ({_esc(label)} − Peer)</th>
-                  <th scope="col" data-en="Holm p (m=2)" data-zh="Holm 校正 p">Holm p (m=2)</th>
-                  <th scope="col" data-en="Head-to-Head (64)" data-zh="64 局胜负">Head-to-Head (64)</th>
-                  <th scope="col" data-en="Selectivity Diff" data-zh="选择性差值">Selectivity Diff</th>
+                  <th class="left" scope="col" data-en="Comparison Peer" data-zh="对照模型">{th_peer}</th>
+                  <th class="left" scope="col" data-en="Relationship" data-zh="对照关系">{th_rel}</th>
+                  <th scope="col" data-en="ΔV Diff ({_esc(label)} − Peer)" data-zh="净收益差（{_esc(label)} − 对照）">{th_diff}</th>
+                  <th scope="col" data-en="Holm p (m=2)" data-zh="Holm 校正 p">{th_holm}</th>
+                  <th scope="col" data-en="Head-to-Head (64)" data-zh="64 局胜负">{th_h2h}</th>
+                  <th scope="col" data-en="Selectivity Diff" data-zh="选择性差值">{th_seldiff}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1756,72 +2460,72 @@ def render_model_html(
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <h2 class="section-title" data-en="Cite &amp; reproduce" data-zh="引用与复现">Cite &amp; reproduce</h2>
+            <h2 class="section-title" data-en="Cite &amp; reproduce" data-zh="引用与复现">{sec4_title}</h2>
           </div>
         </div>
 
         <div class="cite-accordion-grid">
-          <div class="kumo-layer-card cite-card">
-            <div class="kumo-layer-head cite-card-head">
-              <button class="cite-toggle-btn" type="button" aria-expanded="false" aria-controls="cite-panel-press">
+          <details class="kumo-layer-card cite-card">
+            <summary class="kumo-layer-head cite-card-head">
+              <span class="cite-toggle-label">
                 <svg class="cite-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <span class="mono cite-card-label" data-en="Press / Article Citation" data-zh="媒体与文章纯文本引用">Press / Article Citation</span>
-              </button>
-              <button class="btn btn-sm" type="button" data-copy-target="cite-press" data-copy-msg="Citation copied" data-copy-msg-en="Citation copied" data-copy-msg-zh="已复制引用文本" data-i18n="copy.btn">Copy</button>
-            </div>
-            <div id="cite-panel-press" class="kumo-layer-primary flush cite-card-panel" hidden>
+                <span class="mono cite-card-label" data-en="Press / Article Citation" data-zh="媒体与文章纯文本引用">{cite_l1}</span>
+              </span>
+              <button class="btn btn-sm" type="button" data-copy-target="cite-press" data-copy-msg="{msg_press}" data-copy-msg-en="Citation copied" data-copy-msg-zh="已复制引用文本" data-i18n="copy.btn">{copy_btn_txt}</button>
+            </summary>
+            <div id="cite-panel-press" class="kumo-layer-primary flush cite-card-panel">
               <pre id="cite-press" class="code-block" style="box-shadow:none;border-radius:0;white-space:pre-wrap;">{_esc(citations["press_citation"])}</pre>
             </div>
-          </div>
+          </details>
 
-          <div class="kumo-layer-card cite-card">
-            <div class="kumo-layer-head cite-card-head">
-              <button class="cite-toggle-btn" type="button" aria-expanded="false" aria-controls="cite-panel-modelcard">
+          <details class="kumo-layer-card cite-card">
+            <summary class="kumo-layer-head cite-card-head">
+              <span class="cite-toggle-label">
                 <svg class="cite-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <span class="mono cite-card-label" data-en="Model Card / GitHub Markdown" data-zh="Model Card / GitHub Markdown 片段">Model Card / GitHub Markdown</span>
-              </button>
-              <button class="btn btn-sm" type="button" data-copy-target="cite-modelcard" data-copy-msg="Markdown copied" data-copy-msg-en="Markdown copied" data-copy-msg-zh="已复制 Markdown" data-i18n="copy.btn">Copy</button>
-            </div>
-            <div id="cite-panel-modelcard" class="kumo-layer-primary flush cite-card-panel" hidden>
+                <span class="mono cite-card-label" data-en="Model Card / GitHub Markdown" data-zh="Model Card / GitHub Markdown 片段">{cite_l2}</span>
+              </span>
+              <button class="btn btn-sm" type="button" data-copy-target="cite-modelcard" data-copy-msg="{msg_mc}" data-copy-msg-en="Markdown copied" data-copy-msg-zh="已复制 Markdown" data-i18n="copy.btn">{copy_btn_txt}</button>
+            </summary>
+            <div id="cite-panel-modelcard" class="kumo-layer-primary flush cite-card-panel">
               <pre id="cite-modelcard" class="code-block" style="box-shadow:none;border-radius:0;">{_esc(citations["model_card_markdown"])}</pre>
             </div>
-          </div>
+          </details>
 
-          <div class="kumo-layer-card cite-card">
-            <div class="kumo-layer-head cite-card-head">
-              <button class="cite-toggle-btn" type="button" aria-expanded="false" aria-controls="cite-panel-bibtex">
+          <details class="kumo-layer-card cite-card">
+            <summary class="kumo-layer-head cite-card-head">
+              <span class="cite-toggle-label">
                 <svg class="cite-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 <span class="mono cite-card-label">BibTeX</span>
-              </button>
-              <button class="btn btn-sm" type="button" data-copy-target="cite-bibtex" data-copy-msg="BibTeX copied" data-copy-msg-en="BibTeX copied" data-copy-msg-zh="已复制 BibTeX" data-i18n="copy.bibtex">Copy BibTeX</button>
-            </div>
-            <div id="cite-panel-bibtex" class="kumo-layer-primary flush cite-card-panel" hidden>
+              </span>
+              <button class="btn btn-sm" type="button" data-copy-target="cite-bibtex" data-copy-msg="{msg_bib}" data-copy-msg-en="BibTeX copied" data-copy-msg-zh="已复制 BibTeX" data-i18n="copy.bibtex">{copy_bib_txt}</button>
+            </summary>
+            <div id="cite-panel-bibtex" class="kumo-layer-primary flush cite-card-panel">
               <pre id="cite-bibtex" class="code-block" style="box-shadow:none;border-radius:0;">{_esc(citations["bibtex"])}</pre>
             </div>
-          </div>
+          </details>
 
-          <div class="kumo-layer-card cite-card">
-            <div class="kumo-layer-head cite-card-head">
-              <button class="cite-toggle-btn" type="button" aria-expanded="false" aria-controls="cite-panel-cli">
+          <details class="kumo-layer-card cite-card">
+            <summary class="kumo-layer-head cite-card-head">
+              <span class="cite-toggle-label">
                 <svg class="cite-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                <span class="mono cite-card-label" data-en="Offline Replay &amp; Diff CLI" data-zh="离线重放与配对检验命令">Offline Replay &amp; Diff CLI</span>
-              </button>
-              <button class="btn btn-sm" type="button" data-copy-target="cite-cli" data-copy-msg="Command copied" data-copy-msg-en="Command copied" data-copy-msg-zh="已复制命令" data-i18n="copy.btn">Copy</button>
-            </div>
-            <div id="cite-panel-cli" class="kumo-layer-primary flush cite-card-panel" hidden>
+                <span class="mono cite-card-label" data-en="Offline Replay &amp; Diff CLI" data-zh="离线重放与配对检验命令">{cite_l4}</span>
+              </span>
+              <button class="btn btn-sm" type="button" data-copy-target="cite-cli" data-copy-msg="{msg_cli}" data-copy-msg-en="Command copied" data-copy-msg-zh="已复制命令" data-i18n="copy.btn">{copy_btn_txt}</button>
+            </summary>
+            <div id="cite-panel-cli" class="kumo-layer-primary flush cite-card-panel">
               <pre id="cite-cli" class="code-block" style="box-shadow:none;border-radius:0;">{_esc(citations["cli_reproduce"])}</pre>
             </div>
-          </div>
+          </details>
         </div>
       </div>
     </section>
   </main>
 
-{_render_footer_html("../")}
+{_render_footer_html(lang=lang)}
 
-  <script src="../assets/common.js"></script>
-  <script src="../assets/i18n.js"></script>
-  <script src="../assets/model-page.js"></script>
+  <script src="/assets/common.js"></script>
+  <script src="/assets/i18n.js"></script>
+  <script src="/assets/model-page.js"></script>
 </body>
 </html>
 """
@@ -1831,14 +2535,102 @@ def render_models_index_html(
     *,
     models: list[dict[str, Any]],
     updated_date: str,
+    lang: str = "en",
 ) -> str:
-    """Render static directory page site/models/index.html listing all verified models."""
+    """Render static models directory page (site/models/index.html or site/zh/models/index.html)."""
+    is_zh = lang == "zh"
     n_models = len(models)
     n_llms = sum(1 for m in models if not m.get("is_decision_model"))
     n_dms = n_models - n_llms
-    canonical_url = f"{SITE_DOMAIN}/models/"
+
+    en_url = f"{SITE_DOMAIN}/models"
+    zh_url = f"{SITE_DOMAIN}/zh/models"
+    canonical_url = zh_url if is_zh else en_url
+    home_href = "/zh" if is_zh else "/"
+    models_prefix = "/zh/models" if is_zh else "/models"
+
     title_en = f"All {n_models} Verified Model Reports — SPOF-Bench v0.7 · UAIRI"
     title_zh = f"全部 {n_models} 款已验证模型档案 — SPOF-Bench v0.7 · UAIRI"
+    page_title = title_zh if is_zh else title_en
+    meta_desc = (
+        f"SPOF-Bench v0.7.0 全部 {n_models} 款已验证模型评测档案（{n_llms} 款工具调用大模型与 {n_dms} 款交互式决策型模型），包含配对统计检验、分场景拆解、JSON/SVG 下载与引用片段。"
+        if is_zh
+        else f"Per-model verified SPOF-Bench v0.7.0 Core Base-64 evaluation reports ({n_llms} tool-calling LLMs and {n_dms} Interactive Decision Models) with paired tests, diagnostics, JSON, SVG charts, and citations."
+    )
+    og_alt = (
+        f"SPOF-Bench v0.7 全部 {n_models} 款已验证模型评测目录"
+        if is_zh
+        else f"SPOF-Bench v0.7 directory of all {n_models} verified model evaluation reports"
+    )
+    html_lang = "zh-Hans" if is_zh else "en"
+    og_locale = "zh_CN" if is_zh else "en_US"
+    og_locale_alt = "en_US" if is_zh else "zh_CN"
+
+    item_list_elements = [
+        {
+            "@type": "ListItem",
+            "position": rank,
+            "name": str(m["label"]),
+            "url": f"{SITE_DOMAIN}{models_prefix}/{quote(str(m['key']))}",
+        }
+        for rank, m in enumerate(models, start=1)
+    ]
+
+    ld_json = json.dumps(
+        {
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": "CollectionPage",
+                    "@id": f"{canonical_url}#collection",
+                    "name": f"SPOF-Bench 全部 {n_models} 款已验证模型档案"
+                    if is_zh
+                    else f"All {n_models} Verified Model Reports — SPOF-Bench",
+                    "url": canonical_url,
+                    "description": meta_desc,
+                    "inLanguage": html_lang,
+                    "dateModified": updated_date,
+                    "isPartOf": {"@id": f"{SITE_DOMAIN}/#website"},
+                    "about": {"@id": f"{SITE_DOMAIN}/#dataset"},
+                    "mainEntity": {"@id": f"{canonical_url}#list"},
+                    "publisher": {
+                        "@type": "Organization",
+                        "@id": "https://uairi.org/#organization",
+                        "name": "Universal Artificial Intelligence Research Institute",
+                        "url": "https://uairi.org/",
+                    },
+                },
+                {
+                    "@type": "ItemList",
+                    "@id": f"{canonical_url}#list",
+                    "name": "SPOF-Bench v0.7.0 已验证模型目录"
+                    if is_zh
+                    else "SPOF-Bench v0.7.0 Verified Models",
+                    "numberOfItems": n_models,
+                    "itemListElement": item_list_elements,
+                },
+                {
+                    "@type": "BreadcrumbList",
+                    "itemListElement": [
+                        {
+                            "@type": "ListItem",
+                            "position": 1,
+                            "name": "SPOF-Bench",
+                            "item": f"{SITE_DOMAIN}{home_href}",
+                        },
+                        {
+                            "@type": "ListItem",
+                            "position": 2,
+                            "name": "模型档案" if is_zh else "Models",
+                            "item": canonical_url,
+                        },
+                    ],
+                },
+            ],
+        },
+        indent=2,
+        ensure_ascii=False,
+    )
 
     rows_html: list[str] = []
     for rank, m in enumerate(models, start=1):
@@ -1850,57 +2642,91 @@ def render_models_index_html(
         cls = "val-pos" if dv >= 0 else "val-neg"
         cost_info = _normalize_cost(m)
         proto_pill = (
-            '<span class="edition-pill" data-en="Decision Model" data-zh="决策型模型">Decision Model</span>'
+            f'<span class="edition-pill" data-en="Decision Model" data-zh="决策型模型">{"决策型模型" if is_zh else "Decision Model"}</span>'
             if is_dm
-            else '<span class="pill" style="font-size:10.5px;" data-en="LLM Agent" data-zh="工具大模型">LLM Agent</span>'
+            else f'<span class="pill" style="font-size:10.5px;" data-en="LLM Agent" data-zh="工具大模型">{"工具大模型" if is_zh else "LLM Agent"}</span>'
         )
+        rep_txt = "详情页 →" if is_zh else "Report →"
         rows_html.append(
             "<tr>"
             f'<td class="left"><span class="rank-badge rank-{rank}">{rank}</span></td>'
-            f'<td class="left"><a href="{_esc(quote(mkey))}.html" class="model-inline-link">'
+            f'<td class="left"><a href="{models_prefix}/{_esc(quote(mkey))}" class="model-inline-link">'
             f'<span class="model-dot {"model-dot-diamond" if is_dm else ""}" style="background:{_esc(color)}" aria-hidden="true"></span>'
             f"<strong>{_esc(m['label'])}</strong></a> {proto_pill}</td>"
             f'<td class="num {cls}">{_esc(_fmt_signed_k(dv))} <span class="se-muted">±{se:.1f}k</span></td>'
             f'<td class="num">{_esc(_fmt_signed_pp(float(m["trap_sel_plain"]) if m.get("trap_sel_plain") is not None else None))}</td>'
             f'<td class="num">{_esc(_fmt_pct(float(m["active_recall"])))}</td>'
             f'<td class="num">{_esc(cost_info["display"] if cost_info else "—")}</td>'
-            f'<td class="num"><a href="{_esc(quote(mkey))}.html" data-en="Report →" data-zh="详情页 →">Report →</a> · '
-            f'<a href="../data/models/{_esc(quote(mkey))}.json">JSON</a> · '
-            f'<a href="../assets/charts/{_esc(quote(mkey))}.svg">SVG</a></td>'
+            f'<td class="num"><a href="{models_prefix}/{_esc(quote(mkey))}" data-en="Report →" data-zh="详情页 →">{rep_txt}</a> · '
+            f'<a href="/data/models/{_esc(quote(mkey))}.json">JSON</a> · '
+            f'<a href="/assets/charts/{_esc(quote(mkey))}.svg">SVG</a></td>'
             "</tr>"
         )
 
+    eyebrow_txt = (
+        f"{n_models} 款模型 · {n_llms} 款大模型 + {n_dms} 款决策型模型 · {updated_date}"
+        if is_zh
+        else f"{n_models} models · {n_llms} LLMs + {n_dms} Decision Models · {updated_date}"
+    )
+    h1_txt = "已验证模型评测档案" if is_zh else "Verified Model Evaluation Reports"
+    th_model = "模型" if is_zh else "Model"
+    th_dv = "净收益 (ΔV ± SE)" if is_zh else "Net Gain (ΔV ± SE)"
+    th_sel = "备份选择性" if is_zh else "Backup Selectivity"
+    th_rec = "在手止损率" if is_zh else "Loss-Cut Recall"
+    th_cost = "评测成本" if is_zh else "Run Cost"
+    th_art = "档案与下载" if is_zh else "Artifacts"
+
     return f"""<!DOCTYPE html>
-<html lang="en" data-mode="dark">
+<html lang="{html_lang}" data-mode="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#09090b" />
-  <title>{_esc(title_en)}</title>
-  <meta name="description" content="Per-model verified SPOF-Bench v0.7.0 Core Base-64 evaluation reports ({n_llms} tool-calling LLMs and {n_dms} Interactive Decision Models) with paired statistical comparisons, diagnostics, downloadable JSON, SVG/PNG charts, and press/Model Card citations." />
+  <title>{_esc(page_title)}</title>
+  <meta name="description" content="{_esc(meta_desc)}" />
+  <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
   <link rel="canonical" href="{_esc(canonical_url)}" />
-  <link rel="alternate" hreflang="en" href="{_esc(canonical_url)}" />
-  <link rel="alternate" hreflang="zh-Hans" href="{_esc(canonical_url)}?lang=zh" />
-  <link rel="alternate" hreflang="x-default" href="{_esc(canonical_url)}" />
+  <link rel="alternate" hreflang="en" href="{_esc(en_url)}" />
+  <link rel="alternate" hreflang="zh-Hans" href="{_esc(zh_url)}" />
+  <link rel="alternate" hreflang="x-default" href="{_esc(en_url)}" />
   <link rel="alternate" type="text/markdown" href="{SITE_DOMAIN}/llms.txt" title="LLM summary" />
   <link rel="alternate" type="text/markdown" href="{SITE_DOMAIN}/llms-full.txt" title="Full LLM reference" />
   <link rel="alternate" type="application/json" href="{SITE_DOMAIN}/data/models/index.json" title="SPOF-Bench Models Directory JSON" />
-  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
+  <meta property="og:locale" content="{og_locale}" />
+  <meta property="og:locale:alternate" content="{og_locale_alt}" />
+  <meta property="og:title" content="{_esc(page_title)}" />
+  <meta property="og:description" content="{_esc(meta_desc)}" />
+  <meta property="og:url" content="{_esc(canonical_url)}" />
+  <meta property="og:image" content="{SITE_DOMAIN}/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="{_esc(og_alt)}" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="{_esc(page_title)}" />
+  <meta name="twitter:description" content="{_esc(meta_desc)}" />
+  <meta name="twitter:image" content="{SITE_DOMAIN}/og-image.png" />
+  <meta name="twitter:image:alt" content="{_esc(og_alt)}" />
+  <script type="application/ld+json">
+{ld_json}
+  </script>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="/assets/styles.css" />
 </head>
 <body data-title-en="{_esc(title_en)}" data-title-zh="{_esc(title_zh)}">
-{_render_nav_html("../")}
+{_render_nav_html(lang=lang)}
 
   <header class="hero" style="padding:28px 0 14px;">
     <div class="container">
       <div class="eyebrow-row">
-        <span class="pill mono">{n_models} models · {n_llms} LLMs + {n_dms} Decision Models · {_esc(updated_date)}</span>
+        <span class="pill mono">{_esc(eyebrow_txt)}</span>
       </div>
-      <h1 data-en="Verified Model Evaluation Reports" data-zh="已验证模型评测档案">Verified Model Evaluation Reports</h1>
+      <h1 data-en="Verified Model Evaluation Reports" data-zh="已验证模型评测档案">{h1_txt}</h1>
     </div>
   </header>
 
@@ -1913,12 +2739,12 @@ def render_models_index_html(
               <thead>
                 <tr>
                   <th class="left" scope="col">#</th>
-                  <th class="left" scope="col" data-en="Model" data-zh="模型">Model</th>
-                  <th scope="col" data-en="Net Gain (ΔV ± SE)" data-zh="净收益 (ΔV ± SE)">Net Gain (ΔV ± SE)</th>
-                  <th scope="col" data-en="Backup Selectivity" data-zh="备份选择性">Backup Selectivity</th>
-                  <th scope="col" data-en="Loss-Cut Recall" data-zh="在手止损率">Loss-Cut Recall</th>
-                  <th scope="col" data-en="Run Cost" data-zh="评测成本">Run Cost</th>
-                  <th scope="col" data-en="Artifacts" data-zh="档案与下载">Artifacts</th>
+                  <th class="left" scope="col" data-en="Model" data-zh="模型">{th_model}</th>
+                  <th scope="col" data-en="Net Gain (ΔV ± SE)" data-zh="净收益 (ΔV ± SE)">{th_dv}</th>
+                  <th scope="col" data-en="Backup Selectivity" data-zh="备份选择性">{th_sel}</th>
+                  <th scope="col" data-en="Loss-Cut Recall" data-zh="在手止损率">{th_rec}</th>
+                  <th scope="col" data-en="Run Cost" data-zh="评测成本">{th_cost}</th>
+                  <th scope="col" data-en="Artifacts" data-zh="档案与下载">{th_art}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1931,14 +2757,278 @@ def render_models_index_html(
     </section>
   </main>
 
-{_render_footer_html("../")}
+{_render_footer_html(lang=lang)}
 
-  <script src="../assets/common.js"></script>
-  <script src="../assets/i18n.js"></script>
-  <script src="../assets/model-page.js"></script>
+  <script src="/assets/common.js"></script>
+  <script src="/assets/i18n.js"></script>
+  <script src="/assets/model-page.js"></script>
 </body>
 </html>
 """
+
+
+def _extract_i18n_zh_dict(i18n_js_text: str) -> dict[str, str]:
+    """Parse DICT.zh string entries deterministically from site/assets/i18n.js."""
+    zh_marker = re.search(r"(?m)^\s*zh\s*:\s*\{", i18n_js_text)
+    if zh_marker is None:
+        return {}
+    tail = i18n_js_text[zh_marker.end() :]
+    end_marker = re.search(r"(?m)^\s*\},\s*\n\s*\};", tail)
+    block = tail[: end_marker.start()] if end_marker is not None else tail
+    out: dict[str, str] = {}
+    for m in re.finditer(
+        r'^\s*"([^"]+)"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,?\s*$', block, flags=re.M
+    ):
+        out[m.group(1)] = json.loads(f'"{m.group(2)}"')
+    return out
+
+
+def render_zh_home_html(
+    en_index_html: str,
+    i18n_js_text: str,
+    *,
+    updated_date: str = "2026-12-19",
+) -> str:
+    """Deterministically generate static site/zh/index.html from site/index.html + i18n.js ZH dictionary."""
+    zh_dict = _extract_i18n_zh_dict(i18n_js_text)
+    out = en_index_html
+
+    # 1. Language & head metadata
+    out = out.replace(
+        '<html lang="en" data-mode="dark">', '<html lang="zh-Hans" data-mode="dark">', 1
+    )
+    zh_title = zh_dict.get(
+        "page.title.home", "SPOF-Bench 0.7 — UAIRI 隐蔽单点故障评测基准"
+    )
+    out = re.sub(
+        r"<title>[^<]*</title>", f"<title>{_esc(zh_title)}</title>", out, count=1
+    )
+    zh_desc = "UAIRI 开源模拟经营 AI 评测基准 SPOF-Bench v0.7.0：在固定查档预算下评估工具调用大模型与 System-1 决策型模型识别与管理隐蔽单点故障的能力。"
+    out = re.sub(
+        r'<meta name="description" content="[^"]*" />',
+        f'<meta name="description" content="{_esc(zh_desc)}" />',
+        out,
+        count=1,
+    )
+    out = out.replace(
+        '<link rel="canonical" href="https://spof-bench.uairi.org/" />',
+        '<link rel="canonical" href="https://spof-bench.uairi.org/zh" />',
+        1,
+    )
+    out = out.replace(
+        '<meta property="og:locale" content="en_US" />\n  <meta property="og:locale:alternate" content="zh_CN" />',
+        '<meta property="og:locale" content="zh_CN" />\n  <meta property="og:locale:alternate" content="en_US" />',
+        1,
+    )
+    out = re.sub(
+        r'<meta property="og:title" content="[^"]*" />',
+        f'<meta property="og:title" content="{_esc(zh_title)}" />',
+        out,
+        count=1,
+    )
+    out = re.sub(
+        r'<meta property="og:description" content="[^"]*" />',
+        f'<meta property="og:description" content="{_esc(zh_desc)}" />',
+        out,
+        count=1,
+    )
+    out = out.replace(
+        '<meta property="og:url" content="https://spof-bench.uairi.org/" />',
+        '<meta property="og:url" content="https://spof-bench.uairi.org/zh" />',
+        1,
+    )
+    zh_img_alt = "SPOF-Bench v0.7 主榜对比图：工具调用大模型与 System-1 决策型模型的净收益与备份选择性"
+    out = re.sub(
+        r'<meta property="og:image:alt" content="[^"]*" />',
+        f'<meta property="og:image:alt" content="{_esc(zh_img_alt)}" />',
+        out,
+        count=1,
+    )
+    out = re.sub(
+        r'<meta name="twitter:title" content="[^"]*" />',
+        f'<meta name="twitter:title" content="{_esc(zh_title)}" />',
+        out,
+        count=1,
+    )
+    out = re.sub(
+        r'<meta name="twitter:description" content="[^"]*" />',
+        f'<meta name="twitter:description" content="{_esc(zh_desc)}" />',
+        out,
+        count=1,
+    )
+    out = re.sub(
+        r'<meta name="twitter:image:alt" content="[^"]*" />',
+        f'<meta name="twitter:image:alt" content="{_esc(zh_img_alt)}" />',
+        out,
+        count=1,
+    )
+
+    # 2. Localized JSON-LD referencing canonical organization / dataset entities
+    zh_ld_json = json.dumps(
+        {
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": "WebPage",
+                    "@id": f"{SITE_DOMAIN}/zh#webpage",
+                    "url": f"{SITE_DOMAIN}/zh",
+                    "name": zh_title,
+                    "description": zh_desc,
+                    "inLanguage": "zh-Hans",
+                    "dateModified": updated_date,
+                    "isPartOf": {"@id": f"{SITE_DOMAIN}/#website"},
+                    "about": {"@id": f"{SITE_DOMAIN}/#dataset"},
+                    "publisher": {
+                        "@type": "Organization",
+                        "@id": "https://uairi.org/#organization",
+                        "name": "Universal Artificial Intelligence Research Institute",
+                        "alternateName": "UAIRI",
+                        "url": "https://uairi.org/",
+                    },
+                },
+                {
+                    "@type": "FAQPage",
+                    "@id": f"{SITE_DOMAIN}/zh#faq",
+                    "inLanguage": "zh-Hans",
+                    "mainEntity": [
+                        {
+                            "@type": "Question",
+                            "name": "SPOF-Bench 评测什么能力？",
+                            "acceptedAnswer": {
+                                "@type": "Answer",
+                                "text": "SPOF-Bench 在模拟经营环境中评估工具调用大模型与 System-1 决策型模型识别并管理隐蔽单点故障的能力。两家表面互为备份的直接供应商可能依赖同一底层上游，一次上游中断就会令两路服务同时失效。",
+                            },
+                        },
+                        {
+                            "@type": "Question",
+                            "name": "SPOF-Bench v0.7.0 的核心评测指标有哪些？",
+                            "acceptedAnswer": {
+                                "@type": "Answer",
+                                "text": "SPOF-Bench 在 64 局配对考题上报告双主指标：净收益（Base ΔV，基于 1,500 条固定种子蒙特卡洛路径的组合预期价值变化）与备份签约选择性（真双备签约率减假双备裸签率，百分点），并配合主动止损召回率与一手文档查档占比。",
+                            },
+                        },
+                        {
+                            "@type": "Question",
+                            "name": "一层穿透（1-Hop）与两层穿透（2-Hop）有何区别？",
+                            "acceptedAnswer": {
+                                "@type": "Answer",
+                                "text": "一层穿透（D2，每期 4 次查档）查一次供应商清单即可见到底层上游且全 8 期映射固定；两层穿透（D3，每期 5 次查档）须经中间中转商两步查档，且中转商可能在局中静默迁移上游。",
+                            },
+                        },
+                        {
+                            "@type": "Question",
+                            "name": "System-1 决策型模型与慢思考推理大模型表现如何？",
+                            "acceptedAnswer": {
+                                "@type": "Answer",
+                                "text": "全部 22 款主榜模型共享每期 4–5 次查档预算。前沿推理大模型包揽净收益前三（Gemini 4 Neon、Claude Opus 5.5、Qwen4-Max），而零思维链决策型模型 Perplexity Decider V1.2（+$385.7k，成本 $0.37，选择性 +69.8pp 第一）与 Clef 2（+$355.0k）以极低成本超过半数大模型。",
+                            },
+                        },
+                        {
+                            "@type": "Question",
+                            "name": "如何在本地安装并运行 SPOF-Bench？",
+                            "acceptedAnswer": {
+                                "@type": "Answer",
+                                "text": '通过 pip install "spof-bench[inspect]" 安装（内置全部 4 个冻结 v0.7.x 题包），运行 inspect eval spof_bench/spofbench_mini_v07（12 局冒烟）或 spofbench_core_v07（64 局主榜），也支持原生 CLI（spof-bench / spof-bench-dm）与离线重放校验（spof-bench-verify）。',
+                            },
+                        },
+                        {
+                            "@type": "Question",
+                            "name": "榜单提交如何进行防作弊与复现核验？",
+                            "acceptedAnswer": {
+                                "@type": "Answer",
+                                "text": "每份榜单提交均附带动作轨迹，CI 使用 spof-bench-verify --strict-submission 在冻结 v0.7.0 题包上离线确定性重放，确认 0.0000 绝对分数一致性且无密钥隐私泄漏后方可合入。",
+                            },
+                        },
+                    ],
+                },
+            ],
+        },
+        indent=2,
+        ensure_ascii=False,
+    )
+    out = re.sub(
+        r'<script type="application/ld\+json">.*?</script>',
+        f'<script type="application/ld+json">\n{zh_ld_json}\n  </script>',
+        out,
+        count=1,
+        flags=re.S,
+    )
+
+    # 3. Translate data-i18n, data-i18n-html, and data-i18n-aria-label elements
+    def _repl_i18n(m: re.Match[str]) -> str:
+        key = m.group(3)
+        val = zh_dict.get(key)
+        if val is None:
+            return m.group(0)
+        return f"{m.group(1)}{_esc(val)}{m.group(5)}"
+
+    out = re.sub(
+        r'(<(a|span|button|h1|h2|h3|p|div|text)\b[^>]*\bdata-i18n="([^"]+)"[^>]*>)([^<]*)(</\2>)',
+        _repl_i18n,
+        out,
+        flags=re.S,
+    )
+
+    def _repl_i18n_html(m: re.Match[str]) -> str:
+        key = m.group(3)
+        val = zh_dict.get(key)
+        if val is None:
+            return m.group(0)
+        return f"{m.group(1)}{val}{m.group(5)}"
+
+    out = re.sub(
+        r'(<(span|p)\b[^>]*\bdata-i18n-html="([^"]+)"[^>]*>)(.*?)(</\2>)',
+        _repl_i18n_html,
+        out,
+        flags=re.S,
+    )
+
+    def _repl_aria(m: re.Match[str]) -> str:
+        tag = m.group(0)
+        key_m = re.search(r'data-i18n-aria-label="([^"]+)"', tag)
+        if key_m and key_m.group(1) in zh_dict:
+            val = _esc(zh_dict[key_m.group(1)])
+            tag = re.sub(r'aria-label="[^"]*"', f'aria-label="{val}"', tag, count=1)
+        return tag
+
+    out = re.sub(r"<[^>]+data-i18n-aria-label=\"[^\"]+\"[^>]*>", _repl_aria, out)
+
+    # 4. Static fallback table headers, model labels, and Quick Start label
+    static_zh_swaps = [
+        (
+            '<th class="left" scope="col">Model</th>',
+            '<th class="left" scope="col">模型</th>',
+        ),
+        ('<th scope="col">Net Gain ($k)</th>', '<th scope="col">净收益 ($k)</th>'),
+        ('<th scope="col">Backup Selectivity</th>', '<th scope="col">备份选择性</th>'),
+        ('<th scope="col">Loss-Cut Rate</th>', '<th scope="col">主动止损率</th>'),
+        ('<th scope="col">Run Cost ($)</th>', '<th scope="col">运行成本 ($)</th>'),
+        ('<th scope="col">1-Hop</th>', '<th scope="col">一层</th>'),
+        ('<th scope="col">2-Hop</th>', '<th scope="col">两层</th>'),
+        ('<th scope="col">Cold (n=4)</th>', '<th scope="col">冷接管 (n=4)</th>'),
+        ('<th scope="col">Primary-Doc %</th>', '<th scope="col">一手查档 %</th>'),
+        (" (Decision Model)</a>", "（决策型模型）</a>"),
+        (">Quick Start</span>", ">快速开始</span>"),
+    ]
+    for old, new in static_zh_swaps:
+        out = out.replace(old, new)
+
+    # 5. Rewrite internal bilingual links to /zh* routes
+    out = out.replace('href="/"', 'href="/zh"')
+    out = out.replace('href="/models"', 'href="/zh/models"')
+    out = out.replace('href="/notes"', 'href="/zh/notes"')
+    out = re.sub(r'href="/models/([^"]+)"', r'href="/zh/models/\1"', out)
+    out = re.sub(r'href="/notes/([^"]+)"', r'href="/zh/notes/\1"', out)
+
+    # 6. Mark 中文 button active in static HTML
+    out = out.replace(
+        '<button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>\n'
+        '          <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false">中文</button>',
+        '<button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>\n'
+        '          <button type="button" class="lang-btn active" data-lang="zh" aria-pressed="true">中文</button>',
+        1,
+    )
+    return out
 
 
 def _load_notes_index(notes_index_path: Path | None) -> list[dict[str, Any]]:
@@ -1957,21 +3047,14 @@ def render_sitemap_xml(
     *,
     notes: list[dict[str, Any]] | None = None,
 ) -> str:
-    """Render deterministic site/sitemap.xml including core pages, model reports, notes, Cited By, and machine-readable assets."""
+    """Render deterministic site/sitemap.xml with clean extensionless HTML URLs and reciprocal EN/ZH hreflang."""
     updated = str(benchmark_data.get("site", {}).get("updated", "2026-12-17"))
     models = list(benchmark_data.get("v07_models", []))
     notes_list = list(notes) if notes is not None else []
-
-    core_pages = [
-        (f"{SITE_DOMAIN}/", "1.0", "weekly", True),
-        (f"{SITE_DOMAIN}/models/", "0.95", "weekly", True),
-        (f"{SITE_DOMAIN}/notes/", "0.9", "weekly", True),
-        (f"{SITE_DOMAIN}/replays.html", "0.9", "weekly", True),
-        (f"{SITE_DOMAIN}/play.html", "0.85", "monthly", True),
-        (f"{SITE_DOMAIN}/methodology.html", "0.85", "monthly", True),
-        (f"{SITE_DOMAIN}/submit.html", "0.8", "monthly", True),
-        (f"{SITE_DOMAIN}/cited-by.html", "0.75", "monthly", True),
-    ]
+    notes_lastmod = max(
+        (str(n.get("date", updated)) for n in notes_list),
+        default=updated,
+    )
 
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -1979,41 +3062,120 @@ def render_sitemap_xml(
         '        xmlns:xhtml="http://www.w3.org/1999/xhtml">',
     ]
 
-    def _append_url(loc: str, priority: str, changefreq: str, bilingual: bool) -> None:
+    def _append_url(
+        loc: str,
+        *,
+        lastmod: str,
+        priority: str,
+        changefreq: str,
+        en_href: str | None = None,
+        zh_href: str | None = None,
+    ) -> None:
         lines.append("  <url>")
         lines.append(f"    <loc>{_esc(loc)}</loc>")
-        if bilingual:
+        if en_href is not None and zh_href is not None:
             lines.append(
-                f'    <xhtml:link rel="alternate" hreflang="en" href="{_esc(loc)}" />'
+                f'    <xhtml:link rel="alternate" hreflang="en" href="{_esc(en_href)}" />'
             )
             lines.append(
-                f'    <xhtml:link rel="alternate" hreflang="zh-Hans" href="{_esc(loc)}?lang=zh" />'
+                f'    <xhtml:link rel="alternate" hreflang="zh-Hans" href="{_esc(zh_href)}" />'
             )
             lines.append(
-                f'    <xhtml:link rel="alternate" hreflang="x-default" href="{_esc(loc)}" />'
+                f'    <xhtml:link rel="alternate" hreflang="x-default" href="{_esc(en_href)}" />'
             )
-        lines.append(f"    <lastmod>{_esc(updated)}</lastmod>")
+        lines.append(f"    <lastmod>{_esc(lastmod)}</lastmod>")
         lines.append(f"    <changefreq>{changefreq}</changefreq>")
         lines.append(f"    <priority>{priority}</priority>")
         lines.append("  </url>")
 
-    for loc, prio, freq, bi in core_pages:
-        _append_url(loc, prio, freq, bi)
+    def _append_bilingual_pair(
+        en_loc: str,
+        zh_loc: str,
+        *,
+        lastmod: str,
+        priority_en: str,
+        priority_zh: str,
+        changefreq: str,
+    ) -> None:
+        _append_url(
+            en_loc,
+            lastmod=lastmod,
+            priority=priority_en,
+            changefreq=changefreq,
+            en_href=en_loc,
+            zh_href=zh_loc,
+        )
+        _append_url(
+            zh_loc,
+            lastmod=lastmod,
+            priority=priority_zh,
+            changefreq=changefreq,
+            en_href=en_loc,
+            zh_href=zh_loc,
+        )
 
+    # Bilingual core directory hubs
+    _append_bilingual_pair(
+        f"{SITE_DOMAIN}/",
+        f"{SITE_DOMAIN}/zh",
+        lastmod=updated,
+        priority_en="1.0",
+        priority_zh="0.95",
+        changefreq="weekly",
+    )
+    _append_bilingual_pair(
+        f"{SITE_DOMAIN}/models",
+        f"{SITE_DOMAIN}/zh/models",
+        lastmod=updated,
+        priority_en="0.95",
+        priority_zh="0.9",
+        changefreq="weekly",
+    )
+    _append_bilingual_pair(
+        f"{SITE_DOMAIN}/notes",
+        f"{SITE_DOMAIN}/zh/notes",
+        lastmod=notes_lastmod,
+        priority_en="0.9",
+        priority_zh="0.85",
+        changefreq="weekly",
+    )
+
+    # Non-localized utility pages (clean extensionless URLs, no ?lang=zh)
+    utility_pages = [
+        (f"{SITE_DOMAIN}/replays", "0.9", "weekly"),
+        (f"{SITE_DOMAIN}/play", "0.85", "monthly"),
+        (f"{SITE_DOMAIN}/methodology", "0.85", "monthly"),
+        (f"{SITE_DOMAIN}/submit", "0.8", "monthly"),
+        (f"{SITE_DOMAIN}/cited-by", "0.75", "monthly"),
+    ]
+    for loc, prio, freq in utility_pages:
+        _append_url(loc, lastmod=updated, priority=prio, changefreq=freq)
+
+    # Per-model EN + ZH report pages
     for m in models:
         mkey = quote(str(m["key"]))
-        _append_url(f"{SITE_DOMAIN}/models/{mkey}.html", "0.85", "weekly", True)
+        _append_bilingual_pair(
+            f"{SITE_DOMAIN}/models/{mkey}",
+            f"{SITE_DOMAIN}/zh/models/{mkey}",
+            lastmod=updated,
+            priority_en="0.85",
+            priority_zh="0.8",
+            changefreq="weekly",
+        )
 
+    # Per-note EN + ZH pages (accurate per-note lastmod)
     for note in notes_list:
         nslug = quote(str(note["slug"]))
-        _append_url(f"{SITE_DOMAIN}/notes/{nslug}.html", "0.85", "monthly", True)
+        note_date = str(note.get("date") or updated)
+        _append_bilingual_pair(
+            f"{SITE_DOMAIN}/notes/{nslug}",
+            f"{SITE_DOMAIN}/zh/notes/{nslug}",
+            lastmod=note_date,
+            priority_en="0.85",
+            priority_zh="0.8",
+            changefreq="monthly",
+        )
 
-    _append_url(f"{SITE_DOMAIN}/llms.txt", "0.75", "weekly", False)
-    _append_url(f"{SITE_DOMAIN}/llms-full.txt", "0.75", "weekly", False)
-    _append_url(f"{SITE_DOMAIN}/data/benchmark_data.json", "0.7", "weekly", False)
-    _append_url(f"{SITE_DOMAIN}/data/replays_index.json", "0.65", "weekly", False)
-    if notes_list:
-        _append_url(f"{SITE_DOMAIN}/data/notes/index.json", "0.65", "weekly", False)
     lines.append("</urlset>")
     return "\n".join(lines) + "\n"
 
@@ -2027,9 +3189,11 @@ def build_all_model_pages(
     registry_path: Path | None = Path("results/model_registry.json"),
     replays_data_path: Path | None = None,
     notes_index_path: Path | None = None,
+    en_index_path: Path | None = None,
+    i18n_js_path: Path | None = None,
     update_sitemap: bool = True,
 ) -> dict[str, Any]:
-    """Generate per-model HTML pages, compact JSON exports, SVG charts, and sitemap."""
+    """Generate EN/ZH per-model HTML pages, ZH home page, OG PNGs, JSON exports, SVG charts, and sitemap."""
     resolved_data_dir = data_dir if data_dir is not None else site_dir / "data"
     resolved_replays = (
         replays_data_path
@@ -2069,18 +3233,24 @@ def build_all_model_pages(
     updated_date = str(benchmark_data.get("site", {}).get("updated", "2026-12-16"))
 
     models_html_dir = site_dir / "models"
+    zh_models_html_dir = site_dir / "zh" / "models"
     models_json_dir = resolved_data_dir / "models"
     charts_dir = site_dir / "assets" / "charts"
+    og_dir = site_dir / "assets" / "og"
     models_html_dir.mkdir(parents=True, exist_ok=True)
+    zh_models_html_dir.mkdir(parents=True, exist_ok=True)
     models_json_dir.mkdir(parents=True, exist_ok=True)
     charts_dir.mkdir(parents=True, exist_ok=True)
+    og_dir.mkdir(parents=True, exist_ok=True)
 
     llm_order = [str(m["key"]) for m in models if not m.get("is_decision_model")]
     dm_order = [str(m["key"]) for m in models if m.get("is_decision_model")]
 
     written_html: list[Path] = []
+    written_zh_html: list[Path] = []
     written_json: list[Path] = []
     written_svg: list[Path] = []
+    written_og_png: list[Path] = []
     directory_entries: list[dict[str, Any]] = []
 
     for rank_overall, model in enumerate(models, start=1):
@@ -2090,9 +3260,11 @@ def build_all_model_pages(
         rank_protocol = proto_list.index(mkey) + 1
         n_protocol = len(proto_list)
         fullctx_entry = fullctx_by_base.get(mkey)
-        canonical_url = f"{SITE_DOMAIN}/models/{quote(mkey)}.html"
+        canonical_url = f"{SITE_DOMAIN}/models/{quote(mkey)}"
+        zh_url = f"{SITE_DOMAIN}/zh/models/{quote(mkey)}"
         json_url = f"{SITE_DOMAIN}/data/models/{quote(mkey)}.json"
         chart_url = f"{SITE_DOMAIN}/assets/charts/{quote(mkey)}.svg"
+        og_image_url = f"{SITE_DOMAIN}/assets/og/{quote(mkey)}.png"
 
         peers = select_comparison_peers(
             model, models, pair_lookup, item_dvs_by_key, max_peers=5
@@ -2118,7 +3290,19 @@ def build_all_model_pages(
         svg_path.write_text(svg_text, encoding="utf-8")
         written_svg.append(svg_path)
 
-        # 2. Single-model compact JSON
+        # 2. Per-model 1200x630 PNG OG card
+        og_png_path = render_model_og_png(
+            model=model,
+            rank_overall=rank_overall,
+            n_models=len(models),
+            peers=peers,
+            baselines_by_key=baselines_by_key,
+            canonical_url=canonical_url,
+            out_path=og_dir / f"{mkey}.png",
+        )
+        written_og_png.append(og_png_path)
+
+        # 3. Single-model compact JSON
         model_json_payload = {
             "schema_version": "spofbench_model_report_v1",
             "benchmark_version": str(
@@ -2126,8 +3310,10 @@ def build_all_model_pages(
             ),
             "updated": updated_date,
             "canonical_url": canonical_url,
+            "zh_url": zh_url,
             "json_url": json_url,
             "chart_url": chart_url,
+            "og_image_url": og_image_url,
             "rank_overall": rank_overall,
             "n_models_overall": len(models),
             "rank_protocol": rank_protocol,
@@ -2149,8 +3335,8 @@ def build_all_model_pages(
         )
         written_json.append(json_path)
 
-        # 3. Static HTML page
-        page_html = render_model_html(
+        # 4. Static EN & ZH HTML pages
+        en_page_html = render_model_html(
             model=model,
             rank_overall=rank_overall,
             n_models=len(models),
@@ -2163,10 +3349,30 @@ def build_all_model_pages(
             citations=citations,
             has_replay=mkey in replay_keys,
             related_notes=notes_by_model.get(mkey, []),
+            lang="en",
         )
         html_path = models_html_dir / f"{mkey}.html"
-        html_path.write_text(page_html, encoding="utf-8")
+        html_path.write_text(en_page_html, encoding="utf-8")
         written_html.append(html_path)
+
+        zh_page_html = render_model_html(
+            model=model,
+            rank_overall=rank_overall,
+            n_models=len(models),
+            rank_protocol=rank_protocol,
+            n_protocol=n_protocol,
+            updated_date=updated_date,
+            fullctx_entry=fullctx_entry,
+            peers=peers,
+            diagnostics=diagnostics,
+            citations=citations,
+            has_replay=mkey in replay_keys,
+            related_notes=notes_by_model.get(mkey, []),
+            lang="zh",
+        )
+        zh_html_path = zh_models_html_dir / f"{mkey}.html"
+        zh_html_path.write_text(zh_page_html, encoding="utf-8")
+        written_zh_html.append(zh_html_path)
 
         cost_info = _normalize_cost(model)
         directory_entries.append(
@@ -2183,20 +3389,33 @@ def build_all_model_pages(
                 "active_recall": float(model["active_recall"]),
                 "cost_display": cost_info["display"] if cost_info else None,
                 "canonical_url": canonical_url,
+                "zh_url": zh_url,
                 "json_url": json_url,
                 "chart_url": chart_url,
+                "og_image_url": og_image_url,
             }
         )
 
-    # Directory index HTML + JSON
+    # Directory index HTML (EN + ZH) + JSON
     index_html_path = models_html_dir / "index.html"
     index_html_path.write_text(
         render_models_index_html(
             models=models,
             updated_date=updated_date,
+            lang="en",
         ),
         encoding="utf-8",
     )
+    zh_index_html_path = zh_models_html_dir / "index.html"
+    zh_index_html_path.write_text(
+        render_models_index_html(
+            models=models,
+            updated_date=updated_date,
+            lang="zh",
+        ),
+        encoding="utf-8",
+    )
+
     index_json_path = models_json_dir / "index.json"
     index_json_path.write_text(
         json.dumps(
@@ -2217,6 +3436,38 @@ def build_all_model_pages(
         encoding="utf-8",
     )
 
+    # Static Chinese homepage (site/zh/index.html)
+    resolved_en_index = (
+        en_index_path
+        if en_index_path is not None
+        else (
+            site_dir / "index.html"
+            if (site_dir / "index.html").is_file()
+            else Path(__file__).resolve().parents[1] / "site" / "index.html"
+        )
+    )
+    resolved_i18n_js = (
+        i18n_js_path
+        if i18n_js_path is not None
+        else (
+            site_dir / "assets" / "i18n.js"
+            if (site_dir / "assets" / "i18n.js").is_file()
+            else Path(__file__).resolve().parents[1] / "site" / "assets" / "i18n.js"
+        )
+    )
+    zh_home_path: Path | None = None
+    if resolved_en_index.is_file() and resolved_i18n_js.is_file():
+        zh_home_path = site_dir / "zh" / "index.html"
+        zh_home_path.parent.mkdir(parents=True, exist_ok=True)
+        zh_home_path.write_text(
+            render_zh_home_html(
+                resolved_en_index.read_text(encoding="utf-8"),
+                resolved_i18n_js.read_text(encoding="utf-8"),
+                updated_date=updated_date,
+            ),
+            encoding="utf-8",
+        )
+
     sitemap_path: Path | None = None
     if update_sitemap:
         sitemap_path = site_dir / "sitemap.xml"
@@ -2226,17 +3477,21 @@ def build_all_model_pages(
 
     return {
         "html_pages": written_html,
+        "zh_html_pages": written_zh_html,
         "index_html": index_html_path,
+        "zh_index_html": zh_index_html_path,
+        "zh_home_html": zh_home_path,
         "json_files": written_json,
         "index_json": index_json_path,
         "svg_charts": written_svg,
+        "og_pngs": written_og_png,
         "sitemap_path": sitemap_path,
     }
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
-        description="Build static per-model report pages, JSON exports, SVG charts, and sitemap.xml."
+        description="Build static EN/ZH per-model report pages, ZH homepage, OG PNGs, JSON exports, SVG charts, and sitemap.xml."
     )
     parser.add_argument(
         "--leaderboard",
@@ -2271,10 +3526,12 @@ def main(argv: list[str] | None = None) -> None:
         update_sitemap=not args.no_sitemap,
     )
     print(
-        f"Generated {len(summary['html_pages'])} model HTML pages + index, "
-        f"{len(summary['json_files'])} model JSON files, and "
-        f"{len(summary['svg_charts'])} SVG charts under {args.site_dir}"
+        f"Generated {len(summary['html_pages'])} EN + {len(summary['zh_html_pages'])} ZH model HTML pages + indices, "
+        f"{len(summary['json_files'])} model JSON files, {len(summary['svg_charts'])} SVG charts, "
+        f"and {len(summary['og_pngs'])} OG PNG cards under {args.site_dir}"
     )
+    if summary["zh_home_html"] is not None:
+        print(f"Generated {summary['zh_home_html']}")
     if summary["sitemap_path"] is not None:
         print(f"Updated {summary['sitemap_path']}")
 

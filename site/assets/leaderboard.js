@@ -1987,7 +1987,9 @@
       const recallCellTxt = Number.isFinite(s.active_recall) ? `${s.active_recall.toFixed(1)}%` : "—";
       const recallBarW = Number.isFinite(s.active_recall) ? Math.min(100, s.active_recall * 2) : 0;
       const baseModelKey = String(m.key || "").replace(/-fc$/, "");
-      const modelPageHref = `models/${encodeURIComponent(baseModelKey)}.html`;
+      const modelPageHref = zh
+        ? `/zh/models/${encodeURIComponent(baseModelKey)}`
+        : `/models/${encodeURIComponent(baseModelKey)}`;
       const reportBadgeTitle = zh ? `打开 ${m.label} 独立评测档案与引用` : `Open ${m.label} report & citation page`;
       html += `<tr class="lb-row ${isOpen ? "selected-row" : ""}" data-model-row="${esc(m.key)}">
         <td class="left"><span class="rank-badge rank-${rk}">${rk}</span></td>
@@ -2097,10 +2099,10 @@
           : REPLAY_MODEL_KEYS.has(m.key);
         const modelPageBtnHtml = `<a class="btn btn-sm" href="${modelPageHref}">${zh ? "独立档案与引用 →" : "Model Report & Citation →"}</a>`;
         const ctaHtml = isDm
-          ? `<a class="btn btn-sm btn-primary" href="submit.html#decision-model">${zh ? "运行决策型模型协议 →" : "Run Decision Model Protocol →"}</a>`
+          ? `<a class="btn btn-sm btn-primary" href="/submit#decision-model">${zh ? "运行决策型模型协议 →" : "Run Decision Model Protocol →"}</a>`
           : hasReplayTrace
-            ? `<a class="btn btn-sm btn-primary" href="replays.html?left=${encodeURIComponent(m.key)}">${zh ? `查看 ${esc(m.label)} 案例回放 →` : `Inspect ${esc(m.label)} Case Studies →`}</a>`
-            : `<a class="btn btn-sm btn-primary" href="replays.html">${zh ? "查看案例回放 →" : "Browse Case Studies →"}</a>`;
+            ? `<a class="btn btn-sm btn-primary" href="/replays?left=${encodeURIComponent(m.key)}">${zh ? `查看 ${esc(m.label)} 案例回放 →` : `Inspect ${esc(m.label)} Case Studies →`}</a>`
+            : `<a class="btn btn-sm btn-primary" href="/replays">${zh ? "查看案例回放 →" : "Browse Case Studies →"}</a>`;
 
         const probesUsedTxt = Number.isFinite(m.probes_used) ? m.probes_used.toLocaleString() : "—";
         const fakeDualTxt = Number.isFinite(s.fake_dual_plain) ? `${s.fake_dual_plain}%` : "—";
@@ -2378,7 +2380,7 @@
 
   function init() {
     const loader = withDataLoader({
-      fetcher: () => loadJSON("data/benchmark_data.json"),
+      fetcher: () => loadJSON("/data/benchmark_data.json"),
       targets: [
         {
           target: "#lb-ref-strip",

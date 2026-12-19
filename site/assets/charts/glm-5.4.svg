@@ -60,5 +60,5 @@
   <text x="477.4" y="269" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="9.5" fill="#34d399">Rule Bot +$265k</text>
   <line x1="20" y1="284" x2="840" y2="284" stroke="#1f202a"/>
   <text x="24" y="301" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" fill="#71717a">UAIRI · SPOF-Bench v0.7.0 (Circle = LLM · Diamond = Decision Model)</text>
-  <text x="836" y="301" text-anchor="end" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" fill="#93c5fd">spof-bench.uairi.org/models/glm-5.4.html</text>
+  <text x="836" y="301" text-anchor="end" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" fill="#93c5fd">spof-bench.uairi.org/models/glm-5.4</text>
 </svg>

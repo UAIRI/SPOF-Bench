@@ -127,11 +127,11 @@
     const zh = isZh();
     const humanLink = document.getElementById("role-human");
     if (humanLink) {
-      humanLink.setAttribute("href", zh ? "play.html?lang=zh" : "play.html");
+      humanLink.setAttribute("href", zh ? "/play?lang=zh" : "/play");
     }
     const aiLink = document.getElementById("role-ai");
     if (aiLink) {
-      aiLink.setAttribute("href", zh ? "submit.html?lang=zh" : "submit.html");
+      aiLink.setAttribute("href", zh ? "/submit?lang=zh" : "/submit");
     }
   }
 
@@ -600,7 +600,7 @@
               : "Full episodes span 8 rounds with mid-contract outages and silent relay switches. See how two models diverge by $582k in Game #38:"}
           </p>
         </div>
-        <a class="btn btn-primary btn-sm" href="replays.html?case=CORE_V07_038_D3_BASE&amp;round=15">
+        <a class="btn btn-primary btn-sm" href="/replays?case=CORE_V07_038_D3_BASE&amp;round=15">
           ${zh ? "查看 8 期案例回放 →" : "See 8-Round Replay →"}
         </a>
       </div>
@@ -671,8 +671,8 @@
         }
         const pts = toPts(score, CH.candidates.length);
         const txt = zh
-          ? `我在 SPOF-Bench「60 秒尽调挑战」拿了 ${pts} 分（满分 100 分，用了 ${state.probedIds.length}/4 次调查，${caughtFake ? "成功识破假双保险" : "没防住假双保险"}）！https://spof-bench.uairi.org/play.html`
-          : `I scored ${pts}/100 on the SPOF-Bench 60-second due-diligence challenge (${state.probedIds.length}/4 checks, ${caughtFake ? "caught the fake backup" : "fell for the fake backup"}). https://spof-bench.uairi.org/play.html`;
+          ? `我在 SPOF-Bench「60 秒尽调挑战」拿了 ${pts} 分（满分 100 分，用了 ${state.probedIds.length}/4 次调查，${caughtFake ? "成功识破假双保险" : "没防住假双保险"}）！https://spof-bench.uairi.org/play`
+          : `I scored ${pts}/100 on the SPOF-Bench 60-second due-diligence challenge (${state.probedIds.length}/4 checks, ${caughtFake ? "caught the fake backup" : "fell for the fake backup"}). https://spof-bench.uairi.org/play`;
         copyText(txt, zh ? "战绩已复制！" : "Result copied!");
       });
       document.getElementById("play-reset-2")?.addEventListener("click", reset);
@@ -799,7 +799,7 @@
           descKey: "load.errorPlayDesc",
           descFallback: "The interactive round dataset failed to load due to a network or server error. Check your connection and try again.",
           showBackLink: true,
-          backHref: "index.html",
+          backHref: "/",
         },
       ],
       hideWhileUnavailable: ["#play-stepper", "#play-result"],

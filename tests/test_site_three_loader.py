@@ -143,9 +143,11 @@ def test_html_pages_load_spof_three_loader_with_strict_csp_and_a11y() -> None:
             f"{page_path.name} must not contain inline event handlers: {parsed.inline_event_handlers}"
         )
         assert any(
-            s.get("type") == "module" and s.get("src") == "assets/spof-three-loader.js"
+            s.get("type") == "module"
+            and s.get("src")
+            in {"/assets/spof-three-loader.js", "assets/spof-three-loader.js"}
             for s in parsed.scripts
-        ), f"{page_path.name} must load assets/spof-three-loader.js as an ES module"
+        ), f"{page_path.name} must load /assets/spof-three-loader.js as an ES module"
         assert not any("spof-three.js" in src for src in srcs), (
             f"{page_path.name} must not eagerly load assets/spof-three.js"
         )

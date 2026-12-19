@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-Hans" data-mode="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <title>研究笔记 — SPOF-Bench · UAIRI</title>
+  <meta name="description" content="UAIRI SPOF-Bench v0.7.0 实证研究笔记（覆盖 22 款已验证模型）：涵盖全量上下文干扰、快慢思考经济学、诊断—行动鸿沟、代际演进、冷接管与重放校验基准设计。" />
+  <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <link rel="canonical" href="https://spof-bench.uairi.org/zh/notes" />
+  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/notes" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/zh/notes" />
+  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/notes" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms.txt" title="LLM summary" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms-full.txt" title="Full LLM reference" />
+  <link rel="alternate" type="application/json" href="https://spof-bench.uairi.org/data/notes/index.json" title="SPOF-Bench Research Notes JSON" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:title" content="研究笔记 — SPOF-Bench · UAIRI" />
+  <meta property="og:description" content="基于 SPOF-Bench v0.7.0 全部 22 款离线重放验证模型的 6 篇实证深度剖析。" />
+  <meta property="og:url" content="https://spof-bench.uairi.org/zh/notes" />
+  <meta property="og:image" content="https://spof-bench.uairi.org/assets/notes/context-distraction.jpg" />
+  <meta property="og:image:width" content="1344" />
+  <meta property="og:image:height" content="756" />
+  <meta property="og:image:alt" content="SPOF-Bench 研究笔记封面插图" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="研究笔记 — SPOF-Bench · UAIRI" />
+  <meta name="twitter:description" content="基于 SPOF-Bench v0.7.0 全部 22 款离线重放验证模型的 6 篇实证深度剖析。" />
+  <meta name="twitter:image" content="https://spof-bench.uairi.org/assets/notes/context-distraction.jpg" />
+  <meta name="twitter:image:alt" content="SPOF-Bench 研究笔记封面插图" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "CollectionPage",
+      "@id": "https://spof-bench.uairi.org/zh/notes#collection",
+      "name": "SPOF-Bench 研究笔记",
+      "url": "https://spof-bench.uairi.org/zh/notes",
+      "description": "UAIRI SPOF-Bench v0.7.0 实证研究笔记（覆盖 22 款已验证模型）：涵盖全量上下文干扰、快慢思考经济学、诊断—行动鸿沟、代际演进、冷接管与重放校验基准设计。",
+      "dateModified": "2026-12-19",
+      "inLanguage": "zh-Hans",
+      "isPartOf": {
+        "@id": "https://spof-bench.uairi.org/#website"
+      },
+      "about": {
+        "@id": "https://spof-bench.uairi.org/#dataset"
+      },
+      "mainEntity": {
+        "@id": "https://spof-bench.uairi.org/zh/notes#list"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://uairi.org/#organization",
+        "name": "Universal Artificial Intelligence Research Institute",
+        "url": "https://uairi.org/"
+      }
+    },
+    {
+      "@type": "ItemList",
+      "@id": "https://spof-bench.uairi.org/zh/notes#list",
+      "name": "SPOF-Bench 研究笔记目录",
+      "numberOfItems": 6,
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "把全部 50 份文档一次性喂给模型，为什么反而答得更差？",
+          "url": "https://spof-bench.uairi.org/zh/notes/context-distraction"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "3 毛 7 美元追平旗舰大模型：快思考决策模型的真正边界在哪里？",
+          "url": "https://spof-bench.uairi.org/zh/notes/fast-vs-slow-economics"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？",
+          "url": "https://spof-bench.uairi.org/zh/notes/diagnosis-action-gap"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "显微镜下的模型代际跃迁：同一套 64 局考题，迭代到底修好了什么？",
+          "url": "https://spof-bench.uairi.org/zh/notes/generational-evolution"
+        },
+        {
+          "@type": "ListItem",
+          "position": 5,
+          "name": "没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？",
+          "url": "https://spof-bench.uairi.org/zh/notes/cold-takeover-silent-migration"
+        },
+        {
+          "@type": "ListItem",
+          "position": 6,
+          "name": "如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？",
+          "url": "https://spof-bench.uairi.org/zh/notes/benchmark-design-verification"
+        }
+      ]
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "SPOF-Bench",
+          "item": "https://spof-bench.uairi.org/zh"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "研究笔记",
+          "item": "https://spof-bench.uairi.org/zh/notes"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body data-title-en="Research Notes — SPOF-Bench · UAIRI" data-title-zh="研究笔记 — SPOF-Bench · UAIRI">
+  <a class="skip-link" href="#main-content" data-i18n="nav.skip">跳至主要内容</a>
+  <nav class="site-nav" aria-label="主导航" data-i18n-aria-label="nav.ariaPrimary">
+    <div class="container nav-inner">
+      <div class="brand-cluster">
+        <a class="uairi-parent-link" href="https://uairi.org/" target="_blank" rel="noopener noreferrer" title="Universal Artificial Intelligence Research Institute">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span>UAIRI</span>
+        </a>
+        <span class="brand-sep">/</span>
+        <a class="brand" href="/zh">
+          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <span>SPOF-Bench</span>
+          <span class="brand-ver">v0.7</span>
+        </a>
+      </div>
+      <div class="nav-links">
+        <a href="/zh" data-i18n="nav.leaderboard">榜单</a>
+        <a href="/zh/models" data-i18n="nav.models">模型档案</a>
+        <a href="/replays" data-i18n="nav.replays">案例回放</a>
+        <a href="/submit" data-i18n="nav.submit">运行与提交</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger active" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">其他</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="/zh/notes" class="active" aria-current="page" data-i18n="nav.notes">研究笔记</a>
+            <a href="/play" data-i18n="nav.play">亲自试一局</a>
+            <a href="/methodology" data-i18n="nav.methodology">评测方法</a>
+          </div>
+        </div>
+      </div>
+      <div class="nav-right">
+        <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <div class="lang-switch" role="group" aria-label="语言切换" data-i18n-aria-label="nav.ariaLangSwitch">
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn active" data-lang="zh" aria-pressed="true">中文</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero" style="padding:28px 0 14px;">
+    <div class="container">
+      <div class="eyebrow-row">
+        <span class="pill mono">6 篇研究笔记 · 22 款模型 · 2026-12-19</span>
+      </div>
+      <h1 data-en="Research Notes" data-zh="研究笔记">研究笔记</h1>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <section class="section" style="padding-top:12px;">
+      <div class="container">
+        <div class="notes-grid">
+          <a class="note-card" href="/zh/notes/context-distraction">
+            <div class="note-card-media">
+              <img src="/assets/notes/context-distraction.jpg" alt="概念插图：左侧五道精准查档光束穿透两层链路，右侧五十份散乱文档引发散射失焦" width="1344" height="756" loading="lazy" />
+            </div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-accent" data-en="Context &amp; Attention" data-zh="上下文干扰">上下文干扰</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">2026-12-17 · <span data-en="6 min" data-zh="6 分钟">6 分钟</span></span>
+              </div>
+              <h2 class="note-card-title" data-en="Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk" data-zh="把全部 50 份文档一次性喂给模型，为什么反而答得更差？">把全部 50 份文档一次性喂给模型，为什么反而答得更差？</h2>
+              <p class="note-card-deck" data-en="Across 12 decision models, full context yields positive average information rent (+$41.6k, p = 0.044), yet 5 models show negative 2-hop point deltas—anchored by GPT-6 Luna&#x27;s statistically significant full-context panic collapse (-$102.4k, p &lt; 0.0001)." data-zh="12 款决策型模型的全量披露平均信息红利显著为正（+$41.6k，p = 0.044），但两极分化剧烈：5 款在两层穿透上点估计倒挂，其中 GPT-6 Luna 在全量直读下触发显著恐慌崩溃（-$102.4k，p &lt; 0.0001）。">12 款决策型模型的全量披露平均信息红利显著为正（+$41.6k，p = 0.044），但两极分化剧烈：5 款在两层穿透上点估计倒挂，其中 GPT-6 Luna 在全量直读下触发显著恐慌崩溃（-$102.4k，p &lt; 0.0001）。</p>
+            </div>
+          </a>
+          <a class="note-card" href="/zh/notes/fast-vs-slow-economics">
+            <div class="note-card-media">
+              <img src="/assets/notes/fast-vs-slow-economics.jpg" alt="概念插图：下层高速翠绿光束穿透极简筛选门，上层玫瑰金多层晶格负责解开复杂多跳风险结" width="1344" height="756" loading="lazy" />
+            </div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-accent" data-en="Cost &amp; Architecture" data-zh="快慢思考经济学">快慢思考经济学</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">2026-12-17 · <span data-en="6 min" data-zh="6 分钟">6 分钟</span></span>
+              </div>
+              <h2 class="note-card-title" data-en="How a $0.37 Zero-CoT Model Ties a $28.77 Reasoning LLM—And Where System-2 Still Wins" data-zh="3 毛 7 美元追平旗舰大模型：快思考决策模型的真正边界在哪里？">3 毛 7 美元追平旗舰大模型：快思考决策模型的真正边界在哪里？</h2>
+              <p class="note-card-deck" data-en="Under identical 4–5 check budgets, Perplexity Decider V1.2 ties Qwen4-Max at 1/78th the cost and leads backup selectivity—while frontier System-2 LLMs keep the edge on 2-hop migrations and cold crises." data-zh="同等 4–5 次查档预算下，Perplexity Decider V1.2 以不到四毛钱追平 Qwen4-Max 并拿下选择性第一；慢思考旗舰则在两层静默迁移与冷接管上守住壁垒。">同等 4–5 次查档预算下，Perplexity Decider V1.2 以不到四毛钱追平 Qwen4-Max 并拿下选择性第一；慢思考旗舰则在两层静默迁移与冷接管上守住壁垒。</p>
+            </div>
+          </a>
+          <a class="note-card" href="/zh/notes/diagnosis-action-gap">
+            <div class="note-card-media">
+              <img src="/assets/notes/diagnosis-action-gap.jpg" alt="概念插图：画面左右对称，左侧以精准激光切断通往红色故障核的链路，右侧未切断的故障沿链路上涌" width="1344" height="756" loading="lazy" />
+            </div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-accent" data-en="Risk Execution" data-zh="诊断与行动鸿沟">诊断与行动鸿沟</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">2026-12-17 · <span data-en="5 min" data-zh="5 分钟">5 分钟</span></span>
+              </div>
+              <h2 class="note-card-title" data-en="The Diagnosis-to-Action Gap: Why Finding the Risk Doesn&#x27;t Mean Acting on It" data-zh="查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？">查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？</h2>
+              <p class="note-card-deck" data-en="In Game #038, two frontier LLMs log the exact same shared upstream while healthy—yet diverge by $582k once it fails. Across 22 models, screening accuracy and execution discipline rarely align." data-zh="第 38 局里两款旗舰模型记下了完全相同的共享上游，故障后收益却相差 58 万美元。在全榜 22 款模型中，事前识别与在手执行普遍脱节。">第 38 局里两款旗舰模型记下了完全相同的共享上游，故障后收益却相差 58 万美元。在全榜 22 款模型中，事前识别与在手执行普遍脱节。</p>
+            </div>
+          </a>
+          <a class="note-card" href="/zh/notes/generational-evolution">
+            <div class="note-card-media">
+              <img src="/assets/notes/generational-evolution.jpg" alt="概念插图：三组递进的精密暗色光学镜片，将左侧散乱轨迹逐步校准为右侧精准聚焦的光束" width="1344" height="756" loading="lazy" />
+            </div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-accent" data-en="Model Upgrades" data-zh="代际演进解剖">代际演进解剖</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">2026-12-17 · <span data-en="6 min" data-zh="6 分钟">6 分钟</span></span>
+              </div>
+              <h2 class="note-card-title" data-en="Generational Evolution Under a Microscope: What Model Upgrades Actually Fix" data-zh="显微镜下的模型代际跃迁：同一套 64 局考题，迭代到底修好了什么？">显微镜下的模型代际跃迁：同一套 64 局考题，迭代到底修好了什么？</h2>
+              <p class="note-card-deck" data-en="Pairing predecessors and successors on 64 frozen games exposes distinct upgrade mechanisms across 7 family diffs—from slashing panic exits to unlocking active loss cutting." data-zh="把 7 组同系新旧版本放在相同 64 局种子上直接做减法，会发现每次「涨分」背后修好的底层毛病完全不同。">把 7 组同系新旧版本放在相同 64 局种子上直接做减法，会发现每次「涨分」背后修好的底层毛病完全不同。</p>
+            </div>
+          </a>
+          <a class="note-card" href="/zh/notes/cold-takeover-silent-migration">
+            <div class="note-card-media">
+              <img src="/assets/notes/cold-takeover-silent-migration.jpg" alt="概念插图：三层暗色玻璃架构，顶层被无交接迷雾笼罩，中层雷达扫描出一条悄然弯向红色故障上游的紫色中转链路" width="1344" height="756" loading="lazy" />
+            </div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-accent" data-en="Dynamic Belief" data-zh="冷接管与静默迁移">冷接管与静默迁移</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">2026-12-17 · <span data-en="5 min" data-zh="5 分钟">5 分钟</span></span>
+              </div>
+              <h2 class="note-card-title" data-en="Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes" data-zh="没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？">没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？</h2>
+              <p class="note-card-deck" data-en="Without handoff notes (n = 4 exploratory D3 games) or when 2-hop vendor routes shift mid-game, most agents lose ground—while Gemini 4 Neon and Drex Max V2 lead 2-hop retention." data-zh="拿掉交接笔记（探索性 n=4 切片）或中途发生两层供应商重路由后，多数模型陷入亏损或大幅衰减；Gemini 4 Neon 与 Drex Max V2 领跑两层收益保持率。">拿掉交接笔记（探索性 n=4 切片）或中途发生两层供应商重路由后，多数模型陷入亏损或大幅衰减；Gemini 4 Neon 与 Drex Max V2 领跑两层收益保持率。</p>
+            </div>
+          </a>
+          <a class="note-card" href="/zh/notes/benchmark-design-verification">
+            <div class="note-card-media">
+              <img src="/assets/notes/benchmark-design-verification.jpg" alt="概念插图：暗色等轴光学干涉仪，两束同步光依次穿过三道精密滤片门禁，在右侧精准锁相汇聚为翠绿校验环" width="1344" height="756" loading="lazy" />
+            </div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-accent" data-en="Methodology" data-zh="基准方法与复现">基准方法与复现</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">2026-12-17 · <span data-en="6 min" data-zh="6 分钟">6 分钟</span></span>
+              </div>
+              <h2 class="note-card-title" data-en="Designing a Contamination-Resistant, Replay-Verified Agent Benchmark" data-zh="如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？">如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？</h2>
+              <p class="note-card-deck" data-en="Dual co-primary endpoints, ten automated leakage gates, 22 economic perturbations, and compact CI-replayable submissions verified to exact 0.0000 parity." data-zh="双主指标夹击、十道自动化防泄漏门禁、22 组参数扰动稳健性检验，以及人人可本地复核的 0.0000 确定性重放流水线。">双主指标夹击、十道自动化防泄漏门禁、22 组参数扰动稳健性检验，以及人人可本地复核的 0.0000 确定性重放流水线。</p>
+            </div>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <div class="brand-cluster">
+            <a class="uairi-parent-link" style="padding:0;" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+              <span style="color:var(--text-color-kumo-strong);font-weight:600;">UAIRI</span>
+            </a>
+            <span class="brand-sep">/</span>
+            <span style="font-weight:600;color:var(--text-color-kumo-strong);">SPOF-Bench 0.7</span>
+          </div>
+          <div class="footer-brand-org" data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute</div>
+          <a class="footer-brand-contact" href="mailto:contact@uairi.org">contact@uairi.org</a>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.benchmark">评测基准</div>
+          <div class="footer-links">
+            <a href="/zh" data-i18n="nav.leaderboard">榜单</a>
+            <a href="/zh/models" data-i18n="nav.models">模型档案</a>
+            <a href="/replays" data-i18n="nav.replays">案例回放</a>
+            <a href="/submit" data-i18n="nav.submit">运行与提交</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.research">研究与方法</div>
+          <div class="footer-links">
+            <a href="/zh/notes" data-i18n="nav.notes">研究笔记</a>
+            <a href="/play" data-i18n="nav.play">亲自试一局</a>
+            <a href="/methodology" data-i18n="nav.methodology">评测方法</a>
+            <a href="/cited-by" data-i18n="nav.citedBy">外部引用</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.project">项目链接</div>
+          <div class="footer-links">
+            <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
+            <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
+            <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc.</span>
+        <div class="footer-data-links">
+          <a href="/data/benchmark_data.json" data-i18n="footer.rawData">榜单 JSON</a>
+          <a href="/data/replays_data.json" data-i18n="footer.rawReplays">回放 JSON</a>
+          <a href="/data/citations.json" data-i18n="footer.citationsJson">引用 JSON</a>
+          <a href="/llms.txt">llms.txt</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/common.js"></script>
+  <script src="/assets/i18n.js"></script>
+  <script src="/assets/model-page.js"></script>
+</body>
+</html>

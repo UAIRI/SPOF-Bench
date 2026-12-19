@@ -947,15 +947,15 @@ runCode();
 
     for key, info in links.items():
         if info["is_decision_model"]:
-            assert info["href"] == "submit.html#decision-model", (
+            assert info["href"] == "/submit#decision-model", (
                 f"{key}: unexpected DM href {info['href']}"
             )
         elif key in replay_model_keys:
-            expected_href = f"replays.html?left={key}"
+            expected_href = f"/replays?left={key}"
             assert info["href"] == expected_href, (
                 f"{key}: expected {expected_href}, got {info['href']}"
             )
         else:
-            assert info["href"] == "replays.html", (
-                f"{key}: non-replayed LLM should link to replays.html, got {info['href']}"
+            assert info["href"] == "/replays", (
+                f"{key}: non-replayed LLM should link to /replays, got {info['href']}"
             )

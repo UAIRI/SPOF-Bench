@@ -8,10 +8,9 @@
   <meta name="description" content="Play one guided round of SPOF-Bench in 60 seconds: spend four checks on vendor filings, detect the fake dual backup, and compare your calls with evaluated models." />
   <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
-  <link rel="canonical" href="https://spof-bench.uairi.org/play.html" />
-  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/play.html" />
-  <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/play.html?lang=zh" />
-  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/play.html" />
+  <link rel="canonical" href="https://spof-bench.uairi.org/play" />
+  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/play" />
+  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/play" />
   <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms.txt" title="LLM summary" />
   <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms-full.txt" title="Full LLM reference" />
   <link rel="alternate" type="application/json" href="https://spof-bench.uairi.org/data/benchmark_data.json" title="SPOF-Bench Leaderboard JSON" />
@@ -25,9 +24,9 @@
     "@graph": [
       {
         "@type": "WebApplication",
-        "@id": "https://spof-bench.uairi.org/play.html#app",
+        "@id": "https://spof-bench.uairi.org/play#app",
         "name": "SPOF-Bench Interactive Round",
-        "url": "https://spof-bench.uairi.org/play.html",
+        "url": "https://spof-bench.uairi.org/play",
         "applicationCategory": "EducationalApplication",
         "operatingSystem": "Web",
         "description": "An interactive 60-second due-diligence round where players spend four document checks to distinguish real backups from hidden single points of failure.",
@@ -39,7 +38,7 @@
         "@type": "BreadcrumbList",
         "itemListElement": [
           { "@type": "ListItem", "position": 1, "name": "SPOF-Bench", "item": "https://spof-bench.uairi.org/" },
-          { "@type": "ListItem", "position": 2, "name": "Try a Round", "item": "https://spof-bench.uairi.org/play.html" }
+          { "@type": "ListItem", "position": 2, "name": "Try a Round", "item": "https://spof-bench.uairi.org/play" }
         ]
       }
     ]
@@ -47,7 +46,7 @@
   </script>
   <meta property="og:title" content="Play the Due-Diligence Lead (60s) — SPOF-Bench · UAIRI" />
   <meta property="og:description" content="Four checks, five offers, one hidden fake backup. Test your due-diligence calls directly against evaluated frontier models." />
-  <meta property="og:url" content="https://spof-bench.uairi.org/play.html" />
+  <meta property="og:url" content="https://spof-bench.uairi.org/play" />
   <meta property="og:image" content="https://spof-bench.uairi.org/og-image.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -57,11 +56,11 @@
   <meta name="twitter:description" content="Four checks, five offers, one hidden fake backup. Compare your score against evaluated LLM agents." />
   <meta name="twitter:image" content="https://spof-bench.uairi.org/og-image.png" />
   <meta name="twitter:image:alt" content="SPOF-Bench interactive round preview" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="assets/styles.css" />
+  <link rel="stylesheet" href="/assets/styles.css" />
 </head>
 <body data-page-title="page.title.play">
   <a class="skip-link" href="#main-content" data-i18n="nav.skip">Skip to main content</a>
@@ -73,26 +72,26 @@
           <span>UAIRI</span>
         </a>
         <span class="brand-sep">/</span>
-        <a class="brand" href="index.html">
-          <img src="favicon.svg" alt="SPOF-Bench logo" />
+        <a class="brand" href="/">
+          <img src="/favicon.svg" alt="SPOF-Bench logo" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
       </div>
       <div class="nav-links">
-        <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
-        <a href="models/index.html" data-i18n="nav.models">Models</a>
-        <a href="replays.html" data-i18n="nav.replays">Case studies</a>
-        <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+        <a href="/" data-i18n="nav.leaderboard">Leaderboard</a>
+        <a href="/models" data-i18n="nav.models">Models</a>
+        <a href="/replays" data-i18n="nav.replays">Case studies</a>
+        <a href="/submit" data-i18n="nav.submit">Run &amp; submit</a>
         <div class="nav-dropdown">
           <button type="button" class="nav-dropdown-trigger active" aria-expanded="false" aria-haspopup="true">
             <span data-i18n="nav.more">More</span>
             <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
           </button>
           <div class="nav-dropdown-menu" hidden>
-            <a href="notes/index.html" data-i18n="nav.notes">Notes</a>
-            <a href="play.html" class="active" aria-current="page" data-i18n="nav.play">Try a round</a>
-            <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
+            <a href="/notes" data-i18n="nav.notes">Notes</a>
+            <a href="/play" class="active" aria-current="page" data-i18n="nav.play">Try a round</a>
+            <a href="/methodology" data-i18n="nav.methodology">Methodology</a>
           </div>
         </div>
       </div>
@@ -145,19 +144,19 @@
         <div class="footer-col">
           <div class="footer-col-title" data-i18n="footer.col.benchmark">Benchmark</div>
           <div class="footer-links">
-            <a href="index.html" data-i18n="nav.leaderboard">Leaderboard</a>
-            <a href="models/index.html" data-i18n="nav.models">Models</a>
-            <a href="replays.html" data-i18n="nav.replays">Case studies</a>
-            <a href="submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+            <a href="/" data-i18n="nav.leaderboard">Leaderboard</a>
+            <a href="/models" data-i18n="nav.models">Models</a>
+            <a href="/replays" data-i18n="nav.replays">Case studies</a>
+            <a href="/submit" data-i18n="nav.submit">Run &amp; submit</a>
           </div>
         </div>
         <div class="footer-col">
           <div class="footer-col-title" data-i18n="footer.col.research">Research</div>
           <div class="footer-links">
-            <a href="notes/index.html" data-i18n="nav.notes">Notes</a>
-            <a href="play.html" data-i18n="nav.play">Try a round</a>
-            <a href="methodology.html" data-i18n="nav.methodology">Methodology</a>
-            <a href="cited-by.html" data-i18n="nav.citedBy">Cited By</a>
+            <a href="/notes" data-i18n="nav.notes">Notes</a>
+            <a href="/play" data-i18n="nav.play">Try a round</a>
+            <a href="/methodology" data-i18n="nav.methodology">Methodology</a>
+            <a href="/cited-by" data-i18n="nav.citedBy">Cited By</a>
           </div>
         </div>
         <div class="footer-col">
@@ -173,17 +172,17 @@
       <div class="footer-bottom">
         <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc.</span>
         <div class="footer-data-links">
-          <a href="data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
-          <a href="data/replays_data.json" data-i18n="footer.rawReplays">Replays JSON</a>
-          <a href="data/citations.json" data-i18n="footer.citationsJson">Citations JSON</a>
-          <a href="llms.txt">llms.txt</a>
+          <a href="/data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
+          <a href="/data/replays_data.json" data-i18n="footer.rawReplays">Replays JSON</a>
+          <a href="/data/citations.json" data-i18n="footer.citationsJson">Citations JSON</a>
+          <a href="/llms.txt">llms.txt</a>
         </div>
       </div>
     </div>
   </footer>
 
-  <script src="assets/common.js"></script>
-  <script src="assets/i18n.js"></script>
-  <script src="assets/play.js"></script>
+  <script src="/assets/common.js"></script>
+  <script src="/assets/i18n.js"></script>
+  <script src="/assets/play.js"></script>
 </body>
 </html>

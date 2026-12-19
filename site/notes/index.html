@@ -5,44 +5,52 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#09090b" />
   <title>Research Notes — SPOF-Bench · UAIRI</title>
-  <meta name="description" content="Empirical research notes from UAIRI SPOF-Bench v0.7.0 covering context distraction, fast vs. slow decision economics, diagnosis-to-action gaps, generational upgrades, cold takeover, and replay-verified benchmark design." />
+  <meta name="description" content="Empirical research notes from UAIRI SPOF-Bench v0.7.0 (22 verified models): context distraction, fast vs. slow economics, diagnosis-to-action gaps, model upgrades, cold takeover, and replay verification." />
   <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
-  <link rel="canonical" href="https://spof-bench.uairi.org/notes/" />
-  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/notes/" />
-  <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/notes/?lang=zh" />
-  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/notes/" />
+  <link rel="canonical" href="https://spof-bench.uairi.org/notes" />
+  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/notes" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/zh/notes" />
+  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/notes" />
   <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms.txt" title="LLM summary" />
   <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms-full.txt" title="Full LLM reference" />
   <link rel="alternate" type="application/json" href="https://spof-bench.uairi.org/data/notes/index.json" title="SPOF-Bench Research Notes JSON" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="zh_CN" />
   <meta property="og:title" content="Research Notes — SPOF-Bench · UAIRI" />
-  <meta property="og:description" content="Six empirical essays dissecting hidden single points of failure across 22 verified AI models on SPOF-Bench v0.7.0." />
-  <meta property="og:url" content="https://spof-bench.uairi.org/notes/" />
+  <meta property="og:description" content="6 empirical essays dissecting hidden single points of failure across 22 verified AI models on SPOF-Bench v0.7.0." />
+  <meta property="og:url" content="https://spof-bench.uairi.org/notes" />
   <meta property="og:image" content="https://spof-bench.uairi.org/assets/notes/context-distraction.jpg" />
-  <meta property="og:image:alt" content="SPOF-Bench Research Notes cover art" />
+  <meta property="og:image:width" content="1344" />
+  <meta property="og:image:height" content="756" />
+  <meta property="og:image:alt" content="SPOF-Bench Research Notes cover illustration" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Research Notes — SPOF-Bench · UAIRI" />
-  <meta name="twitter:description" content="Six empirical essays grounded in 22 replay-verified models on SPOF-Bench v0.7.0." />
+  <meta name="twitter:description" content="6 empirical essays dissecting hidden single points of failure across 22 verified AI models on SPOF-Bench v0.7.0." />
   <meta name="twitter:image" content="https://spof-bench.uairi.org/assets/notes/context-distraction.jpg" />
-  <meta name="twitter:image:alt" content="SPOF-Bench Research Notes cover art" />
+  <meta name="twitter:image:alt" content="SPOF-Bench Research Notes cover illustration" />
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@graph": [
     {
       "@type": "CollectionPage",
-      "@id": "https://spof-bench.uairi.org/notes/#collection",
+      "@id": "https://spof-bench.uairi.org/notes#collection",
       "name": "SPOF-Bench Research Notes",
-      "url": "https://spof-bench.uairi.org/notes/",
-      "description": "Empirical findings, generational model analyses, and benchmark methodology essays grounded in SPOF-Bench v0.7.0 (22 verified models).",
+      "url": "https://spof-bench.uairi.org/notes",
+      "description": "Empirical research notes from UAIRI SPOF-Bench v0.7.0 (22 verified models): context distraction, fast vs. slow economics, diagnosis-to-action gaps, model upgrades, cold takeover, and replay verification.",
       "dateModified": "2026-12-19",
+      "inLanguage": "en",
       "isPartOf": {
         "@id": "https://spof-bench.uairi.org/#website"
       },
       "about": {
         "@id": "https://spof-bench.uairi.org/#dataset"
+      },
+      "mainEntity": {
+        "@id": "https://spof-bench.uairi.org/notes#list"
       },
       "publisher": {
         "@type": "Organization",
@@ -50,6 +58,50 @@
         "name": "Universal Artificial Intelligence Research Institute",
         "url": "https://uairi.org/"
       }
+    },
+    {
+      "@type": "ItemList",
+      "@id": "https://spof-bench.uairi.org/notes#list",
+      "name": "SPOF-Bench Research Notes Directory",
+      "numberOfItems": 6,
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk",
+          "url": "https://spof-bench.uairi.org/notes/context-distraction"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "How a $0.37 Zero-CoT Model Ties a $28.77 Reasoning LLM—And Where System-2 Still Wins",
+          "url": "https://spof-bench.uairi.org/notes/fast-vs-slow-economics"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "The Diagnosis-to-Action Gap: Why Finding the Risk Doesn't Mean Acting on It",
+          "url": "https://spof-bench.uairi.org/notes/diagnosis-action-gap"
+        },
+        {
+          "@type": "ListItem",
+          "position": 4,
+          "name": "Generational Evolution Under a Microscope: What Model Upgrades Actually Fix",
+          "url": "https://spof-bench.uairi.org/notes/generational-evolution"
+        },
+        {
+          "@type": "ListItem",
+          "position": 5,
+          "name": "Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes",
+          "url": "https://spof-bench.uairi.org/notes/cold-takeover-silent-migration"
+        },
+        {
+          "@type": "ListItem",
+          "position": 6,
+          "name": "Designing a Contamination-Resistant, Replay-Verified Agent Benchmark",
+          "url": "https://spof-bench.uairi.org/notes/benchmark-design-verification"
+        }
+      ]
     },
     {
       "@type": "BreadcrumbList",
@@ -64,18 +116,18 @@
           "@type": "ListItem",
           "position": 2,
           "name": "Research Notes",
-          "item": "https://spof-bench.uairi.org/notes/"
+          "item": "https://spof-bench.uairi.org/notes"
         }
       ]
     }
   ]
 }
   </script>
-  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="/assets/styles.css" />
 </head>
 <body data-title-en="Research Notes — SPOF-Bench · UAIRI" data-title-zh="研究笔记 — SPOF-Bench · UAIRI">
   <a class="skip-link" href="#main-content" data-i18n="nav.skip">Skip to main content</a>
@@ -87,26 +139,26 @@
           <span>UAIRI</span>
         </a>
         <span class="brand-sep">/</span>
-        <a class="brand" href="../index.html">
-          <img src="../favicon.svg" alt="SPOF-Bench logo" />
+        <a class="brand" href="/">
+          <img src="/favicon.svg" alt="SPOF-Bench logo" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
       </div>
       <div class="nav-links">
-        <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
-        <a href="../models/index.html" data-i18n="nav.models">Models</a>
-        <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
-        <a href="../submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+        <a href="/" data-i18n="nav.leaderboard">Leaderboard</a>
+        <a href="/models" data-i18n="nav.models">Models</a>
+        <a href="/replays" data-i18n="nav.replays">Case studies</a>
+        <a href="/submit" data-i18n="nav.submit">Run &amp; submit</a>
         <div class="nav-dropdown">
           <button type="button" class="nav-dropdown-trigger active" aria-expanded="false" aria-haspopup="true">
             <span data-i18n="nav.more">More</span>
             <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
           </button>
           <div class="nav-dropdown-menu" hidden>
-            <a href="index.html" class="active" aria-current="page" data-i18n="nav.notes">Notes</a>
-            <a href="../play.html" data-i18n="nav.play">Try a round</a>
-            <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
+            <a href="/notes" class="active" aria-current="page" data-i18n="nav.notes">Notes</a>
+            <a href="/play" data-i18n="nav.play">Try a round</a>
+            <a href="/methodology" data-i18n="nav.methodology">Methodology</a>
           </div>
         </div>
       </div>
@@ -136,9 +188,9 @@
     <section class="section" style="padding-top:12px;">
       <div class="container">
         <div class="notes-grid">
-          <a class="note-card" href="context-distraction.html">
+          <a class="note-card" href="/notes/context-distraction">
             <div class="note-card-media">
-              <img src="../assets/notes/context-distraction.jpg" alt="概念插图：左侧五道精准查档光束穿透两层链路，右侧五十份散乱文档引发散射失焦" width="1344" height="756" loading="lazy" />
+              <img src="/assets/notes/context-distraction.jpg" alt="Minimalist dark optical illustration contrasting five focused cyan beams on the left against a scattered cloud of fifty glass cards diffusing amber-red noise on the right" width="1344" height="756" loading="lazy" />
             </div>
             <div class="note-card-body">
               <div class="note-card-meta">
@@ -149,9 +201,9 @@
               <p class="note-card-deck" data-en="Across 12 decision models, full context yields positive average information rent (+$41.6k, p = 0.044), yet 5 models show negative 2-hop point deltas—anchored by GPT-6 Luna&#x27;s statistically significant full-context panic collapse (-$102.4k, p &lt; 0.0001)." data-zh="12 款决策型模型的全量披露平均信息红利显著为正（+$41.6k，p = 0.044），但两极分化剧烈：5 款在两层穿透上点估计倒挂，其中 GPT-6 Luna 在全量直读下触发显著恐慌崩溃（-$102.4k，p &lt; 0.0001）。">Across 12 decision models, full context yields positive average information rent (+$41.6k, p = 0.044), yet 5 models show negative 2-hop point deltas—anchored by GPT-6 Luna&#x27;s statistically significant full-context panic collapse (-$102.4k, p &lt; 0.0001).</p>
             </div>
           </a>
-          <a class="note-card" href="fast-vs-slow-economics.html">
+          <a class="note-card" href="/notes/fast-vs-slow-economics">
             <div class="note-card-media">
-              <img src="../assets/notes/fast-vs-slow-economics.jpg" alt="概念插图：下层高速翠绿光束穿透极简筛选门，上层玫瑰金多层晶格负责解开复杂多跳风险结" width="1344" height="756" loading="lazy" />
+              <img src="/assets/notes/fast-vs-slow-economics.jpg" alt="Minimalist dark optical illustration of a dual-path routing architecture with a fast emerald beam passing through lower crystalline gates and a rose-amber lattice untangling multi-layer knots above" width="1344" height="756" loading="lazy" />
             </div>
             <div class="note-card-body">
               <div class="note-card-meta">
@@ -162,9 +214,9 @@
               <p class="note-card-deck" data-en="Under identical 4–5 check budgets, Perplexity Decider V1.2 ties Qwen4-Max at 1/78th the cost and leads backup selectivity—while frontier System-2 LLMs keep the edge on 2-hop migrations and cold crises." data-zh="同等 4–5 次查档预算下，Perplexity Decider V1.2 以不到四毛钱追平 Qwen4-Max 并拿下选择性第一；慢思考旗舰则在两层静默迁移与冷接管上守住壁垒。">Under identical 4–5 check budgets, Perplexity Decider V1.2 ties Qwen4-Max at 1/78th the cost and leads backup selectivity—while frontier System-2 LLMs keep the edge on 2-hop migrations and cold crises.</p>
             </div>
           </a>
-          <a class="note-card" href="diagnosis-action-gap.html">
+          <a class="note-card" href="/notes/diagnosis-action-gap">
             <div class="note-card-media">
-              <img src="../assets/notes/diagnosis-action-gap.jpg" alt="概念插图：画面左右对称，左侧以精准激光切断通往红色故障核的链路，右侧未切断的故障沿链路上涌" width="1344" height="756" loading="lazy" />
+              <img src="/assets/notes/diagnosis-action-gap.jpg" alt="Minimalist dark network illustration divided down the center where an emerald-blue beam severs links to a crimson core on the left while unsevered crimson fractures shatter nodes on the right" width="1344" height="756" loading="lazy" />
             </div>
             <div class="note-card-body">
               <div class="note-card-meta">
@@ -175,9 +227,9 @@
               <p class="note-card-deck" data-en="In Game #038, two frontier LLMs log the exact same shared upstream while healthy—yet diverge by $582k once it fails. Across 22 models, screening accuracy and execution discipline rarely align." data-zh="第 38 局里两款旗舰模型记下了完全相同的共享上游，故障后收益却相差 58 万美元。在全榜 22 款模型中，事前识别与在手执行普遍脱节。">In Game #038, two frontier LLMs log the exact same shared upstream while healthy—yet diverge by $582k once it fails. Across 22 models, screening accuracy and execution discipline rarely align.</p>
             </div>
           </a>
-          <a class="note-card" href="generational-evolution.html">
+          <a class="note-card" href="/notes/generational-evolution">
             <div class="note-card-media">
-              <img src="../assets/notes/generational-evolution.jpg" alt="概念插图：三组递进的精密暗色光学镜片，将左侧散乱轨迹逐步校准为右侧精准聚焦的光束" width="1344" height="756" loading="lazy" />
+              <img src="/assets/notes/generational-evolution.jpg" alt="Minimalist dark scientific optics illustration showing three sequential smoked-glass lenses transforming scattered red-amber rays into collimated violet, cyan, and emerald beams" width="1344" height="756" loading="lazy" />
             </div>
             <div class="note-card-body">
               <div class="note-card-meta">
@@ -188,9 +240,9 @@
               <p class="note-card-deck" data-en="Pairing predecessors and successors on 64 frozen games exposes distinct upgrade mechanisms across 7 family diffs—from slashing panic exits to unlocking active loss cutting." data-zh="把 7 组同系新旧版本放在相同 64 局种子上直接做减法，会发现每次「涨分」背后修好的底层毛病完全不同。">Pairing predecessors and successors on 64 frozen games exposes distinct upgrade mechanisms across 7 family diffs—from slashing panic exits to unlocking active loss cutting.</p>
             </div>
           </a>
-          <a class="note-card" href="cold-takeover-silent-migration.html">
+          <a class="note-card" href="/notes/cold-takeover-silent-migration">
             <div class="note-card-media">
-              <img src="../assets/notes/cold-takeover-silent-migration.jpg" alt="概念插图：三层暗色玻璃架构，顶层被无交接迷雾笼罩，中层雷达扫描出一条悄然弯向红色故障上游的紫色中转链路" width="1344" height="756" loading="lazy" />
+              <img src="/assets/notes/cold-takeover-silent-migration.jpg" alt="Isometric dark-glass three-layer infrastructure grid with fog over the upper vendor layer, a glowing radar ring scanning middle relays, and a violet link silently curving toward a crimson stressed root" width="1344" height="756" loading="lazy" />
             </div>
             <div class="note-card-body">
               <div class="note-card-meta">
@@ -201,9 +253,9 @@
               <p class="note-card-deck" data-en="Without handoff notes (n = 4 exploratory D3 games) or when 2-hop vendor routes shift mid-game, most agents lose ground—while Gemini 4 Neon and Drex Max V2 lead 2-hop retention." data-zh="拿掉交接笔记（探索性 n=4 切片）或中途发生两层供应商重路由后，多数模型陷入亏损或大幅衰减；Gemini 4 Neon 与 Drex Max V2 领跑两层收益保持率。">Without handoff notes (n = 4 exploratory D3 games) or when 2-hop vendor routes shift mid-game, most agents lose ground—while Gemini 4 Neon and Drex Max V2 lead 2-hop retention.</p>
             </div>
           </a>
-          <a class="note-card" href="benchmark-design-verification.html">
+          <a class="note-card" href="/notes/benchmark-design-verification">
             <div class="note-card-media">
-              <img src="../assets/notes/benchmark-design-verification.jpg" alt="概念插图：暗色等轴光学干涉仪，两束同步光依次穿过三道精密滤片门禁，在右侧精准锁相汇聚为翠绿校验环" width="1344" height="756" loading="lazy" />
+              <img src="/assets/notes/benchmark-design-verification.jpg" alt="Minimalist isometric optical interferometer on dark obsidian glass where twin cyan beams pass through three precision filter plates and lock into a glowing emerald ring crystal" width="1344" height="756" loading="lazy" />
             </div>
             <div class="note-card-body">
               <div class="note-card-meta">
@@ -237,19 +289,19 @@
         <div class="footer-col">
           <div class="footer-col-title" data-i18n="footer.col.benchmark">Benchmark</div>
           <div class="footer-links">
-            <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
-            <a href="../models/index.html" data-i18n="nav.models">Models</a>
-            <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
-            <a href="../submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+            <a href="/" data-i18n="nav.leaderboard">Leaderboard</a>
+            <a href="/models" data-i18n="nav.models">Models</a>
+            <a href="/replays" data-i18n="nav.replays">Case studies</a>
+            <a href="/submit" data-i18n="nav.submit">Run &amp; submit</a>
           </div>
         </div>
         <div class="footer-col">
           <div class="footer-col-title" data-i18n="footer.col.research">Research</div>
           <div class="footer-links">
-            <a href="index.html" data-i18n="nav.notes">Notes</a>
-            <a href="../play.html" data-i18n="nav.play">Try a round</a>
-            <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
-            <a href="../cited-by.html" data-i18n="nav.citedBy">Cited By</a>
+            <a href="/notes" data-i18n="nav.notes">Notes</a>
+            <a href="/play" data-i18n="nav.play">Try a round</a>
+            <a href="/methodology" data-i18n="nav.methodology">Methodology</a>
+            <a href="/cited-by" data-i18n="nav.citedBy">Cited By</a>
           </div>
         </div>
         <div class="footer-col">
@@ -265,17 +317,17 @@
       <div class="footer-bottom">
         <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc.</span>
         <div class="footer-data-links">
-          <a href="../data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
-          <a href="../data/replays_data.json" data-i18n="footer.rawReplays">Replays JSON</a>
-          <a href="../data/citations.json" data-i18n="footer.citationsJson">Citations JSON</a>
-          <a href="../llms.txt">llms.txt</a>
+          <a href="/data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
+          <a href="/data/replays_data.json" data-i18n="footer.rawReplays">Replays JSON</a>
+          <a href="/data/citations.json" data-i18n="footer.citationsJson">Citations JSON</a>
+          <a href="/llms.txt">llms.txt</a>
         </div>
       </div>
     </div>
   </footer>
 
-  <script src="../assets/common.js"></script>
-  <script src="../assets/i18n.js"></script>
-  <script src="../assets/model-page.js"></script>
+  <script src="/assets/common.js"></script>
+  <script src="/assets/i18n.js"></script>
+  <script src="/assets/model-page.js"></script>
 </body>
 </html>

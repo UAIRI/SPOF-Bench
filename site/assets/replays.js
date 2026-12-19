@@ -506,7 +506,7 @@
           descFallback:
             "The replay dataset failed to load due to a network or server error. Check your connection and try again.",
           showBackLink: true,
-          backHref: "index.html",
+          backHref: "/",
           error: err,
           onRetry: () => selectCase(clampedIdx, opts),
         });
@@ -1529,7 +1529,7 @@
           descKey: "load.errorReplaysDesc",
           descFallback: "The replay dataset failed to load due to a network or server error. Check your connection and try again.",
           showBackLink: true,
-          backHref: "index.html",
+          backHref: "/",
         },
       ],
       hideWhileUnavailable: ["#case-selector", ".kline-wrap", ".timeline-bar", "#dual-pane"],

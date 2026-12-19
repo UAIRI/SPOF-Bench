@@ -4203,6 +4203,36 @@ details.tech-drawer[open] > summary::after { content: "−"; }
   padding: 8px 12px;
   gap: 10px;
 }
+summary.cite-card-head {
+  list-style: none;
+  cursor: pointer;
+}
+summary.cite-card-head::-webkit-details-marker {
+  display: none;
+}
+.cite-toggle-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 2px;
+  color: var(--text-color-kumo-default);
+}
+summary.cite-card-head:hover .cite-toggle-label {
+  color: var(--text-color-kumo-strong);
+}
+summary.cite-card-head:focus-visible {
+  outline: 2px solid var(--color-kumo-brand);
+  outline-offset: -2px;
+}
+details.cite-card[open] .cite-chevron {
+  transform: rotate(90deg);
+  color: var(--text-color-kumo-link);
+}
+details.cite-card:not([open]) .cite-card-head {
+  border-bottom-color: transparent;
+}
 .cite-toggle-btn {
   flex: 1 1 auto;
   min-width: 0;

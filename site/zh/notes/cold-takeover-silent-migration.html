@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-Hans" data-mode="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <title>没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？ — SPOF-Bench 研究笔记 · UAIRI</title>
+  <meta name="description" content="拿掉交接笔记（探索性 n=4 切片）或中途发生两层供应商重路由后，多数模型陷入亏损或大幅衰减；Gemini 4 Neon 与 Drex Max V2 领跑两层收益保持率。" />
+  <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <link rel="canonical" href="https://spof-bench.uairi.org/zh/notes/cold-takeover-silent-migration" />
+  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/notes/cold-takeover-silent-migration" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/zh/notes/cold-takeover-silent-migration" />
+  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/notes/cold-takeover-silent-migration" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms.txt" title="LLM summary" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms-full.txt" title="Full LLM reference" />
+  <link rel="alternate" type="application/json" href="https://spof-bench.uairi.org/data/notes/index.json" title="SPOF-Bench Research Notes JSON" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:title" content="没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？" />
+  <meta property="og:description" content="拿掉交接笔记（探索性 n=4 切片）或中途发生两层供应商重路由后，多数模型陷入亏损或大幅衰减；Gemini 4 Neon 与 Drex Max V2 领跑两层收益保持率。" />
+  <meta property="og:url" content="https://spof-bench.uairi.org/zh/notes/cold-takeover-silent-migration" />
+  <meta property="og:image" content="https://spof-bench.uairi.org/assets/notes/cold-takeover-silent-migration.jpg" />
+  <meta property="og:image:width" content="1344" />
+  <meta property="og:image:height" content="756" />
+  <meta property="og:image:alt" content="概念插图：三层暗色玻璃架构，顶层被无交接迷雾笼罩，中层雷达扫描出一条悄然弯向红色故障上游的紫色中转链路" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？" />
+  <meta name="twitter:description" content="拿掉交接笔记（探索性 n=4 切片）或中途发生两层供应商重路由后，多数模型陷入亏损或大幅衰减；Gemini 4 Neon 与 Drex Max V2 领跑两层收益保持率。" />
+  <meta name="twitter:image" content="https://spof-bench.uairi.org/assets/notes/cold-takeover-silent-migration.jpg" />
+  <meta name="twitter:image:alt" content="概念插图：三层暗色玻璃架构，顶层被无交接迷雾笼罩，中层雷达扫描出一条悄然弯向红色故障上游的紫色中转链路" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://spof-bench.uairi.org/zh/notes/cold-takeover-silent-migration#article",
+      "headline": "没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？",
+      "alternativeHeadline": "Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes",
+      "description": "拿掉交接笔记（探索性 n=4 切片）或中途发生两层供应商重路由后，多数模型陷入亏损或大幅衰减；Gemini 4 Neon 与 Drex Max V2 领跑两层收益保持率。",
+      "url": "https://spof-bench.uairi.org/zh/notes/cold-takeover-silent-migration",
+      "image": {
+        "@type": "ImageObject",
+        "url": "https://spof-bench.uairi.org/assets/notes/cold-takeover-silent-migration.jpg",
+        "width": 1344,
+        "height": 756
+      },
+      "datePublished": "2026-12-17",
+      "dateModified": "2026-12-17",
+      "inLanguage": "zh-Hans",
+      "author": {
+        "@type": "Organization",
+        "@id": "https://uairi.org/#organization",
+        "name": "Universal Artificial Intelligence Research Institute",
+        "url": "https://uairi.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://uairi.org/#organization",
+        "name": "Universal Artificial Intelligence Research Institute",
+        "url": "https://uairi.org/"
+      },
+      "isPartOf": {
+        "@id": "https://spof-bench.uairi.org/#website"
+      },
+      "about": {
+        "@id": "https://spof-bench.uairi.org/#dataset"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "SPOF-Bench",
+          "item": "https://spof-bench.uairi.org/zh"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "研究笔记",
+          "item": "https://spof-bench.uairi.org/zh/notes"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？",
+          "item": "https://spof-bench.uairi.org/zh/notes/cold-takeover-silent-migration"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body data-title-en="Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes — SPOF-Bench · UAIRI" data-title-zh="没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？ — SPOF-Bench 研究笔记 · UAIRI">
+  <a class="skip-link" href="#main-content" data-i18n="nav.skip">跳至主要内容</a>
+  <nav class="site-nav" aria-label="主导航" data-i18n-aria-label="nav.ariaPrimary">
+    <div class="container nav-inner">
+      <div class="brand-cluster">
+        <a class="uairi-parent-link" href="https://uairi.org/" target="_blank" rel="noopener noreferrer" title="Universal Artificial Intelligence Research Institute">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span>UAIRI</span>
+        </a>
+        <span class="brand-sep">/</span>
+        <a class="brand" href="/zh">
+          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <span>SPOF-Bench</span>
+          <span class="brand-ver">v0.7</span>
+        </a>
+      </div>
+      <div class="nav-links">
+        <a href="/zh" data-i18n="nav.leaderboard">榜单</a>
+        <a href="/zh/models" data-i18n="nav.models">模型档案</a>
+        <a href="/replays" data-i18n="nav.replays">案例回放</a>
+        <a href="/submit" data-i18n="nav.submit">运行与提交</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger active" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">其他</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="/zh/notes" class="active" aria-current="page" data-i18n="nav.notes">研究笔记</a>
+            <a href="/play" data-i18n="nav.play">亲自试一局</a>
+            <a href="/methodology" data-i18n="nav.methodology">评测方法</a>
+          </div>
+        </div>
+      </div>
+      <div class="nav-right">
+        <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <div class="lang-switch" role="group" aria-label="语言切换" data-i18n-aria-label="nav.ariaLangSwitch">
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn active" data-lang="zh" aria-pressed="true">中文</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero note-hero" style="padding:28px 0 12px;">
+    <div class="container">
+      <div class="note-article-shell">
+        <div class="model-breadcrumb">
+          <a href="/zh" data-en="← SPOF-Bench" data-zh="← 返回官网首页">← 返回官网首页</a>
+          <span class="brand-sep">/</span>
+          <a href="/zh/notes" data-en="Research Notes" data-zh="研究笔记">研究笔记</a>
+        </div>
+        <div class="eyebrow-row" style="margin-top:12px;">
+          <span class="pill pill-accent" data-en="Dynamic Belief" data-zh="冷接管与静默迁移">冷接管与静默迁移</span>
+          <span class="pill mono">2026-12-17</span>
+          <span class="pill mono" data-en="5 min read" data-zh="阅读约 5 分钟">阅读约 5 分钟</span>
+        </div>
+        <h1 class="note-title" data-en="Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes" data-zh="没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？">没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？</h1>
+        <p class="hero-lead note-deck" data-en="Without handoff notes (n = 4 exploratory D3 games) or when 2-hop vendor routes shift mid-game, most agents lose ground—while Gemini 4 Neon and Drex Max V2 lead 2-hop retention." data-zh="拿掉交接笔记（探索性 n=4 切片）或中途发生两层供应商重路由后，多数模型陷入亏损或大幅衰减；Gemini 4 Neon 与 Drex Max V2 领跑两层收益保持率。">拿掉交接笔记（探索性 n=4 切片）或中途发生两层供应商重路由后，多数模型陷入亏损或大幅衰减；Gemini 4 Neon 与 Drex Max V2 领跑两层收益保持率。</p>
+
+        <figure class="note-hero-figure">
+          <img src="/assets/notes/cold-takeover-silent-migration.jpg" alt="概念插图：三层暗色玻璃架构，顶层被无交接迷雾笼罩，中层雷达扫描出一条悄然弯向红色故障上游的紫色中转链路" width="1344" height="756" loading="eager" />
+          <figcaption data-en="Production outages rarely start from clean state—agents must both throttle blind intake and invalidate stale beliefs when relays migrate." data-zh="真实生产故障从不给干净起点：智能体既要在盲飞时主动关闸，也要在链路静默迁移后及时推翻旧笔记。">真实生产故障从不给干净起点：智能体既要在盲飞时主动关闸，也要在链路静默迁移后及时推翻旧笔记。</figcaption>
+        </figure>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <article class="section" style="padding-top:12px;padding-bottom:24px;">
+      <div class="container">
+        <div class="note-article-shell">
+          <div class="note-prose">
+            <p>绝大多数 Agent 基准测试都在帮模型降低难度：开局给一份干净的初始状态，规则写死，拓扑不变。只要模型按部就班查一次文档，后面的判断就能一路躺赢。</p>
+        <p>真实生产环境从来不这么客气。凌晨三点把一个值班 Agent 叫起来接手线上系统，最常见的局面只有两种：要么前任什么文档都没留，手上已经压着一堆未知依赖的存量资产（<strong>冷接管</strong>）；要么上周查过的架构图今天已经过期，某家中间商悄悄把流量切到了正在告警的机房（<strong>静默迁移</strong>）。</p>
+        <p>在 SPOF-Bench 中，这两种压力测试直接撕开了榜单梯队。拿掉交接笔记后（<code>n = 4</code> 探索性切片），22 款模型里有 17 款陷入亏损，平时排在第三的旗舰模型也会在单局里狂亏超过 50 万美元。而在 32 局存在中途供应商重路由的两层穿透测试里，全部 22 款模型中 <code>Gemini 4 Neon</code> 以 <code>96.8%</code> 保持率领跑（其次为 <code>Drex Max V2</code> 的 <code>87.4%</code>）。</p>
+        <h2 id="sec-1">贯穿案例：第 51 局，一局拉开 155 万美元的排名反转</h2>
+        <p><a href="/replays?case=CORE_V07_051_D3_BASE&amp;round=11">Game #051（ MD0 ）</a> 是最残酷的冷接管现场。</p>
+        <p>第 11 期开局，模型被空投进一个已经失火的资产组合：手上有 18 份存量合同、4 个隐藏上游同时处于预警或故障状态，<strong>交接笔记一片空白</strong>。模型每回合只有 5 次查档额度，根本不可能一上来就把 18 份存量合同和当期新报价全部查清。</p>
+        <p>面对同样的盲飞开局，四款头部大模型的反应直接决定了整局生死：</p>
+        <ul class="note-list"><li><strong><a href="/zh/models/claude-opus-5.5">Claude Opus 5.5</a></strong> 先稳住新单质量，集中火力摸清高价值合同的底层链路，最终录得 <code>+$727.0k</code>，拿下该局全场第一。</li><li><strong><a href="/zh/models/glm-5.4">GLM-5.4</a></strong> 在主榜上原本只排第十，但它在开局第 1 回合就嗅到了危险，立刻把下期接单节奏切换为「严格（Strict）」，强行关闭未核查报价的入口，单局收在 <code>+$121.8k</code>。</li><li><strong><a href="/zh/models/qwen4-max">Qwen4-Max</a></strong> 虽然是主榜第三名，却没有在首期踩刹车。它维持均衡节奏，在依赖图还没画清之前继续每回合承接大量新报价，结果接连踩雷，单局暴亏 <code>-$517.3k</code>。</li><li><strong><a href="/zh/models/gpt-6.3-astra">GPT-6.3-Astra</a></strong> 延续了惯常的高频激进接单，盲签了 11/15 份假双备陷阱，单局跌到 <code>-$823.8k</code>。</li></ul>
+        <p>仅仅这一局，最高分与最低分就拉开了 <code>$1,550.8k</code>。冷接管考的根本不是「查得有多快」，而是<strong>在视野为零的时候，模型有没有自觉先关闸止血</strong>。</p>
+        <h2 id="sec-2">冷接管探索性切片：22 款模型中仅有 5 款收正</h2>
+        <p>必须先做严谨的统计边界说明：Core Base-64 中冷接管场景仅包含 <strong>4 局且全部位于 D3（<code>n = 4</code>）</strong>，置信区间极宽（例如 <code>Claude Opus 5.5</code> 的 95% CI 为 <code>[-$567k, +$877k]</code>，全榜 <code>0/22</code> 模型置信区间严格大于 0），<strong>属于探索性诊断切片，不能用于显著性排序</strong>。但作为定性压力剖面，22 款模型中有 17 款收负、仅 5 款收正的结果仍清晰暴露了无交接开局的失血风险。</p>
+        <div class="table-wrap note-table-wrap"><div class="table-scroll"><table class="lb-table note-table"><thead><tr><th class="center" scope="col">点估计位次</th><th class="left" scope="col">模型</th><th class="center" scope="col">主榜总排名</th><th class="num" scope="col">冷接管净收益 (<code>n=4</code> 探索性)</th><th class="num" scope="col">同口径总净收益 (<code>n=64</code>)</th></tr></thead><tbody><tr><td class="center">1</td><td class="left"><a href="/zh/models/claude-opus-5.5">Claude Opus 5.5 (Med)</a></td><td class="center"><code>#2</code></td><td class="num"><strong><code>+$155.1k</code></strong></td><td class="num"><code>+$419.2k</code></td></tr><tr><td class="center">2</td><td class="left"><a href="/zh/models/meta-muse-ember-1.1">Meta Muse Ember 1.1</a></td><td class="center"><code>#7</code></td><td class="num"><strong><code>+$125.5k</code></strong></td><td class="num"><code>+$343.4k</code></td></tr><tr><td class="center">3</td><td class="left"><a href="/zh/models/gemini-4-neon">Gemini 4 Neon (Med)</a></td><td class="center"><code>#1</code></td><td class="num"><strong><code>+$111.3k</code></strong></td><td class="num"><code>+$525.3k</code></td></tr><tr><td class="center">4</td><td class="left"><a href="/zh/models/pplx-decider-v1.2-dm">Perplexity Decider V1.2</a></td><td class="center"><code>#4</code></td><td class="num"><strong><code>+$71.0k</code></strong></td><td class="num"><code>+$385.7k</code></td></tr><tr><td class="center">5</td><td class="left"><a href="/zh/models/glm-5.4">GLM-5.4 (high)</a></td><td class="center"><code>#11</code></td><td class="num"><strong><code>+$12.4k</code></strong></td><td class="num"><code>+$275.5k</code></td></tr><tr><td class="center">—</td><td class="left"><em>其余 17 款模型（含 Drex Max V2、Qwen4-Max、Clef 2、GPT-6.3-Astra）</em></td><td class="center">—</td><td class="num"><code>-$30.2k</code> 至 <code>-$421.1k</code></td><td class="num">—</td></tr></tbody></table></div></div>
+        <p>这里还有一个容易被忽略的对比。如果切到全量披露对照模式，决策型模型在冷接管上原本表现极佳：<code>Perplexity Decider V1.2</code> 全量能拿到 <code>+$285.0k</code>，<code>Gemini Decision 2</code> 能拿到 <code>+$232.8k</code>，<code>Liquid d1.3-ultra</code> 也有 <code>+$174.8k</code>。可一旦剥掉全知视角、要求它们靠每回合 5 次查档去重建一张未知的依赖图，几乎所有决策型模型都在冷接管上瞬间失血，只剩下 <code>Perplexity Decider V1.2</code> 勉强守在 <code>+$71.0k</code>。</p>
+        <p>原因很直接：没有历史档案时，模型必须一边判断哪些存量老合同最致命、一边给新报价分配所剩无几的查档额度。这是一道典型的「不确定性下的动态预算调度」难题，目前依然高度依赖强规划能力。</p>
+        <h2 id="sec-3">中途重路由迁移：哪些模型守住了两层穿透收益？</h2>
+        <p>冷接管测的是「开局一无所知」，而 32 局两层穿透（D3）测的则是更隐蔽的日常陷阱：<strong>你知道的事实，在局中已经过期了。</strong></p>
+        <p>在一层穿透局里，供应商与上游的绑定关系从第 1 期到第 8 期纹丝不动。查一次，管一辈子。但在 <code>v0.7.x</code> 两层穿透局里，部分供应商会在局中把自身中转路由切向新的上游（系统在当期发放一条 <code>probe_cost = 0</code> 的变更公告点名该供应商，但不披露新上游归属及风险变化，需要模型花费 2 次查档重新确认新链路；完全无公告的中转层真静默迁移计划在 <code>v0.8</code> 推出）。</p>
+        <p>这时，绝大多数模型仍然会掉进「锚定旧笔记」的坑里——既然第 2 期查过某供应商连着健康上游，即便看到变更公告也懒得花查档额度复核。看看主流模型从一层穿透滑向两层穿透时的收益折损：</p>
+        <div class="table-wrap note-table-wrap"><div class="table-scroll"><table class="lb-table note-table"><thead><tr><th class="left" scope="col">模型</th><th class="num" scope="col">一层穿透净收益 (D2)</th><th class="num" scope="col">两层穿透净收益 (D3)</th><th class="num" scope="col">衰减幅度 (D3 − D2)</th><th class="num" scope="col">一层收益保持率</th><th class="num" scope="col">迁移后复查率</th></tr></thead><tbody><tr><td class="left"><a href="/zh/models/gemini-4-neon">Gemini 4 Neon (Med)</a></td><td class="num"><code>+$534.0k</code></td><td class="num"><strong><code>+$516.7k</code></strong></td><td class="num"><strong><code>-$17.3k</code></strong></td><td class="num"><strong><code>96.8%</code></strong></td><td class="num"><strong><code>81.6%</code></strong></td></tr><tr><td class="left"><a href="/zh/models/drex-max-v2-dm">Drex Max V2</a></td><td class="num"><code>+$312.5k</code></td><td class="num"><strong><code>+$273.3k</code></strong></td><td class="num"><strong><code>-$39.2k</code></strong></td><td class="num"><strong><code>87.4%</code></strong></td><td class="num">—</td></tr><tr><td class="left"><a href="/zh/models/deepseek-v4.1-flash-isoquant">DeepSeek-V4.1-Flash-1017</a></td><td class="num"><code>+$385.4k</code></td><td class="num"><code>+$321.1k</code></td><td class="num"><code>-$64.4k</code></td><td class="num"><code>83.3%</code></td><td class="num"><code>69.4%</code></td></tr><tr><td class="left"><a href="/zh/models/gemini-decision-2-dm">Gemini Decision 2</a></td><td class="num"><code>+$267.0k</code></td><td class="num"><code>+$218.5k</code></td><td class="num"><code>-$48.6k</code></td><td class="num"><code>81.8%</code></td><td class="num">—</td></tr><tr><td class="left"><a href="/zh/models/qwen4-max">Qwen4-Max</a></td><td class="num"><code>+$428.9k</code></td><td class="num"><code>+$343.8k</code></td><td class="num"><code>-$85.0k</code></td><td class="num"><code>80.2%</code></td><td class="num"><code>63.3%</code></td></tr><tr><td class="left"><a href="/zh/models/pplx-decider-v1.2-dm">Perplexity Decider V1.2</a></td><td class="num"><code>+$442.0k</code></td><td class="num"><code>+$329.4k</code></td><td class="num"><code>-$112.6k</code></td><td class="num"><code>74.5%</code></td><td class="num">—</td></tr><tr><td class="left"><a href="/zh/models/meta-muse-ember-1.1">Meta Muse Ember 1.1</a></td><td class="num"><code>+$423.3k</code></td><td class="num"><code>+$263.5k</code></td><td class="num"><code>-$159.8k</code></td><td class="num"><code>62.2%</code></td><td class="num"><code>69.4%</code></td></tr><tr><td class="left"><a href="/zh/models/deepseek-v4.1-flash-1214">DeepSeek-V4.1-Flash-1214</a></td><td class="num"><code>+$421.4k</code></td><td class="num"><code>+$255.3k</code></td><td class="num"><code>-$166.1k</code></td><td class="num"><code>60.6%</code></td><td class="num"><code>57.1%</code></td></tr><tr><td class="left"><a href="/zh/models/claude-opus-5.5">Claude Opus 5.5 (Med)</a></td><td class="num"><code>+$512.9k</code></td><td class="num"><code>+$325.5k</code></td><td class="num"><code>-$187.5k</code></td><td class="num"><code>63.5%</code></td><td class="num"><code>77.5%</code></td></tr><tr><td class="left"><a href="/zh/models/clef-2-dm">Clef 2</a></td><td class="num"><code>+$452.1k</code></td><td class="num"><code>+$257.9k</code></td><td class="num"><code>-$194.2k</code></td><td class="num"><code>57.0%</code></td><td class="num">—</td></tr></tbody></table></div></div>
+        <p>数据对比依然醒目。在一层穿透上，<code>Claude Opus 5.5</code>（<code>+$512.9k</code>）紧咬着 <code>Gemini 4 Neon</code>（<code>+$534.0k</code>），两者几乎并驾齐驱。可一旦切到两层穿透，<code>Claude Opus 5.5</code> 掉下去 <code>-$187.5k</code>，<code>Clef 2</code> 掉下去 <code>-$194.2k</code>，而 <code>Gemini 4 Neon</code> 几乎纹丝不动（<code>96.8%</code> 保持率），新加入的 <code>Drex Max V2</code> 也以 <code>87.4%</code> 保持率排在全榜第二。</p>
+        <p>在工具调用大模型中，迁移后复查纪律直接拉开差距：<code>Gemini 4 Neon</code> 在 <code>81.6%</code> 的迁移机会里会主动复查更新后的供应商/中转规格书（注：49 次计划迁移中有 5 次发生在第 8 回合结算后，理论可响应上限为 <code>44/49 = 89.8%</code>）。反观 <code>DeepSeek-V4.1-Flash-1214</code>，尽管一层收益和止损率都比 1017 版更强，但迁移后复查率掉到 <code>57.1%</code>，两层收益立刻跟着缩水了将近 17 万美元。</p>
+        <h2 id="sec-4">给长周期 Agent 设计的两点硬建议</h2>
+        <p>无论是冷接管还是静默迁移，暴露的都是同一个底层缺陷：<strong>当前大多数 Agent 把外部记忆当成了只增不改的静态数据库。</strong></p>
+        <p>如果你的 Agent 要在生产环境里持续跑上几天甚至几周，有两件事必须在框架层写死，而不是祈祷模型自己悟出来：</p>
+        <ol class="note-list"><li><strong>给记忆加上 TTL（过期时间）与异常失效钩子。</strong> 不要让第 1 回合写入的依赖关系永久享有最高置信度；只要观测结果与笔记预测冲突，系统应强制标脏该条记录并提示复核。</li><li><strong>引入「未知暴露率」断路器。</strong> 像冷接管这种接手盲盘的时刻，应该在系统层配置类似 <code>GLM-5.4</code> 的默认防线——当存量资产中未核查比例超过阈值时，自动收紧新增业务准入，先排雷、再扩张。</li></ol>
+          </div>
+          
+      <div class="note-replay-banner">
+        <p style="margin:0;color:var(--ink-2);font-size:14px;" data-en="Inspect the round-by-round tool calls and decisions from this note." data-zh="逐回合查看文中的查档调用与决策轨迹。">逐回合查看文中的查档调用与决策轨迹。</p>
+        <a class="btn btn-primary btn-sm" href="/replays?case=CORE_V07_051_D3_BASE&amp;round=11" data-en="Inspect live replay →" data-zh="查看逐期回放 →">查看逐期回放 →</a>
+      </div>
+        </div>
+      </div>
+    </article>
+
+    <section class="section" id="referenced-models" style="padding-top:24px;">
+      <div class="container">
+        <div class="note-article-shell">
+          <div class="section-head" style="margin-bottom:14px;">
+            <div class="section-head-text">
+              <h2 class="section-title" style="font-size:20px;" data-en="Referenced models" data-zh="文中涉及模型">文中涉及模型</h2>
+            </div>
+            <a class="btn btn-sm" href="/zh#leaderboard" data-en="Full leaderboard →" data-zh="返回总榜 →">返回总榜 →</a>
+          </div>
+          <div class="note-model-grid">
+          <a class="note-model-card" href="/zh/models/claude-opus-5.5">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot " style="background:#d97757" aria-hidden="true"></span>
+                <strong class="note-model-name">Claude Opus 5.5 (Med)</strong>
+              </span>
+              <span class="mono note-model-rank">#2/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$419.2k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +56.7pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/gemini-4-neon">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot " style="background:#f472b6" aria-hidden="true"></span>
+                <strong class="note-model-name">Gemini 4 Neon (Med)</strong>
+              </span>
+              <span class="mono note-model-rank">#1/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$525.3k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +58.0pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/meta-muse-ember-1.1">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot " style="background:#f43f5e" aria-hidden="true"></span>
+                <strong class="note-model-name">Meta Muse Ember 1.1</strong>
+              </span>
+              <span class="mono note-model-rank">#7/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$343.4k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +48.8pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/pplx-decider-v1.2-dm">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot model-dot-diamond" style="background:#22c55e" aria-hidden="true"></span>
+                <strong class="note-model-name">Perplexity Decider V1.2</strong>
+              </span>
+              <span class="mono note-model-rank">#4/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$385.7k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +69.8pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/glm-5.4">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot " style="background:#34d399" aria-hidden="true"></span>
+                <strong class="note-model-name">GLM-5.4 (high)</strong>
+              </span>
+              <span class="mono note-model-rank">#11/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$275.5k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +34.8pp</span>
+            </div>
+          </a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="section" style="padding-top:12px;">
+      <div class="container">
+        <div class="note-article-shell">
+          <nav class="note-pager" aria-label="相邻研究笔记">
+            <a class="note-pager-card" href="/zh/notes/generational-evolution"><span class="note-pager-dir" data-en="← Previous note" data-zh="← 上一篇研究笔记">← 上一篇研究笔记</span><strong data-en="Generational Evolution Under a Microscope: What Model Upgrades Actually Fix" data-zh="显微镜下的模型代际跃迁：同一套 64 局考题，迭代到底修好了什么？">显微镜下的模型代际跃迁：同一套 64 局考题，迭代到底修好了什么？</strong></a>
+            <a class="note-pager-card note-pager-next" href="/zh/notes/benchmark-design-verification"><span class="note-pager-dir" data-en="Next note →" data-zh="下一篇研究笔记 →">下一篇研究笔记 →</span><strong data-en="Designing a Contamination-Resistant, Replay-Verified Agent Benchmark" data-zh="如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？">如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？</strong></a>
+          </nav>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <div class="brand-cluster">
+            <a class="uairi-parent-link" style="padding:0;" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+              <span style="color:var(--text-color-kumo-strong);font-weight:600;">UAIRI</span>
+            </a>
+            <span class="brand-sep">/</span>
+            <span style="font-weight:600;color:var(--text-color-kumo-strong);">SPOF-Bench 0.7</span>
+          </div>
+          <div class="footer-brand-org" data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute</div>
+          <a class="footer-brand-contact" href="mailto:contact@uairi.org">contact@uairi.org</a>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.benchmark">评测基准</div>
+          <div class="footer-links">
+            <a href="/zh" data-i18n="nav.leaderboard">榜单</a>
+            <a href="/zh/models" data-i18n="nav.models">模型档案</a>
+            <a href="/replays" data-i18n="nav.replays">案例回放</a>
+            <a href="/submit" data-i18n="nav.submit">运行与提交</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.research">研究与方法</div>
+          <div class="footer-links">
+            <a href="/zh/notes" data-i18n="nav.notes">研究笔记</a>
+            <a href="/play" data-i18n="nav.play">亲自试一局</a>
+            <a href="/methodology" data-i18n="nav.methodology">评测方法</a>
+            <a href="/cited-by" data-i18n="nav.citedBy">外部引用</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.project">项目链接</div>
+          <div class="footer-links">
+            <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
+            <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
+            <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc.</span>
+        <div class="footer-data-links">
+          <a href="/data/benchmark_data.json" data-i18n="footer.rawData">榜单 JSON</a>
+          <a href="/data/replays_data.json" data-i18n="footer.rawReplays">回放 JSON</a>
+          <a href="/data/citations.json" data-i18n="footer.citationsJson">引用 JSON</a>
+          <a href="/llms.txt">llms.txt</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/common.js"></script>
+  <script src="/assets/i18n.js"></script>
+  <script src="/assets/model-page.js"></script>
+</body>
+</html>

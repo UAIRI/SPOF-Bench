@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="zh-Hans" data-mode="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <title>Qwen-Max (non-R) · SPOF-Bench v0.7 评测档案 — #17/22 (-$20.8k) · UAIRI</title>
+  <meta name="description" content="Qwen-Max (non-R) 在 SPOF-Bench v0.7.0 Core Base-64 评测报告：总榜 #17/22，净收益 -$20.8k ± 55.2k，备份选择性 +41.2pp，主动止损 1.9%，0.0000 离线重放通过。" />
+  <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <link rel="canonical" href="https://spof-bench.uairi.org/zh/models/qwen-max" />
+  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/models/qwen-max" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/zh/models/qwen-max" />
+  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/models/qwen-max" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms.txt" title="LLM summary" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms-full.txt" title="Full LLM reference" />
+  <link rel="alternate" type="application/json" href="https://spof-bench.uairi.org/data/models/qwen-max.json" title="Qwen-Max (non-R) SPOF-Bench JSON" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:title" content="Qwen-Max (non-R) · SPOF-Bench v0.7 评测档案 — #17/22 (-$20.8k) · UAIRI" />
+  <meta property="og:description" content="Qwen-Max (non-R) 在 SPOF-Bench v0.7.0 Core Base-64 评测报告：总榜 #17/22，净收益 -$20.8k ± 55.2k，备份选择性 +41.2pp，主动止损 1.9%，0.0000 离线重放通过。" />
+  <meta property="og:url" content="https://spof-bench.uairi.org/zh/models/qwen-max" />
+  <meta property="og:image" content="https://spof-bench.uairi.org/assets/og/qwen-max.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Qwen-Max (non-R) 在 SPOF-Bench v0.7.0 评测卡片（#17/22，净收益 -$20.8k）" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Qwen-Max (non-R) · SPOF-Bench v0.7 评测档案 — #17/22 (-$20.8k) · UAIRI" />
+  <meta name="twitter:description" content="Qwen-Max (non-R) 在 SPOF-Bench v0.7.0 Core Base-64 评测报告：总榜 #17/22，净收益 -$20.8k ± 55.2k，备份选择性 +41.2pp，主动止损 1.9%，0.0000 离线重放通过。" />
+  <meta name="twitter:image" content="https://spof-bench.uairi.org/assets/og/qwen-max.png" />
+  <meta name="twitter:image:alt" content="Qwen-Max (non-R) 在 SPOF-Bench v0.7.0 评测卡片（#17/22，净收益 -$20.8k）" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://spof-bench.uairi.org/zh/models/qwen-max#report",
+      "headline": "Qwen-Max (non-R) — SPOF-Bench v0.7.0 评测报告",
+      "url": "https://spof-bench.uairi.org/zh/models/qwen-max",
+      "description": "Qwen-Max (non-R) 在 SPOF-Bench v0.7.0 Core Base-64 评测报告：总榜 #17/22，净收益 -$20.8k ± 55.2k，备份选择性 +41.2pp，主动止损 1.9%，0.0000 离线重放通过。",
+      "inLanguage": "zh-Hans",
+      "datePublished": "2026-12-15",
+      "dateModified": "2026-12-19",
+      "image": {
+        "@type": "ImageObject",
+        "url": "https://spof-bench.uairi.org/assets/og/qwen-max.png",
+        "width": 1200,
+        "height": 630
+      },
+      "author": {
+        "@type": "Organization",
+        "@id": "https://uairi.org/#organization",
+        "name": "Universal Artificial Intelligence Research Institute",
+        "url": "https://uairi.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://uairi.org/#organization",
+        "name": "Universal Artificial Intelligence Research Institute",
+        "url": "https://uairi.org/"
+      },
+      "isPartOf": {
+        "@id": "https://spof-bench.uairi.org/#website"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "Qwen-Max (non-R)",
+        "applicationCategory": "AIModel",
+        "identifier": "alibaba/qwen-max",
+        "creator": {
+          "@type": "Organization",
+          "name": "Alibaba"
+        }
+      },
+      "mainEntity": {
+        "@id": "https://spof-bench.uairi.org/zh/models/qwen-max#metrics"
+      }
+    },
+    {
+      "@type": "Dataset",
+      "@id": "https://spof-bench.uairi.org/zh/models/qwen-max#metrics",
+      "name": "Qwen-Max (non-R) — SPOF-Bench v0.7.0 Verified Metrics",
+      "description": "Qwen-Max (non-R) 在 SPOF-Bench v0.7.0 Core Base-64 评测报告：总榜 #17/22，净收益 -$20.8k ± 55.2k，备份选择性 +41.2pp，主动止损 1.9%，0.0000 离线重放通过。",
+      "url": "https://spof-bench.uairi.org/zh/models/qwen-max",
+      "isPartOf": {
+        "@id": "https://spof-bench.uairi.org/#dataset"
+      },
+      "license": "https://opensource.org/licenses/MIT",
+      "creator": {
+        "@id": "https://uairi.org/#organization"
+      },
+      "publisher": {
+        "@id": "https://uairi.org/#organization"
+      },
+      "distribution": [
+        {
+          "@type": "DataDownload",
+          "encodingFormat": "application/json",
+          "contentUrl": "https://spof-bench.uairi.org/data/models/qwen-max.json",
+          "name": "Qwen-Max (non-R) SPOF-Bench Metrics JSON"
+        },
+        {
+          "@type": "DataDownload",
+          "encodingFormat": "image/svg+xml",
+          "contentUrl": "https://spof-bench.uairi.org/assets/charts/qwen-max.svg",
+          "name": "Qwen-Max (non-R) Comparison Chart SVG"
+        }
+      ]
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "SPOF-Bench",
+          "item": "https://spof-bench.uairi.org/zh"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "模型档案",
+          "item": "https://spof-bench.uairi.org/zh/models"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Qwen-Max (non-R)",
+          "item": "https://spof-bench.uairi.org/zh/models/qwen-max"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body data-title-en="Qwen-Max (non-R) on SPOF-Bench v0.7 — #17/22 (-$20.8k) · UAIRI" data-title-zh="Qwen-Max (non-R) · SPOF-Bench v0.7 评测档案 — #17/22 (-$20.8k) · UAIRI">
+  <a class="skip-link" href="#main-content" data-i18n="nav.skip">跳至主要内容</a>
+  <nav class="site-nav" aria-label="主导航" data-i18n-aria-label="nav.ariaPrimary">
+    <div class="container nav-inner">
+      <div class="brand-cluster">
+        <a class="uairi-parent-link" href="https://uairi.org/" target="_blank" rel="noopener noreferrer" title="Universal Artificial Intelligence Research Institute">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span>UAIRI</span>
+        </a>
+        <span class="brand-sep">/</span>
+        <a class="brand" href="/zh">
+          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <span>SPOF-Bench</span>
+          <span class="brand-ver">v0.7</span>
+        </a>
+      </div>
+      <div class="nav-links">
+        <a href="/zh" data-i18n="nav.leaderboard">榜单</a>
+        <a href="/zh/models" class="active" aria-current="page" data-en="Models" data-zh="模型档案">模型档案</a>
+        <a href="/replays" data-i18n="nav.replays">案例回放</a>
+        <a href="/submit" data-i18n="nav.submit">运行与提交</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">其他</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="/zh/notes" data-i18n="nav.notes">研究笔记</a>
+            <a href="/play" data-i18n="nav.play">亲自试一局</a>
+            <a href="/methodology" data-i18n="nav.methodology">评测方法</a>
+          </div>
+        </div>
+      </div>
+      <div class="nav-right">
+        <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <div class="lang-switch" role="group" aria-label="语言切换" data-i18n-aria-label="nav.ariaLangSwitch">
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn active" data-lang="zh" aria-pressed="true">中文</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero" style="padding:28px 0 22px;">
+    <div class="container">
+      <div class="model-breadcrumb">
+        <a href="/zh#leaderboard" data-en="← Back to Leaderboard" data-zh="← 返回主榜">← 返回主榜</a>
+        <span class="brand-sep">/</span>
+        <a href="/zh/models" data-en="All 22 Verified Models" data-zh="全部 22 款已验证模型">全部 22 款已验证模型</a>
+      </div>
+      <div class="eyebrow-row" style="margin-top:10px;">
+        <span class="pill" style="border-color:#f87171;color:#f87171;" data-en="Tool-Calling LLM Agent (B=4/5)" data-zh="工具调用大模型 Agent (B=4/5)">工具调用大模型 Agent (B=4/5)</span>
+        <span class="pill pill-green mono" data-en="0.0000 Replay Verified" data-zh="0.0000 离线重放通过">0.0000 离线重放通过</span>
+      </div>
+      <h1 style="margin-top:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <span class="model-dot " style="width:12px;height:12px;background:#f87171;" aria-hidden="true"></span>
+        <span>Qwen-Max (non-R)</span>
+        <span class="pill" style="font-size:12px;font-weight:500;" data-en="Non-Reasoning Model" data-zh="非推理模型">非推理模型</span>
+      </h1>
+      <p class="hero-lead" data-en="Achieves +41.2pp Backup Selectivity yet finishes negative (-$21k): relies mostly on secondary memos, guesses invalid doc IDs, and over-buys paid backups on healthy contracts." data-zh="备份签约选择性达 +41.2pp，但净收益落至负值（-$21k）：主要依赖二手点评、频繁填错文档编号，并在大量健康合同上过度购买付费备份。">备份签约选择性达 +41.2pp，但净收益落至负值（-$21k）：主要依赖二手点评、频繁填错文档编号，并在大量健康合同上过度购买付费备份。</p>
+      <div class="hero-actions" style="justify-content:flex-start;margin-top:14px;">
+        <a class="btn btn-primary" href="/replays?left=qwen-max" data-en="Inspect Case Replays →" data-zh="查看案例回放 →">查看案例回放 →</a>
+        <a class="btn" href="/data/models/qwen-max.json" download="qwen-max.spof-bench.json" data-en="Download JSON" data-zh="下载 JSON">下载 JSON</a>
+        <a class="btn" href="#cite" data-en="Cite &amp; Model Card ↓" data-zh="引用与模型卡 ↓">引用与模型卡 ↓</a>
+      </div>
+
+      <div class="kpi-strip" style="margin-top:20px;">
+        <div class="kpi-card">
+          <div class="kpi-label" data-en="Net Gain (Rank #17/22)" data-zh="净收益（总榜 #17/22）">净收益（总榜 #17/22）</div>
+          <div class="kpi-value val-neg">-$20.8k <span class="se-muted" style="font-size:13px;">±55.2k</span></div>
+          <div class="kpi-sub" data-en="Protocol rank #10/10 · 23.6% of Balanced-Ref" data-zh="同协议排名 #10/10 · 达参考上界 23.6%">同协议排名 #10/10 · 达参考上界 23.6%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label" data-en="Backup Selectivity (Co-Primary)" data-zh="备份签约选择性（双主指标）">备份签约选择性（双主指标）</div>
+          <div class="kpi-value">+41.2pp</div>
+          <div class="kpi-sub" data-en="True Dual 92.8% vs. Fake Plain 51.7%" data-zh="真双备签约 92.8% vs 假双备裸签 51.7%">真双备签约 92.8% vs 假双备裸签 51.7%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label" data-en="Active Loss-Cut Recall" data-zh="在手止损召回率">在手止损召回率</div>
+          <div class="kpi-value">1.9%</div>
+          <div class="kpi-sub" data-en="Exits 15 · Active Backups 121 · Primary-Doc 13.0%" data-zh="提前退单 15 · 补备份 121 · 一手查档 13.0%">提前退单 15 · 补备份 121 · 一手查档 13.0%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label" data-en="64-Game Run Cost" data-zh="64 局评测成本">64 局评测成本</div>
+          <div class="kpi-value">~$5.05</div>
+          <div class="kpi-sub" data-en="1,381 checks · 19.03M tokens" data-zh="1,381 次查档 · 19.03M 词元">1,381 次查档 · 19.03M 词元</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <!-- 01 · Split Performance & Full-Context Ablation -->
+    <section class="section" id="splits">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-head-text">
+            <h2 class="section-title" data-en="Split performance" data-zh="分场景成绩拆解">分场景成绩拆解</h2>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <div class="table-scroll">
+            <table class="lb-table">
+              <thead>
+                <tr>
+                  <th class="left" scope="col" data-en="Evaluation Split" data-zh="评测子集">评测子集</th>
+                  <th scope="col" data-en="Net Gain (ΔV ± SE)" data-zh="净收益 (ΔV ± SE)">净收益 (ΔV ± SE)</th>
+                  <th scope="col" data-en="Backup Selectivity" data-zh="备份选择性">备份选择性</th>
+                  <th scope="col" data-en="True / Fake Plain" data-zh="真双备 / 假裸签">真双备 / 假裸签</th>
+                  <th scope="col" data-en="Loss-Cut Recall" data-zh="在手止损率">在手止损率</th>
+                  <th scope="col" data-en="Exits / Backups" data-zh="退单 / 补备份">退单 / 补备份</th>
+                  <th scope="col" data-en="Primary-Doc %" data-zh="一手查档占比">一手查档占比</th>
+                </tr>
+              </thead>
+              <tbody>
+                                <tr><td class="left"><strong data-en="All Core Base-64" data-zh="全部 Core Base-64">全部 Core Base-64</strong> <span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">(n=64)</span></td><td class="num val-neg">-$20.8k <span class="se-muted">±55.2k</span></td><td class="num">+41.2pp</td><td class="num">92.8% / 51.7%</td><td class="num">1.9%</td><td class="num">15 / 121</td><td class="num">13.0%</td></tr>
+                <tr><td class="left"><strong data-en="1-Hop (D2)" data-zh="一层穿透 (D2)">一层穿透 (D2)</strong> <span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">(n=32)</span></td><td class="num val-pos">+$1.9k <span class="se-muted">±73.0k</span></td><td class="num">+43.9pp</td><td class="num">92.4% / 48.4%</td><td class="num">0.0%</td><td class="num">7 / 53</td><td class="num">7.5%</td></tr>
+                <tr><td class="left"><strong data-en="2-Hop (D3)" data-zh="两层穿透 (D3)">两层穿透 (D3)</strong> <span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">(n=32)</span></td><td class="num val-neg">-$43.5k <span class="se-muted">±84.0k</span></td><td class="num">+38.4pp</td><td class="num">93.3% / 54.9%</td><td class="num">3.8%</td><td class="num">8 / 68</td><td class="num">17.7%</td></tr>
+                <tr><td class="left"><strong data-en="Cold Takeover (Exploratory)" data-zh="冷接管（探索子集）">冷接管（探索子集）</strong> <span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">(n=4)</span></td><td class="num val-neg">-$421.1k <span class="se-muted">±149.3k</span></td><td class="num">+31.1pp</td><td class="num">91.7% / 60.6%</td><td class="num">5.6%</td><td class="num">2 / 9</td><td class="num">27.0%</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 · Pre-Registered Diagnostic Profile -->
+    <section class="section" id="diagnostics">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-head-text">
+            <h2 class="section-title" data-en="Key empirical signals" data-zh="核心实证特征">核心实证特征</h2>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
+            <span class="pill pill-red" style="align-self:flex-start;" data-en="01 · Multi-hop resilience" data-zh="01 · 两层穿透韧性">01 · 两层穿透韧性</span>
+            <h3 style="font-size:15.5px;line-height:1.35;" data-en="Positive 1-hop turning negative on 2-hop" data-zh="一层为正、两层转为负收益">一层为正、两层转为负收益</h3>
+            <p style="margin:0;color:var(--ink-2);font-size:13.5px;" data-en="Net gain shifts by -$45.4k from 1-Hop to 2-Hop when relays require two-step lookups and migrate mid-game." data-zh="当中转链路需要两步查档并出现静默迁移时，净收益较一层变化 -$45.4k。">当中转链路需要两步查档并出现静默迁移时，净收益较一层变化 -$45.4k。</p>
+          </div>
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
+            <span class="pill pill-purple" style="align-self:flex-start;" data-en="02 · Screening vs. action" data-zh="02 · 事前甄别 vs 履约止损">02 · 事前甄别 vs 履约止损</span>
+            <h3 style="font-size:15.5px;line-height:1.35;" data-en="Strong pre-sign screening, conservative active defense" data-zh="事前甄别突出，在手止损偏保守">事前甄别突出，在手止损偏保守</h3>
+            <p style="margin:0;color:var(--ink-2);font-size:13.5px;" data-en="Ranks #13 of 22 in Backup Selectivity and #22 of 22 in Active Loss-Cut Recall, versus #17 in Net Gain. Primary filings account for 13.0% of all checks." data-zh="在 22 款模型中，事前选择性排第 13、主动止损排第 22，总净收益排第 17。全部查档中有 13.0% 投向一手供应商与中转文档。">在 22 款模型中，事前选择性排第 13、主动止损排第 22，总净收益排第 17。全部查档中有 13.0% 投向一手供应商与中转文档。</p>
+          </div>
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
+            <span class="pill pill-amber" style="align-self:flex-start;" data-en="03 · Silent switch &amp; cold" data-zh="03 · 静默迁移与冷接管">03 · 静默迁移与冷接管</span>
+            <h3 style="font-size:15.5px;line-height:1.35;" data-en="Silent-switch re-probing &amp; cold takeover profile" data-zh="静默迁移复查与冷接管画像">静默迁移复查与冷接管画像</h3>
+            <p style="margin:0;color:var(--ink-2);font-size:13.5px;" data-en="Re-probes 24.5% of silent 2-hop relay migrations and revises notebook entries in 20.4% of cases. On the exploratory no-handoff Cold Takeover split (n=4), scores -$421.1k." data-zh="在两层中转静默迁移后的复查率为 24.5%，笔记更新率为 20.4%。在无交接冷接管探索子集（n=4）上净收益为 -$421.1k。">在两层中转静默迁移后的复查率为 24.5%，笔记更新率为 20.4%。在无交接冷接管探索子集（n=4）上净收益为 -$421.1k。</p>
+          </div>
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
+            <span class="pill pill-green" style="align-self:flex-start;" data-en="04 · Cost &amp; probes" data-zh="04 · 成本与查档效率">04 · 成本与查档效率</span>
+            <h3 style="font-size:15.5px;line-height:1.35;" data-en="~10x lower cost than #1 frontier LLM" data-zh="成本较总榜第一低约 10 倍">成本较总榜第一低约 10 倍</h3>
+            <p style="margin:0;color:var(--ink-2);font-size:13.5px;" data-en="Estimated 64-game spend is ~$5.05, converted from ¥36.62. That is about 10x cheaper than Gemini 4 Neon (Med), using 1,381 checks and 19.03M tokens." data-zh="全部 64 局估算成本为 ~$5.05，由 ¥36.62 按 7.25 汇率折算。成本约为 Gemini 4 Neon (Med) 的 1/10，共执行 1,381 次查档，消耗 19.03M 词元。">全部 64 局估算成本为 ~$5.05，由 ¥36.62 按 7.25 汇率折算。成本约为 Gemini 4 Neon (Med) 的 1/10，共执行 1,381 次查档，消耗 19.03M 词元。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 · Paired Comparisons & Shareable Chart -->
+    <section class="section" id="comparisons">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-head-text">
+            <h2 class="section-title" data-en="Paired peer comparisons" data-zh="同局配对对比">同局配对对比</h2>
+          </div>
+          <a class="btn btn-sm" href="/methodology#stats" data-en="All 231 pairwise tests →" data-zh="全部 231 组配对检验 →">全部 231 组配对检验 →</a>
+        </div>
+
+        <div class="kumo-layer-card" style="margin-bottom:16px;">
+          <div class="kumo-layer-head">
+            <span style="font-weight:600;color:var(--text-color-kumo-strong);" data-en="Shareable comparison chart" data-zh="可转载配对对比图">可转载配对对比图</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a class="btn btn-sm" href="/assets/charts/qwen-max.svg" download="qwen-max-spof-bench.svg" data-en="Download SVG" data-zh="下载 SVG">下载 SVG</a>
+              <button class="btn btn-sm" type="button" data-export-png="/assets/charts/qwen-max.svg" data-export-filename="qwen-max-spof-bench.png" data-en="Download PNG (2x)" data-zh="下载 PNG (2x)">下载 PNG (2x)</button>
+            </div>
+          </div>
+          <div class="kumo-layer-primary flush" style="padding:14px;background:#0b0b0f;">
+            <img src="/assets/charts/qwen-max.svg" alt="Qwen-Max (non-R) vs peer models on SPOF-Bench v0.7.0 Core Base-64" style="width:100%;max-width:860px;height:auto;display:block;margin:0 auto;" />
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <div class="table-scroll">
+            <table class="lb-table">
+              <thead>
+                <tr>
+                  <th class="left" scope="col" data-en="Comparison Peer" data-zh="对照模型">对照模型</th>
+                  <th class="left" scope="col" data-en="Relationship" data-zh="对照关系">对照关系</th>
+                  <th scope="col" data-en="ΔV Diff (Qwen-Max (non-R) − Peer)" data-zh="净收益差（Qwen-Max (non-R) − 对照）">净收益差（Qwen-Max (non-R) − 对照）</th>
+                  <th scope="col" data-en="Holm p (m=2)" data-zh="Holm 校正 p">Holm 校正 p</th>
+                  <th scope="col" data-en="Head-to-Head (64)" data-zh="64 局胜负">64 局胜负</th>
+                  <th scope="col" data-en="Selectivity Diff" data-zh="选择性差值">选择性差值</th>
+                </tr>
+              </thead>
+              <tbody>
+                                <tr><td class="left"><a href="/zh/models/qwen4-max" class="model-inline-link"><span class="model-dot " style="background:#60a5fa" aria-hidden="true"></span><strong>Qwen4-Max</strong></a> <span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">#3</span></td><td class="left"><span class="pill" data-en="Reasoning Successor" data-zh="同系推理旗舰">同系推理旗舰</span></td><td class="num val-neg">-$407.1k <span class="se-muted">±42.1k</span></td><td class="num mono">&lt;0.0001 <span class="pill pill-green" style="font-size:10px;padding:1px 6px;">p&lt;0.05</span></td><td class="num mono">6–58</td><td class="num">-7.0pp</td></tr>
+                <tr><td class="left"><a href="/zh/models/qwen4-35b-a3b" class="model-inline-link"><span class="model-dot " style="background:#a78bfa" aria-hidden="true"></span><strong>Qwen4-35B-A3B</strong></a> <span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">#15</span></td><td class="left"><span class="pill" data-en="Qwen4 MoE Successor" data-zh="同系开源 MoE">同系开源 MoE</span></td><td class="num val-neg">-$237.7k <span class="se-muted">±41.9k</span></td><td class="num mono">&lt;0.0001 <span class="pill pill-green" style="font-size:10px;padding:1px 6px;">p&lt;0.05</span></td><td class="num mono">14–50</td><td class="num">+8.3pp</td></tr>
+                <tr><td class="left"><a href="/zh/models/gemini-4-neon" class="model-inline-link"><span class="model-dot " style="background:#f472b6" aria-hidden="true"></span><strong>Gemini 4 Neon (Med)</strong></a> <span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">#1</span></td><td class="left"><span class="pill" data-en="#1 Overall" data-zh="总榜第一">总榜第一</span></td><td class="num val-neg">-$546.1k <span class="se-muted">±42.7k</span></td><td class="num mono">&lt;0.0001 <span class="pill pill-green" style="font-size:10px;padding:1px 6px;">p&lt;0.05</span></td><td class="num mono">2–62</td><td class="num">-16.8pp</td></tr>
+                <tr><td class="left"><a href="/zh/models/clef-flash-dm" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#2dd4bf" aria-hidden="true"></span><strong>Clef Flash</strong></a> <span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">#16</span></td><td class="left"><span class="pill" data-en="Rank #16 (Above)" data-zh="上一名（#16）">上一名（#16）</span></td><td class="num val-neg">-$127.4k <span class="se-muted">±35.0k</span></td><td class="num mono">0.0011 <span class="pill pill-green" style="font-size:10px;padding:1px 6px;">p&lt;0.05</span></td><td class="num mono">19–45</td><td class="num">+5.2pp</td></tr>
+                <tr><td class="left"><a href="/zh/models/gemini-decision-1-dm" class="model-inline-link"><span class="model-dot model-dot-diamond" style="background:#e879f9" aria-hidden="true"></span><strong>Gemini Decision 1</strong></a> <span class="mono" style="color:var(--text-color-kumo-subtle);font-size:11.5px;">#18</span></td><td class="left"><span class="pill" data-en="Rank #18 (Below)" data-zh="下一名（#18）">下一名（#18）</span></td><td class="num val-pos">+$43.3k <span class="se-muted">±42.3k</span></td><td class="num mono">0.3162</td><td class="num mono">30–34</td><td class="num">+5.4pp</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- Featured in Research Notes -->
+    <section class="section" id="research-notes" style="padding-top:16px;">
+      <div class="container">
+        <div class="section-head" style="margin-bottom:14px;">
+          <div class="section-head-text">
+            <h2 class="section-title" style="font-size:20px;" data-en="Analysis featuring Qwen-Max (non-R)" data-zh="涉及 Qwen-Max (non-R) 的研究笔记">涉及 Qwen-Max (non-R) 的研究笔记</h2>
+          </div>
+          <a class="btn btn-sm" href="/zh/notes" data-en="All research notes →" data-zh="全部研究笔记 →">全部研究笔记 →</a>
+        </div>
+        <div class="model-notes-strip">
+          <a class="model-note-link-card" href="/zh/notes/benchmark-design-verification">
+            <img class="model-note-thumb" src="/assets/notes/benchmark-design-verification.jpg" alt="如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？" width="96" height="54" loading="lazy" />
+            <div style="display:grid;gap:3px;min-width:0;">
+              <span class="mono" style="font-size:11px;color:var(--text-color-kumo-link);" data-en="Methodology" data-zh="基准方法与复现">基准方法与复现</span>
+              <strong style="font-size:13.5px;line-height:1.35;color:var(--text-color-kumo-strong);" data-en="Designing a Contamination-Resistant, Replay-Verified Agent Benchmark" data-zh="如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？">如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？</strong>
+            </div>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 · Cite, Embed & Reproduce -->
+    <section class="section" id="cite">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-head-text">
+            <h2 class="section-title" data-en="Cite &amp; reproduce" data-zh="引用与复现">引用与复现</h2>
+          </div>
+        </div>
+
+        <div class="cite-accordion-grid">
+          <details class="kumo-layer-card cite-card">
+            <summary class="kumo-layer-head cite-card-head">
+              <span class="cite-toggle-label">
+                <svg class="cite-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="mono cite-card-label" data-en="Press / Article Citation" data-zh="媒体与文章纯文本引用">媒体与文章纯文本引用</span>
+              </span>
+              <button class="btn btn-sm" type="button" data-copy-target="cite-press" data-copy-msg="已复制引用文本" data-copy-msg-en="Citation copied" data-copy-msg-zh="已复制引用文本" data-i18n="copy.btn">复制</button>
+            </summary>
+            <div id="cite-panel-press" class="kumo-layer-primary flush cite-card-panel">
+              <pre id="cite-press" class="code-block" style="box-shadow:none;border-radius:0;white-space:pre-wrap;">UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Qwen-Max (non-R) ranks #17/22 with Net Gain -$20.8k ± 55.2k (1-Hop +$1.9k, 2-Hop -$43.5k), Backup Selectivity +41.2pp, Active Loss-Cut Recall 1.9%. Updated 2026-12-19. https://spof-bench.uairi.org/models/qwen-max</pre>
+            </div>
+          </details>
+
+          <details class="kumo-layer-card cite-card">
+            <summary class="kumo-layer-head cite-card-head">
+              <span class="cite-toggle-label">
+                <svg class="cite-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="mono cite-card-label" data-en="Model Card / GitHub Markdown" data-zh="Model Card / GitHub Markdown 片段">Model Card / GitHub Markdown 片段</span>
+              </span>
+              <button class="btn btn-sm" type="button" data-copy-target="cite-modelcard" data-copy-msg="已复制 Markdown" data-copy-msg-en="Markdown copied" data-copy-msg-zh="已复制 Markdown" data-i18n="copy.btn">复制</button>
+            </summary>
+            <div id="cite-panel-modelcard" class="kumo-layer-primary flush cite-card-panel">
+              <pre id="cite-modelcard" class="code-block" style="box-shadow:none;border-radius:0;">### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)
+
+| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |
+| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |
+| **Qwen-Max (non-R)** | Tool-Calling LLM (B=4/5) | #17/22 | `-$20.8k ± 55.2k` | `+41.2pp` | `1.9%` | `+$1.9k` / `-$43.5k` | `~$5.05` |
+
+*Source: [UAIRI SPOF-Bench v0.7.0 (Qwen-Max (non-R))](https://spof-bench.uairi.org/models/qwen-max) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*</pre>
+            </div>
+          </details>
+
+          <details class="kumo-layer-card cite-card">
+            <summary class="kumo-layer-head cite-card-head">
+              <span class="cite-toggle-label">
+                <svg class="cite-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="mono cite-card-label">BibTeX</span>
+              </span>
+              <button class="btn btn-sm" type="button" data-copy-target="cite-bibtex" data-copy-msg="已复制 BibTeX" data-copy-msg-en="BibTeX copied" data-copy-msg-zh="已复制 BibTeX" data-i18n="copy.bibtex">复制 BibTeX</button>
+            </summary>
+            <div id="cite-panel-bibtex" class="kumo-layer-primary flush cite-card-panel">
+              <pre id="cite-bibtex" class="code-block" style="box-shadow:none;border-radius:0;">@misc{zhu2026spofbench,
+  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},
+  author       = {Zhu, Zidan},
+  organization = {Universal Artificial Intelligence Research Institute Inc},
+  publisher    = {Zenodo},
+  year         = {2026},
+  month        = dec,
+  doi          = {10.5281/zenodo.25221039},
+  url          = {https://doi.org/10.5281/zenodo.25221039},
+  note         = {Per-model verified Core Base-64 report for Qwen-Max (non-R) (#17/22, -$20.8k ± 55.2k) at https://spof-bench.uairi.org/models/qwen-max}
+}</pre>
+            </div>
+          </details>
+
+          <details class="kumo-layer-card cite-card">
+            <summary class="kumo-layer-head cite-card-head">
+              <span class="cite-toggle-label">
+                <svg class="cite-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="mono cite-card-label" data-en="Offline Replay &amp; Diff CLI" data-zh="离线重放与配对检验命令">离线重放与配对检验命令</span>
+              </span>
+              <button class="btn btn-sm" type="button" data-copy-target="cite-cli" data-copy-msg="已复制命令" data-copy-msg-en="Command copied" data-copy-msg-zh="已复制命令" data-i18n="copy.btn">复制</button>
+            </summary>
+            <div id="cite-panel-cli" class="kumo-layer-primary flush cite-card-panel">
+              <pre id="cite-cli" class="code-block" style="box-shadow:none;border-radius:0;"># Verify committed Qwen-Max (non-R) submission against frozen Core v0.7.0 pack (0.0000 parity)
+spof-bench-verify --pack core --eval results/submissions/qwen-max.submission.json --strict-submission
+
+# Paired statistical diff against a local or fine-tuned run
+spof-bench-report diff logs/&lt;your-run&gt;/eval.json results/submissions/qwen-max.submission.json results/submissions/qwen4-max.submission.json</pre>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <div class="brand-cluster">
+            <a class="uairi-parent-link" style="padding:0;" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+              <span style="color:var(--text-color-kumo-strong);font-weight:600;">UAIRI</span>
+            </a>
+            <span class="brand-sep">/</span>
+            <span style="font-weight:600;color:var(--text-color-kumo-strong);">SPOF-Bench 0.7</span>
+          </div>
+          <div class="footer-brand-org" data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute</div>
+          <a class="footer-brand-contact" href="mailto:contact@uairi.org">contact@uairi.org</a>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.benchmark">评测基准</div>
+          <div class="footer-links">
+            <a href="/zh" data-i18n="nav.leaderboard">榜单</a>
+            <a href="/zh/models" data-i18n="nav.models">模型档案</a>
+            <a href="/replays" data-i18n="nav.replays">案例回放</a>
+            <a href="/submit" data-i18n="nav.submit">运行与提交</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.research">研究与方法</div>
+          <div class="footer-links">
+            <a href="/zh/notes" data-i18n="nav.notes">研究笔记</a>
+            <a href="/play" data-i18n="nav.play">亲自试一局</a>
+            <a href="/methodology" data-i18n="nav.methodology">评测方法</a>
+            <a href="/cited-by" data-i18n="nav.citedBy">外部引用</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.project">项目链接</div>
+          <div class="footer-links">
+            <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
+            <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
+            <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc.</span>
+        <div class="footer-data-links">
+          <a href="/data/benchmark_data.json" data-i18n="footer.rawData">榜单 JSON</a>
+          <a href="/data/replays_data.json" data-i18n="footer.rawReplays">回放 JSON</a>
+          <a href="/data/citations.json" data-i18n="footer.citationsJson">引用 JSON</a>
+          <a href="/llms.txt">llms.txt</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/common.js"></script>
+  <script src="/assets/i18n.js"></script>
+  <script src="/assets/model-page.js"></script>
+</body>
+</html>

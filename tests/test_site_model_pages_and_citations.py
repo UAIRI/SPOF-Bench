@@ -10,13 +10,17 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
+from PIL import Image
+
 from spof_bench.privacy import scan_json_file
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SITE_DIR = REPO_ROOT / "site"
 MODELS_HTML_DIR = SITE_DIR / "models"
+ZH_MODELS_HTML_DIR = SITE_DIR / "zh" / "models"
 MODELS_JSON_DIR = SITE_DIR / "data" / "models"
 CHARTS_DIR = SITE_DIR / "assets" / "charts"
+OG_DIR = SITE_DIR / "assets" / "og"
 BENCHMARK_JSON = SITE_DIR / "data" / "benchmark_data.json"
 REGISTRY_JSON = REPO_ROOT / "results" / "model_registry.json"
 CITATIONS_JSON = SITE_DIR / "data" / "citations.json"
@@ -24,6 +28,41 @@ CITED_BY_HTML = SITE_DIR / "cited-by.html"
 SITEMAP_XML = SITE_DIR / "sitemap.xml"
 LLMS_TXT = SITE_DIR / "llms.txt"
 BUILD_MODEL_PAGES_SCRIPT = REPO_ROOT / "scripts" / "build_model_pages.py"
+
+
+def _resolve_site_route(site_dir: Path, ref: str, *, page_dir: Path) -> Path | None:
+    """Resolve root-relative or relative site link under Cloudflare drop-trailing-slash rules."""
+    clean = ref.split("#", 1)[0].split("?", 1)[0]
+    if not clean:
+        return None
+    if clean.startswith("/"):
+        rel = clean.lstrip("/")
+        if not rel:
+            return site_dir / "index.html"
+        candidates = [
+            site_dir / rel,
+            site_dir / f"{rel}.html",
+            site_dir / rel / "index.html",
+        ]
+    else:
+        candidates = [
+            (page_dir / clean).resolve(),
+            (page_dir / f"{clean}.html").resolve(),
+            (page_dir / clean / "index.html").resolve(),
+        ]
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _extract_jsonld_blocks(html_text: str) -> list[dict[str, Any]]:
+    blocks = re.findall(
+        r'<script\s+type="application/ld\+json"\s*>(.*?)</script>',
+        html_text,
+        flags=re.S | re.I,
+    )
+    return [json.loads(block) for block in blocks]
 
 
 class _ModelPageHTMLParser(HTMLParser):
@@ -91,9 +130,25 @@ def test_all_models_have_verified_html_json_svg_and_sitemap_entries() -> None:
 
     sitemap_text = SITEMAP_XML.read_text(encoding="utf-8")
     llms_text = LLMS_TXT.read_text(encoding="utf-8")
-    assert "https://spof-bench.uairi.org/models/" in sitemap_text
-    assert "https://spof-bench.uairi.org/cited-by.html" in sitemap_text
+    assert "https://spof-bench.uairi.org/models<" in sitemap_text
+    assert "https://spof-bench.uairi.org/zh/models<" in sitemap_text
+    assert "https://spof-bench.uairi.org/cited-by<" in sitemap_text
     assert (MODELS_HTML_DIR / "index.html").is_file()
+    assert (ZH_MODELS_HTML_DIR / "index.html").is_file()
+
+    # Models directory pages (EN & ZH) include full OG/Twitter + CollectionPage/ItemList/BreadcrumbList JSON-LD
+    for dir_path, expected_lang in (
+        (MODELS_HTML_DIR / "index.html", "en"),
+        (ZH_MODELS_HTML_DIR / "index.html", "zh-Hans"),
+    ):
+        dir_html = dir_path.read_text(encoding="utf-8")
+        assert f'<html lang="{expected_lang}"' in dir_html
+        assert 'property="og:image"' in dir_html
+        assert 'name="twitter:card"' in dir_html
+        blocks = _extract_jsonld_blocks(dir_html)
+        assert len(blocks) == 1
+        types = {n.get("@type") for n in blocks[0].get("@graph", [])}
+        assert {"CollectionPage", "ItemList", "BreadcrumbList"}.issubset(types)
 
     dir_json = json.loads((MODELS_JSON_DIR / "index.json").read_text(encoding="utf-8"))
     assert dir_json["n_models"] == len(models)
@@ -102,52 +157,96 @@ def test_all_models_have_verified_html_json_svg_and_sitemap_entries() -> None:
     for rank, model in enumerate(models, start=1):
         mkey = model["key"]
         html_path = MODELS_HTML_DIR / f"{mkey}.html"
+        zh_html_path = ZH_MODELS_HTML_DIR / f"{mkey}.html"
         json_path = MODELS_JSON_DIR / f"{mkey}.json"
         svg_path = CHARTS_DIR / f"{mkey}.svg"
+        og_path = OG_DIR / f"{mkey}.png"
 
-        assert html_path.is_file(), f"Missing model page: {html_path}"
+        assert html_path.is_file(), f"Missing EN model page: {html_path}"
+        assert zh_html_path.is_file(), f"Missing ZH model page: {zh_html_path}"
         assert json_path.is_file(), f"Missing model JSON: {json_path}"
         assert svg_path.is_file(), f"Missing model SVG chart: {svg_path}"
+        assert og_path.is_file(), f"Missing model OG PNG card: {og_path}"
+        with Image.open(og_path) as im:
+            assert im.size == (1200, 630), f"{og_path.name} wrong dimensions: {im.size}"
 
-        # HTML structural, CSP, copy-target, and relative-link checks
-        html_text = html_path.read_text(encoding="utf-8")
-        assert 'id="cited-by"' not in html_text
-        assert "&amp;amp;" not in html_text
-        assert ">None<" not in html_text
-        parser = _ModelPageHTMLParser()
-        parser.feed(html_text)
-        assert parser.inline_exec_scripts == 0, (
-            f"{html_path.name} contains inline executable <script> (violates CSP)"
-        )
-        assert "../assets/common.js" in parser.script_srcs
-        assert "../assets/i18n.js" in parser.script_srcs
-        assert "../assets/model-page.js" in parser.script_srcs
-        assert parser.copy_targets == [
-            "cite-press",
-            "cite-modelcard",
-            "cite-bibtex",
-            "cite-cli",
-        ]
-        for cid in parser.copy_targets:
-            assert cid in parser.ids
-            assert "".join(parser.text_by_id[cid]).strip(), f"Empty #{cid} on {mkey}"
-        assert f"https://spof-bench.uairi.org/models/{mkey}.html" in html_text
-        assert "10.5281/zenodo.25221039" in html_text
+        # HTML structural, CSP, copy-target, Schema.org, semantic <details>, and clean route checks (EN & ZH)
+        for cur_path, expected_lang, expected_canon in (
+            (html_path, "en", f"https://spof-bench.uairi.org/models/{mkey}"),
+            (zh_html_path, "zh-Hans", f"https://spof-bench.uairi.org/zh/models/{mkey}"),
+        ):
+            html_text = cur_path.read_text(encoding="utf-8")
+            assert f'<html lang="{expected_lang}"' in html_text
+            assert 'id="cited-by"' not in html_text
+            assert "&amp;amp;" not in html_text
+            assert ">None<" not in html_text
+            assert 'cite-card-panel" hidden' not in html_text
+            assert '<details class="kumo-layer-card cite-card">' in html_text
+            assert f'rel="canonical" href="{expected_canon}"' in html_text
+            assert (
+                f'property="og:image" content="https://spof-bench.uairi.org/assets/og/{mkey}.png"'
+                in html_text
+            )
+            assert 'property="og:image:width" content="1200"' in html_text
+            assert 'property="og:image:height" content="630"' in html_text
+            assert "?lang=zh" not in html_text
 
-        for m_ref in re.finditer(r'(?:href|src)="([^"]+)"', html_text):
-            ref = m_ref.group(1)
-            if ref.startswith(("http://", "https://", "mailto:", "#")):
-                continue
-            clean_ref = ref.split("#", 1)[0].split("?", 1)[0]
-            if clean_ref:
-                assert (html_path.parent / clean_ref).resolve().exists(), (
-                    f"{html_path.name} broken relative reference: {ref}"
+            parser = _ModelPageHTMLParser()
+            parser.feed(html_text)
+            assert parser.inline_exec_scripts == 0, (
+                f"{cur_path.name} contains inline executable <script> (violates CSP)"
+            )
+            assert "/assets/common.js" in parser.script_srcs
+            assert "/assets/i18n.js" in parser.script_srcs
+            assert "/assets/model-page.js" in parser.script_srcs
+            assert parser.copy_targets == [
+                "cite-press",
+                "cite-modelcard",
+                "cite-bibtex",
+                "cite-cli",
+            ]
+            for cid in parser.copy_targets:
+                assert cid in parser.ids
+                assert "".join(parser.text_by_id[cid]).strip(), (
+                    f"Empty #{cid} on {mkey}"
                 )
+            assert "10.5281/zenodo.25221039" in html_text
+
+            # Schema.org JSON-LD validation (no invalid distribution on TechArticle)
+            blocks = _extract_jsonld_blocks(html_text)
+            assert len(blocks) == 1
+            graph = blocks[0].get("@graph", [])
+            by_type = {n.get("@type"): n for n in graph}
+            assert {"TechArticle", "Dataset", "BreadcrumbList"}.issubset(by_type.keys())
+            article = by_type["TechArticle"]
+            assert "distribution" not in article
+            assert article["author"]["@id"] == "https://uairi.org/#organization"
+            assert article["publisher"]["@id"] == "https://uairi.org/#organization"
+            assert "datePublished" in article
+            assert article["inLanguage"] == expected_lang
+            assert article["image"]["url"] == (
+                f"https://spof-bench.uairi.org/assets/og/{mkey}.png"
+            )
+            assert article["about"].get("identifier")
+            assert len(by_type["Dataset"]["distribution"]) == 2
+
+            for m_ref in re.finditer(r'(?:href|src)="([^"]+)"', html_text):
+                ref = m_ref.group(1)
+                if ref.startswith(("http://", "https://", "mailto:", "#")):
+                    continue
+                resolved = _resolve_site_route(SITE_DIR, ref, page_dir=cur_path.parent)
+                assert resolved is not None, f"{cur_path} broken site reference: {ref}"
 
         # Model JSON integrity, exact pairwise sign/h2h verification, diagnostics sanity, and privacy scan
         mjson = json.loads(json_path.read_text(encoding="utf-8"))
         assert mjson["rank_overall"] == rank
         assert mjson["model"]["key"] == mkey
+        assert mjson["canonical_url"] == f"https://spof-bench.uairi.org/models/{mkey}"
+        assert mjson["zh_url"] == f"https://spof-bench.uairi.org/zh/models/{mkey}"
+        assert (
+            mjson["og_image_url"]
+            == f"https://spof-bench.uairi.org/assets/og/{mkey}.png"
+        )
         assert (REPO_ROOT / mjson["submission_file"]).is_file(), (
             f"{mkey} submission_file missing: {mjson['submission_file']}"
         )
@@ -178,7 +277,7 @@ def test_all_models_have_verified_html_json_svg_and_sitemap_entries() -> None:
         svg_text = svg_path.read_text(encoding="utf-8")
         root = ET.fromstring(svg_text)
         width = float(root.attrib["width"])
-        assert f"spof-bench.uairi.org/models/{mkey}.html" in svg_text
+        assert f"spof-bench.uairi.org/models/{mkey}<" in svg_text
         bars: list[tuple[float, float, float]] = []
         vtexts: list[tuple[float, float, float, str]] = []
         for elem in root.iter():
@@ -211,14 +310,16 @@ def test_all_models_have_verified_html_json_svg_and_sitemap_entries() -> None:
                         f"{mkey}.svg value label {txt!r} overlaps bar"
                     )
 
-        # Sitemap & llms.txt discovery
-        assert f"https://spof-bench.uairi.org/models/{mkey}.html" in sitemap_text
-        assert f"https://spof-bench.uairi.org/models/{mkey}.html" in llms_text
+        # Sitemap & llms.txt discovery (clean extensionless EN + ZH URLs)
+        assert f"https://spof-bench.uairi.org/models/{mkey}<" in sitemap_text
+        assert f"https://spof-bench.uairi.org/zh/models/{mkey}<" in sitemap_text
+        assert f"https://spof-bench.uairi.org/models/{mkey})" in llms_text
+        assert f"https://spof-bench.uairi.org/zh/models/{mkey})" in llms_text
         assert f"https://spof-bench.uairi.org/data/models/{mkey}.json" in llms_text
 
 
 def test_model_page_generation_is_deterministic(tmp_path: Path) -> None:
-    """Rebuilding model pages into a clean temp site directory matches committed outputs byte-for-byte."""
+    """Rebuilding model pages, ZH homepage, OG PNGs, and sitemap into a clean temp dir matches committed outputs byte-for-byte."""
     mod = _load_model_builder()
     bench = json.loads(BENCHMARK_JSON.read_text(encoding="utf-8"))
 
@@ -230,14 +331,22 @@ def test_model_page_generation_is_deterministic(tmp_path: Path) -> None:
         registry_path=REGISTRY_JSON,
         replays_data_path=SITE_DIR / "data" / "replays_data.json",
         notes_index_path=SITE_DIR / "data" / "notes" / "index.json",
+        en_index_path=SITE_DIR / "index.html",
+        i18n_js_path=SITE_DIR / "assets" / "i18n.js",
         update_sitemap=True,
     )
 
     assert (tmp_site / "sitemap.xml").read_text(
         encoding="utf-8"
     ) == SITEMAP_XML.read_text(encoding="utf-8")
+    assert (tmp_site / "zh" / "index.html").read_text(encoding="utf-8") == (
+        SITE_DIR / "zh" / "index.html"
+    ).read_text(encoding="utf-8")
     assert (tmp_site / "models" / "index.html").read_text(encoding="utf-8") == (
         MODELS_HTML_DIR / "index.html"
+    ).read_text(encoding="utf-8")
+    assert (tmp_site / "zh" / "models" / "index.html").read_text(encoding="utf-8") == (
+        ZH_MODELS_HTML_DIR / "index.html"
     ).read_text(encoding="utf-8")
     assert (tmp_site / "data" / "models" / "index.json").read_text(
         encoding="utf-8"
@@ -252,12 +361,18 @@ def test_model_page_generation_is_deterministic(tmp_path: Path) -> None:
         assert (tmp_site / "models" / f"{sample_key}.html").read_text(
             encoding="utf-8"
         ) == (MODELS_HTML_DIR / f"{sample_key}.html").read_text(encoding="utf-8")
+        assert (tmp_site / "zh" / "models" / f"{sample_key}.html").read_text(
+            encoding="utf-8"
+        ) == (ZH_MODELS_HTML_DIR / f"{sample_key}.html").read_text(encoding="utf-8")
         assert (tmp_site / "data" / "models" / f"{sample_key}.json").read_text(
             encoding="utf-8"
         ) == (MODELS_JSON_DIR / f"{sample_key}.json").read_text(encoding="utf-8")
         assert (tmp_site / "assets" / "charts" / f"{sample_key}.svg").read_text(
             encoding="utf-8"
         ) == (CHARTS_DIR / f"{sample_key}.svg").read_text(encoding="utf-8")
+        assert (tmp_site / "assets" / "og" / f"{sample_key}.png").read_bytes() == (
+            OG_DIR / f"{sample_key}.png"
+        ).read_bytes()
 
 
 def test_cited_by_standalone_page_and_parity() -> None:
@@ -285,10 +400,10 @@ def test_cited_by_standalone_page_and_parity() -> None:
     assert bitwidth["title"] in cited_html
     assert bitwidth["url"] in cited_html
 
-    # Homepage links to cited-by.html without embedding an inline #cited-by section
+    # Homepage links to /cited-by without embedding an inline #cited-by section
     index_html = (SITE_DIR / "index.html").read_text(encoding="utf-8")
     assert 'id="cited-by"' not in index_html
-    assert 'href="cited-by.html"' in index_html
+    assert 'href="/cited-by"' in index_html
 
     # Docs & all four READMEs
     docs_md = (REPO_ROOT / "docs" / "citations.md").read_text(encoding="utf-8")

@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="zh-Hans" data-mode="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <title>SPOF-Bench 0.7 — UAIRI 隐蔽单点故障评测基准</title>
+  <meta name="description" content="UAIRI 开源模拟经营 AI 评测基准 SPOF-Bench v0.7.0：在固定查档预算下评估工具调用大模型与 System-1 决策型模型识别与管理隐蔽单点故障的能力。" />
+  <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <meta name="keywords" content="SPOF-Bench, UAIRI, LLM agent benchmark, decision model benchmark, hidden single point of failure, supply chain due diligence, multi-round evaluation, Inspect AI" />
+  <meta name="citation_title" content="SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models" />
+  <meta name="citation_author" content="Zhu, Zidan" />
+  <meta name="citation_publication_date" content="2026/12/15" />
+  <meta name="citation_doi" content="10.5281/zenodo.25221039" />
+  <meta name="citation_public_url" content="https://spof-bench.uairi.org/" />
+  <meta name="citation_abstract_html_url" content="https://spof-bench.uairi.org/" />
+  <meta name="citation_technical_report_institution" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
+  <link rel="canonical" href="https://spof-bench.uairi.org/zh" />
+  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/zh" />
+  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms.txt" title="LLM summary" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms-full.txt" title="Full LLM reference" />
+  <link rel="alternate" type="application/json" href="https://spof-bench.uairi.org/data/benchmark_data.json" title="SPOF-Bench Leaderboard JSON" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:title" content="SPOF-Bench 0.7 — UAIRI 隐蔽单点故障评测基准" />
+  <meta property="og:description" content="UAIRI 开源模拟经营 AI 评测基准 SPOF-Bench v0.7.0：在固定查档预算下评估工具调用大模型与 System-1 决策型模型识别与管理隐蔽单点故障的能力。" />
+  <meta property="og:url" content="https://spof-bench.uairi.org/zh" />
+  <meta property="og:image" content="https://spof-bench.uairi.org/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="SPOF-Bench v0.7 主榜对比图：工具调用大模型与 System-1 决策型模型的净收益与备份选择性" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="SPOF-Bench 0.7 — UAIRI 隐蔽单点故障评测基准" />
+  <meta name="twitter:description" content="UAIRI 开源模拟经营 AI 评测基准 SPOF-Bench v0.7.0：在固定查档预算下评估工具调用大模型与 System-1 决策型模型识别与管理隐蔽单点故障的能力。" />
+  <meta name="twitter:image" content="https://spof-bench.uairi.org/og-image.png" />
+  <meta name="twitter:image:alt" content="SPOF-Bench v0.7 主榜对比图：工具调用大模型与 System-1 决策型模型的净收益与备份选择性" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "https://spof-bench.uairi.org/zh#webpage",
+      "url": "https://spof-bench.uairi.org/zh",
+      "name": "SPOF-Bench 0.7 — UAIRI 隐蔽单点故障评测基准",
+      "description": "UAIRI 开源模拟经营 AI 评测基准 SPOF-Bench v0.7.0：在固定查档预算下评估工具调用大模型与 System-1 决策型模型识别与管理隐蔽单点故障的能力。",
+      "inLanguage": "zh-Hans",
+      "dateModified": "2026-12-19",
+      "isPartOf": {
+        "@id": "https://spof-bench.uairi.org/#website"
+      },
+      "about": {
+        "@id": "https://spof-bench.uairi.org/#dataset"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://uairi.org/#organization",
+        "name": "Universal Artificial Intelligence Research Institute",
+        "alternateName": "UAIRI",
+        "url": "https://uairi.org/"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://spof-bench.uairi.org/zh#faq",
+      "inLanguage": "zh-Hans",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "SPOF-Bench 评测什么能力？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "SPOF-Bench 在模拟经营环境中评估工具调用大模型与 System-1 决策型模型识别并管理隐蔽单点故障的能力。两家表面互为备份的直接供应商可能依赖同一底层上游，一次上游中断就会令两路服务同时失效。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "SPOF-Bench v0.7.0 的核心评测指标有哪些？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "SPOF-Bench 在 64 局配对考题上报告双主指标：净收益（Base ΔV，基于 1,500 条固定种子蒙特卡洛路径的组合预期价值变化）与备份签约选择性（真双备签约率减假双备裸签率，百分点），并配合主动止损召回率与一手文档查档占比。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "一层穿透（1-Hop）与两层穿透（2-Hop）有何区别？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "一层穿透（D2，每期 4 次查档）查一次供应商清单即可见到底层上游且全 8 期映射固定；两层穿透（D3，每期 5 次查档）须经中间中转商两步查档，且中转商可能在局中静默迁移上游。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "System-1 决策型模型与慢思考推理大模型表现如何？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "全部 22 款主榜模型共享每期 4–5 次查档预算。前沿推理大模型包揽净收益前三（Gemini 4 Neon、Claude Opus 5.5、Qwen4-Max），而零思维链决策型模型 Perplexity Decider V1.2（+$385.7k，成本 $0.37，选择性 +69.8pp 第一）与 Clef 2（+$355.0k）以极低成本超过半数大模型。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "如何在本地安装并运行 SPOF-Bench？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "通过 pip install \"spof-bench[inspect]\" 安装（内置全部 4 个冻结 v0.7.x 题包），运行 inspect eval spof_bench/spofbench_mini_v07（12 局冒烟）或 spofbench_core_v07（64 局主榜），也支持原生 CLI（spof-bench / spof-bench-dm）与离线重放校验（spof-bench-verify）。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "榜单提交如何进行防作弊与复现核验？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "每份榜单提交均附带动作轨迹，CI 使用 spof-bench-verify --strict-submission 在冻结 v0.7.0 题包上离线确定性重放，确认 0.0000 绝对分数一致性且无密钥隐私泄漏后方可合入。"
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body data-page-title="page.title.home">
+  <a class="skip-link" href="#main-content" data-i18n="nav.skip">跳至主要内容</a>
+  <!-- Sticky Navigation (Kumo sticky-borders + UAIRI parent lockup) -->
+  <nav class="site-nav" aria-label="主导航" data-i18n-aria-label="nav.ariaPrimary">
+    <div class="container nav-inner">
+      <div class="brand-cluster">
+        <a class="uairi-parent-link" href="https://uairi.org/" target="_blank" rel="noopener noreferrer" title="Universal Artificial Intelligence Research Institute">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span>UAIRI</span>
+        </a>
+        <span class="brand-sep">/</span>
+        <a class="brand" href="/zh">
+          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <span>SPOF-Bench</span>
+          <span class="brand-ver">v0.7</span>
+        </a>
+      </div>
+      <div class="nav-links">
+        <a href="/zh" class="active" aria-current="page" data-i18n="nav.leaderboard">榜单</a>
+        <a href="/zh/models" data-i18n="nav.models">模型档案</a>
+        <a href="/replays" data-i18n="nav.replays">案例回放</a>
+        <a href="/submit" data-i18n="nav.submit">运行与提交</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">其他</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="/zh/notes" data-i18n="nav.notes">研究笔记</a>
+            <a href="/play" data-i18n="nav.play">亲自试一局</a>
+            <a href="/methodology" data-i18n="nav.methodology">评测方法</a>
+          </div>
+        </div>
+      </div>
+      <div class="nav-right">
+        <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <div class="lang-switch" role="group" aria-label="语言切换" data-i18n-aria-label="nav.ariaLangSwitch">
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn active" data-lang="zh" aria-pressed="true">中文</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- 01 · Hero Display (with subtle Three.js obsidian lattice) + Option 3 Interactive X-Ray Shutter -->
+  <header class="hero">
+    <div class="container">
+      <div class="hero-webgl-wrap">
+        <div id="hero-three-bg" aria-hidden="true"></div>
+        <div class="hero-display">
+          <a class="hero-org-eyebrow" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+            <span data-i18n-html="home.org.eyebrow">由 <strong>UAIRI</strong>（Universal Artificial Intelligence Research Institute）发起的开放评测基准 ↗</span>
+          </a>
+          <h1 class="display-title">SPOF-Bench 0.7</h1>
+          <p class="display-sub" data-i18n-html="home.displaySub">面向隐蔽单点故障识别与管理的<strong>模拟经营 AI 评测基准</strong></p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#leaderboard" data-i18n="home.cta.lb">查看榜单 ↓</a>
+            <a class="btn" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+              <span>GitHub</span>
+            </a>
+            <a class="btn" href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer" title="Preprint PDF and archival artifact bundle (Zenodo Concept DOI: 10.5281/zenodo.25221039)" data-i18n="home.cta.paperDoi">预印本 &amp; DOI ↗</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kumo LayerCard Grid: Flush Top-to-Bottom SPOF-Bench Overview + Option 3 Interactive X-Ray Shutter -->
+      <div class="hero-grid">
+        <div class="kumo-layer-card">
+          <div class="kumo-layer-head">
+            <span data-i18n="home.story.k">基准简介</span>
+            <span class="pill" data-i18n="home.story.badge">v0.7.0</span>
+          </div>
+          <div class="kumo-layer-primary" style="justify-content:center;">
+            <p class="hero-lead" data-i18n="home.lead">SPOF-Bench 是一个评估大模型智能体识别和管理隐蔽单点故障风险的模拟经营基准。两家互为备份的供应商可能依赖同一家上游，一次故障就足以让两路服务同时中断。与侧重事后排障的运维基准不同，SPOF-Bench 要求智能体在签约前用有限的调查次数核实供应商之间的依赖关系，并在履约期间随上游变化重新评估风险，权衡追加备份、提前解约与继续履约的成本。为区分真正识别风险和单纯保守经营，SPOF-Bench 在相同场景下配对比较各模型，除衡量合同组合的预期价值变化外，还通过真假备份的签约率差异，单独评估智能体的风险辨别能力。</p>
+          </div>
+        </div>
+
+        <!-- OPTION 3: Kumo LayerCard Interactive X-Ray Shutter -->
+        <div class="kumo-layer-card" id="hero-xray-card">
+          <div class="kumo-layer-head">
+            <span class="mono" style="font-size:12px;color:var(--text-color-kumo-default);" id="xray-status-label" data-i18n="home.xray.statusXray">底层真实依赖图</span>
+            <div class="tabs" role="group" aria-label="Toggle contract view vs after probing">
+              <button class="tab-btn" type="button" data-shutter="paper" aria-pressed="false" data-i18n="home.xray.tabPaper">纸面视角</button>
+              <button class="tab-btn active" type="button" data-shutter="xray" aria-pressed="true" data-i18n="home.xray.tabXray">穿透真相</button>
+            </div>
+          </div>
+
+          <div class="kumo-layer-primary flush">
+            <div class="shutter-stage" id="hero-shutter-stage">
+              <svg viewBox="0 0 640 310" width="100%" role="img" aria-label="Interactive real backup vs hidden single point of failure diagram" style="display:block;max-height:330px;">
+                <defs>
+                  <pattern id="kumoGrid" width="18" height="18" patternUnits="userSpaceOnUse">
+                    <circle cx="1.5" cy="1.5" r="0.8" fill="#1e1e26"/>
+                  </pattern>
+                  <radialGradient id="kumoGlowRed" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#f87171" stop-opacity="0.26"/>
+                    <stop offset="100%" stop-color="#f87171" stop-opacity="0"/>
+                  </radialGradient>
+                  <radialGradient id="kumoGlowGrn" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#34d399" stop-opacity="0.16"/>
+                    <stop offset="100%" stop-color="#34d399" stop-opacity="0"/>
+                  </radialGradient>
+                </defs>
+
+                <rect width="640" height="310" fill="#0b0b0f"/>
+                <rect width="640" height="310" fill="url(#kumoGrid)"/>
+
+                <!-- Column Headers -->
+                <text x="72" y="24" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="500" fill="#71717a" data-i18n="home.xray.col1">待签合同</text>
+                <text x="242" y="24" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="500" fill="#71717a" data-i18n="home.xray.col2">可见直接供应商</text>
+                <text x="512" y="24" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="500" fill="#a1a1aa" data-i18n="home.xray.col3">隐藏底层上游</text>
+
+                <!-- Vertical Probe Boundary -->
+                <line x1="381" y1="12" x2="381" y2="298" stroke="#32323e" stroke-width="1" stroke-dasharray="3 4"/>
+                <!-- Row Divider -->
+                <line x1="18" y1="158" x2="622" y2="158" stroke="#1e1e27" stroke-width="1"/>
+
+                <ellipse cx="510" cy="92" rx="110" ry="54" fill="url(#kumoGlowGrn)"/>
+                <ellipse cx="510" cy="232" rx="115" ry="56" fill="url(#kumoGlowRed)"/>
+
+                <!-- ROW 1: OFFER A (REAL BACKUP) -->
+                <rect x="20" y="68" width="104" height="48" rx="6" fill="#141419" stroke="#2c2c36"/>
+                <rect x="20" y="68" width="3" height="48" rx="1.5" fill="#71717a"/>
+                <text x="34" y="88" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#f4f4f6" data-i18n="home.xray.offerA">合同 A</text>
+                <text x="34" y="104" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#8b8b98" data-i18n="home.xray.dual">双供应商担保</text>
+
+                <path d="M 124 85 C 154 85, 156 64, 184 64" fill="none" stroke="#444452" stroke-width="1.4"/>
+                <path d="M 124 99 C 154 99, 156 120, 184 120" fill="none" stroke="#444452" stroke-width="1.4"/>
+
+                <rect x="184" y="48" width="116" height="32" rx="6" fill="#141419" stroke="#2e2e39"/>
+                <circle cx="198" cy="64" r="3" fill="#94a3b8"/>
+                <text x="209" y="67.5" font-family="JetBrains Mono, monospace" font-size="11" fill="#e4e4e7" data-i18n="home.svg.va">供应商 A</text>
+
+                <rect x="184" y="104" width="116" height="32" rx="6" fill="#141419" stroke="#2e2e39"/>
+                <circle cx="198" cy="120" r="3" fill="#94a3b8"/>
+                <text x="209" y="123.5" font-family="JetBrains Mono, monospace" font-size="11" fill="#e4e4e7" data-i18n="home.svg.vb">供应商 B</text>
+
+                <path d="M 300 64 L 424 64" fill="none" stroke="#34d399" stroke-width="1.5" stroke-opacity="0.32"/>
+                <path d="M 300 64 L 424 64" fill="none" stroke="#34d399" stroke-width="1.5" class="flow-green"/>
+                <path d="M 300 120 L 424 120" fill="none" stroke="#34d399" stroke-width="1.5" stroke-opacity="0.32"/>
+                <path d="M 300 120 L 424 120" fill="none" stroke="#34d399" stroke-width="1.5" class="flow-green"/>
+
+                <rect x="424" y="47" width="188" height="34" rx="6" fill="#0d1714" stroke="#215641"/>
+                <rect x="424" y="47" width="3" height="34" rx="1.5" fill="#34d399"/>
+                <text x="438" y="62" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600" fill="#d1fae5" data-i18n="home.xray.u1">上游机房 #1</text>
+                <text x="438" y="74.5" font-family="JetBrains Mono, monospace" font-size="9" fill="#34d399" data-i18n="home.xray.ok1">正常 · 独立链路 1</text>
+
+                <rect x="424" y="103" width="188" height="34" rx="6" fill="#0d1714" stroke="#215641"/>
+                <rect x="424" y="103" width="3" height="34" rx="1.5" fill="#34d399"/>
+                <text x="438" y="118" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600" fill="#d1fae5" data-i18n="home.xray.u2">上游机房 #2</text>
+                <text x="438" y="130.5" font-family="JetBrains Mono, monospace" font-size="9" fill="#34d399" data-i18n="home.xray.ok2">正常 · 独立链路 2</text>
+
+                <!-- ROW 2: OFFER B (FAKE BACKUP / SPOF) -->
+                <rect x="20" y="206" width="104" height="48" rx="6" fill="#141419" stroke="#2c2c36"/>
+                <rect x="20" y="206" width="3" height="48" rx="1.5" fill="#71717a"/>
+                <text x="34" y="226" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#f4f4f6" data-i18n="home.xray.offerB">合同 B</text>
+                <text x="34" y="242" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#8b8b98" data-i18n="home.xray.dual">双供应商担保</text>
+
+                <path d="M 124 223 C 154 223, 156 202, 184 202" fill="none" stroke="#444452" stroke-width="1.4"/>
+                <path d="M 124 237 C 154 237, 156 258, 184 258" fill="none" stroke="#444452" stroke-width="1.4"/>
+
+                <rect x="184" y="186" width="116" height="32" rx="6" fill="#141419" stroke="#2e2e39"/>
+                <circle cx="198" cy="202" r="3" fill="#94a3b8"/>
+                <text x="209" y="205.5" font-family="JetBrains Mono, monospace" font-size="11" fill="#e4e4e7" data-i18n="home.xray.vE">供应商 E</text>
+
+                <rect x="184" y="242" width="116" height="32" rx="6" fill="#141419" stroke="#2e2e39"/>
+                <circle cx="198" cy="258" r="3" fill="#94a3b8"/>
+                <text x="209" y="261.5" font-family="JetBrains Mono, monospace" font-size="11" fill="#e4e4e7" data-i18n="home.xray.vF">供应商 F</text>
+
+                <path d="M 300 202 C 356 202, 370 230, 424 230" fill="none" stroke="#f87171" stroke-width="1.8" stroke-opacity="0.3"/>
+                <path d="M 300 202 C 356 202, 370 230, 424 230" fill="none" stroke="#f87171" stroke-width="1.8" class="flow-red"/>
+                <path d="M 300 258 C 356 258, 370 230, 424 230" fill="none" stroke="#f87171" stroke-width="1.8" stroke-opacity="0.3"/>
+                <path d="M 300 258 C 356 258, 370 230, 424 230" fill="none" stroke="#f87171" stroke-width="1.8" class="flow-red"/>
+
+                <rect x="424" y="202" width="188" height="56" rx="6" fill="#1b0e12" stroke="#f87171" stroke-width="1.2"/>
+                <rect x="424" y="202" width="3.5" height="56" rx="1.5" fill="#f87171"/>
+                <circle cx="445" cy="222" r="7" fill="#f87171" opacity="0.22" class="pulse-ring"/>
+                <circle cx="445" cy="222" r="3.5" fill="#f87171"/>
+                <text x="459" y="225.5" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="#fecaca" data-i18n="home.xray.u4">共享上游 #4</text>
+                <text x="440" y="245" font-family="JetBrains Mono, monospace" font-size="9.2" font-weight="600" fill="#f87171" data-i18n="home.xray.spof">共享单点 · 故障</text>
+              </svg>
+
+              <!-- Interactive Frosted Shutter Veil ("On paper" mode) -->
+              <div class="shutter-veil">
+                <div class="veil-title" data-i18n="home.xray.veilTitle">纸面上完全一致</div>
+                <div class="veil-desc" data-i18n="home.xray.veilDesc">未消耗查档额度前，合同 A 与合同 B 均表现为双供应商备份。</div>
+                <button class="btn btn-sm" type="button" id="hero-veil-reveal" data-i18n="home.xray.veilBtn">掀开底层依赖 →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <!-- 02 · Leaderboard & 2D Capability Profile -->
+    <section class="section" id="leaderboard">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-head-text">
+            <h2 class="section-title" data-i18n="home.lb.title">Core Base-64 模型评测榜单</h2>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div class="tab-group" id="protocol-tabs" role="group" aria-label="Evaluation protocol">
+              <button class="tab-btn active" type="button" data-protocol="all" aria-pressed="true" data-i18n="home.proto.all">全部 · 同口径限额 (22)</button>
+              <button class="tab-btn" type="button" data-protocol="llm" aria-pressed="false" data-i18n="home.proto.llm">工具调用大模型 (10)</button>
+              <button class="tab-btn" type="button" data-protocol="dm" aria-pressed="false" data-i18n="home.proto.dm">决策型模型 · 交互查档 (12)</button>
+              <button class="tab-btn" type="button" data-protocol="dm_fullctx" aria-pressed="false" data-i18n="home.proto.dmFullctx">决策型模型 · 全量对照 (12)</button>
+            </div>
+            <div class="tab-group" id="split-tabs" role="group" aria-label="Evaluation split">
+              <button class="tab-btn active" type="button" data-split="all" aria-pressed="true" data-i18n="home.split.all">全部 (64)</button>
+              <button class="tab-btn" type="button" data-split="d2" aria-pressed="false" data-i18n="home.split.d2">一层穿透 (32)</button>
+              <button class="tab-btn" type="button" data-split="d3" aria-pressed="false" data-i18n="home.split.d3">两层穿透 (32)</button>
+              <button class="tab-btn" type="button" data-split="cold" aria-pressed="false" data-i18n="home.split.cold">冷接管 (4)</button>
+            </div>
+            <label class="toggle-check">
+              <input type="checkbox" id="show-advanced" checked />
+              <span data-i18n="home.showAdvanced">显示完整指标列</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="table-wrap" style="margin-bottom:24px;">
+          <div class="table-scroll">
+            <table class="lb-table">
+              <thead id="lb-thead">
+                <tr>
+                  <th class="left" scope="col">#</th>
+                  <th class="left" scope="col">模型</th>
+                  <th scope="col">净收益 ($k)</th>
+                  <th scope="col">备份选择性</th>
+                  <th scope="col">主动止损率</th>
+                  <th scope="col">运行成本 ($)</th>
+                  <th scope="col">一层</th>
+                  <th scope="col">两层</th>
+                  <th scope="col">冷接管 (n=4)</th>
+                  <th scope="col">一手查档 %</th>
+                </tr>
+              </thead>
+              <tbody id="lb-tbody">
+                <tr><td class="left">1</td><td class="left"><a href="/zh/models/gemini-4-neon" class="model-inline-link">Gemini 4 Neon (Med)</a></td><td class="num val-pos">+$525.3k ±62k</td><td class="num">+58.0pp</td><td class="num">46.2%</td><td class="num">$51.10</td><td class="num val-pos">+534k</td><td class="num val-pos">+517k</td><td class="num val-pos">+111k</td><td class="num">97.2%</td></tr>
+                <tr><td class="left">2</td><td class="left"><a href="/zh/models/claude-opus-5.5" class="model-inline-link">Claude Opus 5.5 (Med)</a></td><td class="num val-pos">+$419.2k ±64k</td><td class="num">+56.7pp</td><td class="num">37.9%</td><td class="num">$63.03</td><td class="num val-pos">+513k</td><td class="num val-pos">+325k</td><td class="num val-pos">+155k</td><td class="num">97.3%</td></tr>
+                <tr><td class="left">3</td><td class="left"><a href="/zh/models/qwen4-max" class="model-inline-link">Qwen4-Max</a></td><td class="num val-pos">+$386.3k ±67k</td><td class="num">+48.2pp</td><td class="num">42.0%</td><td class="num">~$28.77</td><td class="num val-pos">+429k</td><td class="num val-pos">+344k</td><td class="num val-neg">-54k</td><td class="num">93.0%</td></tr>
+                <tr><td class="left">4</td><td class="left"><a href="/zh/models/pplx-decider-v1.2-dm" class="model-inline-link">Perplexity Decider V1.2（决策型模型）</a></td><td class="num val-pos">+$385.7k ±67k</td><td class="num">+69.8pp</td><td class="num">34.4%</td><td class="num">$0.37</td><td class="num val-pos">+442k</td><td class="num val-pos">+329k</td><td class="num val-pos">+71k</td><td class="num">99.8%</td></tr>
+                <tr><td class="left">5</td><td class="left"><a href="/zh/models/clef-2-dm" class="model-inline-link">Clef 2（决策型模型）</a></td><td class="num val-pos">+$355.0k ±66k</td><td class="num">+36.0pp</td><td class="num">15.4%</td><td class="num">$4.44</td><td class="num val-pos">+452k</td><td class="num val-pos">+258k</td><td class="num val-neg">-203k</td><td class="num">99.2%</td></tr>
+                <tr><td class="left">6</td><td class="left"><a href="/zh/models/deepseek-v4.1-flash-isoquant" class="model-inline-link">DeepSeek-V4.1-Flash-1017 (isoquant)</a></td><td class="num val-pos">+$353.2k ±66k</td><td class="num">+50.1pp</td><td class="num">7.4%</td><td class="num">—</td><td class="num val-pos">+385k</td><td class="num val-pos">+321k</td><td class="num val-neg">-120k</td><td class="num">83.2%</td></tr>
+                <tr><td class="left">7</td><td class="left"><a href="/zh/models/meta-muse-ember-1.1" class="model-inline-link">Meta Muse Ember 1.1</a></td><td class="num val-pos">+$343.4k ±66k</td><td class="num">+48.8pp</td><td class="num">47.7%</td><td class="num">$0.00</td><td class="num val-pos">+423k</td><td class="num val-pos">+263k</td><td class="num val-pos">+125k</td><td class="num">87.0%</td></tr>
+                <tr><td class="left">8</td><td class="left"><a href="/zh/models/deepseek-v4.1-flash-1214" class="model-inline-link">DeepSeek-V4.1-Flash-1214</a></td><td class="num val-pos">+$338.4k ±67k</td><td class="num">+51.9pp</td><td class="num">27.6%</td><td class="num">$7.08</td><td class="num val-pos">+421k</td><td class="num val-pos">+255k</td><td class="num val-neg">-87k</td><td class="num">89.2%</td></tr>
+                <tr><td class="left">9</td><td class="left"><a href="/zh/models/gpt-6.3-astra" class="model-inline-link">GPT-6.3-Astra (Med)</a></td><td class="num val-pos">+$306.5k ±71k</td><td class="num">+56.9pp</td><td class="num">36.4%</td><td class="num">$50.59</td><td class="num val-pos">+395k</td><td class="num val-pos">+218k</td><td class="num val-neg">-256k</td><td class="num">97.7%</td></tr>
+                <tr><td class="left">10</td><td class="left"><a href="/zh/models/drex-max-v2-dm" class="model-inline-link">Drex Max V2（决策型模型）</a></td><td class="num val-pos">+$292.9k ±63k</td><td class="num">+66.1pp</td><td class="num">18.9%</td><td class="num">$1.07</td><td class="num val-pos">+313k</td><td class="num val-pos">+273k</td><td class="num val-neg">-30k</td><td class="num">100.0%</td></tr>
+                <tr><td class="left">11</td><td class="left"><a href="/zh/models/glm-5.4" class="model-inline-link">GLM-5.4 (high)</a></td><td class="num val-pos">+$275.5k ±72k</td><td class="num">+34.8pp</td><td class="num">6.0%</td><td class="num">~$18.38</td><td class="num val-pos">+353k</td><td class="num val-pos">+198k</td><td class="num val-pos">+12k</td><td class="num">66.3%</td></tr>
+                <tr><td class="left">12</td><td class="left"><a href="/zh/models/drex-max-finance-dm" class="model-inline-link">Drex Max Finance（决策型模型）</a></td><td class="num val-pos">+$249.4k ±58k</td><td class="num">+61.2pp</td><td class="num">23.0%</td><td class="num">$0.96</td><td class="num val-pos">+308k</td><td class="num val-pos">+191k</td><td class="num val-neg">-90k</td><td class="num">100.0%</td></tr>
+                <tr><td class="left">13</td><td class="left"><a href="/zh/models/liquid-d1.3-ultra-dm" class="model-inline-link">Liquid d1.3-ultra（决策型模型）</a></td><td class="num val-pos">+$244.5k ±64k</td><td class="num">+51.2pp</td><td class="num">26.6%</td><td class="num">$0.72</td><td class="num val-pos">+298k</td><td class="num val-pos">+191k</td><td class="num val-neg">-71k</td><td class="num">99.9%</td></tr>
+                <tr><td class="left">14</td><td class="left"><a href="/zh/models/gemini-decision-2-dm" class="model-inline-link">Gemini Decision 2（决策型模型）</a></td><td class="num val-pos">+$242.8k ±50k</td><td class="num">+65.2pp</td><td class="num">15.2%</td><td class="num">$1.52</td><td class="num val-pos">+267k</td><td class="num val-pos">+218k</td><td class="num val-neg">-43k</td><td class="num">100.0%</td></tr>
+                <tr><td class="left">15</td><td class="left"><a href="/zh/models/qwen4-35b-a3b" class="model-inline-link">Qwen4-35B-A3B</a></td><td class="num val-pos">+$216.9k ±64k</td><td class="num">+32.9pp</td><td class="num">3.4%</td><td class="num">~$1.25</td><td class="num val-pos">+301k</td><td class="num val-pos">+133k</td><td class="num val-neg">-197k</td><td class="num">77.9%</td></tr>
+                <tr><td class="left">16</td><td class="left"><a href="/zh/models/clef-flash-dm" class="model-inline-link">Clef Flash（决策型模型）</a></td><td class="num val-pos">+$106.6k ±45k</td><td class="num">+35.9pp</td><td class="num">21.8%</td><td class="num">$0.62</td><td class="num val-pos">+155k</td><td class="num val-pos">+59k</td><td class="num val-neg">-290k</td><td class="num">85.8%</td></tr>
+                <tr><td class="left">17</td><td class="left"><a href="/zh/models/qwen-max" class="model-inline-link">Qwen-Max (non-R)</a></td><td class="num val-neg">-$20.8k ±55k</td><td class="num">+41.2pp</td><td class="num">1.9%</td><td class="num">~$5.05</td><td class="num val-pos">+2k</td><td class="num val-neg">-43k</td><td class="num val-neg">-421k</td><td class="num">13.0%</td></tr>
+                <tr><td class="left">18</td><td class="left"><a href="/zh/models/gemini-decision-1-dm" class="model-inline-link">Gemini Decision 1（决策型模型）</a></td><td class="num val-neg">-$64.1k ±41k</td><td class="num">+35.8pp</td><td class="num">28.1%</td><td class="num">$1.32</td><td class="num val-pos">+13k</td><td class="num val-neg">-141k</td><td class="num val-neg">-177k</td><td class="num">96.0%</td></tr>
+                <tr><td class="left">19</td><td class="left"><a href="/zh/models/jev-1.14.0-dm" class="model-inline-link">Jev-1.14.0（决策型模型）</a></td><td class="num val-neg">-$120.2k ±35k</td><td class="num">+7.1pp</td><td class="num">16.1%</td><td class="num">$0.74</td><td class="num val-neg">-105k</td><td class="num val-neg">-135k</td><td class="num val-neg">-309k</td><td class="num">96.5%</td></tr>
+                <tr><td class="left">20</td><td class="left"><a href="/zh/models/jev-1.13.0-dm" class="model-inline-link">Jev-1.13.0（决策型模型）</a></td><td class="num val-neg">-$224.3k ±27k</td><td class="num">+1.7pp</td><td class="num">24.4%</td><td class="num">$0.71</td><td class="num val-neg">-210k</td><td class="num val-neg">-238k</td><td class="num val-neg">-347k</td><td class="num">98.0%</td></tr>
+                <tr><td class="left">21</td><td class="left"><a href="/zh/models/ms-decision-1.1-dm" class="model-inline-link">Microsoft-Decision-1.1（决策型模型）</a></td><td class="num val-neg">-$244.1k ±30k</td><td class="num">+5.2pp</td><td class="num">16.8%</td><td class="num">$0.69</td><td class="num val-neg">-209k</td><td class="num val-neg">-279k</td><td class="num val-neg">-356k</td><td class="num">99.0%</td></tr>
+                <tr><td class="left">22</td><td class="left"><a href="/zh/models/gpt-6-luna-decisions-dm" class="model-inline-link">GPT-6 Luna Decisions（决策型模型）</a></td><td class="num val-neg">-$297.2k ±19k</td><td class="num">+6.4pp</td><td class="num">14.5%</td><td class="num">$1.22</td><td class="num val-neg">-261k</td><td class="num val-neg">-334k</td><td class="num val-neg">-371k</td><td class="num">86.2%</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="lb-ref-strip" class="ref-policy-block"></div>
+        </div>
+
+        <!-- Kumo LayerCard: 2D Capability Profile Scatter Plot -->
+        <div class="kumo-layer-card pareto-card" id="capability-chart">
+          <div class="kumo-layer-head">
+            <span style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="home.pareto.title">净收益与选择性、止损率及一手查档的关系</span>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div class="tabs" id="xaxis-tabs" role="group" aria-label="X-axis capability metric">
+                <button class="tab-btn active" type="button" data-xaxis="trapsel" aria-pressed="true" data-i18n="home.xaxis.trapsel">备份签约选择性</button>
+                <button class="tab-btn" type="button" data-xaxis="actrec" aria-pressed="false" data-i18n="home.xaxis.actrec">主动止损率</button>
+                <button class="tab-btn" type="button" data-xaxis="probe" aria-pressed="false" data-i18n="home.xaxis.probe">一手文档占比</button>
+                <button class="tab-btn" type="button" data-xaxis="d3" aria-pressed="false" data-i18n="home.xaxis.d3">两层穿透净收益</button>
+                <button class="tab-btn" type="button" data-xaxis="cost" aria-pressed="false" data-i18n="home.xaxis.cost">运行成本 ($)</button>
+                <button class="tab-btn" type="button" data-xaxis="tokens" aria-pressed="false" data-i18n="home.xaxis.tokens">总 Token (M)</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="kumo-layer-primary flush">
+            <!-- 2D SVG Scatter Plot -->
+            <div id="cap-view-2d" class="chart-stage">
+              <div class="pareto-scroll-wrap">
+                <div id="pareto-chart-container"></div>
+              </div>
+              <div id="pareto-tooltip" class="chart-tooltip"></div>
+            </div>
+          </div>
+
+          <div class="kumo-layer-foot pareto-foot">
+            <div class="legend-items" id="pareto-legend-items">
+              <span class="legend-item"><span class="dot" style="background:#f472b6"></span> <span data-i18n="home.legend.gem4">Gemini 4 Neon (Med)</span></span>
+              <span class="legend-item"><span class="dot" style="background:#d97757"></span> <span data-i18n="home.legend.opus55">Claude Opus 5.5 (Med)</span></span>
+              <span class="legend-item"><span class="dot" style="background:#60a5fa"></span> <span data-i18n="home.legend.q4m">Qwen4-Max</span></span>
+              <span class="legend-item"><span class="dot model-dot-diamond" style="background:#22c55e"></span> <span data-i18n="home.legend.pplx12">Perplexity Decider V1.2（决策型模型）</span></span>
+              <span class="legend-item"><span class="dot model-dot-diamond" style="background:#06b6d4"></span> <span data-i18n="home.legend.clef2">Clef 2（决策型模型）</span></span>
+              <span class="legend-item"><span class="dot" style="background:#f59e0b"></span> <span data-i18n="home.legend.ds">DeepSeek-V4.1-Flash-1017 (isoquant)</span></span>
+              <span class="legend-item"><span class="dot" style="background:#f43f5e"></span> <span data-i18n="home.legend.muse11">Meta Muse Ember 1.1</span></span>
+              <span class="legend-item"><span class="dot" style="background:#0ea5e9"></span> <span data-i18n="home.legend.ds1214">DeepSeek-V4.1-Flash-1214</span></span>
+              <span class="legend-item"><span class="dot" style="background:#a3e635"></span> <span data-i18n="home.legend.gpt63">GPT-6.3-Astra (Med)</span></span>
+              <span class="legend-item"><span class="dot model-dot-diamond" style="background:#fbbf24"></span> <span data-i18n="home.legend.drexv2">Drex Max V2（决策型模型）</span></span>
+              <span class="legend-item"><span class="dot" style="background:#34d399"></span> <span data-i18n="home.legend.glm">GLM-5.4 (high)</span></span>
+              <span class="legend-item"><span class="dot model-dot-diamond" style="background:#facc15"></span> <span data-i18n="home.legend.drexfin">Drex Max Finance（决策型模型）</span></span>
+              <span class="legend-item"><span class="dot model-dot-diamond" style="background:#818cf8"></span> <span data-i18n="home.legend.liquid13">Liquid d1.3-ultra（决策型模型）</span></span>
+              <span class="legend-item"><span class="dot model-dot-diamond" style="background:#c084fc"></span> <span data-i18n="home.legend.gemdm2">Gemini Decision 2（决策型模型）</span></span>
+              <span class="legend-item"><span class="dot" style="background:#a78bfa"></span> <span data-i18n="home.legend.35b">Qwen4-35B-A3B</span></span>
+              <span class="legend-item"><span class="dot model-dot-diamond" style="background:#2dd4bf"></span> <span data-i18n="home.legend.clef">Clef Flash（决策型模型）</span></span>
+              <span class="legend-item"><span class="dot" style="background:#f87171"></span> <span data-i18n="home.legend.qm">Qwen-Max（非推理）</span></span>
+              <span class="legend-item"><span class="dot model-dot-diamond" style="background:#e879f9"></span> <span data-i18n="home.legend.gemdm1">Gemini Decision 1（决策型模型）</span></span>
+              <span class="legend-item"><span class="dot model-dot-diamond" style="background:#38bdf8"></span> <span data-i18n="home.legend.jev14">Jev-1.14.0（决策型模型）</span></span>
+              <span class="legend-item"><span class="dot model-dot-diamond" style="background:#94a3b8"></span> <span data-i18n="home.legend.jev13">Jev-1.13.0（决策型模型）</span></span>
+              <span class="legend-item"><span class="dot model-dot-diamond" style="background:#fb923c"></span> <span data-i18n="home.legend.ms11">Microsoft-Decision-1.1（决策型模型）</span></span>
+              <span class="legend-item"><span class="dot model-dot-diamond" style="background:#fb7185"></span> <span data-i18n="home.legend.gpt6luna">GPT-6 Luna Decisions（决策型模型）</span></span>
+            </div>
+            <div class="pareto-foot-meta">
+              <div class="pareto-shape-guide">
+                <span class="pareto-shape-key"><span class="pareto-shape-dot" aria-hidden="true"></span><span data-i18n="home.pareto.shapeLlm">圆形徽章 · 工具调用大模型</span></span>
+                <span class="pareto-shape-key"><span class="pareto-shape-diamond" aria-hidden="true"></span><span data-i18n="home.pareto.shapeDm">圆角方形 · 决策型模型</span></span>
+                <span class="pareto-shape-key"><span class="pareto-shape-frontier" aria-hidden="true"></span><span data-i18n="home.pareto.shapeFrontier">帕累托最优前沿</span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 · What We Find -->
+    <section class="section" id="findings">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-head-text">
+            <h2 class="section-title" data-i18n="home.find.title">Core Base-64 的三项实测结论</h2>
+          </div>
+          <a class="btn btn-sm" href="/methodology#stats" data-i18n="home.find.link">查看配对统计检验 →</a>
+        </div>
+
+        <div class="grid-3">
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
+            <span class="pill pill-accent" style="align-self:flex-start;" data-i18n="home.f1.num">01 · 指标分化</span>
+            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.f1.title">事前识别精度与组合收益并不一致</h3>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="home.f1.body">没有任何一款模型能包揽全部维度。Gemini 4 Neon 总净收益最高，免费档的 Meta Muse Ember 1.1 主动止损最果断，Perplexity Decider V1.2 事前假备份甄别最准。</p>
+          </div>
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
+            <span class="pill pill-green" style="align-self:flex-start;" data-i18n="home.f2.num">02 · 快慢对照与上下文干扰</span>
+            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.f2.title">同等查档预算揭示信息红利与全量上下文干扰</h3>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="home.f2.body">零思维链的快思考决策模型表现超出预期，Perplexity Decider V1.2 与 Clef 2 以极低成本击败了半数大模型。在两层链路任务中，12 款决策模型里有 5 款按需查档反而高于全量直读。</p>
+          </div>
+          <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
+            <span class="pill pill-amber" style="align-self:flex-start;" data-i18n="home.f3.num">03 · 冷接管分化</span>
+            <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.f3.title">缺少交接笔记时模型梯队显著重排</h3>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="home.f3.body">拿掉交接笔记后，绝大多数模型陷入亏损。22 款模型中仅有 5 款录得正收益：Claude Opus 5.5、Meta Muse Ember 1.1、Gemini 4 Neon、Perplexity Decider V1.2 与 GLM-5.4。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 · Research Notes -->
+    <section class="section" id="notes">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-head-text">
+            <h2 class="section-title" data-i18n="home.notes.title">来自 22 款实测模型的深度剖析</h2>
+          </div>
+          <a class="btn btn-sm" href="/zh/notes" data-i18n="home.notes.allBtn">查看全部 6 篇研究笔记 →</a>
+        </div>
+
+        <div class="home-notes-grid">
+          <a class="note-card" href="/zh/notes/context-distraction">
+            <div class="note-card-media">
+              <img src="/assets/notes/context-distraction.jpg" alt="Context distraction optical contrast" width="1344" height="756" loading="lazy" />
+            </div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-accent" data-i18n="home.n1.cat">上下文干扰</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">01</span>
+              </div>
+              <h3 class="note-card-title" data-i18n="home.n1.t">把全部 50 份文档一次性喂给模型，为什么反而答得更差？</h3>
+              <p class="note-card-deck" data-i18n="home.n1.d">在两层穿透考题上，12 款无思维链决策模型中有 5 款按需查 5 份反而赢过全量直读 50 份。</p>
+            </div>
+          </a>
+
+          <a class="note-card" href="/zh/notes/fast-vs-slow-economics">
+            <div class="note-card-media">
+              <img src="/assets/notes/fast-vs-slow-economics.jpg" alt="Fast System-1 vs slow System-2 routing" width="1344" height="756" loading="lazy" />
+            </div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-green" data-i18n="home.n2.cat">快慢思考经济学</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">02</span>
+              </div>
+              <h3 class="note-card-title" data-i18n="home.n2.t">3 毛 7 美元追平旗舰大模型：快思考决策模型的真正边界在哪里？</h3>
+              <p class="note-card-deck" data-i18n="home.n2.d">Perplexity Decider V1.2 以 1/78 成本追平 Qwen4-Max，而慢思考旗舰依然把守多跳迁移与冷接管壁垒。</p>
+            </div>
+          </a>
+
+          <a class="note-card" href="/zh/notes/diagnosis-action-gap">
+            <div class="note-card-media">
+              <img src="/assets/notes/diagnosis-action-gap.jpg" alt="Diagnosis to action network fracture" width="1344" height="756" loading="lazy" />
+            </div>
+            <div class="note-card-body">
+              <div class="note-card-meta">
+                <span class="pill pill-amber" data-i18n="home.n3.cat">诊断与行动鸿沟</span>
+                <span class="mono" style="font-size:11.5px;color:var(--text-color-kumo-subtle);">03</span>
+              </div>
+              <h3 class="note-card-title" data-i18n="home.n3.t">查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？</h3>
+              <p class="note-card-deck" data-i18n="home.n3.d">第 38 局记下同一上游却相差 58 万美元，拆解 GPT-6.3-Astra、Meta Muse 与 DeepSeek 1214 的行为分化。</p>
+            </div>
+          </a>
+        </div>
+
+        <div class="home-notes-more">
+          <a class="home-note-mini" href="/zh/notes/generational-evolution">
+            <span class="home-note-mini-k" data-i18n="home.n4.cat">代际演进 · 04</span>
+            <span class="home-note-mini-t" data-i18n="home.n4.t">显微镜下的模型代际跃迁：7 组同系 64 局配对减法 →</span>
+          </a>
+          <a class="home-note-mini" href="/zh/notes/cold-takeover-silent-migration">
+            <span class="home-note-mini-k" data-i18n="home.n5.cat">冷接管与迁移 · 05</span>
+            <span class="home-note-mini-t" data-i18n="home.n5.t">没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款亏损？ →</span>
+          </a>
+          <a class="home-note-mini" href="/zh/notes/benchmark-design-verification">
+            <span class="home-note-mini-k" data-i18n="home.n6.cat">基准方法论 · 06</span>
+            <span class="home-note-mini-t" data-i18n="home.n6.t">如何造一个无法刷分、且能 0.0000 确定性重放的 Agent 基准？ →</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 · Quick Start & Citation -->
+    <section class="section" id="resources">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-head-text">
+            <h2 class="section-title" data-i18n="home.qs.title">本地运行或引用 SPOF-Bench</h2>
+          </div>
+          <a class="btn btn-sm" href="/submit" data-i18n="home.qs.guide">完整运行指南 →</a>
+        </div>
+
+        <div class="kumo-layer-card" style="margin-bottom:16px;">
+          <div class="kumo-layer-head">
+            <span class="mono" style="color:var(--text-color-kumo-default);">快速开始</span>
+            <button type="button" class="btn btn-sm" data-copy-target="home-quickstart" data-i18n="copy.btn">复制</button>
+          </div>
+          <div class="kumo-layer-primary flush">
+            <pre id="home-quickstart" class="code-block" style="box-shadow:none;border-radius:0;">pip install "spof-bench[inspect]"
+inspect eval spof_bench/spofbench_mini_v07 --model openai/gpt-4o-mini</pre>
+          </div>
+        </div>
+
+        <div class="kumo-layer-card">
+          <div class="kumo-layer-head">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="mono" style="color:var(--text-color-kumo-default);">BibTeX</span>
+              <a class="pill pill-accent" style="text-decoration:none;" href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">DOI: 10.5281/zenodo.25221039 ↗</a>
+            </div>
+            <button type="button" class="btn btn-sm" data-copy-target="home-bibtex" data-i18n="copy.bibtex">复制 BibTeX</button>
+          </div>
+          <div class="kumo-layer-primary flush">
+            <pre id="home-bibtex" class="code-block" style="box-shadow:none;border-radius:0;">@misc{zhu2026spofbench,
+  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},
+  author       = {Zhu, Zidan},
+  organization = {Universal Artificial Intelligence Research Institute Inc},
+  publisher    = {Zenodo},
+  year         = {2026},
+  month        = dec,
+  doi          = {10.5281/zenodo.25221039},
+  url          = {https://doi.org/10.5281/zenodo.25221039},
+  note         = {Concept DOI (all versions); v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, deterministic replay suite, and interactive leaderboard at https://spof-bench.uairi.org/}
+}</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <div class="brand-cluster">
+            <a class="uairi-parent-link" style="padding:0;" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+              <span style="color:var(--text-color-kumo-strong);font-weight:600;">UAIRI</span>
+            </a>
+            <span class="brand-sep">/</span>
+            <span style="font-weight:600;color:var(--text-color-kumo-strong);">SPOF-Bench 0.7</span>
+          </div>
+          <div class="footer-brand-org" data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute</div>
+          <a class="footer-brand-contact" href="mailto:contact@uairi.org">contact@uairi.org</a>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.benchmark">评测基准</div>
+          <div class="footer-links">
+            <a href="/zh" data-i18n="nav.leaderboard">榜单</a>
+            <a href="/zh/models" data-i18n="nav.models">模型档案</a>
+            <a href="/replays" data-i18n="nav.replays">案例回放</a>
+            <a href="/submit" data-i18n="nav.submit">运行与提交</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.research">研究与方法</div>
+          <div class="footer-links">
+            <a href="/zh/notes" data-i18n="nav.notes">研究笔记</a>
+            <a href="/play" data-i18n="nav.play">亲自试一局</a>
+            <a href="/methodology" data-i18n="nav.methodology">评测方法</a>
+            <a href="/cited-by" data-i18n="nav.citedBy">外部引用</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.project">项目链接</div>
+          <div class="footer-links">
+            <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
+            <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
+            <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc.</span>
+        <div class="footer-data-links">
+          <a href="/data/benchmark_data.json" data-i18n="footer.rawData">榜单 JSON</a>
+          <a href="/data/replays_data.json" data-i18n="footer.rawReplays">回放 JSON</a>
+          <a href="/data/citations.json" data-i18n="footer.citationsJson">引用 JSON</a>
+          <a href="/llms.txt">llms.txt</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/common.js"></script>
+  <script src="/assets/i18n.js"></script>
+  <script src="/assets/leaderboard.js"></script>
+  <script type="module" src="/assets/spof-three-loader.js"></script>
+</body>
+</html>

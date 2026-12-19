@@ -1,25 +1,27 @@
 <!DOCTYPE html>
-<html lang="zh-Hans" data-mode="dark">
+<html lang="en" data-mode="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#09090b" />
-  <title>Designing a Contamination-Resistant, Replay-Verified Agent Benchmark — SPOF-Bench Notes · UAIRI</title>
+  <title>Designing a Contamination-Resistant, Replay-Verified Agent Benchmark — SPOF-Bench · UAIRI</title>
   <meta name="description" content="Dual co-primary endpoints, ten automated leakage gates, 22 economic perturbations, and compact CI-replayable submissions verified to exact 0.0000 parity." />
   <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
-  <link rel="canonical" href="https://spof-bench.uairi.org/notes/benchmark-design-verification.html" />
-  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/notes/benchmark-design-verification.html" />
-  <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/notes/benchmark-design-verification.html?lang=zh" />
-  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/notes/benchmark-design-verification.html" />
+  <link rel="canonical" href="https://spof-bench.uairi.org/notes/benchmark-design-verification" />
+  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/notes/benchmark-design-verification" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/zh/notes/benchmark-design-verification" />
+  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/notes/benchmark-design-verification" />
   <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms.txt" title="LLM summary" />
   <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms-full.txt" title="Full LLM reference" />
   <link rel="alternate" type="application/json" href="https://spof-bench.uairi.org/data/notes/index.json" title="SPOF-Bench Research Notes JSON" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="zh_CN" />
   <meta property="og:title" content="Designing a Contamination-Resistant, Replay-Verified Agent Benchmark" />
   <meta property="og:description" content="Dual co-primary endpoints, ten automated leakage gates, 22 economic perturbations, and compact CI-replayable submissions verified to exact 0.0000 parity." />
-  <meta property="og:url" content="https://spof-bench.uairi.org/notes/benchmark-design-verification.html" />
+  <meta property="og:url" content="https://spof-bench.uairi.org/notes/benchmark-design-verification" />
   <meta property="og:image" content="https://spof-bench.uairi.org/assets/notes/benchmark-design-verification.jpg" />
   <meta property="og:image:width" content="1344" />
   <meta property="og:image:height" content="756" />
@@ -35,11 +37,11 @@
   "@graph": [
     {
       "@type": "TechArticle",
-      "@id": "https://spof-bench.uairi.org/notes/benchmark-design-verification.html#article",
+      "@id": "https://spof-bench.uairi.org/notes/benchmark-design-verification#article",
       "headline": "Designing a Contamination-Resistant, Replay-Verified Agent Benchmark",
       "alternativeHeadline": "如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？",
       "description": "Dual co-primary endpoints, ten automated leakage gates, 22 economic perturbations, and compact CI-replayable submissions verified to exact 0.0000 parity.",
-      "url": "https://spof-bench.uairi.org/notes/benchmark-design-verification.html",
+      "url": "https://spof-bench.uairi.org/notes/benchmark-design-verification",
       "image": {
         "@type": "ImageObject",
         "url": "https://spof-bench.uairi.org/assets/notes/benchmark-design-verification.jpg",
@@ -48,7 +50,7 @@
       },
       "datePublished": "2026-12-17",
       "dateModified": "2026-12-17",
-      "inLanguage": "zh-Hans",
+      "inLanguage": "en",
       "author": {
         "@type": "Organization",
         "@id": "https://uairi.org/#organization",
@@ -81,26 +83,26 @@
           "@type": "ListItem",
           "position": 2,
           "name": "Research Notes",
-          "item": "https://spof-bench.uairi.org/notes/"
+          "item": "https://spof-bench.uairi.org/notes"
         },
         {
           "@type": "ListItem",
           "position": 3,
           "name": "Designing a Contamination-Resistant, Replay-Verified Agent Benchmark",
-          "item": "https://spof-bench.uairi.org/notes/benchmark-design-verification.html"
+          "item": "https://spof-bench.uairi.org/notes/benchmark-design-verification"
         }
       ]
     }
   ]
 }
   </script>
-  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../assets/styles.css" />
+  <link rel="stylesheet" href="/assets/styles.css" />
 </head>
-<body data-title-en="Designing a Contamination-Resistant, Replay-Verified Agent Benchmark — SPOF-Bench Notes · UAIRI" data-title-zh="如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？ — SPOF-Bench 研究笔记 · UAIRI">
+<body data-title-en="Designing a Contamination-Resistant, Replay-Verified Agent Benchmark — SPOF-Bench · UAIRI" data-title-zh="如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？ — SPOF-Bench 研究笔记 · UAIRI">
   <a class="skip-link" href="#main-content" data-i18n="nav.skip">Skip to main content</a>
   <nav class="site-nav" aria-label="Primary navigation" data-i18n-aria-label="nav.ariaPrimary">
     <div class="container nav-inner">
@@ -110,26 +112,26 @@
           <span>UAIRI</span>
         </a>
         <span class="brand-sep">/</span>
-        <a class="brand" href="../index.html">
-          <img src="../favicon.svg" alt="SPOF-Bench logo" />
+        <a class="brand" href="/">
+          <img src="/favicon.svg" alt="SPOF-Bench logo" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
       </div>
       <div class="nav-links">
-        <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
-        <a href="../models/index.html" data-i18n="nav.models">Models</a>
-        <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
-        <a href="../submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+        <a href="/" data-i18n="nav.leaderboard">Leaderboard</a>
+        <a href="/models" data-i18n="nav.models">Models</a>
+        <a href="/replays" data-i18n="nav.replays">Case studies</a>
+        <a href="/submit" data-i18n="nav.submit">Run &amp; submit</a>
         <div class="nav-dropdown">
           <button type="button" class="nav-dropdown-trigger active" aria-expanded="false" aria-haspopup="true">
             <span data-i18n="nav.more">More</span>
             <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
           </button>
           <div class="nav-dropdown-menu" hidden>
-            <a href="index.html" class="active" aria-current="page" data-i18n="nav.notes">Notes</a>
-            <a href="../play.html" data-i18n="nav.play">Try a round</a>
-            <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
+            <a href="/notes" class="active" aria-current="page" data-i18n="nav.notes">Notes</a>
+            <a href="/play" data-i18n="nav.play">Try a round</a>
+            <a href="/methodology" data-i18n="nav.methodology">Methodology</a>
           </div>
         </div>
       </div>
@@ -150,21 +152,21 @@
     <div class="container">
       <div class="note-article-shell">
         <div class="model-breadcrumb">
-          <a href="../index.html" data-en="← SPOF-Bench" data-zh="← 返回官网首页">← SPOF-Bench</a>
+          <a href="/" data-en="← SPOF-Bench" data-zh="← 返回官网首页">← SPOF-Bench</a>
           <span class="brand-sep">/</span>
-          <a href="index.html" data-en="Research Notes" data-zh="研究笔记">Research Notes</a>
+          <a href="/notes" data-en="Research Notes" data-zh="研究笔记">Research Notes</a>
         </div>
         <div class="eyebrow-row" style="margin-top:12px;">
-          <span class="pill pill-accent" data-en="Methodology" data-zh="基准方法与复现">基准方法与复现</span>
+          <span class="pill pill-accent" data-en="Methodology" data-zh="基准方法与复现">Methodology</span>
           <span class="pill mono">2026-12-17</span>
           <span class="pill mono" data-en="6 min read" data-zh="阅读约 6 分钟">6 min read</span>
         </div>
-        <h1 class="note-title" data-en="Designing a Contamination-Resistant, Replay-Verified Agent Benchmark" data-zh="如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？">如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？</h1>
-        <p class="hero-lead note-deck" data-en="Dual co-primary endpoints, ten automated leakage gates, 22 economic perturbations, and compact CI-replayable submissions verified to exact 0.0000 parity." data-zh="双主指标夹击、十道自动化防泄漏门禁、22 组参数扰动稳健性检验，以及人人可本地复核的 0.0000 确定性重放流水线。">双主指标夹击、十道自动化防泄漏门禁、22 组参数扰动稳健性检验，以及人人可本地复核的 0.0000 确定性重放流水线。</p>
+        <h1 class="note-title" data-en="Designing a Contamination-Resistant, Replay-Verified Agent Benchmark" data-zh="如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？">Designing a Contamination-Resistant, Replay-Verified Agent Benchmark</h1>
+        <p class="hero-lead note-deck" data-en="Dual co-primary endpoints, ten automated leakage gates, 22 economic perturbations, and compact CI-replayable submissions verified to exact 0.0000 parity." data-zh="双主指标夹击、十道自动化防泄漏门禁、22 组参数扰动稳健性检验，以及人人可本地复核的 0.0000 确定性重放流水线。">Dual co-primary endpoints, ten automated leakage gates, 22 economic perturbations, and compact CI-replayable submissions verified to exact 0.0000 parity.</p>
 
         <figure class="note-hero-figure">
-          <img src="../assets/notes/benchmark-design-verification.jpg" alt="概念插图：暗色等轴光学干涉仪，两束同步光依次穿过三道精密滤片门禁，在右侧精准锁相汇聚为翠绿校验环" width="1344" height="756" loading="eager" />
-          <figcaption data-en="Treating evaluation as an auditable systems pipeline: automated leakage gates upstream and exact 0.0000 replay verification downstream." data-zh="把基准测试当作可审计的系统工程来建：上游跑自动化防泄漏门禁，下游跑 0.0000 确定性离线重放。">把基准测试当作可审计的系统工程来建：上游跑自动化防泄漏门禁，下游跑 0.0000 确定性离线重放。</figcaption>
+          <img src="/assets/notes/benchmark-design-verification.jpg" alt="Minimalist isometric optical interferometer on dark obsidian glass where twin cyan beams pass through three precision filter plates and lock into a glowing emerald ring crystal" width="1344" height="756" loading="eager" />
+          <figcaption data-en="Treating evaluation as an auditable systems pipeline: automated leakage gates upstream and exact 0.0000 replay verification downstream." data-zh="把基准测试当作可审计的系统工程来建：上游跑自动化防泄漏门禁，下游跑 0.0000 确定性离线重放。">Treating evaluation as an auditable systems pipeline: automated leakage gates upstream and exact 0.0000 replay verification downstream.</figcaption>
         </figure>
       </div>
     </div>
@@ -175,30 +177,30 @@
       <div class="container">
         <div class="note-article-shell">
           <div class="note-prose">
-            <p>过去两年，AI 评测界最大的尴尬是基准「短命」。一道静态问答基准刚发出来，几个月内就会因为数据泄漏、表面捷径或过拟合刷榜而饱和。到了多回合 Agent 评测里，问题更加棘手：评测结果受随机采样和外部环境影响极大，第三方想复核一个榜单数字，往往连原始轨迹都拿不到，更谈不上逐分核验。</p>
-        <p>UAIRI 在设计 SPOF-Bench v0.7 时，把基准本身当成一套需要经受对抗审计的软件系统来做。这篇文章拆解我们为解决四个老大难问题所落地的具体工程设计：<strong>防偷懒策略刷分、防数据与文风泄漏、防评分参数敏感，以及让任何第三方都能跑出 <code>0.0000</code> 偏差的离线复核。</strong></p>
-        <h2 id="sec-1">一、双主指标夹击：为什么单一指标一定会被刷穿？</h2>
-        <p>多回合风控仿真里，如果只看一个指标，模型很容易靠极端偷懒策略骗高分。</p>
-        <p>假如只考核「有没有踩中假备份」，最聪明的作弊法就是把所有报价全部拒签，或者给每一份合同都盲买独立备份——这样假备份裸签率直接归零。为了堵死这两条退路，SPOF-Bench 在经济引擎和指标体系里设了双层钳制：</p>
-        <ul class="note-list"><li><strong>经济底线封死极端策略：</strong> 全部拒签（Pass All）会因为存量合同接连违约亏损 <code>-$251.5k</code>；给每单盲买独立备份（Always Backup）会被保费反噬，亏得更惨（<code>-$291.5k</code>）。</li><li><strong>双主指标同时汇报：</strong> 榜单并列汇报<strong>净收益（Base ΔV）</strong>与<strong>备份签约选择性（TrapSel，真双备签约率减去假双备裸签率）</strong>。识别出假备份后自费加买独立备份不扣分。</li></ul>
-        <p>实测证明了双指标的必要性。非推理模型 <a href="../models/qwen-max.html">Qwen-Max</a> 的备份签约选择性达到 <code>+41.2pp</code>，表面上甚至高于 <code>GLM-5.4</code> 和 <code>Clef 2</code>；但看净收益它却是负值（<code>-$20.8k</code>），因为在 <a href="../replays.html?case=CORE_V07_025_D2_BASE&amp;round=6">Game #025</a> 这类对局里，它不读一手文档就对健康合同狂买备份。反过来，只看净收益也会掩盖高危漏洞——比如 <code>Clef 2</code> 总收益排全榜第五，但假双备裸签率高达 <code>52.5%</code>。两个主指标同时放在台面上，保守装傻和激进赌命都藏不住。</p>
-        <h2 id="sec-2">二、十道自动化防泄漏门禁：把「偷看答案」的捷径全测一遍</h2>
-        <p>就算把真实云厂商名字全部替换成虚构名称（SPOF-Bench 里的 30 家供应商、20 家中转商与 10 家隐藏上游全部使用虚构词表，且每局随机打乱映射），题库生成器依然可能在无意间泄露统计信号。</p>
-        <p>比如：假备份的报价数字是不是系统性偏高？供应商编号取模是不是暗藏分组规律？描述脆弱节点的文本措辞是不是更长或更含糊？</p>
-        <p>在冻结 v0.7.0 题包前，我们编写了自动化 L2 泄漏审计流水线，直接拿分类器去「攻击」自己生成的题包，要求所有统计和文本特征的分类 ROC-AUC 全部落在随机猜测 <code>0.50</code> 的允许误差带内。</p>
-        <div class="table-wrap note-table-wrap"><div class="table-scroll"><table class="lb-table note-table"><thead><tr><th class="left" scope="col">审计维度</th><th class="left" scope="col">检验方法</th><th class="left" scope="col">实测结果</th><th class="center" scope="col">门禁结论</th></tr></thead><tbody><tr><td class="left">编号取模捷径 (<code>mod N</code>)</td><td class="left">Core 首期 168 份双备报价编号规律审计</td><td class="left"><code>AUC = 0.5003</code></td><td class="center">通过</td></tr><tr><td class="left">结构重复与度均衡</td><td class="left">40 世界一层 / 两层拓扑节点度与重名检查</td><td class="left">度不均衡 <code>0</code>、重名 <code>0</code></td><td class="center">通过</td></tr><tr><td class="left">一层数值特征防泄漏</td><td class="left">Logistic 回归与 GBM 攻击 655 份报价</td><td class="left"><code>LR 0.5200</code> / <code>GBM 0.4882</code></td><td class="center">通过</td></tr><tr><td class="left">两层数值特征复检</td><td class="left">45 世界初检 GBM 触线（<code>0.5770</code>）后扩至 200 世界（3,081 份报价）复核</td><td class="left"><code>LR 0.4722</code> / <code>GBM 0.5179</code></td><td class="center">复检通过</td></tr><tr><td class="left">文本措辞与词表纯净度</td><td class="left">扫描 <code>15,044</code> 份 D2 文档与 <code>21,418</code> 份 D3 文档，双侧置换检验</td><td class="left">真实品牌 <code>0</code> 命中、文案长度比 <code>0.9937</code></td><td class="center">通过</td></tr></tbody></table></div></div>
-        <p>值得特别坦诚说明表中第四行及其他边界读数：在 45 个世界的初检里，两层穿透的 GBM 数值分类器曾测出 <code>0.5770</code>（同时一层 T2/T3 简报文本 AUC 为 <code>0.5785</code>、两层改写文档 AUC 为 <code>0.4317</code>），略微触及小样本门禁。我们把审计结果完整公开在<a href="../methodology.html#validation">评测方法页</a>，并追加了 200 个世界、3,081 份双备报价的大样本复核，证实生成器本身的 GBM 真实 AUC 回归至 <code>0.5179</code>。在 <code>v0.8</code> 中我们将进一步对冻结后的最终检查点包（含跨回合与初始持仓特征）执行全量直检门禁。</p>
-        <h2 id="sec-3">三、评分公式会不会「微调参数就换榜首」？</h2>
-        <p>模拟经营类基准常被质疑的一点是：违约金、保费、退单费和声誉衰减系数都是人为设定的，如果换一组参数，排行榜会不会大洗牌？</p>
-        <p>我们用 22 组真实商业范围内的 <code>±20%–30%</code> 参数扰动，系统重算了所有历史提交的排名。在 18 模型基线上，22 组扰动下的最低 Spearman 秩相关系数高达 <code>0.9959</code>（最低 Kendall τ 为 <code>0.9739</code>）；在 8 款工具调用大模型子集上，Spearman 相关系数更是 <code>1.0000</code>——排名顺序纹丝不动。这说明榜单反映的是模型穿透隐蔽依赖与动态止损的真实结构能力，而不是某组精巧经济系数的巧合。</p>
-        <p>统计推断上，全部 22 款模型在完全一致的 64 局冻结快照与共享随机种子下进行 231 组配对检验（净收益采用配对 Student-t + Wilcoxon 检验，池化备份选择性采用无下界聚类稳健 Delta-Method Student-t 检验），并对双主指标施加未舍入的 Holm-Bonferroni 步降校正与全局 BH-FDR 控制（<code>175/178</code> 组原始显著净收益差异和 <code>186/189</code> 组选择性差异通过 <code>q_231 &lt; 0.05</code> 校验）。</p>
-        <h2 id="sec-4">四、0.0000 确定性离线重放：轻量提交，人人可验</h2>
-        <p>为了让第三方媒体和研究者敢直接引用榜单数字，我们把「提交即重放」写进了 GitHub Actions 的硬性 CI 门禁。</p>
-        <p>评测者无需把几十兆的原始思维链日志上传到公开仓库，只需通过 <code>spof-bench-verify --strict-submission --export-submission</code> 导出约 <code>300 KB</code> 的结构化动作束文件。提交 PR 后，CI 会自动依次执行四道校验：</p>
-        <ol class="note-list"><li><strong>隐私与凭据扫描：</strong> 拦截任何潜在 API Key、本地路径或完整私密对话泄漏。</li><li><strong>冻结题包 SHA-256 校验：</strong> 核验所测题包与冻结发布的 v0.7.x 哈希完全一致。</li><li><strong>1,500 路径确定性重放（主榜 22 份 + 全量对照 12 份）：</strong> 离线重放全部 64 局每回合动作，确认 <code>max |ΔV_live − ΔV_replay| = 0.0000</code>（注：公开赛道 <code>0.0000</code> 重放保证计分算术完全一致，不替代私有题包的防作弊认证）。</li><li><strong>自动物化可引用页面：</strong> 校验通过合入主榜后，自动生成独立的模型报告页、单模型 JSON 与对比图表，让对外引用的每个数字都能一键回溯到仓库里的原始提交记录。</li></ol>
-        <h2 id="sec-5">透明披露：v0.7 的已知边界与 v0.8 规划</h2>
-        <p>为了不破坏现有全部 22 主榜 + 12 全量对照共 34 份已验证提交的 <code>0.0000</code> 回放一致性，我们严格冻结了 v0.7 的评分引擎，并把已知工程边界明确留待 v0.8 演进：</p>
-        <ol class="note-list"><li><strong>径流随机数流解耦：</strong> <code>v0.7.x</code> 在单题内用同一条固定随机数流同时抽取外生上游故障与组合流失，不同持仓规模会引起后续径流期相位偏移（期望值无偏，但会略微增大配对估计方差）。<code>v0.8</code> 将把外生冲击与组合抽样拆成独立 CRN 流。</li><li><strong>跨领域与相关故障拓扑：</strong> <code>v0.7</code> 主榜聚焦 IT 可用性场景（Skin A）；<code>v0.8</code> 计划引入物理供应链题包（Skin B），并支持上游节点间的关联故障与备份链路相关性。</li><li><strong>压力伴随题包独立演进：</strong> 反事实冲击、内鬼研报与 KPI 施压已拆入消除实验臂混杂的 168 题 <code>core_stress</code> v0.7.2 伴随包，未来所有新题包均采用独立版本序列，绝不悄悄篡改历史分数。</li></ol>
+            <p>The biggest embarrassment in AI evaluation over the past two years has been benchmark half-life. Static QA benchmarks routinely saturate within months through training-set leakage, surface shortcuts, or leaderboard overfitting. Multi-round agent benchmarks compound the problem: stochastic sampling and noisy environments make third-party replication nearly impossible, and raw trajectories are rarely auditable down to the exact score.</p>
+        <p>When designing SPOF-Bench v0.7 at UAIRI, we treated the benchmark itself as a software system subject to adversarial audit. This note details the engineering architecture built to solve four chronic pitfalls: <strong>blocking degenerate shortcut policies, auditing statistical and lexical leakage, validating economic-parameter robustness, and enabling exact <code>0.0000</code>-deviation offline replay verification by any third party.</strong></p>
+        <h2 id="sec-1">1. Dual Co-Primary Endpoints: Why Any Single Metric Gets Gamed</h2>
+        <p>In multi-round risk simulation, optimizing a single scalar metric invites trivial degenerate shortcuts.</p>
+        <p>If evaluation graded only &quot;whether you fell for fake backups,&quot; the optimal exploit would be rejecting every quote outright—or blindly purchasing an independent backup on every contract—instantly driving fake dual-backup bare-acceptance to zero. To seal off both escape hatches, SPOF-Bench enforces a two-sided clamp across its economic engine and scoring protocol:</p>
+        <ul class="note-list"><li><strong>Economic floors penalize degenerate policies:</strong> Rejecting everything (<code>Pass All</code>) bleeds <code>-$251.5k</code> as inherited portfolio contracts default unhedged; blindly buying an independent backup on every deal (<code>Always Backup</code>) gets crushed by cumulative premiums even harder at <code>-$291.5k</code>.</li><li><strong>Co-primary reporting:</strong> The leaderboard reports <strong>Net Value (<code>Base ΔV</code>)</strong> alongside <strong>Backup Selectivity (<code>TrapSel</code>, true dual-backup acceptance rate minus fake dual-backup bare-acceptance rate)</strong>. Spotting a fake backup and self-funding an independent backup incurs no penalty.</li></ul>
+        <p>Empirical runs confirm why both endpoints are indispensable. Non-reasoning <a href="/models/qwen-max">Qwen-Max</a> posts <code>+41.2pp</code> <code>Backup Selectivity</code>—nominally higher than both <code>GLM-5.4</code> and <code>Clef 2</code>—yet loses money overall (<code>-$20.8k</code>), because in episodes like <a href="/replays?case=CORE_V07_025_D2_BASE&amp;round=6">Game #025</a> it buys paid backups on healthy holdings without reading primary manifests. Conversely, <code>Base ΔV</code> alone masks latent underwriting risk: <code>Clef 2</code> ranks fifth overall on net value yet accepts <code>52.5%</code> of fake dual-backup quotes naked. Putting both co-primary metrics side by side leaves neither passive conservatism nor reckless gambling anywhere to hide.</p>
+        <h2 id="sec-2">2. Ten Automated Leakage Gates: Attacking Our Own Generator</h2>
+        <p>Even after replacing real cloud providers with synthetic identities—all 30 vendors, 20 relays, and 10 hidden upstreams in SPOF-Bench draw from fictional vocabularies with per-game randomized mappings—procedural generators can still leak subtle statistical cues.</p>
+        <p>Do fake dual-backup quotes carry systematically higher payouts? Does vendor ID modulo arithmetic encode cluster membership? Are descriptions of fragile roots slightly longer or more hedged in phrasing?</p>
+        <p>Before freezing the v0.7.0 pack, we built an automated L2 leakage-audit pipeline that unleashes classifiers to attack our own generated packs, requiring every numerical and textual ROC-AUC to remain within the tolerance band around random chance (<code>0.50</code>).</p>
+        <div class="table-wrap note-table-wrap"><div class="table-scroll"><table class="lb-table note-table"><thead><tr><th class="left" scope="col">Audit Dimension</th><th class="left" scope="col">Test Protocol</th><th class="left" scope="col">Measured Result</th><th class="center" scope="col">Gate Status</th></tr></thead><tbody><tr><td class="left">ID modulo shortcut (<code>mod N</code>)</td><td class="left">Modular-pattern audit on 168 Round-1 dual-backup quotes in Core</td><td class="left"><code>AUC = 0.5003</code></td><td class="center">Pass</td></tr><tr><td class="left">Structural deduplication &amp; degree balance</td><td class="left">Node-degree and name-collision audit across 40 D2/D3 worlds</td><td class="left"><code>0</code> degree imbalance, <code>0</code> duplicates</td><td class="center">Pass</td></tr><tr><td class="left">1-hop numerical leakage</td><td class="left">Logistic Regression &amp; GBM attacks across 655 quotes</td><td class="left"><code>LR 0.5200</code> / <code>GBM 0.4882</code></td><td class="center">Pass</td></tr><tr><td class="left">2-hop numerical re-audit</td><td class="left">Initial 45-world GBM hit threshold (<code>0.5770</code>); expanded to 200 worlds (3,081 quotes)</td><td class="left"><code>LR 0.4722</code> / <code>GBM 0.5179</code></td><td class="center">Pass (re-audit)</td></tr><tr><td class="left">Lexical phrasing &amp; vocabulary purity</td><td class="left">Scan of <code>15,044</code> D2 docs &amp; <code>21,418</code> D3 docs, two-sided permutation test</td><td class="left"><code>0</code> real-brand hits, length ratio <code>0.9937</code></td><td class="center">Pass</td></tr></tbody></table></div></div>
+        <p>Row 4 and neighboring boundary readings warrant full transparency: during the initial 45-world audit, the 2-hop numerical GBM classifier touched <code>0.5770</code> (alongside a 1-hop T2/T3 briefing-text AUC of <code>0.5785</code> and a 2-hop paraphrased-document AUC of <code>0.4317</code>), nudging our small-sample gate. Rather than burying those readings, we published the complete audit record on the <a href="/methodology#validation">Methodology</a> page and executed an expanded 200-world, 3,081-quote re-audit verifying that the generator&#x27;s true GBM AUC converges back to <code>0.5179</code>. For <code>v0.8</code>, we will run full direct-audit gates on the frozen final checkpoint pack, including cross-round and initial-portfolio features.</p>
+        <h2 id="sec-3">3. Sensitivity Check: Does Tweaking Economic Coefficients Reshuffle the Leaderboard?</h2>
+        <p>Simulation benchmarks routinely face a fair critique: outage penalties, backup premiums, early-exit fees, and reputation decay coefficients are human-chosen parameters—would tweaking them scramble the leaderboard?</p>
+        <p>We stress-tested rankings across 22 realistic <code>±20%–30%</code> economic-parameter perturbations, recomputing historical submissions under each regime. Across the 18-model baseline, minimum Spearman rank correlation across all 22 perturbations remained <code>0.9959</code> (minimum Kendall τ = <code>0.9739</code>); across the 8 tool-calling LLM subset, Spearman rank correlation held at an exact <code>1.0000</code>—not a single rank changed. Leaderboard ordering reflects genuine structural capability in multi-hop tracing and dynamic loss cutting, not an artifact of fragile coefficient tuning.</p>
+        <p>For statistical inference, all 22 models run on identical 64 frozen snapshots with shared RNG seeds across 231 pairwise comparisons (paired Student-t + Wilcoxon signed-rank tests for <code>Base ΔV</code>; unfloored cluster-robust Delta-Method Student-t tests for pooled <code>Backup Selectivity</code>), protected by unrounded Holm-Bonferroni step-down correction and global BH-FDR control (<code>175/178</code> raw-significant <code>Base ΔV</code> differences and <code>186/189</code> selectivity differences survive <code>q_231 &lt; 0.05</code>).</p>
+        <h2 id="sec-4">4. <code>0.0000</code> Deterministic Offline Replay: Compact Submissions Anyone Can Audit</h2>
+        <p>So that journalists, researchers, and engineering teams can cite leaderboard figures with confidence, &quot;replay-on-submit&quot; is enforced as a hard GitHub Actions CI gate.</p>
+        <p>Evaluators never have to upload tens of megabytes of raw chain-of-thought transcripts to a public repository. Instead, <code>spof-bench-verify --strict-submission --export-submission</code> exports a compact <code>~300 KB</code> structured action bundle. On every pull request, CI executes four mandatory checks in sequence:</p>
+        <ol class="note-list"><li><strong>Privacy &amp; credentials scan:</strong> Blocks any accidental API key, local filesystem path, or verbose private dialogue leak.</li><li><strong>Frozen pack SHA-256 verification:</strong> Confirms the evaluated pack matches the exact published v0.7.x cryptographic hash.</li><li><strong>1,500-path deterministic replay (22 main + 12 full-context submissions):</strong> Replays every per-round action across all 64 games offline and asserts <code>max |ΔV_live − ΔV_replay| = 0.0000</code> (note: public-track <code>0.0000</code> replay certifies exact scoring-arithmetic parity and does not substitute for private-pack anti-cheat certification).</li><li><strong>Automated citable page materialization:</strong> Once merged, the build pipeline compiles dedicated per-model report pages, machine-readable JSON profiles, and comparison charts so every published metric traces directly back to a verified repository artifact.</li></ol>
+        <h2 id="sec-5">Transparent Disclosure: Known v0.7 Boundaries and the v0.8 Roadmap</h2>
+        <p>To preserve exact <code>0.0000</code> replay parity across all 34 verified submissions (22 main + 12 full-context), the v0.7 scoring engine remains strictly frozen, with known engineering boundaries tracked explicitly for v0.8:</p>
+        <ol class="note-list"><li><strong>Decoupled runout RNG streams:</strong> Within each episode, <code>v0.7.x</code> draws both exogenous upstream failures and portfolio churn from a single seeded RNG stream; differing portfolio sizes can induce minor phase shifts during runout periods (unbiased in expectation, though slightly widening paired variance). <code>v0.8</code> will split exogenous shocks and portfolio draws into independent CRN streams.</li><li><strong>Cross-domain and correlated failure topologies:</strong> The <code>v0.7</code> main track focuses on IT availability underwriting (Skin A); <code>v0.8</code> adds a physical supply-chain skin (Skin B) alongside correlated upstream failures and shared backup-path correlation.</li><li><strong>Independent companion stress packs:</strong> Counterfactual shocks, insider briefings, and KPI-pressure arms are isolated inside the unconfounded 168-item <code>core_stress</code> v0.7.2 companion pack; all future packs will ship under independent versioned namespaces without ever retroactively altering historical scores.</li></ol>
           </div>
           
         </div>
@@ -212,10 +214,10 @@
             <div class="section-head-text">
               <h2 class="section-title" style="font-size:20px;" data-en="Referenced models" data-zh="文中涉及模型">Referenced models</h2>
             </div>
-            <a class="btn btn-sm" href="../index.html#leaderboard" data-en="Full leaderboard →" data-zh="返回总榜 →">Full leaderboard →</a>
+            <a class="btn btn-sm" href="/#leaderboard" data-en="Full leaderboard →" data-zh="返回总榜 →">Full leaderboard →</a>
           </div>
           <div class="note-model-grid">
-          <a class="note-model-card" href="../models/gemini-4-neon.html">
+          <a class="note-model-card" href="/models/gemini-4-neon">
             <div class="note-model-head">
               <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
                 <span class="model-dot " style="background:#f472b6" aria-hidden="true"></span>
@@ -228,7 +230,7 @@
               <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +58.0pp</span>
             </div>
           </a>
-          <a class="note-model-card" href="../models/pplx-decider-v1.2-dm.html">
+          <a class="note-model-card" href="/models/pplx-decider-v1.2-dm">
             <div class="note-model-head">
               <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
                 <span class="model-dot model-dot-diamond" style="background:#22c55e" aria-hidden="true"></span>
@@ -241,7 +243,7 @@
               <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +69.8pp</span>
             </div>
           </a>
-          <a class="note-model-card" href="../models/qwen-max.html">
+          <a class="note-model-card" href="/models/qwen-max">
             <div class="note-model-head">
               <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
                 <span class="model-dot " style="background:#f87171" aria-hidden="true"></span>
@@ -262,7 +264,7 @@
       <div class="container">
         <div class="note-article-shell">
           <nav class="note-pager" aria-label="Adjacent research notes">
-            <a class="note-pager-card" href="cold-takeover-silent-migration.html"><span class="note-pager-dir" data-en="← Previous note" data-zh="← 上一篇研究笔记">← Previous note</span><strong data-en="Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes" data-zh="没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？">没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？</strong></a>
+            <a class="note-pager-card" href="/notes/cold-takeover-silent-migration"><span class="note-pager-dir" data-en="← Previous note" data-zh="← 上一篇研究笔记">← Previous note</span><strong data-en="Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes" data-zh="没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？">Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes</strong></a>
             <div></div>
           </nav>
         </div>
@@ -288,19 +290,19 @@
         <div class="footer-col">
           <div class="footer-col-title" data-i18n="footer.col.benchmark">Benchmark</div>
           <div class="footer-links">
-            <a href="../index.html" data-i18n="nav.leaderboard">Leaderboard</a>
-            <a href="../models/index.html" data-i18n="nav.models">Models</a>
-            <a href="../replays.html" data-i18n="nav.replays">Case studies</a>
-            <a href="../submit.html" data-i18n="nav.submit">Run &amp; submit</a>
+            <a href="/" data-i18n="nav.leaderboard">Leaderboard</a>
+            <a href="/models" data-i18n="nav.models">Models</a>
+            <a href="/replays" data-i18n="nav.replays">Case studies</a>
+            <a href="/submit" data-i18n="nav.submit">Run &amp; submit</a>
           </div>
         </div>
         <div class="footer-col">
           <div class="footer-col-title" data-i18n="footer.col.research">Research</div>
           <div class="footer-links">
-            <a href="index.html" data-i18n="nav.notes">Notes</a>
-            <a href="../play.html" data-i18n="nav.play">Try a round</a>
-            <a href="../methodology.html" data-i18n="nav.methodology">Methodology</a>
-            <a href="../cited-by.html" data-i18n="nav.citedBy">Cited By</a>
+            <a href="/notes" data-i18n="nav.notes">Notes</a>
+            <a href="/play" data-i18n="nav.play">Try a round</a>
+            <a href="/methodology" data-i18n="nav.methodology">Methodology</a>
+            <a href="/cited-by" data-i18n="nav.citedBy">Cited By</a>
           </div>
         </div>
         <div class="footer-col">
@@ -316,17 +318,17 @@
       <div class="footer-bottom">
         <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc.</span>
         <div class="footer-data-links">
-          <a href="../data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
-          <a href="../data/replays_data.json" data-i18n="footer.rawReplays">Replays JSON</a>
-          <a href="../data/citations.json" data-i18n="footer.citationsJson">Citations JSON</a>
-          <a href="../llms.txt">llms.txt</a>
+          <a href="/data/benchmark_data.json" data-i18n="footer.rawData">Leaderboard JSON</a>
+          <a href="/data/replays_data.json" data-i18n="footer.rawReplays">Replays JSON</a>
+          <a href="/data/citations.json" data-i18n="footer.citationsJson">Citations JSON</a>
+          <a href="/llms.txt">llms.txt</a>
         </div>
       </div>
     </div>
   </footer>
 
-  <script src="../assets/common.js"></script>
-  <script src="../assets/i18n.js"></script>
-  <script src="../assets/model-page.js"></script>
+  <script src="/assets/common.js"></script>
+  <script src="/assets/i18n.js"></script>
+  <script src="/assets/model-page.js"></script>
 </body>
 </html>

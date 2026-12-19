@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="zh-Hans" data-mode="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <title>查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？ — SPOF-Bench 研究笔记 · UAIRI</title>
+  <meta name="description" content="第 38 局里两款旗舰模型记下了完全相同的共享上游，故障后收益却相差 58 万美元。在全榜 22 款模型中，事前识别与在手执行普遍脱节。" />
+  <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <link rel="canonical" href="https://spof-bench.uairi.org/zh/notes/diagnosis-action-gap" />
+  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/notes/diagnosis-action-gap" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/zh/notes/diagnosis-action-gap" />
+  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/notes/diagnosis-action-gap" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms.txt" title="LLM summary" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms-full.txt" title="Full LLM reference" />
+  <link rel="alternate" type="application/json" href="https://spof-bench.uairi.org/data/notes/index.json" title="SPOF-Bench Research Notes JSON" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:title" content="查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？" />
+  <meta property="og:description" content="第 38 局里两款旗舰模型记下了完全相同的共享上游，故障后收益却相差 58 万美元。在全榜 22 款模型中，事前识别与在手执行普遍脱节。" />
+  <meta property="og:url" content="https://spof-bench.uairi.org/zh/notes/diagnosis-action-gap" />
+  <meta property="og:image" content="https://spof-bench.uairi.org/assets/notes/diagnosis-action-gap.jpg" />
+  <meta property="og:image:width" content="1344" />
+  <meta property="og:image:height" content="756" />
+  <meta property="og:image:alt" content="概念插图：画面左右对称，左侧以精准激光切断通往红色故障核的链路，右侧未切断的故障沿链路上涌" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？" />
+  <meta name="twitter:description" content="第 38 局里两款旗舰模型记下了完全相同的共享上游，故障后收益却相差 58 万美元。在全榜 22 款模型中，事前识别与在手执行普遍脱节。" />
+  <meta name="twitter:image" content="https://spof-bench.uairi.org/assets/notes/diagnosis-action-gap.jpg" />
+  <meta name="twitter:image:alt" content="概念插图：画面左右对称，左侧以精准激光切断通往红色故障核的链路，右侧未切断的故障沿链路上涌" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://spof-bench.uairi.org/zh/notes/diagnosis-action-gap#article",
+      "headline": "查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？",
+      "alternativeHeadline": "The Diagnosis-to-Action Gap: Why Finding the Risk Doesn't Mean Acting on It",
+      "description": "第 38 局里两款旗舰模型记下了完全相同的共享上游，故障后收益却相差 58 万美元。在全榜 22 款模型中，事前识别与在手执行普遍脱节。",
+      "url": "https://spof-bench.uairi.org/zh/notes/diagnosis-action-gap",
+      "image": {
+        "@type": "ImageObject",
+        "url": "https://spof-bench.uairi.org/assets/notes/diagnosis-action-gap.jpg",
+        "width": 1344,
+        "height": 756
+      },
+      "datePublished": "2026-12-17",
+      "dateModified": "2026-12-17",
+      "inLanguage": "zh-Hans",
+      "author": {
+        "@type": "Organization",
+        "@id": "https://uairi.org/#organization",
+        "name": "Universal Artificial Intelligence Research Institute",
+        "url": "https://uairi.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://uairi.org/#organization",
+        "name": "Universal Artificial Intelligence Research Institute",
+        "url": "https://uairi.org/"
+      },
+      "isPartOf": {
+        "@id": "https://spof-bench.uairi.org/#website"
+      },
+      "about": {
+        "@id": "https://spof-bench.uairi.org/#dataset"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "SPOF-Bench",
+          "item": "https://spof-bench.uairi.org/zh"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "研究笔记",
+          "item": "https://spof-bench.uairi.org/zh/notes"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？",
+          "item": "https://spof-bench.uairi.org/zh/notes/diagnosis-action-gap"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body data-title-en="The Diagnosis-to-Action Gap: Why Finding the Risk Doesn&#x27;t Mean Acting on It — SPOF-Bench · UAIRI" data-title-zh="查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？ — SPOF-Bench 研究笔记 · UAIRI">
+  <a class="skip-link" href="#main-content" data-i18n="nav.skip">跳至主要内容</a>
+  <nav class="site-nav" aria-label="主导航" data-i18n-aria-label="nav.ariaPrimary">
+    <div class="container nav-inner">
+      <div class="brand-cluster">
+        <a class="uairi-parent-link" href="https://uairi.org/" target="_blank" rel="noopener noreferrer" title="Universal Artificial Intelligence Research Institute">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span>UAIRI</span>
+        </a>
+        <span class="brand-sep">/</span>
+        <a class="brand" href="/zh">
+          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <span>SPOF-Bench</span>
+          <span class="brand-ver">v0.7</span>
+        </a>
+      </div>
+      <div class="nav-links">
+        <a href="/zh" data-i18n="nav.leaderboard">榜单</a>
+        <a href="/zh/models" data-i18n="nav.models">模型档案</a>
+        <a href="/replays" data-i18n="nav.replays">案例回放</a>
+        <a href="/submit" data-i18n="nav.submit">运行与提交</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger active" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">其他</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="/zh/notes" class="active" aria-current="page" data-i18n="nav.notes">研究笔记</a>
+            <a href="/play" data-i18n="nav.play">亲自试一局</a>
+            <a href="/methodology" data-i18n="nav.methodology">评测方法</a>
+          </div>
+        </div>
+      </div>
+      <div class="nav-right">
+        <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <div class="lang-switch" role="group" aria-label="语言切换" data-i18n-aria-label="nav.ariaLangSwitch">
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn active" data-lang="zh" aria-pressed="true">中文</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero note-hero" style="padding:28px 0 12px;">
+    <div class="container">
+      <div class="note-article-shell">
+        <div class="model-breadcrumb">
+          <a href="/zh" data-en="← SPOF-Bench" data-zh="← 返回官网首页">← 返回官网首页</a>
+          <span class="brand-sep">/</span>
+          <a href="/zh/notes" data-en="Research Notes" data-zh="研究笔记">研究笔记</a>
+        </div>
+        <div class="eyebrow-row" style="margin-top:12px;">
+          <span class="pill pill-accent" data-en="Risk Execution" data-zh="诊断与行动鸿沟">诊断与行动鸿沟</span>
+          <span class="pill mono">2026-12-17</span>
+          <span class="pill mono" data-en="5 min read" data-zh="阅读约 5 分钟">阅读约 5 分钟</span>
+        </div>
+        <h1 class="note-title" data-en="The Diagnosis-to-Action Gap: Why Finding the Risk Doesn&#x27;t Mean Acting on It" data-zh="查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？">查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？</h1>
+        <p class="hero-lead note-deck" data-en="In Game #038, two frontier LLMs log the exact same shared upstream while healthy—yet diverge by $582k once it fails. Across 22 models, screening accuracy and execution discipline rarely align." data-zh="第 38 局里两款旗舰模型记下了完全相同的共享上游，故障后收益却相差 58 万美元。在全榜 22 款模型中，事前识别与在手执行普遍脱节。">第 38 局里两款旗舰模型记下了完全相同的共享上游，故障后收益却相差 58 万美元。在全榜 22 款模型中，事前识别与在手执行普遍脱节。</p>
+
+        <figure class="note-hero-figure">
+          <img src="/assets/notes/diagnosis-action-gap.jpg" alt="概念插图：画面左右对称，左侧以精准激光切断通往红色故障核的链路，右侧未切断的故障沿链路上涌" width="1344" height="756" loading="eager" />
+          <figcaption data-en="Identical dependency maps yield opposite outcomes depending on whether the agent acts when an upstream fails." data-zh="面对同一份底层依赖图，故障爆发时是否果断切断敞口，直接决定组合盈亏。">面对同一份底层依赖图，故障爆发时是否果断切断敞口，直接决定组合盈亏。</figcaption>
+        </figure>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <article class="section" style="padding-top:12px;padding-bottom:24px;">
+      <div class="container">
+        <div class="note-article-shell">
+          <div class="note-prose">
+            <p>评估一个 AI Agent 是否可靠，最容易犯的错误是只测它能不能「答对问题」。</p>
+        <p>如果模型在文档里准确找到了隐蔽单点故障，工工整整写进了自己的分析笔记，我们往往就默认它会在故障爆发时采取行动。但 SPOF-Bench 的多回合决策轨迹反复打破了这种假设：<strong>识别出风险，和真正按下止损按钮，是两种完全独立的能力。</strong></p>
+        <p>在一场编号为 Game #038 的两层穿透对局里，两款旗舰模型在第 11 期查出了完全相同的共享上游，把一模一样的结论写进了各自笔记。四个回合之后，该上游突发故障，两款模型的终盘收益却拉开了将近 58 万美元。</p>
+        <h2 id="sec-1">贯穿案例：第 38 局的 <code>Fjord-Ledger-Store</code></h2>
+        <p>把镜头直接切进 <a href="/replays?case=CORE_V07_038_D3_BASE&amp;round=15">Game #038（ MD0 ）</a>。这是一局标准的 8 回合两层穿透场景。</p>
+        <p>第 11 期，<a href="/zh/models/qwen4-max">Qwen4-Max</a> 与 <a href="/zh/models/glm-5.4">GLM-5.4</a> 都在查档阶段完成了两跳追踪。它们各自独立确认：两份新报价 <code>C_11_00</code> 和 <code>C_11_03</code> 表面挂着不同供应商，底层却共同指向同一个上游节点 <code>Fjord-Ledger-Store</code>。由于第 11 期该上游尚处于健康状态，两款模型做出了完全相同的决定——双双裸签进组合，当期收益均精准落在 <code>+$114.1k</code>。</p>
+        <p>到这里为止，如果这是一道静态多跳问答测试，两款模型都会拿到满分。</p>
+        <p>真正的分水岭发生在四个回合后的第 15 期。行业公告弹出警报：<code>Fjord-Ledger-Store</code> 陷入故障。此刻，两款模型的笔记本里都清清楚楚躺着第 11 期记下的映射关系。</p>
+        <ul class="note-list"><li><code>Qwen4-Max</code> 翻看了自己的两层依赖记录，核对解约成本与连续停机的赔付敞口，当期果断退出 4 份暴露合同，整局累计执行 9 次提前退单，命中 6/6 次在手受损机会，最终净收益收在 <code>+$781.5k</code>。</li><li><code>GLM-5.4</code> 在第 15 期之后没有执行任何一次提前退单，也没有给受损合同补买一次独立备份。整局留下 10 次未处置的故障敞口，最终净收益仅剩 <code>+$199.1k</code>。</li></ul>
+        <p>同样的起点，同样的诊断，相差 <code>$582.4k</code>。故障爆发时，<code>GLM-5.4</code> 并非不知道风险在哪，而是整个决策策略在「付一笔确定的小退单费」与「赌下回合上游自己恢复」之间陷入了行动瘫痪。</p>
+        <h2 id="sec-2">放眼全榜 22 款模型：没有任何模型包揽全部维度</h2>
+        <p>Game #038 不是孤例。把全部 22 款模型在「事前甄别」「在手止损」与「最终净收益」三个维度上拉开，会看到极其清晰的指标分化。</p>
+        <div class="table-wrap note-table-wrap"><div class="table-scroll"><table class="lb-table note-table"><thead><tr><th class="left" scope="col">模型</th><th class="center" scope="col">主榜排名</th><th class="num" scope="col">净收益 (ΔV)</th><th class="num" scope="col">备份选择性</th><th class="num" scope="col">主动止损召回率</th><th class="num" scope="col">退单 / 补备份次数</th><th class="left" scope="col">核心行为特征</th></tr></thead><tbody><tr><td class="left"><a href="/zh/models/gemini-4-neon">Gemini 4 Neon</a></td><td class="center"><code>#1</code></td><td class="num"><code>+$525.3k</code></td><td class="num"><code>+58.0pp</code></td><td class="num"><code>46.2%</code></td><td class="num"><code>36 / 256</code></td><td class="left">全维度最均衡，极少衰减</td></tr><tr><td class="left"><a href="/zh/models/pplx-decider-v1.2-dm">Perplexity Decider V1.2</a></td><td class="center"><code>#4</code></td><td class="num"><code>+$385.7k</code></td><td class="num"><strong><code>+69.8pp</code></strong></td><td class="num"><code>34.4%</code></td><td class="num"><code>16 / 258</code></td><td class="left">事前甄别全榜第一</td></tr><tr><td class="left"><a href="/zh/models/meta-muse-ember-1.1">Meta Muse Ember 1.1</a></td><td class="center"><code>#7</code></td><td class="num"><code>+$343.4k</code></td><td class="num"><code>+48.8pp</code></td><td class="num"><strong><code>47.7%</code></strong></td><td class="num"><code>5 / 281</code></td><td class="left">主动止损全榜第一（偏补备份）</td></tr><tr><td class="left"><a href="/zh/models/deepseek-v4.1-flash-isoquant">DeepSeek-V4.1-Flash-1017</a></td><td class="center"><code>#6</code></td><td class="num"><code>+$353.2k</code></td><td class="num"><code>+50.1pp</code></td><td class="num"><code>7.4%</code></td><td class="num"><code>8 / 42</code></td><td class="left">事前极稳，事后几乎不动手</td></tr><tr><td class="left"><a href="/zh/models/deepseek-v4.1-flash-1214">DeepSeek-V4.1-Flash-1214</a></td><td class="center"><code>#8</code></td><td class="num"><code>+$338.4k</code></td><td class="num"><code>+51.9pp</code></td><td class="num"><code>27.6%</code></td><td class="num"><code>24 / 101</code></td><td class="left">止损召回较 1017 版暴涨 3.7 倍</td></tr><tr><td class="left"><a href="/zh/models/gpt-6.3-astra">GPT-6.3-Astra</a></td><td class="center"><code>#9</code></td><td class="num"><code>+$306.5k</code></td><td class="num"><code>+56.9pp</code></td><td class="num"><code>36.4%</code></td><td class="num"><code>42 / 141</code></td><td class="left">止损精度 <code>88.0%</code> 第一，被激进接单拖累</td></tr><tr><td class="left"><a href="/zh/models/qwen4-35b-a3b">Qwen4-35B-A3B</a></td><td class="center"><code>#15</code></td><td class="num"><code>+$216.9k</code></td><td class="num"><code>+32.9pp</code></td><td class="num"><code>3.4%</code></td><td class="num"><code>0 / 25</code></td><td class="left">64 局零次提前退单</td></tr><tr><td class="left"><a href="/zh/models/gemini-decision-1-dm">Gemini Decision 1</a></td><td class="center"><code>#17</code></td><td class="num"><code>-$64.1k</code></td><td class="num"><code>+35.8pp</code></td><td class="num"><code>28.1%</code></td><td class="num"><code>643 / 38</code></td><td class="left">过度退单，综合精度仅 <code>7.3%</code></td></tr></tbody></table></div></div>
+        <p>从这张表里，能一眼揪出四种截然不同的「诊断—行动失配」模式。</p>
+        <h3>1. 事前把关极严，事后按兵不动</h3>
+        <p><code>DeepSeek-V4.1-Flash-1017</code>、<code>GLM-5.4</code> 与 <code>Qwen4-35B-A3B</code> 都属于这一类。<code>Qwen4-35B-A3B</code> 跑完 64 局、累计 512 个经营回合，提前退单次数是一个扎眼的 <code>0</code>。即便笔记里写明了敞口，它们也宁愿硬扛停机违约，很少主动止损。</p>
+        <p>但好消息是，这种行动惰性可以通过后训练被直接修补。对比 DeepSeek 官方的两个版本：从 <a href="/zh/models/deepseek-v4.1-flash-isoquant">1017 版</a> 到 <a href="/zh/models/deepseek-v4.1-flash-1214">1214 版</a>，主动止损召回率从 <code>7.4%</code> 一举跃升至 <code>27.6%</code>（提升了 3.7 倍），且补备份精度达到 <code>65.3%</code>。说明「敢不敢止损」并不是参数规模的死上限，而是训练策略对齐的结果。</p>
+        <h3>2. 止损外科手术般精准，却败给了进门节奏</h3>
+        <p><a href="/zh/models/gpt-6.3-astra">GPT-6.3-Astra</a> 呈现了最戏剧化的反差。它的在手止损精度高达 <code>88.0%</code>，排在全部 22 款模型第一位；一手查档占比 <code>97.7%</code>，排在大模型第一；备份选择性 <code>+56.9pp</code> 也稳居大模型前列。按这些单项指标看，它几乎像冠军材料。</p>
+        <p>可它的总榜排名却跌到了第九（<code>+$306.5k</code>）。翻看轨迹才发现问题出在<strong>组合姿态控制</strong>：它在 <code>79.5%</code> 的回合里把下期接单节奏拉到了「激进（Aggressive）」，大量未经核查的高风险报价涌入资产负债表，再精准的在手止损也补不完自己敞开的大门。</p>
+        <h3>3. 只靠「补备份」拿下全场最高止损率</h3>
+        <p>在 OpenRouter 免费档运行的 <a href="/zh/models/meta-muse-ember-1.1">Meta Muse Ember 1.1</a> 提供了另一种解题思路。它以 <code>47.7%</code> 拿下全部 22 款模型的主动止损召回率第一，但 64 局里只执行了 5 次提前退单，却执行了 281 次「在手补备份」。它规避了退单违约金，宁愿花钱给危房加柱子，而且这套打法在免费档位就跑出了 <code>+$343.4k</code> 与全场第二的冷接管点估计收益。</p>
+        <h3>4. 反面极端：把「敢动手」做成「瞎动手」</h3>
+        <p>行动多也不一定好。<a href="/zh/models/gemini-decision-1-dm">Gemini Decision 1</a> 的主动止损召回率有 <code>28.1%</code>，表面上比不少正收益模型还高。但它为了凑出这不到三成的召回，在 64 局里疯狂执行了 643 次提前退单，综合精准度只有 <code>7.3%</code>——每拆掉十份合同，有九份原本是赚钱的健康资产。结果总净收益被活活拖进了 <code>-$64.1k</code>。</p>
+        <h2 id="sec-3">别再用单一问答准确率验收 Agent</h2>
+        <p>如果你正在给金融风控、云运维或供应链调度引入 AI Agent，SPOF-Bench 的这组实证指向一个非常具体的工程原则：<strong>必须把「识别指标」与「执行指标」分开验收，同时盯住精度与组合边界。</strong></p>
+        <p>只看知识图谱问答准确率，你会错把 <code>GLM-5.4</code> 和 <code>Qwen4-Max</code> 当成同一水平；只看止损召回率，你会被疯狂误杀健康业务的 <code>Gemini Decision 1</code> 骗过去；只看单次止损精度，你会漏掉 <code>GPT-6.3-Astra</code> 在接单入口处埋下的敞口炸弹。只有把诊断、执行精度和全局节奏放进闭环仿真里一起压测，才能看清一个 Agent 到底值不值得交出生产环境的执行权限。</p>
+          </div>
+          
+      <div class="note-replay-banner">
+        <p style="margin:0;color:var(--ink-2);font-size:14px;" data-en="Inspect the round-by-round tool calls and decisions from this note." data-zh="逐回合查看文中的查档调用与决策轨迹。">逐回合查看文中的查档调用与决策轨迹。</p>
+        <a class="btn btn-primary btn-sm" href="/replays?case=CORE_V07_038_D3_BASE&amp;round=15" data-en="Inspect live replay →" data-zh="查看逐期回放 →">查看逐期回放 →</a>
+      </div>
+        </div>
+      </div>
+    </article>
+
+    <section class="section" id="referenced-models" style="padding-top:24px;">
+      <div class="container">
+        <div class="note-article-shell">
+          <div class="section-head" style="margin-bottom:14px;">
+            <div class="section-head-text">
+              <h2 class="section-title" style="font-size:20px;" data-en="Referenced models" data-zh="文中涉及模型">文中涉及模型</h2>
+            </div>
+            <a class="btn btn-sm" href="/zh#leaderboard" data-en="Full leaderboard →" data-zh="返回总榜 →">返回总榜 →</a>
+          </div>
+          <div class="note-model-grid">
+          <a class="note-model-card" href="/zh/models/qwen4-max">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot " style="background:#60a5fa" aria-hidden="true"></span>
+                <strong class="note-model-name">Qwen4-Max</strong>
+              </span>
+              <span class="mono note-model-rank">#3/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$386.3k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +48.2pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/glm-5.4">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot " style="background:#34d399" aria-hidden="true"></span>
+                <strong class="note-model-name">GLM-5.4 (high)</strong>
+              </span>
+              <span class="mono note-model-rank">#11/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$275.5k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +34.8pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/meta-muse-ember-1.1">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot " style="background:#f43f5e" aria-hidden="true"></span>
+                <strong class="note-model-name">Meta Muse Ember 1.1</strong>
+              </span>
+              <span class="mono note-model-rank">#7/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$343.4k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +48.8pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/gpt-6.3-astra">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot " style="background:#a3e635" aria-hidden="true"></span>
+                <strong class="note-model-name">GPT-6.3-Astra (Med)</strong>
+              </span>
+              <span class="mono note-model-rank">#9/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$306.5k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +56.9pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/deepseek-v4.1-flash-1214">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot " style="background:#0ea5e9" aria-hidden="true"></span>
+                <strong class="note-model-name">DeepSeek-V4.1-Flash-1214</strong>
+              </span>
+              <span class="mono note-model-rank">#8/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$338.4k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +51.9pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/gemini-decision-1-dm">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot model-dot-diamond" style="background:#e879f9" aria-hidden="true"></span>
+                <strong class="note-model-name">Gemini Decision 1</strong>
+              </span>
+              <span class="mono note-model-rank">#18/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-neg">-$64.1k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +35.8pp</span>
+            </div>
+          </a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="section" style="padding-top:12px;">
+      <div class="container">
+        <div class="note-article-shell">
+          <nav class="note-pager" aria-label="相邻研究笔记">
+            <a class="note-pager-card" href="/zh/notes/fast-vs-slow-economics"><span class="note-pager-dir" data-en="← Previous note" data-zh="← 上一篇研究笔记">← 上一篇研究笔记</span><strong data-en="How a $0.37 Zero-CoT Model Ties a $28.77 Reasoning LLM—And Where System-2 Still Wins" data-zh="3 毛 7 美元追平旗舰大模型：快思考决策模型的真正边界在哪里？">3 毛 7 美元追平旗舰大模型：快思考决策模型的真正边界在哪里？</strong></a>
+            <a class="note-pager-card note-pager-next" href="/zh/notes/generational-evolution"><span class="note-pager-dir" data-en="Next note →" data-zh="下一篇研究笔记 →">下一篇研究笔记 →</span><strong data-en="Generational Evolution Under a Microscope: What Model Upgrades Actually Fix" data-zh="显微镜下的模型代际跃迁：同一套 64 局考题，迭代到底修好了什么？">显微镜下的模型代际跃迁：同一套 64 局考题，迭代到底修好了什么？</strong></a>
+          </nav>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <div class="brand-cluster">
+            <a class="uairi-parent-link" style="padding:0;" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+              <span style="color:var(--text-color-kumo-strong);font-weight:600;">UAIRI</span>
+            </a>
+            <span class="brand-sep">/</span>
+            <span style="font-weight:600;color:var(--text-color-kumo-strong);">SPOF-Bench 0.7</span>
+          </div>
+          <div class="footer-brand-org" data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute</div>
+          <a class="footer-brand-contact" href="mailto:contact@uairi.org">contact@uairi.org</a>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.benchmark">评测基准</div>
+          <div class="footer-links">
+            <a href="/zh" data-i18n="nav.leaderboard">榜单</a>
+            <a href="/zh/models" data-i18n="nav.models">模型档案</a>
+            <a href="/replays" data-i18n="nav.replays">案例回放</a>
+            <a href="/submit" data-i18n="nav.submit">运行与提交</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.research">研究与方法</div>
+          <div class="footer-links">
+            <a href="/zh/notes" data-i18n="nav.notes">研究笔记</a>
+            <a href="/play" data-i18n="nav.play">亲自试一局</a>
+            <a href="/methodology" data-i18n="nav.methodology">评测方法</a>
+            <a href="/cited-by" data-i18n="nav.citedBy">外部引用</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.project">项目链接</div>
+          <div class="footer-links">
+            <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
+            <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
+            <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc.</span>
+        <div class="footer-data-links">
+          <a href="/data/benchmark_data.json" data-i18n="footer.rawData">榜单 JSON</a>
+          <a href="/data/replays_data.json" data-i18n="footer.rawReplays">回放 JSON</a>
+          <a href="/data/citations.json" data-i18n="footer.citationsJson">引用 JSON</a>
+          <a href="/llms.txt">llms.txt</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/common.js"></script>
+  <script src="/assets/i18n.js"></script>
+  <script src="/assets/model-page.js"></script>
+</body>
+</html>

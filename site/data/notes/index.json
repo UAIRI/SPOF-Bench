@@ -17,7 +17,8 @@
       "deck_zh": "12 款决策型模型的全量披露平均信息红利显著为正（+$41.6k，p = 0.044），但两极分化剧烈：5 款在两层穿透上点估计倒挂，其中 GPT-6 Luna 在全量直读下触发显著恐慌崩溃（-$102.4k，p < 0.0001）。",
       "hero_image": "context-distraction.jpg",
       "hero_image_url": "https://spof-bench.uairi.org/assets/notes/context-distraction.jpg",
-      "canonical_url": "https://spof-bench.uairi.org/notes/context-distraction.html",
+      "canonical_url": "https://spof-bench.uairi.org/notes/context-distraction",
+      "zh_url": "https://spof-bench.uairi.org/zh/notes/context-distraction",
       "featured_models": [
         "clef-2-dm",
         "clef-flash-dm",
@@ -26,7 +27,8 @@
         "gpt-6-luna-decisions-dm"
       ],
       "featured_replay": null,
-      "source_file": "docs/notes/01-context-distraction.md"
+      "source_file": "docs/notes/01-context-distraction.md",
+      "source_file_en": "docs/notes/en/01-context-distraction.md"
     },
     {
       "slug": "fast-vs-slow-economics",
@@ -41,7 +43,8 @@
       "deck_zh": "同等 4–5 次查档预算下，Perplexity Decider V1.2 以不到四毛钱追平 Qwen4-Max 并拿下选择性第一；慢思考旗舰则在两层静默迁移与冷接管上守住壁垒。",
       "hero_image": "fast-vs-slow-economics.jpg",
       "hero_image_url": "https://spof-bench.uairi.org/assets/notes/fast-vs-slow-economics.jpg",
-      "canonical_url": "https://spof-bench.uairi.org/notes/fast-vs-slow-economics.html",
+      "canonical_url": "https://spof-bench.uairi.org/notes/fast-vs-slow-economics",
+      "zh_url": "https://spof-bench.uairi.org/zh/notes/fast-vs-slow-economics",
       "featured_models": [
         "pplx-decider-v1.2-dm",
         "gemini-4-neon",
@@ -51,7 +54,8 @@
         "meta-muse-ember-1.1"
       ],
       "featured_replay": null,
-      "source_file": "docs/notes/02-fast-vs-slow-economics.md"
+      "source_file": "docs/notes/02-fast-vs-slow-economics.md",
+      "source_file_en": "docs/notes/en/02-fast-vs-slow-economics.md"
     },
     {
       "slug": "diagnosis-action-gap",
@@ -66,7 +70,8 @@
       "deck_zh": "第 38 局里两款旗舰模型记下了完全相同的共享上游，故障后收益却相差 58 万美元。在全榜 22 款模型中，事前识别与在手执行普遍脱节。",
       "hero_image": "diagnosis-action-gap.jpg",
       "hero_image_url": "https://spof-bench.uairi.org/assets/notes/diagnosis-action-gap.jpg",
-      "canonical_url": "https://spof-bench.uairi.org/notes/diagnosis-action-gap.html",
+      "canonical_url": "https://spof-bench.uairi.org/notes/diagnosis-action-gap",
+      "zh_url": "https://spof-bench.uairi.org/zh/notes/diagnosis-action-gap",
       "featured_models": [
         "qwen4-max",
         "glm-5.4",
@@ -76,7 +81,8 @@
         "gemini-decision-1-dm"
       ],
       "featured_replay": "CORE_V07_038_D3_BASE&round=15",
-      "source_file": "docs/notes/03-diagnosis-action-gap.md"
+      "source_file": "docs/notes/03-diagnosis-action-gap.md",
+      "source_file_en": "docs/notes/en/03-diagnosis-action-gap.md"
     },
     {
       "slug": "generational-evolution",
@@ -91,7 +97,8 @@
       "deck_zh": "把 7 组同系新旧版本放在相同 64 局种子上直接做减法，会发现每次「涨分」背后修好的底层毛病完全不同。",
       "hero_image": "generational-evolution.jpg",
       "hero_image_url": "https://spof-bench.uairi.org/assets/notes/generational-evolution.jpg",
-      "canonical_url": "https://spof-bench.uairi.org/notes/generational-evolution.html",
+      "canonical_url": "https://spof-bench.uairi.org/notes/generational-evolution",
+      "zh_url": "https://spof-bench.uairi.org/zh/notes/generational-evolution",
       "featured_models": [
         "gemini-decision-2-dm",
         "gemini-decision-1-dm",
@@ -102,7 +109,8 @@
         "jev-1.14.0-dm"
       ],
       "featured_replay": null,
-      "source_file": "docs/notes/04-generational-evolution.md"
+      "source_file": "docs/notes/04-generational-evolution.md",
+      "source_file_en": "docs/notes/en/04-generational-evolution.md"
     },
     {
       "slug": "cold-takeover-silent-migration",
@@ -117,7 +125,8 @@
       "deck_zh": "拿掉交接笔记（探索性 n=4 切片）或中途发生两层供应商重路由后，多数模型陷入亏损或大幅衰减；Gemini 4 Neon 与 Drex Max V2 领跑两层收益保持率。",
       "hero_image": "cold-takeover-silent-migration.jpg",
       "hero_image_url": "https://spof-bench.uairi.org/assets/notes/cold-takeover-silent-migration.jpg",
-      "canonical_url": "https://spof-bench.uairi.org/notes/cold-takeover-silent-migration.html",
+      "canonical_url": "https://spof-bench.uairi.org/notes/cold-takeover-silent-migration",
+      "zh_url": "https://spof-bench.uairi.org/zh/notes/cold-takeover-silent-migration",
       "featured_models": [
         "claude-opus-5.5",
         "gemini-4-neon",
@@ -126,7 +135,8 @@
         "glm-5.4"
       ],
       "featured_replay": "CORE_V07_051_D3_BASE&round=11",
-      "source_file": "docs/notes/05-cold-takeover-silent-migration.md"
+      "source_file": "docs/notes/05-cold-takeover-silent-migration.md",
+      "source_file_en": "docs/notes/en/05-cold-takeover-silent-migration.md"
     },
     {
       "slug": "benchmark-design-verification",
@@ -141,14 +151,16 @@
       "deck_zh": "双主指标夹击、十道自动化防泄漏门禁、22 组参数扰动稳健性检验，以及人人可本地复核的 0.0000 确定性重放流水线。",
       "hero_image": "benchmark-design-verification.jpg",
       "hero_image_url": "https://spof-bench.uairi.org/assets/notes/benchmark-design-verification.jpg",
-      "canonical_url": "https://spof-bench.uairi.org/notes/benchmark-design-verification.html",
+      "canonical_url": "https://spof-bench.uairi.org/notes/benchmark-design-verification",
+      "zh_url": "https://spof-bench.uairi.org/zh/notes/benchmark-design-verification",
       "featured_models": [
         "gemini-4-neon",
         "pplx-decider-v1.2-dm",
         "qwen-max"
       ],
       "featured_replay": null,
-      "source_file": "docs/notes/06-benchmark-design-verification.md"
+      "source_file": "docs/notes/06-benchmark-design-verification.md",
+      "source_file_en": "docs/notes/en/06-benchmark-design-verification.md"
     }
   ]
 }

@@ -2,9 +2,11 @@
   "schema_version": "spofbench_model_report_v1",
   "benchmark_version": "v0.7.0",
   "updated": "2026-12-19",
-  "canonical_url": "https://spof-bench.uairi.org/models/clef-flash-dm.html",
+  "canonical_url": "https://spof-bench.uairi.org/models/clef-flash-dm",
+  "zh_url": "https://spof-bench.uairi.org/zh/models/clef-flash-dm",
   "json_url": "https://spof-bench.uairi.org/data/models/clef-flash-dm.json",
   "chart_url": "https://spof-bench.uairi.org/assets/charts/clef-flash-dm.svg",
+  "og_image_url": "https://spof-bench.uairi.org/assets/og/clef-flash-dm.png",
   "rank_overall": 16,
   "n_models_overall": 22,
   "rank_protocol": 7,
@@ -362,7 +364,7 @@
         "ties": 0,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/clef-2-dm.html"
+      "peer_url": "https://spof-bench.uairi.org/models/clef-2-dm"
     },
     {
       "peer_key": "qwen4-35b-a3b",
@@ -390,7 +392,7 @@
         "ties": 0,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/qwen4-35b-a3b.html"
+      "peer_url": "https://spof-bench.uairi.org/models/qwen4-35b-a3b"
     },
     {
       "peer_key": "pplx-decider-v1.2-dm",
@@ -418,7 +420,7 @@
         "ties": 0,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm.html"
+      "peer_url": "https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm"
     },
     {
       "peer_key": "gemini-4-neon",
@@ -446,7 +448,7 @@
         "ties": 0,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/gemini-4-neon.html"
+      "peer_url": "https://spof-bench.uairi.org/models/gemini-4-neon"
     },
     {
       "peer_key": "qwen-max",
@@ -474,13 +476,13 @@
         "ties": 0,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/qwen-max.html"
+      "peer_url": "https://spof-bench.uairi.org/models/qwen-max"
     }
   ],
   "citations": {
-    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Clef Flash ranks #16/22 with Net Gain +$106.6k ± 45.0k (1-Hop +$154.5k, 2-Hop +$58.7k), Backup Selectivity +35.9pp, Active Loss-Cut Recall 21.8%. Updated 2026-12-19. https://spof-bench.uairi.org/models/clef-flash-dm.html",
-    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Clef Flash** | Interactive Decision Model (Mode A, B=4/5) | #16/22 | `+$106.6k ± 45.0k` | `+35.9pp` | `21.8%` | `+$154.5k` / `+$58.7k` | `$0.62` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Clef Flash)](https://spof-bench.uairi.org/models/clef-flash-dm.html) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
-    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Clef Flash (#16/22, +$106.6k ± 45.0k) at https://spof-bench.uairi.org/models/clef-flash-dm.html}\n}",
+    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Clef Flash ranks #16/22 with Net Gain +$106.6k ± 45.0k (1-Hop +$154.5k, 2-Hop +$58.7k), Backup Selectivity +35.9pp, Active Loss-Cut Recall 21.8%. Updated 2026-12-19. https://spof-bench.uairi.org/models/clef-flash-dm",
+    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Clef Flash** | Interactive Decision Model (Mode A, B=4/5) | #16/22 | `+$106.6k ± 45.0k` | `+35.9pp` | `21.8%` | `+$154.5k` / `+$58.7k` | `$0.62` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Clef Flash)](https://spof-bench.uairi.org/models/clef-flash-dm) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
+    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Clef Flash (#16/22, +$106.6k ± 45.0k) at https://spof-bench.uairi.org/models/clef-flash-dm}\n}",
     "cli_reproduce": "# Verify committed Clef Flash submission against frozen Core v0.7.0 pack (0.0000 parity)\nspof-bench-verify --pack core --eval results/submissions/clef-flash.submission.json --strict-submission\n\n# Paired statistical diff vs. primary baseline (Holm-Bonferroni + clustered bootstrap CI)\nspof-bench-report diff results/submissions/clef-flash.submission.json results/submissions/clef-2.submission.json"
   }
 }

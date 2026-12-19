@@ -112,25 +112,87 @@ def test_robots_headers_sitemap_and_llms_txt_aiseo_contracts() -> None:
     assert "X-Robots-Tag: all" in headers
 
     sitemap_root = ET.fromstring((SITE_DIR / "sitemap.xml").read_text(encoding="utf-8"))
-    ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+    ns = {
+        "sm": "http://www.sitemaps.org/schemas/sitemap/0.9",
+        "xhtml": "http://www.w3.org/1999/xhtml",
+    }
+    url_nodes = sitemap_root.findall("sm:url", ns)
     locs = {
         el.text.strip() for el in sitemap_root.findall("sm:url/sm:loc", ns) if el.text
     }
     for expected in (
         "https://spof-bench.uairi.org/",
-        "https://spof-bench.uairi.org/replays.html",
-        "https://spof-bench.uairi.org/play.html",
-        "https://spof-bench.uairi.org/methodology.html",
-        "https://spof-bench.uairi.org/submit.html",
-        "https://spof-bench.uairi.org/llms.txt",
-        "https://spof-bench.uairi.org/llms-full.txt",
-        "https://spof-bench.uairi.org/data/benchmark_data.json",
+        "https://spof-bench.uairi.org/zh",
+        "https://spof-bench.uairi.org/models",
+        "https://spof-bench.uairi.org/zh/models",
+        "https://spof-bench.uairi.org/notes",
+        "https://spof-bench.uairi.org/zh/notes",
+        "https://spof-bench.uairi.org/replays",
+        "https://spof-bench.uairi.org/play",
+        "https://spof-bench.uairi.org/methodology",
+        "https://spof-bench.uairi.org/submit",
+        "https://spof-bench.uairi.org/cited-by",
     ):
         assert expected in locs, f"Missing {expected} from sitemap.xml"
+
+    # Clean extensionless HTML URLs ONLY (no .html, no .txt/.json, no ?lang=zh)
+    for loc in locs:
+        assert not loc.endswith(".html"), f"Non-clean .html URL in sitemap: {loc}"
+        assert not loc.endswith((".txt", ".json")), (
+            f"Non-HTML asset URL should not be in sitemap: {loc}"
+        )
+        assert "?lang=zh" not in loc, f"Broken ?lang=zh in sitemap loc: {loc}"
+
+    for node in url_nodes:
+        loc_el = node.find("sm:loc", ns)
+        assert loc_el is not None and loc_el.text
+        loc = loc_el.text.strip()
+        links = {
+            lk.attrib.get("hreflang"): lk.attrib.get("href")
+            for lk in node.findall("xhtml:link", ns)
+        }
+        for href in links.values():
+            assert href is not None and "?lang=zh" not in href
+        if loc in {
+            "https://spof-bench.uairi.org/replays",
+            "https://spof-bench.uairi.org/play",
+            "https://spof-bench.uairi.org/methodology",
+            "https://spof-bench.uairi.org/submit",
+            "https://spof-bench.uairi.org/cited-by",
+        }:
+            assert not links, f"Utility page {loc} should not emit bilingual xhtml:link"
+        else:
+            assert set(links.keys()) == {"en", "zh-Hans", "x-default"}, (
+                f"Bilingual URL {loc} missing reciprocal hreflang links: {links}"
+            )
+            assert links["en"] in locs and links["zh-Hans"] in locs
 
     llms_txt = (SITE_DIR / "llms.txt").read_text(encoding="utf-8")
     assert "2D and 3D capability views" not in llms_txt
     assert "interactive 2D capability scatter plot" in llms_txt
+    assert "| Run Cost ($) |" in llms_txt
+    assert ".html)" not in llms_txt
+
+    llms_full = (SITE_DIR / "llms-full.txt").read_text(encoding="utf-8")
+    assert "Entity & Nomenclature Disambiguation" in llms_full
+    assert "| Run Cost ($) |" in llms_full
+    assert "12-Model Full-Context Ablation" in llms_full
+    assert "Game #038" in llms_full and "$582" in llms_full
+    assert "Frequently Asked Questions" in llms_full
+
+    # Static Chinese homepage & IndexNow verification key
+    zh_home = (SITE_DIR / "zh" / "index.html").read_text(encoding="utf-8")
+    assert '<html lang="zh-Hans"' in zh_home
+    assert 'rel="canonical" href="https://spof-bench.uairi.org/zh"' in zh_home
+    assert 'hreflang="en" href="https://spof-bench.uairi.org/"' in zh_home
+    assert 'hreflang="zh-Hans" href="https://spof-bench.uairi.org/zh"' in zh_home
+    assert _extract_jsonld_blocks(zh_home), "site/zh/index.html missing valid JSON-LD"
+
+    indexnow_keys = [
+        p for p in SITE_DIR.glob("*.txt") if re.fullmatch(r"[0-9a-f]{32}\.txt", p.name)
+    ]
+    assert len(indexnow_keys) == 1
+    assert indexnow_keys[0].read_text(encoding="utf-8").strip() == indexnow_keys[0].stem
 
 
 def test_mobile_styles_and_active_nav_centering_runtime(tmp_path: Path) -> None:

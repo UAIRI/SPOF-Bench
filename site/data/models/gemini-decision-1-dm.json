@@ -2,9 +2,11 @@
   "schema_version": "spofbench_model_report_v1",
   "benchmark_version": "v0.7.0",
   "updated": "2026-12-19",
-  "canonical_url": "https://spof-bench.uairi.org/models/gemini-decision-1-dm.html",
+  "canonical_url": "https://spof-bench.uairi.org/models/gemini-decision-1-dm",
+  "zh_url": "https://spof-bench.uairi.org/zh/models/gemini-decision-1-dm",
   "json_url": "https://spof-bench.uairi.org/data/models/gemini-decision-1-dm.json",
   "chart_url": "https://spof-bench.uairi.org/assets/charts/gemini-decision-1-dm.svg",
+  "og_image_url": "https://spof-bench.uairi.org/assets/og/gemini-decision-1-dm.png",
   "rank_overall": 18,
   "n_models_overall": 22,
   "rank_protocol": 8,
@@ -362,7 +364,7 @@
         "ties": 0,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/gemini-decision-2-dm.html"
+      "peer_url": "https://spof-bench.uairi.org/models/gemini-decision-2-dm"
     },
     {
       "peer_key": "gemini-4-neon",
@@ -390,7 +392,7 @@
         "ties": 0,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/gemini-4-neon.html"
+      "peer_url": "https://spof-bench.uairi.org/models/gemini-4-neon"
     },
     {
       "peer_key": "pplx-decider-v1.2-dm",
@@ -418,7 +420,7 @@
         "ties": 0,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm.html"
+      "peer_url": "https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm"
     },
     {
       "peer_key": "qwen-max",
@@ -446,7 +448,7 @@
         "ties": 0,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/qwen-max.html"
+      "peer_url": "https://spof-bench.uairi.org/models/qwen-max"
     },
     {
       "peer_key": "jev-1.14.0-dm",
@@ -474,13 +476,13 @@
         "ties": 0,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/jev-1.14.0-dm.html"
+      "peer_url": "https://spof-bench.uairi.org/models/jev-1.14.0-dm"
     }
   ],
   "citations": {
-    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Gemini Decision 1 ranks #18/22 with Net Gain -$64.1k ± 41.2k (1-Hop +$13.3k, 2-Hop -$141.5k), Backup Selectivity +35.8pp, Active Loss-Cut Recall 28.1%. Updated 2026-12-19. https://spof-bench.uairi.org/models/gemini-decision-1-dm.html",
-    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Gemini Decision 1** | Interactive Decision Model (Mode A, B=4/5) | #18/22 | `-$64.1k ± 41.2k` | `+35.8pp` | `28.1%` | `+$13.3k` / `-$141.5k` | `$1.32` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Gemini Decision 1)](https://spof-bench.uairi.org/models/gemini-decision-1-dm.html) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
-    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Gemini Decision 1 (#18/22, -$64.1k ± 41.2k) at https://spof-bench.uairi.org/models/gemini-decision-1-dm.html}\n}",
+    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Gemini Decision 1 ranks #18/22 with Net Gain -$64.1k ± 41.2k (1-Hop +$13.3k, 2-Hop -$141.5k), Backup Selectivity +35.8pp, Active Loss-Cut Recall 28.1%. Updated 2026-12-19. https://spof-bench.uairi.org/models/gemini-decision-1-dm",
+    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Gemini Decision 1** | Interactive Decision Model (Mode A, B=4/5) | #18/22 | `-$64.1k ± 41.2k` | `+35.8pp` | `28.1%` | `+$13.3k` / `-$141.5k` | `$1.32` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Gemini Decision 1)](https://spof-bench.uairi.org/models/gemini-decision-1-dm) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
+    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Gemini Decision 1 (#18/22, -$64.1k ± 41.2k) at https://spof-bench.uairi.org/models/gemini-decision-1-dm}\n}",
     "cli_reproduce": "# Verify committed Gemini Decision 1 submission against frozen Core v0.7.0 pack (0.0000 parity)\nspof-bench-verify --pack core --eval results/submissions/gemini-decision-1.submission.json --strict-submission\n\n# Paired statistical diff vs. primary baseline (Holm-Bonferroni + clustered bootstrap CI)\nspof-bench-report diff results/submissions/gemini-decision-1.submission.json results/submissions/gemini-decision-2.submission.json"
   }
 }

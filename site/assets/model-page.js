@@ -4,7 +4,8 @@
     if (window.SPOF_I18N && typeof window.SPOF_I18N.getLang === "function") {
       return window.SPOF_I18N.getLang();
     }
-    return document.documentElement.lang === "zh-CN" ? "zh" : "en";
+    const docLang = String(document.documentElement.lang || "").toLowerCase();
+    return docLang.startsWith("zh") ? "zh" : "en";
   }
 
   function applyBilingualModelText() {
@@ -79,6 +80,15 @@
   }
 
   function bindCiteAccordions() {
+    document.querySelectorAll("details.cite-card summary [data-copy-target]").forEach((btn) => {
+      if (btn.dataset.summaryGuardBound === "1") return;
+      btn.dataset.summaryGuardBound = "1";
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+    });
+
     document.querySelectorAll(".cite-toggle-btn[aria-controls]").forEach((btn) => {
       if (btn.dataset.accordionBound === "1") return;
       btn.dataset.accordionBound = "1";

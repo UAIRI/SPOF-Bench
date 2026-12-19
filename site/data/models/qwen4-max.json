@@ -2,9 +2,11 @@
   "schema_version": "spofbench_model_report_v1",
   "benchmark_version": "v0.7.0",
   "updated": "2026-12-19",
-  "canonical_url": "https://spof-bench.uairi.org/models/qwen4-max.html",
+  "canonical_url": "https://spof-bench.uairi.org/models/qwen4-max",
+  "zh_url": "https://spof-bench.uairi.org/zh/models/qwen4-max",
   "json_url": "https://spof-bench.uairi.org/data/models/qwen4-max.json",
   "chart_url": "https://spof-bench.uairi.org/assets/charts/qwen4-max.svg",
+  "og_image_url": "https://spof-bench.uairi.org/assets/og/qwen4-max.png",
   "rank_overall": 3,
   "n_models_overall": 22,
   "rank_protocol": 3,
@@ -222,7 +224,7 @@
         "ties": 0,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/qwen4-35b-a3b.html"
+      "peer_url": "https://spof-bench.uairi.org/models/qwen4-35b-a3b"
     },
     {
       "peer_key": "qwen-max",
@@ -250,7 +252,7 @@
         "ties": 0,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/qwen-max.html"
+      "peer_url": "https://spof-bench.uairi.org/models/qwen-max"
     },
     {
       "peer_key": "gemini-4-neon",
@@ -278,7 +280,7 @@
         "ties": 0,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/gemini-4-neon.html"
+      "peer_url": "https://spof-bench.uairi.org/models/gemini-4-neon"
     },
     {
       "peer_key": "claude-opus-5.5",
@@ -306,7 +308,7 @@
         "ties": 0,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/claude-opus-5.5.html"
+      "peer_url": "https://spof-bench.uairi.org/models/claude-opus-5.5"
     },
     {
       "peer_key": "pplx-decider-v1.2-dm",
@@ -334,13 +336,13 @@
         "ties": 0,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm.html"
+      "peer_url": "https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm"
     }
   ],
   "citations": {
-    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Qwen4-Max ranks #3/22 with Net Gain +$386.3k ± 67.0k (1-Hop +$428.9k, 2-Hop +$343.8k), Backup Selectivity +48.2pp, Active Loss-Cut Recall 42.0%. Updated 2026-12-19. https://spof-bench.uairi.org/models/qwen4-max.html",
-    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Qwen4-Max** | Tool-Calling LLM (B=4/5) | #3/22 | `+$386.3k ± 67.0k` | `+48.2pp` | `42.0%` | `+$428.9k` / `+$343.8k` | `~$28.77` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Qwen4-Max)](https://spof-bench.uairi.org/models/qwen4-max.html) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
-    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Qwen4-Max (#3/22, +$386.3k ± 67.0k) at https://spof-bench.uairi.org/models/qwen4-max.html}\n}",
+    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Qwen4-Max ranks #3/22 with Net Gain +$386.3k ± 67.0k (1-Hop +$428.9k, 2-Hop +$343.8k), Backup Selectivity +48.2pp, Active Loss-Cut Recall 42.0%. Updated 2026-12-19. https://spof-bench.uairi.org/models/qwen4-max",
+    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Qwen4-Max** | Tool-Calling LLM (B=4/5) | #3/22 | `+$386.3k ± 67.0k` | `+48.2pp` | `42.0%` | `+$428.9k` / `+$343.8k` | `~$28.77` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Qwen4-Max)](https://spof-bench.uairi.org/models/qwen4-max) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
+    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Qwen4-Max (#3/22, +$386.3k ± 67.0k) at https://spof-bench.uairi.org/models/qwen4-max}\n}",
     "cli_reproduce": "# Verify committed Qwen4-Max submission against frozen Core v0.7.0 pack (0.0000 parity)\nspof-bench-verify --pack core --eval results/submissions/qwen4-max.submission.json --strict-submission\n\n# Paired statistical diff against a local or fine-tuned run\nspof-bench-report diff logs/<your-run>/eval.json results/submissions/qwen4-max.submission.json results/submissions/qwen4-35b-a3b.submission.json"
   }
 }

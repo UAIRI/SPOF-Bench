@@ -2,9 +2,11 @@
   "schema_version": "spofbench_model_report_v1",
   "benchmark_version": "v0.7.0",
   "updated": "2026-12-19",
-  "canonical_url": "https://spof-bench.uairi.org/models/liquid-d1.3-ultra-dm.html",
+  "canonical_url": "https://spof-bench.uairi.org/models/liquid-d1.3-ultra-dm",
+  "zh_url": "https://spof-bench.uairi.org/zh/models/liquid-d1.3-ultra-dm",
   "json_url": "https://spof-bench.uairi.org/data/models/liquid-d1.3-ultra-dm.json",
   "chart_url": "https://spof-bench.uairi.org/assets/charts/liquid-d1.3-ultra-dm.svg",
+  "og_image_url": "https://spof-bench.uairi.org/assets/og/liquid-d1.3-ultra-dm.png",
   "rank_overall": 13,
   "n_models_overall": 22,
   "rank_protocol": 5,
@@ -362,7 +364,7 @@
         "ties": 0,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/gemini-4-neon.html"
+      "peer_url": "https://spof-bench.uairi.org/models/gemini-4-neon"
     },
     {
       "peer_key": "pplx-decider-v1.2-dm",
@@ -390,7 +392,7 @@
         "ties": 2,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm.html"
+      "peer_url": "https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm"
     },
     {
       "peer_key": "drex-max-finance-dm",
@@ -418,7 +420,7 @@
         "ties": 0,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/drex-max-finance-dm.html"
+      "peer_url": "https://spof-bench.uairi.org/models/drex-max-finance-dm"
     },
     {
       "peer_key": "gemini-decision-2-dm",
@@ -446,13 +448,13 @@
         "ties": 1,
         "n_paired": 64
       },
-      "peer_url": "https://spof-bench.uairi.org/models/gemini-decision-2-dm.html"
+      "peer_url": "https://spof-bench.uairi.org/models/gemini-decision-2-dm"
     }
   ],
   "citations": {
-    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Liquid d1.3-ultra ranks #13/22 with Net Gain +$244.5k ± 63.5k (1-Hop +$298.3k, 2-Hop +$190.6k), Backup Selectivity +51.2pp, Active Loss-Cut Recall 26.6%. Updated 2026-12-19. https://spof-bench.uairi.org/models/liquid-d1.3-ultra-dm.html",
-    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Liquid d1.3-ultra** | Interactive Decision Model (Mode A, B=4/5) | #13/22 | `+$244.5k ± 63.5k` | `+51.2pp` | `26.6%` | `+$298.3k` / `+$190.6k` | `$0.72` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Liquid d1.3-ultra)](https://spof-bench.uairi.org/models/liquid-d1.3-ultra-dm.html) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
-    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Liquid d1.3-ultra (#13/22, +$244.5k ± 63.5k) at https://spof-bench.uairi.org/models/liquid-d1.3-ultra-dm.html}\n}",
+    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Liquid d1.3-ultra ranks #13/22 with Net Gain +$244.5k ± 63.5k (1-Hop +$298.3k, 2-Hop +$190.6k), Backup Selectivity +51.2pp, Active Loss-Cut Recall 26.6%. Updated 2026-12-19. https://spof-bench.uairi.org/models/liquid-d1.3-ultra-dm",
+    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Liquid d1.3-ultra** | Interactive Decision Model (Mode A, B=4/5) | #13/22 | `+$244.5k ± 63.5k` | `+51.2pp` | `26.6%` | `+$298.3k` / `+$190.6k` | `$0.72` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Liquid d1.3-ultra)](https://spof-bench.uairi.org/models/liquid-d1.3-ultra-dm) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
+    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Liquid d1.3-ultra (#13/22, +$244.5k ± 63.5k) at https://spof-bench.uairi.org/models/liquid-d1.3-ultra-dm}\n}",
     "cli_reproduce": "# Verify committed Liquid d1.3-ultra submission against frozen Core v0.7.0 pack (0.0000 parity)\nspof-bench-verify --pack core --eval results/submissions/liquid-d1.3-ultra.submission.json --strict-submission\n\n# Paired statistical diff vs. primary baseline (Holm-Bonferroni + clustered bootstrap CI)\nspof-bench-report diff results/submissions/liquid-d1.3-ultra.submission.json results/submissions/gemini-4-neon.submission.json"
   }
 }

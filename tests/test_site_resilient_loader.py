@@ -62,11 +62,14 @@ def test_404_page_uses_root_relative_assets_and_navigation_links() -> None:
     assert "/assets/i18n.js" in parser.scripts
 
     for expected_route in (
-        "/index.html",
-        "/replays.html",
-        "/play.html",
-        "/methodology.html",
-        "/submit.html",
+        "/",
+        "/models",
+        "/notes",
+        "/replays",
+        "/play",
+        "/methodology",
+        "/submit",
+        "/cited-by",
     ):
         assert expected_route in parser.links, (
             f"404.html missing root-relative link {expected_route}"
@@ -214,6 +217,110 @@ process.stdout.write(JSON.stringify({
     assert out["zhRetry"] == "重新加载"
     assert out["afterEn"] == "en"
     assert out["dispatched"] == [{"lang": "zh"}, {"lang": "en"}]
+
+
+@pytest.mark.skipif(
+    shutil.which("node") is None, reason="Node.js runtime not available"
+)
+def test_i18n_static_bilingual_switcher_navigates_to_sibling_preserving_hash() -> None:
+    """On static EN/ZH pages with distinct hreflang siblings, setLang persists localStorage and navigates with #hash."""
+    driver = r"""
+const fs = require("fs");
+const vm = require("vm");
+
+const i18nSource = fs.readFileSync(process.argv[1], "utf8");
+
+function runCase({ href, hash, htmlLang, enAlt, zhAlt, clickLang }) {
+  const storage = new Map();
+  let assignedUrl = null;
+  const windowObj = {
+    location: {
+      href: href + hash,
+      search: "",
+      hash,
+      assign(u) { assignedUrl = u; },
+    },
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, v),
+    },
+    addEventListener() {},
+    dispatchEvent() {},
+  };
+  const docEl = { lang: htmlLang };
+  const sandbox = {
+    window: windowObj,
+    document: {
+      documentElement: docEl,
+      body: { getAttribute: () => null },
+      title: "Original SEO Title",
+      querySelector(sel) {
+        if (sel === 'link[rel="alternate"][hreflang="en"]' && enAlt) {
+          return { getAttribute: () => enAlt };
+        }
+        if (sel === 'link[rel="alternate"][hreflang="zh-Hans"]' && zhAlt) {
+          return { getAttribute: () => zhAlt };
+        }
+        return null;
+      },
+      querySelectorAll: () => [],
+      addEventListener() {},
+    },
+    URLSearchParams,
+    URL,
+    CustomEvent: class { constructor(t, i) { this.type = t; this.detail = i && i.detail; } },
+    history: { replaceState() {} },
+  };
+  sandbox.globalThis = sandbox;
+  sandbox.localStorage = windowObj.localStorage;
+  vm.runInNewContext(i18nSource, sandbox);
+  const api = sandbox.window.SPOF_I18N;
+  const detected = api.getLang();
+  api.applyDOM();
+  const langAfterApply = docEl.lang;
+  if (clickLang) api.setLang(clickLang);
+  return {
+    detected,
+    langAfterApply,
+    assignedUrl,
+    storedLang: storage.get("spof-lang") || null,
+  };
+}
+
+const enToZh = runCase({
+  href: "https://spof-bench.uairi.org/models/gemini-4-neon",
+  hash: "#splits",
+  htmlLang: "en",
+  enAlt: "https://spof-bench.uairi.org/models/gemini-4-neon",
+  zhAlt: "https://spof-bench.uairi.org/zh/models/gemini-4-neon",
+  clickLang: "zh",
+});
+const zhStayAndToEn = runCase({
+  href: "https://spof-bench.uairi.org/zh/notes/context-distraction",
+  hash: "#sec-2",
+  htmlLang: "zh-Hans",
+  enAlt: "https://spof-bench.uairi.org/notes/context-distraction",
+  zhAlt: "https://spof-bench.uairi.org/zh/notes/context-distraction",
+  clickLang: "en",
+});
+process.stdout.write(JSON.stringify({ enToZh, zhStayAndToEn }));
+"""
+    proc = subprocess.run(
+        ["node", "-e", driver, str(I18N_JS)], check=True, capture_output=True, text=True
+    )
+    out = json.loads(proc.stdout)
+    assert out["enToZh"] == {
+        "detected": "en",
+        "langAfterApply": "en",
+        "assignedUrl": "/zh/models/gemini-4-neon#splits",
+        "storedLang": "zh",
+    }
+    assert out["zhStayAndToEn"] == {
+        "detected": "zh",
+        "langAfterApply": "zh-Hans",
+        "assignedUrl": "/notes/context-distraction#sec-2",
+        "storedLang": "en",
+    }
 
 
 @pytest.mark.skipif(

@@ -1155,6 +1155,16 @@ def _fmt_signed_k(val: float) -> str:
     return f"{sign}${abs(val):.1f}k"
 
 
+def _fmt_run_cost(model: dict[str, Any]) -> str:
+    usd = model.get("est_usd")
+    if isinstance(usd, (int, float)):
+        return f"${float(usd):.2f}"
+    rmb = model.get("est_rmb")
+    if isinstance(rmb, (int, float)):
+        return f"~${float(rmb) / 7.25:.2f}"
+    return "—"
+
+
 def render_llms_txt(
     benchmark_data: dict[str, Any],
     *,
@@ -1187,18 +1197,19 @@ def render_llms_txt(
         "",
         "> An AI benchmark by UAIRI (Universal Artificial Intelligence Research Institute) for detecting and managing hidden single points of failure across tool-calling LLM agents and System-1 decision models under a fixed check budget.",
         "",
-        "- Canonical URL: https://spof-bench.uairi.org/",
+        "- Canonical URL: https://spof-bench.uairi.org/ (Chinese static mirror: https://spof-bench.uairi.org/zh)",
         "- Parent Organization: https://uairi.org/ (Universal Artificial Intelligence Research Institute, Inc.)",
         "- Source Repository: https://github.com/UAIRI/SPOF-Bench",
         "- Preprint & Archival Artifact (Zenodo Concept DOI): https://doi.org/10.5281/zenodo.25221039",
         "- PyPI Package: https://pypi.org/project/spof-bench/ (`pip install spof-bench`)",
         f"- Version: v{__version__} (frozen v0.7.0 packs + v0.7.2 stress companion pack with deterministic offline replay)",
+        "- Legacy Alias: `ForkBench` / `forkbench` (deprecated shim; canonical name is SPOF-Bench / `spof_bench`)",
         "- Full documentation in one file: https://spof-bench.uairi.org/llms-full.txt",
         "",
         f"## Primary Leaderboard (Core Base-64, v0.7.0 — {n_models} Verified Models, Matched B=4/5 Probing Budget)",
         "",
-        "| Rank | Model | Net Gain (Base ΔV, $k ± SE) | Backup Selectivity (pp) | Loss-Cut Rate (%) | 1-Hop ($k) | 2-Hop ($k) | Cold Takeover ($k) | Primary-Doc % |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Rank | Model | Net Gain (Base ΔV, $k ± SE) | Backup Selectivity (pp) | Loss-Cut Rate (%) | Run Cost ($) | 1-Hop ($k) | 2-Hop ($k) | Cold Takeover ($k) | Primary-Doc % |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for rank, m in enumerate(models, start=1):
         label = str(m["label"])
@@ -1208,6 +1219,7 @@ def render_llms_txt(
         ts = m.get("trap_sel_plain")
         ts_str = f"{float(ts):+.1f}pp" if ts is not None else "—"
         rec_str = f"{float(m['active_recall']):.1f}%"
+        cost_str = _fmt_run_cost(m)
         d2_str = _fmt_signed_k(float(m["d2_delta_v"]))
         d3_str = _fmt_signed_k(float(m["d3_delta_v"]))
         cold_str = _fmt_signed_k(float(m["cold_triage_delta_v"]))
@@ -1218,7 +1230,7 @@ def render_llms_txt(
         else:
             prim_str = "—"
         lines.append(
-            f"| {rank} | {label} | {net_gain} | {ts_str} | {rec_str} | {d2_str} | {d3_str} | {cold_str} | {prim_str} |"
+            f"| {rank} | {label} | {net_gain} | {ts_str} | {rec_str} | {cost_str} | {d2_str} | {d3_str} | {cold_str} | {prim_str} |"
         )
 
     baselines_by_key = {
@@ -1250,14 +1262,14 @@ def render_llms_txt(
             "",
             "## Site Pages",
             "",
-            f"- [Leaderboard](https://spof-bench.uairi.org/): Core Base-64 {n_models}/{n_models} matched-budget results, protocol filters (All Matched / Tool-Calling LLMs / Decision Models Interactive / Decision Models Full-Ctx), split filters (All / 1-Hop / 2-Hop / Cold Takeover), interactive 2D capability scatter plot with ranked legend, findings, and citation.",
-            f"- [Model Reports Directory](https://spof-bench.uairi.org/models/): Dedicated per-model evaluation pages for all {n_models} verified models with paired statistical comparisons, diagnostics, shareable SVG/PNG charts, and press/Model Card citations.",
-            f"- [Research Notes](https://spof-bench.uairi.org/notes/): {len(notes)} empirical deep-dive essays on context distraction, fast vs. slow decision economics, diagnosis-to-action gaps, generational upgrades, cold takeover, and replay-verified benchmark design.",
-            "- [Case Studies & Replays](https://spof-bench.uairi.org/replays.html): Round-by-round trajectories, tool calls, agent notes, and verbatim reasoning for Games #004, #038, #051, and #025.",
-            "- [Try a Round](https://spof-bench.uairi.org/play.html): Interactive 60-second due-diligence round with four budgeted checks and five contract offers.",
-            f"- [Methodology](https://spof-bench.uairi.org/methodology.html): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-{n_pairs} paired Holm-Bonferroni tests across all {n_models} matched-budget models.",
-            "- [Run & Submit](https://spof-bench.uairi.org/submit.html): Local Inspect AI, native CLI, and Interactive Decision Model commands, offline replay verification, token budget estimator, and frozen pack SHA-256 hashes.",
-            "- [Cited By](https://spof-bench.uairi.org/cited-by.html): External articles, papers, and references citing SPOF-Bench.",
+            f"- [Leaderboard (EN)](https://spof-bench.uairi.org/) · [中文主榜](https://spof-bench.uairi.org/zh): Core Base-64 {n_models}/{n_models} matched-budget results, protocol filters (All Matched / Tool-Calling LLMs / Decision Models Interactive / Decision Models Full-Ctx), split filters (All / 1-Hop / 2-Hop / Cold Takeover), interactive 2D capability scatter plot with ranked legend, findings, and citation.",
+            f"- [Model Reports Directory (EN)](https://spof-bench.uairi.org/models) · [中文档案目录](https://spof-bench.uairi.org/zh/models): Dedicated per-model evaluation pages for all {n_models} verified models with paired statistical comparisons, diagnostics, shareable SVG/PNG charts, and press/Model Card citations.",
+            f"- [Research Notes (EN)](https://spof-bench.uairi.org/notes) · [中文研究笔记](https://spof-bench.uairi.org/zh/notes): {len(notes)} empirical deep-dive essays on context distraction, fast vs. slow decision economics, diagnosis-to-action gaps, generational upgrades, cold takeover, and replay-verified benchmark design.",
+            "- [Case Studies & Replays](https://spof-bench.uairi.org/replays): Round-by-round trajectories, tool calls, agent notes, and verbatim reasoning for Games #004, #038, #051, and #025.",
+            "- [Try a Round](https://spof-bench.uairi.org/play): Interactive 60-second due-diligence round with four budgeted checks and five contract offers.",
+            f"- [Methodology](https://spof-bench.uairi.org/methodology): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-{n_pairs} paired Holm-Bonferroni tests across all {n_models} matched-budget models.",
+            "- [Run & Submit](https://spof-bench.uairi.org/submit): Local Inspect AI, native CLI, and Interactive Decision Model commands, offline replay verification, token budget estimator, and frozen pack SHA-256 hashes.",
+            "- [Cited By](https://spof-bench.uairi.org/cited-by): External articles, papers, and references citing SPOF-Bench.",
             "",
             "## Per-Model Report Pages",
             "",
@@ -1266,8 +1278,9 @@ def render_llms_txt(
     for rank, m in enumerate(models, start=1):
         mkey = str(m["key"])
         lines.append(
-            f"- #{rank} [{m['label']}](https://spof-bench.uairi.org/models/{mkey}.html) "
-            f"(`{_fmt_signed_k(float(m['base_delta_v']))}`): "
+            f"- #{rank} [{m['label']}](https://spof-bench.uairi.org/models/{mkey}) "
+            f"(`{_fmt_signed_k(float(m['base_delta_v']))}`, `{_fmt_run_cost(m)}`): "
+            f"[中文](https://spof-bench.uairi.org/zh/models/{mkey}) · "
             f"[JSON](https://spof-bench.uairi.org/data/models/{mkey}.json) · "
             f"[Chart SVG](https://spof-bench.uairi.org/assets/charts/{mkey}.svg)"
         )
@@ -1276,7 +1289,8 @@ def render_llms_txt(
         for note in notes:
             nslug = str(note["slug"])
             lines.append(
-                f"- [{note['title_en']}](https://spof-bench.uairi.org/notes/{nslug}.html): {note['deck_en']}"
+                f"- [{note['title_en']}](https://spof-bench.uairi.org/notes/{nslug}) "
+                f"([中文](https://spof-bench.uairi.org/zh/notes/{nslug})): {note['deck_en']}"
             )
     lines.extend(
         [
@@ -1288,7 +1302,7 @@ def render_llms_txt(
             "- [Research Notes JSON](https://spof-bench.uairi.org/data/notes/index.json): Index of all research notes, cover artwork URLs, and referenced models.",
             "- [Replays JSON](https://spof-bench.uairi.org/data/replays_data.json): Round-by-round equity series, probed documents, portfolio actions, and reasoning excerpts.",
             "- [External Citations JSON](https://spof-bench.uairi.org/data/citations.json): External articles, papers, and references citing SPOF-Bench.",
-            "- [Full LLM Reference](https://spof-bench.uairi.org/llms-full.txt): Complete specification, metrics, findings, and reproduction commands in plain Markdown.",
+            "- [Full LLM Reference](https://spof-bench.uairi.org/llms-full.txt): Complete specification, metrics, findings, research-note tables, case studies, FAQ, and reproduction commands in plain Markdown.",
             "",
         ]
     )

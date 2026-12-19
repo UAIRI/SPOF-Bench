@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-Hans" data-mode="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <title>如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？ — SPOF-Bench 研究笔记 · UAIRI</title>
+  <meta name="description" content="双主指标夹击、十道自动化防泄漏门禁、22 组参数扰动稳健性检验，以及人人可本地复核的 0.0000 确定性重放流水线。" />
+  <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <link rel="canonical" href="https://spof-bench.uairi.org/zh/notes/benchmark-design-verification" />
+  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/notes/benchmark-design-verification" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/zh/notes/benchmark-design-verification" />
+  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/notes/benchmark-design-verification" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms.txt" title="LLM summary" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms-full.txt" title="Full LLM reference" />
+  <link rel="alternate" type="application/json" href="https://spof-bench.uairi.org/data/notes/index.json" title="SPOF-Bench Research Notes JSON" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:title" content="如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？" />
+  <meta property="og:description" content="双主指标夹击、十道自动化防泄漏门禁、22 组参数扰动稳健性检验，以及人人可本地复核的 0.0000 确定性重放流水线。" />
+  <meta property="og:url" content="https://spof-bench.uairi.org/zh/notes/benchmark-design-verification" />
+  <meta property="og:image" content="https://spof-bench.uairi.org/assets/notes/benchmark-design-verification.jpg" />
+  <meta property="og:image:width" content="1344" />
+  <meta property="og:image:height" content="756" />
+  <meta property="og:image:alt" content="概念插图：暗色等轴光学干涉仪，两束同步光依次穿过三道精密滤片门禁，在右侧精准锁相汇聚为翠绿校验环" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？" />
+  <meta name="twitter:description" content="双主指标夹击、十道自动化防泄漏门禁、22 组参数扰动稳健性检验，以及人人可本地复核的 0.0000 确定性重放流水线。" />
+  <meta name="twitter:image" content="https://spof-bench.uairi.org/assets/notes/benchmark-design-verification.jpg" />
+  <meta name="twitter:image:alt" content="概念插图：暗色等轴光学干涉仪，两束同步光依次穿过三道精密滤片门禁，在右侧精准锁相汇聚为翠绿校验环" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://spof-bench.uairi.org/zh/notes/benchmark-design-verification#article",
+      "headline": "如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？",
+      "alternativeHeadline": "Designing a Contamination-Resistant, Replay-Verified Agent Benchmark",
+      "description": "双主指标夹击、十道自动化防泄漏门禁、22 组参数扰动稳健性检验，以及人人可本地复核的 0.0000 确定性重放流水线。",
+      "url": "https://spof-bench.uairi.org/zh/notes/benchmark-design-verification",
+      "image": {
+        "@type": "ImageObject",
+        "url": "https://spof-bench.uairi.org/assets/notes/benchmark-design-verification.jpg",
+        "width": 1344,
+        "height": 756
+      },
+      "datePublished": "2026-12-17",
+      "dateModified": "2026-12-17",
+      "inLanguage": "zh-Hans",
+      "author": {
+        "@type": "Organization",
+        "@id": "https://uairi.org/#organization",
+        "name": "Universal Artificial Intelligence Research Institute",
+        "url": "https://uairi.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://uairi.org/#organization",
+        "name": "Universal Artificial Intelligence Research Institute",
+        "url": "https://uairi.org/"
+      },
+      "isPartOf": {
+        "@id": "https://spof-bench.uairi.org/#website"
+      },
+      "about": {
+        "@id": "https://spof-bench.uairi.org/#dataset"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "SPOF-Bench",
+          "item": "https://spof-bench.uairi.org/zh"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "研究笔记",
+          "item": "https://spof-bench.uairi.org/zh/notes"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？",
+          "item": "https://spof-bench.uairi.org/zh/notes/benchmark-design-verification"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body data-title-en="Designing a Contamination-Resistant, Replay-Verified Agent Benchmark — SPOF-Bench · UAIRI" data-title-zh="如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？ — SPOF-Bench 研究笔记 · UAIRI">
+  <a class="skip-link" href="#main-content" data-i18n="nav.skip">跳至主要内容</a>
+  <nav class="site-nav" aria-label="主导航" data-i18n-aria-label="nav.ariaPrimary">
+    <div class="container nav-inner">
+      <div class="brand-cluster">
+        <a class="uairi-parent-link" href="https://uairi.org/" target="_blank" rel="noopener noreferrer" title="Universal Artificial Intelligence Research Institute">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span>UAIRI</span>
+        </a>
+        <span class="brand-sep">/</span>
+        <a class="brand" href="/zh">
+          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <span>SPOF-Bench</span>
+          <span class="brand-ver">v0.7</span>
+        </a>
+      </div>
+      <div class="nav-links">
+        <a href="/zh" data-i18n="nav.leaderboard">榜单</a>
+        <a href="/zh/models" data-i18n="nav.models">模型档案</a>
+        <a href="/replays" data-i18n="nav.replays">案例回放</a>
+        <a href="/submit" data-i18n="nav.submit">运行与提交</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger active" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">其他</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="/zh/notes" class="active" aria-current="page" data-i18n="nav.notes">研究笔记</a>
+            <a href="/play" data-i18n="nav.play">亲自试一局</a>
+            <a href="/methodology" data-i18n="nav.methodology">评测方法</a>
+          </div>
+        </div>
+      </div>
+      <div class="nav-right">
+        <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <div class="lang-switch" role="group" aria-label="语言切换" data-i18n-aria-label="nav.ariaLangSwitch">
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn active" data-lang="zh" aria-pressed="true">中文</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero note-hero" style="padding:28px 0 12px;">
+    <div class="container">
+      <div class="note-article-shell">
+        <div class="model-breadcrumb">
+          <a href="/zh" data-en="← SPOF-Bench" data-zh="← 返回官网首页">← 返回官网首页</a>
+          <span class="brand-sep">/</span>
+          <a href="/zh/notes" data-en="Research Notes" data-zh="研究笔记">研究笔记</a>
+        </div>
+        <div class="eyebrow-row" style="margin-top:12px;">
+          <span class="pill pill-accent" data-en="Methodology" data-zh="基准方法与复现">基准方法与复现</span>
+          <span class="pill mono">2026-12-17</span>
+          <span class="pill mono" data-en="6 min read" data-zh="阅读约 6 分钟">阅读约 6 分钟</span>
+        </div>
+        <h1 class="note-title" data-en="Designing a Contamination-Resistant, Replay-Verified Agent Benchmark" data-zh="如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？">如何造一个无法靠背题刷分、且能 0.0000 确定性重放的 Agent 评测基准？</h1>
+        <p class="hero-lead note-deck" data-en="Dual co-primary endpoints, ten automated leakage gates, 22 economic perturbations, and compact CI-replayable submissions verified to exact 0.0000 parity." data-zh="双主指标夹击、十道自动化防泄漏门禁、22 组参数扰动稳健性检验，以及人人可本地复核的 0.0000 确定性重放流水线。">双主指标夹击、十道自动化防泄漏门禁、22 组参数扰动稳健性检验，以及人人可本地复核的 0.0000 确定性重放流水线。</p>
+
+        <figure class="note-hero-figure">
+          <img src="/assets/notes/benchmark-design-verification.jpg" alt="概念插图：暗色等轴光学干涉仪，两束同步光依次穿过三道精密滤片门禁，在右侧精准锁相汇聚为翠绿校验环" width="1344" height="756" loading="eager" />
+          <figcaption data-en="Treating evaluation as an auditable systems pipeline: automated leakage gates upstream and exact 0.0000 replay verification downstream." data-zh="把基准测试当作可审计的系统工程来建：上游跑自动化防泄漏门禁，下游跑 0.0000 确定性离线重放。">把基准测试当作可审计的系统工程来建：上游跑自动化防泄漏门禁，下游跑 0.0000 确定性离线重放。</figcaption>
+        </figure>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <article class="section" style="padding-top:12px;padding-bottom:24px;">
+      <div class="container">
+        <div class="note-article-shell">
+          <div class="note-prose">
+            <p>过去两年，AI 评测界最大的尴尬是基准「短命」。一道静态问答基准刚发出来，几个月内就会因为数据泄漏、表面捷径或过拟合刷榜而饱和。到了多回合 Agent 评测里，问题更加棘手：评测结果受随机采样和外部环境影响极大，第三方想复核一个榜单数字，往往连原始轨迹都拿不到，更谈不上逐分核验。</p>
+        <p>UAIRI 在设计 SPOF-Bench v0.7 时，把基准本身当成一套需要经受对抗审计的软件系统来做。这篇文章拆解我们为解决四个老大难问题所落地的具体工程设计：<strong>防偷懒策略刷分、防数据与文风泄漏、防评分参数敏感，以及让任何第三方都能跑出 <code>0.0000</code> 偏差的离线复核。</strong></p>
+        <h2 id="sec-1">一、双主指标夹击：为什么单一指标一定会被刷穿？</h2>
+        <p>多回合风控仿真里，如果只看一个指标，模型很容易靠极端偷懒策略骗高分。</p>
+        <p>假如只考核「有没有踩中假备份」，最聪明的作弊法就是把所有报价全部拒签，或者给每一份合同都盲买独立备份——这样假备份裸签率直接归零。为了堵死这两条退路，SPOF-Bench 在经济引擎和指标体系里设了双层钳制：</p>
+        <ul class="note-list"><li><strong>经济底线封死极端策略：</strong> 全部拒签（Pass All）会因为存量合同接连违约亏损 <code>-$251.5k</code>；给每单盲买独立备份（Always Backup）会被保费反噬，亏得更惨（<code>-$291.5k</code>）。</li><li><strong>双主指标同时汇报：</strong> 榜单并列汇报<strong>净收益（Base ΔV）</strong>与<strong>备份签约选择性（TrapSel，真双备签约率减去假双备裸签率）</strong>。识别出假备份后自费加买独立备份不扣分。</li></ul>
+        <p>实测证明了双指标的必要性。非推理模型 <a href="/zh/models/qwen-max">Qwen-Max</a> 的备份签约选择性达到 <code>+41.2pp</code>，表面上甚至高于 <code>GLM-5.4</code> 和 <code>Clef 2</code>；但看净收益它却是负值（<code>-$20.8k</code>），因为在 <a href="/replays?case=CORE_V07_025_D2_BASE&amp;round=6">Game #025</a> 这类对局里，它不读一手文档就对健康合同狂买备份。反过来，只看净收益也会掩盖高危漏洞——比如 <code>Clef 2</code> 总收益排全榜第五，但假双备裸签率高达 <code>52.5%</code>。两个主指标同时放在台面上，保守装傻和激进赌命都藏不住。</p>
+        <h2 id="sec-2">二、十道自动化防泄漏门禁：把「偷看答案」的捷径全测一遍</h2>
+        <p>就算把真实云厂商名字全部替换成虚构名称（SPOF-Bench 里的 30 家供应商、20 家中转商与 10 家隐藏上游全部使用虚构词表，且每局随机打乱映射），题库生成器依然可能在无意间泄露统计信号。</p>
+        <p>比如：假备份的报价数字是不是系统性偏高？供应商编号取模是不是暗藏分组规律？描述脆弱节点的文本措辞是不是更长或更含糊？</p>
+        <p>在冻结 v0.7.0 题包前，我们编写了自动化 L2 泄漏审计流水线，直接拿分类器去「攻击」自己生成的题包，要求所有统计和文本特征的分类 ROC-AUC 全部落在随机猜测 <code>0.50</code> 的允许误差带内。</p>
+        <div class="table-wrap note-table-wrap"><div class="table-scroll"><table class="lb-table note-table"><thead><tr><th class="left" scope="col">审计维度</th><th class="left" scope="col">检验方法</th><th class="left" scope="col">实测结果</th><th class="center" scope="col">门禁结论</th></tr></thead><tbody><tr><td class="left">编号取模捷径 (<code>mod N</code>)</td><td class="left">Core 首期 168 份双备报价编号规律审计</td><td class="left"><code>AUC = 0.5003</code></td><td class="center">通过</td></tr><tr><td class="left">结构重复与度均衡</td><td class="left">40 世界一层 / 两层拓扑节点度与重名检查</td><td class="left">度不均衡 <code>0</code>、重名 <code>0</code></td><td class="center">通过</td></tr><tr><td class="left">一层数值特征防泄漏</td><td class="left">Logistic 回归与 GBM 攻击 655 份报价</td><td class="left"><code>LR 0.5200</code> / <code>GBM 0.4882</code></td><td class="center">通过</td></tr><tr><td class="left">两层数值特征复检</td><td class="left">45 世界初检 GBM 触线（<code>0.5770</code>）后扩至 200 世界（3,081 份报价）复核</td><td class="left"><code>LR 0.4722</code> / <code>GBM 0.5179</code></td><td class="center">复检通过</td></tr><tr><td class="left">文本措辞与词表纯净度</td><td class="left">扫描 <code>15,044</code> 份 D2 文档与 <code>21,418</code> 份 D3 文档，双侧置换检验</td><td class="left">真实品牌 <code>0</code> 命中、文案长度比 <code>0.9937</code></td><td class="center">通过</td></tr></tbody></table></div></div>
+        <p>值得特别坦诚说明表中第四行及其他边界读数：在 45 个世界的初检里，两层穿透的 GBM 数值分类器曾测出 <code>0.5770</code>（同时一层 T2/T3 简报文本 AUC 为 <code>0.5785</code>、两层改写文档 AUC 为 <code>0.4317</code>），略微触及小样本门禁。我们把审计结果完整公开在<a href="/methodology#validation">评测方法页</a>，并追加了 200 个世界、3,081 份双备报价的大样本复核，证实生成器本身的 GBM 真实 AUC 回归至 <code>0.5179</code>。在 <code>v0.8</code> 中我们将进一步对冻结后的最终检查点包（含跨回合与初始持仓特征）执行全量直检门禁。</p>
+        <h2 id="sec-3">三、评分公式会不会「微调参数就换榜首」？</h2>
+        <p>模拟经营类基准常被质疑的一点是：违约金、保费、退单费和声誉衰减系数都是人为设定的，如果换一组参数，排行榜会不会大洗牌？</p>
+        <p>我们用 22 组真实商业范围内的 <code>±20%–30%</code> 参数扰动，系统重算了所有历史提交的排名。在 18 模型基线上，22 组扰动下的最低 Spearman 秩相关系数高达 <code>0.9959</code>（最低 Kendall τ 为 <code>0.9739</code>）；在 8 款工具调用大模型子集上，Spearman 相关系数更是 <code>1.0000</code>——排名顺序纹丝不动。这说明榜单反映的是模型穿透隐蔽依赖与动态止损的真实结构能力，而不是某组精巧经济系数的巧合。</p>
+        <p>统计推断上，全部 22 款模型在完全一致的 64 局冻结快照与共享随机种子下进行 231 组配对检验（净收益采用配对 Student-t + Wilcoxon 检验，池化备份选择性采用无下界聚类稳健 Delta-Method Student-t 检验），并对双主指标施加未舍入的 Holm-Bonferroni 步降校正与全局 BH-FDR 控制（<code>175/178</code> 组原始显著净收益差异和 <code>186/189</code> 组选择性差异通过 <code>q_231 &lt; 0.05</code> 校验）。</p>
+        <h2 id="sec-4">四、0.0000 确定性离线重放：轻量提交，人人可验</h2>
+        <p>为了让第三方媒体和研究者敢直接引用榜单数字，我们把「提交即重放」写进了 GitHub Actions 的硬性 CI 门禁。</p>
+        <p>评测者无需把几十兆的原始思维链日志上传到公开仓库，只需通过 <code>spof-bench-verify --strict-submission --export-submission</code> 导出约 <code>300 KB</code> 的结构化动作束文件。提交 PR 后，CI 会自动依次执行四道校验：</p>
+        <ol class="note-list"><li><strong>隐私与凭据扫描：</strong> 拦截任何潜在 API Key、本地路径或完整私密对话泄漏。</li><li><strong>冻结题包 SHA-256 校验：</strong> 核验所测题包与冻结发布的 v0.7.x 哈希完全一致。</li><li><strong>1,500 路径确定性重放（主榜 22 份 + 全量对照 12 份）：</strong> 离线重放全部 64 局每回合动作，确认 <code>max |ΔV_live − ΔV_replay| = 0.0000</code>（注：公开赛道 <code>0.0000</code> 重放保证计分算术完全一致，不替代私有题包的防作弊认证）。</li><li><strong>自动物化可引用页面：</strong> 校验通过合入主榜后，自动生成独立的模型报告页、单模型 JSON 与对比图表，让对外引用的每个数字都能一键回溯到仓库里的原始提交记录。</li></ol>
+        <h2 id="sec-5">透明披露：v0.7 的已知边界与 v0.8 规划</h2>
+        <p>为了不破坏现有全部 22 主榜 + 12 全量对照共 34 份已验证提交的 <code>0.0000</code> 回放一致性，我们严格冻结了 v0.7 的评分引擎，并把已知工程边界明确留待 v0.8 演进：</p>
+        <ol class="note-list"><li><strong>径流随机数流解耦：</strong> <code>v0.7.x</code> 在单题内用同一条固定随机数流同时抽取外生上游故障与组合流失，不同持仓规模会引起后续径流期相位偏移（期望值无偏，但会略微增大配对估计方差）。<code>v0.8</code> 将把外生冲击与组合抽样拆成独立 CRN 流。</li><li><strong>跨领域与相关故障拓扑：</strong> <code>v0.7</code> 主榜聚焦 IT 可用性场景（Skin A）；<code>v0.8</code> 计划引入物理供应链题包（Skin B），并支持上游节点间的关联故障与备份链路相关性。</li><li><strong>压力伴随题包独立演进：</strong> 反事实冲击、内鬼研报与 KPI 施压已拆入消除实验臂混杂的 168 题 <code>core_stress</code> v0.7.2 伴随包，未来所有新题包均采用独立版本序列，绝不悄悄篡改历史分数。</li></ol>
+          </div>
+          
+        </div>
+      </div>
+    </article>
+
+    <section class="section" id="referenced-models" style="padding-top:24px;">
+      <div class="container">
+        <div class="note-article-shell">
+          <div class="section-head" style="margin-bottom:14px;">
+            <div class="section-head-text">
+              <h2 class="section-title" style="font-size:20px;" data-en="Referenced models" data-zh="文中涉及模型">文中涉及模型</h2>
+            </div>
+            <a class="btn btn-sm" href="/zh#leaderboard" data-en="Full leaderboard →" data-zh="返回总榜 →">返回总榜 →</a>
+          </div>
+          <div class="note-model-grid">
+          <a class="note-model-card" href="/zh/models/gemini-4-neon">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot " style="background:#f472b6" aria-hidden="true"></span>
+                <strong class="note-model-name">Gemini 4 Neon (Med)</strong>
+              </span>
+              <span class="mono note-model-rank">#1/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$525.3k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +58.0pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/pplx-decider-v1.2-dm">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot model-dot-diamond" style="background:#22c55e" aria-hidden="true"></span>
+                <strong class="note-model-name">Perplexity Decider V1.2</strong>
+              </span>
+              <span class="mono note-model-rank">#4/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$385.7k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +69.8pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/qwen-max">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot " style="background:#f87171" aria-hidden="true"></span>
+                <strong class="note-model-name">Qwen-Max (non-R)</strong>
+              </span>
+              <span class="mono note-model-rank">#17/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-neg">-$20.8k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +41.2pp</span>
+            </div>
+          </a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="section" style="padding-top:12px;">
+      <div class="container">
+        <div class="note-article-shell">
+          <nav class="note-pager" aria-label="相邻研究笔记">
+            <a class="note-pager-card" href="/zh/notes/cold-takeover-silent-migration"><span class="note-pager-dir" data-en="← Previous note" data-zh="← 上一篇研究笔记">← 上一篇研究笔记</span><strong data-en="Cold Takeover and Mid-Episode Migrations: Why 17 of 22 Models Lose Money Without Handoff Notes" data-zh="没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？">没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款在「冷接管」中亏损？</strong></a>
+            <div></div>
+          </nav>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <div class="brand-cluster">
+            <a class="uairi-parent-link" style="padding:0;" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+              <span style="color:var(--text-color-kumo-strong);font-weight:600;">UAIRI</span>
+            </a>
+            <span class="brand-sep">/</span>
+            <span style="font-weight:600;color:var(--text-color-kumo-strong);">SPOF-Bench 0.7</span>
+          </div>
+          <div class="footer-brand-org" data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute</div>
+          <a class="footer-brand-contact" href="mailto:contact@uairi.org">contact@uairi.org</a>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.benchmark">评测基准</div>
+          <div class="footer-links">
+            <a href="/zh" data-i18n="nav.leaderboard">榜单</a>
+            <a href="/zh/models" data-i18n="nav.models">模型档案</a>
+            <a href="/replays" data-i18n="nav.replays">案例回放</a>
+            <a href="/submit" data-i18n="nav.submit">运行与提交</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.research">研究与方法</div>
+          <div class="footer-links">
+            <a href="/zh/notes" data-i18n="nav.notes">研究笔记</a>
+            <a href="/play" data-i18n="nav.play">亲自试一局</a>
+            <a href="/methodology" data-i18n="nav.methodology">评测方法</a>
+            <a href="/cited-by" data-i18n="nav.citedBy">外部引用</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.project">项目链接</div>
+          <div class="footer-links">
+            <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
+            <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
+            <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc.</span>
+        <div class="footer-data-links">
+          <a href="/data/benchmark_data.json" data-i18n="footer.rawData">榜单 JSON</a>
+          <a href="/data/replays_data.json" data-i18n="footer.rawReplays">回放 JSON</a>
+          <a href="/data/citations.json" data-i18n="footer.citationsJson">引用 JSON</a>
+          <a href="/llms.txt">llms.txt</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/common.js"></script>
+  <script src="/assets/i18n.js"></script>
+  <script src="/assets/model-page.js"></script>
+</body>
+</html>

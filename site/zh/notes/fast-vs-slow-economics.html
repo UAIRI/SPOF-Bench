@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-Hans" data-mode="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <title>3 毛 7 美元追平旗舰大模型：快思考决策模型的真正边界在哪里？ — SPOF-Bench 研究笔记 · UAIRI</title>
+  <meta name="description" content="同等 4–5 次查档预算下，Perplexity Decider V1.2 以不到四毛钱追平 Qwen4-Max 并拿下选择性第一；慢思考旗舰则在两层静默迁移与冷接管上守住壁垒。" />
+  <meta name="author" content="Universal Artificial Intelligence Research Institute (UAIRI)" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <link rel="canonical" href="https://spof-bench.uairi.org/zh/notes/fast-vs-slow-economics" />
+  <link rel="alternate" hreflang="en" href="https://spof-bench.uairi.org/notes/fast-vs-slow-economics" />
+  <link rel="alternate" hreflang="zh-Hans" href="https://spof-bench.uairi.org/zh/notes/fast-vs-slow-economics" />
+  <link rel="alternate" hreflang="x-default" href="https://spof-bench.uairi.org/notes/fast-vs-slow-economics" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms.txt" title="LLM summary" />
+  <link rel="alternate" type="text/markdown" href="https://spof-bench.uairi.org/llms-full.txt" title="Full LLM reference" />
+  <link rel="alternate" type="application/json" href="https://spof-bench.uairi.org/data/notes/index.json" title="SPOF-Bench Research Notes JSON" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="SPOF-Bench · UAIRI" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:title" content="3 毛 7 美元追平旗舰大模型：快思考决策模型的真正边界在哪里？" />
+  <meta property="og:description" content="同等 4–5 次查档预算下，Perplexity Decider V1.2 以不到四毛钱追平 Qwen4-Max 并拿下选择性第一；慢思考旗舰则在两层静默迁移与冷接管上守住壁垒。" />
+  <meta property="og:url" content="https://spof-bench.uairi.org/zh/notes/fast-vs-slow-economics" />
+  <meta property="og:image" content="https://spof-bench.uairi.org/assets/notes/fast-vs-slow-economics.jpg" />
+  <meta property="og:image:width" content="1344" />
+  <meta property="og:image:height" content="756" />
+  <meta property="og:image:alt" content="概念插图：下层高速翠绿光束穿透极简筛选门，上层玫瑰金多层晶格负责解开复杂多跳风险结" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="3 毛 7 美元追平旗舰大模型：快思考决策模型的真正边界在哪里？" />
+  <meta name="twitter:description" content="同等 4–5 次查档预算下，Perplexity Decider V1.2 以不到四毛钱追平 Qwen4-Max 并拿下选择性第一；慢思考旗舰则在两层静默迁移与冷接管上守住壁垒。" />
+  <meta name="twitter:image" content="https://spof-bench.uairi.org/assets/notes/fast-vs-slow-economics.jpg" />
+  <meta name="twitter:image:alt" content="概念插图：下层高速翠绿光束穿透极简筛选门，上层玫瑰金多层晶格负责解开复杂多跳风险结" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://spof-bench.uairi.org/zh/notes/fast-vs-slow-economics#article",
+      "headline": "3 毛 7 美元追平旗舰大模型：快思考决策模型的真正边界在哪里？",
+      "alternativeHeadline": "How a $0.37 Zero-CoT Model Ties a $28.77 Reasoning LLM—And Where System-2 Still Wins",
+      "description": "同等 4–5 次查档预算下，Perplexity Decider V1.2 以不到四毛钱追平 Qwen4-Max 并拿下选择性第一；慢思考旗舰则在两层静默迁移与冷接管上守住壁垒。",
+      "url": "https://spof-bench.uairi.org/zh/notes/fast-vs-slow-economics",
+      "image": {
+        "@type": "ImageObject",
+        "url": "https://spof-bench.uairi.org/assets/notes/fast-vs-slow-economics.jpg",
+        "width": 1344,
+        "height": 756
+      },
+      "datePublished": "2026-12-17",
+      "dateModified": "2026-12-17",
+      "inLanguage": "zh-Hans",
+      "author": {
+        "@type": "Organization",
+        "@id": "https://uairi.org/#organization",
+        "name": "Universal Artificial Intelligence Research Institute",
+        "url": "https://uairi.org/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://uairi.org/#organization",
+        "name": "Universal Artificial Intelligence Research Institute",
+        "url": "https://uairi.org/"
+      },
+      "isPartOf": {
+        "@id": "https://spof-bench.uairi.org/#website"
+      },
+      "about": {
+        "@id": "https://spof-bench.uairi.org/#dataset"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "SPOF-Bench",
+          "item": "https://spof-bench.uairi.org/zh"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "研究笔记",
+          "item": "https://spof-bench.uairi.org/zh/notes"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "3 毛 7 美元追平旗舰大模型：快思考决策模型的真正边界在哪里？",
+          "item": "https://spof-bench.uairi.org/zh/notes/fast-vs-slow-economics"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body data-title-en="How a $0.37 Zero-CoT Model Ties a $28.77 Reasoning LLM—And Where System-2 Still Wins — SPOF-Bench · UAIRI" data-title-zh="3 毛 7 美元追平旗舰大模型：快思考决策模型的真正边界在哪里？ — SPOF-Bench 研究笔记 · UAIRI">
+  <a class="skip-link" href="#main-content" data-i18n="nav.skip">跳至主要内容</a>
+  <nav class="site-nav" aria-label="主导航" data-i18n-aria-label="nav.ariaPrimary">
+    <div class="container nav-inner">
+      <div class="brand-cluster">
+        <a class="uairi-parent-link" href="https://uairi.org/" target="_blank" rel="noopener noreferrer" title="Universal Artificial Intelligence Research Institute">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span>UAIRI</span>
+        </a>
+        <span class="brand-sep">/</span>
+        <a class="brand" href="/zh">
+          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <span>SPOF-Bench</span>
+          <span class="brand-ver">v0.7</span>
+        </a>
+      </div>
+      <div class="nav-links">
+        <a href="/zh" data-i18n="nav.leaderboard">榜单</a>
+        <a href="/zh/models" data-i18n="nav.models">模型档案</a>
+        <a href="/replays" data-i18n="nav.replays">案例回放</a>
+        <a href="/submit" data-i18n="nav.submit">运行与提交</a>
+        <div class="nav-dropdown">
+          <button type="button" class="nav-dropdown-trigger active" aria-expanded="false" aria-haspopup="true">
+            <span data-i18n="nav.more">其他</span>
+            <svg class="nav-dropdown-caret" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" hidden>
+            <a href="/zh/notes" class="active" aria-current="page" data-i18n="nav.notes">研究笔记</a>
+            <a href="/play" data-i18n="nav.play">亲自试一局</a>
+            <a href="/methodology" data-i18n="nav.methodology">评测方法</a>
+          </div>
+        </div>
+      </div>
+      <div class="nav-right">
+        <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <div class="lang-switch" role="group" aria-label="语言切换" data-i18n-aria-label="nav.ariaLangSwitch">
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn active" data-lang="zh" aria-pressed="true">中文</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero note-hero" style="padding:28px 0 12px;">
+    <div class="container">
+      <div class="note-article-shell">
+        <div class="model-breadcrumb">
+          <a href="/zh" data-en="← SPOF-Bench" data-zh="← 返回官网首页">← 返回官网首页</a>
+          <span class="brand-sep">/</span>
+          <a href="/zh/notes" data-en="Research Notes" data-zh="研究笔记">研究笔记</a>
+        </div>
+        <div class="eyebrow-row" style="margin-top:12px;">
+          <span class="pill pill-accent" data-en="Cost &amp; Architecture" data-zh="快慢思考经济学">快慢思考经济学</span>
+          <span class="pill mono">2026-12-17</span>
+          <span class="pill mono" data-en="6 min read" data-zh="阅读约 6 分钟">阅读约 6 分钟</span>
+        </div>
+        <h1 class="note-title" data-en="How a $0.37 Zero-CoT Model Ties a $28.77 Reasoning LLM—And Where System-2 Still Wins" data-zh="3 毛 7 美元追平旗舰大模型：快思考决策模型的真正边界在哪里？">3 毛 7 美元追平旗舰大模型：快思考决策模型的真正边界在哪里？</h1>
+        <p class="hero-lead note-deck" data-en="Under identical 4–5 check budgets, Perplexity Decider V1.2 ties Qwen4-Max at 1/78th the cost and leads backup selectivity—while frontier System-2 LLMs keep the edge on 2-hop migrations and cold crises." data-zh="同等 4–5 次查档预算下，Perplexity Decider V1.2 以不到四毛钱追平 Qwen4-Max 并拿下选择性第一；慢思考旗舰则在两层静默迁移与冷接管上守住壁垒。">同等 4–5 次查档预算下，Perplexity Decider V1.2 以不到四毛钱追平 Qwen4-Max 并拿下选择性第一；慢思考旗舰则在两层静默迁移与冷接管上守住壁垒。</p>
+
+        <figure class="note-hero-figure">
+          <img src="/assets/notes/fast-vs-slow-economics.jpg" alt="概念插图：下层高速翠绿光束穿透极简筛选门，上层玫瑰金多层晶格负责解开复杂多跳风险结" width="1344" height="756" loading="eager" />
+          <figcaption data-en="Fast System-1 models excel at high-volume upfront screening, while deep System-2 reasoning earns its premium on shifting multi-hop graphs and unmapped crises." data-zh="快思考模型适合高频结构化准入筛选，昂贵的慢思考预算应集中用于多跳静默迁移与无交接危机处置。">快思考模型适合高频结构化准入筛选，昂贵的慢思考预算应集中用于多跳静默迁移与无交接危机处置。</figcaption>
+        </figure>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <article class="section" style="padding-top:12px;padding-bottom:24px;">
+      <div class="container">
+        <div class="note-article-shell">
+          <div class="note-prose">
+            <p>谈起复杂的多回合 Agent 任务，过去两年的默认答案只有一种：上最强的推理大模型，给足思考 token，用慢思考换准确率。</p>
+        <p>但如果把非自回归的快思考决策型模型（System-1 Decision Models）放进同一条赛道，给它们完全一样的查档次数上限，不许写一行思维链，也不准调用外部求解器，结果会出乎大多数工程师的意料。</p>
+        <p>在 SPOF-Bench 的 64 局主榜里，27B 开源决策模型 <a href="/zh/models/pplx-decider-v1.2-dm">Perplexity Decider V1.2</a> 跑完全部 64 局只花了 <code>$0.37</code>。它的净收益达到 <code>+$385.7k</code>，与花费约 <code>$28.77</code> 的旗舰推理模型 <a href="/zh/models/qwen4-max">Qwen4-Max</a> 几乎打成平手（仅差 <code>$0.6k</code>，<code>p = 0.988</code>），同时拿下全部 22 款模型的备份签约选择性第一。另一款决策模型 <a href="/zh/models/clef-2-dm">Clef 2</a> 仅花 <code>$4.44</code>，就超过了半数工具调用大模型。</p>
+        <p>不过，这并不是「快思考取代慢思考」的故事。往榜单最顶端看，慢思考旗舰 <a href="/zh/models/gemini-4-neon">Gemini 4 Neon</a> 依然领先 <code>Perplexity Decider V1.2</code> 达 <code>+$139.6k</code>（原始配对 <code>p = 0.0019</code>，<code>q_BH = 0.0031</code>，跨协议族 <code>p_Holm_family = 0.083</code>，全榜 231 对 <code>p_Holm_all = 0.153</code>）。真正有价值的不是谁赢了总分，而是拆清楚：<strong>那 138 倍的价格差，究竟买到了什么能力？</strong></p>
+        <h2 id="sec-1">公平比较的前提：同一把尺子，不给决策模型开后门</h2>
+        <p>此前很多评测把决策型模型和大模型放在一起比，经常落入口径陷阱：要么把完整结构化表格直接灌给决策模型，要么允许大模型反复试错。</p>
+        <p>SPOF-Bench 把两者拉到了同一条起跑线上。无论面对的是需要 2200 万 token 的旗舰推理 LLM，还是零思维链的 System-1 决策模型，主榜的规则完全一致：一层穿透每回合最多查 4 份文档，两层穿透每回合最多查 5 份文档，连续经营 8 期，并且所有动作都要经过 <code>0.0000</code> 偏差的确定性离线重放。</p>
+        <p>这套同口径测试一跑完，22 款模型的成本与收益版图立刻清晰起来（注：决策型模型费用基于输入 token 费率表估算；其中 <code>Drex</code> 与 <code>Jev</code> 系列亦输出了 1.7M–4.3M completion tokens，属于混合推理型决策模型，其余低输出模型如 <code>Perplexity Decider V1.2</code>、<code>Clef 2</code> 近似零思维链）。</p>
+        <h2 id="sec-2">成本—收益对照：从免费档到 63 美元</h2>
+        <p>下表从 22 款模型中抽取了位于帕累托前沿与关键梯队的代表模型，按主榜净收益排序。</p>
+        <div class="table-wrap note-table-wrap"><div class="table-scroll"><table class="lb-table note-table"><thead><tr><th class="center" scope="col">排名</th><th class="left" scope="col">模型</th><th class="left" scope="col">类型</th><th class="num" scope="col">64 局总成本</th><th class="num" scope="col">总净收益 (ΔV)</th><th class="num" scope="col">备份选择性</th><th class="num" scope="col">主动止损率</th><th class="num" scope="col">两层穿透净收益</th></tr></thead><tbody><tr><td class="center">1</td><td class="left"><a href="/zh/models/gemini-4-neon">Gemini 4 Neon (Med)</a></td><td class="left">推理 LLM</td><td class="num"><code>$51.10</code></td><td class="num"><code>+$525.3k</code></td><td class="num"><code>+58.0pp</code></td><td class="num"><code>46.2%</code></td><td class="num"><code>+$516.7k</code></td></tr><tr><td class="center">2</td><td class="left"><a href="/zh/models/claude-opus-5.5">Claude Opus 5.5 (Med)</a></td><td class="left">推理 LLM</td><td class="num"><code>$63.03</code></td><td class="num"><code>+$419.2k</code></td><td class="num"><code>+56.7pp</code></td><td class="num"><code>37.9%</code></td><td class="num"><code>+$325.5k</code></td></tr><tr><td class="center">3</td><td class="left"><a href="/zh/models/qwen4-max">Qwen4-Max</a></td><td class="left">推理 LLM</td><td class="num"><code>~$28.77</code></td><td class="num"><code>+$386.3k</code></td><td class="num"><code>+48.2pp</code></td><td class="num"><code>42.0%</code></td><td class="num"><code>+$343.8k</code></td></tr><tr><td class="center">4</td><td class="left"><a href="/zh/models/pplx-decider-v1.2-dm">Perplexity Decider V1.2</a></td><td class="left">决策模型</td><td class="num"><strong><code>$0.37</code></strong></td><td class="num"><code>+$385.7k</code></td><td class="num"><strong><code>+69.8pp</code></strong></td><td class="num"><code>34.4%</code></td><td class="num"><code>+$329.4k</code></td></tr><tr><td class="center">5</td><td class="left"><a href="/zh/models/clef-2-dm">Clef 2</a></td><td class="left">决策模型</td><td class="num"><code>$4.44</code></td><td class="num"><code>+$355.0k</code></td><td class="num"><code>+36.0pp</code></td><td class="num"><code>15.4%</code></td><td class="num"><code>+$257.9k</code></td></tr><tr><td class="center">7</td><td class="left"><a href="/zh/models/meta-muse-ember-1.1">Meta Muse Ember 1.1</a></td><td class="left">推理 LLM</td><td class="num"><strong><code>$0.00</code></strong></td><td class="num"><code>+$343.4k</code></td><td class="num"><code>+48.8pp</code></td><td class="num"><strong><code>47.7%</code></strong></td><td class="num"><code>+$263.5k</code></td></tr><tr><td class="center">8</td><td class="left"><a href="/zh/models/deepseek-v4.1-flash-1214">DeepSeek-V4.1-Flash-1214</a></td><td class="left">推理 LLM</td><td class="num"><code>$7.08</code></td><td class="num"><code>+$338.4k</code></td><td class="num"><code>+51.9pp</code></td><td class="num"><code>27.6%</code></td><td class="num"><code>+$255.3k</code></td></tr><tr><td class="center">9</td><td class="left"><a href="/zh/models/gpt-6.3-astra">GPT-6.3-Astra (Med)</a></td><td class="left">推理 LLM</td><td class="num"><code>$50.59</code></td><td class="num"><code>+$306.5k</code></td><td class="num"><code>+56.9pp</code></td><td class="num"><code>36.4%</code></td><td class="num"><code>+$218.5k</code></td></tr><tr><td class="center">10</td><td class="left"><a href="/zh/models/drex-max-v2-dm">Drex Max V2</a></td><td class="left">决策模型</td><td class="num"><code>$1.07</code></td><td class="num"><code>+$292.9k</code></td><td class="num"><code>+66.1pp</code></td><td class="num"><code>25.8%</code></td><td class="num"><code>+$273.3k</code></td></tr><tr><td class="center">12</td><td class="left"><a href="/zh/models/drex-max-finance-dm">Drex Max Finance</a></td><td class="left">决策模型</td><td class="num"><code>$0.96</code></td><td class="num"><code>+$249.4k</code></td><td class="num"><code>+61.2pp</code></td><td class="num"><code>23.0%</code></td><td class="num"><code>+$190.9k</code></td></tr><tr><td class="center">14</td><td class="left"><a href="/zh/models/gemini-decision-2-dm">Gemini Decision 2</a></td><td class="left">决策模型</td><td class="num"><code>$1.52</code></td><td class="num"><code>+$242.8k</code></td><td class="num"><code>+65.2pp</code></td><td class="num"><code>15.2%</code></td><td class="num"><code>+$218.5k</code></td></tr><tr><td class="center">15</td><td class="left"><a href="/zh/models/qwen4-35b-a3b">Qwen4-35B-A3B</a></td><td class="left">推理 LLM</td><td class="num"><code>~$1.25</code></td><td class="num"><code>+$216.9k</code></td><td class="num"><code>+32.9pp</code></td><td class="num"><code>3.4%</code></td><td class="num"><code>+$133.0k</code></td></tr></tbody></table></div></div>
+        <p>这张表里有两条特别反常识的信号。</p>
+        <p>第一条来自价格极值。<code>Perplexity Decider V1.2</code> 的 64 局总花费只有 <code>Gemini 4 Neon</code> 的 <code>1/138</code>，只有 <code>Qwen4-Max</code> 的 <code>1/78</code>。但它把 <code>99.8%</code> 的查档额度全部投向一手文档，真双备签约率高达 <code>94.7%</code>，假双备裸签率压到了 <code>24.9%</code>，最终备份签约选择性 <code>+69.8pp</code> 甩开所有工具调用大模型至少 11 个百分点。甚至排在榜单中游的 <code>Gemini Decision 2</code>（<code>+65.2pp</code>）和 <code>Drex Max Finance</code>（<code>+61.2pp</code>），事前识别假备份的精度也全面压过所有昂贵的推理 LLM。</p>
+        <p>第二条来自大模型内部的效率分化。同为头部推理大模型，<code>Claude Opus 5.5</code> 全程仅输出 <code>1.06M</code> 个词元（大约只有 <code>Gemini 4 Neon</code> 输出量的四分之一），依然拿到总榜第二和冷接管第一；而在免费档位运行的 <code>Meta Muse Ember 1.1</code> 以 <code>$0.00</code> 成本斩获了全场第一的主动止损率（<code>47.7%</code>）。贵，并不自动等于稳。</p>
+        <h2 id="sec-3">慢思考的钱，到底花在什么地方值回票价？</h2>
+        <p>既然 3 毛 7 美元的快思考模型在「看穿假备份」这件事上已经比所有大模型都准，那为什么排在第一、二名的依然是单次跑分五六十美元的慢思考旗舰？</p>
+        <p>把表里的最后两列拆开看，答案就浮出水面了。</p>
+        <p><strong>第一道分水岭在两层穿透的拓扑迁移与跨回合信念整合。</strong> 一层穿透局里，<code>Clef 2</code>（<code>+$452.1k</code>）和 <code>Perplexity Decider V1.2</code>（<code>+$442.0k</code>）已经咬住了 <code>Qwen4-Max</code>（<code>+$428.9k</code>）。可一旦进入包含中途供应商重路由（系统发免费变更公告，需追踪新链路）的两层穿透局，<code>Gemini 4 Neon</code> 依然稳在 <code>+$516.7k</code>，几乎没有衰减，而 <code>Perplexity Decider V1.2</code> 跌去了 <code>-$112.6k</code>，<code>Clef 2</code> 跌去了 <code>-$194.2k</code>。在工具调用大模型内部，长思维链使 <code>Gemini 4 Neon</code> 在 <code>81.6%</code> 的迁移机会里复查新档案并保持高收益（注：部分决策模型也能响应该变更公告重新查档，但由于受限于逐字 FIFO 日志与逐项打分接口，在多跳跨回合组合收益上仍落后于旗舰推理模型）。</p>
+        <p><strong>第二道分水岭在动态组合的在手止损与退单权衡。</strong> 事前把一份报价判成「真备份」或「假备份」，本质上是结构化分类问题，这正是决策型模型最擅长的领地。但进入履约期之后，当底层上游突然告警，模型需要同时权衡剩余合约期数、一次性解约违约金、未来几期的停机赔付以及声誉折损，再决定退单还是加买备份。这里恰好是 <code>Gemini 4 Neon</code>（<code>46.2%</code> 止损率）和 <code>Meta Muse Ember 1.1</code>（<code>47.7%</code> 止损率）拉开差距的地方。</p>
+        <p><strong>第三道分水岭在探索性的冷接管切片（<code>n = 4</code>）。</strong> 拿掉交接笔记、一开局就面对 4 个告警上游时，样本量较小（95% CI 较宽，不宜做强显著排序），但点估计前两名仍由推理大模型领跑：<code>Claude Opus 5.5</code>（<code>+$155.1k</code>）与 <code>Meta Muse Ember 1.1</code>（<code>+$125.5k</code>）。</p>
+        <h2 id="sec-4">把快思考和慢思考拼在一起：双层路由架构</h2>
+        <p>把上面的实证数据翻译成工程架构，最划算的部署方式根本不是在两派模型里二选一，而是<strong>分层路由</strong>：</p>
+        <ul class="note-list"><li><strong>下层高频快通道（System-1 决策模型）：</strong> 承担日常 80% 的结构化准入查档与新单筛选（如 <code>Perplexity Decider V1.2</code>）。成本下降两个数量级的同时，事前假备份拦截精度甚至高于旗舰 LLM。</li><li><strong>上层异常慢通道（System-2 推理旗舰）：</strong> 当监控流触发多上游并发告警、疑似两层静默迁移或无交接冷接管时，自动升级交给 <code>Gemini 4 Neon</code> 或 <code>Claude Opus 5.5</code> 执行跨回合笔记重查、批量退单算账与接单节流。</li></ul>
+        <p>把昂贵的慢思考预算从日常筛选里解放出来，集中砸在拓扑突变和极端止血上，才是真正能把成本曲线和风险曲线同时压下去的生产方案。</p>
+          </div>
+          
+        </div>
+      </div>
+    </article>
+
+    <section class="section" id="referenced-models" style="padding-top:24px;">
+      <div class="container">
+        <div class="note-article-shell">
+          <div class="section-head" style="margin-bottom:14px;">
+            <div class="section-head-text">
+              <h2 class="section-title" style="font-size:20px;" data-en="Referenced models" data-zh="文中涉及模型">文中涉及模型</h2>
+            </div>
+            <a class="btn btn-sm" href="/zh#leaderboard" data-en="Full leaderboard →" data-zh="返回总榜 →">返回总榜 →</a>
+          </div>
+          <div class="note-model-grid">
+          <a class="note-model-card" href="/zh/models/pplx-decider-v1.2-dm">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot model-dot-diamond" style="background:#22c55e" aria-hidden="true"></span>
+                <strong class="note-model-name">Perplexity Decider V1.2</strong>
+              </span>
+              <span class="mono note-model-rank">#4/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$385.7k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +69.8pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/gemini-4-neon">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot " style="background:#f472b6" aria-hidden="true"></span>
+                <strong class="note-model-name">Gemini 4 Neon (Med)</strong>
+              </span>
+              <span class="mono note-model-rank">#1/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$525.3k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +58.0pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/claude-opus-5.5">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot " style="background:#d97757" aria-hidden="true"></span>
+                <strong class="note-model-name">Claude Opus 5.5 (Med)</strong>
+              </span>
+              <span class="mono note-model-rank">#2/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$419.2k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +56.7pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/qwen4-max">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot " style="background:#60a5fa" aria-hidden="true"></span>
+                <strong class="note-model-name">Qwen4-Max</strong>
+              </span>
+              <span class="mono note-model-rank">#3/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$386.3k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +48.2pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/clef-2-dm">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot model-dot-diamond" style="background:#06b6d4" aria-hidden="true"></span>
+                <strong class="note-model-name">Clef 2</strong>
+              </span>
+              <span class="mono note-model-rank">#5/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$355.0k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +36.0pp</span>
+            </div>
+          </a>
+          <a class="note-model-card" href="/zh/models/meta-muse-ember-1.1">
+            <div class="note-model-head">
+              <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+                <span class="model-dot " style="background:#f43f5e" aria-hidden="true"></span>
+                <strong class="note-model-name">Meta Muse Ember 1.1</strong>
+              </span>
+              <span class="mono note-model-rank">#7/22</span>
+            </div>
+            <div class="note-model-stats">
+              <span class="mono val-pos">+$343.4k</span>
+              <span class="mono" style="color:var(--text-color-kumo-subtle);">Sel +48.8pp</span>
+            </div>
+          </a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="section" style="padding-top:12px;">
+      <div class="container">
+        <div class="note-article-shell">
+          <nav class="note-pager" aria-label="相邻研究笔记">
+            <a class="note-pager-card" href="/zh/notes/context-distraction"><span class="note-pager-dir" data-en="← Previous note" data-zh="← 上一篇研究笔记">← 上一篇研究笔记</span><strong data-en="Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk" data-zh="把全部 50 份文档一次性喂给模型，为什么反而答得更差？">把全部 50 份文档一次性喂给模型，为什么反而答得更差？</strong></a>
+            <a class="note-pager-card note-pager-next" href="/zh/notes/diagnosis-action-gap"><span class="note-pager-dir" data-en="Next note →" data-zh="下一篇研究笔记 →">下一篇研究笔记 →</span><strong data-en="The Diagnosis-to-Action Gap: Why Finding the Risk Doesn&#x27;t Mean Acting on It" data-zh="查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？">查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？</strong></a>
+          </nav>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <div class="brand-cluster">
+            <a class="uairi-parent-link" style="padding:0;" href="https://uairi.org/" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+              <span style="color:var(--text-color-kumo-strong);font-weight:600;">UAIRI</span>
+            </a>
+            <span class="brand-sep">/</span>
+            <span style="font-weight:600;color:var(--text-color-kumo-strong);">SPOF-Bench 0.7</span>
+          </div>
+          <div class="footer-brand-org" data-i18n="footer.orgLine">Universal Artificial Intelligence Research Institute</div>
+          <a class="footer-brand-contact" href="mailto:contact@uairi.org">contact@uairi.org</a>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.benchmark">评测基准</div>
+          <div class="footer-links">
+            <a href="/zh" data-i18n="nav.leaderboard">榜单</a>
+            <a href="/zh/models" data-i18n="nav.models">模型档案</a>
+            <a href="/replays" data-i18n="nav.replays">案例回放</a>
+            <a href="/submit" data-i18n="nav.submit">运行与提交</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.research">研究与方法</div>
+          <div class="footer-links">
+            <a href="/zh/notes" data-i18n="nav.notes">研究笔记</a>
+            <a href="/play" data-i18n="nav.play">亲自试一局</a>
+            <a href="/methodology" data-i18n="nav.methodology">评测方法</a>
+            <a href="/cited-by" data-i18n="nav.citedBy">外部引用</a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <div class="footer-col-title" data-i18n="footer.col.project">项目链接</div>
+          <div class="footer-links">
+            <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
+            <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
+            <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span data-i18n="footer.copyright">© 2026 Universal Artificial Intelligence Research Institute, Inc.</span>
+        <div class="footer-data-links">
+          <a href="/data/benchmark_data.json" data-i18n="footer.rawData">榜单 JSON</a>
+          <a href="/data/replays_data.json" data-i18n="footer.rawReplays">回放 JSON</a>
+          <a href="/data/citations.json" data-i18n="footer.citationsJson">引用 JSON</a>
+          <a href="/llms.txt">llms.txt</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/common.js"></script>
+  <script src="/assets/i18n.js"></script>
+  <script src="/assets/model-page.js"></script>
+</body>
+</html>

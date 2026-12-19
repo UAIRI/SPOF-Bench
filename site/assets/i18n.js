@@ -6,7 +6,7 @@ window.SPOF_I18N = (function () {
   const DICT = {
     en: {
       // Page Titles
-      "page.title.home": "SPOF-Bench 0.7 — UAIRI Benchmark for Hidden Single Points of Failure",
+      "page.title.home": "SPOF-Bench 0.7 — Hidden Single Point of Failure Benchmark · UAIRI",
       "page.title.play": "Try a Round — SPOF-Bench · UAIRI",
       "page.title.replays": "Case Studies — SPOF-Bench · UAIRI",
       "page.title.methodology": "Methodology — SPOF-Bench · UAIRI",
@@ -205,6 +205,7 @@ window.SPOF_I18N = (function () {
       "home.legend.ds": "DeepSeek-V4.1-Flash-1017 (isoquant)",
       "home.legend.muse11": "Meta Muse Ember 1.1",
       "home.legend.ds1214": "DeepSeek-V4.1-Flash-1214",
+      "home.legend.drexv2": "Drex Max V2 (Decision Model)",
       "home.legend.drexfin": "Drex Max Finance (Decision Model)",
       "home.legend.gpt63": "GPT-6.3-Astra (Med)",
       "home.legend.glm": "GLM-5.4 (high)",
@@ -248,7 +249,7 @@ window.SPOF_I18N = (function () {
       "home.n3.t": "The Diagnosis-to-Action Gap: Why Finding the Risk Isn't Enough",
       "home.n3.d": "Same Round 11 dependency map, $582k divergence after failure—plus how GPT-6.3-Astra, Meta Muse, and DeepSeek 1214 split.",
       "home.n4.cat": "Model Upgrades · 04",
-      "home.n4.t": "Generational Evolution Under a Microscope (5 Paired Family Diffs) →",
+      "home.n4.t": "Generational Evolution Under a Microscope (7 Paired Family Diffs) →",
       "home.n5.cat": "Dynamic Belief · 05",
       "home.n5.t": "Cold Takeover & Silent Migration: Why 17 of 22 Models Lose Money →",
       "home.n6.cat": "Methodology · 06",
@@ -835,6 +836,7 @@ window.SPOF_I18N = (function () {
       "home.legend.ds": "DeepSeek-V4.1-Flash-1017 (isoquant)",
       "home.legend.muse11": "Meta Muse Ember 1.1",
       "home.legend.ds1214": "DeepSeek-V4.1-Flash-1214",
+      "home.legend.drexv2": "Drex Max V2（决策型模型）",
       "home.legend.drexfin": "Drex Max Finance（决策型模型）",
       "home.legend.gpt63": "GPT-6.3-Astra (Med)",
       "home.legend.glm": "GLM-5.4 (high)",
@@ -878,7 +880,7 @@ window.SPOF_I18N = (function () {
       "home.n3.t": "查出来了却不肯止损：Agent 的「诊断—行动鸿沟」有多贵？",
       "home.n3.d": "第 38 局记下同一上游却相差 58 万美元，拆解 GPT-6.3-Astra、Meta Muse 与 DeepSeek 1214 的行为分化。",
       "home.n4.cat": "代际演进 · 04",
-      "home.n4.t": "显微镜下的模型代际跃迁：5 组同系 64 局配对减法 →",
+      "home.n4.t": "显微镜下的模型代际跃迁：7 组同系 64 局配对减法 →",
       "home.n5.cat": "冷接管与迁移 · 05",
       "home.n5.t": "没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款亏损？ →",
       "home.n6.cat": "基准方法论 · 06",
@@ -1288,13 +1290,66 @@ window.SPOF_I18N = (function () {
     }
   }
 
+  function normalizePath(pathname) {
+    let p = String(pathname || "/").replace(/\/index\.html$/i, "/").replace(/\.html$/i, "");
+    if (p.length > 1) p = p.replace(/\/+$/, "");
+    return p || "/";
+  }
+
+  function getCurrentPathNormalized() {
+    try {
+      const u = new URL(window.location.href);
+      return normalizePath(u.pathname);
+    } catch (_) {
+      return normalizePath(window.location && window.location.pathname);
+    }
+  }
+
+  function getStaticAlternates() {
+    if (typeof document === "undefined" || typeof document.querySelector !== "function") {
+      return null;
+    }
+    const enLink = document.querySelector('link[rel="alternate"][hreflang="en"]');
+    const zhLink = document.querySelector('link[rel="alternate"][hreflang="zh-Hans"]');
+    if (!enLink || !zhLink) return null;
+    const enHref = enLink.getAttribute("href");
+    const zhHref = zhLink.getAttribute("href");
+    if (!enHref || !zhHref) return null;
+    try {
+      const base = (window.location && window.location.href) || "https://spof-bench.uairi.org/";
+      const enPath = normalizePath(new URL(enHref, base).pathname);
+      const zhPath = normalizePath(new URL(zhHref, base).pathname);
+      if (enPath === zhPath) return null;
+      return { enPath, zhPath };
+    } catch (_) {
+      return null;
+    }
+  }
+
   function detectLang() {
+    const htmlLang = String(
+      (typeof document !== "undefined" && document.documentElement && document.documentElement.lang) || ""
+    ).toLowerCase();
+    const alts = getStaticAlternates();
+    if (alts) {
+      if (htmlLang.startsWith("zh")) return "zh";
+      const curPath = getCurrentPathNormalized();
+      if (curPath === alts.zhPath) return "zh";
+      const params = new URLSearchParams(window.location.search);
+      const q = params.get("lang");
+      if (q === "zh" || q === "en") {
+        safeStorageSet("spof-lang", q);
+        return q;
+      }
+      return "en";
+    }
     const params = new URLSearchParams(window.location.search);
     const q = params.get("lang");
     if (q === "zh" || q === "en") {
       safeStorageSet("spof-lang", q);
       return q;
     }
+    if (htmlLang.startsWith("zh")) return "zh";
     const saved = safeStorageGet("spof-lang");
     if (saved === "zh" || saved === "en") return saved;
     return "en";
@@ -1311,9 +1366,14 @@ window.SPOF_I18N = (function () {
   }
 
   function applyDOM() {
-    document.documentElement.lang = currentLang === "zh" ? "zh-CN" : "en";
-    const pageKey = document.body.getAttribute("data-page-title");
-    if (pageKey) document.title = t(pageKey);
+    document.documentElement.lang = currentLang === "zh" ? "zh-Hans" : "en";
+    const pageKey = document.body && document.body.getAttribute("data-page-title");
+    if (pageKey) {
+      const nextTitle = t(pageKey);
+      if (nextTitle && document.title !== nextTitle) {
+        document.title = nextTitle;
+      }
+    }
 
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       const k = el.getAttribute("data-i18n");
@@ -1350,8 +1410,23 @@ window.SPOF_I18N = (function () {
 
   function setLang(lang) {
     if (lang !== "en" && lang !== "zh") return;
-    currentLang = lang;
     safeStorageSet("spof-lang", lang);
+    const alts = getStaticAlternates();
+    if (alts) {
+      const targetPath = lang === "zh" ? alts.zhPath : alts.enPath;
+      const curPath = getCurrentPathNormalized();
+      if (targetPath && targetPath !== curPath && typeof window !== "undefined" && window.location) {
+        const hash = window.location.hash || "";
+        const targetUrl = `${targetPath}${hash}`;
+        if (typeof window.location.assign === "function") {
+          window.location.assign(targetUrl);
+        } else {
+          window.location.href = targetUrl;
+        }
+        return;
+      }
+    }
+    currentLang = lang;
     try {
       const url = new URL(window.location.href);
       if (url.searchParams.has("lang")) {
