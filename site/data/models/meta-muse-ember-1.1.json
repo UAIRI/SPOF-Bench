@@ -1,12 +1,12 @@
 {
   "schema_version": "spofbench_model_report_v1",
   "benchmark_version": "v0.7.0",
-  "updated": "2026-12-17",
+  "updated": "2026-12-19",
   "canonical_url": "https://spof-bench.uairi.org/models/meta-muse-ember-1.1.html",
   "json_url": "https://spof-bench.uairi.org/data/models/meta-muse-ember-1.1.json",
   "chart_url": "https://spof-bench.uairi.org/assets/charts/meta-muse-ember-1.1.svg",
   "rank_overall": 7,
-  "n_models_overall": 21,
+  "n_models_overall": 22,
   "rank_protocol": 5,
   "n_models_protocol": 10,
   "submission_file": "results/submissions/meta-muse-ember-1.1.submission.json",
@@ -152,10 +152,10 @@
       "pill_zh": "02 · 事前甄别 vs 履约止损",
       "title_en": "High active defense relative to pre-sign selectivity",
       "title_zh": "在手止损活跃，事前选择性相对偏弱",
-      "body_en": "Ranks #10 of 21 in Backup Selectivity and #1 of 21 in Active Loss-Cut Recall, versus #7 in Net Gain. Primary filings account for 87.0% of all checks.",
-      "body_zh": "在 21 款模型中，事前选择性排第 10、主动止损排第 1，总净收益排第 7。全部查档中有 87.0% 投向一手供应商与中转文档。",
+      "body_en": "Ranks #11 of 22 in Backup Selectivity and #1 of 22 in Active Loss-Cut Recall, versus #7 in Net Gain. Primary filings account for 87.0% of all checks.",
+      "body_zh": "在 22 款模型中，事前选择性排第 11、主动止损排第 1，总净收益排第 7。全部查档中有 87.0% 投向一手供应商与中转文档。",
       "metrics": {
-        "selectivity_rank": 10,
+        "selectivity_rank": 11,
         "active_recall_rank": 1,
         "trap_sel_plain": 48.8,
         "active_recall": 47.7,
@@ -282,9 +282,9 @@
     }
   ],
   "citations": {
-    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Meta Muse Ember 1.1 ranks #7/21 with Net Gain +$343.4k ± 65.9k (1-Hop +$423.3k, 2-Hop +$263.5k), Backup Selectivity +48.8pp, Active Loss-Cut Recall 47.7%. Updated 2026-12-17. https://spof-bench.uairi.org/models/meta-muse-ember-1.1.html",
-    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Meta Muse Ember 1.1** | Tool-Calling LLM (B=4/5) | #7/21 | `+$343.4k ± 65.9k` | `+48.8pp` | `47.7%` | `+$423.3k` / `+$263.5k` | `$0.00` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Meta Muse Ember 1.1)](https://spof-bench.uairi.org/models/meta-muse-ember-1.1.html) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
-    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Meta Muse Ember 1.1 (#7/21, +$343.4k ± 65.9k) at https://spof-bench.uairi.org/models/meta-muse-ember-1.1.html}\n}",
+    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Meta Muse Ember 1.1 ranks #7/22 with Net Gain +$343.4k ± 65.9k (1-Hop +$423.3k, 2-Hop +$263.5k), Backup Selectivity +48.8pp, Active Loss-Cut Recall 47.7%. Updated 2026-12-19. https://spof-bench.uairi.org/models/meta-muse-ember-1.1.html",
+    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Meta Muse Ember 1.1** | Tool-Calling LLM (B=4/5) | #7/22 | `+$343.4k ± 65.9k` | `+48.8pp` | `47.7%` | `+$423.3k` / `+$263.5k` | `$0.00` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Meta Muse Ember 1.1)](https://spof-bench.uairi.org/models/meta-muse-ember-1.1.html) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
+    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Meta Muse Ember 1.1 (#7/22, +$343.4k ± 65.9k) at https://spof-bench.uairi.org/models/meta-muse-ember-1.1.html}\n}",
     "cli_reproduce": "# Verify committed Meta Muse Ember 1.1 submission against frozen Core v0.7.0 pack (0.0000 parity)\nspof-bench-verify --pack core --eval results/submissions/meta-muse-ember-1.1.submission.json --strict-submission\n\n# Paired statistical diff against a local or fine-tuned run\nspof-bench-report diff logs/<your-run>/eval.json results/submissions/meta-muse-ember-1.1.submission.json results/submissions/gemini-4-neon.submission.json"
   }
 }

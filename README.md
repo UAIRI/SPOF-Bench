@@ -26,21 +26,21 @@ This repository provides the frozen v0.7 benchmark packs, unified evaluation har
 
 ## Leaderboard
 
-The primary `Core v0.7.0 Base-64` split pairs 64 frozen games across 1-hop and 2-hop dependency graphs, including Cold Takeover scenarios where models inherit active contracts with no handoff notes. All 21 verified models (10 tool-calling LLMs and 11 System-1 decision models) run under the same per-round probing budget (`4` checks on 1-hop, `5` on 2-hop) and pass exact `0.0000` offline replay verification.
+The primary `Core v0.7.0 Base-64` split pairs 64 frozen games across 1-hop and 2-hop dependency graphs, including Cold Takeover scenarios where models inherit active contracts with no handoff notes. All 22 verified models (10 tool-calling LLMs and 12 System-1 decision models) run under the same per-round probing budget (`4` checks on 1-hop, `5` on 2-hop) and pass exact `0.0000` offline replay verification.
 
 [![SPOF-Bench v0.7.0 Core Base-64 Leaderboard](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
-*Compare net-gain bars across 1-hop, 2-hop, and Cold Takeover splits. Full 21-model metrics, paired statistical tests, and round replays are available at [spof-bench.uairi.org](https://spof-bench.uairi.org/).*
+*Compare net-gain bars across 1-hop, 2-hop, and Cold Takeover splits. Full 22-model metrics, paired statistical tests, and round replays are available at [spof-bench.uairi.org](https://spof-bench.uairi.org/).*
 
 ---
 
 ## Key Findings
 
-Frontier reasoning models take the top three spots under the matched probing budget. Gemini 4 Neon leads all 21 models because it continues checking active contracts after signing, catching silent relay shifts in 2-hop games where other models lose ground. Claude Opus 5.5 places second using far fewer output tokens and leads on Cold Takeover, though its score drops on 2-hop chains.
+Frontier reasoning models take the top three spots under the matched probing budget. Gemini 4 Neon leads all 22 models because it continues checking active contracts after signing, catching silent relay shifts in 2-hop games where other models lose ground. Claude Opus 5.5 places second using far fewer output tokens and leads on Cold Takeover, though its score drops on 2-hop chains.
 
-Single-pass System-1 decision models close much of the gap without chain-of-thought generation. Running in interactive mode under the same check budget, Perplexity Decider V1.2 nearly matches third-place Qwen4-Max at over a hundred times lower cost than Gemini 4 Neon, and Clef 2 outperforms more than half of all tool-calling LLMs. Dumping every disclosure into context does not always help: on 2-hop games, five of the eleven decision models score higher under budgeted probing than in full-context ablations, where extra context distracts the model and encourages over-hedging.
+Single-pass System-1 decision models close much of the gap without chain-of-thought generation. Running in interactive mode under the same check budget, Perplexity Decider V1.2 nearly matches third-place Qwen4-Max at over a hundred times lower cost than Gemini 4 Neon, and Clef 2 outperforms more than half of all tool-calling LLMs. Dumping every disclosure into context does not always help: on 2-hop games, five of the twelve decision models score higher under budgeted probing than in full-context ablations, where extra context distracts the model and encourages over-hedging.
 
-Pre-signing detection alone does not protect portfolio wealth. Several models screen candidate vendors well yet fail to cut losses once active contracts degrade. When models start mid-stream with no handoff notes in Cold Takeover games, only five of the 21 models finish positive.
+Pre-signing detection alone does not protect portfolio wealth. Several models screen candidate vendors well yet fail to cut losses once active contracts degrade. When models start mid-stream with no handoff notes in Cold Takeover games, only five of the 22 models finish positive.
 
 | Model | Track | Net Gain | Cost / Footprint | Highlight |
 | :--- | :--- | :--- | :--- | :--- |
@@ -52,7 +52,7 @@ Pre-signing detection alone does not protect portfolio wealth. Several models sc
 | Meta Muse Ember 1.1 | LLM (#7) | `+$343.4k` | Free tier | Leads active loss-cut recall (`47.7%`); #2 on Cold Takeover |
 | GPT-6.3-Astra (Med) | LLM (#9) | `+$306.5k` | Lowest LLM token spend | Highest loss-cut precision (`88.0%`), but aggressive intake hurts wealth |
 
-See the preprint and [spof-bench.uairi.org](https://spof-bench.uairi.org/) for full 21-model tables, Information Rent comparisons (`Decision Models · Full-Ctx (11)` tab), and perturbation checks.
+See the preprint and [spof-bench.uairi.org](https://spof-bench.uairi.org/) for full 22-model tables, Information Rent comparisons (`Decision Models · Full-Ctx (12)` tab), and perturbation checks.
 
 ---
 
@@ -224,7 +224,7 @@ SPOF-Bench/
 ├── .github/                      # CI workflow, Leaderboard PR template, Held-Out issue template
 ├── artifacts/                    # Frozen v0.7.0 public packs and automated pack-integrity audit
 ├── docs/                         # Evaluation protocol & submission guide
-├── results/                      # Verified v0.7.0 21-model leaderboard JSON + CI-replayable submissions/
+├── results/                      # Verified v0.7.0 22-model leaderboard JSON + CI-replayable submissions/
 ├── scripts/                      # Pack generator, thin CLI compatibility wrappers (eval_model/run_decision_model/verify_replay), submission ingestion, site builder
 ├── site/                         # Bilingual website (Cloudflare: spof-bench.uairi.org)
 ├── src/spof_bench/               # Canonical package: simulator, runoff valuation, renderer, harness, Inspect AI, verifier & DM adapters

@@ -1,14 +1,14 @@
 {
   "schema_version": "spofbench_model_report_v1",
   "benchmark_version": "v0.7.0",
-  "updated": "2026-12-17",
+  "updated": "2026-12-19",
   "canonical_url": "https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm.html",
   "json_url": "https://spof-bench.uairi.org/data/models/pplx-decider-v1.2-dm.json",
   "chart_url": "https://spof-bench.uairi.org/assets/charts/pplx-decider-v1.2-dm.svg",
   "rank_overall": 4,
-  "n_models_overall": 21,
+  "n_models_overall": 22,
   "rank_protocol": 1,
-  "n_models_protocol": 11,
+  "n_models_protocol": 12,
   "submission_file": "results/submissions/pplx-decider-v1.2.submission.json",
   "model": {
     "key": "pplx-decider-v1.2-dm",
@@ -290,8 +290,8 @@
       "pill_zh": "02 · 事前甄别 vs 履约止损",
       "title_en": "Aligned screening and active risk control",
       "title_zh": "事前甄别与履约止损较为均衡",
-      "body_en": "Ranks #1 of 21 in Backup Selectivity and #6 of 21 in Active Loss-Cut Recall, versus #4 in Net Gain. Primary filings account for 99.8% of all checks.",
-      "body_zh": "在 21 款模型中，事前选择性排第 1、主动止损排第 6，总净收益排第 4。全部查档中有 99.8% 投向一手供应商与中转文档。",
+      "body_en": "Ranks #1 of 22 in Backup Selectivity and #6 of 22 in Active Loss-Cut Recall, versus #4 in Net Gain. Primary filings account for 99.8% of all checks.",
+      "body_zh": "在 22 款模型中，事前选择性排第 1、主动止损排第 6，总净收益排第 4。全部查档中有 99.8% 投向一手供应商与中转文档。",
       "metrics": {
         "selectivity_rank": 1,
         "active_recall_rank": 6,
@@ -425,7 +425,7 @@
       "peer_label": "Drex Max Finance",
       "peer_color": "#facc15",
       "peer_is_decision_model": true,
-      "peer_rank": 11,
+      "peer_rank": 12,
       "peer_base_delta_v": 249.4,
       "peer_base_se": 58.2,
       "peer_d2_delta_v": 307.94,
@@ -453,7 +453,7 @@
       "peer_label": "Gemini Decision 2",
       "peer_color": "#c084fc",
       "peer_is_decision_model": true,
-      "peer_rank": 13,
+      "peer_rank": 14,
       "peer_base_delta_v": 242.75,
       "peer_base_se": 49.75,
       "peer_d2_delta_v": 267.03,
@@ -478,9 +478,9 @@
     }
   ],
   "citations": {
-    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Perplexity Decider V1.2 ranks #4/21 with Net Gain +$385.7k ± 67.4k (1-Hop +$442.0k, 2-Hop +$329.4k), Backup Selectivity +69.8pp, Active Loss-Cut Recall 34.4%. Updated 2026-12-17. https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm.html",
-    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Perplexity Decider V1.2** | Interactive Decision Model (Mode A, B=4/5) | #4/21 | `+$385.7k ± 67.4k` | `+69.8pp` | `34.4%` | `+$442.0k` / `+$329.4k` | `$0.37` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Perplexity Decider V1.2)](https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm.html) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
-    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Perplexity Decider V1.2 (#4/21, +$385.7k ± 67.4k) at https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm.html}\n}",
+    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Perplexity Decider V1.2 ranks #4/22 with Net Gain +$385.7k ± 67.4k (1-Hop +$442.0k, 2-Hop +$329.4k), Backup Selectivity +69.8pp, Active Loss-Cut Recall 34.4%. Updated 2026-12-19. https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm.html",
+    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Perplexity Decider V1.2** | Interactive Decision Model (Mode A, B=4/5) | #4/22 | `+$385.7k ± 67.4k` | `+69.8pp` | `34.4%` | `+$442.0k` / `+$329.4k` | `$0.37` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Perplexity Decider V1.2)](https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm.html) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
+    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Perplexity Decider V1.2 (#4/22, +$385.7k ± 67.4k) at https://spof-bench.uairi.org/models/pplx-decider-v1.2-dm.html}\n}",
     "cli_reproduce": "# Verify committed Perplexity Decider V1.2 submission against frozen Core v0.7.0 pack (0.0000 parity)\nspof-bench-verify --pack core --eval results/submissions/pplx-decider-v1.2.submission.json --strict-submission\n\n# Paired statistical diff vs. primary baseline (Holm-Bonferroni + clustered bootstrap CI)\nspof-bench-report diff results/submissions/pplx-decider-v1.2.submission.json results/submissions/gemini-4-neon.submission.json"
   }
 }

@@ -1,12 +1,12 @@
 {
   "schema_version": "spofbench_model_report_v1",
   "benchmark_version": "v0.7.0",
-  "updated": "2026-12-17",
+  "updated": "2026-12-19",
   "canonical_url": "https://spof-bench.uairi.org/models/gpt-6.3-astra.html",
   "json_url": "https://spof-bench.uairi.org/data/models/gpt-6.3-astra.json",
   "chart_url": "https://spof-bench.uairi.org/assets/charts/gpt-6.3-astra.svg",
   "rank_overall": 9,
-  "n_models_overall": 21,
+  "n_models_overall": 22,
   "rank_protocol": 7,
   "n_models_protocol": 10,
   "submission_file": "results/submissions/gpt-6.3-astra.submission.json",
@@ -152,10 +152,10 @@
       "pill_zh": "02 · 事前甄别 vs 履约止损",
       "title_en": "Aligned screening and active risk control",
       "title_zh": "事前甄别与履约止损较为均衡",
-      "body_en": "Ranks #5 of 21 in Backup Selectivity and #5 of 21 in Active Loss-Cut Recall, versus #9 in Net Gain. Primary filings account for 97.7% of all checks.",
-      "body_zh": "在 21 款模型中，事前选择性排第 5、主动止损排第 5，总净收益排第 9。全部查档中有 97.7% 投向一手供应商与中转文档。",
+      "body_en": "Ranks #6 of 22 in Backup Selectivity and #5 of 22 in Active Loss-Cut Recall, versus #9 in Net Gain. Primary filings account for 97.7% of all checks.",
+      "body_zh": "在 22 款模型中，事前选择性排第 6、主动止损排第 5，总净收益排第 9。全部查档中有 97.7% 投向一手供应商与中转文档。",
       "metrics": {
-        "selectivity_rank": 5,
+        "selectivity_rank": 6,
         "active_recall_rank": 5,
         "trap_sel_plain": 56.9,
         "active_recall": 36.4,
@@ -257,7 +257,7 @@
       "peer_label": "GPT-6 Luna Decisions",
       "peer_color": "#fb7185",
       "peer_is_decision_model": true,
-      "peer_rank": 21,
+      "peer_rank": 22,
       "peer_base_delta_v": -297.22,
       "peer_base_se": 18.77,
       "peer_d2_delta_v": -260.6,
@@ -338,9 +338,9 @@
     }
   ],
   "citations": {
-    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): GPT-6.3-Astra (Med) ranks #9/21 with Net Gain +$306.5k ± 71.0k (1-Hop +$394.5k, 2-Hop +$218.5k), Backup Selectivity +56.9pp, Active Loss-Cut Recall 36.4%. Updated 2026-12-17. https://spof-bench.uairi.org/models/gpt-6.3-astra.html",
-    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **GPT-6.3-Astra (Med)** | Tool-Calling LLM (B=4/5) | #9/21 | `+$306.5k ± 71.0k` | `+56.9pp` | `36.4%` | `+$394.5k` / `+$218.5k` | `$50.59` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (GPT-6.3-Astra (Med))](https://spof-bench.uairi.org/models/gpt-6.3-astra.html) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
-    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for GPT-6.3-Astra (Med) (#9/21, +$306.5k ± 71.0k) at https://spof-bench.uairi.org/models/gpt-6.3-astra.html}\n}",
+    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): GPT-6.3-Astra (Med) ranks #9/22 with Net Gain +$306.5k ± 71.0k (1-Hop +$394.5k, 2-Hop +$218.5k), Backup Selectivity +56.9pp, Active Loss-Cut Recall 36.4%. Updated 2026-12-19. https://spof-bench.uairi.org/models/gpt-6.3-astra.html",
+    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **GPT-6.3-Astra (Med)** | Tool-Calling LLM (B=4/5) | #9/22 | `+$306.5k ± 71.0k` | `+56.9pp` | `36.4%` | `+$394.5k` / `+$218.5k` | `$50.59` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (GPT-6.3-Astra (Med))](https://spof-bench.uairi.org/models/gpt-6.3-astra.html) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
+    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for GPT-6.3-Astra (Med) (#9/22, +$306.5k ± 71.0k) at https://spof-bench.uairi.org/models/gpt-6.3-astra.html}\n}",
     "cli_reproduce": "# Verify committed GPT-6.3-Astra (Med) submission against frozen Core v0.7.0 pack (0.0000 parity)\nspof-bench-verify --pack core --eval results/submissions/gpt-6.3-astra.submission.json --strict-submission\n\n# Paired statistical diff against a local or fine-tuned run\nspof-bench-report diff logs/<your-run>/eval.json results/submissions/gpt-6.3-astra.submission.json results/submissions/gemini-4-neon.submission.json"
   }
 }

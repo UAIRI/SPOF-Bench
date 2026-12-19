@@ -76,7 +76,7 @@ def test_compute_info_rent_matches_all_11_decision_models() -> None:
     reg = json.loads(REGISTRY_JSON.read_text(encoding="utf-8"))
     bench = json.loads(BENCHMARK_JSON.read_text(encoding="utf-8"))
     dm_models = [m for m in bench["v07_models"] if m.get("is_decision_model")]
-    assert len(dm_models) == 11
+    assert len(dm_models) == 12
 
     for m in dm_models:
         meta = reg["models"][m["key"]]
@@ -206,9 +206,9 @@ def test_submission_driven_rebuild_matches_committed_artifacts(tmp_path: Path) -
     assert rebuilt_llms_raw == LLMS_TXT.read_text(encoding="utf-8")
 
     rebuilt = json.loads(rebuilt_bench_raw)
-    assert len(rebuilt["v07_models"]) == 21
-    assert len(rebuilt["v07_fullctx_models"]) == 11
-    assert len(rebuilt["pairwise_choice_a"]) == 210
+    assert len(rebuilt["v07_models"]) == 22
+    assert len(rebuilt["v07_fullctx_models"]) == 12
+    assert len(rebuilt["pairwise_choice_a"]) == 231
     assert "core_stress_v072" in rebuilt["packs"]
     assert set(rebuilt["packs"].keys()) == {
         "core_v07",
@@ -403,17 +403,17 @@ def test_reingest_interactive_dm_preserves_info_rent_and_registry_fullctx_meta(
     assert "price_in_per_m" in clef_reg
 
 
-def test_ingest_synthetic_22nd_model_recomputes_231_pairs_and_llms_txt(
+def test_ingest_synthetic_23rd_model_recomputes_253_pairs_and_llms_txt(
     tmp_path: Path,
 ) -> None:
-    """Ingesting a synthetic 22nd model updates v07_models to 22, pairwise_choice_a to 231 pairs, registry, and llms.txt."""
+    """Ingesting a synthetic 23rd model updates v07_models to 23, pairwise_choice_a to 253 pairs, registry, and llms.txt."""
     mod = _load_ingest_module()
     base_lb = json.loads(LEADERBOARD_JSON.read_text(encoding="utf-8"))
     base_n = len(base_lb["v07_models"])
-    assert base_n == 21
+    assert base_n == 22
     expected_n = base_n + 1
     expected_pairs = expected_n * (expected_n - 1) // 2
-    assert expected_pairs == 231
+    assert expected_pairs == 253
 
     tmp_lb = tmp_path / "leaderboard_v0.7.json"
     tmp_site = tmp_path / "benchmark_data.json"

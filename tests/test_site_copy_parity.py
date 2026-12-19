@@ -341,8 +341,8 @@ def test_active_loss_cut_recall_leadership_matches_matched_budget_and_fullctx() 
     assert overall_sel_leader["is_decision_model"] is True
     assert overall_sel_leader["is_full_context"] is False
 
-    # Full-Context ablation keeps 11 Full-Context DMs led in active recall by Gemini Decision 1
-    assert len(fc_models) == 11
+    # Full-Context ablation keeps 12 Full-Context DMs led in active recall by Gemini Decision 1
+    assert len(fc_models) == 12
     assert all(m.get("is_full_context") is True for m in fc_models)
     fc_recall_leader = max(fc_models, key=lambda m: float(m["active_recall"]))
     assert fc_recall_leader["key"] == "gemini-decision-1-dm-fc"

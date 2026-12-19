@@ -1,6 +1,6 @@
 {
   "schema_version": "spofbench_model_registry_v1",
-  "updated": "2026-12-17",
+  "updated": "2026-12-19",
   "models": {
     "gemini-4-neon": {
       "key": "gemini-4-neon",
@@ -488,6 +488,30 @@
       "est_usd": null,
       "est_rmb": null,
       "price_in_per_m": 0.24,
+      "legacy_telemetry": {}
+    },
+    "drex-max-v2-dm": {
+      "key": "drex-max-v2-dm",
+      "submission_file": "results/submissions/drex-max-v2.submission.json",
+      "fullctx_submission_file": "results/submissions_fullctx/drex-max-v2.submission.json",
+      "label": "Drex Max V2",
+      "family": "Nace.AI Drex",
+      "edition": "decision_model",
+      "is_decision_model": true,
+      "is_full_context": false,
+      "is_reasoning": false,
+      "profile_tag": "#2 Selectivity (+66.1pp) · +$273k 2-Hop · $1.07",
+      "profile_tag_zh": "全榜第二甄别 (+66.1pp) · 两层 +$273k · $1.07",
+      "color": "#fbbf24",
+      "summary": "Next-generation Nace.AI System-1 decision model evaluated under matched 4–5 checks/round probing via OpenRouter ($1.07 for 64 games). Climbs +$43.5k over Drex Max Finance to +$292.9k (#3 DM, ahead of GLM-5.4, Liquid d1.3-ultra, and Gemini Decision 2) with 100.0% primary-doc checks, #2 overall Backup Selectivity (+66.1pp), and resilient 2-Hop play (+$273.3k, +$82.4k over v1); Full-Context upper bound reaches +$389.9k (#2 FC, +$97.0k info rent, p=0.0020).",
+      "summary_zh": "Nace.AI 新一代决策型模型，在同等 4–5 次/期查档预算下经 OpenRouter 实测（64 局 $1.07）。较前代 Drex Max Finance 提升 +$43.5k 至 +$292.9k（决策模型第三，超越 GLM-5.4、Liquid d1.3-ultra 与 Gemini Decision 2），实现 100.0% 一手文档查档、全榜第二备份签约选择性（+66.1pp）及稳健两层穿透（+$273.3k，较前代高 +$82.4k）；全量披露上界达 +$389.9k（全量第二，信息红利 +$97.0k，p=0.0020）。",
+      "fullctx_profile_tag": "Full-Ctx #2 (+$389.9k) · +88.5pp Selectivity",
+      "fullctx_profile_tag_zh": "全量第二 (+$389.9k) · +88.5pp 高甄别",
+      "fullctx_summary": "Full-Context Mode A upper-bound reference (+$389.9k overall, #2 FC behind PPLX Decider V1.2; +$77.8k over Drex Max Finance FC [p=0.0009, 48/64 wins], +88.5pp selectivity, 94.3% true-dual capture, 91.2% active recall, +$204.1k Cold Takeover, $0.47; +$97.0k info rent over interactive probing, p=0.0020).",
+      "fullctx_summary_zh": "全量披露 Mode A 上界对照（总收益 +$389.9k 居全量第二，较前代高 +$77.8k [p=0.0009，48/64 胜]、选择性 +88.5pp、真双备 94.3%、止损召回 91.2%、冷接管 +$204.1k，64 局 $0.47；信息红利 +$97.0k，p=0.0020）。",
+      "est_usd": null,
+      "est_rmb": null,
+      "price_in_per_m": 0.06,
       "legacy_telemetry": {}
     },
     "drex-max-finance-dm": {

@@ -1,14 +1,14 @@
 {
   "schema_version": "spofbench_model_report_v1",
   "benchmark_version": "v0.7.0",
-  "updated": "2026-12-17",
+  "updated": "2026-12-19",
   "canonical_url": "https://spof-bench.uairi.org/models/gpt-6-luna-decisions-dm.html",
   "json_url": "https://spof-bench.uairi.org/data/models/gpt-6-luna-decisions-dm.json",
   "chart_url": "https://spof-bench.uairi.org/assets/charts/gpt-6-luna-decisions-dm.svg",
-  "rank_overall": 21,
-  "n_models_overall": 21,
-  "rank_protocol": 11,
-  "n_models_protocol": 11,
+  "rank_overall": 22,
+  "n_models_overall": 22,
+  "rank_protocol": 12,
+  "n_models_protocol": 12,
   "submission_file": "results/submissions/gpt-6-luna-decisions.submission.json",
   "model": {
     "key": "gpt-6-luna-decisions-dm",
@@ -290,11 +290,11 @@
       "pill_zh": "02 · 事前甄别 vs 履约止损",
       "title_en": "Near-zero backup selectivity and low active defense",
       "title_zh": "备份区分度极低且在手止损偏弱",
-      "body_en": "Ranks #19 of 21 in Backup Selectivity and #17 of 21 in Active Loss-Cut Recall, versus #21 in Net Gain. Primary filings account for 86.2% of all checks.",
-      "body_zh": "在 21 款模型中，事前选择性排第 19、主动止损排第 17，总净收益排第 21。全部查档中有 86.2% 投向一手供应商与中转文档。",
+      "body_en": "Ranks #20 of 22 in Backup Selectivity and #18 of 22 in Active Loss-Cut Recall, versus #22 in Net Gain. Primary filings account for 86.2% of all checks.",
+      "body_zh": "在 22 款模型中，事前选择性排第 20、主动止损排第 18，总净收益排第 22。全部查档中有 86.2% 投向一手供应商与中转文档。",
       "metrics": {
-        "selectivity_rank": 19,
-        "active_recall_rank": 17,
+        "selectivity_rank": 20,
+        "active_recall_rank": 18,
         "trap_sel_plain": 6.4,
         "active_recall": 14.5,
         "underlying_probe_pct": 86.2
@@ -369,7 +369,7 @@
       "peer_label": "Microsoft-Decision-1.1",
       "peer_color": "#fb923c",
       "peer_is_decision_model": true,
-      "peer_rank": 20,
+      "peer_rank": 21,
       "peer_base_delta_v": -244.09,
       "peer_base_se": 29.53,
       "peer_d2_delta_v": -209.17,
@@ -450,9 +450,9 @@
     }
   ],
   "citations": {
-    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): GPT-6 Luna Decisions ranks #21/21 with Net Gain -$297.2k ± 18.8k (1-Hop -$260.6k, 2-Hop -$333.8k), Backup Selectivity +6.4pp, Active Loss-Cut Recall 14.5%. Updated 2026-12-17. https://spof-bench.uairi.org/models/gpt-6-luna-decisions-dm.html",
-    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **GPT-6 Luna Decisions** | Interactive Decision Model (Mode A, B=4/5) | #21/21 | `-$297.2k ± 18.8k` | `+6.4pp` | `14.5%` | `-$260.6k` / `-$333.8k` | `$1.22` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (GPT-6 Luna Decisions)](https://spof-bench.uairi.org/models/gpt-6-luna-decisions-dm.html) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
-    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for GPT-6 Luna Decisions (#21/21, -$297.2k ± 18.8k) at https://spof-bench.uairi.org/models/gpt-6-luna-decisions-dm.html}\n}",
+    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): GPT-6 Luna Decisions ranks #22/22 with Net Gain -$297.2k ± 18.8k (1-Hop -$260.6k, 2-Hop -$333.8k), Backup Selectivity +6.4pp, Active Loss-Cut Recall 14.5%. Updated 2026-12-19. https://spof-bench.uairi.org/models/gpt-6-luna-decisions-dm.html",
+    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **GPT-6 Luna Decisions** | Interactive Decision Model (Mode A, B=4/5) | #22/22 | `-$297.2k ± 18.8k` | `+6.4pp` | `14.5%` | `-$260.6k` / `-$333.8k` | `$1.22` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (GPT-6 Luna Decisions)](https://spof-bench.uairi.org/models/gpt-6-luna-decisions-dm.html) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
+    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for GPT-6 Luna Decisions (#22/22, -$297.2k ± 18.8k) at https://spof-bench.uairi.org/models/gpt-6-luna-decisions-dm.html}\n}",
     "cli_reproduce": "# Verify committed GPT-6 Luna Decisions submission against frozen Core v0.7.0 pack (0.0000 parity)\nspof-bench-verify --pack core --eval results/submissions/gpt-6-luna-decisions.submission.json --strict-submission\n\n# Paired statistical diff vs. primary baseline (Holm-Bonferroni + clustered bootstrap CI)\nspof-bench-report diff results/submissions/gpt-6-luna-decisions.submission.json results/submissions/gpt-6.3-astra.submission.json"
   }
 }

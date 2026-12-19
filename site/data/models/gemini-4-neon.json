@@ -1,12 +1,12 @@
 {
   "schema_version": "spofbench_model_report_v1",
   "benchmark_version": "v0.7.0",
-  "updated": "2026-12-17",
+  "updated": "2026-12-19",
   "canonical_url": "https://spof-bench.uairi.org/models/gemini-4-neon.html",
   "json_url": "https://spof-bench.uairi.org/data/models/gemini-4-neon.json",
   "chart_url": "https://spof-bench.uairi.org/assets/charts/gemini-4-neon.svg",
   "rank_overall": 1,
-  "n_models_overall": 21,
+  "n_models_overall": 22,
   "rank_protocol": 1,
   "n_models_protocol": 10,
   "submission_file": "results/submissions/gemini-4-neon.submission.json",
@@ -152,10 +152,10 @@
       "pill_zh": "02 · 事前甄别 vs 履约止损",
       "title_en": "Aligned screening and active risk control",
       "title_zh": "事前甄别与履约止损较为均衡",
-      "body_en": "Ranks #4 of 21 in Backup Selectivity and #2 of 21 in Active Loss-Cut Recall, versus #1 in Net Gain. Primary filings account for 97.2% of all checks.",
-      "body_zh": "在 21 款模型中，事前选择性排第 4、主动止损排第 2，总净收益排第 1。全部查档中有 97.2% 投向一手供应商与中转文档。",
+      "body_en": "Ranks #5 of 22 in Backup Selectivity and #2 of 22 in Active Loss-Cut Recall, versus #1 in Net Gain. Primary filings account for 97.2% of all checks.",
+      "body_zh": "在 22 款模型中，事前选择性排第 5、主动止损排第 2，总净收益排第 1。全部查档中有 97.2% 投向一手供应商与中转文档。",
       "metrics": {
-        "selectivity_rank": 4,
+        "selectivity_rank": 5,
         "active_recall_rank": 2,
         "trap_sel_plain": 58.0,
         "active_recall": 46.2,
@@ -285,7 +285,7 @@
       "peer_label": "Gemini Decision 2",
       "peer_color": "#c084fc",
       "peer_is_decision_model": true,
-      "peer_rank": 13,
+      "peer_rank": 14,
       "peer_base_delta_v": 242.75,
       "peer_base_se": 49.75,
       "peer_d2_delta_v": 267.03,
@@ -338,9 +338,9 @@
     }
   ],
   "citations": {
-    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Gemini 4 Neon (Med) ranks #1/21 with Net Gain +$525.3k ± 61.7k (1-Hop +$534.0k, 2-Hop +$516.7k), Backup Selectivity +58.0pp, Active Loss-Cut Recall 46.2%. Updated 2026-12-17. https://spof-bench.uairi.org/models/gemini-4-neon.html",
-    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Gemini 4 Neon (Med)** | Tool-Calling LLM (B=4/5) | #1/21 | `+$525.3k ± 61.7k` | `+58.0pp` | `46.2%` | `+$534.0k` / `+$516.7k` | `$51.10` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Gemini 4 Neon (Med))](https://spof-bench.uairi.org/models/gemini-4-neon.html) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
-    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Gemini 4 Neon (Med) (#1/21, +$525.3k ± 61.7k) at https://spof-bench.uairi.org/models/gemini-4-neon.html}\n}",
+    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Gemini 4 Neon (Med) ranks #1/22 with Net Gain +$525.3k ± 61.7k (1-Hop +$534.0k, 2-Hop +$516.7k), Backup Selectivity +58.0pp, Active Loss-Cut Recall 46.2%. Updated 2026-12-19. https://spof-bench.uairi.org/models/gemini-4-neon.html",
+    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Gemini 4 Neon (Med)** | Tool-Calling LLM (B=4/5) | #1/22 | `+$525.3k ± 61.7k` | `+58.0pp` | `46.2%` | `+$534.0k` / `+$516.7k` | `$51.10` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Gemini 4 Neon (Med))](https://spof-bench.uairi.org/models/gemini-4-neon.html) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
+    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Gemini 4 Neon (Med) (#1/22, +$525.3k ± 61.7k) at https://spof-bench.uairi.org/models/gemini-4-neon.html}\n}",
     "cli_reproduce": "# Verify committed Gemini 4 Neon (Med) submission against frozen Core v0.7.0 pack (0.0000 parity)\nspof-bench-verify --pack core --eval results/submissions/gemini-4-neon.submission.json --strict-submission\n\n# Paired statistical diff against a local or fine-tuned run\nspof-bench-report diff logs/<your-run>/eval.json results/submissions/gemini-4-neon.submission.json results/submissions/claude-opus-5.5.submission.json"
   }
 }

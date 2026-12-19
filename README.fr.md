@@ -26,21 +26,21 @@ Ce dépôt rassemble les packs figés `v0.7`, des harnais d'évaluation unifiés
 
 ## Classement
 
-Le jeu principal `Core v0.7.0 Base-64` apparié réunit 64 scénarios figés sur des graphes de dépendances à 1 et 2 sauts, dont des scénarios Cold Takeover où le modèle reprend des contrats actifs sans notes de passation. Les 21 modèles vérifiés (10 agents LLM à appels d'outils et 11 modèles de décision Système-1) opèrent sous le même budget d'audit par période (`4` sondes en 1 saut, `5` en 2 sauts) et passent la vérification hors ligne avec un écart de `0.0000`.
+Le jeu principal `Core v0.7.0 Base-64` apparié réunit 64 scénarios figés sur des graphes de dépendances à 1 et 2 sauts, dont des scénarios Cold Takeover où le modèle reprend des contrats actifs sans notes de passation. Les 22 modèles vérifiés (10 agents LLM à appels d'outils et 12 modèles de décision Système-1) opèrent sous le même budget d'audit par période (`4` sondes en 1 saut, `5` en 2 sauts) et passent la vérification hors ligne avec un écart de `0.0000`.
 
 [![Classement SPOF-Bench v0.7.0 Core Base-64](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
-*Comparez les gains nets sur les sous-ensembles 1 saut, 2 sauts et Cold Takeover. Les métriques complètes des 21 modèles, tests statistiques appariés et replays sont disponibles sur [spof-bench.uairi.org](https://spof-bench.uairi.org/).*
+*Comparez les gains nets sur les sous-ensembles 1 saut, 2 sauts et Cold Takeover. Les métriques complètes des 22 modèles, tests statistiques appariés et replays sont disponibles sur [spof-bench.uairi.org](https://spof-bench.uairi.org/).*
 
 ---
 
 ## Principaux résultats
 
-Sous budget d'audit identique, les LLM raisonnants de pointe occupent les trois premières places. Gemini 4 Neon mène les 21 modèles parce qu'il continue de recontrôler les contrats actifs après signature, repérant les migrations silencieuses de relais en 2 sauts là où d'autres modèles décrochent. Claude Opus 5.5 prend la deuxième place avec bien moins de jetons générés et domine le Cold Takeover, mais recule sur les chaînes à 2 sauts.
+Sous budget d'audit identique, les LLM raisonnants de pointe occupent les trois premières places. Gemini 4 Neon mène les 22 modèles parce qu'il continue de recontrôler les contrats actifs après signature, repérant les migrations silencieuses de relais en 2 sauts là où d'autres modèles décrochent. Claude Opus 5.5 prend la deuxième place avec bien moins de jetons générés et domine le Cold Takeover, mais recule sur les chaînes à 2 sauts.
 
-Les modèles de décision Système-1 en passe unique réduisent fortement l'écart sans chaîne de pensée. En mode interactif sous le même budget, Perplexity Decider V1.2 fait presque jeu égal avec Qwen4-Max (3e) pour un coût plus de cent fois inférieur à celui de Gemini 4 Neon, et Clef 2 devance plus de la moitié des agents LLM. Tout fournir en contexte n'aide pas toujours : en 2 sauts, cinq des onze modèles de décision obtiennent de meilleurs résultats sous sondage budgété qu'en contexte complet, où l'excès de documents distrait le modèle et amplifie le sur-couverture.
+Les modèles de décision Système-1 en passe unique réduisent fortement l'écart sans chaîne de pensée. En mode interactif sous le même budget, Perplexity Decider V1.2 fait presque jeu égal avec Qwen4-Max (3e) pour un coût plus de cent fois inférieur à celui de Gemini 4 Neon, et Clef 2 devance plus de la moitié des agents LLM. Tout fournir en contexte n'aide pas toujours : en 2 sauts, cinq des douze modèles de décision obtiennent de meilleurs résultats sous sondage budgété qu'en contexte complet, où l'excès de documents distrait le modèle et amplifie le sur-couverture.
 
-La détection avant signature ne suffit pas à protéger le portefeuille. Plusieurs modèles filtrent bien les candidats mais coupent trop tard les pertes sur les contrats actifs dégradés. Sur les scénarios Cold Takeover sans passation, seuls cinq des 21 modèles terminent positifs.
+La détection avant signature ne suffit pas à protéger le portefeuille. Plusieurs modèles filtrent bien les candidats mais coupent trop tard les pertes sur les contrats actifs dégradés. Sur les scénarios Cold Takeover sans passation, seuls cinq des 22 modèles terminent positifs.
 
 | Modèle | Catégorie | Gain net | Coût / Empreinte | Point clé |
 | :--- | :--- | :--- | :--- | :--- |
@@ -52,7 +52,7 @@ La détection avant signature ne suffit pas à protéger le portefeuille. Plusie
 | Meta Muse Ember 1.1 | LLM (#7) | `+$343.4k` | Offre gratuite | 1er en rappel de coupe-pertes actif (`47.7%`) ; 2e en Cold Takeover |
 | GPT-6.3-Astra (Med) | LLM (#9) | `+$306.5k` | Plus faible coût jetons LLM | Meilleure précision coupe-pertes (`88.0%`), mais posture trop agressive |
 
-Consultez la prépublication et [spof-bench.uairi.org](https://spof-bench.uairi.org/) pour les tableaux complets des 21 modèles, les rentes d'information (onglet `Decision Models · Full-Ctx (11)`) et les analyses de sensibilité.
+Consultez la prépublication et [spof-bench.uairi.org](https://spof-bench.uairi.org/) pour les tableaux complets des 22 modèles, les rentes d'information (onglet `Decision Models · Full-Ctx (12)`) et les analyses de sensibilité.
 
 ---
 
@@ -224,7 +224,7 @@ SPOF-Bench/
 ├── .github/                      # CI, modèle de PR classement, modèle d'issue jeu privé
 ├── artifacts/                    # Packs publics figés v0.7.0 et audit automatique d'intégrité
 ├── docs/                         # Protocole d'évaluation et guide de soumission
-├── results/                      # JSON récapitulatif vérifié du classement 21 modèles v0.7.0 + soumissions CI submissions/
+├── results/                      # JSON récapitulatif vérifié du classement 22 modèles v0.7.0 + soumissions CI submissions/
 ├── scripts/                      # Générateur de packs, wrappers CLI de compatibilité (eval_model/run_decision_model/verify_replay), générateur site
 ├── site/                         # Site web bilingue (Cloudflare : spof-bench.uairi.org)
 ├── src/spof_bench/               # Paquet canonique : simulateur, valorisation run-off, moteur texte, adaptateurs Inspect AI et Système-1
