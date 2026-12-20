@@ -156,8 +156,12 @@ def test_all_models_have_verified_html_json_svg_and_sitemap_entries() -> None:
         assert 'property="og:image"' in dir_html
         assert 'name="twitter:card"' in dir_html
         blocks = _extract_jsonld_blocks(dir_html)
-        assert len(blocks) == 1
-        types = {n.get("@type") for n in blocks[0].get("@graph", [])}
+        assert len(blocks) == 2
+        org_block = next((b for b in blocks if b.get("@type") == "Organization"), None)
+        assert org_block is not None and org_block.get("sameAs")
+        graph_block = next((b for b in blocks if "@graph" in b), None)
+        assert graph_block is not None
+        types = {n.get("@type") for n in graph_block.get("@graph", [])}
         assert {"CollectionPage", "ItemList", "BreadcrumbList"}.issubset(types)
 
     dir_json = json.loads((MODELS_JSON_DIR / "index.json").read_text(encoding="utf-8"))
@@ -222,10 +226,18 @@ def test_all_models_have_verified_html_json_svg_and_sitemap_entries() -> None:
                 )
             assert "10.5281/zenodo.25221039" in html_text
 
-            # Schema.org JSON-LD validation (no invalid distribution on TechArticle)
+            # Schema.org JSON-LD validation (standalone Organization + @graph without invalid distribution on TechArticle)
             blocks = _extract_jsonld_blocks(html_text)
-            assert len(blocks) == 1
-            graph = blocks[0].get("@graph", [])
+            assert len(blocks) == 2
+            org_block = next(
+                (b for b in blocks if b.get("@type") == "Organization"), None
+            )
+            assert org_block is not None
+            assert org_block.get("@id") == "https://uairi.org/#organization"
+            assert org_block.get("sameAs")
+            graph_block = next((b for b in blocks if "@graph" in b), None)
+            assert graph_block is not None
+            graph = graph_block.get("@graph", [])
             by_type = {n.get("@type"): n for n in graph}
             assert {"TechArticle", "Dataset", "BreadcrumbList"}.issubset(by_type.keys())
             article = by_type["TechArticle"]

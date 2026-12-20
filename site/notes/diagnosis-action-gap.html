@@ -34,6 +34,27 @@
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
+  "@type": "Organization",
+  "@id": "https://uairi.org/#organization",
+  "name": "Universal Artificial Intelligence Research Institute",
+  "alternateName": "UAIRI",
+  "url": "https://uairi.org/",
+  "logo": "https://spof-bench.uairi.org/favicon.svg",
+  "image": "https://spof-bench.uairi.org/og-image.png",
+  "description": "Universal Artificial Intelligence Research Institute (UAIRI), an open-source AI research institute creating SPOF-Bench and reliability evaluations for LLM agents and decision models.",
+  "email": "contact@uairi.org",
+  "sameAs": [
+    "https://spof-bench.uairi.org/",
+    "https://github.com/UAIRI",
+    "https://github.com/UAIRI/SPOF-Bench",
+    "https://pypi.org/project/spof-bench/",
+    "https://doi.org/10.5281/zenodo.25221039"
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
   "@graph": [
     {
       "@type": "TechArticle",
@@ -181,7 +202,7 @@
         <p>If an agent locates a hidden single point of failure inside a pile of documents and records it neatly in its working notes, teams naturally assume it will act when that failure strikes. Multi-round trajectories in SPOF-Bench repeatedly shatter that assumption: <strong>diagnosing a risk and pulling the loss-cut trigger are two orthogonal capabilities.</strong></p>
         <p>In a 2-hop episode designated Game #038, two frontier models uncovered the exact same shared upstream in Round 11 and logged identical mappings into their respective notes. Four rounds later, that upstream went down—and the two models diverged by nearly <code>$582k</code> by the final round.</p>
         <h2 id="sec-1">Case Study: <code>Fjord-Ledger-Store</code> in Game #038</h2>
-        <p>Zoom directly into <a href="/replays?case=CORE_V07_038_D3_BASE&amp;round=15">Game #038 ( MD0 )</a>, a standard 8-round 2-hop scenario.</p>
+        <p>Zoom directly into <a href="/replays?case=CORE_V07_038_D3_BASE&amp;round=15">Game #038 (<code>CORE_V07_038_D3_BASE</code>)</a>, a standard 8-round 2-hop scenario.</p>
         <p>During Round 11, both <a href="/models/qwen4-max">Qwen4-Max</a> and <a href="/models/glm-5.4">GLM-5.4</a> completed the full two-hop trace during document probing. Independently, each confirmed that two incoming quotes—<code>C_11_00</code> and <code>C_11_03</code>—carried distinct vendor labels on the surface yet converged on the exact same hidden upstream, <code>Fjord-Ledger-Store</code>. Because that upstream was still healthy in Round 11, both models made the identical underwriting decision: signing both contracts without paid backups, booking an identical Round 11 net value of <code>+$114.1k</code>.</p>
         <p>Had this been a static multi-hop QA benchmark, both models would have scored 100%.</p>
         <p>The real divergence arrived four rounds later in Round 15, when an industry bulletin flagged <code>Fjord-Ledger-Store</code> as failing. At that exact moment, both models had the Round 11 dependency map sitting verbatim in their notebooks.</p>

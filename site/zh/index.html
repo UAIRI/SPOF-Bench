@@ -42,6 +42,27 @@
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
+  "@type": "Organization",
+  "@id": "https://uairi.org/#organization",
+  "name": "Universal Artificial Intelligence Research Institute",
+  "alternateName": "UAIRI",
+  "url": "https://uairi.org/",
+  "logo": "https://spof-bench.uairi.org/favicon.svg",
+  "image": "https://spof-bench.uairi.org/og-image.png",
+  "description": "Universal Artificial Intelligence Research Institute (UAIRI), an open-source AI research institute creating SPOF-Bench and reliability evaluations for LLM agents and decision models.",
+  "email": "contact@uairi.org",
+  "sameAs": [
+    "https://spof-bench.uairi.org/",
+    "https://github.com/UAIRI",
+    "https://github.com/UAIRI/SPOF-Bench",
+    "https://pypi.org/project/spof-bench/",
+    "https://doi.org/10.5281/zenodo.25221039"
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
   "@graph": [
     {
       "@type": "WebPage",
@@ -400,7 +421,12 @@
               </tbody>
             </table>
           </div>
-          <div id="lb-ref-strip" class="ref-policy-block"></div>
+          <div id="lb-ref-strip" class="ref-policy-block"><!-- ssr:start:lb-ref-strip -->
+            <div class="ref-policy-inline">
+              <span class="ref-policy-title">非模型对照</span>
+              <div class="ref-chip-row"><span class="ref-chip"><span class="ref-chip-name">参考策略</span><span class="ref-chip-val" style="color:var(--green);">+$726k</span></span><span class="ref-chip"><span class="ref-chip-name">规则策略</span><span class="ref-chip-val" style="color:#818cf8;">+$265k</span></span><span class="ref-chip"><span class="ref-chip-name">全部拒签</span><span class="ref-chip-val" style="color:var(--red);">-$251k</span></span><span class="ref-chip"><span class="ref-chip-name">全加备份</span><span class="ref-chip-val" style="color:var(--muted);">-$292k</span></span></div>
+            </div>
+<!-- ssr:end:lb-ref-strip --></div>
         </div>
 
         <!-- Kumo LayerCard: 2D Capability Profile Scatter Plot -->
@@ -423,7 +449,69 @@
             <!-- 2D SVG Scatter Plot -->
             <div id="cap-view-2d" class="chart-stage">
               <div class="pareto-scroll-wrap">
-                <div id="pareto-chart-container"></div>
+                <div id="pareto-chart-container"><!-- ssr:start:pareto-chart-container -->
+<svg class="pareto-svg" viewBox="0 0 920 440" role="img" aria-label="SPOF-Bench Capability Frontier Plot: Backup Selectivity vs. Mean Net Gain">
+<line x1="70.0" x2="794.0" y1="388.0" y2="388.0" stroke="rgba(255,255,255,0.06)" stroke-width="1" stroke-dasharray="3,4" />
+<text x="60.0" y="392.0" text-anchor="end" font-family="var(--mono)" font-size="11" fill="var(--muted)">-$400k</text>
+<line x1="70.0" x2="794.0" y1="318.0" y2="318.0" stroke="rgba(255,255,255,0.06)" stroke-width="1" stroke-dasharray="3,4" />
+<text x="60.0" y="322.0" text-anchor="end" font-family="var(--mono)" font-size="11" fill="var(--muted)">-$200k</text>
+<line x1="70.0" x2="794.0" y1="248.0" y2="248.0" stroke="rgba(255,255,255,0.16)" stroke-width="1.2" />
+<text x="60.0" y="252.0" text-anchor="end" font-family="var(--mono)" font-size="11" fill="var(--muted)">$0</text>
+<line x1="70.0" x2="794.0" y1="178.0" y2="178.0" stroke="rgba(255,255,255,0.06)" stroke-width="1" stroke-dasharray="3,4" />
+<text x="60.0" y="182.0" text-anchor="end" font-family="var(--mono)" font-size="11" fill="var(--muted)">+$200k</text>
+<line x1="70.0" x2="794.0" y1="108.0" y2="108.0" stroke="rgba(255,255,255,0.06)" stroke-width="1" stroke-dasharray="3,4" />
+<text x="60.0" y="112.0" text-anchor="end" font-family="var(--mono)" font-size="11" fill="var(--muted)">+$400k</text>
+<line x1="70.0" x2="794.0" y1="38.0" y2="38.0" stroke="rgba(255,255,255,0.06)" stroke-width="1" stroke-dasharray="3,4" />
+<text x="60.0" y="42.0" text-anchor="end" font-family="var(--mono)" font-size="11" fill="var(--muted)">+$600k</text>
+<line x1="70.0" x2="70.0" y1="38.0" y2="388.0" stroke="rgba(255,255,255,0.05)" stroke-width="1" stroke-dasharray="3,4" />
+<text x="70.0" y="408.0" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--muted)">-20pp</text>
+<line x1="214.8" x2="214.8" y1="38.0" y2="388.0" stroke="rgba(255,255,255,0.05)" stroke-width="1" stroke-dasharray="3,4" />
+<text x="214.8" y="408.0" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--muted)">+0pp</text>
+<line x1="359.6" x2="359.6" y1="38.0" y2="388.0" stroke="rgba(255,255,255,0.05)" stroke-width="1" stroke-dasharray="3,4" />
+<text x="359.6" y="408.0" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--muted)">+20pp</text>
+<line x1="504.4" x2="504.4" y1="38.0" y2="388.0" stroke="rgba(255,255,255,0.05)" stroke-width="1" stroke-dasharray="3,4" />
+<text x="504.4" y="408.0" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--muted)">+40pp</text>
+<line x1="649.2" x2="649.2" y1="38.0" y2="388.0" stroke="rgba(255,255,255,0.05)" stroke-width="1" stroke-dasharray="3,4" />
+<text x="649.2" y="408.0" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--muted)">+60pp</text>
+<line x1="794.0" x2="794.0" y1="38.0" y2="388.0" stroke="rgba(255,255,255,0.05)" stroke-width="1" stroke-dasharray="3,4" />
+<text x="794.0" y="408.0" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--muted)">+80pp</text>
+<line x1="70.0" x2="794.0" y1="155.2" y2="155.2" stroke="#818cf8" stroke-width="1.1" stroke-dasharray="4,3" opacity="0.5" />
+<text x="802.0" y="158.7" font-family="var(--mono)" font-size="10" font-weight="600" fill="#818cf8" opacity="0.9">FairRef +$265k</text>
+<line x1="70.0" x2="794.0" y1="336.0" y2="336.0" stroke="#f87171" stroke-width="1.1" stroke-dasharray="4,3" opacity="0.5" />
+<text x="802.0" y="339.5" font-family="var(--mono)" font-size="10" font-weight="600" fill="#f87171" opacity="0.9">Pass All -$251k</text>
+<polyline points="634.7,64.1 720.2,113.0" fill="none" stroke="#10b981" stroke-width="1.75" stroke-dasharray="5,4" stroke-opacity="0.72" />
+<line x1="70.0" x2="794.0" y1="388.0" y2="388.0" stroke="rgba(255,255,255,0.14)" stroke-width="1" />
+<line x1="70.0" x2="70.0" y1="38.0" y2="388.0" stroke="rgba(255,255,255,0.14)" stroke-width="1" />
+<text x="432.0" y="426.0" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">备份签约选择性（百分点，核心主指标）</text>
+<text x="20" y="213.0" text-anchor="middle" transform="rotate(-90 20 213.0)" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">平均净收益 ($k)</text>
+<text x="70.0" y="24.0" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">全部 64 局 (Core Base-64)</text>
+<text x="794.0" y="24.0" text-anchor="end" font-family="var(--mono)" font-size="10.2" font-weight="600" fill="#6ee7b7">↑ Balanced-Ref +$726k</text>
+<circle cx="634.7" cy="64.1" r="7.0" fill="#f472b6" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Gemini 4 Neon (Med) · +$525k · +58.0pp</title></circle>
+<circle cx="625.3" cy="101.3" r="5.5" fill="#d97757" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Claude Opus 5.5 (Med) · +$419k · +56.7pp</title></circle>
+<circle cx="563.8" cy="112.8" r="5.5" fill="#60a5fa" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Qwen4-Max · +$386k · +48.2pp</title></circle>
+<rect x="713.2" y="106.0" width="14.0" height="14.0" rx="3" fill="#22c55e" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Perplexity Decider V1.2 · +$386k · +69.8pp</title></rect>
+<rect x="469.9" y="118.3" width="11.0" height="11.0" rx="3" fill="#06b6d4" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Clef 2 · +$355k · +36.0pp</title></rect>
+<circle cx="577.5" cy="124.4" r="5.5" fill="#f59e0b" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>DeepSeek-V4.1-Flash-1017 (isoquant) · +$353k · +50.1pp</title></circle>
+<circle cx="568.1" cy="127.8" r="5.5" fill="#f43f5e" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Meta Muse Ember 1.1 · +$343k · +48.8pp</title></circle>
+<circle cx="590.6" cy="129.6" r="5.5" fill="#0ea5e9" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>DeepSeek-V4.1-Flash-1214 · +$338k · +51.9pp</title></circle>
+<circle cx="626.8" cy="140.7" r="5.5" fill="#a3e635" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>GPT-6.3-Astra (Med) · +$306k · +56.9pp</title></circle>
+<rect x="687.9" y="140.0" width="11.0" height="11.0" rx="3" fill="#fbbf24" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Drex Max V2 · +$293k · +66.1pp</title></rect>
+<circle cx="466.8" cy="151.6" r="5.5" fill="#34d399" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>GLM-5.4 (high) · +$275k · +34.8pp</title></circle>
+<rect x="652.4" y="155.2" width="11.0" height="11.0" rx="3" fill="#facc15" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Drex Max Finance · +$249k · +61.2pp</title></rect>
+<rect x="580.0" y="156.9" width="11.0" height="11.0" rx="3" fill="#818cf8" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Liquid d1.3-ultra · +$244k · +51.2pp</title></rect>
+<rect x="681.3" y="157.5" width="11.0" height="11.0" rx="3" fill="#c084fc" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Gemini Decision 2 · +$243k · +65.2pp</title></rect>
+<circle cx="453.0" cy="172.1" r="5.5" fill="#a78bfa" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Qwen4-35B-A3B · +$217k · +32.9pp</title></circle>
+<rect x="469.2" y="205.2" width="11.0" height="11.0" rx="3" fill="#2dd4bf" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Clef Flash · +$107k · +35.9pp</title></rect>
+<circle cx="513.1" cy="255.3" r="5.5" fill="#f87171" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Qwen-Max (non-R) · -$21k · +41.2pp</title></circle>
+<rect x="468.5" y="264.9" width="11.0" height="11.0" rx="3" fill="#e879f9" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Gemini Decision 1 · -$64k · +35.8pp</title></rect>
+<rect x="260.7" y="284.6" width="11.0" height="11.0" rx="3" fill="#38bdf8" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Jev-1.14.0 · -$120k · +7.1pp</title></rect>
+<rect x="221.6" y="321.0" width="11.0" height="11.0" rx="3" fill="#94a3b8" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Jev-1.13.0 · -$224k · +1.7pp</title></rect>
+<rect x="246.9" y="327.9" width="11.0" height="11.0" rx="3" fill="#fb923c" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Microsoft-Decision-1.1 · -$244k · +5.2pp</title></rect>
+<rect x="255.6" y="346.5" width="11.0" height="11.0" rx="3" fill="#fb7185" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>GPT-6 Luna Decisions · -$297k · +6.4pp</title></rect>
+<text x="645.7" y="67.6" text-anchor="start" font-family="var(--mono)" font-size="10.5" font-weight="600" fill="#ecfdf5">Gemini 4 Neon</text>
+<text x="709.2" y="116.5" text-anchor="end" font-family="var(--mono)" font-size="10.5" font-weight="600" fill="#ecfdf5">Perplexity Decider V1.2</text>
+</svg>
+<!-- ssr:end:pareto-chart-container --></div>
               </div>
               <div id="pareto-tooltip" class="chart-tooltip"></div>
             </div>

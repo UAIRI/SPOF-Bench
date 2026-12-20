@@ -38,6 +38,27 @@
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
+    "@type": "Organization",
+    "@id": "https://uairi.org/#organization",
+    "name": "Universal Artificial Intelligence Research Institute",
+    "alternateName": "UAIRI",
+    "url": "https://uairi.org/",
+    "logo": "https://spof-bench.uairi.org/favicon.svg",
+    "image": "https://spof-bench.uairi.org/og-image.png",
+    "description": "Universal Artificial Intelligence Research Institute (UAIRI), an open-source AI research institute creating SPOF-Bench and reliability evaluations for LLM agents and decision models.",
+    "email": "contact@uairi.org",
+    "sameAs": [
+      "https://spof-bench.uairi.org/",
+      "https://github.com/UAIRI",
+      "https://github.com/UAIRI/SPOF-Bench",
+      "https://pypi.org/project/spof-bench/",
+      "https://doi.org/10.5281/zenodo.25221039"
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     "itemListElement": [
       { "@type": "ListItem", "position": 1, "name": "SPOF-Bench", "item": "https://spof-bench.uairi.org/" },
@@ -408,7 +429,30 @@
             </div>
           </div>
 
-          <div id="est-result"></div>
+          <div id="est-result"><!-- ssr:start:est-result -->
+            <div class="kpi-strip" style="margin-top:16px;">
+              <div class="kpi-card">
+                <div class="kpi-label">Estimated Spend</div>
+                <div class="kpi-value" style="color:var(--accent);">¥178.72</div>
+                <div class="kpi-sub">¥2.79 / game (64 games)</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Prompt Tokens</div>
+                <div class="kpi-value">17.3M</div>
+                <div class="kpi-sub">6.2M fresh + 11.1M cached</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Output Tokens</div>
+                <div class="kpi-value">3.14M</div>
+                <div class="kpi-sub">¥94.08 (53%)</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Cache Savings</div>
+                <div class="kpi-value" style="color:var(--green);">−¥88.80</div>
+                <div class="kpi-sub">vs ¥267.52 uncached</div>
+              </div>
+            </div>
+<!-- ssr:end:est-result --></div>
         </div>
       </div>
     </section>
@@ -430,7 +474,12 @@
                       <th class="left" data-i18n="sub.sha.h4">SHA-256</th>
                     </tr>
                   </thead>
-                  <tbody id="pack-sha-tbody"></tbody>
+                  <tbody id="pack-sha-tbody"><!-- ssr:start:pack-sha-tbody -->
+                    <tr><td class="left"><strong>Core v0.7.0</strong></td><td class="left mono" style="font-size:12px;">artifacts/forkbench_core_v0.7.json</td><td class="left">200 games (64 primary)</td><td class="left mono" style="font-size:11.5px;color:var(--muted);">bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07</td></tr>
+                    <tr><td class="left"><strong>Core Stress v0.7.2</strong></td><td class="left mono" style="font-size:12px;">artifacts/forkbench_core_stress_v0.7.2.json</td><td class="left">168 games (counterfactual)</td><td class="left mono" style="font-size:11.5px;color:var(--muted);">9d67d3c646548a5862c68d4958ae2d6962eee2fdaf90fb1efc6e78968abc7187</td></tr>
+                    <tr><td class="left"><strong>Mini v0.7.0</strong></td><td class="left mono" style="font-size:12px;">artifacts/forkbench_mini_v0.7.json</td><td class="left">42 games (12 base)</td><td class="left mono" style="font-size:11.5px;color:var(--muted);">b9cf9a011101c9d0a79c98b1d5e4423daadf5f4e89a42f465b12789d2109312f</td></tr>
+                    <tr><td class="left"><strong>Clean 4×T0 Control</strong></td><td class="left mono" style="font-size:12px;">artifacts/forkbench_core_clean4t0_32_v0.7.json</td><td class="left">32 games</td><td class="left mono" style="font-size:11.5px;color:var(--muted);">20c0e1844ea3557e9a0e95abba055951204af60351c39cd4cd04d6fb18777c18</td></tr>
+<!-- ssr:end:pack-sha-tbody --></tbody>
                 </table>
               </div>
             </div>

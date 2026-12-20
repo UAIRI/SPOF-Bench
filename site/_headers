@@ -25,3 +25,7 @@
   Cache-Control: public, max-age=3600
   Access-Control-Allow-Origin: *
   X-Robots-Tag: all
+
+/.well-known/security.txt
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=86400

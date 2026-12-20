@@ -114,10 +114,20 @@ def test_notes_sources_have_no_mermaid_and_match_generated_pages() -> None:
             assert not inline_scripts, f"Inline script found in {page_path}"
             assert "mermaid" not in html.lower()
 
-            # Valid JSON-LD TechArticle + BreadcrumbList with accurate inLanguage
+            # Zero null bytes or unexpanded inline markdown placeholders
+            assert "\x00" not in html, f"Null byte leaked into {page_path}"
+            assert "MD0" not in html, f"Unexpanded markdown placeholder in {page_path}"
+
+            # Valid JSON-LD standalone Organization + TechArticle/BreadcrumbList @graph with accurate inLanguage
             blocks = _extract_jsonld_blocks(html)
-            assert len(blocks) == 1
-            graph = blocks[0].get("@graph", [])
+            assert len(blocks) == 2
+            org_block = next(
+                (b for b in blocks if b.get("@type") == "Organization"), None
+            )
+            assert org_block is not None and org_block.get("sameAs")
+            graph_block = next((b for b in blocks if "@graph" in b), None)
+            assert graph_block is not None
+            graph = graph_block.get("@graph", [])
             by_type = {node.get("@type"): node for node in graph}
             assert {"TechArticle", "BreadcrumbList"}.issubset(by_type.keys())
             assert by_type["TechArticle"]["inLanguage"] == expected_lang

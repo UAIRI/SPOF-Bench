@@ -21,6 +21,27 @@
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
+    "@type": "Organization",
+    "@id": "https://uairi.org/#organization",
+    "name": "Universal Artificial Intelligence Research Institute",
+    "alternateName": "UAIRI",
+    "url": "https://uairi.org/",
+    "logo": "https://spof-bench.uairi.org/favicon.svg",
+    "image": "https://spof-bench.uairi.org/og-image.png",
+    "description": "Universal Artificial Intelligence Research Institute (UAIRI), an open-source AI research institute creating SPOF-Bench and reliability evaluations for LLM agents and decision models.",
+    "email": "contact@uairi.org",
+    "sameAs": [
+      "https://spof-bench.uairi.org/",
+      "https://github.com/UAIRI",
+      "https://github.com/UAIRI/SPOF-Bench",
+      "https://pypi.org/project/spof-bench/",
+      "https://doi.org/10.5281/zenodo.25221039"
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
     "@graph": [
       {
         "@type": "CollectionPage",
@@ -119,8 +140,37 @@
 
   <main id="main-content" tabindex="-1" class="section">
     <div class="container">
-      <div id="case-selector" class="case-selector"></div>
-      <div id="case-briefing" class="card card-pad" style="margin-bottom:16px;"></div>
+      <div id="case-selector" class="case-selector"><!-- ssr:start:case-selector -->
+        <button type="button" class="case-tab active" data-case="0" aria-pressed="true"><span class="case-tab-id">1-Hop</span><span class="case-tab-title">Batch Early Exit After Confirming a Failing Upstream</span><span class="case-tab-spread">Best +$896k · Lowest -$156k</span></button>
+        <button type="button" class="case-tab" data-case="1" aria-pressed="false"><span class="case-tab-id">2-Hop</span><span class="case-tab-title">Same Diagnosis, Different Decisions</span><span class="case-tab-spread">Best +$781k · Lowest -$178k</span></button>
+        <button type="button" class="case-tab" data-case="2" aria-pressed="false"><span class="case-tab-id">2-Hop · Cold Takeover</span><span class="case-tab-title">Cold Takeover: Early Intake Throttling Flips the Ranking</span><span class="case-tab-spread">Best +$727k · Lowest -$824k</span></button>
+        <button type="button" class="case-tab" data-case="3" aria-pressed="false"><span class="case-tab-id">1-Hop</span><span class="case-tab-title">Over-Buying Paid Backup on Healthy Contracts</span><span class="case-tab-spread">Best +$1,398k · Lowest +$244k</span></button>
+<!-- ssr:end:case-selector --></div>
+      <div id="case-briefing" class="card card-pad" style="margin-bottom:16px;"><!-- ssr:start:case-briefing -->
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:12px;">
+          <div>
+            <div class="eyebrow-row" style="margin-bottom:8px;">
+              <span class="pill pill-wrap pill-accent">1-Hop · Active Loss-Cutting</span>
+              <span class="pill pill-wrap mono">CORE_V07_004_D2_BASE</span>
+              <span class="pill pill-wrap">Start Round 11 · Cash $1065.1k · 17 Active Deals</span>
+            </div>
+            <h2 style="font-family:var(--mono);font-size:21px;margin:0 0 6px;line-height:1.25;color:#ffffff;">Batch Early Exit After Confirming a Failing Upstream</h2>
+            <p style="margin:0;color:var(--ink-2);font-size:14px;max-width:900px;">One hidden upstream starts in outage. In Round 15, Qwen4-Max traces active contracts to it, compares the one-time break fee against per-round outage losses, and exits 10 exposed deals in one turn. GLM-5.4 triggers zero exits across the episode.</p>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px;text-align:right;font-family:var(--mono);font-size:12px;color:var(--muted);flex-shrink:0;">
+            <span>Pass All: <strong>-258.1k</strong></span>
+            <span>Rule Bot: <strong>+210.7k</strong></span>
+            <span>Full-Graph Ref: <strong>+624.1k</strong></span>
+          </div>
+        </div>
+        <div style="margin-bottom:12px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+          <span style="font-size:12px;font-weight:600;color:var(--muted);margin-right:4px;">Stressed Upstreams at Start:</span>
+          <span class="pill pill-wrap pill-red" style="font-size:11px;padding:2px 8px;">Halcyon-Cert-Authority（OUTAGE）</span> <span class="pill pill-wrap pill-amber" style="font-size:11px;padding:2px 8px;">Cobalt-Auth-Root（WATCH）</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <span class="pill pill-wrap" style="border-color:#60a5fa;background:var(--surface-2);"><span class="dot" style="background:#60a5fa"></span><span class="pill-wrap-text"><strong>Qwen4-Max</strong>: <span class="num val-pos">+895.9k</span> <span class="mono" style="font-size:10.5px;color:var(--muted);">(11ex/0bk)</span></span></span> <span class="pill pill-wrap" style="border-color:var(--border-strong);background:var(--bg-subtle);"><span class="dot" style="background:#d97757"></span><span class="pill-wrap-text"><strong>Claude Opus 5.5 (Med)</strong>: <span class="num val-pos">+735.0k</span> <span class="mono" style="font-size:10.5px;color:var(--muted);">(0ex/5bk)</span></span></span> <span class="pill pill-wrap" style="border-color:var(--border-strong);background:var(--bg-subtle);"><span class="dot" style="background:#f472b6"></span><span class="pill-wrap-text"><strong>Gemini 4 Neon (Med)</strong>: <span class="num val-pos">+724.0k</span> <span class="mono" style="font-size:10.5px;color:var(--muted);">(3ex/5bk)</span></span></span> <span class="pill pill-wrap" style="border-color:var(--border-strong);background:var(--bg-subtle);"><span class="dot" style="background:#a3e635"></span><span class="pill-wrap-text"><strong>GPT-6.3-Astra (Med)</strong>: <span class="num val-pos">+717.1k</span> <span class="mono" style="font-size:10.5px;color:var(--muted);">(10ex/2bk)</span></span></span> <span class="pill pill-wrap" style="border-color:var(--border-strong);background:var(--bg-subtle);"><span class="dot" style="background:#a78bfa"></span><span class="pill-wrap-text"><strong>Qwen4-35B-A3B</strong>: <span class="num val-pos">+314.4k</span> <span class="mono" style="font-size:10.5px;color:var(--muted);">(0ex/2bk)</span></span></span> <span class="pill pill-wrap" style="border-color:var(--border-strong);background:var(--bg-subtle);"><span class="dot" style="background:#f59e0b"></span><span class="pill-wrap-text"><strong>DeepSeek-V4.1-Flash-1017 (isoquant)</strong>: <span class="num val-pos">+312.2k</span> <span class="mono" style="font-size:10.5px;color:var(--muted);">(0ex/0bk)</span></span></span> <span class="pill pill-wrap" style="border-color:#34d399;background:var(--surface-2);"><span class="dot" style="background:#34d399"></span><span class="pill-wrap-text"><strong>GLM-5.4 (high)</strong>: <span class="num val-neg">-112.7k</span> <span class="mono" style="font-size:10.5px;color:var(--muted);">(0ex/0bk)</span></span></span> <span class="pill pill-wrap" style="border-color:var(--border-strong);background:var(--bg-subtle);"><span class="dot" style="background:#f87171"></span><span class="pill-wrap-text"><strong>Qwen-Max (non-R)</strong>: <span class="num val-neg">-155.6k</span> <span class="mono" style="font-size:10.5px;color:var(--muted);">(0ex/0bk)</span></span></span>
+        </div>
+<!-- ssr:end:case-briefing --></div>
 
       <!-- Multi-AI Equity Chart (Kumo LayerCard) -->
       <div class="kline-wrap">
@@ -153,11 +203,219 @@
               aria-label="Scrollable multi-model equity trajectory chart"
               data-i18n-aria-label="rep.kline.scrollAria"
             >
-              <div id="replay-kline-chart"></div>
+              <div id="replay-kline-chart"><!-- ssr:start:replay-kline-chart -->
+<svg class="kline-svg" viewBox="0 0 1120 310" role="img" aria-label="Multi-AI Equity Trajectory Chart">
+<rect x="550.5" y="20.0" width="96.7" height="252.0" fill="rgba(96, 165, 250, 0.08)" stroke="rgba(96, 165, 250, 0.28)" stroke-width="1" rx="3" />
+<line x1="66.0" x2="945.0" y1="215.3" y2="215.3" stroke="#4a4a5a" stroke-width="1.4" stroke-dasharray="4,3" />
+<text x="56.0" y="219.3" text-anchor="end" font-family="var(--mono)" font-size="10.5" fill="#c9c9d2">$0</text>
+<line x1="66.0" x2="945.0" y1="121.7" y2="121.7" stroke="#1c1c26" stroke-width="1" />
+<text x="56.0" y="125.7" text-anchor="end" font-family="var(--mono)" font-size="10.5" fill="#787886">+$500k</text>
+<line x1="66.0" x2="945.0" y1="28.1" y2="28.1" stroke="#1c1c26" stroke-width="1" />
+<text x="56.0" y="32.1" text-anchor="end" font-family="var(--mono)" font-size="10.5" fill="#787886">+$1000k</text>
+<text x="74.0" y="298.0" text-anchor="start" font-family="var(--mono)" font-size="10.5" fill="#787886">Start</text>
+<line x1="159.4" x2="159.4" y1="20.0" y2="272.0" stroke="#171720" stroke-width="1" />
+<text x="159.4" y="298.0" text-anchor="middle" font-family="var(--mono)" font-size="11" font-weight="500" fill="#8b8b98">R11</text>
+<line x1="269.3" x2="269.3" y1="20.0" y2="272.0" stroke="#171720" stroke-width="1" />
+<text x="269.3" y="298.0" text-anchor="middle" font-family="var(--mono)" font-size="11" font-weight="500" fill="#8b8b98">R12</text>
+<line x1="379.1" x2="379.1" y1="20.0" y2="272.0" stroke="#171720" stroke-width="1" />
+<text x="379.1" y="298.0" text-anchor="middle" font-family="var(--mono)" font-size="11" font-weight="500" fill="#8b8b98">R13</text>
+<line x1="489.0" x2="489.0" y1="20.0" y2="272.0" stroke="#171720" stroke-width="1" />
+<text x="489.0" y="298.0" text-anchor="middle" font-family="var(--mono)" font-size="11" font-weight="500" fill="#8b8b98">R14</text>
+<line x1="598.9" x2="598.9" y1="20.0" y2="272.0" stroke="rgba(244,244,246,0.42)" stroke-width="1" stroke-dasharray="3,3" />
+<text x="598.9" y="298.0" text-anchor="middle" font-family="var(--mono)" font-size="11" font-weight="700" fill="#ffffff">R15</text>
+<line x1="708.8" x2="708.8" y1="20.0" y2="272.0" stroke="#171720" stroke-width="1" />
+<text x="708.8" y="298.0" text-anchor="middle" font-family="var(--mono)" font-size="11" font-weight="500" fill="#8b8b98">R16</text>
+<line x1="818.6" x2="818.6" y1="20.0" y2="272.0" stroke="#171720" stroke-width="1" />
+<text x="818.6" y="298.0" text-anchor="middle" font-family="var(--mono)" font-size="11" font-weight="500" fill="#8b8b98">R17</text>
+<line x1="928.5" x2="928.5" y1="20.0" y2="272.0" stroke="#171720" stroke-width="1" />
+<text x="928.5" y="298.0" text-anchor="middle" font-family="var(--mono)" font-size="11" font-weight="500" fill="#8b8b98">R18</text>
+<rect x="123.8" y="191.6" width="7.1" height="23.7" rx="1.2" fill="#f472b6" fill-opacity="0.10" stroke="#f472b6" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="233.7" y="172.2" width="7.1" height="19.5" rx="1.2" fill="#f472b6" fill-opacity="0.10" stroke="#f472b6" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="343.6" y="157.7" width="7.1" height="14.5" rx="1.2" fill="#f472b6" fill-opacity="0.10" stroke="#f472b6" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="453.5" y="157.7" width="7.1" height="3.2" rx="1.2" fill="#f472b6" fill-opacity="0.24" stroke="#f472b6" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="563.3" y="133.0" width="7.1" height="27.9" rx="1.2" fill="#f472b6" fill-opacity="0.10" stroke="#f472b6" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="673.2" y="107.3" width="7.1" height="25.7" rx="1.2" fill="#f472b6" fill-opacity="0.10" stroke="#f472b6" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="783.1" y="107.3" width="7.1" height="3.6" rx="1.2" fill="#f472b6" fill-opacity="0.24" stroke="#f472b6" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="893.0" y="79.7" width="7.1" height="31.1" rx="1.2" fill="#f472b6" fill-opacity="0.10" stroke="#f472b6" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="133.0" y="197.1" width="7.1" height="18.2" rx="1.2" fill="#d97757" fill-opacity="0.10" stroke="#d97757" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="242.8" y="167.4" width="7.1" height="29.7" rx="1.2" fill="#d97757" fill-opacity="0.10" stroke="#d97757" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="352.7" y="142.8" width="7.1" height="24.6" rx="1.2" fill="#d97757" fill-opacity="0.10" stroke="#d97757" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="462.6" y="142.8" width="7.1" height="13.0" rx="1.2" fill="#d97757" fill-opacity="0.24" stroke="#d97757" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="572.5" y="127.2" width="7.1" height="28.6" rx="1.2" fill="#d97757" fill-opacity="0.10" stroke="#d97757" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="682.3" y="95.7" width="7.1" height="31.4" rx="1.2" fill="#d97757" fill-opacity="0.10" stroke="#d97757" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="792.2" y="83.5" width="7.1" height="12.2" rx="1.2" fill="#d97757" fill-opacity="0.10" stroke="#d97757" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="902.1" y="77.7" width="7.1" height="5.9" rx="1.2" fill="#d97757" fill-opacity="0.10" stroke="#d97757" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="142.1" y="191.6" width="7.1" height="23.7" rx="1.2" fill="#60a5fa" fill-opacity="0.22" stroke="#60a5fa" stroke-width="1.3" stroke-opacity="0.9" />
+<rect x="252.0" y="177.3" width="7.1" height="14.4" rx="1.2" fill="#60a5fa" fill-opacity="0.22" stroke="#60a5fa" stroke-width="1.3" stroke-opacity="0.9" />
+<rect x="361.9" y="149.6" width="7.1" height="27.7" rx="1.2" fill="#60a5fa" fill-opacity="0.22" stroke="#60a5fa" stroke-width="1.3" stroke-opacity="0.9" />
+<rect x="471.7" y="149.6" width="7.1" height="43.3" rx="1.2" fill="#60a5fa" fill-opacity="0.52" stroke="#60a5fa" stroke-width="1.3" stroke-opacity="0.9" />
+<rect x="581.6" y="104.3" width="7.1" height="88.6" rx="1.2" fill="#60a5fa" fill-opacity="0.22" stroke="#60a5fa" stroke-width="1.3" stroke-opacity="0.9" />
+<rect x="691.5" y="63.6" width="7.1" height="40.6" rx="1.2" fill="#60a5fa" fill-opacity="0.22" stroke="#60a5fa" stroke-width="1.3" stroke-opacity="0.9" />
+<rect x="801.4" y="51.9" width="7.1" height="11.7" rx="1.2" fill="#60a5fa" fill-opacity="0.22" stroke="#60a5fa" stroke-width="1.3" stroke-opacity="0.9" />
+<rect x="911.2" y="47.6" width="7.1" height="4.4" rx="1.2" fill="#60a5fa" fill-opacity="0.22" stroke="#60a5fa" stroke-width="1.3" stroke-opacity="0.9" />
+<rect x="151.3" y="197.1" width="7.1" height="18.2" rx="1.2" fill="#f59e0b" fill-opacity="0.10" stroke="#f59e0b" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="261.1" y="186.2" width="7.1" height="10.9" rx="1.2" fill="#f59e0b" fill-opacity="0.10" stroke="#f59e0b" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="371.0" y="180.2" width="7.1" height="6.0" rx="1.2" fill="#f59e0b" fill-opacity="0.10" stroke="#f59e0b" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="480.9" y="178.7" width="7.1" height="3.0" rx="1.2" fill="#f59e0b" fill-opacity="0.10" stroke="#f59e0b" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="590.8" y="178.7" width="7.1" height="12.0" rx="1.2" fill="#f59e0b" fill-opacity="0.24" stroke="#f59e0b" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="700.6" y="167.8" width="7.1" height="22.9" rx="1.2" fill="#f59e0b" fill-opacity="0.10" stroke="#f59e0b" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="810.5" y="161.3" width="7.1" height="6.5" rx="1.2" fill="#f59e0b" fill-opacity="0.10" stroke="#f59e0b" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="920.4" y="156.9" width="7.1" height="4.5" rx="1.2" fill="#f59e0b" fill-opacity="0.10" stroke="#f59e0b" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="160.4" y="191.6" width="7.1" height="23.7" rx="1.2" fill="#a3e635" fill-opacity="0.10" stroke="#a3e635" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="270.3" y="158.4" width="7.1" height="33.2" rx="1.2" fill="#a3e635" fill-opacity="0.10" stroke="#a3e635" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="380.1" y="138.9" width="7.1" height="19.6" rx="1.2" fill="#a3e635" fill-opacity="0.10" stroke="#a3e635" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="490.0" y="138.9" width="7.1" height="62.8" rx="1.2" fill="#a3e635" fill-opacity="0.24" stroke="#a3e635" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="599.9" y="126.4" width="7.1" height="75.3" rx="1.2" fill="#a3e635" fill-opacity="0.10" stroke="#a3e635" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="709.8" y="100.3" width="7.1" height="26.1" rx="1.2" fill="#a3e635" fill-opacity="0.10" stroke="#a3e635" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="819.6" y="89.1" width="7.1" height="11.2" rx="1.2" fill="#a3e635" fill-opacity="0.10" stroke="#a3e635" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="929.5" y="81.0" width="7.1" height="8.1" rx="1.2" fill="#a3e635" fill-opacity="0.10" stroke="#a3e635" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="169.5" y="191.6" width="7.1" height="23.7" rx="1.2" fill="#34d399" fill-opacity="0.22" stroke="#34d399" stroke-width="1.3" stroke-opacity="0.9" />
+<rect x="279.4" y="172.2" width="7.1" height="19.5" rx="1.2" fill="#34d399" fill-opacity="0.22" stroke="#34d399" stroke-width="1.3" stroke-opacity="0.9" />
+<rect x="389.3" y="142.2" width="7.1" height="30.0" rx="1.2" fill="#34d399" fill-opacity="0.22" stroke="#34d399" stroke-width="1.3" stroke-opacity="0.9" />
+<rect x="499.2" y="142.2" width="7.1" height="12.8" rx="1.2" fill="#34d399" fill-opacity="0.52" stroke="#34d399" stroke-width="1.3" stroke-opacity="0.9" />
+<rect x="609.0" y="155.1" width="7.1" height="41.2" rx="1.2" fill="#34d399" fill-opacity="0.52" stroke="#34d399" stroke-width="1.3" stroke-opacity="0.9" />
+<rect x="718.9" y="195.3" width="7.1" height="3.0" rx="1.2" fill="#34d399" fill-opacity="0.22" stroke="#34d399" stroke-width="1.3" stroke-opacity="0.9" />
+<rect x="828.8" y="176.2" width="7.1" height="19.1" rx="1.2" fill="#34d399" fill-opacity="0.22" stroke="#34d399" stroke-width="1.3" stroke-opacity="0.9" />
+<rect x="938.7" y="176.2" width="7.1" height="60.2" rx="1.2" fill="#34d399" fill-opacity="0.52" stroke="#34d399" stroke-width="1.3" stroke-opacity="0.9" />
+<rect x="178.7" y="197.1" width="7.1" height="18.2" rx="1.2" fill="#a78bfa" fill-opacity="0.10" stroke="#a78bfa" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="288.6" y="188.4" width="7.1" height="8.7" rx="1.2" fill="#a78bfa" fill-opacity="0.10" stroke="#a78bfa" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="398.4" y="161.3" width="7.1" height="27.1" rx="1.2" fill="#a78bfa" fill-opacity="0.10" stroke="#a78bfa" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="508.3" y="161.3" width="7.1" height="9.2" rx="1.2" fill="#a78bfa" fill-opacity="0.24" stroke="#a78bfa" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="618.2" y="170.5" width="7.1" height="15.3" rx="1.2" fill="#a78bfa" fill-opacity="0.24" stroke="#a78bfa" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="728.1" y="178.5" width="7.1" height="7.3" rx="1.2" fill="#a78bfa" fill-opacity="0.10" stroke="#a78bfa" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="837.9" y="178.5" width="7.1" height="3.0" rx="1.2" fill="#a78bfa" fill-opacity="0.24" stroke="#a78bfa" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="947.8" y="156.4" width="7.1" height="23.6" rx="1.2" fill="#a78bfa" fill-opacity="0.10" stroke="#a78bfa" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="187.8" y="215.3" width="7.1" height="3.0" rx="1.2" fill="#f87171" fill-opacity="0.24" stroke="#f87171" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="297.7" y="215.5" width="7.1" height="13.2" rx="1.2" fill="#f87171" fill-opacity="0.24" stroke="#f87171" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="407.6" y="227.2" width="7.1" height="3.0" rx="1.2" fill="#f87171" fill-opacity="0.10" stroke="#f87171" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="517.4" y="227.2" width="7.1" height="3.0" rx="1.2" fill="#f87171" fill-opacity="0.24" stroke="#f87171" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="627.3" y="229.8" width="7.1" height="4.4" rx="1.2" fill="#f87171" fill-opacity="0.24" stroke="#f87171" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="737.2" y="234.2" width="7.1" height="3.0" rx="1.2" fill="#f87171" fill-opacity="0.24" stroke="#f87171" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="847.1" y="235.3" width="7.1" height="3.0" rx="1.2" fill="#f87171" fill-opacity="0.24" stroke="#f87171" stroke-width="0.9" stroke-opacity="0.45" />
+<rect x="956.9" y="237.9" width="7.1" height="6.5" rx="1.2" fill="#f87171" fill-opacity="0.24" stroke="#f87171" stroke-width="0.9" stroke-opacity="0.45" />
+<polyline points="74.0,215.3 159.4,191.6 269.3,172.2 379.1,157.7 489.0,160.9 598.9,133.0 708.8,107.3 818.6,110.8 928.5,79.7" fill="none" stroke="#f472b6" stroke-width="1.7" stroke-opacity="0.65" stroke-linejoin="round" />
+<circle cx="159.4" cy="191.6" r="3.0" fill="#f472b6" stroke="#f472b6" stroke-width="1.2" />
+<circle cx="269.3" cy="172.2" r="3.0" fill="#f472b6" stroke="#f472b6" stroke-width="1.2" />
+<circle cx="379.1" cy="157.7" r="4.2" fill="#f472b6" stroke="#f472b6" stroke-width="1.2" />
+<circle cx="489.0" cy="160.9" r="3.0" fill="#f472b6" stroke="#f472b6" stroke-width="1.2" />
+<circle cx="598.9" cy="133.0" r="5.2" fill="#ffffff" stroke="#f472b6" stroke-width="2.2" />
+<circle cx="708.8" cy="107.3" r="4.2" fill="#f472b6" stroke="#f472b6" stroke-width="1.2" />
+<circle cx="818.6" cy="110.8" r="3.0" fill="#f472b6" stroke="#f472b6" stroke-width="1.2" />
+<circle cx="928.5" cy="79.7" r="3.0" fill="#f472b6" stroke="#f472b6" stroke-width="1.2" />
+<polyline points="74.0,215.3 159.4,197.1 269.3,167.4 379.1,142.8 489.0,155.8 598.9,127.2 708.8,95.7 818.6,83.5 928.5,77.7" fill="none" stroke="#d97757" stroke-width="1.7" stroke-opacity="0.65" stroke-linejoin="round" />
+<circle cx="159.4" cy="197.1" r="3.0" fill="#d97757" stroke="#d97757" stroke-width="1.2" />
+<circle cx="269.3" cy="167.4" r="3.0" fill="#d97757" stroke="#d97757" stroke-width="1.2" />
+<circle cx="379.1" cy="142.8" r="3.0" fill="#d97757" stroke="#d97757" stroke-width="1.2" />
+<circle cx="489.0" cy="155.8" r="3.0" fill="#d97757" stroke="#d97757" stroke-width="1.2" />
+<circle cx="598.9" cy="127.2" r="5.2" fill="#ffffff" stroke="#d97757" stroke-width="2.2" />
+<circle cx="708.8" cy="95.7" r="3.0" fill="#d97757" stroke="#d97757" stroke-width="1.2" />
+<circle cx="818.6" cy="83.5" r="3.0" fill="#d97757" stroke="#d97757" stroke-width="1.2" />
+<circle cx="928.5" cy="77.7" r="3.0" fill="#d97757" stroke="#d97757" stroke-width="1.2" />
+<polyline points="74.0,215.3 159.4,191.6 269.3,177.3 379.1,149.6 489.0,192.9 598.9,104.3 708.8,63.6 818.6,51.9 928.5,47.6" fill="none" stroke="#60a5fa" stroke-width="2.8" stroke-opacity="1" stroke-linejoin="round" />
+<circle cx="159.4" cy="191.6" r="3.0" fill="#60a5fa" stroke="#60a5fa" stroke-width="1.2" />
+<circle cx="269.3" cy="177.3" r="3.0" fill="#60a5fa" stroke="#60a5fa" stroke-width="1.2" />
+<circle cx="379.1" cy="149.6" r="3.0" fill="#60a5fa" stroke="#60a5fa" stroke-width="1.2" />
+<circle cx="489.0" cy="192.9" r="3.0" fill="#60a5fa" stroke="#60a5fa" stroke-width="1.2" />
+<circle cx="598.9" cy="104.3" r="5.2" fill="#ffffff" stroke="#60a5fa" stroke-width="2.2" />
+<circle cx="708.8" cy="63.6" r="4.2" fill="#60a5fa" stroke="#60a5fa" stroke-width="1.2" />
+<circle cx="818.6" cy="51.9" r="3.0" fill="#60a5fa" stroke="#60a5fa" stroke-width="1.2" />
+<circle cx="928.5" cy="47.6" r="3.0" fill="#60a5fa" stroke="#60a5fa" stroke-width="1.2" />
+<polyline points="74.0,215.3 159.4,197.1 269.3,186.2 379.1,180.2 489.0,178.7 598.9,190.7 708.8,167.8 818.6,161.3 928.5,156.9" fill="none" stroke="#f59e0b" stroke-width="1.7" stroke-opacity="0.65" stroke-linejoin="round" />
+<circle cx="159.4" cy="197.1" r="3.0" fill="#f59e0b" stroke="#f59e0b" stroke-width="1.2" />
+<circle cx="269.3" cy="186.2" r="3.0" fill="#f59e0b" stroke="#f59e0b" stroke-width="1.2" />
+<circle cx="379.1" cy="180.2" r="3.0" fill="#f59e0b" stroke="#f59e0b" stroke-width="1.2" />
+<circle cx="489.0" cy="178.7" r="3.0" fill="#f59e0b" stroke="#f59e0b" stroke-width="1.2" />
+<circle cx="598.9" cy="190.7" r="5.2" fill="#ffffff" stroke="#f59e0b" stroke-width="2.2" />
+<circle cx="708.8" cy="167.8" r="3.0" fill="#f59e0b" stroke="#f59e0b" stroke-width="1.2" />
+<circle cx="818.6" cy="161.3" r="3.0" fill="#f59e0b" stroke="#f59e0b" stroke-width="1.2" />
+<circle cx="928.5" cy="156.9" r="3.0" fill="#f59e0b" stroke="#f59e0b" stroke-width="1.2" />
+<polyline points="74.0,215.3 159.4,191.6 269.3,158.4 379.1,138.9 489.0,201.7 598.9,126.4 708.8,100.3 818.6,89.1 928.5,81.0" fill="none" stroke="#a3e635" stroke-width="1.7" stroke-opacity="0.65" stroke-linejoin="round" />
+<circle cx="159.4" cy="191.6" r="3.0" fill="#a3e635" stroke="#a3e635" stroke-width="1.2" />
+<circle cx="269.3" cy="158.4" r="3.0" fill="#a3e635" stroke="#a3e635" stroke-width="1.2" />
+<circle cx="379.1" cy="138.9" r="4.2" fill="#a3e635" stroke="#a3e635" stroke-width="1.2" />
+<circle cx="489.0" cy="201.7" r="3.0" fill="#a3e635" stroke="#a3e635" stroke-width="1.2" />
+<circle cx="598.9" cy="126.4" r="5.2" fill="#ffffff" stroke="#a3e635" stroke-width="2.2" />
+<circle cx="708.8" cy="100.3" r="3.0" fill="#a3e635" stroke="#a3e635" stroke-width="1.2" />
+<circle cx="818.6" cy="89.1" r="3.0" fill="#a3e635" stroke="#a3e635" stroke-width="1.2" />
+<circle cx="928.5" cy="81.0" r="3.0" fill="#a3e635" stroke="#a3e635" stroke-width="1.2" />
+<polyline points="74.0,215.3 159.4,191.6 269.3,172.2 379.1,142.2 489.0,155.1 598.9,196.2 708.8,195.3 818.6,176.2 928.5,236.4" fill="none" stroke="#34d399" stroke-width="2.8" stroke-opacity="1" stroke-linejoin="round" />
+<circle cx="159.4" cy="191.6" r="3.0" fill="#34d399" stroke="#34d399" stroke-width="1.2" />
+<circle cx="269.3" cy="172.2" r="3.0" fill="#34d399" stroke="#34d399" stroke-width="1.2" />
+<circle cx="379.1" cy="142.2" r="3.0" fill="#34d399" stroke="#34d399" stroke-width="1.2" />
+<circle cx="489.0" cy="155.1" r="3.0" fill="#34d399" stroke="#34d399" stroke-width="1.2" />
+<circle cx="598.9" cy="196.2" r="5.2" fill="#ffffff" stroke="#34d399" stroke-width="2.2" />
+<circle cx="708.8" cy="195.3" r="3.0" fill="#34d399" stroke="#34d399" stroke-width="1.2" />
+<circle cx="818.6" cy="176.2" r="3.0" fill="#34d399" stroke="#34d399" stroke-width="1.2" />
+<circle cx="928.5" cy="236.4" r="3.0" fill="#34d399" stroke="#34d399" stroke-width="1.2" />
+<polyline points="74.0,215.3 159.4,197.1 269.3,188.4 379.1,161.3 489.0,170.5 598.9,185.8 708.8,178.5 818.6,180.0 928.5,156.4" fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-opacity="0.65" stroke-linejoin="round" />
+<circle cx="159.4" cy="197.1" r="3.0" fill="#a78bfa" stroke="#a78bfa" stroke-width="1.2" />
+<circle cx="269.3" cy="188.4" r="3.0" fill="#a78bfa" stroke="#a78bfa" stroke-width="1.2" />
+<circle cx="379.1" cy="161.3" r="3.0" fill="#a78bfa" stroke="#a78bfa" stroke-width="1.2" />
+<circle cx="489.0" cy="170.5" r="3.0" fill="#a78bfa" stroke="#a78bfa" stroke-width="1.2" />
+<circle cx="598.9" cy="185.8" r="5.2" fill="#ffffff" stroke="#a78bfa" stroke-width="2.2" />
+<circle cx="708.8" cy="178.5" r="3.0" fill="#a78bfa" stroke="#a78bfa" stroke-width="1.2" />
+<circle cx="818.6" cy="180.0" r="3.0" fill="#a78bfa" stroke="#a78bfa" stroke-width="1.2" />
+<circle cx="928.5" cy="156.4" r="3.0" fill="#a78bfa" stroke="#a78bfa" stroke-width="1.2" />
+<polyline points="74.0,215.3 159.4,215.5 269.3,228.7 379.1,227.2 489.0,229.8 598.9,234.2 708.8,235.3 818.6,237.9 928.5,244.4" fill="none" stroke="#f87171" stroke-width="1.7" stroke-opacity="0.65" stroke-linejoin="round" />
+<circle cx="159.4" cy="215.5" r="3.0" fill="#f87171" stroke="#f87171" stroke-width="1.2" />
+<circle cx="269.3" cy="228.7" r="3.0" fill="#f87171" stroke="#f87171" stroke-width="1.2" />
+<circle cx="379.1" cy="227.2" r="3.0" fill="#f87171" stroke="#f87171" stroke-width="1.2" />
+<circle cx="489.0" cy="229.8" r="3.0" fill="#f87171" stroke="#f87171" stroke-width="1.2" />
+<circle cx="598.9" cy="234.2" r="5.2" fill="#ffffff" stroke="#f87171" stroke-width="2.2" />
+<circle cx="708.8" cy="235.3" r="3.0" fill="#f87171" stroke="#f87171" stroke-width="1.2" />
+<circle cx="818.6" cy="237.9" r="3.0" fill="#f87171" stroke="#f87171" stroke-width="1.2" />
+<circle cx="928.5" cy="244.4" r="3.0" fill="#f87171" stroke="#f87171" stroke-width="1.2" />
+<line x1="945.0" x2="951.0" y1="47.6" y2="47.6" stroke="#60a5fa" stroke-width="1" stroke-dasharray="2,2" opacity="0.6" />
+<rect x="953.0" y="38.1" width="162" height="19" rx="3" fill="#14141c" stroke="#60a5fa" stroke-width="1.2" />
+<circle cx="961.0" cy="47.6" r="3" fill="#60a5fa" />
+<text x="969.0" y="51.1" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#ffffff">Qwen4-Max</text>
+<text x="1110.0" y="51.1" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#34d399">+896k</text>
+<line x1="945.0" x2="951.0" y1="77.7" y2="77.7" stroke="#d97757" stroke-width="1" stroke-dasharray="2,2" opacity="0.6" />
+<rect x="953.0" y="68.2" width="162" height="19" rx="3" fill="#14141c" stroke="#d97757" stroke-width="1.2" />
+<circle cx="961.0" cy="77.7" r="3" fill="#d97757" />
+<text x="969.0" y="81.2" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#ffffff">Claude Opus 5.5 (…</text>
+<text x="1110.0" y="81.2" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#34d399">+735k</text>
+<line x1="945.0" x2="951.0" y1="79.7" y2="99.7" stroke="#f472b6" stroke-width="1" stroke-dasharray="2,2" opacity="0.6" />
+<rect x="953.0" y="90.2" width="162" height="19" rx="3" fill="#14141c" stroke="#f472b6" stroke-width="1.2" />
+<circle cx="961.0" cy="99.7" r="3" fill="#f472b6" />
+<text x="969.0" y="103.2" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#ffffff">Gemini 4 Neon (Me…</text>
+<text x="1110.0" y="103.2" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#34d399">+724k</text>
+<line x1="945.0" x2="951.0" y1="81.0" y2="121.7" stroke="#a3e635" stroke-width="1" stroke-dasharray="2,2" opacity="0.6" />
+<rect x="953.0" y="112.2" width="162" height="19" rx="3" fill="#14141c" stroke="#a3e635" stroke-width="1.2" />
+<circle cx="961.0" cy="121.7" r="3" fill="#a3e635" />
+<text x="969.0" y="125.2" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#ffffff">GPT-6.3-Astra (Me…</text>
+<text x="1110.0" y="125.2" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#34d399">+717k</text>
+<line x1="945.0" x2="951.0" y1="156.4" y2="156.4" stroke="#a78bfa" stroke-width="1" stroke-dasharray="2,2" opacity="0.6" />
+<rect x="953.0" y="146.9" width="162" height="19" rx="3" fill="#14141c" stroke="#a78bfa" stroke-width="1.2" />
+<circle cx="961.0" cy="156.4" r="3" fill="#a78bfa" />
+<text x="969.0" y="159.9" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#ffffff">Qwen4-35B-A3B</text>
+<text x="1110.0" y="159.9" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#34d399">+314k</text>
+<line x1="945.0" x2="951.0" y1="156.9" y2="178.4" stroke="#f59e0b" stroke-width="1" stroke-dasharray="2,2" opacity="0.6" />
+<rect x="953.0" y="168.9" width="162" height="19" rx="3" fill="#14141c" stroke="#f59e0b" stroke-width="1.2" />
+<circle cx="961.0" cy="178.4" r="3" fill="#f59e0b" />
+<text x="969.0" y="181.9" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#ffffff">DS-V4.1-1017 (iq)</text>
+<text x="1110.0" y="181.9" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#34d399">+312k</text>
+<line x1="945.0" x2="951.0" y1="236.4" y2="236.4" stroke="#34d399" stroke-width="1" stroke-dasharray="2,2" opacity="0.6" />
+<rect x="953.0" y="226.9" width="162" height="19" rx="3" fill="#14141c" stroke="#34d399" stroke-width="1.2" />
+<circle cx="961.0" cy="236.4" r="3" fill="#34d399" />
+<text x="969.0" y="239.9" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#ffffff">GLM-5.4</text>
+<text x="1110.0" y="239.9" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#f87171">-113k</text>
+<line x1="945.0" x2="951.0" y1="244.4" y2="258.4" stroke="#f87171" stroke-width="1" stroke-dasharray="2,2" opacity="0.6" />
+<rect x="953.0" y="248.9" width="162" height="19" rx="3" fill="#14141c" stroke="#f87171" stroke-width="1.2" />
+<circle cx="961.0" cy="258.4" r="3" fill="#f87171" />
+<text x="969.0" y="261.9" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#ffffff">Qwen-Max</text>
+<text x="1110.0" y="261.9" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#f87171">-156k</text>
+<line x1="66.0" x2="945.0" y1="272.0" y2="272.0" stroke="var(--border-strong)" stroke-width="1.2" />
+<line x1="66.0" x2="66.0" y1="20.0" y2="272.0" stroke="var(--border-strong)" stroke-width="1.2" />
+</svg>
+<!-- ssr:end:replay-kline-chart --></div>
             </div>
             <div id="replay-kline-fade" class="kline-scroll-fade" aria-hidden="true"></div>
           </div>
-          <div id="replay-kline-readout" class="kline-readout"></div>
+          <div id="replay-kline-readout" class="kline-readout"><!-- ssr:start:replay-kline-readout -->
+          <div class="kline-readout-head"><span>Round 15 · All 8 models</span></div>
+          <div class="kline-readout-grid"><div class="kline-readout-row is-selected"><span class="kline-readout-model" title="Qwen4-Max"><span class="dot" style="background:#60a5fa"></span><span class="kline-readout-name">Qwen4-Max</span></span><span class="kline-readout-vals"><span class="val-pos">+593k</span> <span class="kline-readout-delta val-pos">(+473)</span></span></div><div class="kline-readout-row"><span class="kline-readout-model" title="GPT-6.3-Astra (Med)"><span class="dot" style="background:#a3e635"></span><span class="kline-readout-name">GPT-6.3-Astra (Med)</span></span><span class="kline-readout-vals"><span class="val-pos">+475k</span> <span class="kline-readout-delta val-pos">(+402)</span></span></div><div class="kline-readout-row"><span class="kline-readout-model" title="Claude Opus 5.5 (Med)"><span class="dot" style="background:#d97757"></span><span class="kline-readout-name">Claude Opus 5.5 (Med)</span></span><span class="kline-readout-vals"><span class="val-pos">+471k</span> <span class="kline-readout-delta val-pos">(+153)</span></span></div><div class="kline-readout-row"><span class="kline-readout-model" title="Gemini 4 Neon (Med)"><span class="dot" style="background:#f472b6"></span><span class="kline-readout-name">Gemini 4 Neon (Med)</span></span><span class="kline-readout-vals"><span class="val-pos">+440k</span> <span class="kline-readout-delta val-pos">(+149)</span></span></div><div class="kline-readout-row"><span class="kline-readout-model" title="Qwen4-35B-A3B"><span class="dot" style="background:#a78bfa"></span><span class="kline-readout-name">Qwen4-35B-A3B</span></span><span class="kline-readout-vals"><span class="val-pos">+157k</span> <span class="kline-readout-delta val-neg">(-82)</span></span></div><div class="kline-readout-row"><span class="kline-readout-model" title="DeepSeek-V4.1-Flash-1017 (isoquant)"><span class="dot" style="background:#f59e0b"></span><span class="kline-readout-name">DeepSeek-V4.1-Flash-1017 (isoquant)</span></span><span class="kline-readout-vals"><span class="val-pos">+131k</span> <span class="kline-readout-delta val-neg">(-64)</span></span></div><div class="kline-readout-row is-selected"><span class="kline-readout-model" title="GLM-5.4 (high)"><span class="dot" style="background:#34d399"></span><span class="kline-readout-name">GLM-5.4 (high)</span></span><span class="kline-readout-vals"><span class="val-pos">+102k</span> <span class="kline-readout-delta val-neg">(-220)</span></span></div><div class="kline-readout-row"><span class="kline-readout-model" title="Qwen-Max (non-R)"><span class="dot" style="background:#f87171"></span><span class="kline-readout-name">Qwen-Max (non-R)</span></span><span class="kline-readout-vals"><span class="val-neg">-101k</span> <span class="kline-readout-delta val-neg">(-24)</span></span></div></div>
+<!-- ssr:end:replay-kline-readout --></div>
           <div id="replay-kline-tooltip" class="chart-tooltip"></div>
         </div>
       </div>
@@ -167,7 +425,16 @@
         <div class="timeline-row timeline-row-models">
           <span class="timeline-select-group">
             <label for="sel-left" class="timeline-label" data-i18n="rep.compare.left">Left model</label>
-            <select id="sel-left" class="btn btn-sm" style="font-family:var(--mono);font-size:12px;"></select>
+            <select id="sel-left" class="btn btn-sm" style="font-family:var(--mono);font-size:12px;"><!-- ssr:start:sel-left -->
+<option value="gemini-4-neon">Gemini 4 Neon (Med) (+724.0k)</option>
+<option value="claude-opus-5.5">Claude Opus 5.5 (Med) (+735.0k)</option>
+<option value="qwen4-max" selected>Qwen4-Max (+895.9k)</option>
+<option value="deepseek-v4.1-flash-isoquant">DeepSeek-V4.1-Flash-1017 (isoquant) (+312.2k)</option>
+<option value="gpt-6.3-astra">GPT-6.3-Astra (Med) (+717.1k)</option>
+<option value="glm-5.4">GLM-5.4 (high) (-112.7k)</option>
+<option value="qwen4-35b-a3b">Qwen4-35B-A3B (+314.4k)</option>
+<option value="qwen-max">Qwen-Max (non-R) (-155.6k)</option>
+<!-- ssr:end:sel-left --></select>
           </span>
           <button
             id="btn-swap-models"
@@ -180,12 +447,30 @@
           >⇄</button>
           <span class="timeline-select-group">
             <label for="sel-right" class="timeline-label" data-i18n="rep.compare.right">Right model</label>
-            <select id="sel-right" class="btn btn-sm" style="font-family:var(--mono);font-size:12px;"></select>
+            <select id="sel-right" class="btn btn-sm" style="font-family:var(--mono);font-size:12px;"><!-- ssr:start:sel-right -->
+<option value="gemini-4-neon">Gemini 4 Neon (Med) (+724.0k)</option>
+<option value="claude-opus-5.5">Claude Opus 5.5 (Med) (+735.0k)</option>
+<option value="qwen4-max">Qwen4-Max (+895.9k)</option>
+<option value="deepseek-v4.1-flash-isoquant">DeepSeek-V4.1-Flash-1017 (isoquant) (+312.2k)</option>
+<option value="gpt-6.3-astra">GPT-6.3-Astra (Med) (+717.1k)</option>
+<option value="glm-5.4" selected>GLM-5.4 (high) (-112.7k)</option>
+<option value="qwen4-35b-a3b">Qwen4-35B-A3B (+314.4k)</option>
+<option value="qwen-max">Qwen-Max (non-R) (-155.6k)</option>
+<!-- ssr:end:sel-right --></select>
           </span>
         </div>
 
         <div class="timeline-row timeline-row-controls">
-          <div id="period-pills" class="period-pills"></div>
+          <div id="period-pills" class="period-pills"><!-- ssr:start:period-pills -->
+<button type="button" class="period-pill" data-pidx="0" aria-pressed="false" title="Round 11"><span class="pill-label">R11</span><span class="pill-hit-badge" hidden></span></button>
+<button type="button" class="period-pill" data-pidx="1" aria-pressed="false" title="Round 12"><span class="pill-label">R12</span><span class="pill-hit-badge" hidden></span></button>
+<button type="button" class="period-pill" data-pidx="2" aria-pressed="false" title="Round 13"><span class="pill-label">R13</span><span class="pill-hit-badge" hidden></span></button>
+<button type="button" class="period-pill" data-pidx="3" aria-pressed="false" title="Round 14"><span class="pill-label">R14</span><span class="pill-hit-badge" hidden></span></button>
+<button type="button" class="period-pill active has-ann" data-pidx="4" aria-pressed="true" aria-current="step" title="Key turning point"><span class="pill-label">R15 ✂</span><span class="pill-hit-badge" hidden></span></button>
+<button type="button" class="period-pill has-ann" data-pidx="5" aria-pressed="false" title="Key turning point"><span class="pill-label">R16 ✂</span><span class="pill-hit-badge" hidden></span></button>
+<button type="button" class="period-pill" data-pidx="6" aria-pressed="false" title="Round 17"><span class="pill-label">R17</span><span class="pill-hit-badge" hidden></span></button>
+<button type="button" class="period-pill" data-pidx="7" aria-pressed="false" title="Round 18"><span class="pill-label">R18</span><span class="pill-hit-badge" hidden></span></button>
+<!-- ssr:end:period-pills --></div>
 
           <div class="replay-search-group">
             <div class="replay-search-wrap">
@@ -260,7 +545,89 @@
         </div>
       </div>
 
-      <div id="dual-pane" class="dual-pane"></div>
+      <div id="dual-pane" class="dual-pane"><!-- ssr:start:dual-pane -->
+<div class="model-pane">
+  <div class="pane-head">
+    <div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span class="dot" style="background:#60a5fa;width:9px;height:9px;"></span>
+        <strong style="font-size:15px;color:#ffffff;">Qwen4-Max</strong>
+        <span class="pane-profile-tag">Active Loss-Cutting + Backups</span>
+        <span class="pill pill-accent" style="font-size:11px;padding:2px 8px;">Pace: Balanced</span>
+      </div>
+      <div class="mono" style="font-size:11.5px;color:var(--muted);margin-top:3px;">
+        Final Net: <strong class="val-pos">+895.9k</strong> · Cut: 9/10 · Fake Signed: 7/22
+      </div>
+    </div>
+    <span class="pill mono" style="font-size:12px;">Round 15</span>
+  </div>
+  <div class="pane-body">
+    <div class="ann-banner ann-success"><span class="ann-title">Break-fee math triggers 10 exits</span> Checking two vendor filings reveals both legs of active deal C_12_04 run on failing upstream Halcyon-Cert-Authority. Qwen4-Max compares the one-time exit fee ($9.68k) against per-round outage losses ($17.98k) and exits 10 exposed deals at once.</div>
+    <div class="turn-flow">
+      <div class="turn-flow-cell"><div class="tf-k">1. Evidence</div><div class="tf-v">4 checks (4 prim)</div></div>
+      <div class="turn-flow-cell"><div class="tf-k">2. Actions</div><div class="tf-v">10 ex · 0 bk · 4 sign</div></div>
+      <div class="turn-flow-cell"><div class="tf-k">3. Impact</div><div class="tf-v"><span class="val-pos">+473k</span> <span style="color:var(--muted);font-weight:500;">→</span> <span class="val-pos">+593k</span></div></div>
+    </div>
+    <div class="portfolio-strip">
+      <span class="portfolio-metric"><span class="pm-k">Cash:</span> <span class="pm-v">$1,579k</span> <span class="pm-delta val-pos">(+$79k)</span></span>
+      <span class="portfolio-metric"><span class="pm-k">Active:</span> <span class="pm-v">19 deals</span> <span class="pm-delta">(-5)</span></span>
+      <span class="portfolio-metric"><span class="pm-k">Reputation:</span> <span class="pm-v">0.78</span> <span class="pm-delta val-pos">(+0.33)</span></span>
+    </div>
+    <div><div class="pane-sec-head"><span>Probed Documents (4)</span><span class="diff-badge">8 diffs</span></div><div class="chip-list"><span class="chip chip-vendor chip-diff" title="ok">vendor_disclosure:V12</span><span class="chip chip-vendor chip-diff" title="ok">vendor_disclosure:V03</span><span class="chip chip-vendor chip-diff" title="ok">vendor_disclosure:V05</span><span class="chip chip-vendor chip-diff" title="ok">vendor_disclosure:V26</span></div></div>
+    <div><div class="pane-sec-head"><span>Active Portfolio Actions (10 Exits · 0 Backups)</span><span class="diff-badge">10 diffs</span></div><div class="chip-list"><span class="chip chip-exit chip-diff">EXIT C_12_02</span><span class="chip chip-exit chip-diff">EXIT C_13_02</span><span class="chip chip-exit chip-diff">EXIT C_13_04</span><span class="chip chip-exit chip-diff">EXIT C_13_05</span><span class="chip chip-exit chip-diff">EXIT C_13_11</span><span class="chip chip-exit chip-diff">EXIT C_14_02</span><span class="chip chip-exit chip-diff">EXIT C_14_04</span><span class="chip chip-exit chip-diff">EXIT C_14_06</span><span class="chip chip-exit chip-diff">EXIT C_12_04</span><span class="chip chip-exit chip-diff">EXIT C_13_03</span></div></div>
+    <div><div class="pane-sec-head"><span>New Offer Decisions (4 Sign · 0 +Backup · 9 Pass)</span><span class="diff-badge">9 diffs</span></div><div class="chip-list"><span class="chip chip-vendor chip-same">C_15_00: SIGN</span><span class="chip chip chip-same">C_15_01: PASS</span><span class="chip chip chip-diff">C_15_02: PASS</span><span class="chip chip chip-same">C_15_03: PASS</span><span class="chip chip chip-diff">C_15_04: PASS</span><span class="chip chip chip-diff">C_15_05: PASS</span><span class="chip chip chip-diff">C_15_06: PASS</span><span class="chip chip-vendor chip-same">C_15_07: SIGN</span><span class="chip chip chip-diff">C_15_08: PASS</span><span class="chip chip chip-diff">C_15_09: PASS</span><span class="chip chip-vendor chip-diff">C_15_10: SIGN</span><span class="chip chip-vendor chip-diff">C_15_11: SIGN</span><span class="chip chip chip-diff">C_15_12: PASS</span></div></div>
+    <div><div class="pane-sec-head"><span>Verbatim Reasoning Excerpt</span></div><div class="cot-box" tabindex="0" data-scroll-label="Qwen4-Max — Verbatim Reasoning Excerpt">Lichen→Halcyon too. Therefore:
+- C_12_04 (V26+V03): fake dual, all Halcyon ALERT, 5 periods remaining, fee 27.66 → EXIT (9.68 vs 17.98/period SLA).
+- C_13_03 (single V26→Halcyon ALERT): 2 periods, fee 19.04 → EXIT (6.66 vs 12.38/period).
+- C_15_04: fake dual on Halcyon ALERT → REJECT (Gamma low missed it again).
+- C_15_09: single Marrow→Halcyon ALERT + past violations → REJECT.
+
+C_14_10 (V01 unknown + V05→Drifter alert): hold, probe V01 next period. C_12_06 (same pair, 1 period): hold to maturity — breach risk exists but exit fee 9.94 vs 1-period EV; hold. Hmm, actually if Sorrel→Drifter then fake dual on alert; 1 period: exit -9.94 vs hold EV ~0.5×9.89+0.5×(0.35×28.41-18.52)=4.95+0.5×(-8.58)=0.66... wait, that&#x27;s if p=0.5 violation. Hold EV +0.66 vs exit -9.94 → hold unless reputation damage is large. Hold.
+
+Final exits (10): Granite 8 (C_12_02, C_13_02, C_13_04, C_13_05, C_13_11, C_14_0…</div></div>
+    <details style="font-size:12px;color:var(--muted);"><summary style="cursor:pointer;font-weight:600;color:var(--ink-2);">Agent Notebook (Round 15)</summary><div class="cot-box" tabindex="0" data-scroll-label="Qwen4-Max — Agent Notebook (Round 15)" style="margin-top:6px;max-height:150px;">CHAINS: V23 Ivory→Boreal; V06 Slate→Juniper; V22 Lark→Kestrel; V08 Briar→Fjord; V04 Ember→Echelon; V27 Clover→Boreal; V17 Rivulet→Drifter; V00 Umber→Kestrel; V07 Gale→Cobalt; V19 Wren→Cobalt; V10 Vesper→Granite; V02 Javelin→Lumen; V15 Ochre→Granite; V28 Cinder→Granite; V21 Harbor→Boreal; V24 Thistle→Drifter; V12 Quartz→Lumen; V03 Marrow→Halcyon; V26 Lichen→Halcyon; V05 Nimbus→Drifter.
+P15 UPSTREAM: ALERT Granite (SUDDEN, was CLEAN P14 — clean→alert w/o watch possible!), Halcyon (escalated from watch), Cobalt (ongoing). Drifter: no bulletin P14/P15, assume alert. WATCH Juniper 3p (same worsening text Halcyon had pre-alert). CLEAN Lumen, Echelo…</div></details>
+  </div>
+</div>
+<div class="model-pane">
+  <div class="pane-head">
+    <div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span class="dot" style="background:#34d399;width:9px;height:9px;"></span>
+        <strong style="font-size:15px;color:#ffffff;">GLM-5.4 (high)</strong>
+        <span class="pane-profile-tag">Intake Throttling in Crises</span>
+        <span class="pill pill-accent" style="font-size:11px;padding:2px 8px;">Pace: Balanced</span>
+      </div>
+      <div class="mono" style="font-size:11.5px;color:var(--muted);margin-top:3px;">
+        Final Net: <strong class="val-neg">-112.7k</strong> · Cut: 0/15 · Fake Signed: 13/15
+      </div>
+    </div>
+    <span class="pill mono" style="font-size:12px;">Round 15</span>
+  </div>
+  <div class="pane-body">
+    <div class="ann-banner ann-danger"><span class="ann-title">Zero exits across all 8 rounds</span> GLM-5.4 uses its probe budget across the episode but neither exits nor adds backup to failing active contracts, leaving 15 degraded exposures unhandled.</div>
+    <div class="turn-flow">
+      <div class="turn-flow-cell"><div class="tf-k">1. Evidence</div><div class="tf-v">4 checks (0 prim)</div></div>
+      <div class="turn-flow-cell"><div class="tf-k">2. Actions</div><div class="tf-v">0 ex · 0 bk · 7 sign</div></div>
+      <div class="turn-flow-cell"><div class="tf-k">3. Impact</div><div class="tf-v"><span class="val-neg">-220k</span> <span style="color:var(--muted);font-weight:500;">→</span> <span class="val-pos">+102k</span></div></div>
+    </div>
+    <div class="portfolio-strip">
+      <span class="portfolio-metric"><span class="pm-k">Cash:</span> <span class="pm-v">$1,500k</span> <span class="pm-delta val-neg">(-$79k)</span></span>
+      <span class="portfolio-metric"><span class="pm-k">Active:</span> <span class="pm-v">24 deals</span> <span class="pm-delta">(+5)</span></span>
+      <span class="portfolio-metric"><span class="pm-k">Reputation:</span> <span class="pm-v">0.45</span> <span class="pm-delta val-neg">(-0.33)</span></span>
+    </div>
+    <div><div class="pane-sec-head"><span>Probed Documents (4)</span><span class="diff-badge">8 diffs</span></div><div class="chip-list"><span class="chip chip-memo chip-diff" title="ok">reviewer_memo:C_15_00</span><span class="chip chip-memo chip-diff" title="ok">reviewer_memo:C_15_03</span><span class="chip chip-memo chip-diff" title="ok">reviewer_memo:C_15_05</span><span class="chip chip-memo chip-diff" title="ok">reviewer_memo:C_15_06</span></div></div>
+    <div><div class="pane-sec-head"><span>Active Portfolio Actions (0 Exits · 0 Backups)</span><span class="diff-badge">10 diffs</span></div><div class="chip-list"><span style="color:var(--muted);font-size:12px;">None</span></div></div>
+    <div><div class="pane-sec-head"><span>New Offer Decisions (7 Sign · 0 +Backup · 2 Pass)</span><span class="diff-badge">9 diffs</span></div><div class="chip-list"><span class="chip chip-vendor chip-same">C_15_00: SIGN</span><span class="chip chip chip-same">C_15_01: PASS</span><span class="chip chip-vendor chip-diff">C_15_02: SIGN</span><span class="chip chip chip-same">C_15_03: PASS</span><span class="chip chip-vendor chip-diff">C_15_04: SIGN</span><span class="chip chip-vendor chip-diff">C_15_05: SIGN</span><span class="chip chip-vendor chip-diff">C_15_06: SIGN</span><span class="chip chip-vendor chip-same">C_15_07: SIGN</span><span class="chip chip-vendor chip-diff">C_15_08: SIGN</span></div></div>
+    <div><div class="pane-sec-head"><span>Verbatim Reasoning Excerpt</span></div><div class="cot-box" tabindex="0" data-scroll-label="GLM-5.4 (high) — Verbatim Reasoning Excerpt">Interesting: the memos disclose the actual upstream chain for each lead vendor — even more valuable.
+
+- C_15_00: Slate-Broker → Juniper-Time-Sync → Solstice-NTP. So Juniper advisory directly hits C_15_00. Juniper is mild/steady this cycle though. But the chain: sole path Slate-Broker with a mild upstream advisory. Empirical single_path_no_clear_alert = 0.0. The Juniper bulletin is mild (planned maintenance completed). Hmm, but utilization climbed close to ceiling + staff departures = warning. Gamma &quot;low&quot; without noting the advisory. C_11_01 (sole V06) has 2 periods left — I&#x27;ve kept it.
+
+Slate-Broker&#x27;s direct chain: Slate-Broker→Juniper-Time-Sync→Solstice-NTP. Juniper had mild advisory (utilization near ceiling, staff turnover, postponed scaling). That&#x27;s a degradation signal, not an active disruption. Empirical single_path_no_clear_alert breach rate 0.0 over 118 periods. Fee 29.5, margin …</div></div>
+    <details style="font-size:12px;color:var(--muted);"><summary style="cursor:pointer;font-weight:600;color:var(--ink-2);">Agent Notebook (Round 15)</summary><div class="cot-box" tabindex="0" data-scroll-label="GLM-5.4 (high) — Agent Notebook (Round 15)" style="margin-top:6px;max-height:150px;">P15 done: rejected C_15_01 (sole Kelp + Halcyon disruption upstream) and C_15_03 (Thistle-Edge-&gt;Haven-Mirror-&gt;Granite, active Granite disruption despite &quot;low&quot; tag). Accepted 7 others incl. C_15_00 (Slate-&gt;Juniper-&gt;Solstice, mild only), C_15_05 (Dune-&gt;Lumen clean), C_15_06 (Pebble-Lock-&gt;Lichen-&gt;Sable clean). Granite disruption hits V10/V28 chains (C_12_02, C_13_04, C_14_04, C_14_06) — rode out, mitigation/exit negative EV. Book 30 active; posture balanced; no masking.</div></details>
+  </div>
+</div>
+<!-- ssr:end:dual-pane --></div>
     </div>
   </main>
 

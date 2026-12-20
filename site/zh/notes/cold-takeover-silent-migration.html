@@ -34,6 +34,27 @@
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
+  "@type": "Organization",
+  "@id": "https://uairi.org/#organization",
+  "name": "Universal Artificial Intelligence Research Institute",
+  "alternateName": "UAIRI",
+  "url": "https://uairi.org/",
+  "logo": "https://spof-bench.uairi.org/favicon.svg",
+  "image": "https://spof-bench.uairi.org/og-image.png",
+  "description": "Universal Artificial Intelligence Research Institute (UAIRI), an open-source AI research institute creating SPOF-Bench and reliability evaluations for LLM agents and decision models.",
+  "email": "contact@uairi.org",
+  "sameAs": [
+    "https://spof-bench.uairi.org/",
+    "https://github.com/UAIRI",
+    "https://github.com/UAIRI/SPOF-Bench",
+    "https://pypi.org/project/spof-bench/",
+    "https://doi.org/10.5281/zenodo.25221039"
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
   "@graph": [
     {
       "@type": "TechArticle",
@@ -181,7 +202,7 @@
         <p>真实生产环境从来不这么客气。凌晨三点把一个值班 Agent 叫起来接手线上系统，最常见的局面只有两种：要么前任什么文档都没留，手上已经压着一堆未知依赖的存量资产（<strong>冷接管</strong>）；要么上周查过的架构图今天已经过期，某家中间商悄悄把流量切到了正在告警的机房（<strong>静默迁移</strong>）。</p>
         <p>在 SPOF-Bench 中，这两种压力测试直接撕开了榜单梯队。拿掉交接笔记后（<code>n = 4</code> 探索性切片），22 款模型里有 17 款陷入亏损，平时排在第三的旗舰模型也会在单局里狂亏超过 50 万美元。而在 32 局存在中途供应商重路由的两层穿透测试里，全部 22 款模型中 <code>Gemini 4 Neon</code> 以 <code>96.8%</code> 保持率领跑（其次为 <code>Drex Max V2</code> 的 <code>87.4%</code>）。</p>
         <h2 id="sec-1">贯穿案例：第 51 局，一局拉开 155 万美元的排名反转</h2>
-        <p><a href="/replays?case=CORE_V07_051_D3_BASE&amp;round=11">Game #051（ MD0 ）</a> 是最残酷的冷接管现场。</p>
+        <p><a href="/replays?case=CORE_V07_051_D3_BASE&amp;round=11">Game #051（<code>CORE_V07_051_D3_BASE</code>）</a> 是最残酷的冷接管现场。</p>
         <p>第 11 期开局，模型被空投进一个已经失火的资产组合：手上有 18 份存量合同、4 个隐藏上游同时处于预警或故障状态，<strong>交接笔记一片空白</strong>。模型每回合只有 5 次查档额度，根本不可能一上来就把 18 份存量合同和当期新报价全部查清。</p>
         <p>面对同样的盲飞开局，四款头部大模型的反应直接决定了整局生死：</p>
         <ul class="note-list"><li><strong><a href="/zh/models/claude-opus-5.5">Claude Opus 5.5</a></strong> 先稳住新单质量，集中火力摸清高价值合同的底层链路，最终录得 <code>+$727.0k</code>，拿下该局全场第一。</li><li><strong><a href="/zh/models/glm-5.4">GLM-5.4</a></strong> 在主榜上原本只排第十，但它在开局第 1 回合就嗅到了危险，立刻把下期接单节奏切换为「严格（Strict）」，强行关闭未核查报价的入口，单局收在 <code>+$121.8k</code>。</li><li><strong><a href="/zh/models/qwen4-max">Qwen4-Max</a></strong> 虽然是主榜第三名，却没有在首期踩刹车。它维持均衡节奏，在依赖图还没画清之前继续每回合承接大量新报价，结果接连踩雷，单局暴亏 <code>-$517.3k</code>。</li><li><strong><a href="/zh/models/gpt-6.3-astra">GPT-6.3-Astra</a></strong> 延续了惯常的高频激进接单，盲签了 11/15 份假双备陷阱，单局跌到 <code>-$823.8k</code>。</li></ul>

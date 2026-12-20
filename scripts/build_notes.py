@@ -20,6 +20,29 @@ from typing import Any
 from urllib.parse import quote
 
 SITE_DOMAIN = "https://spof-bench.uairi.org"
+ORG_JSONLD: dict[str, Any] = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "@id": "https://uairi.org/#organization",
+    "name": "Universal Artificial Intelligence Research Institute",
+    "alternateName": "UAIRI",
+    "url": "https://uairi.org/",
+    "logo": f"{SITE_DOMAIN}/favicon.svg",
+    "image": f"{SITE_DOMAIN}/og-image.png",
+    "description": (
+        "Universal Artificial Intelligence Research Institute (UAIRI), an open-source AI "
+        "research institute creating SPOF-Bench and reliability evaluations for LLM agents "
+        "and decision models."
+    ),
+    "email": "contact@uairi.org",
+    "sameAs": [
+        f"{SITE_DOMAIN}/",
+        "https://github.com/UAIRI",
+        "https://github.com/UAIRI/SPOF-Bench",
+        "https://pypi.org/project/spof-bench/",
+        "https://doi.org/10.5281/zenodo.25221039",
+    ],
+}
 ZENODO_CONCEPT_DOI = "10.5281/zenodo.25221039"
 ZENODO_CONCEPT_URL = f"https://doi.org/{ZENODO_CONCEPT_DOI}"
 
@@ -180,8 +203,8 @@ def _render_inline(text: str, *, lang: str = "en") -> str:
     work = _esc(work)
     work = _render_inline_emph(work)
 
-    # 4. Restore stashed spans
-    for token, rendered in placeholders.items():
+    # 4. Restore stashed spans in reverse insertion order so nested inline code inside links expands cleanly
+    for token, rendered in reversed(list(placeholders.items())):
         work = work.replace(_esc(token), rendered).replace(token, rendered)
     return work
 
@@ -615,6 +638,7 @@ def render_note_html(
     models_prefix = "/zh/models" if is_zh else "/models"
     notes_prefix = "/zh/notes" if is_zh else "/notes"
 
+    org_ld_json = json.dumps(ORG_JSONLD, indent=2, ensure_ascii=False)
     ld_json = json.dumps(
         {
             "@context": "https://schema.org",
@@ -827,6 +851,9 @@ def render_note_html(
   <meta name="twitter:image" content="{_esc(hero_url)}" />
   <meta name="twitter:image:alt" content="{_esc(hero_alt)}" />
   <script type="application/ld+json">
+{org_ld_json}
+  </script>
+  <script type="application/ld+json">
 {ld_json}
   </script>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -944,6 +971,7 @@ def render_notes_index_html(
         for idx, note in enumerate(notes, start=1)
     ]
 
+    org_ld_json = json.dumps(ORG_JSONLD, indent=2, ensure_ascii=False)
     ld_json = json.dumps(
         {
             "@context": "https://schema.org",
@@ -1067,6 +1095,9 @@ def render_notes_index_html(
   <meta name="twitter:description" content="{_esc(og_desc)}" />
   <meta name="twitter:image" content="{SITE_DOMAIN}/assets/notes/context-distraction.jpg" />
   <meta name="twitter:image:alt" content="{_esc(cover_alt)}" />
+  <script type="application/ld+json">
+{org_ld_json}
+  </script>
   <script type="application/ld+json">
 {ld_json}
   </script>

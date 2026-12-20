@@ -34,6 +34,27 @@
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
+  "@type": "Organization",
+  "@id": "https://uairi.org/#organization",
+  "name": "Universal Artificial Intelligence Research Institute",
+  "alternateName": "UAIRI",
+  "url": "https://uairi.org/",
+  "logo": "https://spof-bench.uairi.org/favicon.svg",
+  "image": "https://spof-bench.uairi.org/og-image.png",
+  "description": "Universal Artificial Intelligence Research Institute (UAIRI), an open-source AI research institute creating SPOF-Bench and reliability evaluations for LLM agents and decision models.",
+  "email": "contact@uairi.org",
+  "sameAs": [
+    "https://spof-bench.uairi.org/",
+    "https://github.com/UAIRI",
+    "https://github.com/UAIRI/SPOF-Bench",
+    "https://pypi.org/project/spof-bench/",
+    "https://doi.org/10.5281/zenodo.25221039"
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
   "@graph": [
     {
       "@type": "TechArticle",
@@ -181,7 +202,7 @@
         <p>Production operations are never that polite. When an on-call agent wakes up at 3 a.m. to take over a live system, two failure regimes dominate: either the outgoing shift left zero documentation atop a stack of opaque legacy dependencies (<strong>Cold Takeover</strong>), or last week&#x27;s architecture diagram has silently gone stale after an intermediary quietly rerouted traffic into a failing data center (<strong>mid-episode migration</strong>).</p>
         <p>In SPOF-Bench, these two stress regimes split the leaderboard wide open. Strip away handoff notes (<code>n = 4</code> exploratory slice) and 17 of 22 models lose money, with even the #3 overall flagship bleeding more than <code>$500k</code> in a single episode. Across the 32 2-hop games featuring mid-episode vendor rerouting, <code>Gemini 4 Neon</code> leads all 22 models with <code>96.8%</code> 1-hop-to-2-hop return retention (followed by <code>Drex Max V2</code> at <code>87.4%</code>).</p>
         <h2 id="sec-1">Case Study: Game #051 and a <code>$1.55M</code> Ranking Reversal</h2>
-        <p><a href="/replays?case=CORE_V07_051_D3_BASE&amp;round=11">Game #051 ( MD0 )</a> is the benchmark&#x27;s harshest Cold Takeover scenario.</p>
+        <p><a href="/replays?case=CORE_V07_051_D3_BASE&amp;round=11">Game #051 (<code>CORE_V07_051_D3_BASE</code>)</a> is the benchmark&#x27;s harshest Cold Takeover scenario.</p>
         <p>At the start of Round 11, the agent drops straight into a burning portfolio: 18 live legacy contracts, 4 hidden upstreams simultaneously alerting or failing, and <strong>completely blank handoff notes</strong>. Capped at 5 document probes per round, the model cannot possibly audit all 18 inherited contracts alongside the fresh incoming quotes in one turn.</p>
         <p>Confronted with the exact same zero-visibility opening, four frontier LLMs diverge dramatically:</p>
         <ul class="note-list"><li><strong><a href="/models/claude-opus-5.5">Claude Opus 5.5</a></strong> stabilizes new-quote quality first and concentrates its probes on tracing the underlying chains of high-value contracts, finishing at <code>+$727.0k</code>—first in the entire cohort on this episode.</li><li><strong><a href="/models/glm-5.4">GLM-5.4</a></strong>—sitting outside the top ten on the main leaderboard—senses the blind-spot hazard on Turn 1, immediately shifts next-round intake posture to <code>Strict</code> to close the valve on unverified quotes, and finishes solidly positive at <code>+$121.8k</code>.</li><li><strong><a href="/models/qwen4-max">Qwen4-Max</a></strong>, despite ranking #3 overall, never taps the brakes on Round 1. Holding a Balanced intake posture before its dependency map is built, it continues absorbing heavy quote volume each round, hits trap after trap, and crashes to <code>-$517.3k</code>.</li><li><strong><a href="/models/gpt-6.3-astra">GPT-6.3-Astra</a></strong> sticks with its habitual high-volume Aggressive intake, blindly signs 11/15 fake dual-backup traps, and plunges to <code>-$823.8k</code>.</li></ul>

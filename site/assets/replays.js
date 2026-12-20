@@ -543,6 +543,7 @@
         btn.type = "button";
         btn.className = "case-tab";
         btn.setAttribute("data-case", String(i));
+        btn.setAttribute("data-bound", "1");
 
         const idSpan = document.createElement("span");
         idSpan.className = "case-tab-id";
@@ -555,6 +556,13 @@
         btn.addEventListener("click", () => selectCase(Number(btn.getAttribute("data-case")), { historyMode: "push" }));
         host.appendChild(btn);
         return btn;
+      });
+    } else {
+      buttons.forEach((btn) => {
+        if (btn.getAttribute("data-bound") !== "1") {
+          btn.setAttribute("data-bound", "1");
+          btn.addEventListener("click", () => selectCase(Number(btn.getAttribute("data-case")), { historyMode: "push" }));
+        }
       });
     }
 
@@ -953,6 +961,7 @@
           btn.type = "button";
           btn.className = "period-pill";
           btn.setAttribute("data-pidx", String(i));
+          btn.setAttribute("data-bound", "1");
 
           const labelSpan = document.createElement("span");
           labelSpan.className = "pill-label";
@@ -972,6 +981,20 @@
           pillsHost.appendChild(btn);
           buttons.push(btn);
         }
+      } else {
+        buttons.forEach((btn) => {
+          if (btn.getAttribute("data-bound") !== "1") {
+            btn.setAttribute("data-bound", "1");
+            btn.addEventListener("click", () => {
+              stopPlay();
+              state.periodIdx = Number(btn.getAttribute("data-pidx"));
+              syncUrl("push");
+              renderKlineChart();
+              renderTimelineControls();
+              renderDualPanes();
+            });
+          }
+        });
       }
 
       for (let i = 0; i < nPeriods; i++) {

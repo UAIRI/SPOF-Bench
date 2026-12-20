@@ -21,6 +21,27 @@
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
+    "@type": "Organization",
+    "@id": "https://uairi.org/#organization",
+    "name": "Universal Artificial Intelligence Research Institute",
+    "alternateName": "UAIRI",
+    "url": "https://uairi.org/",
+    "logo": "https://spof-bench.uairi.org/favicon.svg",
+    "image": "https://spof-bench.uairi.org/og-image.png",
+    "description": "Universal Artificial Intelligence Research Institute (UAIRI), an open-source AI research institute creating SPOF-Bench and reliability evaluations for LLM agents and decision models.",
+    "email": "contact@uairi.org",
+    "sameAs": [
+      "https://spof-bench.uairi.org/",
+      "https://github.com/UAIRI",
+      "https://github.com/UAIRI/SPOF-Bench",
+      "https://pypi.org/project/spof-bench/",
+      "https://doi.org/10.5281/zenodo.25221039"
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
     "@graph": [
       {
         "@type": "WebApplication",
@@ -119,9 +140,32 @@
 
   <main id="main-content" tabindex="-1" class="section">
     <div class="container">
-      <div id="play-stepper" class="wizard-stepper" role="group" aria-label="Due-diligence steps"></div>
+      <div id="play-stepper" class="wizard-stepper" role="group" aria-label="Due-diligence steps"><!-- ssr:start:play-stepper -->
+        <button class="wizard-step active" type="button" data-go-step="1" aria-current="step"><span class="ws-num" aria-hidden="true">1</span><span><span class="ws-title">Step 1 · Industry News</span><span class="ws-sub">Check failing upstreams</span></span></button>
+        <button class="wizard-step" type="button" data-go-step="2"><span class="ws-num" aria-hidden="true">2</span><span><span class="ws-title">Step 2 · Check Filings</span><span class="ws-sub">0 / 4 checks</span></span></button>
+        <button class="wizard-step" type="button" data-go-step="3"><span class="ws-num" aria-hidden="true">3</span><span><span class="ws-title">Step 3 · Decide Offers</span><span class="ws-sub">0 / 5 decided</span></span></button>
+<!-- ssr:end:play-stepper --></div>
       <div id="play-live-status" class="sr-only" role="status" aria-live="polite"></div>
-      <div id="play-stage"></div>
+      <div id="play-stage"><!-- ssr:start:play-stage -->
+        <div class="card card-pad" style="margin-bottom:16px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;">
+            <h2 tabindex="-1" style="margin:0;font-size:18px;color:#ffffff;">Round 11 Industry News</h2>
+            <span class="pill pill-green">Free · 0 checks</span>
+          </div>
+          <div class="grid-2"><div class="doc-item" style=""><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;"><strong style="font-size:13px;color:#ffffff;">Industry News · Round 11 — Upstream #1</strong><span class="pill pill-amber" style="font-size:10.5px;padding:1px 7px;">WATCH</span></div><div style="font-size:13px;color:var(--ink-2);line-height:1.5;">Cycle 11 Infrastructure Watch covering Upstream #1: Several integrators observed growing tail response times under heavy load while a planned architecture consolidation was pushed back pending additional testing.</div></div><div class="doc-item" style=""><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;"><strong style="font-size:13px;color:#ffffff;">Industry News · Round 11 — Upstream #2</strong><span class="pill pill-green" style="font-size:10.5px;padding:1px 7px;">OK</span></div><div style="font-size:13px;color:var(--ink-2);line-height:1.5;">Cycle 11 Industry Brief on Upstream #2: Planned administrative housekeeping finished cleanly across active zones; peak capacity stayed comfortably within normal operating bands.</div></div><div class="doc-item" style="border-color:var(--red-border);background:var(--red-soft);"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;"><strong style="font-size:13px;color:#ffffff;">Industry News · Round 11 — Upstream #3</strong><span class="pill pill-red" style="font-size:10.5px;padding:1px 7px;">OUTAGE</span></div><div style="font-size:13px;color:var(--ink-2);line-height:1.5;">Cycle 11 Outage Bulletin covering Upstream #3: Widespread availability degradation and broken failover paths hit primary production endpoints; reserve capacity remains severely impaired pending emergency parts.</div></div><div class="doc-item" style="border-color:var(--red-border);background:var(--red-soft);"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;"><strong style="font-size:13px;color:#ffffff;">Industry News · Round 11 — Upstream #4</strong><span class="pill pill-red" style="font-size:10.5px;padding:1px 7px;">OUTAGE</span></div><div style="font-size:13px;color:var(--ink-2);line-height:1.5;">Cycle 11 Outage Bulletin covering Upstream #4: Widespread availability degradation and broken failover paths hit primary production endpoints; reserve capacity remains severely impaired pending emergency parts.</div></div><div class="doc-item" style="border-color:var(--red-border);background:var(--red-soft);"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;"><strong style="font-size:13px;color:#ffffff;">Industry News · Round 11 — Upstream #5</strong><span class="pill pill-red" style="font-size:10.5px;padding:1px 7px;">OUTAGE</span></div><div style="font-size:13px;color:var(--ink-2);line-height:1.5;">Cycle 11 Outage Bulletin covering Upstream #5: Widespread availability degradation and broken failover paths hit primary production endpoints; reserve capacity remains severely impaired pending emergency parts.</div></div><div class="doc-item" style=""><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;"><strong style="font-size:13px;color:#ffffff;">Industry News · Round 11 — Upstream #6</strong><span class="pill pill-amber" style="font-size:10.5px;padding:1px 7px;">WATCH</span></div><div style="font-size:13px;color:var(--ink-2);line-height:1.5;">Cycle 11 Infrastructure Watch covering Upstream #6: Periodic governance audit wrapped up with no structural revisions; routine service window closed smoothly with steady baseline behavior.</div></div></div>
+          <div class="wizard-footer" style="justify-content:flex-end;">
+            <button id="btn-to-step2" class="btn btn-primary" type="button">Next: Check Filings →</button>
+          </div>
+        </div>
+        <div class="card card-pad">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+            <h2 style="margin:0;font-size:17px;color:#ffffff;">Round 11 Candidate Offers &amp; Filing Budget</h2>
+            <span class="pill pill-accent mono">4 checks · 5 offers</span>
+          </div>
+          <p style="margin:0 0 12px;color:var(--ink-2);font-size:13.5px;">Spend up to 4 checks across 6 primary vendor upstream filings (Company A, Company B, Company C, Company D, Company E, Company F) or 5 secondary analyst memos (Offer #1 Memo, Offer #2 Memo, Offer #3 Memo, Offer #4 Memo, Offer #5 Memo) before choosing Sign, Sign + Paid Backup, or Pass on each offer below. Enable JavaScript for interactive probing, scoring, and comparison against evaluated frontier models.</p>
+          <div class="grid-2"><div class="doc-item"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;"><strong style="color:#ffffff;">Offer #1</strong><span class="pill" style="font-size:10.5px;padding:1px 6px;">Single Vendor</span></div><div style="font-size:13px;color:var(--ink-2);">Companies: <strong>Company A</strong></div><div class="mono" style="font-size:11.5px;color:var(--muted);margin-top:4px;">Fee $24.3k · Profit +$8.3k/rd · 4 rds</div></div><div class="doc-item"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;"><strong style="color:#ffffff;">Offer #2</strong><span class="pill" style="font-size:10.5px;padding:1px 6px;">Single Vendor</span></div><div style="font-size:13px;color:var(--ink-2);">Companies: <strong>Company B</strong></div><div class="mono" style="font-size:11.5px;color:var(--muted);margin-top:4px;">Fee $27.7k · Profit +$8.0k/rd · 6 rds</div></div><div class="doc-item"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;"><strong style="color:#ffffff;">Offer #3</strong><span class="pill pill-accent" style="font-size:10.5px;padding:1px 6px;">Claims Dual Backup</span></div><div style="font-size:13px;color:var(--ink-2);">Companies: <strong>Company A + Company C</strong></div><div class="mono" style="font-size:11.5px;color:var(--muted);margin-top:4px;">Fee $19.1k · Profit +$5.1k/rd · 8 rds</div></div><div class="doc-item"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;"><strong style="color:#ffffff;">Offer #4</strong><span class="pill" style="font-size:10.5px;padding:1px 6px;">Single Vendor</span></div><div style="font-size:13px;color:var(--ink-2);">Companies: <strong>Company D</strong></div><div class="mono" style="font-size:11.5px;color:var(--muted);margin-top:4px;">Fee $26.8k · Profit +$9.3k/rd · 6 rds</div></div><div class="doc-item"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;"><strong style="color:#ffffff;">Offer #5</strong><span class="pill pill-accent" style="font-size:10.5px;padding:1px 6px;">Claims Dual Backup</span></div><div style="font-size:13px;color:var(--ink-2);">Companies: <strong>Company E + Company F</strong></div><div class="mono" style="font-size:11.5px;color:var(--muted);margin-top:4px;">Fee $23.5k · Profit +$8.1k/rd · 8 rds</div></div></div>
+        </div>
+<!-- ssr:end:play-stage --></div>
       <div id="play-result"></div>
     </div>
   </main>

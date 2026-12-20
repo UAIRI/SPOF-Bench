@@ -194,6 +194,110 @@ def test_robots_headers_sitemap_and_llms_txt_aiseo_contracts() -> None:
     assert len(indexnow_keys) == 1
     assert indexnow_keys[0].read_text(encoding="utf-8").strip() == indexnow_keys[0].stem
 
+    # RFC 9116 security.txt + text/plain header rule
+    sec_txt_path = SITE_DIR / ".well-known" / "security.txt"
+    assert sec_txt_path.is_file(), "Missing site/.well-known/security.txt"
+    sec_txt = sec_txt_path.read_text(encoding="utf-8")
+    assert "Contact: mailto:contact@uairi.org" in sec_txt
+    assert "Expires:" in sec_txt
+    assert "Canonical: https://spof-bench.uairi.org/.well-known/security.txt" in sec_txt
+    assert "/.well-known/security.txt" in headers
+
+
+def test_all_content_pages_have_root_organization_jsonld_and_nojs_ssr(
+    tmp_path: Path,
+) -> None:
+    """Every content page must ship root-level Organization JSON-LD, zero null bytes, and pre-rendered no-JS main content."""
+    import importlib.util
+
+    all_html = sorted(SITE_DIR.rglob("*.html"))
+    content_html = [p for p in all_html if p.name != "404.html"]
+    assert len(content_html) >= 67
+
+    for page_path in content_html:
+        raw = page_path.read_bytes()
+        assert b"\x00" not in raw, f"Null byte found in {page_path}"
+        html = raw.decode("utf-8")
+        blocks = _extract_jsonld_blocks(html)
+        org_blocks = [
+            b
+            for b in blocks
+            if isinstance(b, dict) and b.get("@type") == "Organization"
+        ]
+        assert org_blocks, (
+            f"{page_path.relative_to(SITE_DIR)} missing root-level Organization JSON-LD"
+        )
+        org = org_blocks[0]
+        assert org.get("@id") == "https://uairi.org/#organization"
+        assert org.get("name") == "Universal Artificial Intelligence Research Institute"
+        assert org.get("alternateName") == "UAIRI"
+        assert org.get("url") == "https://uairi.org/"
+        assert org.get("logo") == "https://spof-bench.uairi.org/favicon.svg"
+        same_as = org.get("sameAs")
+        assert isinstance(same_as, list) and "https://github.com/UAIRI" in same_as
+        assert "https://spof-bench.uairi.org/" in same_as
+
+    # Verify previously JS-only templates now carry full static pre-rendered content
+    replays_html = (SITE_DIR / "replays.html").read_text(encoding="utf-8")
+    assert "<!-- ssr:start:case-selector -->" in replays_html
+    assert "<!-- ssr:start:case-briefing -->" in replays_html
+    assert "<!-- ssr:start:replay-kline-chart -->" in replays_html
+    assert "<!-- ssr:start:dual-pane -->" in replays_html
+    assert "CORE_V07_004_D2_BASE" in replays_html
+    assert 'class="model-pane"' in replays_html
+    assert 'class="kline-svg"' in replays_html
+
+    play_html = (SITE_DIR / "play.html").read_text(encoding="utf-8")
+    assert "<!-- ssr:start:play-stepper -->" in play_html
+    assert "<!-- ssr:start:play-stage -->" in play_html
+    assert "Round 11 Industry News" in play_html
+    assert "Claims Dual Backup" in play_html
+
+    meth_html = (SITE_DIR / "methodology.html").read_text(encoding="utf-8")
+    assert "<!-- ssr:start:gates-tbody -->" in meth_html
+    assert "<!-- ssr:start:pairwise-tbody -->" in meth_html
+    assert "Permuted Vendor-to-Upstream Mapping" in meth_html
+    assert "Deterministic Offline Replay Parity" in meth_html
+
+    submit_html = (SITE_DIR / "submit.html").read_text(encoding="utf-8")
+    assert "<!-- ssr:start:est-result -->" in submit_html
+    assert "<!-- ssr:start:pack-sha-tbody -->" in submit_html
+    assert (
+        "bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07"
+        in submit_html
+    )
+
+    for home_rel in ("index.html", "zh/index.html"):
+        home_html = (SITE_DIR / home_rel).read_text(encoding="utf-8")
+        assert "<!-- ssr:start:lb-ref-strip -->" in home_html
+        assert "<!-- ssr:start:pareto-chart-container -->" in home_html
+        assert 'class="pareto-svg"' in home_html
+
+    # Determinism check: prerender_all reproduces the 5 pages byte-for-byte
+    spec = importlib.util.spec_from_file_location(
+        "prerender_site_pages_test", REPO_ROOT / "scripts" / "prerender_site_pages.py"
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    tmp_site = tmp_path / "site"
+    shutil.copytree(SITE_DIR / "data", tmp_site / "data")
+    target_pages = (
+        "index.html",
+        "replays.html",
+        "play.html",
+        "methodology.html",
+        "submit.html",
+    )
+    for name in target_pages:
+        shutil.copy2(SITE_DIR / name, tmp_site / name)
+    mod.prerender_all(tmp_site)
+    for name in target_pages:
+        assert (tmp_site / name).read_text(encoding="utf-8") == (
+            SITE_DIR / name
+        ).read_text(encoding="utf-8"), f"prerender_site_pages drifted on {name}"
+
 
 def test_mobile_styles_and_active_nav_centering_runtime(tmp_path: Path) -> None:
     """Verify mobile CSS ergonomics and common.js centerActiveNavLink behavior."""

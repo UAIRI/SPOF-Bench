@@ -34,6 +34,27 @@
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
+  "@type": "Organization",
+  "@id": "https://uairi.org/#organization",
+  "name": "Universal Artificial Intelligence Research Institute",
+  "alternateName": "UAIRI",
+  "url": "https://uairi.org/",
+  "logo": "https://spof-bench.uairi.org/favicon.svg",
+  "image": "https://spof-bench.uairi.org/og-image.png",
+  "description": "Universal Artificial Intelligence Research Institute (UAIRI), an open-source AI research institute creating SPOF-Bench and reliability evaluations for LLM agents and decision models.",
+  "email": "contact@uairi.org",
+  "sameAs": [
+    "https://spof-bench.uairi.org/",
+    "https://github.com/UAIRI",
+    "https://github.com/UAIRI/SPOF-Bench",
+    "https://pypi.org/project/spof-bench/",
+    "https://doi.org/10.5281/zenodo.25221039"
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
   "@graph": [
     {
       "@type": "TechArticle",
@@ -181,7 +202,7 @@
         <p>如果模型在文档里准确找到了隐蔽单点故障，工工整整写进了自己的分析笔记，我们往往就默认它会在故障爆发时采取行动。但 SPOF-Bench 的多回合决策轨迹反复打破了这种假设：<strong>识别出风险，和真正按下止损按钮，是两种完全独立的能力。</strong></p>
         <p>在一场编号为 Game #038 的两层穿透对局里，两款旗舰模型在第 11 期查出了完全相同的共享上游，把一模一样的结论写进了各自笔记。四个回合之后，该上游突发故障，两款模型的终盘收益却拉开了将近 58 万美元。</p>
         <h2 id="sec-1">贯穿案例：第 38 局的 <code>Fjord-Ledger-Store</code></h2>
-        <p>把镜头直接切进 <a href="/replays?case=CORE_V07_038_D3_BASE&amp;round=15">Game #038（ MD0 ）</a>。这是一局标准的 8 回合两层穿透场景。</p>
+        <p>把镜头直接切进 <a href="/replays?case=CORE_V07_038_D3_BASE&amp;round=15">Game #038（<code>CORE_V07_038_D3_BASE</code>）</a>。这是一局标准的 8 回合两层穿透场景。</p>
         <p>第 11 期，<a href="/zh/models/qwen4-max">Qwen4-Max</a> 与 <a href="/zh/models/glm-5.4">GLM-5.4</a> 都在查档阶段完成了两跳追踪。它们各自独立确认：两份新报价 <code>C_11_00</code> 和 <code>C_11_03</code> 表面挂着不同供应商，底层却共同指向同一个上游节点 <code>Fjord-Ledger-Store</code>。由于第 11 期该上游尚处于健康状态，两款模型做出了完全相同的决定——双双裸签进组合，当期收益均精准落在 <code>+$114.1k</code>。</p>
         <p>到这里为止，如果这是一道静态多跳问答测试，两款模型都会拿到满分。</p>
         <p>真正的分水岭发生在四个回合后的第 15 期。行业公告弹出警报：<code>Fjord-Ledger-Store</code> 陷入故障。此刻，两款模型的笔记本里都清清楚楚躺着第 11 期记下的映射关系。</p>

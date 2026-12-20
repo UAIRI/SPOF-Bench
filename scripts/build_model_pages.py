@@ -23,6 +23,29 @@ from typing import Any
 from urllib.parse import quote
 
 SITE_DOMAIN = "https://spof-bench.uairi.org"
+ORG_JSONLD: dict[str, Any] = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "@id": "https://uairi.org/#organization",
+    "name": "Universal Artificial Intelligence Research Institute",
+    "alternateName": "UAIRI",
+    "url": "https://uairi.org/",
+    "logo": f"{SITE_DOMAIN}/favicon.svg",
+    "image": f"{SITE_DOMAIN}/og-image.png",
+    "description": (
+        "Universal Artificial Intelligence Research Institute (UAIRI), an open-source AI "
+        "research institute creating SPOF-Bench and reliability evaluations for LLM agents "
+        "and decision models."
+    ),
+    "email": "contact@uairi.org",
+    "sameAs": [
+        f"{SITE_DOMAIN}/",
+        "https://github.com/UAIRI",
+        "https://github.com/UAIRI/SPOF-Bench",
+        "https://pypi.org/project/spof-bench/",
+        "https://doi.org/10.5281/zenodo.25221039",
+    ],
+}
 ZENODO_CONCEPT_DOI = "10.5281/zenodo.25221039"
 ZENODO_CONCEPT_URL = f"https://doi.org/{ZENODO_CONCEPT_DOI}"
 RMB_PER_USD = 7.25
@@ -1866,6 +1889,7 @@ def render_model_html(
         MODEL_DATE_PUBLISHED if updated_date >= MODEL_DATE_PUBLISHED else updated_date
     )
 
+    org_ld_json = json.dumps(ORG_JSONLD, indent=2, ensure_ascii=False)
     ld_json = json.dumps(
         {
             "@context": "https://schema.org",
@@ -2305,6 +2329,9 @@ def render_model_html(
   <meta name="twitter:image" content="{_esc(og_image_url)}" />
   <meta name="twitter:image:alt" content="{_esc(og_alt)}" />
   <script type="application/ld+json">
+{org_ld_json}
+  </script>
+  <script type="application/ld+json">
 {ld_json}
   </script>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -2576,6 +2603,7 @@ def render_models_index_html(
         for rank, m in enumerate(models, start=1)
     ]
 
+    org_ld_json = json.dumps(ORG_JSONLD, indent=2, ensure_ascii=False)
     ld_json = json.dumps(
         {
             "@context": "https://schema.org",
@@ -2709,6 +2737,9 @@ def render_models_index_html(
   <meta name="twitter:description" content="{_esc(meta_desc)}" />
   <meta name="twitter:image" content="{SITE_DOMAIN}/og-image.png" />
   <meta name="twitter:image:alt" content="{_esc(og_alt)}" />
+  <script type="application/ld+json">
+{org_ld_json}
+  </script>
   <script type="application/ld+json">
 {ld_json}
   </script>
@@ -2946,9 +2977,13 @@ def render_zh_home_html(
         indent=2,
         ensure_ascii=False,
     )
+    org_ld_json = json.dumps(ORG_JSONLD, indent=2, ensure_ascii=False)
     out = re.sub(
-        r'<script type="application/ld\+json">.*?</script>',
-        f'<script type="application/ld+json">\n{zh_ld_json}\n  </script>',
+        r'<script type="application/ld\+json">.*?</script>(?:\s*<script type="application/ld\+json">.*?</script>)*',
+        (
+            f'<script type="application/ld+json">\n{org_ld_json}\n  </script>\n'
+            f'  <script type="application/ld+json">\n{zh_ld_json}\n  </script>'
+        ),
         out,
         count=1,
         flags=re.S,
@@ -3009,6 +3044,32 @@ def render_zh_home_html(
         ('<th scope="col">Primary-Doc %</th>', '<th scope="col">一手查档 %</th>'),
         (" (Decision Model)</a>", "（决策型模型）</a>"),
         (">Quick Start</span>", ">快速开始</span>"),
+        (">Non-LLM baselines</span>", ">非模型对照</span>"),
+        (
+            '<span class="ref-chip-name">Balanced-Ref</span>',
+            '<span class="ref-chip-name">参考策略</span>',
+        ),
+        (
+            '<span class="ref-chip-name">FairRef</span>',
+            '<span class="ref-chip-name">规则策略</span>',
+        ),
+        (
+            '<span class="ref-chip-name">Pass All</span>',
+            '<span class="ref-chip-name">全部拒签</span>',
+        ),
+        (
+            '<span class="ref-chip-name">Always Backup</span>',
+            '<span class="ref-chip-name">全加备份</span>',
+        ),
+        (
+            ">Backup Selectivity (pp, Co-Primary)</text>",
+            ">备份签约选择性（百分点，核心主指标）</text>",
+        ),
+        (">Mean Net Gain ($k)</text>", ">平均净收益 ($k)</text>"),
+        (
+            ">All 64 Games (Core Base-64)</text>",
+            ">全部 64 局 (Core Base-64)</text>",
+        ),
     ]
     for old, new in static_zh_swaps:
         out = out.replace(old, new)
