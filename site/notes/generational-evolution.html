@@ -134,7 +134,7 @@
         </a>
         <span class="brand-sep">/</span>
         <a class="brand" href="/">
-          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <img src="/favicon.svg" alt="" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
@@ -162,8 +162,8 @@
           <span>GitHub</span>
         </a>
         <div class="lang-switch" role="group" aria-label="Language switcher" data-i18n-aria-label="nav.ariaLangSwitch">
-          <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>
-          <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false">中文</button>
+          <button type="button" class="lang-btn active" data-lang="en" lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang="zh" lang="zh-Hans" aria-pressed="false">中文</button>
         </div>
       </div>
     </div>
@@ -225,7 +225,6 @@
         <p>Many agent benchmarks carry so much stochastic noise that only cross-generational leaps clear statistical significance. TypeSafe&#x27;s adjacent minor checkpoints, <a href="/models/jev-1.13.0-dm">Jev-1.13.0</a> and <a href="/models/jev-1.14.0-dm">Jev-1.14.0</a>, put SPOF-Bench&#x27;s measurement resolution to the test.</p>
         <p>Both models remain below breakeven within the same architectural family, yet paired same-seed testing cleanly isolates a <code>+$104.1k ± 18.4k</code> gain (<code>t = +5.66</code>, <code>p &lt; 10^-6</code>, 46–18). The behavioral shift is transparent: <code>1.13.0</code> is overly rigid, accepting just <code>6.7%</code> of true dual-backup quotes and shutting out profitable and risky offers alike; <code>1.14.0</code> lifts true dual-backup acceptance to <code>16.6%</code>, beginning to harvest healthy underwriting premiums on low-risk quotes. Even for minor checkpoints that have yet to cross zero, frozen-seed paired design quantifies the exact magnitude and source of every increment.</p>
           </div>
-          
         </div>
       </div>
     </article>

@@ -95,7 +95,7 @@
         </a>
         <span class="brand-sep">/</span>
         <a class="brand" href="/">
-          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <img src="/favicon.svg" alt="" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
@@ -123,8 +123,8 @@
           <span>GitHub</span>
         </a>
         <div class="lang-switch" role="group" aria-label="Language switcher" data-i18n-aria-label="nav.ariaLangSwitch">
-          <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>
-          <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false">中文</button>
+          <button type="button" class="lang-btn active" data-lang="en" lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang="zh" lang="zh-Hans" aria-pressed="false">中文</button>
         </div>
       </div>
     </div>
@@ -164,7 +164,7 @@
             <button type="button" class="btn btn-sm" data-copy-target="cmd-setup" data-i18n="copy.btn">Copy</button>
           </div>
           <div class="kumo-layer-primary flush">
-            <pre id="cmd-setup" class="code-block" style="box-shadow:none;border-radius:0;">pip install "spof-bench[inspect]"</pre>
+            <pre id="cmd-setup" class="code-block" data-scroll-label-i18n="sub.s1.t" style="box-shadow:none;border-radius:0;">pip install "spof-bench[inspect]"</pre>
           </div>
         </div>
       </div>
@@ -429,7 +429,8 @@
             </div>
           </div>
 
-          <div id="est-result"><!-- ssr:start:est-result -->
+          <div id="submit-live-status" class="sr-only" role="status" aria-live="polite"></div>
+          <div id="est-result" aria-live="polite"><!-- ssr:start:est-result -->
             <div class="kpi-strip" style="margin-top:16px;">
               <div class="kpi-card">
                 <div class="kpi-label">Estimated Spend</div>

@@ -134,7 +134,7 @@
         </a>
         <span class="brand-sep">/</span>
         <a class="brand" href="/zh">
-          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <img src="/favicon.svg" alt="" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
@@ -162,8 +162,8 @@
           <span>GitHub</span>
         </a>
         <div class="lang-switch" role="group" aria-label="语言切换" data-i18n-aria-label="nav.ariaLangSwitch">
-          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
-          <button type="button" class="lang-btn active" data-lang="zh" aria-pressed="true">中文</button>
+          <button type="button" class="lang-btn" data-lang="en" lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn active" data-lang="zh" lang="zh-Hans" aria-pressed="true">中文</button>
         </div>
       </div>
     </div>
@@ -223,7 +223,6 @@
         <ul class="note-list"><li><strong>下层高频快通道（System-1 决策模型）：</strong> 承担日常 80% 的结构化准入查档与新单筛选（如 <code>Perplexity Decider V1.2</code>）。成本下降两个数量级的同时，事前假备份拦截精度甚至高于旗舰 LLM。</li><li><strong>上层异常慢通道（System-2 推理旗舰）：</strong> 当监控流触发多上游并发告警、疑似两层静默迁移或无交接冷接管时，自动升级交给 <code>Gemini 4 Neon</code> 或 <code>Claude Opus 5.5</code> 执行跨回合笔记重查、批量退单算账与接单节流。</li></ul>
         <p>把昂贵的慢思考预算从日常筛选里解放出来，集中砸在拓扑突变和极端止血上，才是真正能把成本曲线和风险曲线同时压下去的生产方案。</p>
           </div>
-          
         </div>
       </div>
     </article>

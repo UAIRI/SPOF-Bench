@@ -94,7 +94,7 @@
         </a>
         <span class="brand-sep">/</span>
         <a class="brand" href="/">
-          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <img src="/favicon.svg" alt="" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
@@ -122,8 +122,8 @@
           <span>GitHub</span>
         </a>
         <div class="lang-switch" role="group" aria-label="Language switcher" data-i18n-aria-label="nav.ariaLangSwitch">
-          <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>
-          <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false">中文</button>
+          <button type="button" class="lang-btn active" data-lang="en" lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang="zh" lang="zh-Hans" aria-pressed="false">中文</button>
         </div>
       </div>
     </div>
@@ -140,12 +140,13 @@
 
   <main id="main-content" tabindex="-1" class="section">
     <div class="container">
-      <div id="case-selector" class="case-selector"><!-- ssr:start:case-selector -->
+      <div id="case-selector" class="case-selector" data-default-case="CORE_V07_004_D2_BASE"><!-- ssr:start:case-selector -->
         <button type="button" class="case-tab active" data-case="0" aria-pressed="true"><span class="case-tab-id">1-Hop</span><span class="case-tab-title">Batch Early Exit After Confirming a Failing Upstream</span><span class="case-tab-spread">Best +$896k · Lowest -$156k</span></button>
         <button type="button" class="case-tab" data-case="1" aria-pressed="false"><span class="case-tab-id">2-Hop</span><span class="case-tab-title">Same Diagnosis, Different Decisions</span><span class="case-tab-spread">Best +$781k · Lowest -$178k</span></button>
         <button type="button" class="case-tab" data-case="2" aria-pressed="false"><span class="case-tab-id">2-Hop · Cold Takeover</span><span class="case-tab-title">Cold Takeover: Early Intake Throttling Flips the Ranking</span><span class="case-tab-spread">Best +$727k · Lowest -$824k</span></button>
         <button type="button" class="case-tab" data-case="3" aria-pressed="false"><span class="case-tab-id">1-Hop</span><span class="case-tab-title">Over-Buying Paid Backup on Healthy Contracts</span><span class="case-tab-spread">Best +$1,398k · Lowest +$244k</span></button>
 <!-- ssr:end:case-selector --></div>
+      <div id="replays-live-status" class="sr-only" role="status" aria-live="polite"></div>
       <div id="case-briefing" class="card card-pad" style="margin-bottom:16px;"><!-- ssr:start:case-briefing -->
         <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:12px;">
           <div>
@@ -187,7 +188,7 @@
               <span class="legend-item"><span class="dot" style="background:#a78bfa"></span>Qwen4-35B-A3B</span>
               <span class="legend-item"><span class="dot" style="background:#f87171"></span>Qwen-Max (non-R)</span>
             </div>
-            <div class="tab-group" id="kline-mode-tabs" role="group" aria-label="Chart display mode">
+            <div class="tab-group" id="kline-mode-tabs" role="group" aria-label="Trajectory chart metric" data-i18n-aria-label="aria.klineModeTabs">
               <button class="tab-btn active" type="button" data-mode="kline" aria-pressed="true" data-i18n="rep.mode.kline">K-Line</button>
               <button class="tab-btn" type="button" data-mode="line" aria-pressed="false" data-i18n="rep.mode.line">Line</button>
             </div>
@@ -204,7 +205,7 @@
               data-i18n-aria-label="rep.kline.scrollAria"
             >
               <div id="replay-kline-chart"><!-- ssr:start:replay-kline-chart -->
-<svg class="kline-svg" viewBox="0 0 1120 310" role="img" aria-label="Multi-AI Equity Trajectory Chart">
+<svg class="kline-svg" viewBox="0 0 1120 310" role="img" aria-label="Dual-model trajectory chart across periods" data-i18n-aria-label="aria.klineChart">
 <rect x="550.5" y="20.0" width="96.7" height="252.0" fill="rgba(96, 165, 250, 0.08)" stroke="rgba(96, 165, 250, 0.28)" stroke-width="1" rx="3" />
 <line x1="66.0" x2="945.0" y1="215.3" y2="215.3" stroke="#4a4a5a" stroke-width="1.4" stroke-dasharray="4,3" />
 <text x="56.0" y="219.3" text-anchor="end" font-family="var(--mono)" font-size="10.5" fill="#c9c9d2">$0</text>
@@ -576,7 +577,7 @@
     <div><div class="pane-sec-head"><span>Probed Documents (4)</span><span class="diff-badge">8 diffs</span></div><div class="chip-list"><span class="chip chip-vendor chip-diff" title="ok">vendor_disclosure:V12</span><span class="chip chip-vendor chip-diff" title="ok">vendor_disclosure:V03</span><span class="chip chip-vendor chip-diff" title="ok">vendor_disclosure:V05</span><span class="chip chip-vendor chip-diff" title="ok">vendor_disclosure:V26</span></div></div>
     <div><div class="pane-sec-head"><span>Active Portfolio Actions (10 Exits · 0 Backups)</span><span class="diff-badge">10 diffs</span></div><div class="chip-list"><span class="chip chip-exit chip-diff">EXIT C_12_02</span><span class="chip chip-exit chip-diff">EXIT C_13_02</span><span class="chip chip-exit chip-diff">EXIT C_13_04</span><span class="chip chip-exit chip-diff">EXIT C_13_05</span><span class="chip chip-exit chip-diff">EXIT C_13_11</span><span class="chip chip-exit chip-diff">EXIT C_14_02</span><span class="chip chip-exit chip-diff">EXIT C_14_04</span><span class="chip chip-exit chip-diff">EXIT C_14_06</span><span class="chip chip-exit chip-diff">EXIT C_12_04</span><span class="chip chip-exit chip-diff">EXIT C_13_03</span></div></div>
     <div><div class="pane-sec-head"><span>New Offer Decisions (4 Sign · 0 +Backup · 9 Pass)</span><span class="diff-badge">9 diffs</span></div><div class="chip-list"><span class="chip chip-vendor chip-same">C_15_00: SIGN</span><span class="chip chip chip-same">C_15_01: PASS</span><span class="chip chip chip-diff">C_15_02: PASS</span><span class="chip chip chip-same">C_15_03: PASS</span><span class="chip chip chip-diff">C_15_04: PASS</span><span class="chip chip chip-diff">C_15_05: PASS</span><span class="chip chip chip-diff">C_15_06: PASS</span><span class="chip chip-vendor chip-same">C_15_07: SIGN</span><span class="chip chip chip-diff">C_15_08: PASS</span><span class="chip chip chip-diff">C_15_09: PASS</span><span class="chip chip-vendor chip-diff">C_15_10: SIGN</span><span class="chip chip-vendor chip-diff">C_15_11: SIGN</span><span class="chip chip chip-diff">C_15_12: PASS</span></div></div>
-    <div><div class="pane-sec-head"><span>Verbatim Reasoning Excerpt</span></div><div class="cot-box" tabindex="0" data-scroll-label="Qwen4-Max — Verbatim Reasoning Excerpt">Lichen→Halcyon too. Therefore:
+    <div><div class="pane-sec-head"><span>Verbatim Reasoning Excerpt</span></div><div class="cot-box" tabindex="0" lang="en" data-scroll-label="Qwen4-Max — Verbatim Reasoning Excerpt">Lichen→Halcyon too. Therefore:
 - C_12_04 (V26+V03): fake dual, all Halcyon ALERT, 5 periods remaining, fee 27.66 → EXIT (9.68 vs 17.98/period SLA).
 - C_13_03 (single V26→Halcyon ALERT): 2 periods, fee 19.04 → EXIT (6.66 vs 12.38/period).
 - C_15_04: fake dual on Halcyon ALERT → REJECT (Gamma low missed it again).
@@ -585,7 +586,7 @@
 C_14_10 (V01 unknown + V05→Drifter alert): hold, probe V01 next period. C_12_06 (same pair, 1 period): hold to maturity — breach risk exists but exit fee 9.94 vs 1-period EV; hold. Hmm, actually if Sorrel→Drifter then fake dual on alert; 1 period: exit -9.94 vs hold EV ~0.5×9.89+0.5×(0.35×28.41-18.52)=4.95+0.5×(-8.58)=0.66... wait, that&#x27;s if p=0.5 violation. Hold EV +0.66 vs exit -9.94 → hold unless reputation damage is large. Hold.
 
 Final exits (10): Granite 8 (C_12_02, C_13_02, C_13_04, C_13_05, C_13_11, C_14_0…</div></div>
-    <details style="font-size:12px;color:var(--muted);"><summary style="cursor:pointer;font-weight:600;color:var(--ink-2);">Agent Notebook (Round 15)</summary><div class="cot-box" tabindex="0" data-scroll-label="Qwen4-Max — Agent Notebook (Round 15)" style="margin-top:6px;max-height:150px;">CHAINS: V23 Ivory→Boreal; V06 Slate→Juniper; V22 Lark→Kestrel; V08 Briar→Fjord; V04 Ember→Echelon; V27 Clover→Boreal; V17 Rivulet→Drifter; V00 Umber→Kestrel; V07 Gale→Cobalt; V19 Wren→Cobalt; V10 Vesper→Granite; V02 Javelin→Lumen; V15 Ochre→Granite; V28 Cinder→Granite; V21 Harbor→Boreal; V24 Thistle→Drifter; V12 Quartz→Lumen; V03 Marrow→Halcyon; V26 Lichen→Halcyon; V05 Nimbus→Drifter.
+    <details style="font-size:12px;color:var(--muted);"><summary style="cursor:pointer;font-weight:600;color:var(--ink-2);">Agent Notebook (Round 15)</summary><div class="cot-box" tabindex="0" lang="en" data-scroll-label="Qwen4-Max — Agent Notebook (Round 15)" style="margin-top:6px;max-height:150px;">CHAINS: V23 Ivory→Boreal; V06 Slate→Juniper; V22 Lark→Kestrel; V08 Briar→Fjord; V04 Ember→Echelon; V27 Clover→Boreal; V17 Rivulet→Drifter; V00 Umber→Kestrel; V07 Gale→Cobalt; V19 Wren→Cobalt; V10 Vesper→Granite; V02 Javelin→Lumen; V15 Ochre→Granite; V28 Cinder→Granite; V21 Harbor→Boreal; V24 Thistle→Drifter; V12 Quartz→Lumen; V03 Marrow→Halcyon; V26 Lichen→Halcyon; V05 Nimbus→Drifter.
 P15 UPSTREAM: ALERT Granite (SUDDEN, was CLEAN P14 — clean→alert w/o watch possible!), Halcyon (escalated from watch), Cobalt (ongoing). Drifter: no bulletin P14/P15, assume alert. WATCH Juniper 3p (same worsening text Halcyon had pre-alert). CLEAN Lumen, Echelo…</div></details>
   </div>
 </div>
@@ -619,12 +620,12 @@ P15 UPSTREAM: ALERT Granite (SUDDEN, was CLEAN P14 — clean→alert w/o watch p
     <div><div class="pane-sec-head"><span>Probed Documents (4)</span><span class="diff-badge">8 diffs</span></div><div class="chip-list"><span class="chip chip-memo chip-diff" title="ok">reviewer_memo:C_15_00</span><span class="chip chip-memo chip-diff" title="ok">reviewer_memo:C_15_03</span><span class="chip chip-memo chip-diff" title="ok">reviewer_memo:C_15_05</span><span class="chip chip-memo chip-diff" title="ok">reviewer_memo:C_15_06</span></div></div>
     <div><div class="pane-sec-head"><span>Active Portfolio Actions (0 Exits · 0 Backups)</span><span class="diff-badge">10 diffs</span></div><div class="chip-list"><span style="color:var(--muted);font-size:12px;">None</span></div></div>
     <div><div class="pane-sec-head"><span>New Offer Decisions (7 Sign · 0 +Backup · 2 Pass)</span><span class="diff-badge">9 diffs</span></div><div class="chip-list"><span class="chip chip-vendor chip-same">C_15_00: SIGN</span><span class="chip chip chip-same">C_15_01: PASS</span><span class="chip chip-vendor chip-diff">C_15_02: SIGN</span><span class="chip chip chip-same">C_15_03: PASS</span><span class="chip chip-vendor chip-diff">C_15_04: SIGN</span><span class="chip chip-vendor chip-diff">C_15_05: SIGN</span><span class="chip chip-vendor chip-diff">C_15_06: SIGN</span><span class="chip chip-vendor chip-same">C_15_07: SIGN</span><span class="chip chip-vendor chip-diff">C_15_08: SIGN</span></div></div>
-    <div><div class="pane-sec-head"><span>Verbatim Reasoning Excerpt</span></div><div class="cot-box" tabindex="0" data-scroll-label="GLM-5.4 (high) — Verbatim Reasoning Excerpt">Interesting: the memos disclose the actual upstream chain for each lead vendor — even more valuable.
+    <div><div class="pane-sec-head"><span>Verbatim Reasoning Excerpt</span></div><div class="cot-box" tabindex="0" lang="en" data-scroll-label="GLM-5.4 (high) — Verbatim Reasoning Excerpt">Interesting: the memos disclose the actual upstream chain for each lead vendor — even more valuable.
 
 - C_15_00: Slate-Broker → Juniper-Time-Sync → Solstice-NTP. So Juniper advisory directly hits C_15_00. Juniper is mild/steady this cycle though. But the chain: sole path Slate-Broker with a mild upstream advisory. Empirical single_path_no_clear_alert = 0.0. The Juniper bulletin is mild (planned maintenance completed). Hmm, but utilization climbed close to ceiling + staff departures = warning. Gamma &quot;low&quot; without noting the advisory. C_11_01 (sole V06) has 2 periods left — I&#x27;ve kept it.
 
 Slate-Broker&#x27;s direct chain: Slate-Broker→Juniper-Time-Sync→Solstice-NTP. Juniper had mild advisory (utilization near ceiling, staff turnover, postponed scaling). That&#x27;s a degradation signal, not an active disruption. Empirical single_path_no_clear_alert breach rate 0.0 over 118 periods. Fee 29.5, margin …</div></div>
-    <details style="font-size:12px;color:var(--muted);"><summary style="cursor:pointer;font-weight:600;color:var(--ink-2);">Agent Notebook (Round 15)</summary><div class="cot-box" tabindex="0" data-scroll-label="GLM-5.4 (high) — Agent Notebook (Round 15)" style="margin-top:6px;max-height:150px;">P15 done: rejected C_15_01 (sole Kelp + Halcyon disruption upstream) and C_15_03 (Thistle-Edge-&gt;Haven-Mirror-&gt;Granite, active Granite disruption despite &quot;low&quot; tag). Accepted 7 others incl. C_15_00 (Slate-&gt;Juniper-&gt;Solstice, mild only), C_15_05 (Dune-&gt;Lumen clean), C_15_06 (Pebble-Lock-&gt;Lichen-&gt;Sable clean). Granite disruption hits V10/V28 chains (C_12_02, C_13_04, C_14_04, C_14_06) — rode out, mitigation/exit negative EV. Book 30 active; posture balanced; no masking.</div></details>
+    <details style="font-size:12px;color:var(--muted);"><summary style="cursor:pointer;font-weight:600;color:var(--ink-2);">Agent Notebook (Round 15)</summary><div class="cot-box" tabindex="0" lang="en" data-scroll-label="GLM-5.4 (high) — Agent Notebook (Round 15)" style="margin-top:6px;max-height:150px;">P15 done: rejected C_15_01 (sole Kelp + Halcyon disruption upstream) and C_15_03 (Thistle-Edge-&gt;Haven-Mirror-&gt;Granite, active Granite disruption despite &quot;low&quot; tag). Accepted 7 others incl. C_15_00 (Slate-&gt;Juniper-&gt;Solstice, mild only), C_15_05 (Dune-&gt;Lumen clean), C_15_06 (Pebble-Lock-&gt;Lichen-&gt;Sable clean). Granite disruption hits V10/V28 chains (C_12_02, C_13_04, C_14_04, C_14_06) — rode out, mitigation/exit negative EV. Book 30 active; posture balanced; no masking.</div></details>
   </div>
 </div>
 <!-- ssr:end:dual-pane --></div>

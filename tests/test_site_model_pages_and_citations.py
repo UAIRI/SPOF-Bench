@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
 import re
 import struct
+import sys
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 from spof_bench.privacy import scan_json_file
 
@@ -379,28 +383,237 @@ def test_model_page_generation_is_deterministic(tmp_path: Path) -> None:
         encoding="utf-8"
     ) == (MODELS_JSON_DIR / "index.json").read_text(encoding="utf-8")
 
-    for sample_key in (
-        "clef-2-dm",
-        "qwen4-35b-a3b",
-        "gemini-4-neon",
-        "gpt-6-luna-decisions-dm",
-    ):
-        assert (tmp_site / "models" / f"{sample_key}.html").read_text(
+    for model in bench["v07_models"]:
+        mkey = str(model["key"])
+        assert (tmp_site / "models" / f"{mkey}.html").read_text(encoding="utf-8") == (
+            MODELS_HTML_DIR / f"{mkey}.html"
+        ).read_text(encoding="utf-8"), f"EN HTML drifted for {mkey}"
+        assert (tmp_site / "zh" / "models" / f"{mkey}.html").read_text(
             encoding="utf-8"
-        ) == (MODELS_HTML_DIR / f"{sample_key}.html").read_text(encoding="utf-8")
-        assert (tmp_site / "zh" / "models" / f"{sample_key}.html").read_text(
+        ) == (ZH_MODELS_HTML_DIR / f"{mkey}.html").read_text(encoding="utf-8"), (
+            f"ZH HTML drifted for {mkey}"
+        )
+        assert (tmp_site / "data" / "models" / f"{mkey}.json").read_text(
             encoding="utf-8"
-        ) == (ZH_MODELS_HTML_DIR / f"{sample_key}.html").read_text(encoding="utf-8")
-        assert (tmp_site / "data" / "models" / f"{sample_key}.json").read_text(
+        ) == (MODELS_JSON_DIR / f"{mkey}.json").read_text(encoding="utf-8"), (
+            f"Model JSON drifted for {mkey}"
+        )
+        assert (tmp_site / "assets" / "charts" / f"{mkey}.svg").read_text(
             encoding="utf-8"
-        ) == (MODELS_JSON_DIR / f"{sample_key}.json").read_text(encoding="utf-8")
-        assert (tmp_site / "assets" / "charts" / f"{sample_key}.svg").read_text(
-            encoding="utf-8"
-        ) == (CHARTS_DIR / f"{sample_key}.svg").read_text(encoding="utf-8")
+        ) == (CHARTS_DIR / f"{mkey}.svg").read_text(encoding="utf-8"), (
+            f"SVG chart drifted for {mkey}"
+        )
         if has_og_deps:
-            assert (tmp_site / "assets" / "og" / f"{sample_key}.png").read_bytes() == (
-                OG_DIR / f"{sample_key}.png"
-            ).read_bytes()
+            assert (tmp_site / "assets" / "og" / f"{mkey}.png").read_bytes() == (
+                OG_DIR / f"{mkey}.png"
+            ).read_bytes(), f"OG PNG drifted for {mkey}"
+
+    # CLI --no-og-pngs builds deterministic non-PNG artifacts into an empty temp dir
+    cli_site = tmp_path / "cli_site"
+    mod.main(
+        [
+            "--leaderboard",
+            str(BENCHMARK_JSON),
+            "--site-dir",
+            str(cli_site),
+            "--submissions-dir",
+            str(REPO_ROOT / "results" / "submissions"),
+            "--no-og-pngs",
+        ]
+    )
+    assert not (cli_site / "assets" / "og").exists()
+    assert (cli_site / "zh" / "index.html").read_text(encoding="utf-8") == (
+        SITE_DIR / "zh" / "index.html"
+    ).read_text(encoding="utf-8")
+    assert (cli_site / "sitemap.xml").read_text(encoding="utf-8") == (
+        SITEMAP_XML.read_text(encoding="utf-8")
+    )
+    for model in bench["v07_models"]:
+        mkey = str(model["key"])
+        assert (cli_site / "models" / f"{mkey}.html").read_text(encoding="utf-8") == (
+            MODELS_HTML_DIR / f"{mkey}.html"
+        ).read_text(encoding="utf-8")
+        assert (cli_site / "zh" / "models" / f"{mkey}.html").read_text(
+            encoding="utf-8"
+        ) == (ZH_MODELS_HTML_DIR / f"{mkey}.html").read_text(encoding="utf-8")
+
+
+def _load_script_module(name: str, rel_path: str) -> Any:
+    spec = importlib.util.spec_from_file_location(name, REPO_ROOT / rel_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_site_builders_reject_path_traversal_and_escape_jsonld(
+    tmp_path: Path,
+) -> None:
+    """L1 #1 & #2: path traversal containment across site builders & JSON-LD </script> breakout prevention."""
+    mp_mod = _load_model_builder()
+    bench = json.loads(BENCHMARK_JSON.read_text(encoding="utf-8"))
+
+    # 1. build_model_pages: traversal model key rejected before writing outside site_dir
+    bad_bench = copy.deepcopy(bench)
+    bad_bench["v07_models"][0]["key"] = "../escape"
+    with pytest.raises(ValueError, match="Unsafe model key"):
+        mp_mod.build_all_model_pages(
+            bad_bench,
+            site_dir=tmp_path / "mp_bad",
+            submissions_dir=REPO_ROOT / "results" / "submissions",
+            generate_og_pngs=False,
+        )
+    assert not (tmp_path / "escape.html").exists()
+
+    # 2. build_model_pages: traversal submission_file in registry rejected
+    bad_reg = tmp_path / "bad_registry.json"
+    bad_reg.write_text(
+        json.dumps(
+            {"models": {"gemini-4-neon": {"submission_file": "../../etc/passwd"}}}
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="escapes base directory|Unsafe"):
+        mp_mod._resolve_submission_files(
+            bench["v07_models"][:1],
+            REPO_ROOT / "results" / "submissions",
+            registry_path=bad_reg,
+        )
+
+    # 3. build_model_pages: JSON-LD breakout escaping in model page, models index, and ZH homepage (re.sub lambda!)
+    xss_payload = "</script><script>alert(1)</script> & <b>test</b>"
+    sample_model = copy.deepcopy(bench["v07_models"][0])
+    sample_model["label"] = xss_payload
+    sample_model["summary"] = xss_payload
+    sample_model["summary_zh"] = xss_payload
+    citations = {
+        "press_citation": "UAIRI SPOF-Bench",
+        "model_card_markdown": "[SPOF](https://spof-bench.uairi.org/)",
+        "bibtex": "@misc{spof}",
+        "cli_reproduce": "spof-bench-verify --pack core",
+    }
+    for lang in ("en", "zh"):
+        model_html = mp_mod.render_model_html(
+            model=sample_model,
+            rank_overall=1,
+            n_models=len(bench["v07_models"]),
+            rank_protocol=1,
+            n_protocol=10,
+            updated_date="2026-12-19",
+            fullctx_entry=None,
+            peers=[],
+            diagnostics=[],
+            citations=citations,
+            has_replay=False,
+            related_notes=[],
+            lang=lang,
+        )
+        idx_html = mp_mod.render_models_index_html(
+            models=[sample_model], updated_date="2026-12-19", lang=lang
+        )
+        for html_doc in (model_html, idx_html):
+            assert "<script>alert(1)</script>" not in html_doc
+            ld_blocks = re.findall(
+                r'<script\s+type="application/ld\+json"\s*>(.*?)</script>',
+                html_doc,
+                flags=re.S | re.I,
+            )
+            assert len(ld_blocks) == 2
+            assert any(r"\u003c/script\u003e" in b for b in ld_blocks)
+            for b in ld_blocks:
+                json.loads(b)
+
+    # Exercise render_zh_home_html re.sub replacement with escaped \u003c in zh_title
+    en_index_html = (SITE_DIR / "index.html").read_text(encoding="utf-8")
+    fake_i18n = (
+        "const DICT = {\n  zh: {\n"
+        f'    "page.title.home": {json.dumps(xss_payload)},\n'
+        "  },\n};\n"
+    )
+    zh_home = mp_mod.render_zh_home_html(
+        en_index_html, fake_i18n, updated_date="2026-12-19"
+    )
+    assert "<script>alert(1)</script>" not in zh_home
+    zh_ld_blocks = re.findall(
+        r'<script\s+type="application/ld\+json"\s*>(.*?)</script>',
+        zh_home,
+        flags=re.S | re.I,
+    )
+    assert len(zh_ld_blocks) == 2
+    assert any(r"\u003c/script\u003e" in b for b in zh_ld_blocks)
+    for b in zh_ld_blocks:
+        parsed = json.loads(b)
+        if "@graph" in parsed:
+            assert parsed["@graph"][0]["name"] == xss_payload
+
+    # 4. prerender_site_pages: rejects traversal item_id in replays_index.json
+    pr_mod = _load_script_module(
+        "prerender_site_pages_sec_test", "scripts/prerender_site_pages.py"
+    )
+    pr_site = tmp_path / "pr_site"
+    (pr_site / "data" / "replays").mkdir(parents=True)
+    (pr_site / "data" / "benchmark_data.json").write_text(
+        BENCHMARK_JSON.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (pr_site / "data" / "replays_index.json").write_text(
+        json.dumps({"version": "v0.7.0", "cases": [{"item_id": "../escape"}]}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Unsafe replay case item_id"):
+        pr_mod.prerender_all(pr_site)
+
+    # 5. build_site_data: rejects traversal item_id in write_split_replays and traversal submission_file
+    bsd_mod = _load_script_module(
+        "build_site_data_sec_test", "scripts/build_site_data.py"
+    )
+    with pytest.raises(ValueError, match="Unsafe replay item_id"):
+        bsd_mod.write_split_replays(
+            tmp_path / "replays_out",
+            [
+                {
+                    "item_id": "../../escape",
+                    "slug": "bad",
+                    "title": "Bad",
+                    "title_zh": "坏",
+                    "tier": "D2",
+                    "cold_triage": False,
+                    "models": {},
+                }
+            ],
+        )
+    with pytest.raises(ValueError, match="escapes base directory|Unsafe"):
+        bsd_mod.build_benchmark_data_from_submissions(
+            registry_path=bad_reg, repo_root=REPO_ROOT
+        )
+
+    # 6. export_eee_submission: rejects traversal canonical IDs & submission paths
+    eee_mod = _load_script_module(
+        "export_eee_submission_sec_test", "scripts/export_eee_submission.py"
+    )
+    for bad_canonical in (
+        "../evil/model",
+        "org/../escape",
+        "org/.",
+        "org/model\\evil",
+        "/abs/id",
+    ):
+        with pytest.raises(ValueError):
+            eee_mod._datastore_subdir(bad_canonical)
+    bad_eee_reg_data = json.loads(REGISTRY_JSON.read_text(encoding="utf-8"))
+    bad_eee_reg_data["models"]["gemini-4-neon"]["submission_file"] = "../../etc/passwd"
+    bad_eee_reg = tmp_path / "bad_eee_registry.json"
+    bad_eee_reg.write_text(json.dumps(bad_eee_reg_data), encoding="utf-8")
+    with pytest.raises(ValueError, match="escapes base directory|Unsafe"):
+        eee_mod.export_all(
+            repo_root=REPO_ROOT,
+            registry_path=bad_eee_reg,
+            leaderboard_path=BENCHMARK_JSON,
+            output_dir=tmp_path / "eee_out",
+            source_ref="test",
+            retrieved_timestamp="1700000000",
+            clean=False,
+        )
 
 
 def test_cited_by_standalone_page_and_parity() -> None:

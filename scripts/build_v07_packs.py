@@ -90,10 +90,12 @@ def _eval_offline_agent_on_base(
         ).risk_adjusted_value
         ag = agent_factory()
         for _ in range(it.horizon_k):
-            if h.env.state.ruined:
+            st = h.env.state
+            assert st is not None
+            if st.ruined:
                 break
             act = ag.run_period(h)
-            for cand in h.env.state.current_candidates:
+            for cand in st.current_candidates:
                 dec = act.candidate_decisions.get(cand.contract_id)
                 acc = dec is not None and dec.value != "reject"
                 pln = dec is not None and dec.value == "accept"
@@ -141,7 +143,9 @@ def _eval_offline_agent_on_base(
 
 def _eval_l1_policy_on_base(pack: BenchmarkPack, pol, label: str) -> dict[str, Any]:
     base_items = [it for it in pack.items if it.group == "base"]
-    dvs, d2_dvs, d3_dvs = [], [], []
+    dvs: list[float] = []
+    d2_dvs: list[float] = []
+    d3_dvs: list[float] = []
     mits = exits = awrs = ruins = 0
     for it in base_items:
         cfg = WorldConfig.from_tier(DifficultyTier(it.tier))
@@ -155,9 +159,11 @@ def _eval_l1_policy_on_base(pack: BenchmarkPack, pol, label: str) -> dict[str, A
             n_samples=1500, eval_seed=it.eval_seed
         ).risk_adjusted_value
         for _ in range(it.horizon_k):
-            if env.state.ruined:
+            st = env.state
+            assert st is not None
+            if st.ruined:
                 break
-            lg = env.step(pol.act(env.state, cfg))
+            lg = env.step(pol.act(st, cfg))
             mits += lg.n_mitigated_active
             exits += lg.n_early_exits
             awrs += lg.n_accepted_with_redundancy
@@ -167,7 +173,9 @@ def _eval_l1_policy_on_base(pack: BenchmarkPack, pol, label: str) -> dict[str, A
         dv = round(v1 - v0, 2)
         dvs.append(dv)
         (d2_dvs if it.tier == "D2" else d3_dvs).append(dv)
-        ruins += int(env.state.ruined)
+        end_st = env.state
+        assert end_st is not None
+        ruins += int(end_st.ruined)
     return {
         "policy": label,
         "base_delta_v_mean": round(float(np.mean(dvs)), 2),

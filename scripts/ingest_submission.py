@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import inspect
 import json
 import math
 import os
@@ -49,6 +50,39 @@ from spof_bench.verify_replay import (
 )
 
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+_SAFE_SLUG_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")
+
+
+def _validate_safe_slug(value: str, *, label: str) -> str:
+    if not value or ".." in value or not _SAFE_SLUG_RE.fullmatch(value):
+        raise ValueError(
+            f"Unsafe {label} {value!r}: must match {_SAFE_SLUG_RE.pattern!r} without '..'"
+        )
+    return value
+
+
+def _validate_model_key(value: str) -> str:
+    try:
+        return _validate_safe_slug(value, label="--key")
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def _resolve_contained_path(
+    base_dir: Path, raw_path: Path | str, *, label: str
+) -> Path:
+    base_resolved = base_dir.resolve()
+    rel = Path(raw_path)
+    if rel.is_absolute():
+        raise ValueError(f"Unsafe {label} {raw_path!r}: absolute paths are not allowed")
+    resolved = (base_resolved / rel).resolve()
+    try:
+        resolved.relative_to(base_resolved)
+    except ValueError as exc:
+        raise ValueError(
+            f"Unsafe {label} {raw_path!r}: escapes base directory {base_resolved}"
+        ) from exc
+    return resolved
 
 
 def _validate_hex_color(value: str) -> str:
@@ -161,7 +195,14 @@ def _extract_item_d3_counts(
 ) -> dict[str, int] | None:
     raw_d3 = rec.get("d3_belief_revision")
     if isinstance(raw_d3, dict):
-        return {k: int(raw_d3.get(k, 0)) for k in D3_BELIEF_REVISION_KEYS}
+        return {
+            k: _parse_strict_int(
+                raw_d3.get(k, 0),
+                field_name=f"item[{replayed.item_id}].d3_belief_revision.{k}",
+                min_val=0,
+            )
+            for k in D3_BELIEF_REVISION_KEYS
+        }
     transcripts = rec.get("transcripts")
     if isinstance(transcripts, list) and transcripts:
         return extract_d3_belief_revision_counts(item, transcripts, replayed)
@@ -233,7 +274,10 @@ def _split_metrics(
 
     if probe_counts_by_id is not None:
         pc_list = [
-            probe_counts_by_id.get(str(_num(r, "item_id", ""))) for r in replayed_items
+            probe_counts_by_id.get(
+                str(r.get("item_id", "")) if isinstance(r, dict) else r.item_id
+            )
+            for r in replayed_items
         ]
     else:
         pc_list = [
@@ -330,6 +374,14 @@ def validate_leaderboard_entry(entry: dict[str, Any]) -> None:
         raise ValueError(
             f"Leaderboard entry cache_hit_pct out of range [0.0, 100.0]: {cache_hit!r}"
         )
+    for d3_pct_key in ("d3_reprobe_pct", "d3_nb_revision_pct"):
+        d3_val = entry[d3_pct_key]
+        if d3_val is not None:
+            d3_num = float(d3_val)
+            if d3_num < 0.0 or d3_num > 100.0:
+                raise ValueError(
+                    f"Leaderboard entry {d3_pct_key} out of range [0.0, 100.0]: {d3_val!r}"
+                )
     for non_neg_key in ("probes_used", "rejected_calls", "default_periods"):
         val = entry[non_neg_key]
         if isinstance(val, bool) or not isinstance(val, int) or val < 0:
@@ -366,6 +418,7 @@ def build_leaderboard_entry(
     non_reasoning: bool = False,
 ) -> dict[str, Any]:
     """Build a complete, schema-validated leaderboard entry from verified replay results."""
+    _validate_safe_slug(key, label="model key")
     raw_by_id = {str(r["item_id"]): r for r in raw_items}
     pack_by_id = {it.item_id: it for it in pack.items}
 
@@ -386,8 +439,29 @@ def build_leaderboard_entry(
             probe_counts_by_id[rep.item_id] = _extract_item_probe_counts(raw_rec)
         it = pack_by_id.get(rep.item_id)
         if it is not None:
-            d3c = _extract_item_d3_counts(it, raw_rec, rep)
+            try:
+                d3c = _extract_item_d3_counts(it, raw_rec, rep)
+            except ValueError as exc:
+                telemetry_errors.append(str(exc))
+                d3c = None
             if d3c is not None:
+                expected_mig_opp = (
+                    len(rep.migrations_in_window) if rep.tier == "D3" else 0
+                )
+                for done_k, opp_k in (
+                    ("d3_reprobe_done", "d3_reprobe_opp"),
+                    ("d3_nb_revision_done", "d3_nb_revision_opp"),
+                ):
+                    done_v = d3c[done_k]
+                    opp_v = d3c[opp_k]
+                    if opp_v != expected_mig_opp:
+                        telemetry_errors.append(
+                            f"item[{rep.item_id}]: {opp_k}={opp_v} != expected {expected_mig_opp}"
+                        )
+                    if done_v < 0 or done_v > opp_v:
+                        telemetry_errors.append(
+                            f"item[{rep.item_id}]: {done_k}={done_v} out of range [0, {opp_v}]"
+                        )
                 d3_counts_list.append(d3c)
 
     if telemetry_errors:
@@ -503,6 +577,14 @@ def build_leaderboard_entry(
         reprobe_done = sum(c["d3_reprobe_done"] for c in d3_counts_list)
         nb_opp = sum(c["d3_nb_revision_opp"] for c in d3_counts_list)
         nb_done = sum(c["d3_nb_revision_done"] for c in d3_counts_list)
+        if reprobe_done < 0 or reprobe_done > reprobe_opp:
+            raise ValueError(
+                f"d3_reprobe_done={reprobe_done} out of range [0, {reprobe_opp}]"
+            )
+        if nb_done < 0 or nb_done > nb_opp:
+            raise ValueError(
+                f"d3_nb_revision_done={nb_done} out of range [0, {nb_opp}]"
+            )
         d3_reprobe_pct = (
             round(100.0 * reprobe_done / reprobe_opp, 1) if reprobe_opp > 0 else None
         )
@@ -524,25 +606,61 @@ def build_leaderboard_entry(
         for r in replayed_items
     )
     tot_tokens = tot_prompt + tot_comp
-    if tot_tokens == 0 and isinstance(profile, dict):
-        tot_prompt = _parse_strict_int(
-            profile.get("axis6_prompt_tokens") or 0,
-            field_name="profile.axis6_prompt_tokens",
-            min_val=0,
-        )
-        tot_cached = _parse_strict_int(
-            profile.get("axis6_cached_prompt_tokens") or 0,
-            field_name="profile.axis6_cached_prompt_tokens",
-            min_val=0,
-        )
-        if tot_cached > tot_prompt:
-            raise ValueError(
-                f"profile has axis6_cached_prompt_tokens={tot_cached} > axis6_prompt_tokens={tot_prompt}"
+    if isinstance(profile, dict):
+        has_profile_tokens = any(
+            profile.get(k) is not None
+            for k in (
+                "axis6_prompt_tokens",
+                "axis6_cached_prompt_tokens",
+                "axis6_total_tokens",
             )
-        tot_tokens = _parse_strict_int(
-            profile.get("axis6_total_tokens") or tot_prompt,
-            field_name="profile.axis6_total_tokens",
-            min_val=0,
+        )
+        if has_profile_tokens:
+            raw_p = profile.get("axis6_prompt_tokens")
+            prof_prompt = (
+                0
+                if raw_p is None
+                else _parse_strict_int(
+                    raw_p,
+                    field_name="profile.axis6_prompt_tokens",
+                    min_val=0,
+                )
+            )
+            raw_c = profile.get("axis6_cached_prompt_tokens")
+            prof_cached = (
+                0
+                if raw_c is None
+                else _parse_strict_int(
+                    raw_c,
+                    field_name="profile.axis6_cached_prompt_tokens",
+                    min_val=0,
+                )
+            )
+            if prof_cached > prof_prompt:
+                raise ValueError(
+                    f"profile has axis6_cached_prompt_tokens={prof_cached} > axis6_prompt_tokens={prof_prompt}"
+                )
+            raw_t = profile.get("axis6_total_tokens")
+            prof_total = (
+                prof_prompt
+                if raw_t is None
+                else _parse_strict_int(
+                    raw_t,
+                    field_name="profile.axis6_total_tokens",
+                    min_val=0,
+                )
+            )
+            if prof_total < prof_prompt:
+                raise ValueError(
+                    f"profile has axis6_total_tokens={prof_total} < axis6_prompt_tokens={prof_prompt}"
+                )
+            if tot_tokens == 0:
+                tot_prompt = prof_prompt
+                tot_cached = prof_cached
+                tot_tokens = prof_total
+    if tot_cached < 0 or tot_prompt < tot_cached or tot_tokens < tot_prompt:
+        raise ValueError(
+            f"Invalid monotonic token totals: total={tot_tokens}, prompt={tot_prompt}, cached={tot_cached}"
         )
     total_tokens_m = round(tot_tokens / 1e6, 2)
     cache_hit_pct = round(100.0 * tot_cached / tot_prompt, 1) if tot_prompt > 0 else 0.0
@@ -686,20 +804,45 @@ def _resolve_submission_items_for_pairwise(
 ) -> dict[str, list[dict[str, Any]]] | None:
     """Load per-item submission records for all models in `models` for pairwise stats."""
     items_by_key: dict[str, list[dict[str, Any]]] = {ingested_key: ingested_items}
+    cwd_base = Path.cwd().resolve()
     for m in models:
-        mkey = str(m["key"])
+        mkey = _validate_safe_slug(str(m["key"]), label="model key")
         if mkey == ingested_key:
             continue
         reg_entry = registry_models.get(mkey)
         candidates: list[Path] = []
         if isinstance(reg_entry, dict) and reg_entry.get("submission_file"):
-            reg_sub = Path(str(reg_entry["submission_file"]))
+            reg_sub_raw = str(reg_entry["submission_file"])
+            reg_sub = _resolve_contained_path(
+                cwd_base, reg_sub_raw, label=f"registry submission_file for {mkey}"
+            )
             candidates.append(reg_sub)
-            candidates.append(submissions_dir / reg_sub.name)
-        candidates.append(submissions_dir / f"{mkey}.submission.json")
-        if mkey.endswith("-dm"):
             candidates.append(
-                submissions_dir / f"{mkey.removesuffix('-dm')}.submission.json"
+                _resolve_contained_path(
+                    submissions_dir,
+                    _validate_safe_slug(
+                        reg_sub.name, label=f"registry submission filename for {mkey}"
+                    ),
+                    label=f"submissions_dir entry for {mkey}",
+                )
+            )
+        candidates.append(
+            _resolve_contained_path(
+                submissions_dir,
+                f"{mkey}.submission.json",
+                label=f"submission path for {mkey}",
+            )
+        )
+        if mkey.endswith("-dm"):
+            stripped_key = _validate_safe_slug(
+                mkey.removesuffix("-dm"), label=f"stripped model key for {mkey}"
+            )
+            candidates.append(
+                _resolve_contained_path(
+                    submissions_dir,
+                    f"{stripped_key}.submission.json",
+                    label=f"submission path for {stripped_key}",
+                )
             )
         sub_path = next((p for p in candidates if p.is_file()), None)
         if sub_path is None:
@@ -724,17 +867,43 @@ def _resolve_fullctx_submission_path(
     submissions_fullctx_dir: Path,
 ) -> Path | None:
     """Locate a paired full-context submission JSON for a Decision Model key if present."""
+    safe_key = _validate_safe_slug(key, label="model key")
+    cwd_base = Path.cwd().resolve()
     candidates: list[Path] = []
     if isinstance(existing_registry_entry, dict) and existing_registry_entry.get(
         "fullctx_submission_file"
     ):
-        reg_fc = Path(str(existing_registry_entry["fullctx_submission_file"]))
+        reg_fc_raw = str(existing_registry_entry["fullctx_submission_file"])
+        reg_fc = _resolve_contained_path(
+            cwd_base, reg_fc_raw, label=f"fullctx_submission_file for {safe_key}"
+        )
         candidates.append(reg_fc)
-        candidates.append(submissions_fullctx_dir / reg_fc.name)
-    candidates.append(submissions_fullctx_dir / f"{key}.submission.json")
-    if key.endswith("-dm"):
         candidates.append(
-            submissions_fullctx_dir / f"{key.removesuffix('-dm')}.submission.json"
+            _resolve_contained_path(
+                submissions_fullctx_dir,
+                _validate_safe_slug(
+                    reg_fc.name, label=f"fullctx submission filename for {safe_key}"
+                ),
+                label=f"submissions_fullctx_dir entry for {safe_key}",
+            )
+        )
+    candidates.append(
+        _resolve_contained_path(
+            submissions_fullctx_dir,
+            f"{safe_key}.submission.json",
+            label=f"fullctx submission path for {safe_key}",
+        )
+    )
+    if safe_key.endswith("-dm"):
+        stripped_key = _validate_safe_slug(
+            safe_key.removesuffix("-dm"), label=f"stripped model key for {safe_key}"
+        )
+        candidates.append(
+            _resolve_contained_path(
+                submissions_fullctx_dir,
+                f"{stripped_key}.submission.json",
+                label=f"fullctx submission path for {stripped_key}",
+            )
         )
     return next((p for p in candidates if p.is_file()), None)
 
@@ -945,7 +1114,10 @@ def main(argv: list[str] | None = None) -> None:
         "--pack", default="core", help="Frozen pack alias or path (default: core)."
     )
     ap.add_argument(
-        "--key", required=True, help="Unique model slug key, e.g. claude-opus-5.5."
+        "--key",
+        required=True,
+        type=_validate_model_key,
+        help="Unique model slug key, e.g. claude-opus-5.5.",
     )
     ap.add_argument("--label", required=True, help="Display label on leaderboard.")
     ap.add_argument("--family", required=True, help="Model organization / family name.")
@@ -1018,12 +1190,17 @@ def main(argv: list[str] | None = None) -> None:
             print(f"  - {finding.format_line()}", file=sys.stderr)
         raise SystemExit(1)
 
+    verify_kwargs: dict[str, Any] = {
+        "tol": 1e-4,
+        "require_group": "base",
+        "strict_submission": True,
+    }
+    if "skip_privacy_scan" in inspect.signature(verify_and_replay_eval).parameters:
+        verify_kwargs["skip_privacy_scan"] = True
     verify_res = verify_and_replay_eval(
         args.pack,
         sub_path,
-        tol=1e-4,
-        require_group="base",
-        strict_submission=True,
+        **verify_kwargs,
     )
     if verify_res.returncode != 0:
         raise SystemExit(verify_res.returncode)

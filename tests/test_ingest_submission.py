@@ -502,9 +502,6 @@ const elements = {
   "lb-thead": makeEl("lb-thead"),
   "lb-tbody": makeEl("lb-tbody"),
   "lb-ref-strip": makeEl("lb-ref-strip"),
-  "kpi-top-net": makeEl("kpi-top-net"),
-  "kpi-pass-all": makeEl("kpi-pass-all"),
-  "kpi-always-bk": makeEl("kpi-always-bk"),
   "show-advanced": makeEl("show-advanced"),
 };
 
@@ -922,3 +919,162 @@ def test_ingest_non_reasoning_llm_and_rebuilds_pairwise_choice_a(
         assert row["dv_p"] - 1e-5 <= row["dv_p_holm_family"] <= 1.0
         assert row["trapsel_p"] - 1e-5 <= row["trapsel_p_holm_all_pairs"] <= 1.0
         assert row["trapsel_p"] - 1e-5 <= row["trapsel_p_holm_family"] <= 1.0
+
+
+def test_ingest_path_traversal_d3_bounds_and_profile_token_validation(
+    tmp_path: Path,
+) -> None:
+    """L1 #1, #5, #7: reject unsafe --key/registry traversal, forged D3 belief revision counts/pcts, and non-monotonic profile tokens."""
+    import argparse
+    import copy
+
+    import pytest
+
+    mod = _load_ingest_module()
+    lb = json.loads(LEADERBOARD_JSON.read_text(encoding="utf-8"))
+
+    # 1. L1 #1: unsafe --key rejected
+    for bad_key in ("../evil", "foo/bar", ".hidden", "has space", "a..b"):
+        with pytest.raises(argparse.ArgumentTypeError):
+            mod._validate_model_key(bad_key)
+
+    # 2. L1 #1: traversal submission_file / fullctx_submission_file in registry rejected
+    with pytest.raises(ValueError, match="escapes base directory|Unsafe"):
+        mod._resolve_submission_items_for_pairwise(
+            [{"key": "gemini-4-neon"}],
+            ingested_key="dummy",
+            ingested_items=[],
+            registry_models={
+                "gemini-4-neon": {"submission_file": "../../etc/passwd"},
+            },
+            submissions_dir=REPO_ROOT / "results" / "submissions",
+        )
+    with pytest.raises(ValueError, match="escapes base directory|Unsafe"):
+        mod._resolve_fullctx_submission_path(
+            "gemini-4-neon",
+            existing_registry_entry={"fullctx_submission_file": "../../etc/passwd"},
+            submissions_fullctx_dir=REPO_ROOT / "results" / "submissions_fullctx",
+        )
+
+    # 3. L1 #5: validate_leaderboard_entry bounds d3_reprobe_pct / d3_nb_revision_pct to [0, 100]
+    base_entry = copy.deepcopy(lb["v07_models"][0])
+    for field, bad_val in (
+        ("d3_reprobe_pct", 105.0),
+        ("d3_reprobe_pct", -1.0),
+        ("d3_nb_revision_pct", 120.0),
+        ("d3_nb_revision_pct", -0.5),
+    ):
+        forged_entry = copy.deepcopy(base_entry)
+        forged_entry[field] = bad_val
+        with pytest.raises(ValueError, match=field):
+            mod.validate_leaderboard_entry(forged_entry)
+
+    # 4. L1 #5 & #7: forged d3_belief_revision counts and profile token totals rejected in build_leaderboard_entry & build_site_data
+    sub_src = REPO_ROOT / "results" / "submissions" / "qwen-max.submission.json"
+    sub_base = json.loads(sub_src.read_text(encoding="utf-8"))
+    meta_map = json.loads(
+        (REPO_ROOT / "results" / "model_registry.json").read_text(encoding="utf-8")
+    )["models"]["qwen-max"]
+
+    # Load build_site_data to test its L1 #7 profile token check directly
+    bsd_spec = importlib.util.spec_from_file_location(
+        "build_site_data_l1_7_test", REPO_ROOT / "scripts" / "build_site_data.py"
+    )
+    assert bsd_spec is not None and bsd_spec.loader is not None
+    bsd_mod = importlib.util.module_from_spec(bsd_spec)
+    bsd_spec.loader.exec_module(bsd_mod)
+
+    for bad_profile_tokens in (
+        {
+            "axis6_prompt_tokens": 1000,
+            "axis6_cached_prompt_tokens": 200,
+            "axis6_total_tokens": 0,
+        },
+        {
+            "axis6_prompt_tokens": 1000,
+            "axis6_cached_prompt_tokens": 1500,
+            "axis6_total_tokens": 2000,
+        },
+        {
+            "axis6_prompt_tokens": -5,
+            "axis6_cached_prompt_tokens": 0,
+            "axis6_total_tokens": 100,
+        },
+    ):
+        forged_sub = copy.deepcopy(sub_base)
+        for it in forged_sub["items"]:
+            it.pop("usage", None)
+        forged_sub["profile"].update(bad_profile_tokens)
+        with pytest.raises(ValueError, match="token|axis6_"):
+            bsd_mod._build_entry_from_submission(
+                entry_key="qwen-max",
+                meta=meta_map,
+                sub=forged_sub,
+                is_full_ctx=False,
+                dn_v=-250.7,
+                bal_v=726.3,
+            )
+
+    # Verify build_leaderboard_entry rejects done > opp on D3 item and forged profile tokens
+    from spof_bench.benchmark_pack import BenchmarkPack
+    from spof_bench.verify_replay import verify_and_replay_eval
+
+    pack = BenchmarkPack.load(
+        REPO_ROOT / "artifacts" / "forkbench_core_v0.7.json", verify=True
+    )
+    summary = verify_and_replay_eval("core", sub_src, strict_submission=True)
+    forged_d3_sub = copy.deepcopy(sub_base)
+    d3_item = next(it for it in forged_d3_sub["items"] if it.get("tier") == "D3")
+    d3_item["d3_belief_revision"] = {
+        "d3_reprobe_opp": 1,
+        "d3_reprobe_done": 5,
+        "d3_nb_revision_opp": 1,
+        "d3_nb_revision_done": 0,
+    }
+    with pytest.raises(ValueError, match="d3_reprobe|d3_belief_revision"):
+        mod.build_leaderboard_entry(
+            replayed_items=summary.replayed_items,
+            raw_items=forged_d3_sub["items"],
+            pack=pack,
+            run_meta=forged_d3_sub["run_metadata"],
+            profile=forged_d3_sub["profile"],
+            max_diff=summary.max_diff,
+            offline_baselines=lb["offline_baselines"],
+            key="qwen-max-forged",
+            label="Forged",
+            family="Test",
+            edition="llm",
+            color="#60a5fa",
+            tag="",
+            tag_zh="",
+            summary="",
+            summary_zh="",
+            non_reasoning=True,
+        )
+
+    forged_tok_sub = copy.deepcopy(sub_base)
+    for it in forged_tok_sub["items"]:
+        it.pop("usage", None)
+    forged_tok_sub["profile"]["axis6_prompt_tokens"] = 1000
+    forged_tok_sub["profile"]["axis6_cached_prompt_tokens"] = 0
+    forged_tok_sub["profile"]["axis6_total_tokens"] = 0
+    with pytest.raises(ValueError, match="token|axis6_"):
+        mod.build_leaderboard_entry(
+            replayed_items=summary.replayed_items,
+            raw_items=forged_tok_sub["items"],
+            pack=pack,
+            run_meta=forged_tok_sub["run_metadata"],
+            profile=forged_tok_sub["profile"],
+            max_diff=summary.max_diff,
+            offline_baselines=lb["offline_baselines"],
+            key="qwen-max-forged-tok",
+            label="Forged Tok",
+            family="Test",
+            edition="llm",
+            color="#60a5fa",
+            tag="",
+            tag_zh="",
+            summary="",
+            summary_zh="",
+            non_reasoning=True,
+        )

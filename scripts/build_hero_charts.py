@@ -289,15 +289,15 @@ def build_charts(
 
     highlights = {"gemini-4-neon", "pplx-decider-v1.2-dm", "drex-max-v2-dm"}
     for m in models:
-        x = float(m["trap_sel_plain"])
-        y = float(m["base_delta_v"])
+        px = float(m["trap_sel_plain"])
+        py = float(m["base_delta_v"])
         col = str(m.get("color") or "#60a5fa")
         is_dm = bool(m.get("is_decision_model"))
         marker = "D" if is_dm else "o"
         size = 62 if m["key"] in highlights else 44
         ax2.scatter(
-            [x],
-            [y],
+            [px],
+            [py],
             marker=marker,
             s=size,
             color=col,
@@ -307,8 +307,8 @@ def build_charts(
         )
         if m["key"] in highlights:
             ax2.scatter(
-                [x],
-                [y],
+                [px],
+                [py],
                 marker=marker,
                 s=210,
                 facecolors="none",
@@ -360,16 +360,16 @@ def build_charts(
     }
     by_key = {m["key"]: m for m in models}
     for k, (tx, ty, title, sub) in callouts.items():
-        m = by_key.get(k)
-        if not m:
+        cm = by_key.get(k)
+        if cm is None:
             continue
-        x = float(m["trap_sel_plain"])
-        y = float(m["base_delta_v"])
-        is_dm = bool(m.get("is_decision_model"))
-        ha = "center" if abs(tx - x) < 12 else ("left" if tx > x else "right")
+        cx = float(cm["trap_sel_plain"])
+        cy = float(cm["base_delta_v"])
+        is_dm = bool(cm.get("is_decision_model"))
+        ha = "center" if abs(tx - cx) < 12 else ("left" if tx > cx else "right")
         ax2.annotate(
             "",
-            xy=(x, y),
+            xy=(cx, cy),
             xytext=(tx, ty),
             arrowprops={
                 "arrowstyle": "-",

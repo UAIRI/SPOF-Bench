@@ -47,6 +47,7 @@ ZENODO_CONCEPT_DOI = "10.5281/zenodo.25221039"
 ZENODO_CONCEPT_URL = f"https://doi.org/{ZENODO_CONCEPT_DOI}"
 
 _HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+_SAFE_SLUG_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")
 _INLINE_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 _INLINE_CODE_RE = re.compile(r"`([^`]+)`")
 _INLINE_BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
@@ -58,6 +59,37 @@ _UTILITY_ROUTES = {"replays", "play", "methodology", "submit", "cited-by"}
 
 def _esc(val: Any) -> str:
     return html.escape("" if val is None else str(val), quote=True)
+
+
+def _safe_jsonld_dumps(obj: Any) -> str:
+    """Serialize JSON-LD safely for inline <script type='application/ld+json'> embedding."""
+    raw = json.dumps(obj, indent=2, ensure_ascii=False)
+    return raw.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+
+
+def _validate_safe_slug(value: str, *, label: str) -> str:
+    if not value or ".." in value or not _SAFE_SLUG_RE.fullmatch(value):
+        raise ValueError(
+            f"Unsafe {label} {value!r}: must match {_SAFE_SLUG_RE.pattern!r} without '..'"
+        )
+    return value
+
+
+def _resolve_contained_path(
+    base_dir: Path, rel_path: Path | str, *, label: str
+) -> Path:
+    base_resolved = base_dir.resolve()
+    rel = Path(rel_path)
+    if rel.is_absolute():
+        raise ValueError(f"Unsafe {label} {rel_path!r}: absolute paths are not allowed")
+    resolved = (base_resolved / rel).resolve()
+    try:
+        resolved.relative_to(base_resolved)
+    except ValueError as exc:
+        raise ValueError(
+            f"Unsafe {label} {rel_path!r}: escapes base directory {base_resolved}"
+        ) from exc
+    return resolved
 
 
 def _safe_color(val: Any, fallback: str = "#60a5fa") -> str:
@@ -402,11 +434,23 @@ def load_notes(notes_src_dir: Path = Path("docs/notes")) -> list[dict[str, Any]]
     if not notes_src_dir.is_dir():
         return []
     en_dir = notes_src_dir / "en"
+    repo_root = Path(__file__).resolve().parents[1]
+
+    def _rel_source_posix(p: Path) -> str:
+        resolved = p.resolve()
+        try:
+            return resolved.relative_to(repo_root).as_posix()
+        except ValueError:
+            return p.as_posix()
+
     records: list[dict[str, Any]] = []
     for md_path in sorted(notes_src_dir.glob("*.md")):
         raw_zh = md_path.read_text(encoding="utf-8")
         meta, body_zh = parse_frontmatter(raw_zh, source_name=str(md_path))
-        slug = meta["slug"].strip()
+        slug = _validate_safe_slug(meta["slug"].strip(), label="note slug")
+        hero_image = _validate_safe_slug(
+            meta["hero_image"].strip(), label="note hero_image"
+        )
         featured_models = [
             k.strip() for k in meta.get("featured_models", "").split(",") if k.strip()
         ]
@@ -421,7 +465,7 @@ def load_notes(notes_src_dir: Path = Path("docs/notes")) -> list[dict[str, Any]]
                     f"{en_md_path}: slug {meta_en.get('slug')!r} != Chinese slug {slug!r}"
                 )
             body_en_html, headings_en = render_markdown_to_html(body_en, lang="en")
-            source_file_en: str | None = en_md_path.as_posix()
+            source_file_en: str | None = _rel_source_posix(en_md_path)
         else:
             body_en_html, headings_en = render_markdown_to_html(body_zh, lang="en")
             source_file_en = None
@@ -430,7 +474,7 @@ def load_notes(notes_src_dir: Path = Path("docs/notes")) -> list[dict[str, Any]]
         zh_url = f"{SITE_DOMAIN}/zh/notes/{quote(slug)}"
         records.append(
             {
-                "source_file": md_path.as_posix(),
+                "source_file": _rel_source_posix(md_path),
                 "source_file_en": source_file_en,
                 "slug": slug,
                 "order": int(meta.get("order", "999")),
@@ -442,7 +486,7 @@ def load_notes(notes_src_dir: Path = Path("docs/notes")) -> list[dict[str, Any]]
                 "title_zh": meta["title_zh"],
                 "deck_en": meta["deck_en"],
                 "deck_zh": meta["deck_zh"],
-                "hero_image": meta["hero_image"],
+                "hero_image": hero_image,
                 "hero_alt_en": meta.get("hero_alt_en", meta["title_en"]),
                 "hero_alt_zh": meta.get("hero_alt_zh", meta["title_zh"]),
                 "hero_caption_en": meta.get("hero_caption_en", ""),
@@ -457,7 +501,7 @@ def load_notes(notes_src_dir: Path = Path("docs/notes")) -> list[dict[str, Any]]
                 "headings_zh": headings_zh,
                 "canonical_url": en_url,
                 "zh_url": zh_url,
-                "hero_image_url": f"{SITE_DOMAIN}/assets/notes/{quote(meta['hero_image'])}",
+                "hero_image_url": f"{SITE_DOMAIN}/assets/notes/{quote(hero_image)}",
             }
         )
     records.sort(key=lambda r: (r["order"], r["slug"]))
@@ -494,7 +538,7 @@ def _render_nav_html(*, lang: str = "en") -> str:
         </a>
         <span class="brand-sep">/</span>
         <a class="brand" href="{home_href}">
-          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <img src="/favicon.svg" alt="" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
@@ -522,8 +566,8 @@ def _render_nav_html(*, lang: str = "en") -> str:
           <span>GitHub</span>
         </a>
         <div class="lang-switch" role="group" aria-label="{aria_lang}" data-i18n-aria-label="nav.ariaLangSwitch">
-          <button type="button" class="{en_cls}" data-lang="en" aria-pressed="{en_pressed}">EN</button>
-          <button type="button" class="{zh_cls}" data-lang="zh" aria-pressed="{zh_pressed}">中文</button>
+          <button type="button" class="{en_cls}" data-lang="en" lang="en" aria-pressed="{en_pressed}">EN</button>
+          <button type="button" class="{zh_cls}" data-lang="zh" lang="zh-Hans" aria-pressed="{zh_pressed}">中文</button>
         </div>
       </div>
     </div>
@@ -638,8 +682,8 @@ def render_note_html(
     models_prefix = "/zh/models" if is_zh else "/models"
     notes_prefix = "/zh/notes" if is_zh else "/notes"
 
-    org_ld_json = json.dumps(ORG_JSONLD, indent=2, ensure_ascii=False)
-    ld_json = json.dumps(
+    org_ld_json = _safe_jsonld_dumps(ORG_JSONLD)
+    ld_json = _safe_jsonld_dumps(
         {
             "@context": "https://schema.org",
             "@graph": [
@@ -700,9 +744,7 @@ def render_note_html(
                     ],
                 },
             ],
-        },
-        indent=2,
-        ensure_ascii=False,
+        }
     )
 
     # Optional replay link banner
@@ -715,11 +757,12 @@ def render_note_html(
             else "Inspect the round-by-round tool calls and decisions from this note."
         )
         banner_btn = "查看逐期回放 →" if is_zh else "Inspect live replay →"
-        replay_banner_html = f"""
-      <div class="note-replay-banner">
-        <p style="margin:0;color:var(--ink-2);font-size:14px;" data-en="Inspect the round-by-round tool calls and decisions from this note." data-zh="逐回合查看文中的查档调用与决策轨迹。">{banner_p}</p>
-        <a class="btn btn-primary btn-sm" href="{_esc(replay_href)}" data-en="Inspect live replay →" data-zh="查看逐期回放 →">{banner_btn}</a>
-      </div>"""
+        replay_banner_html = (
+            '\n          <div class="note-replay-banner">\n'
+            f'            <p style="margin:0;color:var(--ink-2);font-size:14px;" data-en="Inspect the round-by-round tool calls and decisions from this note." data-zh="逐回合查看文中的查档调用与决策轨迹。">{banner_p}</p>\n'
+            f'            <a class="btn btn-primary btn-sm" href="{_esc(replay_href)}" data-en="Inspect live replay →" data-zh="查看逐期回放 →">{banner_btn}</a>\n'
+            "          </div>"
+        )
 
     # Referenced Models grid (live metrics from leaderboard JSON)
     ref_cards: list[str] = []
@@ -800,7 +843,7 @@ def render_note_html(
             else note["hero_caption_en"] or note["hero_caption_zh"]
         )
         caption_html = (
-            f'<figcaption data-en="{_esc(note["hero_caption_en"])}" '
+            f'\n          <figcaption data-en="{_esc(note["hero_caption_en"])}" '
             f'data-zh="{_esc(note["hero_caption_zh"])}">{_esc(cap_txt)}</figcaption>'
         )
 
@@ -882,8 +925,7 @@ def render_note_html(
         <p class="hero-lead note-deck" data-en="{_esc(note["deck_en"])}" data-zh="{_esc(note["deck_zh"])}">{_esc(deck_txt)}</p>
 
         <figure class="note-hero-figure">
-          <img src="{_esc(hero_rel)}" alt="{_esc(hero_alt)}" width="1344" height="756" loading="eager" />
-          {caption_html}
+          <img src="{_esc(hero_rel)}" alt="{_esc(hero_alt)}" width="1344" height="756" loading="eager" />{caption_html}
         </figure>
       </div>
     </div>
@@ -895,8 +937,7 @@ def render_note_html(
         <div class="note-article-shell">
           <div class="note-prose">
             {body_html}
-          </div>
-          {replay_banner_html}
+          </div>{replay_banner_html}
         </div>
       </div>
     </article>
@@ -971,8 +1012,8 @@ def render_notes_index_html(
         for idx, note in enumerate(notes, start=1)
     ]
 
-    org_ld_json = json.dumps(ORG_JSONLD, indent=2, ensure_ascii=False)
-    ld_json = json.dumps(
+    org_ld_json = _safe_jsonld_dumps(ORG_JSONLD)
+    ld_json = _safe_jsonld_dumps(
         {
             "@context": "https://schema.org",
             "@graph": [
@@ -1023,9 +1064,7 @@ def render_notes_index_html(
                     ],
                 },
             ],
-        },
-        indent=2,
-        ensure_ascii=False,
+        }
     )
 
     cards_html: list[str] = []
@@ -1145,9 +1184,20 @@ def build_all_notes(
     notes_src_dir: Path = Path("docs/notes"),
     site_dir: Path = Path("site"),
     data_dir: Path | None = None,
+    assets_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Compile docs/notes/en/*.md -> site/notes/*.html and docs/notes/*.md -> site/zh/notes/*.html."""
     resolved_data_dir = data_dir if data_dir is not None else site_dir / "data"
+    if assets_dir is not None:
+        resolved_assets_dir = assets_dir
+    else:
+        local_assets_dir = site_dir / "assets" / "notes"
+        default_assets_dir = (
+            Path(__file__).resolve().parents[1] / "site" / "assets" / "notes"
+        )
+        resolved_assets_dir = (
+            local_assets_dir if local_assets_dir.is_dir() else default_assets_dir
+        )
     notes = load_notes(notes_src_dir)
     models = list(benchmark_data.get("v07_models", []))
     models_by_key = {str(m["key"]): m for m in models}
@@ -1166,10 +1216,16 @@ def build_all_notes(
     index_entries: list[dict[str, Any]] = []
 
     for idx, note in enumerate(notes):
-        hero_path = site_dir / "assets" / "notes" / str(note["hero_image"])
+        slug = _validate_safe_slug(str(note["slug"]), label="note slug")
+        hero_image = _validate_safe_slug(
+            str(note["hero_image"]), label="note hero_image"
+        )
+        hero_path = _resolve_contained_path(
+            resolved_assets_dir, hero_image, label="note hero_image"
+        )
         if not hero_path.is_file():
             raise FileNotFoundError(
-                f"Missing editorial illustration for {note['slug']}: {hero_path}"
+                f"Missing editorial illustration for {slug}: {hero_path}"
             )
         prev_note = notes[idx - 1] if idx > 0 else None
         next_note = notes[idx + 1] if idx + 1 < len(notes) else None
@@ -1183,7 +1239,9 @@ def build_all_notes(
             next_note=next_note,
             lang="en",
         )
-        en_out_path = notes_html_dir / f"{note['slug']}.html"
+        en_out_path = _resolve_contained_path(
+            notes_html_dir, f"{slug}.html", label="EN note HTML path"
+        )
         en_out_path.write_text(en_html, encoding="utf-8")
         written_html.append(en_out_path)
 
@@ -1196,7 +1254,9 @@ def build_all_notes(
             next_note=next_note,
             lang="zh",
         )
-        zh_out_path = zh_notes_html_dir / f"{note['slug']}.html"
+        zh_out_path = _resolve_contained_path(
+            zh_notes_html_dir, f"{slug}.html", label="ZH note HTML path"
+        )
         zh_out_path.write_text(zh_html, encoding="utf-8")
         written_zh_html.append(zh_out_path)
 
@@ -1291,6 +1351,12 @@ def main(argv: list[str] | None = None) -> None:
         default=Path("site"),
         help="Output static site root (default: site).",
     )
+    parser.add_argument(
+        "--assets-dir",
+        type=Path,
+        default=None,
+        help="Optional directory containing note hero images (defaults to <site-dir>/assets/notes with fallback to site/assets/notes).",
+    )
     args = parser.parse_args(argv)
 
     benchmark_data = json.loads(args.leaderboard.read_text(encoding="utf-8"))
@@ -1298,6 +1364,7 @@ def main(argv: list[str] | None = None) -> None:
         benchmark_data,
         notes_src_dir=args.notes_src,
         site_dir=args.site_dir,
+        assets_dir=args.assets_dir,
     )
     print(
         f"Generated {len(summary['html_pages'])} EN + {len(summary['zh_html_pages'])} ZH research notes "

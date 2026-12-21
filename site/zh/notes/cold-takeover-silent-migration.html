@@ -134,7 +134,7 @@
         </a>
         <span class="brand-sep">/</span>
         <a class="brand" href="/zh">
-          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <img src="/favicon.svg" alt="" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
@@ -162,8 +162,8 @@
           <span>GitHub</span>
         </a>
         <div class="lang-switch" role="group" aria-label="语言切换" data-i18n-aria-label="nav.ariaLangSwitch">
-          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
-          <button type="button" class="lang-btn active" data-lang="zh" aria-pressed="true">中文</button>
+          <button type="button" class="lang-btn" data-lang="en" lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn active" data-lang="zh" lang="zh-Hans" aria-pressed="true">中文</button>
         </div>
       </div>
     </div>
@@ -224,11 +224,10 @@
         <p>如果你的 Agent 要在生产环境里持续跑上几天甚至几周，有两件事必须在框架层写死，而不是祈祷模型自己悟出来：</p>
         <ol class="note-list"><li><strong>给记忆加上 TTL（过期时间）与异常失效钩子。</strong> 不要让第 1 回合写入的依赖关系永久享有最高置信度；只要观测结果与笔记预测冲突，系统应强制标脏该条记录并提示复核。</li><li><strong>引入「未知暴露率」断路器。</strong> 像冷接管这种接手盲盘的时刻，应该在系统层配置类似 <code>GLM-5.4</code> 的默认防线——当存量资产中未核查比例超过阈值时，自动收紧新增业务准入，先排雷、再扩张。</li></ol>
           </div>
-          
-      <div class="note-replay-banner">
-        <p style="margin:0;color:var(--ink-2);font-size:14px;" data-en="Inspect the round-by-round tool calls and decisions from this note." data-zh="逐回合查看文中的查档调用与决策轨迹。">逐回合查看文中的查档调用与决策轨迹。</p>
-        <a class="btn btn-primary btn-sm" href="/replays?case=CORE_V07_051_D3_BASE&amp;round=11" data-en="Inspect live replay →" data-zh="查看逐期回放 →">查看逐期回放 →</a>
-      </div>
+          <div class="note-replay-banner">
+            <p style="margin:0;color:var(--ink-2);font-size:14px;" data-en="Inspect the round-by-round tool calls and decisions from this note." data-zh="逐回合查看文中的查档调用与决策轨迹。">逐回合查看文中的查档调用与决策轨迹。</p>
+            <a class="btn btn-primary btn-sm" href="/replays?case=CORE_V07_051_D3_BASE&amp;round=11" data-en="Inspect live replay →" data-zh="查看逐期回放 →">查看逐期回放 →</a>
+          </div>
         </div>
       </div>
     </article>

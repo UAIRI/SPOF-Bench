@@ -61,7 +61,7 @@
       "@id": "https://spof-bench.uairi.org/notes/context-distraction#article",
       "headline": "Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk",
       "alternativeHeadline": "把全部 50 份文档一次性喂给模型，为什么反而答得更差？",
-      "description": "Across 12 decision models, full context yields positive average information rent (+$41.6k, p = 0.044), yet 5 models show negative 2-hop point deltas—anchored by GPT-6 Luna's statistically significant full-context panic collapse (-$102.4k, p < 0.0001).",
+      "description": "Across 12 decision models, full context yields positive average information rent (+$41.6k, p = 0.044), yet 5 models show negative 2-hop point deltas—anchored by GPT-6 Luna's statistically significant full-context panic collapse (-$102.4k, p \u003c 0.0001).",
       "url": "https://spof-bench.uairi.org/notes/context-distraction",
       "image": {
         "@type": "ImageObject",
@@ -134,7 +134,7 @@
         </a>
         <span class="brand-sep">/</span>
         <a class="brand" href="/">
-          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <img src="/favicon.svg" alt="" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
@@ -162,8 +162,8 @@
           <span>GitHub</span>
         </a>
         <div class="lang-switch" role="group" aria-label="Language switcher" data-i18n-aria-label="nav.ariaLangSwitch">
-          <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>
-          <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false">中文</button>
+          <button type="button" class="lang-btn active" data-lang="en" lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang="zh" lang="zh-Hans" aria-pressed="false">中文</button>
         </div>
       </div>
     </div>
@@ -226,7 +226,6 @@
         <p>Second, <strong>do not extrapolate 1-hop benchmark scores to multi-hop environments</strong>. <code>Clef 2</code> ranks first overall on full-context 1-hop games, yet adding a single relay layer wipes out more than half of its full-context return. Model selection must separate flat table lookups from multi-hop relational joins.</p>
         <p>Third, <strong>benchmark &quot;context expansion sensitivity&quot; before granting high-stakes execution permissions</strong>. Models like <code>Liquid d1.3-ultra</code> and <code>Gemini Decision 2</code>, which reliably translate complete topology streams into disciplined loss cutting, are viable candidates for full-feed monitoring; for trigger-happy models, narrowing input visibility and enforcing upstream pre-filtering is consistently safer than piping raw telemetry straight into the decision layer.</p>
           </div>
-          
         </div>
       </div>
     </article>

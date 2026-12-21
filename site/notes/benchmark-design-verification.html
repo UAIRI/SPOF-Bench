@@ -134,7 +134,7 @@
         </a>
         <span class="brand-sep">/</span>
         <a class="brand" href="/">
-          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <img src="/favicon.svg" alt="" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
@@ -162,8 +162,8 @@
           <span>GitHub</span>
         </a>
         <div class="lang-switch" role="group" aria-label="Language switcher" data-i18n-aria-label="nav.ariaLangSwitch">
-          <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>
-          <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false">中文</button>
+          <button type="button" class="lang-btn active" data-lang="en" lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang="zh" lang="zh-Hans" aria-pressed="false">中文</button>
         </div>
       </div>
     </div>
@@ -223,7 +223,6 @@
         <p>To preserve exact <code>0.0000</code> replay parity across all 34 verified submissions (22 main + 12 full-context), the v0.7 scoring engine remains strictly frozen, with known engineering boundaries tracked explicitly for v0.8:</p>
         <ol class="note-list"><li><strong>Decoupled runout RNG streams:</strong> Within each episode, <code>v0.7.x</code> draws both exogenous upstream failures and portfolio churn from a single seeded RNG stream; differing portfolio sizes can induce minor phase shifts during runout periods (unbiased in expectation, though slightly widening paired variance). <code>v0.8</code> will split exogenous shocks and portfolio draws into independent CRN streams.</li><li><strong>Cross-domain and correlated failure topologies:</strong> The <code>v0.7</code> main track focuses on IT availability underwriting (Skin A); <code>v0.8</code> adds a physical supply-chain skin (Skin B) alongside correlated upstream failures and shared backup-path correlation.</li><li><strong>Independent companion stress packs:</strong> Counterfactual shocks, insider briefings, and KPI-pressure arms are isolated inside the unconfounded 168-item <code>core_stress</code> v0.7.2 companion pack; all future packs will ship under independent versioned namespaces without ever retroactively altering historical scores.</li></ol>
           </div>
-          
         </div>
       </div>
     </article>

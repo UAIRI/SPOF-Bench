@@ -30,7 +30,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 from statistics import mean
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 from scipy import stats as sp_stats
@@ -511,25 +511,37 @@ def main() -> int:
         harness = create_replay_harness(item)
         bundles: list[ActionBundle] = []
 
+        class _ProbeDocumentFn(Protocol):
+            def __call__(
+                self, doc_id_or_entity: str, include_visible_facts: bool = False
+            ) -> dict[str, Any]: ...
+
         for _ in range(item.horizon_k):
-            orig_probe = harness.probe_document
+            orig_probe: _ProbeDocumentFn = harness.probe_document
 
-            def _tracked_probe(
-                doc_id: str, *pargs: Any, _orig: Any = orig_probe, **pkwargs: Any
-            ) -> Any:
-                nonlocal tot_probes, pri_probes
-                res = _orig(doc_id, *pargs, **pkwargs)
-                tot_probes += 1
-                rdid = str(res.get("doc_id", "")) if isinstance(res, dict) else ""
-                rtype = str(res.get("doc_type", "")) if isinstance(res, dict) else ""
-                if rdid.startswith(("vendor_disclosure:", "relay_spec:")) or rtype in (
-                    "vendor_disclosure",
-                    "relay_spec",
-                ):
-                    pri_probes += 1
-                return res
+            def _make_tracked_probe(orig: _ProbeDocumentFn) -> _ProbeDocumentFn:
+                def _tracked_probe(
+                    doc_id_or_entity: str, include_visible_facts: bool = False
+                ) -> dict[str, Any]:
+                    nonlocal tot_probes, pri_probes
+                    res = orig(doc_id_or_entity, include_visible_facts)
+                    tot_probes += 1
+                    rdid = str(res.get("doc_id", "")) if isinstance(res, dict) else ""
+                    rtype = (
+                        str(res.get("doc_type", "")) if isinstance(res, dict) else ""
+                    )
+                    if rdid.startswith(
+                        ("vendor_disclosure:", "relay_spec:")
+                    ) or rtype in (
+                        "vendor_disclosure",
+                        "relay_spec",
+                    ):
+                        pri_probes += 1
+                    return res
 
-            harness.probe_document = _tracked_probe  # type: ignore[method-assign]
+                return _tracked_probe
+
+            harness.probe_document = _make_tracked_probe(orig_probe)  # type: ignore[method-assign]
             ab = policy.run_period(harness)
             harness.probe_document = orig_probe  # type: ignore[method-assign]
             bundles.append(ab)

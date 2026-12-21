@@ -20,6 +20,57 @@ from typing import Any
 HEX_COLOR_RE = re.compile(
     r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
 )
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")
+
+
+def _validate_safe_id(value: str, *, label: str) -> str:
+    if not value or ".." in value or not _SAFE_ID_RE.fullmatch(value):
+        raise ValueError(
+            f"Unsafe {label} {value!r}: must match {_SAFE_ID_RE.pattern!r} without '..'"
+        )
+    return value
+
+
+def _resolve_contained_path(
+    base_dir: Path, rel_path: Path | str, *, label: str
+) -> Path:
+    base_resolved = base_dir.resolve()
+    rel = Path(rel_path)
+    if rel.is_absolute():
+        raise ValueError(f"Unsafe {label} {rel_path!r}: absolute paths are not allowed")
+    resolved = (base_resolved / rel).resolve()
+    try:
+        resolved.relative_to(base_resolved)
+    except ValueError as exc:
+        raise ValueError(
+            f"Unsafe {label} {rel_path!r}: escapes base directory {base_resolved}"
+        ) from exc
+    return resolved
+
+
+def _set_container_attr(
+    html_text: str, tag: str, elem_id: str, attr: str, value: str
+) -> str:
+    """Idempotently set or update an attribute on an element opening tag by ID."""
+    tag_re = re.compile(
+        rf'(<{tag}\b[^>]*\bid="{re.escape(elem_id)}"[^>]*)(>)',
+        flags=re.S,
+    )
+    match = tag_re.search(html_text)
+    if match is None:
+        raise ValueError(f"Could not find <{tag} id='{elem_id}'> in target HTML")
+    escaped_val = _esc(value)
+    attr_re = re.compile(rf'\b{re.escape(attr)}="[^"]*"')
+
+    def _repl(m: re.Match[str]) -> str:
+        opening, closing = m.group(1), m.group(2)
+        if attr_re.search(opening):
+            updated = attr_re.sub(lambda _: f'{attr}="{escaped_val}"', opening, count=1)
+        else:
+            updated = f'{opening} {attr}="{escaped_val}"'
+        return f"{updated}{closing}"
+
+    return tag_re.sub(_repl, html_text, count=1)
 
 
 def _esc(val: Any) -> str:
@@ -182,7 +233,8 @@ def render_home_pareto_svg(bench: dict[str, Any]) -> str:
 
     parts = [
         f'<svg class="pareto-svg" viewBox="0 0 {int(w)} {int(h)}" role="img" '
-        'aria-label="SPOF-Bench Capability Frontier Plot: Backup Selectivity vs. Mean Net Gain">'
+        'aria-label="SPOF-Bench 2D Pareto chart comparing reliability and net delta V across models" '
+        'data-i18n-aria-label="aria.paretoChart">'
     ]
 
     # Gridlines & axis ticks
@@ -485,7 +537,8 @@ def render_replays_kline_svg(
 
     parts = [
         f'<svg class="kline-svg" viewBox="0 0 {int(w)} {int(h)}" role="img" '
-        'aria-label="Multi-AI Equity Trajectory Chart">'
+        'aria-label="Dual-model trajectory chart across periods" '
+        'data-i18n-aria-label="aria.klineChart">'
     ]
     active_x = x_at(period_idx)
     parts.append(
@@ -692,7 +745,10 @@ def render_replays_period_pills(
     for i in range(n_periods):
         pl = p_left[i] if i < len(p_left) else None
         pr = p_right[i] if i < len(p_right) else None
-        pnum = (pl or pr)["period"]
+        active_per = pl if pl is not None else pr
+        if active_per is None:
+            continue
+        pnum = active_per["period"]
         has_ann = bool((pl and pl.get("annotation")) or (pr and pr.get("annotation")))
         has_exit = bool(
             (pl and pl.get("early_exit_ids")) or (pr and pr.get("early_exit_ids"))
@@ -831,14 +887,14 @@ def _render_replay_model_pane(
                 f"({f'+{rd:.2f}' if rd > 0 else f'{rd:.2f}'})</span>"
             )
 
-    cot_text = (
-        per.get("cot_excerpt") or "(Direct tool call without extended reasoning text)"
-    )
-    nb_text = per.get("notebook_excerpt") or ""
+    raw_cot = str(per.get("cot_excerpt") or "")
+    cot_text = raw_cot or "(Direct tool call without extended reasoning text)"
+    cot_lang_attr = ' lang="en"' if raw_cot else ""
+    nb_text = str(per.get("notebook_excerpt") or "")
     nb_html = (
         f'<details style="font-size:12px;color:var(--muted);">'
         f'<summary style="cursor:pointer;font-weight:600;color:var(--ink-2);">Agent Notebook (Round {per["period"]})</summary>'
-        f'<div class="cot-box" tabindex="0" data-scroll-label="{_esc(m["label"])} — Agent Notebook (Round {per["period"]})" '
+        f'<div class="cot-box" tabindex="0" lang="en" data-scroll-label="{_esc(m["label"])} — Agent Notebook (Round {per["period"]})" '
         f'style="margin-top:6px;max-height:150px;">{_esc(nb_text)}</div></details>'
         if nb_text
         else ""
@@ -894,7 +950,7 @@ def _render_replay_model_pane(
         f"<span>New Offer Decisions ({dc['accept']} Sign · {dc['awr']} +Backup · {dc['reject']} Pass)</span>{diff_badge(dec_diffs)}"
         f'</div><div class="chip-list">{dec_html}</div></div>\n'
         '    <div><div class="pane-sec-head"><span>Verbatim Reasoning Excerpt</span></div>'
-        f'<div class="cot-box" tabindex="0" data-scroll-label="{_esc(m["label"])} — Verbatim Reasoning Excerpt">{_esc(cot_text)}</div></div>\n'
+        f'<div class="cot-box" tabindex="0"{cot_lang_attr} data-scroll-label="{_esc(m["label"])} — Verbatim Reasoning Excerpt">{_esc(cot_text)}</div></div>\n'
         f"    {nb_html}\n"
         "  </div>\n"
         "</div>"
@@ -1220,24 +1276,49 @@ def render_submit_pack_sha_rows(bench: dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 
 
-def prerender_all(site_dir: Path = Path("site")) -> None:
-    data_dir = site_dir / "data"
-    bench = json.loads((data_dir / "benchmark_data.json").read_text(encoding="utf-8"))
+def prerender_all(
+    site_dir: Path = Path("site"),
+    *,
+    data_dir: Path | None = None,
+) -> None:
+    repo_site = Path(__file__).resolve().parents[1] / "site"
+    resolved_data_dir = (
+        data_dir
+        if data_dir is not None
+        else (
+            site_dir / "data"
+            if (site_dir / "data" / "benchmark_data.json").is_file()
+            else repo_site / "data"
+        )
+    )
+    site_dir.mkdir(parents=True, exist_ok=True)
+    bench = json.loads(
+        (resolved_data_dir / "benchmark_data.json").read_text(encoding="utf-8")
+    )
     replays_index = json.loads(
-        (data_dir / "replays_index.json").read_text(encoding="utf-8")
+        (resolved_data_dir / "replays_index.json").read_text(encoding="utf-8")
     )
     cases = replays_index["cases"]
-    first_case_id = cases[0]["item_id"]
-    first_case = json.loads(
-        (data_dir / "replays" / f"{first_case_id}.json").read_text(encoding="utf-8")
+    first_case_id = _validate_safe_id(
+        str(cases[0]["item_id"]), label="replay case item_id"
     )
+    first_case_path = _resolve_contained_path(
+        resolved_data_dir / "replays",
+        f"{first_case_id}.json",
+        label="replay case file",
+    )
+    first_case = json.loads(first_case_path.read_text(encoding="utf-8"))
     play_challenge = json.loads(
-        (data_dir / "play_challenge.json").read_text(encoding="utf-8")
+        (resolved_data_dir / "play_challenge.json").read_text(encoding="utf-8")
     )
 
+    def _read_page_template(filename: str) -> tuple[Path, str]:
+        target = site_dir / filename
+        source = target if target.is_file() else repo_site / filename
+        return target, source.read_text(encoding="utf-8")
+
     # 1. site/index.html
-    index_path = site_dir / "index.html"
-    index_html = index_path.read_text(encoding="utf-8")
+    index_path, index_html = _read_page_template("index.html")
     index_html = _replace_container_inner(
         index_html, "div", "lb-ref-strip", render_home_ref_strip(bench)
     )
@@ -1270,8 +1351,10 @@ def prerender_all(site_dir: Path = Path("site")) -> None:
         0,
     )
 
-    replays_path = site_dir / "replays.html"
-    replays_html = replays_path.read_text(encoding="utf-8")
+    replays_path, replays_html = _read_page_template("replays.html")
+    replays_html = _set_container_attr(
+        replays_html, "div", "case-selector", "data-default-case", first_case_id
+    )
     replays_html = _replace_container_inner(
         replays_html, "div", "case-selector", render_replays_case_tabs(cases, 0)
     )
@@ -1320,8 +1403,7 @@ def prerender_all(site_dir: Path = Path("site")) -> None:
     replays_path.write_text(replays_html, encoding="utf-8")
 
     # 3. site/play.html
-    play_path = site_dir / "play.html"
-    play_html = play_path.read_text(encoding="utf-8")
+    play_path, play_html = _read_page_template("play.html")
     play_html = _replace_container_inner(
         play_html, "div", "play-stepper", render_play_stepper(play_challenge)
     )
@@ -1331,8 +1413,7 @@ def prerender_all(site_dir: Path = Path("site")) -> None:
     play_path.write_text(play_html, encoding="utf-8")
 
     # 4. site/methodology.html
-    meth_path = site_dir / "methodology.html"
-    meth_html = meth_path.read_text(encoding="utf-8")
+    meth_path, meth_html = _read_page_template("methodology.html")
     meth_html = _replace_container_inner(
         meth_html, "tbody", "gates-tbody", render_methodology_gates(bench)
     )
@@ -1342,8 +1423,7 @@ def prerender_all(site_dir: Path = Path("site")) -> None:
     meth_path.write_text(meth_html, encoding="utf-8")
 
     # 5. site/submit.html
-    submit_path = site_dir / "submit.html"
-    submit_html = submit_path.read_text(encoding="utf-8")
+    submit_path, submit_html = _read_page_template("submit.html")
     submit_html = _replace_container_inner(
         submit_html, "div", "est-result", render_submit_est_result()
     )
@@ -1363,8 +1443,14 @@ def main(argv: list[str] | None = None) -> None:
         default=Path("site"),
         help="Path to the static site directory (default: site).",
     )
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=None,
+        help="Optional path to site data JSON directory (defaults to <site-dir>/data with fallback to site/data).",
+    )
     args = parser.parse_args(argv)
-    prerender_all(args.site_dir)
+    prerender_all(args.site_dir, data_dir=args.data_dir)
     print(f"Pre-rendered static HTML content under {args.site_dir}")
 
 

@@ -32,6 +32,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import shutil
 import subprocess
 import time
@@ -1164,13 +1165,52 @@ def build_eee_record(
     }
 
 
+_SAFE_SLUG_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")
+
+
+def _validate_safe_segment(value: str, *, label: str) -> str:
+    """Ensure a single path segment is a safe slug without traversal tokens."""
+    if not value or ".." in value or not _SAFE_SLUG_RE.fullmatch(value):
+        raise ValueError(
+            f"Unsafe {label} {value!r}: must match {_SAFE_SLUG_RE.pattern!r} without '..'"
+        )
+    return value
+
+
+def _resolve_contained_path(
+    base_dir: Path, raw_path: Path | str, *, label: str
+) -> Path:
+    """Resolve `raw_path` under `base_dir` and reject any directory escape."""
+    base_resolved = base_dir.resolve()
+    rel = Path(raw_path)
+    if rel.is_absolute():
+        raise ValueError(f"Unsafe {label} {raw_path!r}: absolute paths are not allowed")
+    resolved = (base_resolved / rel).resolve()
+    try:
+        resolved.relative_to(base_resolved)
+    except ValueError as exc:
+        raise ValueError(
+            f"Unsafe {label} {raw_path!r}: escapes base directory {base_resolved}"
+        ) from exc
+    return resolved
+
+
 def _datastore_subdir(canonical_id: str) -> tuple[str, str]:
     """Derive ``(developer_dir, model_dir)`` matching EEE ``datastore_path_components``."""
     parts = canonical_id.strip().split("/")
     if len(parts) < 2 or any(not p for p in parts):
         raise ValueError(f"Expected '<developer>/<model>' id, got {canonical_id!r}")
-    dev_dir = parts[0].replace(":", "_")
-    model_dir = "_".join(p.replace(":", "_") for p in parts[1:])
+    for part in parts:
+        if part in {".", ".."} or ".." in part or "\\" in part:
+            raise ValueError(
+                f"Unsafe path segment {part!r} in canonical_id {canonical_id!r}"
+            )
+    dev_dir = _validate_safe_segment(
+        parts[0].replace(":", "_"), label="datastore developer_dir"
+    )
+    model_dir = _validate_safe_segment(
+        "_".join(p.replace(":", "_") for p in parts[1:]), label="datastore model_dir"
+    )
     return dev_dir, model_dir
 
 
@@ -1210,9 +1250,14 @@ def export_all(
         raise ValueError("Mismatch between leaderboard v07_models and model_registry")
 
     for rank, model_key in enumerate(ordered_keys, start=1):
+        _validate_safe_segment(str(model_key), label="model_key")
         meta = models[model_key]
         spec = CANONICAL_MODELS[model_key]
-        sub_path = repo_root / meta["submission_file"]
+        sub_path = _resolve_contained_path(
+            repo_root,
+            str(meta["submission_file"]),
+            label=f"submission_file for {model_key}",
+        )
         submission = json.loads(sub_path.read_text(encoding="utf-8"))
 
         record = build_eee_record(
@@ -1233,9 +1278,17 @@ def export_all(
         seen_dirs.add((dev_dir, model_dir))
 
         file_uuid = str(uuid.uuid4())
-        target_dir = collection_dir / dev_dir / model_dir
+        target_dir = _resolve_contained_path(
+            collection_dir,
+            Path(dev_dir) / model_dir,
+            label=f"export target_dir for {model_key}",
+        )
         target_dir.mkdir(parents=True, exist_ok=True)
-        target_path = target_dir / f"{file_uuid}.json"
+        target_path = _resolve_contained_path(
+            collection_dir,
+            Path(dev_dir) / model_dir / f"{file_uuid}.json",
+            label=f"export target_path for {model_key}",
+        )
         if target_path.exists():
             raise FileExistsError(f"Refusing to overwrite {target_path}")
 

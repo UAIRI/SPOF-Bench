@@ -52,7 +52,29 @@ RMB_PER_USD = 7.25
 MODEL_DATE_PUBLISHED = "2026-12-15"
 
 _HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+_SAFE_SLUG_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")
 _CANONICAL_MODELS_CACHE: dict[str, tuple[str, str]] | None = None
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+
+# Fallback ZH strings for ARIA labels / note thumbnail alts in site/zh/index.html
+# (matches site/assets/i18n.js DICT.zh contract so rebuilds stay deterministic).
+_ZH_ARIA_FALLBACKS: dict[str, str] = {
+    "aria.heroXrayTabs": "首屏视图模式",
+    "aria.heroXraySvg": "SPOF-Bench 供应商依赖图：展示单点故障崩塌与隐蔽风险",
+    "aria.protocolTabs": "评测协议",
+    "aria.splitTabs": "基准切片",
+    "aria.xaxisTabs": "图表横轴指标",
+    "aria.paretoChart": "SPOF-Bench 二维帕累托图：对比各模型可靠性与净 ΔV",
+    "aria.paretoScroll": "二维帕累托图（可左右滚动）",
+    "aria.meth3dTabs": "3D 可视化模式",
+    "aria.pairFilterTabs": "成对比较筛选",
+    "aria.klineModeTabs": "轨迹图指标",
+    "aria.klineChart": "双模型跨周期轨迹对比图",
+    "aria.playStepper": "交互轮次进度",
+    "aria.noteThumb1": "上下文干扰与光学对比示意图",
+    "aria.noteThumb2": "快思考系统一与慢思考系统二路由对比示意图",
+    "aria.noteThumb3": "诊断到行动的网络断裂示意图",
+}
 
 
 def _load_canonical_models() -> dict[str, tuple[str, str]]:
@@ -209,6 +231,37 @@ def _esc(val: Any) -> str:
     return html.escape("" if val is None else str(val), quote=True)
 
 
+def _safe_jsonld_dumps(obj: Any) -> str:
+    """Serialize JSON-LD safely for inline <script type='application/ld+json'> embedding."""
+    raw = json.dumps(obj, indent=2, ensure_ascii=False)
+    return raw.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+
+
+def _validate_safe_slug(value: str, *, label: str) -> str:
+    if not value or ".." in value or not _SAFE_SLUG_RE.fullmatch(value):
+        raise ValueError(
+            f"Unsafe {label} {value!r}: must match {_SAFE_SLUG_RE.pattern!r} without '..'"
+        )
+    return value
+
+
+def _resolve_contained_path(
+    base_dir: Path, raw_path: Path | str, *, label: str
+) -> Path:
+    base_resolved = base_dir.resolve()
+    rel = Path(raw_path)
+    if rel.is_absolute():
+        raise ValueError(f"Unsafe {label} {raw_path!r}: absolute paths are not allowed")
+    resolved = (base_resolved / rel).resolve()
+    try:
+        resolved.relative_to(base_resolved)
+    except ValueError as exc:
+        raise ValueError(
+            f"Unsafe {label} {raw_path!r}: escapes base directory {base_resolved}"
+        ) from exc
+    return resolved
+
+
 def _safe_color(val: Any, fallback: str = "#60a5fa") -> str:
     s = str(val or "").strip()
     return s if _HEX_COLOR_RE.fullmatch(s) else fallback
@@ -280,21 +333,41 @@ def _resolve_submission_files(
             pass
 
     resolved: dict[str, str] = {}
+    cwd_base = Path.cwd().resolve()
     for m in models:
-        mkey = str(m["key"])
+        mkey = _validate_safe_slug(str(m["key"]), label="model key")
         if mkey in reg_map:
-            resolved[mkey] = reg_map[mkey]
+            reg_rel = reg_map[mkey]
+            # Validate containment under repo root or current working directory
+            try:
+                _resolve_contained_path(
+                    _REPO_ROOT, reg_rel, label=f"submission_file for {mkey}"
+                )
+            except ValueError:
+                _resolve_contained_path(
+                    cwd_base, reg_rel, label=f"submission_file for {mkey}"
+                )
+            resolved[mkey] = reg_rel
             continue
-        direct = submissions_dir / f"{mkey}.submission.json"
-        stripped = submissions_dir / f"{mkey.removesuffix('-dm')}.submission.json"
+        direct = _resolve_contained_path(
+            submissions_dir,
+            f"{mkey}.submission.json",
+            label=f"submission path for {mkey}",
+        )
+        stripped_key = _validate_safe_slug(
+            mkey.removesuffix("-dm"), label=f"stripped model key for {mkey}"
+        )
+        stripped = _resolve_contained_path(
+            submissions_dir,
+            f"{stripped_key}.submission.json",
+            label=f"submission path for {stripped_key}",
+        )
         if direct.is_file():
             resolved[mkey] = direct.as_posix()
         elif stripped.is_file():
             resolved[mkey] = stripped.as_posix()
         else:
-            resolved[mkey] = (
-                f"results/submissions/{mkey.removesuffix('-dm')}.submission.json"
-            )
+            resolved[mkey] = f"results/submissions/{stripped_key}.submission.json"
     return resolved
 
 
@@ -304,13 +377,58 @@ def _load_submission_item_dvs(
 ) -> dict[str, dict[str, float]]:
     """Map model key -> {item_id: delta_v} from compact submission JSONs."""
     result: dict[str, dict[str, float]] = {}
+    cwd_base = Path.cwd().resolve()
     for key, rel_path in submission_files_by_key.items():
-        candidates = [
-            Path(rel_path),
-            submissions_dir / Path(rel_path).name,
-            submissions_dir / f"{key}.submission.json",
-            submissions_dir / f"{key.removesuffix('-dm')}.submission.json",
-        ]
+        safe_key = _validate_safe_slug(str(key), label="model key")
+        stripped_key = _validate_safe_slug(
+            safe_key.removesuffix("-dm"), label=f"stripped model key for {safe_key}"
+        )
+        candidates: list[Path] = []
+        rel_obj = Path(rel_path)
+        if rel_obj.is_absolute():
+            # Allow paths already contained inside submissions_dir (e.g. tmp_path tests)
+            resolved_abs = rel_obj.resolve()
+            try:
+                resolved_abs.relative_to(submissions_dir.resolve())
+            except ValueError as exc:
+                raise ValueError(
+                    f"Unsafe submission_file {rel_path!r} for {safe_key}: outside {submissions_dir.resolve()}"
+                ) from exc
+            candidates.append(resolved_abs)
+        else:
+            candidates.append(
+                _resolve_contained_path(
+                    cwd_base, rel_path, label=f"submission_file for {safe_key}"
+                )
+            )
+            candidates.append(
+                _resolve_contained_path(
+                    _REPO_ROOT, rel_path, label=f"submission_file for {safe_key}"
+                )
+            )
+        candidates.append(
+            _resolve_contained_path(
+                submissions_dir,
+                _validate_safe_slug(
+                    rel_obj.name, label=f"submission filename for {safe_key}"
+                ),
+                label=f"submissions_dir file for {safe_key}",
+            )
+        )
+        candidates.append(
+            _resolve_contained_path(
+                submissions_dir,
+                f"{safe_key}.submission.json",
+                label=f"submission path for {safe_key}",
+            )
+        )
+        candidates.append(
+            _resolve_contained_path(
+                submissions_dir,
+                f"{stripped_key}.submission.json",
+                label=f"submission path for {stripped_key}",
+            )
+        )
         chosen = next((p for p in candidates if p.is_file()), None)
         if chosen is None:
             continue
@@ -1089,6 +1207,7 @@ def render_model_og_png(
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.patches import FancyBboxPatch
     from PIL import Image
 
@@ -1493,9 +1612,11 @@ def render_model_og_png(
         ha="right",
     )
 
-    fig.canvas.draw()
-    w_px, h_px = fig.canvas.get_width_height()
-    rgba = fig.canvas.buffer_rgba()
+    canvas = fig.canvas
+    canvas.draw()
+    w_px, h_px = canvas.get_width_height()
+    assert isinstance(canvas, FigureCanvasAgg)
+    rgba = canvas.buffer_rgba()
     img = Image.frombuffer(
         "RGBA", (int(w_px), int(h_px)), rgba, "raw", "RGBA", 0, 1
     ).convert("RGB")
@@ -1655,7 +1776,7 @@ def _render_nav_html(*, lang: str = "en") -> str:
         </a>
         <span class="brand-sep">/</span>
         <a class="brand" href="{home_href}">
-          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <img src="/favicon.svg" alt="" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
@@ -1683,8 +1804,8 @@ def _render_nav_html(*, lang: str = "en") -> str:
           <span>GitHub</span>
         </a>
         <div class="lang-switch" role="group" aria-label="{aria_lang}" data-i18n-aria-label="nav.ariaLangSwitch">
-          <button type="button" class="{en_cls}" data-lang="en" aria-pressed="{en_pressed}">EN</button>
-          <button type="button" class="{zh_cls}" data-lang="zh" aria-pressed="{zh_pressed}">中文</button>
+          <button type="button" class="{en_cls}" data-lang="en" lang="en" aria-pressed="{en_pressed}">EN</button>
+          <button type="button" class="{zh_cls}" data-lang="zh" lang="zh-Hans" aria-pressed="{zh_pressed}">中文</button>
         </div>
       </div>
     </div>
@@ -1889,8 +2010,8 @@ def render_model_html(
         MODEL_DATE_PUBLISHED if updated_date >= MODEL_DATE_PUBLISHED else updated_date
     )
 
-    org_ld_json = json.dumps(ORG_JSONLD, indent=2, ensure_ascii=False)
-    ld_json = json.dumps(
+    org_ld_json = _safe_jsonld_dumps(ORG_JSONLD)
+    ld_json = _safe_jsonld_dumps(
         {
             "@context": "https://schema.org",
             "@graph": [
@@ -1968,9 +2089,7 @@ def render_model_html(
                     ],
                 },
             ],
-        },
-        indent=2,
-        ensure_ascii=False,
+        }
     )
 
     # Split rows
@@ -2270,6 +2389,11 @@ def render_model_html(
         f"全部 {n_pairs} 组配对检验 →" if is_zh else f"All {n_pairs} pairwise tests →"
     )
     chart_head_txt = "可转载配对对比图" if is_zh else "Shareable comparison chart"
+    chart_alt_txt = (
+        f"{label} 与对照模型在 SPOF-Bench v0.7.0 Core Base-64 上的对比图"
+        if is_zh
+        else f"{label} vs peer models on SPOF-Bench v0.7.0 Core Base-64"
+    )
     dl_svg_txt = "下载 SVG" if is_zh else "Download SVG"
     dl_png_txt = "下载 PNG (2x)" if is_zh else "Download PNG (2x)"
     th_peer = "对照模型" if is_zh else "Comparison Peer"
@@ -2456,7 +2580,7 @@ def render_model_html(
             </div>
           </div>
           <div class="kumo-layer-primary flush" style="padding:14px;background:#0b0b0f;">
-            <img src="{_esc(chart_rel)}" alt="{_esc(label)} vs peer models on SPOF-Bench v0.7.0 Core Base-64" style="width:100%;max-width:860px;height:auto;display:block;margin:0 auto;" />
+            <img src="{_esc(chart_rel)}" alt="{_esc(chart_alt_txt)}" style="width:100%;max-width:860px;height:auto;display:block;margin:0 auto;" />
           </div>
         </div>
 
@@ -2603,8 +2727,8 @@ def render_models_index_html(
         for rank, m in enumerate(models, start=1)
     ]
 
-    org_ld_json = json.dumps(ORG_JSONLD, indent=2, ensure_ascii=False)
-    ld_json = json.dumps(
+    org_ld_json = _safe_jsonld_dumps(ORG_JSONLD)
+    ld_json = _safe_jsonld_dumps(
         {
             "@context": "https://schema.org",
             "@graph": [
@@ -2655,9 +2779,7 @@ def render_models_index_html(
                     ],
                 },
             ],
-        },
-        indent=2,
-        ensure_ascii=False,
+        }
     )
 
     rows_html: list[str] = []
@@ -2895,7 +3017,7 @@ def render_zh_home_html(
     )
 
     # 2. Localized JSON-LD referencing canonical organization / dataset entities
-    zh_ld_json = json.dumps(
+    zh_ld_json = _safe_jsonld_dumps(
         {
             "@context": "https://schema.org",
             "@graph": [
@@ -2973,17 +3095,16 @@ def render_zh_home_html(
                     ],
                 },
             ],
-        },
-        indent=2,
-        ensure_ascii=False,
+        }
     )
-    org_ld_json = json.dumps(ORG_JSONLD, indent=2, ensure_ascii=False)
+    org_ld_json = _safe_jsonld_dumps(ORG_JSONLD)
+    zh_jsonld_block = (
+        f'<script type="application/ld+json">\n{org_ld_json}\n  </script>\n'
+        f'  <script type="application/ld+json">\n{zh_ld_json}\n  </script>'
+    )
     out = re.sub(
         r'<script type="application/ld\+json">.*?</script>(?:\s*<script type="application/ld\+json">.*?</script>)*',
-        (
-            f'<script type="application/ld+json">\n{org_ld_json}\n  </script>\n'
-            f'  <script type="application/ld+json">\n{zh_ld_json}\n  </script>'
-        ),
+        lambda _: zh_jsonld_block,
         out,
         count=1,
         flags=re.S,
@@ -3021,12 +3142,40 @@ def render_zh_home_html(
     def _repl_aria(m: re.Match[str]) -> str:
         tag = m.group(0)
         key_m = re.search(r'data-i18n-aria-label="([^"]+)"', tag)
-        if key_m and key_m.group(1) in zh_dict:
-            val = _esc(zh_dict[key_m.group(1)])
-            tag = re.sub(r'aria-label="[^"]*"', f'aria-label="{val}"', tag, count=1)
+        if key_m:
+            raw_val = zh_dict.get(key_m.group(1)) or _ZH_ARIA_FALLBACKS.get(
+                key_m.group(1)
+            )
+            if raw_val is not None:
+                val = _esc(raw_val)
+                tag = re.sub(
+                    r'(?<=\s)aria-label="[^"]*"',
+                    lambda _: f'aria-label="{val}"',
+                    tag,
+                    count=1,
+                )
         return tag
 
-    out = re.sub(r"<[^>]+data-i18n-aria-label=\"[^\"]+\"[^>]*>", _repl_aria, out)
+    out = re.sub(r'<[^>]+data-i18n-aria-label="[^"]+"[^>]*>', _repl_aria, out)
+
+    def _repl_alt(m: re.Match[str]) -> str:
+        tag = m.group(0)
+        key_m = re.search(r'data-i18n-alt="([^"]+)"', tag)
+        if key_m:
+            raw_val = zh_dict.get(key_m.group(1)) or _ZH_ARIA_FALLBACKS.get(
+                key_m.group(1)
+            )
+            if raw_val is not None:
+                val = _esc(raw_val)
+                tag = re.sub(
+                    r'(?<=\s)alt="[^"]*"',
+                    lambda _: f'alt="{val}"',
+                    tag,
+                    count=1,
+                )
+        return tag
+
+    out = re.sub(r'<[^>]+data-i18n-alt="[^"]+"[^>]*>', _repl_alt, out)
 
     # 4. Static fallback table headers, model labels, and Quick Start label
     static_zh_swaps = [
@@ -3083,10 +3232,10 @@ def render_zh_home_html(
 
     # 6. Mark 中文 button active in static HTML
     out = out.replace(
-        '<button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>\n'
-        '          <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false">中文</button>',
-        '<button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>\n'
-        '          <button type="button" class="lang-btn active" data-lang="zh" aria-pressed="true">中文</button>',
+        '<button type="button" class="lang-btn active" data-lang="en" lang="en" aria-pressed="true">EN</button>\n'
+        '          <button type="button" class="lang-btn" data-lang="zh" lang="zh-Hans" aria-pressed="false">中文</button>',
+        '<button type="button" class="lang-btn" data-lang="en" lang="en" aria-pressed="false">EN</button>\n'
+        '          <button type="button" class="lang-btn active" data-lang="zh" lang="zh-Hans" aria-pressed="true">中文</button>',
         1,
     )
     return out
@@ -3257,16 +3406,24 @@ def build_all_model_pages(
 ) -> dict[str, Any]:
     """Generate EN/ZH per-model HTML pages, ZH home page, OG PNGs, JSON exports, SVG charts, and sitemap."""
     resolved_data_dir = data_dir if data_dir is not None else site_dir / "data"
-    resolved_replays = (
-        replays_data_path
-        if replays_data_path is not None
-        else resolved_data_dir / "replays_data.json"
-    )
-    resolved_notes_index = (
-        notes_index_path
-        if notes_index_path is not None
-        else resolved_data_dir / "notes" / "index.json"
-    )
+    if replays_data_path is not None:
+        resolved_replays = replays_data_path
+    else:
+        local_replays = resolved_data_dir / "replays_data.json"
+        resolved_replays = (
+            local_replays
+            if local_replays.is_file()
+            else _REPO_ROOT / "site" / "data" / "replays_data.json"
+        )
+    if notes_index_path is not None:
+        resolved_notes_index = notes_index_path
+    else:
+        local_notes_idx = resolved_data_dir / "notes" / "index.json"
+        resolved_notes_index = (
+            local_notes_idx
+            if local_notes_idx.is_file()
+            else _REPO_ROOT / "site" / "data" / "notes" / "index.json"
+        )
 
     models = list(benchmark_data.get("v07_models", []))
     fullctx_by_base: dict[str, dict[str, Any]] = {
@@ -3303,7 +3460,8 @@ def build_all_model_pages(
     zh_models_html_dir.mkdir(parents=True, exist_ok=True)
     models_json_dir.mkdir(parents=True, exist_ok=True)
     charts_dir.mkdir(parents=True, exist_ok=True)
-    og_dir.mkdir(parents=True, exist_ok=True)
+    if generate_og_pngs:
+        og_dir.mkdir(parents=True, exist_ok=True)
 
     llm_order = [str(m["key"]) for m in models if not m.get("is_decision_model")]
     dm_order = [str(m["key"]) for m in models if m.get("is_decision_model")]
@@ -3316,7 +3474,7 @@ def build_all_model_pages(
     directory_entries: list[dict[str, Any]] = []
 
     for rank_overall, model in enumerate(models, start=1):
-        mkey = str(model["key"])
+        mkey = _validate_safe_slug(str(model["key"]), label="model key")
         is_dm = bool(model.get("is_decision_model"))
         proto_list = dm_order if is_dm else llm_order
         rank_protocol = proto_list.index(mkey) + 1
@@ -3348,12 +3506,17 @@ def build_all_model_pages(
         svg_text = render_model_chart_svg(
             model, rank_overall, peers, baselines_by_key, canonical_url
         )
-        svg_path = charts_dir / f"{mkey}.svg"
+        svg_path = _resolve_contained_path(
+            charts_dir, f"{mkey}.svg", label="model SVG chart path"
+        )
         svg_path.write_text(svg_text, encoding="utf-8")
         written_svg.append(svg_path)
 
         # 2. Per-model 1200x630 PNG OG card (requires optional matplotlib + Pillow)
         if generate_og_pngs:
+            og_target = _resolve_contained_path(
+                og_dir, f"{mkey}.png", label="model OG PNG path"
+            )
             og_png_path = render_model_og_png(
                 model=model,
                 rank_overall=rank_overall,
@@ -3361,7 +3524,7 @@ def build_all_model_pages(
                 peers=peers,
                 baselines_by_key=baselines_by_key,
                 canonical_url=canonical_url,
-                out_path=og_dir / f"{mkey}.png",
+                out_path=og_target,
             )
             written_og_png.append(og_png_path)
 
@@ -3388,7 +3551,9 @@ def build_all_model_pages(
             "key_comparisons": peers,
             "citations": citations,
         }
-        json_path = models_json_dir / f"{mkey}.json"
+        json_path = _resolve_contained_path(
+            models_json_dir, f"{mkey}.json", label="model JSON path"
+        )
         json_path.write_text(
             json.dumps(
                 model_json_payload, indent=2, ensure_ascii=False, allow_nan=False
@@ -3414,7 +3579,9 @@ def build_all_model_pages(
             related_notes=notes_by_model.get(mkey, []),
             lang="en",
         )
-        html_path = models_html_dir / f"{mkey}.html"
+        html_path = _resolve_contained_path(
+            models_html_dir, f"{mkey}.html", label="EN model HTML path"
+        )
         html_path.write_text(en_page_html, encoding="utf-8")
         written_html.append(html_path)
 
@@ -3433,7 +3600,9 @@ def build_all_model_pages(
             related_notes=notes_by_model.get(mkey, []),
             lang="zh",
         )
-        zh_html_path = zh_models_html_dir / f"{mkey}.html"
+        zh_html_path = _resolve_contained_path(
+            zh_models_html_dir, f"{mkey}.html", label="ZH model HTML path"
+        )
         zh_html_path.write_text(zh_page_html, encoding="utf-8")
         written_zh_html.append(zh_html_path)
 
@@ -3579,6 +3748,11 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="Skip rewriting site/sitemap.xml.",
     )
+    parser.add_argument(
+        "--no-og-pngs",
+        action="store_true",
+        help="Skip generating 1200x630 PNG OpenGraph cards (no matplotlib/Pillow required).",
+    )
     args = parser.parse_args(argv)
 
     benchmark_data = json.loads(args.leaderboard.read_text(encoding="utf-8"))
@@ -3587,6 +3761,7 @@ def main(argv: list[str] | None = None) -> None:
         site_dir=args.site_dir,
         submissions_dir=args.submissions_dir,
         update_sitemap=not args.no_sitemap,
+        generate_og_pngs=not args.no_og_pngs,
     )
     print(
         f"Generated {len(summary['html_pages'])} EN + {len(summary['zh_html_pages'])} ZH model HTML pages + indices, "

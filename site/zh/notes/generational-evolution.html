@@ -134,7 +134,7 @@
         </a>
         <span class="brand-sep">/</span>
         <a class="brand" href="/zh">
-          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <img src="/favicon.svg" alt="" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
@@ -162,8 +162,8 @@
           <span>GitHub</span>
         </a>
         <div class="lang-switch" role="group" aria-label="语言切换" data-i18n-aria-label="nav.ariaLangSwitch">
-          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
-          <button type="button" class="lang-btn active" data-lang="zh" aria-pressed="true">中文</button>
+          <button type="button" class="lang-btn" data-lang="en" lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn active" data-lang="zh" lang="zh-Hans" aria-pressed="true">中文</button>
         </div>
       </div>
     </div>
@@ -225,7 +225,6 @@
         <p>很多 Agent 基准噪声太大，只有隔代大模型才能测出显著差异。TypeSafe 的两个相邻小版本 <a href="/zh/models/jev-1.13.0-dm">Jev-1.13.0</a> 和 <a href="/zh/models/jev-1.14.0-dm">Jev-1.14.0</a> 检验了 SPOF-Bench 的分辨率。</p>
         <p>两者都还在亏损区间，且参数体系相同，但同局配对检验干净利落地测出了 <code>+$104.1k ± 18.4k</code> 的进步（<code>t = +5.66</code>，<code>p &lt; 10^-6</code>，46 胜 18 负）。原因一目了然：<code>1.13.0</code> 过于僵硬，真双备签约率只有 <code>6.7%</code>，几乎把所有好坏合同全拒之门外；<code>1.14.0</code> 把真双备签约率提升到 <code>16.6%</code>，开始在低风险单上正常赚取保费。哪怕是尚未跨过盈亏线的小版本迭代，同种子配对设计也能把它的改进幅度精确量化出来。</p>
           </div>
-          
         </div>
       </div>
     </article>

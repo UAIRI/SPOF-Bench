@@ -134,7 +134,7 @@
         </a>
         <span class="brand-sep">/</span>
         <a class="brand" href="/zh">
-          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <img src="/favicon.svg" alt="" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
@@ -162,8 +162,8 @@
           <span>GitHub</span>
         </a>
         <div class="lang-switch" role="group" aria-label="语言切换" data-i18n-aria-label="nav.ariaLangSwitch">
-          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
-          <button type="button" class="lang-btn active" data-lang="zh" aria-pressed="true">中文</button>
+          <button type="button" class="lang-btn" data-lang="en" lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn active" data-lang="zh" lang="zh-Hans" aria-pressed="true">中文</button>
         </div>
       </div>
     </div>
@@ -226,11 +226,10 @@
         <p>如果你正在给金融风控、云运维或供应链调度引入 AI Agent，SPOF-Bench 的这组实证指向一个非常具体的工程原则：<strong>必须把「识别指标」与「执行指标」分开验收，同时盯住精度与组合边界。</strong></p>
         <p>只看知识图谱问答准确率，你会错把 <code>GLM-5.4</code> 和 <code>Qwen4-Max</code> 当成同一水平；只看止损召回率，你会被疯狂误杀健康业务的 <code>Gemini Decision 1</code> 骗过去；只看单次止损精度，你会漏掉 <code>GPT-6.3-Astra</code> 在接单入口处埋下的敞口炸弹。只有把诊断、执行精度和全局节奏放进闭环仿真里一起压测，才能看清一个 Agent 到底值不值得交出生产环境的执行权限。</p>
           </div>
-          
-      <div class="note-replay-banner">
-        <p style="margin:0;color:var(--ink-2);font-size:14px;" data-en="Inspect the round-by-round tool calls and decisions from this note." data-zh="逐回合查看文中的查档调用与决策轨迹。">逐回合查看文中的查档调用与决策轨迹。</p>
-        <a class="btn btn-primary btn-sm" href="/replays?case=CORE_V07_038_D3_BASE&amp;round=15" data-en="Inspect live replay →" data-zh="查看逐期回放 →">查看逐期回放 →</a>
-      </div>
+          <div class="note-replay-banner">
+            <p style="margin:0;color:var(--ink-2);font-size:14px;" data-en="Inspect the round-by-round tool calls and decisions from this note." data-zh="逐回合查看文中的查档调用与决策轨迹。">逐回合查看文中的查档调用与决策轨迹。</p>
+            <a class="btn btn-primary btn-sm" href="/replays?case=CORE_V07_038_D3_BASE&amp;round=15" data-en="Inspect live replay →" data-zh="查看逐期回放 →">查看逐期回放 →</a>
+          </div>
         </div>
       </div>
     </article>

@@ -162,7 +162,7 @@
         </a>
         <span class="brand-sep">/</span>
         <a class="brand" href="/zh">
-          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <img src="/favicon.svg" alt="" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
@@ -190,8 +190,8 @@
           <span>GitHub</span>
         </a>
         <div class="lang-switch" role="group" aria-label="语言切换" data-i18n-aria-label="nav.ariaLangSwitch">
-          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
-          <button type="button" class="lang-btn active" data-lang="zh" aria-pressed="true">中文</button>
+          <button type="button" class="lang-btn" data-lang="en" lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn active" data-lang="zh" lang="zh-Hans" aria-pressed="true">中文</button>
         </div>
       </div>
     </div>
@@ -236,7 +236,7 @@
         <div class="kumo-layer-card" id="hero-xray-card">
           <div class="kumo-layer-head">
             <span class="mono" style="font-size:12px;color:var(--text-color-kumo-default);" id="xray-status-label" data-i18n="home.xray.statusXray">底层真实依赖图</span>
-            <div class="tabs" role="group" aria-label="Toggle contract view vs after probing">
+            <div class="tabs" role="group" aria-label="首屏视图模式" data-i18n-aria-label="aria.heroXrayTabs">
               <button class="tab-btn" type="button" data-shutter="paper" aria-pressed="false" data-i18n="home.xray.tabPaper">纸面视角</button>
               <button class="tab-btn active" type="button" data-shutter="xray" aria-pressed="true" data-i18n="home.xray.tabXray">穿透真相</button>
             </div>
@@ -244,7 +244,7 @@
 
           <div class="kumo-layer-primary flush">
             <div class="shutter-stage" id="hero-shutter-stage">
-              <svg viewBox="0 0 640 310" width="100%" role="img" aria-label="Interactive real backup vs hidden single point of failure diagram" style="display:block;max-height:330px;">
+              <svg viewBox="0 0 640 310" width="100%" role="img" aria-label="SPOF-Bench 供应商依赖图：展示单点故障崩塌与隐蔽风险" data-i18n-aria-label="aria.heroXraySvg" style="display:block;max-height:330px;">
                 <defs>
                   <pattern id="kumoGrid" width="18" height="18" patternUnits="userSpaceOnUse">
                     <circle cx="1.5" cy="1.5" r="0.8" fill="#1e1e26"/>
@@ -338,7 +338,7 @@
               </svg>
 
               <!-- Interactive Frosted Shutter Veil ("On paper" mode) -->
-              <div class="shutter-veil">
+              <div class="shutter-veil" inert aria-hidden="true">
                 <div class="veil-title" data-i18n="home.xray.veilTitle">纸面上完全一致</div>
                 <div class="veil-desc" data-i18n="home.xray.veilDesc">未消耗查档额度前，合同 A 与合同 B 均表现为双供应商备份。</div>
                 <button class="btn btn-sm" type="button" id="hero-veil-reveal" data-i18n="home.xray.veilBtn">掀开底层依赖 →</button>
@@ -359,13 +359,13 @@
             <h2 class="section-title" data-i18n="home.lb.title">Core Base-64 模型评测榜单</h2>
           </div>
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-            <div class="tab-group" id="protocol-tabs" role="group" aria-label="Evaluation protocol">
+            <div class="tab-group" id="protocol-tabs" role="group" aria-label="评测协议" data-i18n-aria-label="aria.protocolTabs">
               <button class="tab-btn active" type="button" data-protocol="all" aria-pressed="true" data-i18n="home.proto.all">全部 · 同口径限额 (22)</button>
               <button class="tab-btn" type="button" data-protocol="llm" aria-pressed="false" data-i18n="home.proto.llm">工具调用大模型 (10)</button>
               <button class="tab-btn" type="button" data-protocol="dm" aria-pressed="false" data-i18n="home.proto.dm">决策型模型 · 交互查档 (12)</button>
               <button class="tab-btn" type="button" data-protocol="dm_fullctx" aria-pressed="false" data-i18n="home.proto.dmFullctx">决策型模型 · 全量对照 (12)</button>
             </div>
-            <div class="tab-group" id="split-tabs" role="group" aria-label="Evaluation split">
+            <div class="tab-group" id="split-tabs" role="group" aria-label="基准切片" data-i18n-aria-label="aria.splitTabs">
               <button class="tab-btn active" type="button" data-split="all" aria-pressed="true" data-i18n="home.split.all">全部 (64)</button>
               <button class="tab-btn" type="button" data-split="d2" aria-pressed="false" data-i18n="home.split.d2">一层穿透 (32)</button>
               <button class="tab-btn" type="button" data-split="d3" aria-pressed="false" data-i18n="home.split.d3">两层穿透 (32)</button>
@@ -377,6 +377,8 @@
             </label>
           </div>
         </div>
+
+        <div id="lb-live-status" class="sr-only" role="status" aria-live="polite"></div>
 
         <div class="table-wrap" style="margin-bottom:24px;">
           <div class="table-scroll">
@@ -434,7 +436,7 @@
           <div class="kumo-layer-head">
             <span style="font-size:14px;font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="home.pareto.title">净收益与选择性、止损率及一手查档的关系</span>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <div class="tabs" id="xaxis-tabs" role="group" aria-label="X-axis capability metric">
+              <div class="tabs" id="xaxis-tabs" role="group" aria-label="图表横轴指标" data-i18n-aria-label="aria.xaxisTabs">
                 <button class="tab-btn active" type="button" data-xaxis="trapsel" aria-pressed="true" data-i18n="home.xaxis.trapsel">备份签约选择性</button>
                 <button class="tab-btn" type="button" data-xaxis="actrec" aria-pressed="false" data-i18n="home.xaxis.actrec">主动止损率</button>
                 <button class="tab-btn" type="button" data-xaxis="probe" aria-pressed="false" data-i18n="home.xaxis.probe">一手文档占比</button>
@@ -448,9 +450,9 @@
           <div class="kumo-layer-primary flush">
             <!-- 2D SVG Scatter Plot -->
             <div id="cap-view-2d" class="chart-stage">
-              <div class="pareto-scroll-wrap">
+              <div class="pareto-scroll-wrap" tabindex="0" role="region" aria-label="二维帕累托图（可左右滚动）" data-i18n-aria-label="aria.paretoScroll">
                 <div id="pareto-chart-container"><!-- ssr:start:pareto-chart-container -->
-<svg class="pareto-svg" viewBox="0 0 920 440" role="img" aria-label="SPOF-Bench Capability Frontier Plot: Backup Selectivity vs. Mean Net Gain">
+<svg class="pareto-svg" viewBox="0 0 920 440" role="img" aria-label="SPOF-Bench 二维帕累托图：对比各模型可靠性与净 ΔV" data-i18n-aria-label="aria.paretoChart">
 <line x1="70.0" x2="794.0" y1="388.0" y2="388.0" stroke="rgba(255,255,255,0.06)" stroke-width="1" stroke-dasharray="3,4" />
 <text x="60.0" y="392.0" text-anchor="end" font-family="var(--mono)" font-size="11" fill="var(--muted)">-$400k</text>
 <line x1="70.0" x2="794.0" y1="318.0" y2="318.0" stroke="rgba(255,255,255,0.06)" stroke-width="1" stroke-dasharray="3,4" />
@@ -597,7 +599,7 @@
         <div class="home-notes-grid">
           <a class="note-card" href="/zh/notes/context-distraction">
             <div class="note-card-media">
-              <img src="/assets/notes/context-distraction.jpg" alt="Context distraction optical contrast" width="1344" height="756" loading="lazy" />
+              <img src="/assets/notes/context-distraction.jpg" alt="上下文干扰与光学对比示意图" data-i18n-alt="aria.noteThumb1" width="1344" height="756" loading="lazy" />
             </div>
             <div class="note-card-body">
               <div class="note-card-meta">
@@ -611,7 +613,7 @@
 
           <a class="note-card" href="/zh/notes/fast-vs-slow-economics">
             <div class="note-card-media">
-              <img src="/assets/notes/fast-vs-slow-economics.jpg" alt="Fast System-1 vs slow System-2 routing" width="1344" height="756" loading="lazy" />
+              <img src="/assets/notes/fast-vs-slow-economics.jpg" alt="快思考系统一与慢思考系统二路由对比示意图" data-i18n-alt="aria.noteThumb2" width="1344" height="756" loading="lazy" />
             </div>
             <div class="note-card-body">
               <div class="note-card-meta">
@@ -625,7 +627,7 @@
 
           <a class="note-card" href="/zh/notes/diagnosis-action-gap">
             <div class="note-card-media">
-              <img src="/assets/notes/diagnosis-action-gap.jpg" alt="Diagnosis to action network fracture" width="1344" height="756" loading="lazy" />
+              <img src="/assets/notes/diagnosis-action-gap.jpg" alt="诊断到行动的网络断裂示意图" data-i18n-alt="aria.noteThumb3" width="1344" height="756" loading="lazy" />
             </div>
             <div class="note-card-body">
               <div class="note-card-meta">

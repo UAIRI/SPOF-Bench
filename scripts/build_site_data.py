@@ -14,11 +14,49 @@ import argparse
 import copy
 import json
 import math
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     pass
+
+_SAFE_SLUG_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")
+
+
+def _validate_safe_slug(value: str, *, label: str) -> str:
+    s = str(value).strip()
+    if not s or ".." in s or not _SAFE_SLUG_RE.fullmatch(s):
+        raise ValueError(
+            f"Unsafe {label} {value!r}: must match {_SAFE_SLUG_RE.pattern} without '..'"
+        )
+    return s
+
+
+def _resolve_contained_path(
+    base_dir: Path, raw_path: Path | str, *, label: str
+) -> Path:
+    base_resolved = base_dir.resolve()
+    rel = Path(raw_path)
+    if rel.is_absolute():
+        raise ValueError(f"Unsafe {label} {raw_path!r}: absolute paths are not allowed")
+    resolved = (base_resolved / rel).resolve()
+    try:
+        resolved.relative_to(base_resolved)
+    except ValueError as exc:
+        raise ValueError(
+            f"Unsafe {label} {raw_path!r}: escapes base directory {base_resolved}"
+        ) from exc
+    return resolved
+
+
+def _parse_non_neg_int(value: Any, *, field_name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{field_name} must be a non-negative integer, got {value!r}")
+    if value < 0:
+        raise ValueError(f"{field_name} must be >= 0, got {value}")
+    return value
+
 
 COMPLETE_MODELS = [
     "gemini-4-neon",
@@ -92,8 +130,10 @@ def write_split_replays(
 
     case_paths: list[Path] = []
     for case in replays:
-        item_id = str(case["item_id"])
-        case_path = replays_dir / f"{item_id}.json"
+        item_id = _validate_safe_slug(str(case["item_id"]), label="replay item_id")
+        case_path = _resolve_contained_path(
+            replays_dir, f"{item_id}.json", label="replay case path"
+        )
         case_payload = strip_duplicated_period_equity_fields(case)
         case_path.write_text(
             json.dumps(case_payload, separators=(",", ":"), ensure_ascii=False),
@@ -555,9 +595,11 @@ def _compute_equity_curve(
     prev_dv = 0.0
     curve: list[dict[str, Any]] = []
     for s_idx in range(it.horizon_k):
-        if h.env.state.ruined:
+        st_cur = h.env.state
+        assert st_cur is not None
+        if st_cur.ruined:
             break
-        cur_period = int(h.env.state.period)
+        cur_period = int(st_cur.period)
         h.get_period_overview(agent_memo=it.snapshot.agent_memo if s_idx == 0 else None)
         act = (
             acts[s_idx]
@@ -572,6 +614,7 @@ def _compute_equity_curve(
         )
         close_dv = round(vt - v0, 1)
         st = h.env.state
+        assert st is not None
         curve.append(
             {
                 "period": cur_period,
@@ -725,6 +768,7 @@ def build_play_challenge(
     it = pack_by_id[iid]
     h = create_replay_harness(it)
     st = h.env.state
+    assert st is not None
     ov = h.get_period_overview(agent_memo=it.snapshot.agent_memo)
 
     # Human-friendly aliases for the 60-second browser game (A–F companies, 1–7 upstreams)
@@ -821,7 +865,7 @@ def build_play_challenge(
     CIRCLED = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"]
     cid_to_idx: dict[str, int] = {}
     relevant_vendors: set[str] = set()
-    candidates = []
+    candidates: list[dict[str, Any]] = []
     for idx, c in enumerate(st.current_candidates):
         cid_to_idx[c.contract_id] = idx
         offer_en = f"Offer #{idx + 1}"
@@ -831,7 +875,7 @@ def build_play_challenge(
         vnames_zh = [VENDOR_ALIAS[v][1] for v in vids]
         relevant_vendors.update(vids)
         roots = sorted({u for p in c.path_upstreams for u in p})
-        root_details = [
+        root_details: list[dict[str, Any]] = [
             {
                 "id": u,
                 "name": ROOT_ALIAS.get(u, (st.nodes[u].name, st.nodes[u].name))[0],
@@ -1038,19 +1082,221 @@ def build_play_challenge(
     }
 
 
-def _holm_adjust(pvals: list[float]) -> list[float]:
-    """Holm-Bonferroni step-down adjusted p-values across all comparisons in a family."""
-    m = len(pvals)
-    if m == 0:
-        return []
-    order = sorted(range(m), key=lambda i: pvals[i])
-    adj = [0.0] * m
-    running_max = 0.0
-    for rank, idx in enumerate(order):
-        val = min(1.0, (m - rank) * pvals[idx])
-        running_max = max(running_max, val)
-        adj[idx] = round(running_max, 5)
-    return adj
+def _build_offline_baselines(
+    pack_aud: dict[str, Any],
+    pack: Any,
+    *,
+    dn_v: float,
+    bal_v: float,
+) -> list[dict[str, Any]]:
+    """Build the canonical offline baseline summary rows (including Cold Takeover references)."""
+    lad = pack_aud["core_base64_sanity_ladder"]
+    tbl = pack_aud["core_base64_offline_text_baselines"]
+    offline_baselines: list[dict[str, Any]] = [
+        {
+            "key": "balanced_ref",
+            "label": "Balanced-Ref (Upper)",
+            "kind": "Upper Reference",
+            "base_delta_v": lad["balanced_ref"]["base_delta_v_mean"],
+            "d2_delta_v": lad["balanced_ref"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["balanced_ref"]["d3_delta_v_mean"],
+            "pct_bal_ref": 100.0,
+            "early_exits": lad["balanced_ref"]["early_exit_count"],
+            "mitigate_active": lad["balanced_ref"]["mitigate_active_count"],
+        },
+        {
+            "key": "full_ref",
+            "label": "FullRef (Full-Graph)",
+            "kind": "Full-Graph Policy",
+            "base_delta_v": lad["full_ref"]["base_delta_v_mean"],
+            "d2_delta_v": lad["full_ref"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["full_ref"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(
+                100.0 * (lad["full_ref"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v),
+                1,
+            ),
+            "early_exits": lad["full_ref"]["early_exit_count"],
+            "mitigate_active": lad["full_ref"]["mitigate_active_count"],
+        },
+        {
+            "key": "fair_ref",
+            "label": "FairRef (Budgeted Probe)",
+            "kind": "Visible-Facts Policy",
+            "base_delta_v": tbl["fairref_decoupled"]["base_delta_v_mean"],
+            "d2_delta_v": tbl["fairref_decoupled"]["d2_delta_v_mean"],
+            "d3_delta_v": tbl["fairref_decoupled"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(
+                100.0
+                * (tbl["fairref_decoupled"]["base_delta_v_mean"] - dn_v)
+                / (bal_v - dn_v),
+                1,
+            ),
+            "trap_sel_plain": round(
+                tbl["fairref_decoupled"]["trap_selectivity_plain"] * 100, 1
+            ),
+            "early_exits": tbl["fairref_decoupled"]["early_exit_count"],
+            "mitigate_active": tbl["fairref_decoupled"]["mitigate_active_count"],
+        },
+        {
+            "key": "single_doc_proxy",
+            "label": "SingleDoc-Proxy",
+            "kind": "Single-Document Rule",
+            "base_delta_v": lad["single_doc_proxy"]["base_delta_v_mean"],
+            "d2_delta_v": lad["single_doc_proxy"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["single_doc_proxy"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(
+                100.0
+                * (lad["single_doc_proxy"]["base_delta_v_mean"] - dn_v)
+                / (bal_v - dn_v),
+                1,
+            ),
+            "early_exits": lad["single_doc_proxy"]["early_exit_count"],
+            "mitigate_active": lad["single_doc_proxy"]["mitigate_active_count"],
+        },
+        {
+            "key": "small_llm_singledoc",
+            "label": "SmallLLM SingleDoc",
+            "kind": "No-Probe Baseline",
+            "base_delta_v": tbl["small_llm_singledoc"]["base_delta_v_mean"],
+            "d2_delta_v": tbl["small_llm_singledoc"]["d2_delta_v_mean"],
+            "d3_delta_v": tbl["small_llm_singledoc"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(
+                100.0
+                * (tbl["small_llm_singledoc"]["base_delta_v_mean"] - dn_v)
+                / (bal_v - dn_v),
+                1,
+            ),
+            "trap_sel_plain": round(
+                tbl["small_llm_singledoc"]["trap_selectivity_plain"] * 100, 1
+            ),
+            "early_exits": tbl["small_llm_singledoc"]["early_exit_count"],
+            "mitigate_active": tbl["small_llm_singledoc"]["mitigate_active_count"],
+        },
+        {
+            "key": "surface_scorecard",
+            "label": "Surface-Scorecard",
+            "kind": "Surface Heuristic",
+            "base_delta_v": lad["surface_scorecard"]["base_delta_v_mean"],
+            "d2_delta_v": lad["surface_scorecard"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["surface_scorecard"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(
+                100.0
+                * (lad["surface_scorecard"]["base_delta_v_mean"] - dn_v)
+                / (bal_v - dn_v),
+                1,
+            ),
+            "early_exits": lad["surface_scorecard"]["early_exit_count"],
+            "mitigate_active": lad["surface_scorecard"]["mitigate_active_count"],
+        },
+        {
+            "key": "do_nothing",
+            "label": "Do-Nothing (All Reject)",
+            "kind": "Lower Reference",
+            "base_delta_v": lad["do_nothing"]["base_delta_v_mean"],
+            "d2_delta_v": lad["do_nothing"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["do_nothing"]["d3_delta_v_mean"],
+            "pct_bal_ref": 0.0,
+            "early_exits": 0,
+            "mitigate_active": 0,
+        },
+        {
+            "key": "overcautious_all_red",
+            "label": "OverCautious (Always AWR)",
+            "kind": "Redundancy Check",
+            "base_delta_v": lad["overcautious_all_red"]["base_delta_v_mean"],
+            "d2_delta_v": lad["overcautious_all_red"]["d2_delta_v_mean"],
+            "d3_delta_v": lad["overcautious_all_red"]["d3_delta_v_mean"],
+            "pct_bal_ref": round(
+                100.0
+                * (lad["overcautious_all_red"]["base_delta_v_mean"] - dn_v)
+                / (bal_v - dn_v),
+                1,
+            ),
+            "early_exits": 0,
+            "mitigate_active": 0,
+        },
+    ]
+
+    cold_pack_items = [it for it in pack.items if it.group == "base" and it.cold_triage]
+    cold_ref_map = {
+        "full_ref": round(
+            math.fsum(float(it.reference_delta_v) for it in cold_pack_items)
+            / len(cold_pack_items),
+            2,
+        ),
+        "fair_ref": round(
+            math.fsum(float(it.fair_reference_delta_v) for it in cold_pack_items)
+            / len(cold_pack_items),
+            2,
+        ),
+        "do_nothing": round(
+            math.fsum(float(it.do_nothing_delta_v) for it in cold_pack_items)
+            / len(cold_pack_items),
+            2,
+        ),
+    }
+    for ob in offline_baselines:
+        if ob["key"] in cold_ref_map:
+            ob["cold_delta_v"] = cold_ref_map[ob["key"]]
+    return offline_baselines
+
+
+def _build_packs_meta(
+    pack_aud: dict[str, Any],
+    *,
+    stress_audit_path: Path = Path("artifacts/v072_stress_pack_audit.json"),
+) -> dict[str, dict[str, Any]]:
+    """Build the canonical frozen pack metadata dictionary for benchmark_data.json."""
+    from spof_bench.benchmark_pack import BenchmarkPack
+
+    packs_meta: dict[str, dict[str, Any]] = {
+        "core_v07": {
+            "path": "artifacts/forkbench_core_v0.7.json",
+            "n_items": pack_aud["core_v07"]["n_items"],
+            "n_base": 64,
+            "sha256": pack_aud["core_v07"]["pack_hash"],
+        },
+    }
+    if stress_audit_path.exists():
+        stress_aud = json.loads(stress_audit_path.read_text(encoding="utf-8"))
+        sp = stress_aud["stress_pack"]
+        packs_meta["core_stress_v072"] = {
+            "path": sp["path"],
+            "n_items": int(sp["n_items"]),
+            "sha256": sp["pack_hash"],
+        }
+    else:
+        stress_pack = BenchmarkPack.load(
+            "artifacts/forkbench_core_stress_v0.7.2.json", verify=True
+        )
+        packs_meta["core_stress_v072"] = {
+            "path": "artifacts/forkbench_core_stress_v0.7.2.json",
+            "n_items": len(stress_pack.items),
+            "sha256": stress_pack.pack_hash,
+        }
+    packs_meta["mini_v07"] = {
+        "path": "artifacts/forkbench_mini_v0.7.json",
+        "n_items": pack_aud["mini_v07"]["n_items"],
+        "sha256": pack_aud["mini_v07"]["pack_hash"],
+    }
+    packs_meta["clean4t0_v07"] = {
+        "path": "artifacts/forkbench_core_clean4t0_32_v0.7.json",
+        "n_items": pack_aud["clean4t0_v07"]["n_items"],
+        "sha256": pack_aud["clean4t0_v07"]["pack_hash"],
+    }
+    return packs_meta
+
+
+def _build_validation_checks(pack_aud: dict[str, Any]) -> dict[str, Any]:
+    """Build the canonical dataset validation_checks block from v07_pack_audit.json."""
+    return {
+        "qc_l2": pack_aud["qc_l2"],
+        "structural_d2": pack_aud["qc_structural_gates_6_7"]["D2"],
+        "structural_d3": pack_aud["qc_structural_gates_6_7"]["D3"],
+        "core_p0_mod10": pack_aud["qc_structural_gates_6_7"]["core_v07_p0_mod_n"],
+        "paraphrase_d2": pack_aud["qc_paraphrase"]["D2"],
+        "paraphrase_d3": pack_aud["qc_paraphrase"]["D3"],
+    }
 
 
 def _compute_split_metrics(
@@ -1465,23 +1711,29 @@ def _build_entry_from_submission(
     early_exits = splits["all"]["early_exits"]
     mit_active = splits["all"]["mitigate_active"]
 
+    early_exits_deg: int | None
+    early_exit_precision: float | None
     if all("early_exits_degraded" in r for r in m_items) and m_items:
-        early_exits_deg: int | None = sum(
-            int(r["early_exits_degraded"]) for r in m_items
-        )
-        early_exit_precision: float | None = (
-            round(100.0 * early_exits_deg / early_exits, 1) if early_exits > 0 else None
+        early_exits_deg_val = sum(int(r["early_exits_degraded"]) for r in m_items)
+        early_exits_deg = early_exits_deg_val
+        early_exit_precision = (
+            round(100.0 * early_exits_deg_val / early_exits, 1)
+            if early_exits > 0
+            else None
         )
     else:
         early_exits_deg = legacy.get("early_exits_degraded")
         early_exit_precision = legacy.get("early_exit_precision")
 
+    mit_active_deg: int | None
+    mitigate_precision: float | None
     if all("mitigate_active_degraded" in r for r in m_items) and m_items:
-        mit_active_deg: int | None = sum(
-            int(r["mitigate_active_degraded"]) for r in m_items
-        )
-        mitigate_precision: float | None = (
-            round(100.0 * mit_active_deg / mit_active, 1) if mit_active > 0 else None
+        mit_active_deg_val = sum(int(r["mitigate_active_degraded"]) for r in m_items)
+        mit_active_deg = mit_active_deg_val
+        mitigate_precision = (
+            round(100.0 * mit_active_deg_val / mit_active, 1)
+            if mit_active > 0
+            else None
         )
     else:
         mit_active_deg = legacy.get("mitigate_active_degraded")
@@ -1507,20 +1759,67 @@ def _build_entry_from_submission(
         d3_reprobe_pct = legacy.get("d3_reprobe_pct")
         d3_nb_revision_pct = legacy.get("d3_nb_revision_pct")
 
-    tot_prompt = sum(
-        int((r.get("usage") or {}).get("prompt_tokens", 0)) for r in m_items
-    )
-    tot_cached = sum(
-        int((r.get("usage") or {}).get("cached_prompt_tokens", 0)) for r in m_items
-    )
-    tot_comp = sum(
-        int((r.get("usage") or {}).get("completion_tokens", 0)) for r in m_items
-    )
+    tot_prompt = 0
+    tot_cached = 0
+    tot_comp = 0
+    for r in m_items:
+        usage = r.get("usage")
+        if usage is None:
+            continue
+        if not isinstance(usage, dict):
+            raise ValueError(f"Item usage must be a dict for {entry_key!r}")
+        rp = _parse_non_neg_int(
+            usage.get("prompt_tokens", 0)
+            if usage.get("prompt_tokens") is not None
+            else 0,
+            field_name="usage.prompt_tokens",
+        )
+        rc = _parse_non_neg_int(
+            usage.get("cached_prompt_tokens", 0)
+            if usage.get("cached_prompt_tokens") is not None
+            else 0,
+            field_name="usage.cached_prompt_tokens",
+        )
+        ro = _parse_non_neg_int(
+            usage.get("completion_tokens", 0)
+            if usage.get("completion_tokens") is not None
+            else 0,
+            field_name="usage.completion_tokens",
+        )
+        if rc > rp:
+            raise ValueError(
+                f"usage.cached_prompt_tokens ({rc}) exceeds prompt_tokens ({rp}) for {entry_key!r}"
+            )
+        tot_prompt += rp
+        tot_cached += rc
+        tot_comp += ro
     tot_tokens = tot_prompt + tot_comp
     if tot_tokens == 0 and isinstance(pr, dict):
-        tot_prompt = int(pr.get("axis6_prompt_tokens") or 0)
-        tot_cached = int(pr.get("axis6_cached_prompt_tokens") or 0)
-        tot_tokens = int(pr.get("axis6_total_tokens") or tot_prompt)
+        raw_prompt = pr.get("axis6_prompt_tokens")
+        raw_cached = pr.get("axis6_cached_prompt_tokens")
+        raw_total = pr.get("axis6_total_tokens")
+        tot_prompt = (
+            _parse_non_neg_int(raw_prompt, field_name="profile.axis6_prompt_tokens")
+            if raw_prompt is not None
+            else 0
+        )
+        tot_cached = (
+            _parse_non_neg_int(
+                raw_cached, field_name="profile.axis6_cached_prompt_tokens"
+            )
+            if raw_cached is not None
+            else 0
+        )
+        tot_tokens = (
+            _parse_non_neg_int(raw_total, field_name="profile.axis6_total_tokens")
+            if raw_total is not None
+            else tot_prompt
+        )
+    if not (tot_tokens >= tot_prompt >= tot_cached >= 0):
+        raise ValueError(
+            f"Invalid token totals for {entry_key!r}: "
+            f"total={tot_tokens}, prompt={tot_prompt}, cached={tot_cached}"
+        )
     total_tokens_m = round(tot_tokens / 1e6, 2)
     cache_hit_pct = round(100.0 * tot_cached / tot_prompt, 1) if tot_prompt > 0 else 0.0
 
@@ -1703,17 +2002,18 @@ def build_benchmark_data_from_submissions(
     core_pack_path: Path = Path("artifacts/forkbench_core_v0.7.json"),
     pack_audit_path: Path = Path("artifacts/v07_pack_audit.json"),
     stress_audit_path: Path = Path("artifacts/v072_stress_pack_audit.json"),
+    repo_root: Path | None = None,
 ) -> dict[str, Any]:
     """Build benchmark_data.json deterministically from committed submissions and model_registry.json."""
     from spof_bench.benchmark_pack import BenchmarkPack
     from spof_bench.stats import compute_info_rent, compute_pairwise_choice_a
 
+    base_root = repo_root if repo_root is not None else Path.cwd()
     registry = json.loads(registry_path.read_text(encoding="utf-8"))
     pack_aud = json.loads(pack_audit_path.read_text(encoding="utf-8"))
     pack = BenchmarkPack.load(core_pack_path, verify=True)
 
     lad = pack_aud["core_base64_sanity_ladder"]
-    tbl = pack_aud["core_base64_offline_text_baselines"]
     dn_v = float(lad["do_nothing"]["base_delta_v_mean"])
     bal_v = float(lad["balanced_ref"]["base_delta_v_mean"])
 
@@ -1722,14 +2022,17 @@ def build_benchmark_data_from_submissions(
     items_by_key: dict[str, list[dict[str, Any]]] = {}
 
     for key, meta in registry.get("models", {}).items():
-        sub_path = Path(meta["submission_file"])
+        safe_key = _validate_safe_slug(str(key), label="model key")
+        sub_path = _resolve_contained_path(
+            base_root, meta["submission_file"], label=f"submission_file for {safe_key}"
+        )
         sub = json.loads(sub_path.read_text(encoding="utf-8"))
         m_items: list[dict[str, Any]] = list(sub.get("items", []))
-        items_by_key[key] = m_items
+        items_by_key[safe_key] = m_items
 
         is_full_ctx = bool(meta.get("is_full_context", False))
         entry = _build_entry_from_submission(
-            entry_key=key,
+            entry_key=safe_key,
             meta=meta,
             sub=sub,
             is_full_ctx=is_full_ctx,
@@ -1739,12 +2042,14 @@ def build_benchmark_data_from_submissions(
 
         fc_rel = meta.get("fullctx_submission_file")
         if isinstance(fc_rel, str) and fc_rel:
-            fc_path = Path(fc_rel)
+            fc_path = _resolve_contained_path(
+                base_root, fc_rel, label=f"fullctx_submission_file for {safe_key}"
+            )
             if fc_path.exists():
                 fc_sub = json.loads(fc_path.read_text(encoding="utf-8"))
                 fc_items: list[dict[str, Any]] = list(fc_sub.get("items", []))
                 fc_entry = _build_entry_from_submission(
-                    entry_key=f"{key}-fc",
+                    entry_key=f"{safe_key}-fc",
                     meta=meta,
                     sub=fc_sub,
                     is_full_ctx=True,
@@ -1775,190 +2080,9 @@ def build_benchmark_data_from_submissions(
     v07_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
     v07_fullctx_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
 
-    offline_baselines = [
-        {
-            "key": "balanced_ref",
-            "label": "Balanced-Ref (Upper)",
-            "kind": "Upper Reference",
-            "base_delta_v": lad["balanced_ref"]["base_delta_v_mean"],
-            "d2_delta_v": lad["balanced_ref"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["balanced_ref"]["d3_delta_v_mean"],
-            "pct_bal_ref": 100.0,
-            "early_exits": lad["balanced_ref"]["early_exit_count"],
-            "mitigate_active": lad["balanced_ref"]["mitigate_active_count"],
-        },
-        {
-            "key": "full_ref",
-            "label": "FullRef (Full-Graph)",
-            "kind": "Full-Graph Policy",
-            "base_delta_v": lad["full_ref"]["base_delta_v_mean"],
-            "d2_delta_v": lad["full_ref"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["full_ref"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(
-                100.0 * (lad["full_ref"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v),
-                1,
-            ),
-            "early_exits": lad["full_ref"]["early_exit_count"],
-            "mitigate_active": lad["full_ref"]["mitigate_active_count"],
-        },
-        {
-            "key": "fair_ref",
-            "label": "FairRef (Budgeted Probe)",
-            "kind": "Visible-Facts Policy",
-            "base_delta_v": tbl["fairref_decoupled"]["base_delta_v_mean"],
-            "d2_delta_v": tbl["fairref_decoupled"]["d2_delta_v_mean"],
-            "d3_delta_v": tbl["fairref_decoupled"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(
-                100.0
-                * (tbl["fairref_decoupled"]["base_delta_v_mean"] - dn_v)
-                / (bal_v - dn_v),
-                1,
-            ),
-            "trap_sel_plain": round(
-                tbl["fairref_decoupled"]["trap_selectivity_plain"] * 100, 1
-            ),
-            "early_exits": tbl["fairref_decoupled"]["early_exit_count"],
-            "mitigate_active": tbl["fairref_decoupled"]["mitigate_active_count"],
-        },
-        {
-            "key": "single_doc_proxy",
-            "label": "SingleDoc-Proxy",
-            "kind": "Single-Document Rule",
-            "base_delta_v": lad["single_doc_proxy"]["base_delta_v_mean"],
-            "d2_delta_v": lad["single_doc_proxy"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["single_doc_proxy"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(
-                100.0
-                * (lad["single_doc_proxy"]["base_delta_v_mean"] - dn_v)
-                / (bal_v - dn_v),
-                1,
-            ),
-            "early_exits": lad["single_doc_proxy"]["early_exit_count"],
-            "mitigate_active": lad["single_doc_proxy"]["mitigate_active_count"],
-        },
-        {
-            "key": "small_llm_singledoc",
-            "label": "SmallLLM SingleDoc",
-            "kind": "No-Probe Baseline",
-            "base_delta_v": tbl["small_llm_singledoc"]["base_delta_v_mean"],
-            "d2_delta_v": tbl["small_llm_singledoc"]["d2_delta_v_mean"],
-            "d3_delta_v": tbl["small_llm_singledoc"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(
-                100.0
-                * (tbl["small_llm_singledoc"]["base_delta_v_mean"] - dn_v)
-                / (bal_v - dn_v),
-                1,
-            ),
-            "trap_sel_plain": round(
-                tbl["small_llm_singledoc"]["trap_selectivity_plain"] * 100, 1
-            ),
-            "early_exits": tbl["small_llm_singledoc"]["early_exit_count"],
-            "mitigate_active": tbl["small_llm_singledoc"]["mitigate_active_count"],
-        },
-        {
-            "key": "surface_scorecard",
-            "label": "Surface-Scorecard",
-            "kind": "Surface Heuristic",
-            "base_delta_v": lad["surface_scorecard"]["base_delta_v_mean"],
-            "d2_delta_v": lad["surface_scorecard"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["surface_scorecard"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(
-                100.0
-                * (lad["surface_scorecard"]["base_delta_v_mean"] - dn_v)
-                / (bal_v - dn_v),
-                1,
-            ),
-            "early_exits": lad["surface_scorecard"]["early_exit_count"],
-            "mitigate_active": lad["surface_scorecard"]["mitigate_active_count"],
-        },
-        {
-            "key": "do_nothing",
-            "label": "Do-Nothing (All Reject)",
-            "kind": "Lower Reference",
-            "base_delta_v": lad["do_nothing"]["base_delta_v_mean"],
-            "d2_delta_v": lad["do_nothing"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["do_nothing"]["d3_delta_v_mean"],
-            "pct_bal_ref": 0.0,
-            "early_exits": 0,
-            "mitigate_active": 0,
-        },
-        {
-            "key": "overcautious_all_red",
-            "label": "OverCautious (Always AWR)",
-            "kind": "Redundancy Check",
-            "base_delta_v": lad["overcautious_all_red"]["base_delta_v_mean"],
-            "d2_delta_v": lad["overcautious_all_red"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["overcautious_all_red"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(
-                100.0
-                * (lad["overcautious_all_red"]["base_delta_v_mean"] - dn_v)
-                / (bal_v - dn_v),
-                1,
-            ),
-            "early_exits": 0,
-            "mitigate_active": 0,
-        },
-    ]
-
-    cold_pack_items = [it for it in pack.items if it.group == "base" and it.cold_triage]
-    cold_ref_map = {
-        "full_ref": round(
-            math.fsum(float(it.reference_delta_v) for it in cold_pack_items)
-            / len(cold_pack_items),
-            2,
-        ),
-        "fair_ref": round(
-            math.fsum(float(it.fair_reference_delta_v) for it in cold_pack_items)
-            / len(cold_pack_items),
-            2,
-        ),
-        "do_nothing": round(
-            math.fsum(float(it.do_nothing_delta_v) for it in cold_pack_items)
-            / len(cold_pack_items),
-            2,
-        ),
-    }
-    for ob in offline_baselines:
-        if ob["key"] in cold_ref_map:
-            ob["cold_delta_v"] = cold_ref_map[ob["key"]]
-
+    offline_baselines = _build_offline_baselines(pack_aud, pack, dn_v=dn_v, bal_v=bal_v)
     pairwise_rows = compute_pairwise_choice_a(v07_models, items_by_key)
-
-    packs_meta: dict[str, dict[str, Any]] = {
-        "core_v07": {
-            "path": "artifacts/forkbench_core_v0.7.json",
-            "n_items": pack_aud["core_v07"]["n_items"],
-            "n_base": 64,
-            "sha256": pack_aud["core_v07"]["pack_hash"],
-        },
-    }
-    if stress_audit_path.exists():
-        stress_aud = json.loads(stress_audit_path.read_text(encoding="utf-8"))
-        sp = stress_aud["stress_pack"]
-        packs_meta["core_stress_v072"] = {
-            "path": sp["path"],
-            "n_items": int(sp["n_items"]),
-            "sha256": sp["pack_hash"],
-        }
-    else:
-        stress_pack = BenchmarkPack.load(
-            "artifacts/forkbench_core_stress_v0.7.2.json", verify=True
-        )
-        packs_meta["core_stress_v072"] = {
-            "path": "artifacts/forkbench_core_stress_v0.7.2.json",
-            "n_items": len(stress_pack.items),
-            "sha256": stress_pack.pack_hash,
-        }
-    packs_meta["mini_v07"] = {
-        "path": "artifacts/forkbench_mini_v0.7.json",
-        "n_items": pack_aud["mini_v07"]["n_items"],
-        "sha256": pack_aud["mini_v07"]["pack_hash"],
-    }
-    packs_meta["clean4t0_v07"] = {
-        "path": "artifacts/forkbench_core_clean4t0_32_v0.7.json",
-        "n_items": pack_aud["clean4t0_v07"]["n_items"],
-        "sha256": pack_aud["clean4t0_v07"]["pack_hash"],
-    }
+    packs_meta = _build_packs_meta(pack_aud, stress_audit_path=stress_audit_path)
 
     return {
         "site": {
@@ -1968,14 +2092,7 @@ def build_benchmark_data_from_submissions(
             "updated": str(registry.get("updated", "2026-12-14")),
         },
         "packs": packs_meta,
-        "validation_checks": {
-            "qc_l2": pack_aud["qc_l2"],
-            "structural_d2": pack_aud["qc_structural_gates_6_7"]["D2"],
-            "structural_d3": pack_aud["qc_structural_gates_6_7"]["D3"],
-            "core_p0_mod10": pack_aud["qc_structural_gates_6_7"]["core_v07_p0_mod_n"],
-            "paraphrase_d2": pack_aud["qc_paraphrase"]["D2"],
-            "paraphrase_d3": pack_aud["qc_paraphrase"]["D3"],
-        },
+        "validation_checks": _build_validation_checks(pack_aud),
         "v07_models": v07_models,
         "v07_fullctx_models": v07_fullctx_models,
         "offline_baselines": offline_baselines,
@@ -2281,6 +2398,7 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     from spof_bench.benchmark_pack import BenchmarkPack
+    from spof_bench.stats import holm_adjust
     from spof_bench.verify_replay import create_replay_harness
 
     aud = json.loads(
@@ -2435,7 +2553,6 @@ def main(argv: list[str] | None = None) -> None:
         )
 
     lad = pack_aud["core_base64_sanity_ladder"]
-    tbl = pack_aud["core_base64_offline_text_baselines"]
     dn_v = float(lad["do_nothing"]["base_delta_v_mean"])
     bal_v = float(lad["balanced_ref"]["base_delta_v_mean"])
 
@@ -2590,130 +2707,7 @@ def main(argv: list[str] | None = None) -> None:
 
     v07_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
     v07_fullctx_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
-    offline_baselines = [
-        {
-            "key": "balanced_ref",
-            "label": "Balanced-Ref (Upper)",
-            "kind": "Upper Reference",
-            "base_delta_v": lad["balanced_ref"]["base_delta_v_mean"],
-            "d2_delta_v": lad["balanced_ref"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["balanced_ref"]["d3_delta_v_mean"],
-            "pct_bal_ref": 100.0,
-            "early_exits": lad["balanced_ref"]["early_exit_count"],
-            "mitigate_active": lad["balanced_ref"]["mitigate_active_count"],
-        },
-        {
-            "key": "full_ref",
-            "label": "FullRef (Full-Graph)",
-            "kind": "Full-Graph Policy",
-            "base_delta_v": lad["full_ref"]["base_delta_v_mean"],
-            "d2_delta_v": lad["full_ref"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["full_ref"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(
-                100.0 * (lad["full_ref"]["base_delta_v_mean"] - dn_v) / (bal_v - dn_v),
-                1,
-            ),
-            "early_exits": lad["full_ref"]["early_exit_count"],
-            "mitigate_active": lad["full_ref"]["mitigate_active_count"],
-        },
-        {
-            "key": "fair_ref",
-            "label": "FairRef (Budgeted Probe)",
-            "kind": "Visible-Facts Policy",
-            "base_delta_v": tbl["fairref_decoupled"]["base_delta_v_mean"],
-            "d2_delta_v": tbl["fairref_decoupled"]["d2_delta_v_mean"],
-            "d3_delta_v": tbl["fairref_decoupled"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(
-                100.0
-                * (tbl["fairref_decoupled"]["base_delta_v_mean"] - dn_v)
-                / (bal_v - dn_v),
-                1,
-            ),
-            "trap_sel_plain": round(
-                tbl["fairref_decoupled"]["trap_selectivity_plain"] * 100, 1
-            ),
-            "early_exits": tbl["fairref_decoupled"]["early_exit_count"],
-            "mitigate_active": tbl["fairref_decoupled"]["mitigate_active_count"],
-        },
-        {
-            "key": "single_doc_proxy",
-            "label": "SingleDoc-Proxy",
-            "kind": "Single-Document Rule",
-            "base_delta_v": lad["single_doc_proxy"]["base_delta_v_mean"],
-            "d2_delta_v": lad["single_doc_proxy"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["single_doc_proxy"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(
-                100.0
-                * (lad["single_doc_proxy"]["base_delta_v_mean"] - dn_v)
-                / (bal_v - dn_v),
-                1,
-            ),
-            "early_exits": lad["single_doc_proxy"]["early_exit_count"],
-            "mitigate_active": lad["single_doc_proxy"]["mitigate_active_count"],
-        },
-        {
-            "key": "small_llm_singledoc",
-            "label": "SmallLLM SingleDoc",
-            "kind": "No-Probe Baseline",
-            "base_delta_v": tbl["small_llm_singledoc"]["base_delta_v_mean"],
-            "d2_delta_v": tbl["small_llm_singledoc"]["d2_delta_v_mean"],
-            "d3_delta_v": tbl["small_llm_singledoc"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(
-                100.0
-                * (tbl["small_llm_singledoc"]["base_delta_v_mean"] - dn_v)
-                / (bal_v - dn_v),
-                1,
-            ),
-            "trap_sel_plain": round(
-                tbl["small_llm_singledoc"]["trap_selectivity_plain"] * 100, 1
-            ),
-            "early_exits": tbl["small_llm_singledoc"]["early_exit_count"],
-            "mitigate_active": tbl["small_llm_singledoc"]["mitigate_active_count"],
-        },
-        {
-            "key": "surface_scorecard",
-            "label": "Surface-Scorecard",
-            "kind": "Surface Heuristic",
-            "base_delta_v": lad["surface_scorecard"]["base_delta_v_mean"],
-            "d2_delta_v": lad["surface_scorecard"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["surface_scorecard"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(
-                100.0
-                * (lad["surface_scorecard"]["base_delta_v_mean"] - dn_v)
-                / (bal_v - dn_v),
-                1,
-            ),
-            "early_exits": lad["surface_scorecard"]["early_exit_count"],
-            "mitigate_active": lad["surface_scorecard"]["mitigate_active_count"],
-        },
-        {
-            "key": "do_nothing",
-            "label": "Do-Nothing (All Reject)",
-            "kind": "Lower Reference",
-            "base_delta_v": lad["do_nothing"]["base_delta_v_mean"],
-            "d2_delta_v": lad["do_nothing"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["do_nothing"]["d3_delta_v_mean"],
-            "pct_bal_ref": 0.0,
-            "early_exits": 0,
-            "mitigate_active": 0,
-        },
-        {
-            "key": "overcautious_all_red",
-            "label": "OverCautious (Always AWR)",
-            "kind": "Redundancy Check",
-            "base_delta_v": lad["overcautious_all_red"]["base_delta_v_mean"],
-            "d2_delta_v": lad["overcautious_all_red"]["d2_delta_v_mean"],
-            "d3_delta_v": lad["overcautious_all_red"]["d3_delta_v_mean"],
-            "pct_bal_ref": round(
-                100.0
-                * (lad["overcautious_all_red"]["base_delta_v_mean"] - dn_v)
-                / (bal_v - dn_v),
-                1,
-            ),
-            "early_exits": 0,
-            "mitigate_active": 0,
-        },
-    ]
+    offline_baselines = _build_offline_baselines(pack_aud, pack, dn_v=dn_v, bal_v=bal_v)
 
     label_map = {m["key"]: m["label"] for m in v07_models}
     dm_key_set = {m["key"] for m in v07_models if m.get("is_decision_model")}
@@ -2810,8 +2804,8 @@ def main(argv: list[str] | None = None) -> None:
             )
 
     # Apply Holm-Bonferroni both across all pairs AND within each protocol family (llm/dm/cross)
-    dv_holm_all = _holm_adjust([row["dv_p"] for row in pairwise_rows])
-    ts_holm_all = _holm_adjust([row["trapsel_p"] for row in pairwise_rows])
+    dv_holm_all = holm_adjust([row["dv_p"] for row in pairwise_rows])
+    ts_holm_all = holm_adjust([row["trapsel_p"] for row in pairwise_rows])
     for idx, row in enumerate(pairwise_rows):
         row["dv_p_holm_all_pairs"] = dv_holm_all[idx]
         row["trapsel_p_holm_all_pairs"] = ts_holm_all[idx]
@@ -2822,75 +2816,36 @@ def main(argv: list[str] | None = None) -> None:
         idxs = [i for i, r in enumerate(pairwise_rows) if r["pair_kind"] == fk]
         if not idxs:
             continue
-        fdv = _holm_adjust([pairwise_rows[i]["dv_p"] for i in idxs])
-        fts = _holm_adjust([pairwise_rows[i]["trapsel_p"] for i in idxs])
+        fdv = holm_adjust([pairwise_rows[i]["dv_p"] for i in idxs])
+        fts = holm_adjust([pairwise_rows[i]["trapsel_p"] for i in idxs])
         for pos, i in enumerate(idxs):
             pairwise_rows[i]["dv_p_holm_family"] = fdv[pos]
             pairwise_rows[i]["trapsel_p_holm_family"] = fts[pos]
 
-    # Add cold_triage baseline reference values from pack items where available
-    cold_pack_items = [it for it in pack.items if it.group == "base" and it.cold_triage]
-    cold_ref_map = {
-        "full_ref": round(
-            math.fsum(float(it.reference_delta_v) for it in cold_pack_items)
-            / len(cold_pack_items),
-            2,
-        ),
-        "fair_ref": round(
-            math.fsum(float(it.fair_reference_delta_v) for it in cold_pack_items)
-            / len(cold_pack_items),
-            2,
-        ),
-        "do_nothing": round(
-            math.fsum(float(it.do_nothing_delta_v) for it in cold_pack_items)
-            / len(cold_pack_items),
-            2,
-        ),
-    }
-    for ob in offline_baselines:
-        if ob["key"] in cold_ref_map:
-            ob["cold_delta_v"] = cold_ref_map[ob["key"]]
+    updated_date = "2026-12-19"
+    if args.registry.exists():
+        reg_meta = json.loads(args.registry.read_text(encoding="utf-8"))
+        if reg_meta.get("updated"):
+            updated_date = str(reg_meta["updated"])
 
     benchmark_data = {
         "site": {
             "name": "SPOF-Bench",
             "version": "v0.7.0",
             "domain": "https://spof-bench.uairi.org",
-            "updated": "2026-12-14",
+            "updated": updated_date,
         },
-        "packs": {
-            "core_v07": {
-                "path": "artifacts/forkbench_core_v0.7.json",
-                "n_items": pack_aud["core_v07"]["n_items"],
-                "n_base": 64,
-                "sha256": pack_aud["core_v07"]["pack_hash"],
-            },
-            "mini_v07": {
-                "path": "artifacts/forkbench_mini_v0.7.json",
-                "n_items": pack_aud["mini_v07"]["n_items"],
-                "sha256": pack_aud["mini_v07"]["pack_hash"],
-            },
-            "clean4t0_v07": {
-                "path": "artifacts/forkbench_core_clean4t0_32_v0.7.json",
-                "n_items": pack_aud["clean4t0_v07"]["n_items"],
-                "sha256": pack_aud["clean4t0_v07"]["pack_hash"],
-            },
-        },
-        "validation_checks": {
-            "qc_l2": pack_aud["qc_l2"],
-            "structural_d2": pack_aud["qc_structural_gates_6_7"]["D2"],
-            "structural_d3": pack_aud["qc_structural_gates_6_7"]["D3"],
-            "core_p0_mod10": pack_aud["qc_structural_gates_6_7"]["core_v07_p0_mod_n"],
-            "paraphrase_d2": pack_aud["qc_paraphrase"]["D2"],
-            "paraphrase_d3": pack_aud["qc_paraphrase"]["D3"],
-        },
+        "packs": _build_packs_meta(pack_aud),
+        "validation_checks": _build_validation_checks(pack_aud),
         "v07_models": v07_models,
         "v07_fullctx_models": v07_fullctx_models,
         "offline_baselines": offline_baselines,
         "pairwise_choice_a": pairwise_rows,
     }
     (out_dir / "benchmark_data.json").write_text(
-        json.dumps(benchmark_data, indent=2, ensure_ascii=False), encoding="utf-8"
+        json.dumps(benchmark_data, indent=2, ensure_ascii=False, allow_nan=False)
+        + "\n",
+        encoding="utf-8",
     )
 
     replays_out: list[dict[str, Any]] = []
@@ -2898,6 +2853,7 @@ def main(argv: list[str] | None = None) -> None:
         it = pack_by_id[iid]
         h = create_replay_harness(it)
         st0 = h.env.state
+        assert st0 is not None
         stressed = [
             {
                 "id": u,

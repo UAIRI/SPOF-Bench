@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DOCS_NOTES_DIR = REPO_ROOT / "docs" / "notes"
@@ -14,6 +17,17 @@ SITE_DIR = REPO_ROOT / "site"
 SITE_NOTES_DIR = SITE_DIR / "notes"
 SITE_ZH_NOTES_DIR = SITE_DIR / "zh" / "notes"
 NOTES_INDEX_JSON = SITE_DIR / "data" / "notes" / "index.json"
+BUILD_NOTES_SCRIPT = REPO_ROOT / "scripts" / "build_notes.py"
+
+
+def _load_notes_builder():
+    spec = importlib.util.spec_from_file_location(
+        "build_notes_test", BUILD_NOTES_SCRIPT
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def _extract_jsonld_blocks(html_text: str) -> list[dict]:
@@ -227,3 +241,143 @@ def test_pyproject_excludes_site_and_docs_from_pypi_distributions() -> None:
     assert '"site/' not in pyproject
     assert '"docs/' not in pyproject
     assert 'packages = ["src/spof_bench", "src/forkbench"]' in pyproject
+
+
+def test_notes_temp_dir_rebuild_parity_and_no_trailing_whitespace(
+    tmp_path: Path,
+) -> None:
+    """Rebuilding notes into a clean temp dir (both with --assets-dir and fallback) matches committed site/ byte-for-byte with zero trailing whitespace."""
+    mod = _load_notes_builder()
+    bench = json.loads(
+        (REPO_ROOT / "results" / "leaderboard_v0.7.json").read_text(encoding="utf-8")
+    )
+
+    for idx, assets_arg in enumerate((SITE_DIR / "assets" / "notes", None)):
+        tmp_site = tmp_path / f"site_{idx}"
+        summary = mod.build_all_notes(
+            bench,
+            notes_src_dir=DOCS_NOTES_DIR,
+            site_dir=tmp_site,
+            assets_dir=assets_arg,
+        )
+        assert len(summary["html_pages"]) >= 6
+        assert len(summary["zh_html_pages"]) == len(summary["html_pages"])
+        assert (tmp_site / "data" / "notes" / "index.json").read_text(
+            encoding="utf-8"
+        ) == NOTES_INDEX_JSON.read_text(encoding="utf-8")
+        assert (tmp_site / "notes" / "index.html").read_text(encoding="utf-8") == (
+            SITE_NOTES_DIR / "index.html"
+        ).read_text(encoding="utf-8")
+        assert (tmp_site / "zh" / "notes" / "index.html").read_text(
+            encoding="utf-8"
+        ) == (SITE_ZH_NOTES_DIR / "index.html").read_text(encoding="utf-8")
+        for note in summary["notes"]:
+            slug = note["slug"]
+            for rel in (f"notes/{slug}.html", f"zh/notes/{slug}.html"):
+                rebuilt = (tmp_site / rel).read_text(encoding="utf-8")
+                committed = (SITE_DIR / rel).read_text(encoding="utf-8")
+                assert rebuilt == committed, f"Notes rebuild drifted on {rel}"
+                for lineno, line in enumerate(rebuilt.splitlines(), 1):
+                    assert line == line.rstrip(" \t"), (
+                        f"Trailing whitespace in {rel}:{lineno}"
+                    )
+
+
+def test_notes_rejects_path_traversal_and_escapes_jsonld(tmp_path: Path) -> None:
+    """L1 #1 & #2: reject traversal slugs/hero images and escape </script> in note JSON-LD."""
+    mod = _load_notes_builder()
+    bench = json.loads(
+        (REPO_ROOT / "results" / "leaderboard_v0.7.json").read_text(encoding="utf-8")
+    )
+
+    # 1. Path traversal in slug / hero_image rejected
+    for bad_slug, bad_hero in (
+        ("../escape", "context-distraction.jpg"),
+        ("valid-slug", "../../etc/passwd"),
+        ("bad/slug", "context-distraction.jpg"),
+    ):
+        notes_dir = tmp_path / f"bad_{abs(hash((bad_slug, bad_hero)))}"
+        en_dir = notes_dir / "en"
+        en_dir.mkdir(parents=True)
+        frontmatter = (
+            "---\n"
+            f"slug: {bad_slug}\n"
+            "order: 1\n"
+            "date: 2026-12-19\n"
+            "reading_min: 3\n"
+            "category_en: Test\n"
+            "category_zh: 测试\n"
+            "title_en: Test\n"
+            "title_zh: 测试\n"
+            "deck_en: Deck\n"
+            "deck_zh: 导语\n"
+            f"hero_image: {bad_hero}\n"
+            "hero_alt_en: Alt\n"
+            "hero_alt_zh: 说明\n"
+            "---\n\nBody.\n"
+        )
+        (notes_dir / "01-test.md").write_text(frontmatter, encoding="utf-8")
+        (en_dir / "01-test.md").write_text(frontmatter, encoding="utf-8")
+        with pytest.raises(ValueError):
+            mod.load_notes(notes_dir)
+
+    # 2. JSON-LD script breakout prevention in render_note_html & render_notes_index_html
+    payload_str = "</script><script>alert(1)</script> & <b>test</b>"
+    fake_note = {
+        "slug": "xss-note",
+        "order": 1,
+        "date": "2026-12-19",
+        "reading_min": 4,
+        "category_en": "Security",
+        "category_zh": "安全",
+        "title_en": payload_str,
+        "title_zh": payload_str,
+        "deck_en": payload_str,
+        "deck_zh": payload_str,
+        "hero_image": "context-distraction.jpg",
+        "hero_image_url": "https://spof-bench.uairi.org/assets/notes/context-distraction.jpg",
+        "hero_alt_en": "Alt",
+        "hero_alt_zh": "说明",
+        "hero_caption_en": "",
+        "hero_caption_zh": "",
+        "canonical_url": "https://spof-bench.uairi.org/notes/xss-note",
+        "zh_url": "https://spof-bench.uairi.org/zh/notes/xss-note",
+        "featured_models": [],
+        "featured_replay": "",
+        "body_html": "<p>Safe body.</p>",
+        "body_en_html": "<p>Safe body.</p>",
+        "body_zh_html": "<p>安全正文。</p>",
+        "headings": [],
+        "headings_en": [],
+        "headings_zh": [],
+    }
+    models = list(bench["v07_models"])
+    models_by_key = {m["key"]: m for m in models}
+    rank_by_key = {m["key"]: i for i, m in enumerate(models, start=1)}
+    for lang in ("en", "zh"):
+        note_html = mod.render_note_html(
+            fake_note,
+            models_by_key=models_by_key,
+            rank_by_key=rank_by_key,
+            n_models=len(models),
+            prev_note=None,
+            next_note=None,
+            lang=lang,
+        )
+        idx_html = mod.render_notes_index_html(
+            [fake_note],
+            updated_date="2026-12-19",
+            n_models=len(models),
+            lang=lang,
+        )
+        for html_doc in (note_html, idx_html):
+            assert "<script>alert(1)</script>" not in html_doc
+            blocks = _extract_jsonld_blocks(html_doc)
+            assert len(blocks) == 2
+            raw_ld = re.findall(
+                r'<script\s+type="application/ld\+json"\s*>(.*?)</script>',
+                html_doc,
+                flags=re.S | re.I,
+            )
+            assert any(r"\u003c/script\u003e" in b for b in raw_ld)
+            assert any(r"\u0026" in b for b in raw_ld)

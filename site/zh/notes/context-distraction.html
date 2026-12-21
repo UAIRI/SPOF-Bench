@@ -61,7 +61,7 @@
       "@id": "https://spof-bench.uairi.org/zh/notes/context-distraction#article",
       "headline": "把全部 50 份文档一次性喂给模型，为什么反而答得更差？",
       "alternativeHeadline": "Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk",
-      "description": "12 款决策型模型的全量披露平均信息红利显著为正（+$41.6k，p = 0.044），但两极分化剧烈：5 款在两层穿透上点估计倒挂，其中 GPT-6 Luna 在全量直读下触发显著恐慌崩溃（-$102.4k，p < 0.0001）。",
+      "description": "12 款决策型模型的全量披露平均信息红利显著为正（+$41.6k，p = 0.044），但两极分化剧烈：5 款在两层穿透上点估计倒挂，其中 GPT-6 Luna 在全量直读下触发显著恐慌崩溃（-$102.4k，p \u003c 0.0001）。",
       "url": "https://spof-bench.uairi.org/zh/notes/context-distraction",
       "image": {
         "@type": "ImageObject",
@@ -134,7 +134,7 @@
         </a>
         <span class="brand-sep">/</span>
         <a class="brand" href="/zh">
-          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <img src="/favicon.svg" alt="" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
@@ -162,8 +162,8 @@
           <span>GitHub</span>
         </a>
         <div class="lang-switch" role="group" aria-label="语言切换" data-i18n-aria-label="nav.ariaLangSwitch">
-          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
-          <button type="button" class="lang-btn active" data-lang="zh" aria-pressed="true">中文</button>
+          <button type="button" class="lang-btn" data-lang="en" lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn active" data-lang="zh" lang="zh-Hans" aria-pressed="true">中文</button>
         </div>
       </div>
     </div>
@@ -226,7 +226,6 @@
         <p>第二，<strong>不要把单跳基准的表现外推到多跳场景</strong>。<code>Clef 2</code> 在全量一层穿透上排全场第一，但只要链路多加一层中转，它的全量表现立刻崩掉一半以上。选型时必须区分单跳查表和多跳关联。</p>
         <p>第三，<strong>高风险执行器上线前，先测「信息扩容敏感度」</strong>。像 <code>Liquid d1.3-ultra</code> 与 <code>Gemini Decision 2</code> 这类能把完整拓扑转化为精准止损的模型，才适合接入全量监控流；而对于容易过度反应的模型，限制输入视野、先做前置筛选，往往比直接喂全量日志更安全。</p>
           </div>
-          
         </div>
       </div>
     </article>

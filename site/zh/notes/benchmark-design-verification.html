@@ -134,7 +134,7 @@
         </a>
         <span class="brand-sep">/</span>
         <a class="brand" href="/zh">
-          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <img src="/favicon.svg" alt="" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
@@ -162,8 +162,8 @@
           <span>GitHub</span>
         </a>
         <div class="lang-switch" role="group" aria-label="语言切换" data-i18n-aria-label="nav.ariaLangSwitch">
-          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
-          <button type="button" class="lang-btn active" data-lang="zh" aria-pressed="true">中文</button>
+          <button type="button" class="lang-btn" data-lang="en" lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn active" data-lang="zh" lang="zh-Hans" aria-pressed="true">中文</button>
         </div>
       </div>
     </div>
@@ -223,7 +223,6 @@
         <p>为了不破坏现有全部 22 主榜 + 12 全量对照共 34 份已验证提交的 <code>0.0000</code> 回放一致性，我们严格冻结了 v0.7 的评分引擎，并把已知工程边界明确留待 v0.8 演进：</p>
         <ol class="note-list"><li><strong>径流随机数流解耦：</strong> <code>v0.7.x</code> 在单题内用同一条固定随机数流同时抽取外生上游故障与组合流失，不同持仓规模会引起后续径流期相位偏移（期望值无偏，但会略微增大配对估计方差）。<code>v0.8</code> 将把外生冲击与组合抽样拆成独立 CRN 流。</li><li><strong>跨领域与相关故障拓扑：</strong> <code>v0.7</code> 主榜聚焦 IT 可用性场景（Skin A）；<code>v0.8</code> 计划引入物理供应链题包（Skin B），并支持上游节点间的关联故障与备份链路相关性。</li><li><strong>压力伴随题包独立演进：</strong> 反事实冲击、内鬼研报与 KPI 施压已拆入消除实验臂混杂的 168 题 <code>core_stress</code> v0.7.2 伴随包，未来所有新题包均采用独立版本序列，绝不悄悄篡改历史分数。</li></ol>
           </div>
-          
         </div>
       </div>
     </article>

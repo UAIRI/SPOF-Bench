@@ -95,7 +95,7 @@
         </a>
         <span class="brand-sep">/</span>
         <a class="brand" href="/">
-          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <img src="/favicon.svg" alt="" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
@@ -123,8 +123,8 @@
           <span>GitHub</span>
         </a>
         <div class="lang-switch" role="group" aria-label="Language switcher" data-i18n-aria-label="nav.ariaLangSwitch">
-          <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>
-          <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false">中文</button>
+          <button type="button" class="lang-btn active" data-lang="en" lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang="zh" lang="zh-Hans" aria-pressed="false">中文</button>
         </div>
       </div>
     </div>
@@ -175,7 +175,7 @@
           <div class="kumo-layer-head">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
               <span style="font-weight:600;color:var(--text-color-kumo-strong);" data-i18n="meth.3d.title">Interactive 3-layer supply-chain architecture</span>
-              <div class="tabs" role="group" aria-label="Supply-chain architecture mode">
+              <div class="tabs" role="group" aria-label="3D visualization mode" data-i18n-aria-label="aria.meth3dTabs">
                 <button class="tab-btn" type="button" data-3d-mode="d2" aria-pressed="false" data-i18n="home.3d.m1">1-Hop (d=2)</button>
                 <button class="tab-btn active" type="button" data-3d-mode="d3" aria-pressed="true" data-i18n="home.3d.m2">2-Hop (d=3)</button>
                 <button class="tab-btn" type="button" data-3d-mode="switch" aria-pressed="false" data-i18n="home.3d.m3">Silent switch</button>
@@ -191,7 +191,7 @@
             <div class="three-stage" id="meth-3d-stage" data-initial-mode="d3">
               <div class="three-label-layer"></div>
               <div class="three-tooltip"></div>
-              <div class="three-hud-status">2-Hop (d=3): requires 2 checks · M08 &amp; M14 converge on Upstream #4</div>
+              <div class="three-hud-status" role="status" aria-live="polite">2-Hop (d=3): requires 2 checks · M08 &amp; M14 converge on Upstream #4</div>
             </div>
           </div>
           <div class="kumo-layer-foot">
@@ -344,7 +344,7 @@
             <div id="pairwise-stats">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
                 <h3 style="font-size:16px;margin:0;" data-i18n="meth.st.title">Paired Student-t and Holm-Bonferroni tests across all 22 models (n = 64)</h3>
-                <div class="tab-group" id="pair-filter-tabs" role="group" aria-label="Model pair filter">
+                <div class="tab-group" id="pair-filter-tabs" role="group" aria-label="Pairwise comparison filter" data-i18n-aria-label="aria.pairFilterTabs">
                   <button class="tab-btn active" type="button" data-pair-filter="llm" aria-pressed="true" data-i18n="meth.pf.llm">Tool-Calling LLMs (45)</button>
                   <button class="tab-btn" type="button" data-pair-filter="dm" aria-pressed="false" data-i18n="meth.pf.dm">Decision Models (66)</button>
                   <button class="tab-btn" type="button" data-pair-filter="cross" aria-pressed="false" data-i18n="meth.pf.cross">Cross-Protocol (120)</button>
@@ -354,6 +354,7 @@
               <p style="margin:0 0 12px;color:var(--ink-2);" data-i18n="meth.st.desc">
                 All 22 models are paired on identical snapshots, seeds, and 4–5 check budgets across 64 games. Both primary endpoints apply Holm-Bonferroni adjustment within the active filter, or across all 231 pairs in the All Pairs view.
               </p>
+              <div id="meth-live-status" class="sr-only" role="status" aria-live="polite"></div>
               <div class="table-wrap">
                 <div class="table-scroll">
                   <table class="lb-table">

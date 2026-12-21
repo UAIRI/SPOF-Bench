@@ -134,7 +134,7 @@
         </a>
         <span class="brand-sep">/</span>
         <a class="brand" href="/">
-          <img src="/favicon.svg" alt="SPOF-Bench logo" />
+          <img src="/favicon.svg" alt="" />
           <span>SPOF-Bench</span>
           <span class="brand-ver">v0.7</span>
         </a>
@@ -162,8 +162,8 @@
           <span>GitHub</span>
         </a>
         <div class="lang-switch" role="group" aria-label="Language switcher" data-i18n-aria-label="nav.ariaLangSwitch">
-          <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>
-          <button type="button" class="lang-btn" data-lang="zh" aria-pressed="false">中文</button>
+          <button type="button" class="lang-btn active" data-lang="en" lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang="zh" lang="zh-Hans" aria-pressed="false">中文</button>
         </div>
       </div>
     </div>
@@ -224,11 +224,10 @@
         <p>If your agent must operate in production across days or weeks, enforce two safeguards at the harness layer rather than hoping the model discovers them on its own:</p>
         <ol class="note-list"><li><strong>Attach TTLs and contradiction-invalidation hooks to memory records.</strong> Never let a Round 1 dependency assertion keep permanent top confidence; whenever live telemetry contradicts a stored mapping, mark the entry dirty automatically and prompt mandatory re-verification.</li><li><strong>Wire an &quot;unknown-exposure ratio&quot; circuit breaker.</strong> During blind handoffs like Cold Takeover, bake a <code>GLM-5.4</code>-style default safeguard into the runtime—whenever the unverified fraction of active portfolio exposure exceeds a threshold, automatically throttle new intake until existing mines are mapped and cleared.</li></ol>
           </div>
-          
-      <div class="note-replay-banner">
-        <p style="margin:0;color:var(--ink-2);font-size:14px;" data-en="Inspect the round-by-round tool calls and decisions from this note." data-zh="逐回合查看文中的查档调用与决策轨迹。">Inspect the round-by-round tool calls and decisions from this note.</p>
-        <a class="btn btn-primary btn-sm" href="/replays?case=CORE_V07_051_D3_BASE&amp;round=11" data-en="Inspect live replay →" data-zh="查看逐期回放 →">Inspect live replay →</a>
-      </div>
+          <div class="note-replay-banner">
+            <p style="margin:0;color:var(--ink-2);font-size:14px;" data-en="Inspect the round-by-round tool calls and decisions from this note." data-zh="逐回合查看文中的查档调用与决策轨迹。">Inspect the round-by-round tool calls and decisions from this note.</p>
+            <a class="btn btn-primary btn-sm" href="/replays?case=CORE_V07_051_D3_BASE&amp;round=11" data-en="Inspect live replay →" data-zh="查看逐期回放 →">Inspect live replay →</a>
+          </div>
         </div>
       </div>
     </article>
