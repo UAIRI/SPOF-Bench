@@ -300,12 +300,14 @@ jobs:
       - name: Replay-verify submitted leaderboard runs (0.0000 parity gate)
         run: |
           shopt -s nullglob
-          subs=(results/submissions/*.submission.json results/submissions_fullctx/*.submission.json)
-          if [ ${#subs[@]} -eq 0 ]; then
-            echo "No submission files found under results/submissions/ or results/submissions_fullctx/"
-            exit 0
+          subs=(results/submissions/*.submission.json)
+          if [ ${#subs[@]} -gt 0 ]; then
+            spof-bench-verify --pack core --eval "${subs[@]}" --strict-submission --workers 4
           fi
-          spof-bench-verify --pack core --eval "${subs[@]}" --strict-submission --workers 4
+          fullctx_subs=(results/submissions_fullctx/*.submission.json)
+          if [ ${#fullctx_subs[@]} -gt 0 ]; then
+            spof-bench-verify --pack core --eval "${fullctx_subs[@]}" --strict-submission --allow-full-context --workers 4
+          fi
 
       - name: Replay-verify BayesHMM-EV baseline snapshot (0.0000 parity)
         run: |
@@ -469,7 +471,7 @@ jobs:
           }
           missing_sdist = expected_sdist_files - sdist_files
           assert not missing_sdist, f"Missing required files in sdist: {missing_sdist}"
-          for prefix in ("src/forkbench/", "src/spof_bench/", "tests/"):
+          for prefix in ("src/spof_bench/", "tests/"):
               assert any(name.startswith(prefix) for name in sdist_files), (
                   f"Missing directory contents in sdist: {prefix}"
               )
@@ -490,13 +492,11 @@ jobs:
           "$SMOKE_DIR/venv/bin/python" - <<'PY'
           import importlib.metadata
           from pathlib import Path
-          import forkbench
           import spof_bench
           from spof_bench.benchmark_pack import resolve_pack_path
 
-          for mod in (forkbench, spof_bench):
-              mod_path = Path(mod.__file__).resolve()
-              assert "site-packages" in mod_path.parts, f"{mod.__name__} not loaded from site-packages: {mod_path}"
+          mod_path = Path(spof_bench.__file__).resolve()
+          assert "site-packages" in mod_path.parts, f"spof_bench not loaded from site-packages: {mod_path}"
 
           for alias in ("core", "core_stress", "mini", "clean4t0"):
               resolved = resolve_pack_path(alias).resolve()
@@ -510,10 +510,10 @@ jobs:
 
           eps = {ep.name: ep.value for ep in importlib.metadata.entry_points(group="inspect_ai")}
           assert eps.get("spof_bench") == "spof_bench._registry", f"Missing/invalid spof_bench entry point: {eps}"
-          assert eps.get("forkbench") == "forkbench.inspect_adapter", f"Missing/invalid forkbench entry point: {eps}"
+          assert "forkbench" not in eps, f"Unexpected deprecated forkbench entry point: {eps}"
           print(f"[OK] inspect_ai entry points: {eps}")
           PY
-          for cmd in spof-bench spof-bench-dm spof-bench-verify spof-bench-report spof-bench-privacy-check forkbench-eval; do
+          for cmd in spof-bench spof-bench-dm spof-bench-verify spof-bench-report spof-bench-privacy-check; do
             "$SMOKE_DIR/venv/bin/$cmd" --help >/dev/null
             echo "[OK] $cmd --help"
           done
@@ -562,10 +562,10 @@ jobs:
           )
           PY
 
-      - name: Verify Inspect AI wheel install (spof_bench & forkbench namespaces)
+      - name: Verify Inspect AI wheel install (spof_bench namespace)
         run: |
           WHEEL_PATH="$(realpath dist/*.whl)"
-          rm -rf /tmp/wheel-venv /tmp/inspect-wheel-spof /tmp/inspect-wheel-fb
+          rm -rf /tmp/wheel-venv /tmp/inspect-wheel-spof
           python -m venv /tmp/wheel-venv
           /tmp/wheel-venv/bin/python -m pip install --upgrade pip
           /tmp/wheel-venv/bin/pip install "${WHEEL_PATH}[inspect]"
@@ -577,30 +577,19 @@ jobs:
               --log-dir /tmp/inspect-wheel-spof \
               --log-format json \
               --display none
-            /tmp/wheel-venv/bin/inspect eval forkbench/spofbench_mini_v07 \
-              --model mockllm/model \
-              --limit 2 \
-              --log-dir /tmp/inspect-wheel-fb \
-              --log-format json \
-              --display none
             /tmp/wheel-venv/bin/python - <<'PY'
           import glob
           import json
 
-          for label, pattern in [
-              ("spof_bench", "/tmp/inspect-wheel-spof/*.json"),
-              ("forkbench", "/tmp/inspect-wheel-fb/*.json"),
-          ]:
-              logs = glob.glob(pattern)
-              assert len(logs) == 1, f"[{label}] Expected 1 log, found {logs}"
-              data = json.loads(open(logs[0], encoding="utf-8").read())
-              msgs = data["samples"][0]["messages"]
-              assert len(msgs) > 1 and msgs[0]["role"] == "system"
-              assert any(m["role"] == "assistant" for m in msgs)
-              print(f"[OK] Wheel ({label}) Inspect AI log has {len(msgs)} synced messages")
+          logs = glob.glob("/tmp/inspect-wheel-spof/*.json")
+          assert len(logs) == 1, f"[spof_bench] Expected 1 log, found {logs}"
+          data = json.loads(open(logs[0], encoding="utf-8").read())
+          msgs = data["samples"][0]["messages"]
+          assert len(msgs) > 1 and msgs[0]["role"] == "system"
+          assert any(m["role"] == "assistant" for m in msgs)
+          print(f"[OK] Wheel (spof_bench) Inspect AI log has {len(msgs)} synced messages")
           PY
             /tmp/wheel-venv/bin/spof-bench-verify --pack mini --eval /tmp/inspect-wheel-spof/*.json --tol 1e-4
-            /tmp/wheel-venv/bin/spof-bench-verify --pack mini --eval /tmp/inspect-wheel-fb/*.json --tol 1e-4
           )
 
   release-drift-check:

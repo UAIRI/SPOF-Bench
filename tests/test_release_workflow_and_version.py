@@ -22,6 +22,10 @@ SHA_PIN_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}$")
 BATCHED_STRICT_VERIFY_CMD = (
     'spof-bench-verify --pack core --eval "${subs[@]}" --strict-submission --workers 4'
 )
+BATCHED_STRICT_FULLCTX_VERIFY_CMD = (
+    'spof-bench-verify --pack core --eval "${fullctx_subs[@]}" '
+    "--strict-submission --allow-full-context --workers 4"
+)
 PRECOMMIT_NON_RUFF_HOOKS = (
     "check-added-large-files",
     "detect-private-key",
@@ -46,7 +50,6 @@ def _write_mock_repo(
     pyproject_version: str = "0.7.2",
     citation_version: str = "0.7.2",
     spof_init_content: str | None = None,
-    forkbench_init_content: str | None = "from spof_bench import __version__\n",
 ) -> Path:
     tmp_path.mkdir(parents=True, exist_ok=True)
     (tmp_path / "pyproject.toml").write_text(
@@ -62,11 +65,6 @@ def _write_mock_repo(
     if spof_init_content is None:
         spof_init_content = f'__version__ = "{pyproject_version}"\n'
     (spof_dir / "__init__.py").write_text(spof_init_content, encoding="utf-8")
-
-    if forkbench_init_content is not None:
-        fb_dir = tmp_path / "src" / "forkbench"
-        fb_dir.mkdir(parents=True, exist_ok=True)
-        (fb_dir / "__init__.py").write_text(forkbench_init_content, encoding="utf-8")
     return tmp_path
 
 
@@ -135,34 +133,6 @@ def test_check_release_version_fails_on_spof_bench_init_issues(tmp_path: Path) -
         root=repo_missing_file, tag="v0.7.2", check_runtime_import=False
     )
     assert any("src/spof_bench/__init__.py" in err for err in errors), errors
-
-
-def test_check_release_version_fails_on_forkbench_shim_mismatch_or_missing_reexport(
-    tmp_path: Path,
-) -> None:
-    checker = _load_version_checker()
-
-    repo_mismatch = _write_mock_repo(
-        tmp_path / "fb_mismatch",
-        pyproject_version="0.7.2",
-        citation_version="0.7.2",
-        forkbench_init_content='__version__ = "0.7.1"\n',
-    )
-    errors = checker.check_release_versions(
-        root=repo_mismatch, tag="v0.7.2", check_runtime_import=False
-    )
-    assert any("src/forkbench/__init__.py" in err for err in errors), errors
-
-    repo_broken = _write_mock_repo(
-        tmp_path / "fb_broken",
-        pyproject_version="0.7.2",
-        citation_version="0.7.2",
-        forkbench_init_content="import spof_bench\n",
-    )
-    errors = checker.check_release_versions(
-        root=repo_broken, tag="v0.7.2", check_runtime_import=False
-    )
-    assert any("src/forkbench/__init__.py" in err for err in errors), errors
 
 
 def test_check_release_version_fails_on_tag_mismatch_and_invalid_tag(
@@ -334,7 +304,12 @@ def test_release_workflow_security_and_structure() -> None:
     assert "results/leaderboard_v0.7.json" in validate_block
     assert "from spof_bench.benchmark_pack import BenchmarkPack" in validate_block
     assert "from forkbench.benchmark_pack" not in validate_block
+    assert "subs=(results/submissions/*.submission.json)" in validate_block
+    assert (
+        "fullctx_subs=(results/submissions_fullctx/*.submission.json)" in validate_block
+    )
     assert BATCHED_STRICT_VERIFY_CMD in validate_block
+    assert BATCHED_STRICT_FULLCTX_VERIFY_CMD in validate_block
     assert 'for f in "${subs[@]}"' not in validate_block
     assert "results/baselines/bayes_hmm_ev.submission.json" in validate_block
     assert "--groups base" in validate_block
@@ -358,7 +333,10 @@ def test_release_workflow_security_and_structure() -> None:
     assert "submission_guide.md" in validate_block
     assert "PULL_REQUEST_TEMPLATE.md" in validate_block
     assert "inspect eval spof_bench/spofbench_mini_v07" in validate_block
-    assert "inspect eval forkbench/spofbench_mini_v07" in validate_block
+    assert "inspect eval forkbench/" not in validate_block
+    assert "src/forkbench/" not in validate_block
+    assert "import forkbench" not in validate_block
+    assert "forkbench-eval" not in validate_block
     assert "python -m build" in validate_block
     assert "twine check --strict dist/*" in validate_block
     assert "SHA256SUMS.txt" in validate_block
@@ -425,7 +403,12 @@ def test_ci_workflow_security_and_expanded_gates() -> None:
 
     verify_block = _extract_job_block(text, "verify-packs-and-replays", label="ci.yml")
     assert "results/baselines/*.json" in verify_block
+    assert "subs=(results/submissions/*.submission.json)" in verify_block
+    assert (
+        "fullctx_subs=(results/submissions_fullctx/*.submission.json)" in verify_block
+    )
     assert BATCHED_STRICT_VERIFY_CMD in verify_block
+    assert BATCHED_STRICT_FULLCTX_VERIFY_CMD in verify_block
     assert 'for f in "${subs[@]}"' not in verify_block
     assert "results/baselines/bayes_hmm_ev.submission.json" in verify_block
     assert "--groups base" in verify_block
@@ -437,6 +420,12 @@ def test_ci_workflow_security_and_expanded_gates() -> None:
     assert "--assets-dir site/assets/notes" in verify_block
     assert "scripts/build_model_pages.py" in verify_block
     assert "--no-og-pngs" in verify_block
+
+    packaging_block = _extract_job_block(text, "inspect-and-packaging", label="ci.yml")
+    assert "inspect eval forkbench/" not in packaging_block
+    assert "src/forkbench/" not in packaging_block
+    assert "import forkbench" not in packaging_block
+    assert "forkbench-eval" not in packaging_block
 
 
 def test_pyproject_mypy_overrides_cover_optional_plotting_deps() -> None:
@@ -517,6 +506,7 @@ def test_agents_md_documents_local_release_checks() -> None:
         "from spof_bench.benchmark_pack import BenchmarkPack",
         "BenchmarkPack.load",
         BATCHED_STRICT_VERIFY_CMD,
+        BATCHED_STRICT_FULLCTX_VERIFY_CMD,
         "results/baselines/bayes_hmm_ev.submission.json",
         "python scripts/reproduce_tables.py",
         "python -m build",
@@ -529,6 +519,9 @@ def test_agents_md_documents_local_release_checks() -> None:
         assert required in content, f"AGENTS.md must document {required!r}"
     assert "from forkbench.benchmark_pack" not in content
     assert "forkbench/packs/forkbench_" not in content
+    assert "src/forkbench/" not in content
+    assert "import forkbench" not in content
+    assert "forkbench-eval" not in content
 
 
 def test_release_workflow_uses_strict_submission_parity() -> None:
@@ -537,6 +530,8 @@ def test_release_workflow_uses_strict_submission_parity() -> None:
     ci_text = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
     assert BATCHED_STRICT_VERIFY_CMD in release_text
     assert BATCHED_STRICT_VERIFY_CMD in ci_text
+    assert BATCHED_STRICT_FULLCTX_VERIFY_CMD in release_text
+    assert BATCHED_STRICT_FULLCTX_VERIFY_CMD in ci_text
     assert 'for f in "${subs[@]}"' not in release_text
     assert 'for f in "${subs[@]}"' not in ci_text
     assert "--require-group base --expected-runoff-samples 1500" not in release_text

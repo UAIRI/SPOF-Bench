@@ -62,15 +62,12 @@ spof-bench-dm = "spof_bench.decision_model:cli_main"
 spof-bench-verify = "spof_bench.verify_replay:main"
 spof-bench-report = "spof_bench.reporting:main"
 spof-bench-privacy-check = "spof_bench.privacy:main"
-forkbench-eval = "spof_bench.cli:main"
 
 [project.entry-points."inspect_ai"]
 spof_bench = "spof_bench._registry"
-# Compatibility alias for wheel installs (use `spof_bench/spofbench_*` for editable & wheel installs)
-forkbench = "forkbench.inspect_adapter"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/spof_bench", "src/forkbench"]
+packages = ["src/spof_bench"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "artifacts/forkbench_core_v0.7.json" = "spof_bench/packs/forkbench_core_v0.7.json"
@@ -81,7 +78,6 @@ packages = ["src/spof_bench", "src/forkbench"]
 [tool.hatch.build.targets.sdist]
 include = [
     "src/spof_bench/**",
-    "src/forkbench/**",
     "artifacts/forkbench_core_v0.7.json",
     "artifacts/forkbench_core_stress_v0.7.2.json",
     "artifacts/forkbench_mini_v0.7.json",

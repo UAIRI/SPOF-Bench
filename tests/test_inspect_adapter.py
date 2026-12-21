@@ -67,14 +67,18 @@ def test_pyproject_v06_metadata_and_inspect_entrypoint():
         data["project"]["scripts"]["spof-bench-privacy-check"]
         == "spof_bench.privacy:main"
     )
-    assert data["project"]["scripts"]["forkbench-eval"] == "spof_bench.cli:main"
+    assert "forkbench-eval" not in data["project"]["scripts"]
     assert (
         data["project"]["entry-points"]["inspect_ai"]["spof_bench"]
         == "spof_bench._registry"
     )
+    assert "forkbench" not in data["project"]["entry-points"]["inspect_ai"]
+    assert data["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"] == [
+        "src/spof_bench"
+    ]
     assert (
-        data["project"]["entry-points"]["inspect_ai"]["forkbench"]
-        == "forkbench.inspect_adapter"
+        "src/forkbench/**"
+        not in data["tool"]["hatch"]["build"]["targets"]["sdist"]["include"]
     )
 
 
@@ -181,11 +185,23 @@ def test_from_inspect_output_conversion_and_usage_mapping():
 def test_spof_bench_namespace_and_registry_importable():
     import spof_bench
     import spof_bench._registry as registry
+    import spof_bench.inspect_adapter as adapter
 
     assert isinstance(spof_bench.__version__, str) and len(spof_bench.__version__) > 0
     assert callable(spof_bench.verify_eval)
     assert callable(spof_bench.resolve_pack_path)
     assert hasattr(registry, "forkbench_task")
+    for removed_alias in (
+        "forkbench_base64",
+        "forkbench_nonkpi128",
+        "forkbench_core200",
+        "forkbench_mini",
+        "spofbench_core_v07",
+        "spofbench_mini_v07",
+    ):
+        assert not hasattr(adapter, removed_alias), (
+            f"Deprecated alias {removed_alias!r} should be removed from inspect_adapter"
+        )
 
 
 class _BalancedSubmitBackend(LLMBackend):

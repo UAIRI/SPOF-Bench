@@ -82,7 +82,7 @@ pip install -e ".[inspect,dev]"
 pytest -q
 ```
 
-`spof_bench` est l'API Python et l'espace de noms Inspect AI canoniques (`spof_bench/spofbench_*`). Les alias historiques `forkbench`, `forkbench-eval` et tâches Inspect restent pris en charge sur `v0.7.x`.
+`spof_bench` est l'API Python et l'espace de noms Inspect AI canoniques (`spof_bench/spofbench_*`).
 
 ### Lancer une évaluation
 
@@ -106,7 +106,6 @@ inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
 # Évaluation complète du classement (64 parties)
 inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
-# Alias de compatibilité wheel : inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 
 # Pack compagnon Core Stress v0.7.2 (168 scénarios)
 inspect eval spof_bench/spofbench_core_stress_v07 --model openai/your-model
@@ -228,7 +227,6 @@ SPOF-Bench/
 ├── scripts/                      # Générateur de packs, wrappers CLI de compatibilité (eval_model/run_decision_model/verify_replay), générateur site
 ├── site/                         # Site web bilingue (Cloudflare : spof-bench.uairi.org)
 ├── src/spof_bench/               # Paquet canonique : simulateur, valorisation run-off, moteur texte, adaptateurs Inspect AI et Système-1
-├── src/forkbench/                # Shim de compatibilité déprécié v0.7.x déléguant à spof_bench
 ├── tests/                        # Tests automatisés (simulateur, sécurité, parité replay, protocoles Inspect/Système-1)
 ├── README.md                     # README anglais (par défaut)
 ├── README.zh-CN.md               # README chinois simplifié (简体中文)

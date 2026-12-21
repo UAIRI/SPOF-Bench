@@ -9,7 +9,6 @@ import os
 import re
 import sys
 import tomllib
-import warnings
 from pathlib import Path
 
 SEMVER_TAG_RE = re.compile(
@@ -45,10 +44,8 @@ def read_citation_version(root: Path) -> str:
     raise ValueError(f"Missing version field in {citation_path}")
 
 
-def _inspect_init_version(
-    init_path: Path, *, allow_reexport_from: str | None = None
-) -> tuple[str | None, bool]:
-    """Inspect a package __init__.py for a top-level __version__ literal or definition/re-export."""
+def _inspect_init_version(init_path: Path) -> tuple[str | None, bool]:
+    """Inspect a package __init__.py for a top-level __version__ literal or definition."""
     tree = ast.parse(init_path.read_text(encoding="utf-8"), filename=str(init_path))
     has_version = False
     for node in tree.body:
@@ -67,17 +64,6 @@ def _inspect_init_version(
                     node.value.value, str
                 ):
                     return node.value.value.strip(), True
-        elif (
-            allow_reexport_from
-            and isinstance(node, ast.ImportFrom)
-            and node.module == allow_reexport_from
-        ):
-            for alias in node.names:
-                if alias.name == "*" or (
-                    alias.name == "__version__"
-                    and alias.asname in {None, "__version__"}
-                ):
-                    has_version = True
     return None, has_version
 
 
@@ -94,23 +80,8 @@ def read_spof_bench_init_literal_version(root: Path) -> str | None:
     return literal
 
 
-def read_forkbench_init_literal_version(root: Path) -> str | None:
-    """Validate src/forkbench/__init__.py compatibility shim (when present) re-exports or matches __version__."""
-    init_path = root / "src" / "forkbench" / "__init__.py"
-    if not init_path.is_file():
-        return None
-    literal, has_version = _inspect_init_version(
-        init_path, allow_reexport_from="spof_bench"
-    )
-    if not has_version:
-        raise ValueError(
-            f"src/forkbench/__init__.py must define or re-export __version__ from spof_bench ({init_path})"
-        )
-    return literal
-
-
-def read_runtime_package_versions(root: Path) -> tuple[str, str | None]:
-    """Import spof_bench (and forkbench shim if present) from root/src and return their __version__ strings."""
+def read_runtime_package_version(root: Path) -> str:
+    """Import spof_bench from root/src and return its __version__ string."""
     src_dir = str((root / "src").resolve())
     added = False
     if src_dir not in sys.path:
@@ -119,16 +90,7 @@ def read_runtime_package_versions(root: Path) -> tuple[str, str | None]:
     try:
         import spof_bench
 
-        spof_bench_ver = str(spof_bench.__version__).strip()
-        forkbench_ver: str | None = None
-        if (root / "src" / "forkbench" / "__init__.py").is_file():
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", DeprecationWarning)
-                import forkbench
-
-            forkbench_ver = str(forkbench.__version__).strip()
-
-        return spof_bench_ver, forkbench_ver
+        return str(spof_bench.__version__).strip()
     finally:
         if added and src_dir in sys.path:
             sys.path.remove(src_dir)
@@ -181,19 +143,6 @@ def check_release_versions(
                 f"Version mismatch: src/spof_bench/__init__.py has {spof_literal_version!r}, expected {pyproject_version!r} (from pyproject.toml)"
             )
 
-    try:
-        forkbench_literal_version = read_forkbench_init_literal_version(root)
-    except ValueError as exc:
-        errors.append(str(exc))
-    else:
-        if (
-            forkbench_literal_version is not None
-            and forkbench_literal_version != pyproject_version
-        ):
-            errors.append(
-                f"Version mismatch: src/forkbench/__init__.py has {forkbench_literal_version!r}, expected {pyproject_version!r} (from pyproject.toml)"
-            )
-
     should_import = (
         check_runtime_import
         if check_runtime_import is not None
@@ -201,17 +150,13 @@ def check_release_versions(
     )
     if should_import:
         try:
-            spof_bench_ver, forkbench_ver = read_runtime_package_versions(root)
+            spof_bench_ver = read_runtime_package_version(root)
         except Exception as exc:
-            errors.append(f"Failed to import runtime package versions: {exc}")
+            errors.append(f"Failed to import runtime package version: {exc}")
         else:
             if spof_bench_ver != pyproject_version:
                 errors.append(
                     f"Version mismatch: spof_bench.__version__ is {spof_bench_ver!r}, expected {pyproject_version!r} (from pyproject.toml)"
-                )
-            if forkbench_ver is not None and forkbench_ver != pyproject_version:
-                errors.append(
-                    f"Version mismatch: forkbench.__version__ is {forkbench_ver!r}, expected {pyproject_version!r} (from pyproject.toml)"
                 )
 
     if tag is not None:
@@ -231,7 +176,7 @@ def check_release_versions(
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="check_release_version.py",
-        description="Verify version parity across pyproject.toml, src/spof_bench/__init__.py, src/forkbench/__init__.py, CITATION.cff, and an optional Git tag.",
+        description="Verify version parity across pyproject.toml, src/spof_bench/__init__.py, CITATION.cff, and an optional Git tag.",
     )
     parser.add_argument(
         "--root",
@@ -277,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     version = read_pyproject_version(args.root)
     tag_note = f", tag={tag}" if tag is not None else ""
     print(
-        f"[OK] Release version {version} is in sync across pyproject.toml, spof_bench, forkbench, and CITATION.cff{tag_note}"
+        f"[OK] Release version {version} is in sync across pyproject.toml, spof_bench, and CITATION.cff{tag_note}"
     )
     return 0
 

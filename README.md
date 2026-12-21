@@ -82,7 +82,7 @@ pip install -e ".[inspect,dev]"
 pytest -q
 ```
 
-Use `spof_bench` as the canonical Python API and Inspect AI namespace (`spof_bench/spofbench_*`). Legacy `forkbench` imports, `forkbench-eval`, and Inspect aliases remain supported through `v0.7.x`.
+Use `spof_bench` as the canonical Python API and Inspect AI namespace (`spof_bench/spofbench_*`).
 
 ### Run an Evaluation
 
@@ -106,7 +106,6 @@ inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
 # Full 64-game primary leaderboard run
 inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
-# Wheel compatibility alias: inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 
 # Hardened 168-item Core Stress v0.7.2 companion pack
 inspect eval spof_bench/spofbench_core_stress_v07 --model openai/your-model
@@ -228,7 +227,6 @@ SPOF-Bench/
 ├── scripts/                      # Pack generator, thin CLI compatibility wrappers (eval_model/run_decision_model/verify_replay), submission ingestion, site builder
 ├── site/                         # Bilingual website (Cloudflare: spof-bench.uairi.org)
 ├── src/spof_bench/               # Canonical package: simulator, runoff valuation, renderer, harness, Inspect AI, verifier & DM adapters
-├── src/forkbench/                # Deprecated v0.7.x compatibility shim re-exporting spof_bench
 ├── tests/                        # Automated unit, security, replay-parity, and Inspect/DM protocol tests
 ├── README.md                     # English README (default)
 ├── README.zh-CN.md               # Simplified Chinese README (简体中文)

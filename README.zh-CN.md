@@ -82,7 +82,7 @@ pip install -e ".[inspect,dev]"
 pytest -q
 ```
 
-`spof_bench` 是规范的 Python API 与 Inspect AI 命名空间（`spof_bench/spofbench_*`）。旧版 `forkbench` 导入路径、`forkbench-eval` 及 Inspect 别名在 `v0.7.x` 内保持向后兼容。
+`spof_bench` 是规范的 Python API 与 Inspect AI 命名空间（`spof_bench/spofbench_*`）。
 
 ### 运行评测
 
@@ -106,7 +106,6 @@ inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
 # 64 局主榜完整评测
 inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
-# Wheel 兼容别名：inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 
 # 168 局 Core Stress v0.7.2 压力题包
 inspect eval spof_bench/spofbench_core_stress_v07 --model openai/your-model
@@ -228,7 +227,6 @@ SPOF-Bench/
 ├── scripts/                      # 考题生成、CLI 轻量兼容封装（eval_model/run_decision_model/verify_replay）、官网数据构建
 ├── site/                         # 中英双语静态官网（Cloudflare: spof-bench.uairi.org）
 ├── src/spof_bench/               # 规范主包：模拟器核心、Run-off 估值、文本渲染、Inspect AI 与决策型模型适配层
-├── src/forkbench/                # 已弃用的 v0.7.x 兼容垫片（转发至 spof_bench）
 ├── tests/                        # 自动化单元测试、安全校验、重放一致性与 Inspect/决策型模型协议测试
 ├── README.md                     # 英文 README（默认）
 ├── README.zh-CN.md               # 简体中文 README

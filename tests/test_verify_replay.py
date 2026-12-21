@@ -1826,6 +1826,9 @@ def test_probe_counts_cross_field_consistency_bounds(
     # Valid upper bound: sum(probe_counts) == probes_used + rejected_tool_calls
     ok_sub = copy.deepcopy(base_sub)
     ok_sub["items"][0]["rejected_tool_calls"] = 2
+    ok_sub["profile"]["total_rejected_tool_calls"] = sum(
+        int(it.get("rejected_tool_calls", 0)) for it in ok_sub["items"]
+    )
     ok_sub["items"][0]["probe_counts"] = {
         "vendor_disclosure": pu + 2,
         "entity_name": 0,
@@ -2548,4 +2551,229 @@ def test_batched_eval_loads_pack_once_deterministic_order_and_skip_privacy_scan(
         "mini", p_dirty, strict_submission=True, skip_privacy_scan=False
     )
     assert scan_calls == 1
+    capsys.readouterr()
+
+
+def test_rejected_tool_calls_upper_bound_and_profile_telemetry_sum_parity(
+    tmp_path: Path,
+    mini_d2_base_report: dict[str, Any],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verifier must cap per-item rejected_tool_calls to n_periods * max_tool_rounds (clamped <= 64)
+    and enforce profile sum parity for total_rejected_tool_calls and total_probes_used."""
+    raw_path = _write_json(tmp_path / "clean_d2.json", mini_d2_base_report)
+    compact_path = tmp_path / "clean_d2.submission.json"
+    assert verify_eval("mini", raw_path, export_submission=compact_path) == 0
+    capsys.readouterr()
+
+    base_sub = json.loads(compact_path.read_text(encoding="utf-8"))
+    n_periods = len(base_sub["items"][0]["action_bundles"])
+    assert n_periods == 8
+    pu = int(base_sub["items"][0]["probes_used"])
+
+    # 1. Legitimate count (<= n_periods * 12 = 96) with matching profile total passes
+    legit = copy.deepcopy(base_sub)
+    legit["items"][0]["rejected_tool_calls"] = 31
+    legit["profile"]["total_rejected_tool_calls"] = 31
+    legit["items"][0]["probe_counts"] = {
+        "vendor_disclosure": pu + 2,
+        "entity_name": 0,
+        "relay_spec": 0,
+        "reviewer_memo": 0,
+        "other": 0,
+    }
+    assert verify_eval("mini", _write_json(tmp_path / "legit_rej.json", legit)) == 0
+    capsys.readouterr()
+
+    # Exact default cap (n_periods * 12 = 96) passes
+    at_cap = copy.deepcopy(base_sub)
+    at_cap["items"][0]["rejected_tool_calls"] = n_periods * 12
+    at_cap["profile"]["total_rejected_tool_calls"] = n_periods * 12
+    assert verify_eval("mini", _write_json(tmp_path / "at_cap_rej.json", at_cap)) == 0
+    capsys.readouterr()
+
+    # 2. Inflated rejected_tool_calls (500 > 96) is rejected even when profile total matches
+    inflated = copy.deepcopy(base_sub)
+    inflated["items"][0]["rejected_tool_calls"] = 500
+    inflated["profile"]["total_rejected_tool_calls"] = 500
+    assert (
+        verify_eval("mini", _write_json(tmp_path / "inflated_rej.json", inflated)) == 1
+    )
+    err_inf = capsys.readouterr().err
+    assert "rejected_tool_calls (500) exceeds max bound" in err_inf
+
+    # 3. Custom valid positive run_metadata.max_tool_rounds is respected, but clamped to ceiling (64)
+    custom_ok = copy.deepcopy(base_sub)
+    custom_ok["run_metadata"].pop("max_tool_rounds_per_period", None)
+    custom_ok["run_metadata"]["max_tool_rounds"] = 20
+    custom_ok["items"][0]["rejected_tool_calls"] = 120  # <= 8 * 20 = 160
+    custom_ok["profile"]["total_rejected_tool_calls"] = 120
+    assert (
+        verify_eval("mini", _write_json(tmp_path / "custom_mtr_ok.json", custom_ok))
+        == 0
+    )
+    capsys.readouterr()
+
+    clamped_bad = copy.deepcopy(base_sub)
+    clamped_bad["run_metadata"].pop("max_tool_rounds_per_period", None)
+    clamped_bad["run_metadata"]["max_tool_rounds"] = 10_000  # clamped to 64 -> max 512
+    clamped_bad["items"][0]["rejected_tool_calls"] = 600
+    clamped_bad["profile"]["total_rejected_tool_calls"] = 600
+    assert (
+        verify_eval("mini", _write_json(tmp_path / "clamped_bad.json", clamped_bad))
+        == 1
+    )
+    err_clamp = capsys.readouterr().err
+    assert "rejected_tool_calls (600) exceeds max bound (512" in err_clamp
+
+    # 4. Mismatched profile.total_rejected_tool_calls is rejected
+    bad_prof_rej = copy.deepcopy(legit)
+    bad_prof_rej["profile"]["total_rejected_tool_calls"] = 0
+    assert (
+        verify_eval("mini", _write_json(tmp_path / "bad_prof_rej.json", bad_prof_rej))
+        == 1
+    )
+    assert "profile mismatch for 'total_rejected_tool_calls'" in capsys.readouterr().err
+
+    # 5. Mismatched profile.total_probes_used is rejected
+    bad_prof_probes = copy.deepcopy(base_sub)
+    bad_prof_probes["profile"]["total_probes_used"] = (
+        int(bad_prof_probes["profile"]["total_probes_used"]) + 5
+    )
+    assert (
+        verify_eval(
+            "mini", _write_json(tmp_path / "bad_prof_probes.json", bad_prof_probes)
+        )
+        == 1
+    )
+    assert "profile mismatch for 'total_probes_used'" in capsys.readouterr().err
+
+
+def test_strict_submission_rejects_full_context_unless_allow_full_context_set(
+    tmp_path: Path,
+    mini_pack: BenchmarkPack,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """--strict-submission must reject full-context ablations by default and allow them only with --allow-full-context."""
+    fullctx_sub = (
+        REPO_ROOT / "results" / "submissions_fullctx" / "clef-2.submission.json"
+    )
+    assert fullctx_sub.is_file()
+
+    # 1. Default --strict-submission rejects committed full-context submission
+    assert verify_eval("core", fullctx_sub, strict_submission=True) == 1
+    captured_reject = capsys.readouterr()
+    assert "[PASS]" not in captured_reject.out
+    assert "--allow-full-context" in captured_reject.err
+    assert "primary leaderboard" in captured_reject.err
+
+    # CLI without --allow-full-context exits 1
+    with pytest.raises(SystemExit) as exc_reject:
+        verify_main(
+            ["--pack", "core", "--eval", str(fullctx_sub), "--strict-submission"]
+        )
+    assert exc_reject.value.code == 1
+    assert "--allow-full-context" in capsys.readouterr().err
+
+    # 2. --strict-submission --allow-full-context passes (API, batch, and CLI)
+    assert (
+        verify_eval(
+            "core",
+            fullctx_sub,
+            strict_submission=True,
+            allow_full_context=True,
+        )
+        == 0
+    )
+    assert "[PASS] verified 64 items" in capsys.readouterr().out
+
+    with pytest.raises(SystemExit) as exc_allow:
+        verify_main(
+            [
+                "--pack",
+                "core",
+                "--eval",
+                str(fullctx_sub),
+                "--strict-submission",
+                "--allow-full-context",
+            ]
+        )
+    assert exc_allow.value.code == 0
+    assert "[PASS] verified 64 items" in capsys.readouterr().out
+
+    # Batch verification forwards allow_full_context properly
+    fullctx_sub2 = (
+        REPO_ROOT / "results" / "submissions_fullctx" / "clef-flash.submission.json"
+    )
+    assert (
+        verify_replay_mod.verify_eval_batch(
+            "core",
+            [fullctx_sub, fullctx_sub2],
+            strict_submission=True,
+            allow_full_context=False,
+            workers=2,
+        )
+        == 1
+    )
+    assert "--allow-full-context" in capsys.readouterr().err
+    assert (
+        verify_replay_mod.verify_eval_batch(
+            "core",
+            [fullctx_sub, fullctx_sub2],
+            strict_submission=True,
+            allow_full_context=True,
+            workers=2,
+        )
+        == 0
+    )
+    out_batch = capsys.readouterr().out
+    assert "(clef-2.submission.json)" in out_batch
+    assert "(clef-flash.submission.json)" in out_batch
+
+    # 3. Spoofed zero-probe full-context submission (full_context_ablation flipped to False/None)
+    #    is still rejected under --strict-submission without --allow-full-context
+    raw_fc = json.loads(fullctx_sub.read_text(encoding="utf-8"))
+    for spoof_val in (False, None):
+        spoofed = copy.deepcopy(raw_fc)
+        spoofed["run_metadata"]["full_context_ablation"] = spoof_val
+        p_spoof = _write_json(tmp_path / f"spoof_fc_{spoof_val}.json", spoofed)
+        assert verify_eval("core", p_spoof, strict_submission=True) == 1
+        err_spoof = capsys.readouterr().err
+        assert "--allow-full-context" in err_spoof
+        assert "zero-probe full-context" in err_spoof
+        assert (
+            verify_eval(
+                "core", p_spoof, strict_submission=True, allow_full_context=True
+            )
+            == 0
+        )
+        capsys.readouterr()
+
+    # 4. Transcript-detected full-context mode is rejected even if full_context_ablation=False
+    base_items = [it for it in mini_pack.items if it.group == "base"]
+    fc_rep = BenchmarkRunner(
+        MockPersonaBackend("frontier_multihop"),
+        runoff_samples=1500,
+        save_transcripts=True,
+        full_context_ablation=True,
+    ).run_pack(replace(mini_pack, items=base_items), max_workers=1)
+    p_fc_rep = _write_json(tmp_path / "mini_fc_raw.json", fc_rep)
+    assert verify_eval("mini", p_fc_rep, strict_submission=True) == 1
+    assert "--allow-full-context" in capsys.readouterr().err
+    assert (
+        verify_eval("mini", p_fc_rep, strict_submission=True, allow_full_context=True)
+        == 0
+    )
+    capsys.readouterr()
+
+    spoof_tr = copy.deepcopy(fc_rep)
+    spoof_tr["run_metadata"]["full_context_ablation"] = False
+    p_spoof_tr = _write_json(tmp_path / "mini_fc_spoof_tr.json", spoof_tr)
+    assert verify_eval("mini", p_spoof_tr, strict_submission=True) == 1
+    err_tr = capsys.readouterr().err
+    assert "--allow-full-context" in err_tr
+    assert "Full-Context Reference Mode" in err_tr
+
+    # 5. Non-strict verification continues to pass full-context runs without --allow-full-context
+    assert verify_eval("core", fullctx_sub, strict_submission=False) == 0
     capsys.readouterr()

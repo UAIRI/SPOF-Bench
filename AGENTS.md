@@ -42,13 +42,13 @@ To auto-format Python files locally before committing:
 ruff format src scripts tests
 ```
 
-Run strict static type checking across canonical `src/spof_bench/`, deprecated `src/forkbench/` shims, and `scripts/` (configured in `[tool.mypy]` in `pyproject.toml`; do not mask errors with blanket `# type: ignore` comments):
+Run strict static type checking across canonical `src/spof_bench/` and `scripts/` (configured in `[tool.mypy]` in `pyproject.toml`; do not mask errors with blanket `# type: ignore` comments):
 
 ```bash
 mypy src scripts
 ```
 
-Verify that `pyproject.toml`, canonical `src/spof_bench/__init__.py` (`spof_bench.__version__`), compatibility shim `src/forkbench/__init__.py` (`forkbench.__version__`), and `CITATION.cff` report the same version:
+Verify that `pyproject.toml`, canonical `src/spof_bench/__init__.py` (`spof_bench.__version__`), and `CITATION.cff` report the same version:
 
 ```bash
 python scripts/check_release_version.py
@@ -93,9 +93,13 @@ PY
 
 ```bash
 shopt -s nullglob
-subs=(results/submissions/*.submission.json results/submissions_fullctx/*.submission.json)
+subs=(results/submissions/*.submission.json)
 if [ ${#subs[@]} -gt 0 ]; then
   spof-bench-verify --pack core --eval "${subs[@]}" --strict-submission --workers 4
+fi
+fullctx_subs=(results/submissions_fullctx/*.submission.json)
+if [ ${#fullctx_subs[@]} -gt 0 ]; then
+  spof-bench-verify --pack core --eval "${fullctx_subs[@]}" --strict-submission --allow-full-context --workers 4
 fi
 spof-bench-verify --pack core \
   --eval results/baselines/bayes_hmm_ev.submission.json \
@@ -152,7 +156,7 @@ expected_sdist_files = {
 }
 missing_sdist = expected_sdist_files - sdist_files
 assert not missing_sdist, f"Missing required files in sdist: {missing_sdist}"
-for prefix in ("src/forkbench/", "src/spof_bench/", "tests/"):
+for prefix in ("src/spof_bench/", "tests/"):
     assert any(name.startswith(prefix) for name in sdist_files), f"Missing directory contents in sdist: {prefix}"
 print(f"[OK] Wheel {wheels[0]} bundles all {len(expected_packs)} frozen packs and sdist {sdists[0]} is verified")
 PY
@@ -172,13 +176,11 @@ cd "$SMOKE_DIR"
 "$SMOKE_DIR/venv/bin/python" - <<'PY'
 import importlib.metadata
 from pathlib import Path
-import forkbench
 import spof_bench
 from spof_bench.benchmark_pack import resolve_pack_path
 
-for mod in (forkbench, spof_bench):
-    mod_path = Path(mod.__file__).resolve()
-    assert "site-packages" in mod_path.parts, f"{mod.__name__} not loaded from site-packages: {mod_path}"
+mod_path = Path(spof_bench.__file__).resolve()
+assert "site-packages" in mod_path.parts, f"spof_bench not loaded from site-packages: {mod_path}"
 
 for alias in ("core", "core_stress", "mini", "clean4t0"):
     resolved = resolve_pack_path(alias).resolve()
@@ -192,10 +194,10 @@ for alias in ("core", "core_stress", "mini", "clean4t0"):
 
 eps = {ep.name: ep.value for ep in importlib.metadata.entry_points(group="inspect_ai")}
 assert eps.get("spof_bench") == "spof_bench._registry", f"Missing/invalid spof_bench entry point: {eps}"
-assert eps.get("forkbench") == "forkbench.inspect_adapter", f"Missing/invalid forkbench entry point: {eps}"
+assert "forkbench" not in eps, f"Unexpected deprecated forkbench entry point: {eps}"
 print(f"[OK] inspect_ai entry points: {eps}")
 PY
-for cmd in spof-bench spof-bench-dm spof-bench-verify spof-bench-report spof-bench-privacy-check forkbench-eval; do
+for cmd in spof-bench spof-bench-dm spof-bench-verify spof-bench-report spof-bench-privacy-check; do
   "$SMOKE_DIR/venv/bin/$cmd" --help >/dev/null
   echo "[OK] $cmd --help"
 done
@@ -212,10 +214,10 @@ done
 
 - Preserve deterministic `0.0000` replay parity on all frozen v0.7.x benchmark packs (`artifacts/forkbench_*.json`).
 - Never commit API keys, `.env` files, raw `.ckpt.jsonl` files, or full verbose transcripts.
-- Keep canonical `src/spof_bench/`, deprecated `src/forkbench/` shims, `scripts/`, and `tests/` clean under `ruff check src scripts tests`, `ruff format --check src scripts tests`, and `mypy src scripts`.
+- Keep canonical `src/spof_bench/`, `scripts/`, and `tests/` clean under `ruff check src scripts tests`, `ruff format --check src scripts tests`, and `mypy src scripts`.
 
 Release steps:
-1. Update version metadata in `pyproject.toml` and `CITATION.cff` (`spof_bench.__version__` resolves dynamically from package metadata / `pyproject.toml`, and `forkbench.__version__` re-exports it).
+1. Update version metadata in `pyproject.toml` and `CITATION.cff` (`spof_bench.__version__` resolves dynamically from package metadata / `pyproject.toml`).
 2. Run all checks in Sections 2–7 locally.
 3. Push a SemVer tag (e.g., `git tag v0.7.3 && git push origin v0.7.3`).
 4. `.github/workflows/release.yml` runs `validate-and-build` → `attest-build-provenance` → `publish-pypi` (via OIDC Trusted Publishing in the `pypi` GitHub Environment) → `github-release`.

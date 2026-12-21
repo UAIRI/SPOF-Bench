@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import argparse
-import importlib
+import importlib.machinery
 import json
 import os
 import re
 import subprocess
 import sys
 import tomllib
-import warnings
 from pathlib import Path
 
 import pytest
@@ -108,29 +107,14 @@ def test_spof_bench_exports_full_public_sdk_surface() -> None:
     missing_all = sorted(required_symbols - exported)
     assert not missing_all, f"Missing symbols in spof_bench.__all__: {missing_all}"
 
-    # Verify every core forkbench.__all__ symbol is also exported from spof_bench
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
-        import forkbench
-
-    missing_core = sorted(set(forkbench.__all__) - exported)
-    assert not missing_core, (
-        f"forkbench.__all__ symbols missing from spof_bench.__all__: {missing_core}"
-    )
-
 
 def test_unified_version_matches_pyproject_and_run_metadata() -> None:
-    """pyproject.toml version, spof_bench.__version__, forkbench.__version__, and run_metadata must all match."""
+    """pyproject.toml version, spof_bench.__version__, and run_metadata must all match."""
     pyproject = tomllib.loads(
         (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     )
     expected_version = pyproject["project"]["version"]
 
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
-        import forkbench
-
-    assert forkbench.__version__ == expected_version
     assert spof_bench.__version__ == expected_version
 
     pack = BenchmarkPack.load(resolve_pack_path("mini"), verify=True)
@@ -294,25 +278,6 @@ def test_cli_help_groups_provider_annotations_examples_and_companions() -> None:
     assert "(default: json)" in dm_help_flat
 
 
-def test_forkbench_eval_emits_deprecation_warning(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Invoking the legacy `forkbench-eval` script name must emit a DeprecationWarning pointing to `spof-bench`."""
-    monkeypatch.setattr(sys, "argv", ["/usr/local/bin/forkbench-eval", "--version"])
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always", DeprecationWarning)
-        with pytest.raises(SystemExit) as exc_info:
-            spof_bench_main()
-    assert exc_info.value.code == 0
-    capsys.readouterr()
-    dep_msgs = [
-        str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)
-    ]
-    assert any("spof-bench" in msg and "forkbench-eval" in msg for msg in dep_msgs), (
-        f"Expected DeprecationWarning for forkbench-eval, got: {dep_msgs}"
-    )
-
-
 def test_docs_and_submit_html_align_on_commands_api_keys_and_submission_rules() -> None:
     """Onboarding docs, PR template, and site/submit.html (body + JSON-LD) must agree on tasks, verify export, and API keys."""
     required_env_vars = (
@@ -403,84 +368,27 @@ def test_runner_user_agent_uses_spof_bench_version() -> None:
     assert headers["User-Agent"] == f"spof-bench/{spof_bench.__version__}"
 
 
-def test_legacy_forkbench_shim_emits_deprecation_and_preserves_identity(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Legacy `forkbench` & submodule imports must emit DeprecationWarning and share exact identity with `spof_bench`."""
-    import spof_bench.engine as spof_engine
-    import spof_bench.inspect_adapter as spof_inspect
-    import spof_bench.runner as spof_runner
-    import spof_bench.verify_replay as spof_verify
-
-    # Evict cached legacy shim modules so fresh imports re-trigger deprecation warnings cleanly
-    saved_modules = {
-        name: sys.modules.pop(name)
-        for name in list(sys.modules)
-        if name == "forkbench" or name.startswith("forkbench.")
-    }
-    try:
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always", DeprecationWarning)
-            fb_pkg = importlib.import_module("forkbench")
-            fb_engine = importlib.import_module("forkbench.engine")
-            fb_runner = importlib.import_module("forkbench.runner")
-            fb_verify = importlib.import_module("forkbench.verify_replay")
-            fb_inspect = importlib.import_module("forkbench.inspect_adapter")
-
-        dep_msgs = [
-            str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)
-        ]
-        assert any("forkbench" in m and "spof_bench" in m for m in dep_msgs), (
-            f"Expected package warning: {dep_msgs}"
-        )
-        assert any(
-            "forkbench.engine" in m and "spof_bench.engine" in m for m in dep_msgs
-        )
-        assert any(
-            "forkbench.runner" in m and "spof_bench.runner" in m for m in dep_msgs
-        )
-        assert any(
-            "forkbench.verify_replay" in m and "spof_bench.verify_replay" in m
-            for m in dep_msgs
-        )
-        assert any(
-            "forkbench.inspect_adapter" in m and "spof_bench.inspect_adapter" in m
-            for m in dep_msgs
-        )
-
-        # Exact module & class identity across canonical and legacy namespaces
-        assert fb_engine is spof_engine
-        assert fb_engine.AvailabilityBrokerEnv is spof_engine.AvailabilityBrokerEnv
-        assert fb_runner is spof_runner
-        assert fb_runner.BenchmarkRunner is spof_runner.BenchmarkRunner
-        assert fb_verify is spof_verify
-        assert fb_inspect.run_fork_item_async is spof_inspect.run_fork_item_async
-        assert fb_pkg.AvailabilityBrokerEnv is spof_bench.AvailabilityBrokerEnv
-        assert fb_pkg.BenchmarkRunner is spof_bench.BenchmarkRunner
-
-        # Patching via legacy `forkbench.runner.*` string target must patch `spof_bench.runner.*`
-        sentinel = lambda url: True  # noqa: E731
-        monkeypatch.setattr("forkbench.runner._is_local_base_url", sentinel)
-        assert spof_runner._is_local_base_url is sentinel
-    finally:
-        monkeypatch.undo()
-        for name in list(sys.modules):
-            if name == "forkbench" or name.startswith("forkbench."):
-                sys.modules.pop(name, None)
-        sys.modules.update(saved_modules)
+def test_deprecated_forkbench_package_removed() -> None:
+    """Deprecated `src/forkbench/` compatibility shim package has been removed."""
+    assert not (REPO_ROOT / "src" / "forkbench").exists()
+    assert (
+        importlib.machinery.PathFinder.find_spec("forkbench", [str(REPO_ROOT / "src")])
+        is None
+    )
 
 
 @pytest.mark.parametrize(
     "module_name",
     [
-        "forkbench.verify_replay",
-        "forkbench.cli",
-        "forkbench.privacy",
-        "forkbench.decision_model",
+        "spof_bench.verify_replay",
+        "spof_bench.cli",
+        "spof_bench.privacy",
+        "spof_bench.decision_model",
+        "spof_bench.reporting",
     ],
 )
-def test_legacy_forkbench_python_m_cli_entrypoints_work(module_name: str) -> None:
-    """`python -m forkbench.<cli_mod> --help` must exit 0 cleanly for backward compatibility."""
+def test_canonical_spof_bench_python_m_cli_entrypoints_work(module_name: str) -> None:
+    """`python -m spof_bench.<cli_mod> --help` must exit 0 cleanly."""
     env = dict(os.environ)
     src_dir = str(REPO_ROOT / "src")
     env["PYTHONPATH"] = (

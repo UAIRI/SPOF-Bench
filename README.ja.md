@@ -82,7 +82,7 @@ pip install -e ".[inspect,dev]"
 pytest -q
 ```
 
-正規の Python API および Inspect AI 名前空間は `spof_bench`（`spof_bench/spofbench_*`）です。旧来の `forkbench` インポート、`forkbench-eval`、Inspect エイリアスも `v0.7.x` 系で後方互換を維持します。
+正規の Python API および Inspect AI 名前空間は `spof_bench`（`spof_bench/spofbench_*`）です。
 
 ### 評価の実行
 
@@ -106,7 +106,6 @@ inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 
 # 64 問公式リーダーボード評価
 inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
-# Wheel 互換エイリアス: inspect eval forkbench/spofbench_core_v07 --model openai/your-model
 
 # 168 問 Core Stress v0.7.2 コンパニオンパック
 inspect eval spof_bench/spofbench_core_stress_v07 --model openai/your-model
@@ -228,7 +227,6 @@ SPOF-Bench/
 ├── scripts/                      # パック生成、CLI 互換ラッパー（eval_model/run_decision_model/verify_replay）、サイト生成
 ├── site/                         # 二言語対応静的ウェブサイト（Cloudflare: spof-bench.uairi.org）
 ├── src/spof_bench/               # 正規パッケージ：シミュレータ、ランオフ評価、レンダラー、Inspect AI・意思決定モデル層
-├── src/forkbench/                # 非推奨の v0.7.x 互換シム（spof_bench へ委譲）
 ├── tests/                        # 自動化ユニット・セキュリティ・リプレイ整合性・Inspect/意思決定プロトコルテスト
 ├── README.md                     # 英語 README（デフォルト）
 ├── README.zh-CN.md               # 簡体字中国語 README

@@ -85,6 +85,8 @@ from .types import (
 MIN_RUNOFF_SAMPLES = 1
 MAX_RUNOFF_SAMPLES = 100_000
 DEFAULT_RUNOFF_SAMPLES = 1500
+DEFAULT_MAX_TOOL_ROUNDS_PER_PERIOD = 12
+MAX_TOOL_ROUNDS_PER_PERIOD_CEILING = 64
 
 _REPLAY_DERIVABLE_PROFILE_KEYS: tuple[str, ...] = (
     "pack",
@@ -148,6 +150,11 @@ _AXIS6_TOKEN_PROFILE_KEYS: tuple[str, ...] = (
     "axis6_cache_creation_tokens",
     "axis6_completion_tokens",
     "axis6_reasoning_tokens",
+)
+
+_TELEMETRY_TOTAL_PROFILE_KEYS: tuple[str, ...] = (
+    "total_probes_used",
+    "total_rejected_tool_calls",
 )
 
 _VALUATION_FIELDS = (
@@ -627,6 +634,71 @@ def _extract_model_name(run_meta: dict[str, Any]) -> str:
         if isinstance(bmodel, str) and bmodel.strip():
             return bmodel.strip()
     return ""
+
+
+def _resolve_max_tool_rounds_per_period(run_meta: dict[str, Any] | None) -> int:
+    """Resolve effective per-period tool-round bound from `run_meta`, clamped to a sane ceiling."""
+    if isinstance(run_meta, dict):
+        for key in ("max_tool_rounds_per_period", "max_tool_rounds"):
+            raw = run_meta.get(key)
+            if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 1:
+                return min(raw, MAX_TOOL_ROUNDS_PER_PERIOD_CEILING)
+    return DEFAULT_MAX_TOOL_ROUNDS_PER_PERIOD
+
+
+def _is_decision_model_meta(run_meta: dict[str, Any]) -> bool:
+    """Return True when `run_meta.backend` identifies a System-1 Decision Model runner."""
+    backend = run_meta.get("backend")
+    if not isinstance(backend, dict):
+        return False
+    pcls = str(backend.get("provider_class") or "")
+    proto = str(backend.get("protocol") or "")
+    return (
+        pcls
+        in (
+            "OpenRouterDecisionsClient",
+            "TypeSafeJevClient",
+            "DecisionModelBackend",
+        )
+        or proto.startswith("spof_decision_protocol")
+        or "decision_mode" in backend
+    )
+
+
+def _detect_transcript_full_context(recs: Sequence[dict[str, Any]]) -> str | None:
+    """Inspect raw period transcripts (if present) for full-context prompt/overview markers."""
+    for rec in recs:
+        iid = rec.get("item_id", "<unknown>")
+        transcripts = rec.get("transcripts")
+        if not isinstance(transcripts, list):
+            continue
+        for tr in transcripts:
+            if not isinstance(tr, dict):
+                continue
+            msgs = tr.get("messages")
+            if not isinstance(msgs, list) or len(msgs) < 2:
+                continue
+            sys_msg = msgs[0]
+            if isinstance(sys_msg, dict):
+                sys_content = sys_msg.get("content")
+                if (
+                    isinstance(sys_content, str)
+                    and "Full-Context Reference Mode:" in sys_content
+                ):
+                    return f"item {iid} transcript uses Full-Context Reference Mode system prompt"
+            user_msg = msgs[1]
+            if isinstance(user_msg, dict):
+                user_content = user_msg.get("content")
+                if isinstance(user_content, str):
+                    try:
+                        ov = json.loads(user_content)
+                    except (json.JSONDecodeError, TypeError, ValueError):
+                        ov = None
+                    if isinstance(ov, dict) and (
+                        "all_vendor_disclosures" in ov or "all_relay_specs" in ov
+                    ):
+                        return f"item {iid} transcript overview contains full-context disclosures"
+    return None
 
 
 def _item_dict_to_result(
@@ -1661,6 +1733,24 @@ def _verify_profile_replay_derivable_parity(
                 f"profile mismatch for {a6_key!r}: reported={reported_a6!r} != replayed={expected_a6!r}"
             )
 
+    for total_key in _TELEMETRY_TOTAL_PROFILE_KEYS:
+        if total_key not in profile:
+            continue
+        try:
+            reported_total = _parse_strict_int(
+                profile[total_key],
+                field_name=f"profile.{total_key}",
+                min_val=0,
+            )
+        except ValueError as exc:
+            errors.append(str(exc))
+            continue
+        expected_total = int(expected_profile[total_key])
+        if reported_total != expected_total:
+            errors.append(
+                f"profile mismatch for {total_key!r}: reported={reported_total!r} != item_sum={expected_total!r}"
+            )
+
     return errors
 
 
@@ -1714,15 +1804,27 @@ def validate_item_telemetry_bounds(
     replayed: ReplayedItemMetrics,
     *,
     probe_budget_per_period: int | None = None,
+    max_tool_rounds_per_period: int | None = None,
 ) -> tuple[ValidatedItemTelemetry, list[str]]:
-    """Validate per-item usage, probe/period bounds, and probe_counts consistency."""
+    """Validate per-item usage, probe/period/rejected-call bounds, and probe_counts consistency."""
     iid = replayed.item_id
     n_periods = len(replayed.executed_bundles)
     if probe_budget_per_period is None:
         probe_budget_per_period = WorldConfig.from_tier(
             DifficultyTier(replayed.tier)
         ).probe_budget_per_period
+    if (
+        isinstance(max_tool_rounds_per_period, int)
+        and not isinstance(max_tool_rounds_per_period, bool)
+        and max_tool_rounds_per_period >= 1
+    ):
+        eff_max_tool_rounds = min(
+            max_tool_rounds_per_period, MAX_TOOL_ROUNDS_PER_PERIOD_CEILING
+        )
+    else:
+        eff_max_tool_rounds = DEFAULT_MAX_TOOL_ROUNDS_PER_PERIOD
     max_probes = n_periods * probe_budget_per_period
+    max_rejected_tool_calls = n_periods * eff_max_tool_rounds
     errors: list[str] = []
 
     try:
@@ -1777,6 +1879,12 @@ def validate_item_telemetry_bounds(
         except ValueError as exc:
             errors.append(str(exc))
             rejected_valid = False
+        else:
+            if rejected_tool_calls > max_rejected_tool_calls:
+                errors.append(
+                    f"item {iid}.rejected_tool_calls ({rejected_tool_calls}) exceeds max bound "
+                    f"({max_rejected_tool_calls} = {n_periods} period(s) * {eff_max_tool_rounds} max_tool_rounds)"
+                )
 
     probe_counts: dict[str, int] | None = None
     if "probe_counts" in rec and rec["probe_counts"] is not None:
@@ -1965,6 +2073,7 @@ def _verify_and_replay_eval_impl(
     require_group: Sequence[str] | str | None = None,
     strict_transcripts: bool = False,
     strict_submission: bool = False,
+    allow_full_context: bool = False,
     skip_privacy_scan: bool = False,
     pack: BenchmarkPack | None = None,
     pack_path: Path | None = None,
@@ -2170,6 +2279,7 @@ def _verify_and_replay_eval_impl(
     # Up-front item-set integrity, finite valuation, compact count, & full-context consistency validation
     seen_ids: set[str] = set()
     valid_recs: list[dict[str, Any]] = []
+    validated_probes_by_id: dict[str, int] = {}
     validated_probe_counts_by_id: dict[str, dict[str, int]] = {}
     validated_d3_counts_by_id: dict[str, dict[str, int]] = {}
     for idx, rec in enumerate(recs):
@@ -2203,6 +2313,7 @@ def _verify_and_replay_eval_impl(
                 validated_probes = _parse_strict_int(
                     rec["probes_used"], field_name=f"item {iid}.probes_used", min_val=0
                 )
+                validated_probes_by_id[iid] = validated_probes
             if "probe_counts" in rec and rec["probe_counts"] is not None:
                 validated_probe_counts_by_id[iid] = _validate_compact_count_dict(
                     rec["probe_counts"],
@@ -2249,6 +2360,46 @@ def _verify_and_replay_eval_impl(
             continue
         valid_recs.append(rec)
 
+    if strict_submission and not allow_full_context:
+        fc_reason: str | None = None
+        if full_ctx:
+            fc_reason = "run_metadata.full_context_ablation=True"
+        elif run_meta.get("is_full_context") is True:
+            fc_reason = "run_metadata.is_full_context=True"
+        else:
+            tr_fc_reason = _detect_transcript_full_context(valid_recs)
+            if tr_fc_reason is not None:
+                fc_reason = tr_fc_reason
+            elif valid_recs and len(valid_recs) == len(recs):
+                total_probes_observed = sum(
+                    validated_probes_by_id.get(r["item_id"], 0) for r in valid_recs
+                )
+                total_pc_observed = sum(
+                    sum(validated_probe_counts_by_id[r["item_id"]].values())
+                    for r in valid_recs
+                    if r["item_id"] in validated_probe_counts_by_id
+                )
+                has_probe_signal = (
+                    bool(validated_probes_by_id)
+                    or raw_full_ctx is False
+                    or _is_decision_model_meta(run_meta)
+                )
+                if (
+                    has_probe_signal
+                    and total_probes_observed == 0
+                    and total_pc_observed == 0
+                ):
+                    fc_reason = (
+                        f"detected zero-probe full-context mode "
+                        f"(total probes_used=0 across {len(valid_recs)} item(s))"
+                    )
+        if fc_reason is not None:
+            errors.append(
+                f"full-context ablation submission rejected under --strict-submission in {eval_path} "
+                f"({fc_reason}): full-context ablations require --allow-full-context and must not "
+                "enter primary leaderboard submissions"
+            )
+
     if requested_groups is not None:
         pack_groups = {it.group for it in loaded_pack.items}
         unknown_groups = sorted(set(requested_groups) - pack_groups)
@@ -2281,6 +2432,7 @@ def _verify_and_replay_eval_impl(
     replay_runoff_n = (
         runoff_n if runoff_n >= MIN_RUNOFF_SAMPLES else DEFAULT_RUNOFF_SAMPLES
     )
+    resolved_max_tool_rounds = _resolve_max_tool_rounds_per_period(run_meta)
 
     @dataclass
     class _ItemVerifyOutcome:
@@ -2426,7 +2578,11 @@ def _verify_and_replay_eval_impl(
             if gov_errors:
                 outcome.item_errors.extend(gov_errors)
 
-            _, tel_errors = validate_item_telemetry_bounds(rec, replayed_metrics)
+            _, tel_errors = validate_item_telemetry_bounds(
+                rec,
+                replayed_metrics,
+                max_tool_rounds_per_period=resolved_max_tool_rounds,
+            )
             if tel_errors:
                 outcome.item_errors.extend(tel_errors)
 
@@ -2618,6 +2774,7 @@ def verify_and_replay_eval(
     require_group: Sequence[str] | str | None = None,
     strict_transcripts: bool = False,
     strict_submission: bool = False,
+    allow_full_context: bool = False,
     skip_privacy_scan: bool = False,
     pack: BenchmarkPack | None = None,
     workers: int = 1,
@@ -2633,6 +2790,7 @@ def verify_and_replay_eval(
         require_group=require_group,
         strict_transcripts=strict_transcripts,
         strict_submission=strict_submission,
+        allow_full_context=allow_full_context,
         skip_privacy_scan=skip_privacy_scan,
         pack=pack,
         workers=workers,
@@ -2650,6 +2808,7 @@ def verify_eval(
     require_group: Sequence[str] | str | None = None,
     strict_transcripts: bool = False,
     strict_submission: bool = False,
+    allow_full_context: bool = False,
     skip_privacy_scan: bool = False,
     pack: BenchmarkPack | None = None,
     workers: int = 1,
@@ -2665,6 +2824,7 @@ def verify_eval(
         require_group=require_group,
         strict_transcripts=strict_transcripts,
         strict_submission=strict_submission,
+        allow_full_context=allow_full_context,
         skip_privacy_scan=skip_privacy_scan,
         pack=pack,
         workers=workers,
@@ -2683,6 +2843,7 @@ def verify_eval_batch(
     require_group: Sequence[str] | str | None = None,
     strict_transcripts: bool = False,
     strict_submission: bool = False,
+    allow_full_context: bool = False,
     skip_privacy_scan: bool = False,
     workers: int = 1,
 ) -> int:
@@ -2714,6 +2875,7 @@ def verify_eval_batch(
             require_group=require_group,
             strict_transcripts=strict_transcripts,
             strict_submission=strict_submission,
+            allow_full_context=allow_full_context,
             skip_privacy_scan=skip_privacy_scan,
             workers=workers_val,
         )
@@ -2746,6 +2908,7 @@ def verify_eval_batch(
             require_group=require_group,
             strict_transcripts=strict_transcripts,
             strict_submission=strict_submission,
+            allow_full_context=allow_full_context,
             skip_privacy_scan=skip_privacy_scan,
             pack=shared_pack,
             pack_path=pack_path,
@@ -2854,7 +3017,16 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Unified leaderboard submission preflight: enforces --groups base, --expected-runoff-samples 1500, "
             "--tol 1e-4, non-empty model metadata, non-null profile (synthesizing profile on --export-submission), "
+            "primary-track isolation (rejecting full-context ablations unless --allow-full-context is passed), "
             "and privacy scanning (credentials, PII, and local user paths)."
+        ),
+    )
+    ap.add_argument(
+        "--allow-full-context",
+        action="store_true",
+        help=(
+            "Allow full-context ablation submissions under --strict-submission "
+            "(for verifying archived full-context ablations separately from the primary leaderboard)."
         ),
     )
     ap.add_argument(
@@ -2884,6 +3056,7 @@ def main(argv: list[str] | None = None) -> None:
             groups=args.groups,
             strict_transcripts=args.strict_transcripts,
             strict_submission=args.strict_submission,
+            allow_full_context=args.allow_full_context,
             workers=args.workers,
         )
     )

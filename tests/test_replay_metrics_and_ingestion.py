@@ -916,32 +916,6 @@ def test_ingest_interactive_dm_with_observed_probes_classifies_as_matched_budget
     assert entry["underlying_probe_pct"] == 99.2
 
 
-def test_forkbench_replay_metrics_shim_warns_and_preserves_identity() -> None:
-    """Deprecated forkbench.replay_metrics shim must warn and resolve to spof_bench.replay_metrics."""
-    import importlib
-    import warnings
-
-    import spof_bench.replay_metrics as spof_rm
-
-    saved = sys.modules.pop("forkbench.replay_metrics", None)
-    try:
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always", DeprecationWarning)
-            fb_rm = importlib.import_module("forkbench.replay_metrics")
-        dep_msgs = [
-            str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)
-        ]
-        assert any(
-            "forkbench.replay_metrics" in m and "spof_bench.replay_metrics" in m
-            for m in dep_msgs
-        )
-        assert fb_rm is spof_rm
-    finally:
-        sys.modules.pop("forkbench.replay_metrics", None)
-        if saved is not None:
-            sys.modules["forkbench.replay_metrics"] = saved
-
-
 def test_replay_item_actions_skips_prose_rendering_with_exact_parity(
     mini_pack: BenchmarkPack,
     mini_base_native_eval: dict[str, Any],
