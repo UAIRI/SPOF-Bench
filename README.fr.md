@@ -245,7 +245,7 @@ SPOF-Bench/
 Consultez [docs/submission_guide.md](docs/submission_guide.md) et [CONTRIBUTING.md](CONTRIBUTING.md) pour les instructions complètes.
 
 1. Voie publique (PR vérifiée par replay) : exécutez `core` avec `--groups base` via `spof-bench`, `spof-bench-dm --interactive` ou Inspect AI. Lancez ensuite `spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json` (ou `--eval logs/<run>.eval` pour Inspect AI) pour vérifier la parité `0.0000` et la confidentialité, puis ouvrez une Pull Request avec ce fichier.
-2. Jeu privé hors distribution (Held-Out) : ouvrez une issue via le modèle [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) pour une vérification côté serveur sur des vocabulaires et graines non publiés (`50,000–59,999`).
+2. Jeu privé hors distribution (prévu pour v0.8 · liste d'attente) : les packs privés à vocabulaires fictifs disjoints et le badge **Held-Out Verified** sont prévus pour la `v0.8` (non actifs en `v0.7` ; voir [docs/protocol.md](docs/protocol.md)). Ouvrez une issue via le modèle [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) pour rejoindre la liste d'attente v0.8.
 
 ---
 

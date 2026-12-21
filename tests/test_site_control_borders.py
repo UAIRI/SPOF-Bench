@@ -139,3 +139,28 @@ def test_existing_focus_indicators_preserved() -> None:
     assert "box-shadow: 0 0 0 2px var(--color-kumo-brand);" in _extract_rule_body(
         css, ".field input:focus, .field select:focus"
     )
+
+
+def test_phase4_support_css_tokens_and_guards() -> None:
+    """Phase 4 support classes exist, reuse Kumo tokens, and keep --color-kumo-brand and .ann-warning intact."""
+    css = STYLES_CSS.read_text(encoding="utf-8")
+    assert "--color-kumo-brand: #059669;" in css
+    assert ".ann-warning {" in css
+    for selector in (
+        ".provider-logo--zhipu",
+        ".est-preset.active",
+        ".est-validation-hint",
+        ".play-model-meta",
+        ".play-model-links",
+        ".replay-toolbar-actions",
+        ".replay-audit-drawer",
+        ".replay-compact-note",
+        ".kline-legend-btn",
+        ".probe-doc-preview",
+    ):
+        _extract_rule_body(css, selector)
+    assert "var(--color-kumo-control-border)" in _extract_rule_body(
+        css, ".kline-legend-btn"
+    )
+    assert "#1a2234" in _extract_rule_body(css, ".provider-logo--zhipu")
+    assert ".pareto-svg.pareto-svg-compact" in css

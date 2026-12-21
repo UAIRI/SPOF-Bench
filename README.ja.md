@@ -245,7 +245,7 @@ SPOF-Bench/
 詳細は [docs/submission_guide.md](docs/submission_guide.md) および [CONTRIBUTING.md](CONTRIBUTING.md) をご参照ください。
 
 1. 公開トラック（リプレイ検証済み PR）：`spof-bench`、`spof-bench-dm --interactive`、または Inspect AI で `core`（`--groups base`）を実行します。次に `spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json`（Inspect AI は `--eval logs/<run>.eval`）で誤差 `0.0000` とプライバシー検査を確認し、生成された提出ファイルで PR を作成してください。
-2. 非公開ホールドアウト分割：[Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) テンプレートから Issue を作成すると、非公開語彙とシード（`50,000–59,999`）によるサーバー側検証を受けられます。
+2. 非公開ホールドアウト分割（v0.8 予定・ウェイトリスト）：重複のない架空ベンダー語彙を用いた非公開パックおよび **Held-Out Verified** バッジは `v0.8` での実装を予定しています（`v0.7` では未公開、詳細は [docs/protocol.md](docs/protocol.md) を参照）。[Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) テンプレートから Issue を作成し、v0.8 ウェイトリストへ登録できます。
 
 ---
 

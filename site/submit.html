@@ -313,13 +313,13 @@
 
           <div class="card card-pad" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
             <div style="display:grid;gap:6px;">
-              <h3 style="font-size:16px;" data-i18n="sub.tr2.t">Held-out private split (contamination-free verification)</h3>
+              <h3 style="font-size:16px;" data-i18n="sub.tr2.t">Held-out private split (planned for v0.8 · waitlist)</h3>
               <p style="margin:0;color:var(--ink-2);" data-i18n="sub.tr2.d">
-                Request server-side evaluation on a held-out private split with fresh fictional vendor vocabularies and undisclosed seeds to receive the Held-Out Verified badge.
+                Pluggable private splits with disjoint fictional vendor vocabularies and undisclosed seeds (Held-Out Verified badge) are planned for v0.8 and are not yet live in v0.7. Register early interest for the v0.8 waitlist; live v0.7 submissions use Track 1 above.
               </p>
             </div>
             <div>
-              <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md" target="_blank" rel="noopener noreferrer" data-i18n="sub.tr2.cta">Request held-out evaluation →</a>
+              <a class="btn btn-sm" href="https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md" target="_blank" rel="noopener noreferrer" data-i18n="sub.tr2.cta">Join v0.8 held-out waitlist →</a>
             </div>
           </div>
         </div>
@@ -357,7 +357,7 @@
           <div class="card card-pad" style="display:grid;gap:6px;">
             <h3 style="font-size:16px;" data-i18n="sub.pol.c3.t">Data handling &amp; Zero Data Retention</h3>
             <p style="margin:0;color:var(--ink-2);" data-i18n="sub.pol.c3.d">
-              UAIRI never uses provider responses for model training and does not publish raw transcripts beyond deterministic verification. For private held-out evaluations on unseen seeds and fresh vendor vocabularies, we request Zero Data Retention so private tasks do not enter future training sets.
+              UAIRI never uses provider responses for model training and does not publish raw transcripts beyond deterministic verification. For planned v0.8 private held-out evaluations on unseen seeds and fresh vendor vocabularies, we request Zero Data Retention so private tasks do not enter future training sets.
             </p>
           </div>
 
@@ -383,11 +383,11 @@
         <div class="card card-pad">
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;align-items:center;">
             <span style="font-size:12.5px;font-weight:500;color:var(--text-color-kumo-subtle);" data-i18n="sub.presets">Price presets:</span>
-            <button type="button" class="btn btn-sm" data-preset="qwen4_max">Qwen4-Max (¥10 / ¥30)</button>
-            <button type="button" class="btn btn-sm" data-preset="glm_54">GLM-5.4 (¥8 / ¥28)</button>
-            <button type="button" class="btn btn-sm" data-preset="qwen4_35b">Qwen4-35B-A3B (¥0.4 / ¥2.4)</button>
-            <button type="button" class="btn btn-sm" data-preset="usd_low" data-i18n="sub.pre.usdLow">Low-Cost USD ($2 / $10)</button>
-            <button type="button" class="btn btn-sm" data-preset="usd_standard" data-i18n="sub.pre.usdStd">Standard USD ($3 / $15)</button>
+            <button type="button" class="btn btn-sm est-preset active" data-preset="qwen4_max" aria-pressed="true">Qwen4-Max (¥10 / ¥30)</button>
+            <button type="button" class="btn btn-sm est-preset" data-preset="glm_54" aria-pressed="false">GLM-5.4 (¥8 / ¥28)</button>
+            <button type="button" class="btn btn-sm est-preset" data-preset="qwen4_35b" aria-pressed="false">Qwen4-35B-A3B (¥0.4 / ¥2.4)</button>
+            <button type="button" class="btn btn-sm est-preset" data-preset="usd_low" aria-pressed="false" data-i18n="sub.pre.usdLow">Low-Cost USD ($2 / $10)</button>
+            <button type="button" class="btn btn-sm est-preset" data-preset="usd_standard" aria-pressed="false" data-i18n="sub.pre.usdStd">Standard USD ($3 / $15)</button>
           </div>
 
           <div class="form-grid">
@@ -432,6 +432,7 @@
             </div>
           </div>
 
+          <div id="est-validation-hint" class="est-validation-hint" role="status" aria-live="polite" hidden></div>
           <div id="submit-live-status" class="sr-only" role="status" aria-live="polite"></div>
           <div id="est-result" aria-live="polite"><!-- ssr:start:est-result -->
             <div class="kpi-strip" style="margin-top:16px;">

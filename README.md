@@ -245,7 +245,7 @@ SPOF-Bench/
 See [docs/submission_guide.md](https://github.com/UAIRI/SPOF-Bench/blob/main/docs/submission_guide.md) and [CONTRIBUTING.md](https://github.com/UAIRI/SPOF-Bench/blob/main/CONTRIBUTING.md) for full instructions.
 
 1. Public Track (CI Replay-Verified PR): Run `core` with `--groups base` using `spof-bench`, `spof-bench-dm --interactive`, or Inspect AI. Run `spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json` (or `--eval logs/<run>.eval` for Inspect AI) to verify `0.0000` parity and clean privacy checks, then open a pull request with that submission file.
-2. Held-Out Private Split: Open an issue using the [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) template for server-side verification on undisclosed vendor vocabularies and seeds (`50,000–59,999`).
+2. Held-Out Private Split (Planned for v0.8 · Waitlist): Pluggable disjoint-vocabulary private held-out packs and the **Held-Out Verified** badge are planned for `v0.8` (not yet live in `v0.7`; see [docs/protocol.md](https://github.com/UAIRI/SPOF-Bench/blob/main/docs/protocol.md)). Open an issue using the [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) template to join the v0.8 waitlist.
 
 ---
 

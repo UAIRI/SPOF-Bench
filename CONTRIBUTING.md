@@ -27,9 +27,9 @@ We welcome leaderboard submissions, bug reports, adapter improvements, and docum
    - GitHub Actions CI will automatically replay your `results/submissions/*.submission.json` file against the frozen `core` pack to verify `0.0000` parity.
    - Do **not** commit multi-megabyte raw `.ckpt.jsonl` or verbose full-transcript JSON blobs into git; host full raw transcripts as a release attachment or external archive link if desired.
 
-## Held-Out Private-Split Verification
+## Held-Out Private-Split Verification (Planned for v0.8 · Waitlist)
 
-To request evaluation on our contamination-free held-out split (disjoint fictional vendor lexicons and undisclosed seeds), open an issue using the **Held-Out Evaluation Request** template.
+Server-side evaluation on private held-out splits (pluggable disjoint fictional vendor lexicons and undisclosed seeds, issuing a **Held-Out Verified** badge) is **planned for v0.8** and is not yet a live v0.7 badge (see [`docs/protocol.md`](docs/protocol.md)). All live v0.7 leaderboard submissions use the public CI replay-verified track above. To join the v0.8 waitlist or register early interest, open an issue using the **Held-Out Evaluation Request** template.
 
 ## Development & Tests
 

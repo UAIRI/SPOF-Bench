@@ -636,9 +636,6 @@ function parseSvgGeometry(svgHtml) {{
     assert res["allNoProbeLegendItems"] == 0
 
 
-@pytest.mark.skipif(
-    shutil.which("node") is None, reason="Node.js runtime not available"
-)
 def test_provider_logos_and_openrouter_ranked_legend_across_all_models(
     tmp_path: Path,
 ) -> None:
@@ -656,11 +653,7 @@ def test_provider_logos_and_openrouter_ranked_legend_across_all_models(
     bundle_json = json.dumps(common_src + "\n" + i18n_src + "\n" + lb_src)
     data_json = BENCHMARK_DATA_JSON.read_text(encoding="utf-8")
 
-    driver = tmp_path / "verify_logos_legend.mjs"
-    driver.write_text(
-        f"""
-import vm from "node:vm";
-
+    driver = f"""
 const data = {data_json};
 const byId = {{}};
 const domListeners = {{}};
@@ -707,94 +700,72 @@ for (const id of [
   byId[id] = makeEl(id);
 }}
 
-const ctx = {{
-  console,
-  Math,
-  Number,
-  String,
-  Boolean,
-  Array,
-  Object,
-  Set,
-  Map,
-  RegExp,
-  JSON,
-  Promise,
-  encodeURIComponent,
-  URLSearchParams,
-  URL,
-  setTimeout,
-  clearTimeout,
-  window: {{
-    location: {{ search: "", href: "http://localhost/" }},
-    addEventListener() {{}},
-    dispatchEvent() {{}},
-    matchMedia: () => ({{ matches: false }}),
-  }},
-  localStorage: {{
-    getItem: () => "en",
-    setItem() {{}},
-  }},
-  document: {{
-    documentElement: {{ lang: "en" }},
-    body: {{ getAttribute: () => null }},
-    activeElement: null,
-    getElementById: (id) => byId[id] || null,
-    querySelector: () => null,
-    querySelectorAll: () => [],
-    addEventListener(evt, fn) {{ (domListeners[evt] = domListeners[evt] || []).push(fn); }},
-  }},
-  fetch: async () => ({{ ok: true, json: async () => data }}),
+globalThis.document = {{
+  documentElement: {{ lang: "en" }},
+  body: {{ getAttribute: () => null }},
+  activeElement: null,
+  getElementById: (id) => byId[id] || null,
+  querySelector: () => null,
+  querySelectorAll: () => [],
+  addEventListener(evt, fn) {{ (domListeners[evt] = domListeners[evt] || []).push(fn); }},
 }};
-ctx.globalThis = ctx;
-vm.createContext(ctx);
-vm.runInContext({bundle_json}, ctx);
+globalThis.localStorage = {{
+  getItem: () => "en",
+  setItem() {{}},
+}};
+globalThis.window = {{
+  document: globalThis.document,
+  localStorage: globalThis.localStorage,
+  location: {{ search: "", href: "http://localhost/" }},
+  history: {{ replaceState() {{}} }},
+  addEventListener() {{}},
+  dispatchEvent() {{}},
+  matchMedia: () => ({{ matches: false }}),
+}};
+globalThis.fetch = async () => ({{ ok: true, status: 200, json: async () => data }});
 
-for (const fn of domListeners.DOMContentLoaded || []) fn();
-for (let i = 0; i < 8; i++) await Promise.resolve();
+(new Function({bundle_json}))();
 
-const utils = ctx.window.SPOF_LEADERBOARD_UTILS;
-const allModels = [...data.v07_models, ...(data.v07_fullctx_models || [])];
-const brandResults = allModels.map((m) => {{
-  const b = utils.getProviderBrand(m);
-  return {{ key: m.key, id: b.id, name: b.name, hasSvg: b.svg.includes("<svg ") && b.svg.includes('viewBox="0 0 24 24"') }};
-}});
+(async () => {{
+  for (const fn of domListeners.DOMContentLoaded || []) fn();
+  for (let i = 0; i < 8; i++) await Promise.resolve();
 
-const tbodyHtml = byId["lb-tbody"].innerHTML;
-const legendHtml = byId["pareto-legend-items"].innerHTML;
-const chartHtml = byId["pareto-chart-container"].innerHTML;
+  const utils = window.SPOF_LEADERBOARD_UTILS;
+  const allModels = [...data.v07_models, ...(data.v07_fullctx_models || [])];
+  const brandResults = allModels.map((m) => {{
+    const b = utils.getProviderBrand(m);
+    return {{ key: m.key, id: b.id, name: b.name, tone: b.tone, hasSvg: b.svg.includes("<svg ") && b.svg.includes('viewBox="0 0 24 24"') }};
+  }});
 
-const tableLogos = (tbodyHtml.match(/class="provider-logo /g) || []).length;
-const legendLogos = (legendHtml.match(/class="provider-logo /g) || []).length;
-const legendItems = (legendHtml.match(/class="legend-item"/g) || []).length;
-const legendRanks = (legendHtml.match(/class="legend-rank"/g) || []).length;
-const legendMetrics = (legendHtml.match(/class="legend-metrics"/g) || []).length;
-const legendDiamonds = (legendHtml.match(/model-dot-diamond/g) || []).length;
-const hasCrosshairs = chartHtml.includes("pareto-crosshairs") && chartHtml.includes("pareto-xhair-v") && chartHtml.includes("pareto-xhair-h");
+  const tbodyHtml = byId["lb-tbody"].innerHTML;
+  const legendHtml = byId["pareto-legend-items"].innerHTML;
+  const chartHtml = byId["pareto-chart-container"].innerHTML;
 
-console.log(JSON.stringify({{
-  brandResults,
-  expectedModelCount: data.v07_models.length,
-  expectedDmCount: data.v07_models.filter((m) => Boolean(m.is_decision_model)).length,
-  tableLogos,
-  legendLogos,
-  legendItems,
-  legendRanks,
-  legendMetrics,
-  legendDiamonds,
-  hasCrosshairs,
-}}));
-""",
-        encoding="utf-8",
-    )
+  const tableLogos = (tbodyHtml.match(/class="provider-logo /g) || []).length;
+  const legendLogos = (legendHtml.match(/class="provider-logo /g) || []).length;
+  const legendItems = (legendHtml.match(/class="legend-item"/g) || []).length;
+  const legendRanks = (legendHtml.match(/class="legend-rank"/g) || []).length;
+  const legendMetrics = (legendHtml.match(/class="legend-metrics"/g) || []).length;
+  const legendDiamonds = (legendHtml.match(/model-dot-diamond/g) || []).length;
+  const hasCrosshairs = chartHtml.includes("pareto-crosshairs") && chartHtml.includes("pareto-xhair-v") && chartHtml.includes("pareto-xhair-h");
 
-    proc = subprocess.run(["node", str(driver)], capture_output=True, text=True)
-    assert proc.returncode == 0, (
-        f"Logo/legend test failed:\n{proc.stderr}\n{proc.stdout}"
-    )
-    res = json.loads(proc.stdout)
+  __emit(JSON.stringify({{
+    brandResults,
+    expectedModelCount: data.v07_models.length,
+    expectedDmCount: data.v07_models.filter((m) => Boolean(m.is_decision_model)).length,
+    tableLogos,
+    legendLogos,
+    legendItems,
+    legendRanks,
+    legendMetrics,
+    legendDiamonds,
+    hasCrosshairs,
+  }}));
+}})();
+"""
+    res = _run_js_script(driver, tmp_path)
 
-    # Every single model (all 19 matched + 10 full-ctx) must map to a dedicated named vendor logo
+    # Every single model (all 22 matched + 12 full-ctx) must map to a dedicated named vendor logo
     generics = [
         b for b in res["brandResults"] if b["id"] == "generic" or not b["hasSvg"]
     ]
@@ -802,6 +773,9 @@ console.log(JSON.stringify({{
     distinct_vendors = {b["id"] for b in res["brandResults"]}
     assert len(distinct_vendors) >= 13, (
         f"Expected >= 13 distinct vendors, got {distinct_vendors}"
+    )
+    assert all(b["tone"] == "dark" for b in res["brandResults"]), (
+        f"Expected all provider swatches to be dark-mode-native: {res['brandResults']}"
     )
 
     # Both the leaderboard table and 2-column ranked legend must show a provider logo for every model
@@ -1504,3 +1478,279 @@ globalThis.fetch = async () => ({{ ok: true, status: 200, json: async () => rawD
     assert res["afterClosePinned"] is False
     assert res["afterEscVisible"] is False
     assert res["pinnedZhAria"] == "关闭提示"
+
+
+def test_mobile_390px_compact_pareto_deconfliction_and_zhipu_dark_swatch(
+    tmp_path: Path,
+) -> None:
+    """L6 #3 & #8: verify 390px compact SVG readability & frontier visibility, bounded badge deconfliction, and dark Zhipu swatch."""
+    common_src = COMMON_JS.read_text(encoding="utf-8")
+    i18n_src = I18N_JS.read_text(encoding="utf-8")
+    lb_src = LEADERBOARD_JS.read_text(encoding="utf-8")
+    bundle_json = json.dumps(common_src + "\n" + i18n_src + "\n" + lb_src)
+    data_json = BENCHMARK_DATA_JSON.read_text(encoding="utf-8")
+
+    driver = f"""
+const rawData = {data_json};
+
+function makeClassList(initial = []) {{
+  const set = new Set(initial);
+  return {{
+    add(c) {{ set.add(c); }},
+    remove(c) {{ set.delete(c); }},
+    contains(c) {{ return set.has(c); }},
+    toggle(c, force) {{
+      const on = force === undefined ? !set.has(c) : Boolean(force);
+      if (on) set.add(c); else set.delete(c);
+      return on;
+    }},
+  }};
+}}
+
+function makeBtn(attrName, attrVal, active = false) {{
+  const listeners = {{}};
+  const attrs = {{ [attrName]: attrVal, "aria-pressed": active ? "true" : "false" }};
+  return {{
+    classList: makeClassList(active ? ["tab-btn", "active"] : ["tab-btn"]),
+    getAttribute(k) {{ return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; }},
+    setAttribute(k, v) {{ attrs[k] = String(v); }},
+    addEventListener(evt, fn) {{ (listeners[evt] = listeners[evt] || []).push(fn); }},
+    click() {{ for (const fn of listeners.click || []) fn(); }},
+  }};
+}}
+
+function makeTabGroup(id, attrName, values, initialVal) {{
+  const btns = values.map((v) => makeBtn(attrName, v, v === initialVal));
+  return {{
+    id,
+    querySelectorAll() {{ return btns; }},
+    clickValue(val) {{ btns.find((b) => b.getAttribute(attrName) === val).click(); }},
+  }};
+}}
+
+async function runViewport(containerWidth) {{
+  let nodeEls = {{}};
+  const paretoHost = {{
+    _html: "",
+    clientWidth: containerWidth,
+    get innerHTML() {{ return this._html; }},
+    set innerHTML(val) {{
+      this._html = String(val);
+      nodeEls = {{}};
+      for (const m of this._html.matchAll(/<g class="pareto-node" data-key="([^"]+)"/g)) {{
+        const key = m[1];
+        const listeners = {{}};
+        nodeEls[key] = {{
+          getAttribute(k) {{ return k === "data-key" ? key : null; }},
+          addEventListener(evt, fn) {{ (listeners[evt] = listeners[evt] || []).push(fn); }},
+          dispatch(evt, evObj = {{}}) {{ for (const fn of listeners[evt] || []) fn(evObj); }},
+        }};
+      }}
+    }},
+    getBoundingClientRect() {{ return {{ left: 0, top: 0, width: containerWidth, height: 280 }}; }},
+    querySelector() {{ return null; }},
+    querySelectorAll(sel) {{ return sel === ".pareto-node" ? Object.values(nodeEls) : []; }},
+  }};
+  const tooltipEl = {{
+    innerHTML: "",
+    dataset: {{}},
+    style: {{}},
+    offsetWidth: 240,
+    offsetHeight: 150,
+    classList: makeClassList(["chart-tooltip"]),
+    querySelector() {{ return null; }},
+    addEventListener() {{}},
+  }};
+  const xaxisGroup = makeTabGroup(
+    "xaxis-tabs",
+    "data-xaxis",
+    ["trapsel", "actrec", "probe", "d3", "cost", "tokens"],
+    "trapsel"
+  );
+  const splitGroup = makeTabGroup("split-tabs", "data-split", ["all", "d2", "d3", "cold"], "all");
+  const protocolGroup = makeTabGroup("protocol-tabs", "data-protocol", ["all", "llm", "dm", "dm_fullctx"], "all");
+  const legendHost = {{ innerHTML: "" }};
+  const byId = {{
+    "pareto-chart-container": paretoHost,
+    "pareto-legend-items": legendHost,
+    "pareto-tooltip": tooltipEl,
+    "lb-thead": {{ innerHTML: "", querySelectorAll() {{ return []; }}, querySelector() {{ return null; }} }},
+    "lb-tbody": {{ innerHTML: "", querySelectorAll() {{ return []; }} }},
+    "lb-ref-strip": {{ innerHTML: "" }},
+    "xaxis-tabs": xaxisGroup,
+    "split-tabs": splitGroup,
+    "protocol-tabs": protocolGroup,
+  }};
+  const docListeners = {{}};
+  const winListeners = {{}};
+  globalThis.document = {{
+    documentElement: {{ lang: "en" }},
+    body: {{ getAttribute() {{ return null; }} }},
+    title: "",
+    activeElement: null,
+    addEventListener(evt, fn) {{ (docListeners[evt] = docListeners[evt] || []).push(fn); }},
+    getElementById(id) {{ return byId[id] || null; }},
+    querySelector(sel) {{ return sel.startsWith("#") ? byId[sel.slice(1)] || null : null; }},
+    querySelectorAll() {{ return []; }},
+  }};
+  globalThis.window = {{
+    document: globalThis.document,
+    location: {{ href: "http://localhost/", search: "" }},
+    history: {{ replaceState() {{}} }},
+    localStorage: {{ getItem() {{ return null; }}, setItem() {{}} }},
+    matchMedia() {{ return {{ matches: containerWidth <= 680 }}; }},
+    addEventListener(evt, fn) {{ (winListeners[evt] = winListeners[evt] || []).push(fn); }},
+    dispatchEvent(evt) {{ for (const fn of winListeners[evt.type] || []) fn(evt); }},
+  }};
+  globalThis.localStorage = window.localStorage;
+  globalThis.fetch = async () => ({{ ok: true, status: 200, json: async () => rawData }});
+
+  (new Function({bundle_json}))();
+  for (const fn of docListeners.DOMContentLoaded || []) fn();
+  for (let i = 0; i < 8; i += 1) await Promise.resolve();
+
+  const utils = window.SPOF_LEADERBOARD_UTILS;
+  const layout = utils.getParetoLayout(containerWidth);
+  const perAxis = {{}};
+  for (const axis of ["trapsel", "tokens", "cost"]) {{
+    xaxisGroup.clickValue(axis);
+    const html = paretoHost.innerHTML;
+    const nodes = [
+      ...html.matchAll(
+        /<g class="pareto-node" data-key="([^"]+)" data-cx="([^"]+)" data-cy="([^"]+)" data-r="([^"]+)" data-is-dm="([^"]+)" data-frontier="([^"]+)" data-true-cx="([^"]+)" data-true-cy="([^"]+)"/g
+      ),
+    ].map((m) => ({{
+      key: m[1],
+      cx: parseFloat(m[2]),
+      cy: parseFloat(m[3]),
+      r: parseFloat(m[4]),
+      tx: parseFloat(m[7]),
+      ty: parseFloat(m[8]),
+    }}));
+    let collisions = 0;
+    for (let i = 0; i < nodes.length; i += 1) {{
+      for (let j = i + 1; j < nodes.length; j += 1) {{
+        if (Math.hypot(nodes[i].cx - nodes[j].cx, nodes[i].cy - nodes[j].cy) < nodes[i].r + nodes[j].r) {{
+          collisions += 1;
+        }}
+      }}
+    }}
+    const maxOffset = Math.max(0, ...nodes.map((n) => Math.hypot(n.cx - n.tx, n.cy - n.ty)));
+    const anchorTicks = (html.match(/class="pareto-anchor-tick"/g) || []).length;
+    const minRenderedFont = Math.min(
+      ...[...html.matchAll(/font-size="([^"]+)"/g)].map((m) => parseFloat(m[1]) * (containerWidth / layout.W))
+    );
+    const pills = [
+      ...html.matchAll(/<g class="pareto-landmark-pill" data-key="([^"]+)" data-xmin="([^"]+)" data-xmax="([^"]+)" data-ymin="([^"]+)" data-ymax="([^"]+)">/g),
+    ].map((m) => ({{ key: m[1], xMin: +m[2], xMax: +m[3], yMin: +m[4], yMax: +m[5] }}));
+    perAxis[axis] = {{
+      viewBoxOk: html.includes(`viewBox="0 0 ${{layout.W}} ${{layout.H}}"`),
+      hasCompactCls: html.includes("pareto-svg-compact"),
+      collisions,
+      maxOffset: Number(maxOffset.toFixed(2)),
+      anchorTicks,
+      minRenderedFont: Number(minRenderedFont.toFixed(2)),
+      pillCount: pills.length,
+      nodes: Object.fromEntries(nodes.map((n) => [n.key, n])),
+    }};
+  }}
+
+  // Trigger tooltip on a deconflicted model (deepseek-v4.1-flash-isoquant in trapsel) and verify exact unmodified metrics
+  xaxisGroup.clickValue("trapsel");
+  nodeEls["deepseek-v4.1-flash-isoquant"].dispatch("mouseenter", {{ clientX: 120, clientY: 120 }});
+  const dsTooltipHtml = tooltipEl.innerHTML;
+
+  // Zhipu dark swatch check
+  const glmModel = rawData.v07_models.find((m) => m.key === "glm-5.4");
+  const zhipuBrand = utils.getProviderBrand(glmModel);
+  const zhipuLogoHtml = utils.renderProviderLogo(glmModel);
+
+  // Determinism check for deconflictMarkerPositions
+  const sample = [
+    {{ key: "a", cx: 200, cy: 200, r: 11.5, isFrontier: false }},
+    {{ key: "b", cx: 202, cy: 200, r: 11.5, isFrontier: false }},
+  ];
+  const d1 = utils.deconflictMarkerPositions(sample, {{ left: 80, right: 860, top: 40, bottom: 480 }});
+  const d2 = utils.deconflictMarkerPositions([...sample].reverse(), {{ left: 80, right: 860, top: 40, bottom: 480 }});
+  const deterministicOk =
+    Math.abs(d1[0].cx - d2[1].cx) < 1e-6 &&
+    Math.abs(d1[0].cy - d2[1].cy) < 1e-6 &&
+    Math.hypot(d1[0].cx - d1[1].cx, d1[0].cy - d1[1].cy) >= 23.0;
+
+  return {{
+    layout,
+    perAxis,
+    dsTooltipHtml,
+    zhipuBrand: {{ id: zhipuBrand.id, tone: zhipuBrand.tone, svg: zhipuBrand.svg }},
+    zhipuLogoHtml,
+    deterministicOk,
+  }};
+}}
+
+(async () => {{
+  const mobile = await runViewport(342);
+  const desktop = await runViewport(1000);
+  __emit(JSON.stringify({{ mobile, desktop }}));
+}})();
+"""
+    res = _run_js_script(driver, tmp_path)
+
+    # Mobile 390px viewport (342px chart container)
+    mob = res["mobile"]
+    assert mob["layout"]["compact"] is True
+    assert mob["layout"]["W"] == 630 and mob["layout"]["H"] == 460
+    for axis in ("trapsel", "tokens", "cost"):
+        ax = mob["perAxis"][axis]
+        assert ax["viewBoxOk"] is True
+        assert ax["hasCompactCls"] is True
+        assert ax["minRenderedFont"] >= 9.0, (
+            f"Mobile {axis} font too small: {ax['minRenderedFont']}px"
+        )
+        assert ax["collisions"] == 0, (
+            f"Mobile {axis} still has {ax['collisions']} badge collisions"
+        )
+        assert ax["maxOffset"] <= 12.0, (
+            f"Mobile {axis} offset exceeded 12px: {ax['maxOffset']}"
+        )
+        assert ax["anchorTicks"] >= 2, (
+            f"Mobile {axis} expected anchor ticks for deconflicted nodes"
+        )
+        assert ax["pillCount"] >= 4
+
+    # All 4 right-hand frontier models sit comfortably inside the mobile frame without clipping
+    trapsel_nodes = mob["perAxis"]["trapsel"]["nodes"]
+    max_plot_x = mob["layout"]["W"] - mob["layout"]["pad"]["right"]
+    for key in (
+        "pplx-decider-v1.2-dm",
+        "drex-max-v2-dm",
+        "drex-max-finance-dm",
+        "gemini-decision-2-dm",
+    ):
+        n = trapsel_nodes[key]
+        assert n["cx"] + n["r"] <= max_plot_x, f"{key} clipped on 390px mobile: {n}"
+
+    # Desktop keeps viewBox="0 0 1000 540", 0 collisions in trapsel/tokens/cost, bounded <= 12px offset
+    desk = res["desktop"]
+    assert desk["layout"]["compact"] is False
+    assert desk["layout"]["W"] == 1000 and desk["layout"]["H"] == 540
+    for axis in ("trapsel", "tokens", "cost"):
+        ax = desk["perAxis"][axis]
+        assert ax["viewBoxOk"] is True
+        assert ax["hasCompactCls"] is False
+        assert ax["collisions"] == 0, (
+            f"Desktop {axis} still has {ax['collisions']} badge collisions"
+        )
+        assert ax["maxOffset"] <= 12.0
+        assert ax["anchorTicks"] >= 2
+
+    # Tooltip still reports exact unmodified metrics for deconflicted model
+    assert "+$353.3k" in desk["dsTooltipHtml"]
+    assert "+50.1pp" in desk["dsTooltipHtml"]
+    assert desk["deterministicOk"] is True
+
+    # Zhipu provider swatch is dark-mode-native (#E2E8F0 glyph, no provider-logo--light)
+    assert desk["zhipuBrand"]["id"] == "zhipu"
+    assert desk["zhipuBrand"]["tone"] == "dark"
+    assert "#E2E8F0" in desk["zhipuBrand"]["svg"]
+    assert "provider-logo--zhipu" in desk["zhipuLogoHtml"]
+    assert "provider-logo--light" not in desk["zhipuLogoHtml"]

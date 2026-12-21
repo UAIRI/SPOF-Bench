@@ -245,7 +245,7 @@ SPOF-Bench/
 完整步骤见 [docs/submission_guide.md](docs/submission_guide.md) 与 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 1. 公开集通道（重放验证 PR）：使用 `spof-bench`、`spof-bench-dm --interactive` 或 Inspect AI 运行 `core`（`--groups base`）。随后运行 `spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json`（Inspect AI 使用 `--eval logs/<run>.eval`），确认误差为 `0.0000` 且隐私检查通过后，提交包含该文件的 PR。
-2. 封闭私有集通道：通过 [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) 模板提交 Issue，在未公开供应商词表与随机种子（`50,000–59,999`）上完成服务端评测。
+2. 封闭私有集通道（计划于 v0.8 上线 · 候补登记）：可插拔无交集供应商词表私有考题包与 **Held-Out Verified** 徽章计划于 `v0.8` 推出（`v0.7` 尚未开放，详见 [docs/protocol.md](docs/protocol.md)）。可通过 [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) 模板提交 Issue 登记 v0.8 早期意向。
 
 ---
 

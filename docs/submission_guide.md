@@ -1,6 +1,6 @@
 # Leaderboard Submission Guide
 
-SPOF-Bench maintains two verification tracks:
+SPOF-Bench currently accepts live v0.7 leaderboard submissions on Track 1 (Self-Reported + CI Replay-Verified), with Track 2 (Private Held-Out Verification) planned for v0.8:
 
 ## Track 1: Public CI Replay-Verified Submission (Pull Request)
 
@@ -40,6 +40,6 @@ SPOF-Bench maintains two verification tracks:
 
    GitHub Actions CI automatically runs `spof-bench-verify --pack core --eval "$f" --strict-submission` on every `results/submissions/*.submission.json` file in your PR. Once CI passes, maintainers ingest the verified entry via `scripts/ingest_submission.py`.
 
-## Track 2: Held-Out Private-Split Verification
+## Track 2: Held-Out Private-Split Verification (Planned for v0.8 · Waitlist)
 
-To earn the **Held-Out Verified** badge on contamination-free splits (disjoint fictional vendor vocabularies and undisclosed random seeds), submit a request via the [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) issue template.
+Track 2 (contamination-free private splits with pluggable disjoint fictional vendor vocabularies and undisclosed random seeds, issuing a **Held-Out Verified** badge) is **planned for v0.8** and is not yet a live v0.7 badge (see [`docs/protocol.md`](protocol.md)). In v0.7, all live leaderboard entries use Track 1 (`0.0000` deterministic offline replay verification on the frozen public `Core Base-64` pack). To join the v0.8 waitlist / register early interest, open an issue via the [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) issue template.
