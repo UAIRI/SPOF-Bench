@@ -71,7 +71,6 @@ def test_active_neutral_controls_use_control_border_active_token() -> None:
         ".nav-links a.active",
         ".lang-btn.active",
         ".tab-btn.active",
-        ".role-option.active",
     ]
     for selector in active_selectors:
         body = _extract_rule_body(css, selector)
@@ -116,7 +115,6 @@ def test_forced_colors_media_query_restores_control_outlines() -> None:
         ".nav-links a.active",
         ".lang-btn.active",
         ".tab-btn.active",
-        ".role-option.active",
     ):
         assert required_selector in fc_body, (
             f"Missing {required_selector} inside @media (forced-colors: active)"

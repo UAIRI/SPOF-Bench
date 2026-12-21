@@ -6,30 +6,15 @@
    ========================================================================== */
 
 import * as THREE from "./vendor/three.module.min.js";
+import {
+  hasWebGL,
+  invalidateWebGLCache,
+  createStageRenderLoop,
+} from "./spof-three-loader.js";
+
+export { hasWebGL };
 
 const isZh = () => Boolean(window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh");
-
-const reducedMotionQuery =
-  typeof window !== "undefined" && typeof window.matchMedia === "function"
-    ? window.matchMedia("(prefers-reduced-motion: reduce)")
-    : null;
-let prefersReducedMotion = Boolean(reducedMotionQuery && reducedMotionQuery.matches);
-const reducedMotionListeners = new Set();
-
-function handleReducedMotionChange(event) {
-  prefersReducedMotion = Boolean(event && event.matches);
-  reducedMotionListeners.forEach((fn) => fn(prefersReducedMotion));
-}
-
-if (reducedMotionQuery) {
-  if (typeof reducedMotionQuery.addEventListener === "function") {
-    reducedMotionQuery.addEventListener("change", handleReducedMotionChange);
-  } else if (typeof reducedMotionQuery.addListener === "function") {
-    reducedMotionQuery.addListener(handleReducedMotionChange);
-  }
-}
-
-const reducedMotion = () => prefersReducedMotion;
 const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 const esc = (s) =>
   window.SPOF && window.SPOF.esc
@@ -47,52 +32,13 @@ const safeColor = (value, fallback = "#60a5fa") => {
   return HEX_COLOR_RE.test(trimmed) ? trimmed : fallback;
 };
 
-let cachedWebGL = null;
-export function hasWebGL() {
-  if (cachedWebGL !== null) return cachedWebGL;
-  try {
-    const c = document.createElement("canvas");
-    const gl =
-      typeof window !== "undefined" &&
-      window.WebGLRenderingContext &&
-      (c.getContext("webgl2") || c.getContext("webgl"));
-    if (gl) {
-      const loseCtx = typeof gl.getExtension === "function" ? gl.getExtension("WEBGL_lose_context") : null;
-      if (loseCtx && typeof loseCtx.loseContext === "function") {
-        loseCtx.loseContext();
-      }
-      cachedWebGL = true;
-    } else {
-      cachedWebGL = false;
-    }
-  } catch {
-    cachedWebGL = false;
-  }
-  return cachedWebGL;
-}
-
 function createWebGLRenderer(options = { antialias: true, alpha: true }) {
   try {
     return new THREE.WebGLRenderer(options);
   } catch {
-    cachedWebGL = false;
+    invalidateWebGLCache();
     return null;
   }
-}
-
-function isElementInViewport(el) {
-  if (!el || typeof el.getBoundingClientRect !== "function") return true;
-  const rect = el.getBoundingClientRect();
-  const vh = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 0;
-  const vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
-  return (
-    rect.width > 0 &&
-    rect.height > 0 &&
-    rect.bottom > 0 &&
-    rect.top < vh &&
-    rect.right > 0 &&
-    rect.left < vw
-  );
 }
 
 function boxesOverlap(a, b) {
@@ -483,9 +429,70 @@ export function initSupplyChain3D(stageId, opts = {}) {
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2(-9, -9);
+  let tooltipHovered = false;
+  let tooltipHideTimer = null;
+
+  function clearTooltipTimer() {
+    if (tooltipHideTimer !== null) {
+      clearTimeout(tooltipHideTimer);
+      tooltipHideTimer = null;
+    }
+  }
+
+  function hideTooltip() {
+    clearTooltipTimer();
+    tooltipHovered = false;
+    if (tooltipEl) tooltipEl.classList.remove("visible");
+    if (hoveredId !== null) {
+      hoveredId = null;
+      requestRender();
+    }
+  }
+
+  function scheduleTooltipHide() {
+    clearTooltipTimer();
+    tooltipHideTimer = setTimeout(() => {
+      tooltipHideTimer = null;
+      if (!tooltipHovered) {
+        if (tooltipEl) tooltipEl.classList.remove("visible");
+        if (hoveredId !== null) {
+          hoveredId = null;
+          requestRender();
+        }
+      }
+    }, 160);
+  }
+
+  if (tooltipEl && typeof tooltipEl.addEventListener === "function") {
+    tooltipEl.addEventListener("pointerenter", () => {
+      tooltipHovered = true;
+      clearTooltipTimer();
+    });
+    tooltipEl.addEventListener("pointerleave", () => {
+      tooltipHovered = false;
+      scheduleTooltipHide();
+    });
+    tooltipEl.addEventListener("pointerdown", (e) => {
+      if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+    });
+  }
+
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && tooltipEl && tooltipEl.classList.contains("visible")) {
+        hideTooltip();
+      }
+    });
+  }
 
   stage.addEventListener("pointerdown", (e) => {
-    if (e.target && typeof e.target.closest === "function" && e.target.closest("button")) return;
+    if (
+      e.target &&
+      typeof e.target.closest === "function" &&
+      (e.target.closest("button") || e.target.closest(".three-tooltip"))
+    ) {
+      return;
+    }
     dragging = true;
     movedDist = 0;
     lastX = e.clientX;
@@ -499,6 +506,7 @@ export function initSupplyChain3D(stageId, opts = {}) {
     pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
     if (dragging) {
+      hideTooltip();
       const dx = e.clientX - lastX;
       const dy = e.clientY - lastY;
       movedDist += Math.hypot(dx, dy);
@@ -510,20 +518,19 @@ export function initSupplyChain3D(stageId, opts = {}) {
       return;
     }
 
+    if (tooltipHovered) return;
+
     // Hover raycast
     raycaster.setFromCamera(pointer, camera);
     const hits = raycaster.intersectObjects(interactiveMeshes.filter((m) => m.visible), false);
     if (hits.length && tooltipEl) {
       const spec = hits[0].object.userData.spec;
       if (mode === "paper" && spec.layer > 1) {
-        tooltipEl.classList.remove("visible");
         stage.style.cursor = "grab";
-        if (hoveredId !== null) {
-          hoveredId = null;
-          requestRender();
-        }
+        scheduleTooltipHide();
         return;
       }
+      clearTooltipTimer();
       stage.style.cursor = "pointer";
       const zh = isZh();
       const title = zh ? spec.zh : spec.en;
@@ -534,8 +541,8 @@ export function initSupplyChain3D(stageId, opts = {}) {
           ? (zh ? "单点故障：所有汇聚于此的合同同时违约" : "Single point of failure: all converging legs fail jointly")
           : (zh ? "点击下方“模拟故障”观察级联传播" : "Click Trigger Outage to watch cascade propagation"));
       tooltipEl.innerHTML = `<div class="tt-head"><span>${esc(title)}</span><span class="mono" style="font-size:11px;color:var(--text-color-kumo-subtle)">L${esc(spec.layer)}</span></div><div style="color:var(--ink-2);margin-bottom:4px;">${esc(role)}</div><div style="font-size:11.5px;color:var(--text-color-kumo-subtle);">${esc(extra)}</div>`;
-      const lx = Math.min(rect.width - 260, Math.max(12, e.clientX - rect.left + 14));
-      const ly = Math.min(rect.height - 96, Math.max(12, e.clientY - rect.top - 12));
+      const lx = Math.min(rect.width - 260, Math.max(12, e.clientX - rect.left + 10));
+      const ly = Math.min(rect.height - 96, Math.max(12, e.clientY - rect.top - 10));
       tooltipEl.style.left = `${lx}px`;
       tooltipEl.style.top = `${ly}px`;
       tooltipEl.classList.add("visible");
@@ -544,12 +551,8 @@ export function initSupplyChain3D(stageId, opts = {}) {
         requestRender();
       }
     } else if (tooltipEl) {
-      tooltipEl.classList.remove("visible");
       stage.style.cursor = dragging ? "grabbing" : "grab";
-      if (hoveredId !== null) {
-        hoveredId = null;
-        requestRender();
-      }
+      scheduleTooltipHide();
     }
   });
   stage.addEventListener("pointerup", (e) => {
@@ -577,8 +580,7 @@ export function initSupplyChain3D(stageId, opts = {}) {
   });
   stage.addEventListener("pointerleave", () => {
     dragging = false;
-    hoveredId = null;
-    if (tooltipEl) tooltipEl.classList.remove("visible");
+    scheduleTooltipHide();
   });
 
   function setMode(nextMode) {
@@ -596,103 +598,51 @@ export function initSupplyChain3D(stageId, opts = {}) {
   }
 
   function resetCamera() {
-    defaultSpherical.radius = getDefaultRadius(stageWidth || initW, stageHeight || initH);
+    const sz = loop.getSize();
+    defaultSpherical.radius = getDefaultRadius(sz.width || initW, sz.height || initH);
     Object.assign(targetSph, defaultSpherical);
     requestRender();
   }
 
-  let stageWidth = stage.clientWidth;
-  let stageHeight = stage.clientHeight;
-  let visible = "IntersectionObserver" in window ? isElementInViewport(stage) : true;
-  let rafId = null;
+  const clock = new THREE.Clock();
+  const projVec = new THREE.Vector3();
+  let contextLost = false;
 
-  function canRender() {
-    return visible && !document.hidden && stageWidth > 0 && stageHeight > 0;
-  }
-
-  function stopLoop() {
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
-    }
-  }
+  const loop = createStageRenderLoop({
+    element: stage,
+    canRenderExtra: () => !contextLost,
+    onShow: () => invalidateLabelCache(),
+    onResize(nextW, nextH, isZero) {
+      if (isZero) return false;
+      const nextRadius = getDefaultRadius(nextW, nextH);
+      defaultSpherical.radius = nextRadius;
+      targetSph.radius = nextRadius;
+      camera.aspect = nextW / nextH;
+      camera.updateProjectionMatrix();
+      renderer.setSize(nextW, nextH);
+      refreshTagMetrics();
+      invalidateLabelCache();
+      return true;
+    },
+    onFrame({ width: stageWidth, height: stageHeight, reduced: rm }) {
+      renderSceneFrame(stageWidth, stageHeight, rm);
+    },
+  });
 
   function requestRender() {
-    if (!canRender()) {
-      stopLoop();
-      return;
-    }
-    if (rafId === null) {
-      rafId = requestAnimationFrame(animate);
-    }
-  }
-
-  function syncLoop() {
-    if (!canRender()) {
-      stopLoop();
-      return;
-    }
-    requestRender();
+    loop.requestRender();
   }
 
   buildEdges();
 
-  if ("IntersectionObserver" in window) {
-    new IntersectionObserver((entries) => {
-      const entry = entries[entries.length - 1];
-      const nextVisible = Boolean(entry && entry.isIntersecting);
-      if (nextVisible && !visible) invalidateLabelCache();
-      visible = nextVisible;
-      syncLoop();
-    }, { threshold: 0.02 }).observe(stage);
-  }
-
-  document.addEventListener("visibilitychange", syncLoop);
-  reducedMotionListeners.add((rm) => {
-    if (rm) {
-      stopLoop();
-      requestRender();
-    } else {
-      syncLoop();
-    }
-  });
-
-  function updateSize() {
-    stageWidth = stage.clientWidth;
-    stageHeight = stage.clientHeight;
-    if (stageWidth <= 0 || stageHeight <= 0) {
-      stopLoop();
-      return;
-    }
-    const nextRadius = getDefaultRadius(stageWidth, stageHeight);
-    defaultSpherical.radius = nextRadius;
-    targetSph.radius = nextRadius;
-    camera.aspect = stageWidth / stageHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(stageWidth, stageHeight);
-    refreshTagMetrics();
-    invalidateLabelCache();
-    syncLoop();
-  }
-
-  if (typeof ResizeObserver === "function") {
-    new ResizeObserver(updateSize).observe(stage);
-  } else {
-    window.addEventListener("resize", updateSize, { passive: true });
-  }
-
-  const clock = new THREE.Clock();
-  const projVec = new THREE.Vector3();
-
-  let contextLost = false;
   if (renderer.domElement && typeof renderer.domElement.addEventListener === "function") {
     renderer.domElement.addEventListener(
       "webglcontextlost",
       (event) => {
         if (event && typeof event.preventDefault === "function") event.preventDefault();
         contextLost = true;
-        cachedWebGL = false;
-        stopLoop();
+        invalidateWebGLCache();
+        loop.stopLoop();
         if (labelLayer) labelLayer.style.display = "none";
         if (renderer.domElement && renderer.domElement.style) {
           renderer.domElement.style.display = "none";
@@ -703,12 +653,9 @@ export function initSupplyChain3D(stageId, opts = {}) {
     );
   }
 
-  function animate() {
-    rafId = null;
-    if (contextLost || !canRender()) return;
+  function renderSceneFrame(stageWidth, stageHeight, rm) {
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.getElapsedTime();
-    const rm = reducedMotion();
 
     // Gentle idle architectural sway when not dragging
     if (rm) {
@@ -866,12 +813,8 @@ export function initSupplyChain3D(stageId, opts = {}) {
     });
 
     renderer.render(scene, camera);
-
-    if (!rm && canRender()) {
-      rafId = requestAnimationFrame(animate);
-    }
   }
-  syncLoop();
+  loop.syncLoop();
 
   window.addEventListener("spof:langchange", syncLabelsLang);
   return { setMode, triggerOutage, resetCamera, syncLabelsLang };

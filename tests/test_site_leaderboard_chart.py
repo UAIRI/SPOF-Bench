@@ -389,8 +389,8 @@ function parseSvgGeometry(svgHtml) {{
   const defaultDiamondCount = (env.legendHost.innerHTML.match(/model-dot-diamond/g) || []).length;
 
   // 1b. CJK-aware width check
-  const cjkWidth = utils.estimateLabelWidth("Model", "+$382k · 决策型模型");
-  const asciiWidth = utils.estimateLabelWidth("Model", "+$382k · 12345");
+  const cjkWidth = utils.estimateTextWidth("+$382k · 决策型模型", 6.7, 12.4);
+  const asciiWidth = utils.estimateTextWidth("+$382k · 12345", 6.7, 12.4);
 
   // 2. Exhaustive geometric sweep: 2 langs x 4 protocols x 4 splits x 6 X-axes = 192 combos
   let combosChecked = 0;
@@ -959,3 +959,253 @@ runCode();
             assert info["href"] == "/replays", (
                 f"{key}: non-replayed LLM should link to /replays, got {info['href']}"
             )
+
+
+def test_leaderboard_a11y_keyboard_aria_veil_and_live_region(tmp_path: Path) -> None:
+    """Verify localized Pareto ARIA, keyboardable nodes/rows/legend, veil inert toggle, and polite live status."""
+    common_src = COMMON_JS.read_text(encoding="utf-8")
+    i18n_src = I18N_JS.read_text(encoding="utf-8")
+    lb_src = LEADERBOARD_JS.read_text(encoding="utf-8")
+    bundle_json = json.dumps(common_src + "\n" + i18n_src + "\n" + lb_src)
+    data_json = BENCHMARK_DATA_JSON.read_text(encoding="utf-8")
+
+    driver = f"""
+const rawData = {data_json};
+
+function makeClassList(initial = []) {{
+  const set = new Set(initial);
+  return {{
+    add(c) {{ set.add(c); }},
+    remove(c) {{ set.delete(c); }},
+    contains(c) {{ return set.has(c); }},
+    toggle(c, force) {{
+      if (force === undefined) {{
+        if (set.has(c)) {{ set.delete(c); return false; }}
+        set.add(c); return true;
+      }}
+      if (force) set.add(c); else set.delete(c);
+      return Boolean(force);
+    }},
+  }};
+}}
+
+function makeEl(id, attrs = {{}}, classes = []) {{
+  const attrMap = {{ ...attrs }};
+  const listeners = {{}};
+  return {{
+    id,
+    attrs: attrMap,
+    inert: false,
+    focused: false,
+    innerHTML: "",
+    textContent: "",
+    style: {{}},
+    classList: makeClassList(classes),
+    getAttribute(k) {{ return Object.prototype.hasOwnProperty.call(attrMap, k) ? attrMap[k] : null; }},
+    setAttribute(k, v) {{ attrMap[k] = String(v); }},
+    removeAttribute(k) {{ delete attrMap[k]; }},
+    addEventListener(evt, fn) {{ (listeners[evt] = listeners[evt] || []).push(fn); }},
+    click() {{ for (const fn of listeners.click || []) fn({{ target: this, preventDefault() {{}} }}); }},
+    focus() {{ this.focused = true; doc.activeElement = this; }},
+    contains(node) {{ return node === this || (this._children || []).includes(node); }},
+    querySelector() {{ return null; }},
+    querySelectorAll() {{ return []; }},
+  }};
+}}
+
+const shutterPaper = makeEl("", {{ "data-shutter": "paper", "aria-pressed": "false" }}, ["tab-btn"]);
+const shutterXray = makeEl("", {{ "data-shutter": "xray", "aria-pressed": "true" }}, ["tab-btn", "active"]);
+const veilRevealBtn = makeEl("hero-veil-reveal");
+const veilEl = makeEl("hero-veil", {{}}, ["shutter-veil"]);
+veilEl._children = [veilRevealBtn];
+const stageEl = makeEl("hero-shutter-stage", {{ "data-mode": "xray" }});
+stageEl.querySelector = (sel) => (sel === ".shutter-veil" ? veilEl : null);
+const heroCard = {{
+  id: "hero-xray-card",
+  querySelectorAll(sel) {{ return sel === "[data-shutter]" ? [shutterPaper, shutterXray] : []; }},
+  querySelector(sel) {{
+    if (sel === '[data-shutter="xray"]') return shutterXray;
+    if (sel === '[data-shutter="paper"]') return shutterPaper;
+    return null;
+  }},
+}};
+
+const protoAll = makeEl("", {{ "data-protocol": "all", "aria-pressed": "true" }}, ["tab-btn", "active"]);
+protoAll.textContent = "All · Matched Budget (22)";
+const protoLlm = makeEl("", {{ "data-protocol": "llm", "aria-pressed": "false" }}, ["tab-btn"]);
+protoLlm.textContent = "Tool-Calling LLMs (10)";
+const protoTabs = {{
+  id: "protocol-tabs",
+  querySelectorAll() {{ return [protoAll, protoLlm]; }},
+}};
+
+let rowToggleListeners = {{}};
+const tbodyEl = {{
+  _html: "",
+  get innerHTML() {{ return this._html; }},
+  set innerHTML(val) {{
+    this._html = String(val);
+    rowToggleListeners = {{}};
+  }},
+  querySelectorAll(sel) {{
+    if (sel === "tr[data-model-row]") {{
+      return [...this._html.matchAll(/data-model-row="([^"]+)"/g)].map((m) => {{
+        const key = m[1];
+        return {{
+          getAttribute(a) {{ return a === "data-model-row" ? key : null; }},
+          addEventListener(evt, fn) {{ rowToggleListeners[key] = fn; }},
+        }};
+      }});
+    }}
+    return [];
+  }},
+  querySelector() {{ return null; }},
+}};
+
+const paretoHost = makeEl("pareto-chart-container");
+const legendHost = makeEl("pareto-legend-items");
+const tooltipEl = makeEl("pareto-tooltip", {{}}, ["chart-tooltip"]);
+const theadEl = makeEl("lb-thead");
+const refStripEl = makeEl("lb-ref-strip");
+const liveEl = makeEl("lb-live-status", {{ role: "status", "aria-live": "polite" }});
+
+const byId = {{
+  "hero-xray-card": heroCard,
+  "hero-shutter-stage": stageEl,
+  "hero-veil": veilEl,
+  "hero-veil-reveal": veilRevealBtn,
+  "protocol-tabs": protoTabs,
+  "pareto-chart-container": paretoHost,
+  "pareto-legend-items": legendHost,
+  "pareto-tooltip": tooltipEl,
+  "lb-thead": theadEl,
+  "lb-tbody": tbodyEl,
+  "lb-ref-strip": refStripEl,
+  "lb-live-status": liveEl,
+}};
+
+const docListeners = {{}};
+const winListeners = {{}};
+const doc = {{
+  documentElement: {{ lang: "en" }},
+  body: {{ getAttribute() {{ return null; }} }},
+  title: "",
+  activeElement: null,
+  addEventListener(evt, fn) {{ (docListeners[evt] = docListeners[evt] || []).push(fn); }},
+  getElementById(id) {{ return byId[id] || null; }},
+  querySelector(sel) {{
+    if (sel.startsWith("#")) return byId[sel.slice(1)] || null;
+    if (sel === '#hero-shutter-tabs [data-shutter="xray"]') return shutterXray;
+    return null;
+  }},
+  querySelectorAll() {{ return []; }},
+}};
+
+const win = {{
+  document: doc,
+  location: {{ href: "http://localhost/", search: "" }},
+  history: {{ replaceState() {{}} }},
+  localStorage: {{ getItem() {{ return null; }}, setItem() {{}} }},
+  addEventListener(evt, fn) {{ (winListeners[evt] = winListeners[evt] || []).push(fn); }},
+  dispatchEvent(evt) {{ for (const fn of winListeners[evt.type] || []) fn(evt); }},
+}};
+
+globalThis.document = doc;
+globalThis.window = win;
+globalThis.localStorage = win.localStorage;
+globalThis.fetch = async () => ({{ ok: true, status: 200, json: async () => rawData }});
+
+const runCode = new Function({bundle_json});
+runCode();
+
+(async () => {{
+  for (const fn of docListeners.DOMContentLoaded || []) fn();
+  await new Promise((r) => setTimeout(r, 10));
+  await Promise.resolve();
+  await Promise.resolve();
+
+  const enSvg = paretoHost.innerHTML;
+  const enLegend = legendHost.innerHTML;
+  const initialTbody = tbodyEl.innerHTML;
+  const firstKey = rawData.v07_models[0].key;
+
+  // Expand first row
+  rowToggleListeners[firstKey]();
+  const expandedTbody = tbodyEl.innerHTML;
+
+  // Protocol filter updates polite live region
+  protoLlm.click();
+  const liveAfterFilter = liveEl.textContent;
+
+  // Veil shutter transitions: initial xray -> paper -> reveal via button
+  const veilInertInitial = veilEl.inert;
+  const veilHiddenInitial = veilEl.getAttribute("aria-hidden");
+  shutterPaper.click();
+  const veilInertPaper = veilEl.inert;
+  const veilHiddenPaper = veilEl.getAttribute("aria-hidden");
+  doc.activeElement = veilRevealBtn;
+  veilRevealBtn.click();
+  const veilInertAfterReveal = veilEl.inert;
+  const veilHiddenAfterReveal = veilEl.getAttribute("aria-hidden");
+  const xrayFocusedAfterReveal = doc.activeElement === shutterXray;
+
+  // Switch to ZH and check localized SVG aria-label
+  win.SPOF_I18N.setLang("zh");
+  const zhSvg = paretoHost.innerHTML;
+
+  __emit(JSON.stringify({{
+    enSvg,
+    zhSvg,
+    enLegend,
+    initialTbody,
+    expandedTbody,
+    firstKey,
+    liveAfterFilter,
+    veilInertInitial,
+    veilHiddenInitial,
+    veilInertPaper,
+    veilHiddenPaper,
+    veilInertAfterReveal,
+    veilHiddenAfterReveal,
+    xrayFocusedAfterReveal,
+  }}));
+}})();
+"""
+    res = _run_js_script(driver, tmp_path)
+
+    # Localized Pareto SVG aria-label
+    assert (
+        'aria-label="SPOF-Bench 2D Pareto chart comparing reliability and net delta V across models"'
+        in res["enSvg"]
+    )
+    assert (
+        'aria-label="SPOF-Bench 二维帕累托图：对比各模型可靠性与净 ΔV"' in res["zhSvg"]
+    )
+
+    # Keyboardable Pareto nodes & pressed legend items
+    assert 'tabindex="0" role="button" aria-label="' in res["enSvg"]
+    assert 'aria-pressed="false"' in res["enSvg"]
+    assert 'class="legend-item"' in res["enLegend"]
+    assert 'aria-pressed="false"' in res["enLegend"]
+
+    # Focusable row toggle buttons + aria-expanded + aria-controls (when open) + drawer id
+    first_key = res["firstKey"]
+    assert 'class="lb-row-toggle"' in res["initialTbody"]
+    assert f'data-model-toggle="{first_key}"' in res["initialTbody"]
+    assert 'aria-expanded="false"' in res["initialTbody"]
+    assert f'aria-controls="lb-drawer-{first_key}"' not in res["initialTbody"]
+    assert 'aria-expanded="true"' in res["expandedTbody"]
+    assert f'aria-controls="lb-drawer-{first_key}"' in res["expandedTbody"]
+    assert f'id="lb-drawer-{first_key}"' in res["expandedTbody"]
+
+    # Polite live-region announcement on filter change
+    assert res["liveAfterFilter"] and "Tool-Calling LLMs" in res["liveAfterFilter"]
+
+    # Hero shutter veil inert / aria-hidden & focus management
+    assert res["veilInertInitial"] is True
+    assert res["veilHiddenInitial"] == "true"
+    assert res["veilInertPaper"] is False
+    assert res["veilHiddenPaper"] == "false"
+    assert res["veilInertAfterReveal"] is True
+    assert res["veilHiddenAfterReveal"] == "true"
+    assert res["xrayFocusedAfterReveal"] is True

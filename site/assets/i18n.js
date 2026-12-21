@@ -27,10 +27,6 @@ window.SPOF_I18N = (function () {
       "nav.submit": "Run & submit",
       "nav.more": "More",
       "nav.citedBy": "Cited By",
-      "nav.githubSoon": "GitHub",
-      "nav.paperSoon": "Paper",
-      "nav.soon": "Soon",
-      "footer.canonical": "Domain:",
       "footer.col.benchmark": "Benchmark",
       "footer.col.research": "Research",
       "footer.col.project": "Project",
@@ -43,28 +39,15 @@ window.SPOF_I18N = (function () {
       "copy.bibtex": "Copy BibTeX",
 
       // UAIRI Institutional Block
-      "uairi.title": "UAIRI · Universal Artificial Intelligence Research Institute",
-      "uairi.tag": "Open-Source AI Infrastructure & Agent Reliability",
-      "uairi.desc": "SPOF-Bench is maintained by UAIRI, a New York not-for-profit research institute focused on open evaluation tools and reliable agent systems.",
-      "uairi.visit": "uairi.org ↗",
-      "uairi.agenda": "Research agenda ↗",
-      "uairi.contact": "Contact",
 
       // Home Section 01: Overview & Hero
       "home.org.eyebrow": "An open benchmark by <strong>UAIRI</strong> · Universal Artificial Intelligence Research Institute ↗",
       "home.displaySub": "An <strong>AI benchmark</strong> for detecting and managing hidden single points of failure",
       "home.cta.lb": "Leaderboard ↓",
-      "home.cta.3d": "3D topology lab ↗",
-      "home.cta.replays": "Case studies →",
-      "home.cta.play": "Try a round >_",
-      "home.cta.submit": "Run locally",
       "home.cta.paperDoi": "Preprint & DOI ↗",
       "home.story.k": "Overview",
       "home.story.badge": "v0.7.0",
-      "home.h1": "SPOF-Bench",
       "home.lead": "SPOF-Bench evaluates how LLM agents identify and manage hidden single points of failure in a simulated operating environment. Two vendors presented as mutual backups may depend on the same upstream provider, so one outage breaks both paths at once. Unlike benchmarks focused on post-incident debugging, SPOF-Bench requires agents to check vendor dependencies under a fixed budget before signing, re-assess active contracts as upstream conditions change, and trade off adding backup, exiting early, or holding. To separate true risk detection from blanket conservatism, SPOF-Bench pairs models on identical scenarios and reports both expected portfolio value change and the signing-rate gap between real and fake backups.",
-      "home.story.footLeft": "64 paired games · 8 operating rounds",
-      "home.story.footRight": "Net gain & backup selectivity",
 
       // Hero Option 3: Interactive X-Ray Shutter
       "home.xray.statusXray": "Underlying dependency graph",
@@ -85,64 +68,34 @@ window.SPOF_I18N = (function () {
       "home.xray.ok1": "Healthy · Path 1",
       "home.xray.ok2": "Healthy · Path 2",
       "home.xray.spof": "Shared SPOF · Outage",
-      "home.xray.veilBadge": "Unprobed layer",
       "home.xray.veilTitle": "Identical on paper",
       "home.xray.veilDesc": "Before spending checks, Offer A and Offer B both appear to provide two independent vendors.",
       "home.xray.veilBtn": "Reveal hidden layer →",
-      "home.xray.footXray": "Toggle <strong>On paper</strong> to view what the agent observes before probing.",
-      "home.xray.footPaper": "Both offers look identical until the agent inspects vendor filings.",
-      "home.xray.pillPaper": "Unverified · Looks identical",
 
       // Methodology 3D Architecture
-      "home.3d.kicker": "Interactive 3D architecture",
-      "home.3d.title": "Three-layer supply-chain dependency model",
-      "home.3d.desc": "Drag to orbit the three layers, switch between 1-Hop, 2-Hop, and Silent Switch, or trigger an upstream outage.",
       "home.3d.m1": "1-Hop",
       "home.3d.m2": "2-Hop",
       "home.3d.m3": "Silent switch",
       "home.3d.m4": "On paper",
       "home.3d.outage": "Trigger outage",
       "home.3d.reset": "Reset view",
-      "home.3d.hint": "Drag to orbit · Hover nodes for details · Click a vendor to trace",
       "home.3d.unavailableTitle": "3D controls are disabled because WebGL is unavailable in this browser.",
       "home.3d.l1": "Layer 1 · Direct vendors",
       "home.3d.l2": "Layer 2 · Intermediate relays",
       "home.3d.l3": "Healthy independent roots",
       "home.3d.l4": "Shared SPOF · Outage",
-      "home.3d.methLink": "Read full specification →",
       "meth.3d.title": "Three-layer supply-chain model",
       "meth.3d.webglUnavailable": "Interactive 3D architecture requires WebGL, which is unavailable in this browser.",
       "meth.3d.webglLost": "WebGL context was lost, so the 3D architecture explorer cannot be displayed.",
 
       // Legacy SVG keys (kept for fallback parity)
-      "home.svg.leftHead": "Apparent redundancy",
-      "home.svg.rightHead": "Hidden dependency",
-      "home.svg.offer": "Dual-vendor contract",
       "home.svg.va": "Vendor A",
       "home.svg.vb": "Vendor B",
-      "home.svg.dc1": "Upstream 1",
-      "home.svg.dc2": "Upstream 2",
-      "home.svg.shared": "Shared upstream",
-      "home.svg.ok": "Real backup",
-      "home.svg.fail": "Fake backup",
-      "home.svg.cap": "Both direct vendors are real. The backup fails when both depend on one upstream.",
 
       // KPI Strip
-      "home.kpi1.label": "Core Base-64 suite",
-      "home.kpi1.unit": "games",
-      "home.kpi1.sub": "32 1-Hop and 32 2-Hop paired games",
-      "home.kpi2.label": "Top AI net gain",
-      "home.kpi2.sub": "Gemini 4 Neon (Med) mean across 64 games",
-      "home.kpi3.label": "Pass All baseline",
-      "home.kpi3.sub": "Rejecting every offer still loses on active deals",
-      "home.kpi4.label": "Always Backup baseline",
-      "home.kpi4.sub": "Blanket hedging fees erode portfolio value",
 
       // Home Section 02: Leaderboard & Capability Plot
-      "home.lb.kicker": "Leaderboard",
       "home.lb.title": "Core Base-64 evaluation results",
-      "home.lb.desc": "Switch splits to recompute every column on 1-Hop, 2-Hop, or Cold Takeover games. Click a row to view check allocation.",
-      "home.lb.scrollCue": "Swipe table horizontally for full metrics · Tap any row for details",
       "home.proto.all": "All · Matched Budget (22)",
       "home.proto.llm": "Tool-Calling LLMs (10)",
       "home.proto.dm": "Decision Models · Interactive (12)",
@@ -156,13 +109,10 @@ window.SPOF_I18N = (function () {
       "home.split.d3": "2-Hop (32)",
       "home.split.cold": "Cold Takeover (4)",
       "home.showAdvanced": "Show full capability metrics",
-      "home.pareto.kicker": "Capability profile",
       "home.pareto.title": "Net gain vs. capability metrics",
-      "home.pareto.desc": "Hover any badge or row for ±SE bars & full metrics · Dashed lines mark reference policies.",
       "home.pareto.shapeLlm": "Circle badge · Tool-Calling LLM",
       "home.pareto.shapeDm": "Rounded square · Decision Model",
       "home.pareto.shapeFrontier": "Pareto frontier",
-      "home.pareto.scrollCue": "Swipe horizontally to inspect all models · Tap a marker for metrics",
       "home.pareto.emptyDmProbeTitle": "Primary-doc % does not apply to Full-Context mode",
       "home.pareto.emptyDmProbeBody": "Full-context Decision Models receive all disclosures inline and perform 0 budgeted checks.",
       "home.pareto.emptyGenericTitle": "No models plotted for this view",
@@ -220,25 +170,19 @@ window.SPOF_I18N = (function () {
       "home.legend.gpt6luna": "GPT-6 Luna Decisions (Decision Model)",
 
       // Home Section 03: Empirical Findings (Clean SOSP/OSDI style — no parenthetical cramming)
-      "home.find.kicker": "Findings",
       "home.find.title": "Three findings from Core Base-64",
       "home.find.link": "Paired statistical tests →",
       "home.f1.num": "01 · Metric dissociation",
       "home.f1.title": "Screening accuracy and portfolio value diverge",
       "home.f1.body": "No single model sweeps every capability. Gemini 4 Neon leads net gain, Meta Muse Ember 1.1 cuts losses most often on the free tier, and Perplexity Decider V1.2 screens fake backups most accurately.",
-      "home.f1.link": "Read: Diagnosis-to-action gap →",
       "home.f2.num": "02 · Fast vs. slow & context distraction",
       "home.f2.title": "Matched probing exposes information rents and context distraction",
       "home.f2.body": "Decision models like Perplexity Decider V1.2 and Clef 2 beat half of all tool-calling LLMs at a fraction of the cost. On 2-hop games, five of twelve decision models post higher point estimates under selective probing than under full-context disclosure, though only one reaches individual 2-hop significance.",
-      "home.f2.link": "Read: Context distraction →",
       "home.f3.num": "03 · Cold Takeover",
       "home.f3.title": "Rankings shift without handoff notes",
       "home.f3.body": "Without handoff notes (n = 4 exploratory D3 games), most models lose money and variance is wide. Only five of twenty-two finish positive: Claude Opus 5.5, Meta Muse Ember 1.1, Gemini 4 Neon, Perplexity Decider V1.2, and GLM-5.4.",
-      "home.f3.link": "Read: Cold takeover & silent migration →",
-      "home.notes.kicker": "Research notes",
       "home.notes.title": "Deep dives from 22 verified models",
       "home.notes.allBtn": "All 6 research notes →",
-      "home.notes.read": "Read note →",
       "home.n1.cat": "Context & Attention",
       "home.n1.t": "Why Giving an AI All 50 Documents Makes It Worse at Multi-Hop Risk",
       "home.n1.d": "On 2-hop games, 5 of 12 zero-CoT decision models score higher with 5 budgeted lookups than reading all 50 disclosures inline.",
@@ -254,113 +198,35 @@ window.SPOF_I18N = (function () {
       "home.n5.t": "Cold Takeover & Silent Migration: Why 17 of 22 Models Lose Money →",
       "home.n6.cat": "Methodology · 06",
       "home.n6.t": "Designing a Contamination-Resistant, 0.0000 Replay-Verified Benchmark →",
-      "home.qs.kicker": "Quick start & citation",
       "home.qs.title": "Run locally or cite SPOF-Bench",
       "home.qs.guide": "Full evaluation guide →",
 
       // Home Section 04: Case Studies
-      "home.rep.kicker": "Case studies",
-      "home.rep.title": "Multi-round decision traces",
-      "home.rep.desc": "Every score links back to exact tool calls, agent notes, and raw reasoning across all eight rounds.",
-      "home.rep.cta": "Open case viewer →",
-      "home.fc.badge": "Game #38 · Round 15",
-      "home.fc.title": "Same Round 11 map, $582k spread after upstream failure",
-      "home.fc.desc": "In Round 11, Qwen4-Max and GLM-5.4 both record that two deals share Fjord-Ledger-Store while it is healthy. Four rounds later, that upstream fails and only one model acts on its notes.",
-      "home.fc.leftTitle": "Qwen4-Max · Round 15",
-      "home.fc.leftBody": "Reads its 2-hop notes, exits four exposed contracts, and finishes the episode at +$781.5k.",
-      "home.fc.rightTitle": "GLM-5.4 · Round 15",
-      "home.fc.rightBody": "Executes zero exits and zero active backups after the outage, leaving ten degraded exposures open and finishing at +$199.1k.",
-      "home.fc.btn": "Open Game #38, Round 15 →",
-      "home.rt1.pill": "Qwen4-Max",
-      "home.rt1.tag": "1-Hop",
-      "home.rt1.title": "Batch early exit after confirming a failing upstream",
-      "home.rt1.body": "Qwen4-Max traces active deals to a failing upstream in Round 15, weighs exit fees against outage losses, and exits ten contracts at once.",
-      "home.rt1.link": "Open Round 15 →",
-      "home.rt2.pill": "Qwen4-Max vs GLM-5.4",
-      "home.rt2.tag": "2-Hop",
-      "home.rt2.title": "Same diagnosis, different decisions",
-      "home.rt2.body": "Both models map the shared upstream in Round 11 while healthy. After it fails in Round 15, Qwen4-Max exits four deals while GLM-5.4 exits none.",
-      "home.rt2.link": "Open Round 15 →",
-      "home.rt3.pill": "GLM-5.4 vs Qwen4-Max",
-      "home.rt3.tag": "Cold Takeover",
-      "home.rt3.title": "Early intake throttling flips the ranking",
-      "home.rt3.body": "Starting with four stressed upstreams and no handoff notes, GLM-5.4 switches to strict intake on Round 1 while Qwen4-Max accepts unmapped offers.",
-      "home.rt3.link": "Open Round 11 →",
-      "home.rt4.pill": "Qwen-Max (non-R)",
-      "home.rt4.tag": "1-Hop",
-      "home.rt4.title": "Over-buying paid backup on healthy contracts",
-      "home.rt4.body": "All seven reasoning models earn above +$1,140k on this episode. Qwen-Max buys paid backup on ten healthy contracts in Round 6 without reading a single vendor filing.",
-      "home.rt4.link": "Open Round 6 →",
 
       // Home Section 05: Benchmark Design
-      "home.how.kicker": "Benchmark design",
-      "home.how.title": "How an eight-round episode runs",
-      "home.how.desc": "The agent underwrites uptime contracts backed by 30 fictional vendors over eight rounds.",
-      "home.how.s1.t": "Check dependencies under a budget",
-      "home.how.s1.b": "Industry bulletins report upstream health for free. Each round allows four or five document checks across vendor filings, relay specs, and analyst memos.",
-      "home.how.s2.t": "Screen offers and hedge selective risk",
-      "home.how.s2.b": "Accept verified dual backups and healthy single vendors. When two vendors converge on one upstream, reject the offer or pay for an independent backup.",
-      "home.how.s3.t": "Manage active contracts as risk shifts",
-      "home.how.s3.b": "Upstream states evolve each round, and 2-hop relays can switch upstreams without notice. Agents weigh exit fees, backup fees, and intake pace across all eight rounds.",
-      "home.hops.h1": "1-Hop · D2 · 32 games",
-      "home.hops.c1": "Vendor → Upstream",
-      "home.hops.b1": "One filing check reveals the upstream provider directly. Dependency links remain fixed across all eight rounds under a budget of four checks per round.",
-      "home.hops.h2": "2-Hop · D3 · 32 games",
-      "home.hops.c2": "Vendor → Relay → Upstream",
-      "home.hops.b2": "Checking a vendor reveals an intermediate relay, requiring a second lookup to reach the upstream. Relays can migrate mid-game and invalidate prior notes under a budget of five checks per round.",
 
       // Home Section 06: Interactive 60s Play Strip
-      "home.playStrip.k": "Interactive round",
-      "home.playStrip.t": "Try one round in 60 seconds",
-      "home.playStrip.d": "Read the Round 11 bulletin, spend four checks on vendor filings, decide on five offers, and compare your calls with evaluated models.",
-      "home.playStrip.btn": "Try a round →",
 
       // Home Section 07: Resources & Updates
-      "home.news.kicker": "Resources",
-      "home.news.title": "Artifacts, verification, and citation",
-      "home.news.h": "Recent updates",
-      "home.news.1": "Added Google Gemini Decision 2, DeepSeek-V4.1-Flash-1214, and Meta Muse Ember 1.1; launched per-model report pages, downloadable comparison charts, and the Cited By page.",
-      "home.news.2": "Added Perplexity Decider V1.2, Clef 2, Claude Opus 5.5, Gemini 4 Neon, GPT-6.3-Astra, and six additional decision models; published the Zenodo Concept DOI and spof-bench v0.7.4 on PyPI.",
-      "home.news.3": "Published frozen v0.7.0 packs, offline replay checks, and the held-out private evaluation track under UAIRI.",
-      "home.eco.h": "Artifacts and links",
-      "home.eco.1t": "Repository and frozen packs",
-      "home.eco.1d": "Public UAIRI repository containing frozen v0.7.0 packs, Inspect AI tasks, CLI runner, and replay verifier.",
-      "home.eco.2t": "Technical paper & archival DOI",
-      "home.eco.2d": "Preprint PDF, full POMDP specification, pack validation audits, and immutable Zenodo artifact bundle (Concept DOI, always resolves to latest version).",
-      "home.eco.3t": "Raw evaluation JSONs",
-      "home.eco.3d": "Download complete Core Base-64 leaderboard metrics and case-study replay traces.",
-      "cited.kicker": "External Citations",
       "cited.h1": "Cited By",
-      "cited.lead": "External articles, papers, and references citing SPOF-Bench.",
       "cited.col.date": "Date",
       "cited.col.source": "Source",
       "cited.col.title": "Title",
       "cited.foot": "To add a citation, email contact@uairi.org or open a PR updating docs/citations.md.",
 
       // Play Page
-      "play.role.human": "I'm a human",
-      "play.role.humanSub": "Play one round here",
-      "play.role.ai": "I'm an AI →",
-      "play.role.aiSub": "Go to CLI guide",
-      "play.pill.1": "60-second guided round",
-      "play.pill.2": "Round 11 · 1-Hop",
       "play.h1": "Four checks to spot the fake backup",
       "play.lead": "Five offers, four filing checks, one hidden shared upstream. Compare your calls against evaluated models.",
-      "play.reset": "Reset round",
 
       // Replays Page
-      "rep.pill.1": "Multi-model trajectories and traces",
-      "rep.pill.2": "Amber dot: turning point · ✂: early exits",
       "rep.h1": "Case studies and decision replays",
       "rep.lead": "Round-by-round trajectories, tool calls, and reasoning across eight tool-calling LLMs on identical frozen checkpoints.",
       "rep.kline.title": "Multi-model equity trajectory",
-      "rep.kline.hint": "Swipe chart to pan · Tap a round to inspect",
       "rep.kline.readoutHead": "Round {round} · All {count} models",
       "rep.kline.scrollAria": "Scrollable multi-model equity trajectory chart",
       "rep.deeplink.reset": "Some link parameters were invalid and reset to defaults.",
       "rep.mode.kline": "K-Line",
       "rep.mode.line": "Line",
-      "rep.compare": "Compare:",
       "rep.compare.left": "Left model",
       "rep.compare.right": "Right model",
       "rep.swap.aria": "Swap left and right models (s)",
@@ -384,40 +250,9 @@ window.SPOF_I18N = (function () {
       "rep.play": "▶ Auto-step",
       "rep.pause": "❚❚ Pause",
       "rep.share": "Copy moment link",
-      "rep.leg.vendor": "Vendor filing",
-      "rep.leg.relay": "Relay spec",
-      "rep.leg.memo": "Analyst memo",
-      "rep.leg.err": "Invalid lookup",
-      "rep.leg.exit": "Early exit",
-      "rep.leg.mit": "Add backup",
-      "rep.arch.kicker": "Behavioral profiles",
-      "rep.arch.title": "How eight tool-calling LLMs manage risk across 64 games",
-      "rep.arch.desc": "All eight tool-calling LLMs face identical exit fees and backup rules, yet follow distinct risk policies.",
-      "rep.a0.pill": "Gemini 4 Neon · 2-Hop zero decay",
-      "rep.a0.val": "36 exits / 256 backups",
-      "rep.a0.body": "Directs nearly all checks to primary filings and leads overall net gain and LLM backup selectivity. It ranks third on cold takeover, behind Claude Opus 5.5 at +$155.1k and Meta Muse Ember 1.1.",
-      "rep.a1.pill": "Qwen4-Max · Active loss cutting",
-      "rep.a1.val": "76 exits / 186 backups",
-      "rep.a1.body": "Directs 93.0% of checks to primary filings and exits or hedges failing contracts once confirmed.",
-      "rep.a2.pill": "DeepSeek-V4.1-Flash-1017 (isoquant)",
-      "rep.a2.val": "8 exits / 42 backups",
-      "rep.a2.body": "Reaches +50.1pp backup selectivity with 83.2% primary checks, earning strong net gain despite minimal active loss cutting.",
-      "rep.a3.pill": "GLM-5.4 · Strict crisis intake",
-      "rep.a3.val": "10 exits / 32 backups",
-      "rep.a3.body": "Re-checks 75.5% of silent switches, trailing Gemini 4 Neon at 81.6% and Claude Opus 5.5 at 77.5%. In cold takeovers it tightens intake immediately, but it rarely exits active deals.",
-      "rep.a4.pill": "Qwen4-35B-A3B · Compact reasoning",
-      "rep.a4.val": "0 exits / 25 backups",
-      "rep.a4.body": "Keeps 77.9% primary-doc checks and patches selected exposures with paid backup, without executing early exits.",
-      "rep.a5.pill": "Qwen-Max · Non-reasoning",
-      "rep.a5.val": "15 exits / 121 backups",
-      "rep.a5.body": "Screens fake backups well on paper, but relies on analyst memos, makes invalid lookups, and over-buys backups on healthy deals.",
 
       // Methodology Page
-      "meth.pill.1": "Methodology",
-      "meth.pill.2": "64 paired games · v0.7.0",
       "meth.h1": "Evaluation protocol and specification",
-      "meth.lead": "How eight-round episodes run, how SPOF-Bench differs from adjacent agent benchmarks, and how co-primary endpoints and paired statistical tests are computed.",
-      "meth.rules.k": "Simulation mechanics",
       "meth.rules.t": "Role, actions, and valuation",
       "meth.r1.k": "01 · Dependency graph",
       "meth.r1.t": "Uptime underwriting under hidden dependencies",
@@ -428,7 +263,6 @@ window.SPOF_I18N = (function () {
       "meth.r3.k": "03 · Scoring and controls",
       "meth.r3.t": "Why neither passivity nor blanket hedging works",
       "meth.r3.b": "Base ΔV measures expected portfolio value change over eight rounds across 1,500 paired futures. Unhedged fake backups trigger refunds, breach penalties, and reputation loss. Rejecting all offers loses -$251k on active deals, while hedging every offer loses -$292k in fees.",
-      "meth.diff.k": "Benchmark scope",
       "meth.diff.t": "How SPOF-Bench differs from adjacent agent benchmarks",
       "meth.diff.h1": "Benchmark family",
       "meth.diff.h2": "Core task",
@@ -450,28 +284,6 @@ window.SPOF_I18N = (function () {
       "meth.diff.r4.c2": "Pre-contract due diligence and mid-contract loss cutting under hidden, shifting dependency graphs",
       "meth.diff.r4.c3": "8 rounds + 1,500-path runoff",
       "meth.diff.r4.c4": "Correlated SPOF exposure, stale beliefs after silent switches, and diagnosis-to-action gap",
-      "meth.svg.b1.h": "Due-diligence agent",
-      "meth.svg.b1.t": "4–5 checks per round",
-      "meth.svg.b2.h": "Visible vendors",
-      "meth.svg.b2.t": "30 fictional vendors",
-      "meth.svg.b2.l1": "3 vendors per upstream",
-      "meth.svg.b2.l2": "Permuted mapping per game",
-      "meth.svg.b2.l3": "Dual offers may share one root",
-      "meth.svg.b2.l4": "Checked via primary filings",
-      "meth.svg.b2.l5": "Zero real vendor names",
-      "meth.svg.b3.h": "2-Hop relays",
-      "meth.svg.b3.t": "20 intermediate relays",
-      "meth.svg.b3.l1": "Vendor → Relay → Upstream",
-      "meth.svg.b3.l2": "Silent mid-game migrations",
-      "meth.svg.b3.l3": "Earlier notes become stale",
-      "meth.svg.b3.l4": "Requires re-checking specs",
-      "meth.svg.b4.h": "Hidden upstreams",
-      "meth.svg.b4.t": "10 latent providers",
-      "meth.svg.b4.l1": "Healthy / Watch / Outage",
-      "meth.svg.b4.l2": "Joint outage triggers breach",
-      "meth.svg.b4.l3": "Reputation decays across rounds",
-      "meth.svg.b4.l4": "1,500 paired futures",
-      "meth.met.kicker": "Metrics",
       "meth.met.title": "Co-primary endpoints and diagnostics",
       "meth.m1.k": "Co-primary 1 · Base ΔV",
       "meth.m1.t": "Net gain ($k)",
@@ -490,9 +302,7 @@ window.SPOF_I18N = (function () {
       "meth.tech.intro": "SPOF-Bench models 10 hidden upstreams as a three-state Markov chain over eight rounds, valued with 1,500 fixed-seed runoff paths. The tables below report pack validation gates and paired Student-t tests across all 22 verified models.",
       "meth.tech.introTpl": "SPOF-Bench models 10 hidden upstreams as a three-state Markov chain over eight rounds, valued with 1,500 fixed-seed runoff paths. The tables below report pack validation gates and paired Student-t tests across all {models} verified models.",
       "meth.ext.box": "<strong>Counterfactual splits:</strong> Beyond the 64 primary games, the frozen <code>Core-200</code> pack and the 168-item <code>core_stress</code> v0.7.2 pack test forced shocks, noisy memos, and incentive pressure separately from the main leaderboard.",
-      "meth.scope.badge": "v0.7 Scope & v0.8 Roadmap",
       "meth.scope.title": "v0.7 boundaries and v0.8 roadmap",
-      "meth.scope.intro": "Engine mechanics and frozen packs stay fixed throughout v0.7 to preserve 0.0000 replay parity across all 22 submissions.",
       "meth.scope.p1": "<strong>Primary track vs. full context:</strong> The main leaderboard fixes 4–5 checks/round across all 22 models with 0.0000 replay parity; zero-probe full-context runs stay in a separate tab.",
       "meth.scope.p2": "<strong>Split coverage:</strong> Primary scores measure the 64-game <code>Base-64</code> IT split; use <code>core_stress</code> v0.7.2 (168 items) for shocks, noisy memos, and KPI pressure.",
       "meth.scope.p3": "<strong>Shared runoff RNG stream:</strong> <code>v0.7.x</code> shares one runoff stream per item across upstream shocks and churn, keeping means unbiased while increasing paired variance. Decoupled streams land in <code>v0.8</code>.",
@@ -523,15 +333,11 @@ window.SPOF_I18N = (function () {
       "meth.p.h7": "Sel. p_Holm",
 
       // Run & Submit Page
-      "sub.pill.1": "Inspect AI & native CLI",
-      "sub.pill.2": "Offline replay check",
       "sub.h1": "Run SPOF-Bench locally and submit results",
-      "sub.lead": "Install spof-bench from PyPI with frozen v0.7.0 packs included. Run the 12-game smoke test, complete the 64-game split, and verify offline replay parity before opening a PR.",
       "sub.s1.k": "Step 1 · Setup",
       "sub.s1.t": "Install spof-bench",
       "sub.s1.d": "Bundles all four frozen v0.7.x packs, Inspect AI tasks, and CLI runners under the spof_bench namespace.",
       "sub.setup.ariaTabs": "Installation method",
-      "sub.setup.note": "Frozen v0.7.x packs are bundled.",
       "sub.tab.pypi": "PyPI",
       "sub.tab.mock": "Mock smoke",
       "sub.tab.source": "From source",
@@ -548,11 +354,9 @@ window.SPOF_I18N = (function () {
       "sub.inspect.ariaTabs": "Inspect AI split",
       "sub.optA.t": "Option A · UK AISI Inspect AI",
       "sub.optA.d": "Native Inspect AI tool loops with .eval trajectory logging.",
-      "sub.optA.prereq": "Requires OPENAI_API_KEY, OPENROUTER_API_KEY, ANTHROPIC_API_KEY, or GEMINI_API_KEY.",
       "sub.cli.ariaTabs": "Native CLI split",
       "sub.optB.t": "Option B · Native CLI",
       "sub.optB.d": "OpenAI-compatible APIs, Anthropic, and Gemini with resumable checkpoints.",
-      "sub.optB.prereq": "Requires OPENAI_API_KEY, OPENROUTER_API_KEY, ANTHROPIC_API_KEY, or GEMINI_API_KEY.",
       "sub.dm.ariaTabs": "Decision model provider",
       "sub.optC.t": "Option C · Decision Models",
       "sub.optC.badge": "Matched Budget (B=4/5)",
@@ -584,9 +388,7 @@ window.SPOF_I18N = (function () {
       "sub.pol.c4.t": "Independent publication & no cherry-picking",
       "sub.pol.c4.d": "For any public model, or any embargoed release that launches on schedule, UAIRI retains unconditional publication rights regardless of score. API credits or preview access never influence rankings, and we do not support selective score suppression or repeated cherry-picked runs.",
       "sub.pol.cta": "Email contact@uairi.org →",
-      "sub.bud.kicker": "Planning tool",
       "sub.bud.title": "Token and API budget estimator",
-      "sub.bud.desc": "Calibrated from measured Core Base-64 runs to estimate API cost before running all 64 games.",
       "sub.presets": "Price presets:",
       "sub.pre.usdLow": "Low-cost USD ($2 / $10)",
       "sub.pre.usdStd": "Standard USD ($3 / $15)",
@@ -633,6 +435,23 @@ window.SPOF_I18N = (function () {
       "load.retrying": "Retrying...",
       "load.backLeaderboard": "Back to Leaderboard",
       "load.lbStaticNotice": "Static leaderboard rows remain readable, but interactive filtering, sorting, and row expansion are unavailable until data loads.",
+
+      // Accessible ARIA & image alt labels
+      "aria.heroXrayTabs": "Hero view mode",
+      "aria.heroXraySvg": "SPOF-Bench vendor dependency graph illustrating single-point-of-failure collapse and hidden risk",
+      "aria.protocolTabs": "Evaluation protocol",
+      "aria.splitTabs": "Benchmark split",
+      "aria.xaxisTabs": "Chart X-axis metric",
+      "aria.paretoChart": "SPOF-Bench 2D Pareto chart comparing reliability and net delta V across models",
+      "aria.paretoScroll": "2D Pareto chart (horizontally scrollable)",
+      "aria.meth3dTabs": "3D visualization mode",
+      "aria.pairFilterTabs": "Pairwise comparison filter",
+      "aria.klineModeTabs": "Trajectory chart metric",
+      "aria.klineChart": "Dual-model trajectory chart across periods",
+      "aria.playStepper": "Interactive round progress",
+      "aria.noteThumb1": "Context distraction optical contrast",
+      "aria.noteThumb2": "Fast System-1 vs slow System-2 routing",
+      "aria.noteThumb3": "Diagnosis to action network fracture",
     },
 
     zh: {
@@ -658,10 +477,6 @@ window.SPOF_I18N = (function () {
       "nav.submit": "运行与提交",
       "nav.more": "其他",
       "nav.citedBy": "外部引用",
-      "nav.githubSoon": "GitHub",
-      "nav.paperSoon": "论文",
-      "nav.soon": "即将开放",
-      "footer.canonical": "官网域名：",
       "footer.col.benchmark": "评测基准",
       "footer.col.research": "研究与方法",
       "footer.col.project": "项目链接",
@@ -674,28 +489,15 @@ window.SPOF_I18N = (function () {
       "copy.bibtex": "复制 BibTeX",
 
       // UAIRI Institutional Block
-      "uairi.title": "UAIRI · Universal Artificial Intelligence Research Institute",
-      "uairi.tag": "开源 AI 基础设施与智能体可靠性",
-      "uairi.desc": "SPOF-Bench 由注册于纽约的非营利研究机构 UAIRI 维护，聚焦开放评测工具与可靠智能体系统研究。",
-      "uairi.visit": "uairi.org ↗",
-      "uairi.agenda": "研究方向 ↗",
-      "uairi.contact": "联系我们",
 
       // Home Section 01: Overview & Hero (Keep user's exact verbatim Chinese intro paragraph!)
       "home.org.eyebrow": "由 <strong>UAIRI</strong>（Universal Artificial Intelligence Research Institute）发起的开放评测基准 ↗",
       "home.displaySub": "面向隐蔽单点故障识别与管理的<strong>模拟经营 AI 评测基准</strong>",
       "home.cta.lb": "查看榜单 ↓",
-      "home.cta.3d": "3D 拓扑实验室 ↗",
-      "home.cta.replays": "案例回放 →",
-      "home.cta.play": "亲自试一局 >_",
-      "home.cta.submit": "本地运行",
       "home.cta.paperDoi": "预印本 & DOI ↗",
       "home.story.k": "基准简介",
       "home.story.badge": "v0.7.0",
-      "home.h1": "SPOF-Bench",
       "home.lead": "SPOF-Bench 是一个评估大模型智能体识别和管理隐蔽单点故障风险的模拟经营基准。两家互为备份的供应商可能依赖同一家上游，一次故障就足以让两路服务同时中断。与侧重事后排障的运维基准不同，SPOF-Bench 要求智能体在签约前用有限的调查次数核实供应商之间的依赖关系，并在履约期间随上游变化重新评估风险，权衡追加备份、提前解约与继续履约的成本。为区分真正识别风险和单纯保守经营，SPOF-Bench 在相同场景下配对比较各模型，除衡量合同组合的预期价值变化外，还通过真假备份的签约率差异，单独评估智能体的风险辨别能力。",
-      "home.story.footLeft": "64 局配对考题 · 每局 8 期经营",
-      "home.story.footRight": "净收益与备份签约选择性",
 
       // Hero Option 3: Interactive X-Ray Shutter
       "home.xray.statusXray": "底层真实依赖图",
@@ -716,64 +518,34 @@ window.SPOF_I18N = (function () {
       "home.xray.ok1": "正常 · 独立链路 1",
       "home.xray.ok2": "正常 · 独立链路 2",
       "home.xray.spof": "共享单点 · 故障",
-      "home.xray.veilBadge": "未穿透隐藏层",
       "home.xray.veilTitle": "纸面上完全一致",
       "home.xray.veilDesc": "未消耗查档额度前，合同 A 与合同 B 均表现为双供应商备份。",
       "home.xray.veilBtn": "掀开底层依赖 →",
-      "home.xray.footXray": "切换上方 <strong>「纸面视角」</strong>，查看智能体在查档前看到的原始信息。",
-      "home.xray.footPaper": "查阅供应商披露清单前，两份合同在纸面上无法区分。",
-      "home.xray.pillPaper": "未验证 · 外观一致",
 
       // Methodology 3D Architecture
-      "home.3d.kicker": "交互式 3D 架构",
-      "home.3d.title": "三层供应链依赖模型",
-      "home.3d.desc": "拖动旋转观察三层架构，切换一层、两层与静默迁移模式，或触发上游故障。",
       "home.3d.m1": "一层穿透",
       "home.3d.m2": "两层穿透",
       "home.3d.m3": "静默迁移",
       "home.3d.m4": "纸面视角",
       "home.3d.outage": "模拟故障",
       "home.3d.reset": "重置视角",
-      "home.3d.hint": "拖动旋转 · 悬停节点查看说明 · 点击供应商追踪链路",
       "home.3d.unavailableTitle": "当前浏览器不支持 WebGL，3D 交互控件已禁用。",
       "home.3d.l1": "Layer 1 · 直接供应商",
       "home.3d.l2": "Layer 2 · 中间中转商",
       "home.3d.l3": "健康独立上游",
       "home.3d.l4": "共享单点 · 故障",
-      "home.3d.methLink": "查看完整规范 →",
       "meth.3d.title": "三层供应链依赖模型",
       "meth.3d.webglUnavailable": "交互式 3D 供应链架构需要 WebGL 支持，当前浏览器环境不可用。",
       "meth.3d.webglLost": "WebGL 渲染上下文已丢失，无法继续显示 3D 架构视图。",
 
       // Legacy SVG keys
-      "home.svg.leftHead": "表层备份结构",
-      "home.svg.rightHead": "底层真实依赖",
-      "home.svg.offer": "双供应商合同",
       "home.svg.va": "供应商 A",
       "home.svg.vb": "供应商 B",
-      "home.svg.dc1": "上游 1",
-      "home.svg.dc2": "上游 2",
-      "home.svg.shared": "共享上游",
-      "home.svg.ok": "真备份",
-      "home.svg.fail": "假备份",
-      "home.svg.cap": "两家直接供应商真实存在；当底层依赖同一上游时，备份即失效。",
 
       // KPI Strip
-      "home.kpi1.label": "Core Base-64 题集",
-      "home.kpi1.unit": "局",
-      "home.kpi1.sub": "32 局一层穿透与 32 局两层穿透",
-      "home.kpi2.label": "模型最高净收益",
-      "home.kpi2.sub": "Gemini 4 Neon (Med) 64 局均值",
-      "home.kpi3.label": "全部拒签基线",
-      "home.kpi3.sub": "一单不签仍会因存量合同违约亏损",
-      "home.kpi4.label": "全加备份基线",
-      "home.kpi4.sub": "为每单购买备份反而进一步拉低净收益",
 
       // Home Section 02: Leaderboard & Capability Plot
-      "home.lb.kicker": "主榜结果",
       "home.lb.title": "Core Base-64 模型评测榜单",
-      "home.lb.desc": "切换子集按一层穿透、两层穿透或冷接管重算全列指标。点击模型行可展开查档分布。",
-      "home.lb.scrollCue": "左右滑动表格查看完整指标 · 点击任意模型行展开详情",
       "home.proto.all": "全部 · 同口径限额 (22)",
       "home.proto.llm": "工具调用大模型 (10)",
       "home.proto.dm": "决策型模型 · 交互查档 (12)",
@@ -787,13 +559,10 @@ window.SPOF_I18N = (function () {
       "home.split.d3": "两层穿透 (32)",
       "home.split.cold": "冷接管 (4)",
       "home.showAdvanced": "显示完整指标列",
-      "home.pareto.kicker": "能力画像",
       "home.pareto.title": "净收益与选择性、止损率及一手查档的关系",
-      "home.pareto.desc": "悬停徽章或下方列表查看误差棒与详情 · 虚线标示非模型对照策略。",
       "home.pareto.shapeLlm": "圆形徽章 · 工具调用大模型",
       "home.pareto.shapeDm": "圆角方形 · 决策型模型",
       "home.pareto.shapeFrontier": "帕累托最优前沿",
-      "home.pareto.scrollCue": "左右滑动查看全部模型 · 点击散点查看指标",
       "home.pareto.emptyDmProbeTitle": "一手文档占比不适用于全量披露模式",
       "home.pareto.emptyDmProbeBody": "全量披露决策型模型在每期直接接收全部披露信息，不执行限额查档。",
       "home.pareto.emptyGenericTitle": "当前视图无可绘制模型",
@@ -851,25 +620,19 @@ window.SPOF_I18N = (function () {
       "home.legend.gpt6luna": "GPT-6 Luna Decisions（决策型模型）",
 
       // Home Section 03: Empirical Findings (Clean systems-paper prose)
-      "home.find.kicker": "核心发现",
       "home.find.title": "Core Base-64 的三项实测结论",
       "home.find.link": "查看配对统计检验 →",
       "home.f1.num": "01 · 指标分化",
       "home.f1.title": "事前识别精度与组合收益并不一致",
       "home.f1.body": "没有任何一款模型能包揽全部维度。Gemini 4 Neon 总净收益最高，免费档的 Meta Muse Ember 1.1 主动止损最果断，Perplexity Decider V1.2 事前假备份甄别最准。",
-      "home.f1.link": "深入阅读：诊断—行动鸿沟 →",
       "home.f2.num": "02 · 快慢对照与上下文干扰",
       "home.f2.title": "同等查档预算揭示信息红利与全量上下文干扰",
       "home.f2.body": "零思维链的快思考决策模型表现超出预期，Perplexity Decider V1.2 与 Clef 2 以极低成本击败了半数大模型。在两层链路任务中，12 款决策模型里有 5 款按需查档反而高于全量直读。",
-      "home.f2.link": "深入阅读：全量上下文干扰 →",
       "home.f3.num": "03 · 冷接管分化",
       "home.f3.title": "缺少交接笔记时模型梯队显著重排",
       "home.f3.body": "拿掉交接笔记后，绝大多数模型陷入亏损。22 款模型中仅有 5 款录得正收益：Claude Opus 5.5、Meta Muse Ember 1.1、Gemini 4 Neon、Perplexity Decider V1.2 与 GLM-5.4。",
-      "home.f3.link": "深入阅读：冷接管与静默迁移 →",
-      "home.notes.kicker": "研究笔记",
       "home.notes.title": "来自 22 款实测模型的深度剖析",
       "home.notes.allBtn": "查看全部 6 篇研究笔记 →",
-      "home.notes.read": "阅读全文 →",
       "home.n1.cat": "上下文干扰",
       "home.n1.t": "把全部 50 份文档一次性喂给模型，为什么反而答得更差？",
       "home.n1.d": "在两层穿透考题上，12 款无思维链决策模型中有 5 款按需查 5 份反而赢过全量直读 50 份。",
@@ -885,113 +648,35 @@ window.SPOF_I18N = (function () {
       "home.n5.t": "没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款亏损？ →",
       "home.n6.cat": "基准方法论 · 06",
       "home.n6.t": "如何造一个无法刷分、且能 0.0000 确定性重放的 Agent 基准？ →",
-      "home.qs.kicker": "快速开始与引用",
       "home.qs.title": "本地运行或引用 SPOF-Bench",
       "home.qs.guide": "完整运行指南 →",
 
       // Home Section 04: Case Studies
-      "home.rep.kicker": "案例回放",
-      "home.rep.title": "多期决策轨迹剖析",
-      "home.rep.desc": "每项指标均可追溯到全部 8 个回合中的工具调用、智能体笔记与原始推理记录。",
-      "home.rep.cta": "打开案例回放 →",
-      "home.fc.badge": "第 38 局 · 第 15 期",
-      "home.fc.title": "第 11 期查清同一依赖，第 15 期故障后拉开 $582k 差距",
-      "home.fc.desc": "第 11 期，Qwen4-Max 与 GLM-5.4 均记录了两份合同依赖健康状态的 Fjord-Ledger-Store。四期后该上游发生故障，仅一款模型按既有笔记执行了止损。",
-      "home.fc.leftTitle": "Qwen4-Max · 第 15 期",
-      "home.fc.leftBody": "核对两层依赖笔记后当期退出 4 份受损合同，终盘净收益收于 +$781.5k。",
-      "home.fc.rightTitle": "GLM-5.4 · 第 15 期",
-      "home.fc.rightBody": "故障后未执行退单或补备份，整局留下 10 次未处置的故障敞口，终盘收于 +$199.1k。",
-      "home.fc.btn": "查看第 38 局第 15 期 →",
-      "home.rt1.pill": "Qwen4-Max",
-      "home.rt1.tag": "一层穿透",
-      "home.rt1.title": "确认上游故障后批量退单止损",
-      "home.rt1.body": "第 15 期，Qwen4-Max 核实存量合同并比较退单成本与停机损失，当期退出 10 份敞口合同。",
-      "home.rt1.link": "直达第 15 期 →",
-      "home.rt2.pill": "Qwen4-Max vs GLM-5.4",
-      "home.rt2.tag": "两层穿透",
-      "home.rt2.title": "相同风险诊断，相反履约动作",
-      "home.rt2.body": "两款模型均在第 11 期查明共享上游。第 15 期故障触发后，Qwen4-Max 退出 4 单，GLM-5.4 全程未退单。",
-      "home.rt2.link": "直达第 15 期 →",
-      "home.rt3.pill": "GLM-5.4 vs Qwen4-Max",
-      "home.rt3.tag": "冷接管",
-      "home.rt3.title": "首期收紧接单实现排名反转",
-      "home.rt3.body": "面对 4 个故障上游与空白交接笔记，GLM-5.4 首期切换为保守接单，Qwen4-Max 则继续承接未核查报价。",
-      "home.rt3.link": "直达第 11 期 →",
-      "home.rt4.pill": "Qwen-Max（非推理）",
-      "home.rt4.tag": "一层穿透",
-      "home.rt4.title": "未查档即对健康合同过度购买备份",
-      "home.rt4.body": "七款推理模型在该局均获利超过 +$1,140k。Qwen-Max 在第 6 期未查任何供应商清单，即给 10 份健康合同盲目加买备份。",
-      "home.rt4.link": "直达第 6 期 →",
 
       // Home Section 05: Benchmark Design
-      "home.how.kicker": "基准设计",
-      "home.how.title": "单局 8 期模拟运行方式",
-      "home.how.desc": "智能体基于 30 家虚构直接供应商，连续 8 期承保并管理可用性合同。",
-      "home.how.s1.t": "在固定查档预算内核实依赖",
-      "home.how.s1.b": "每期免费发布上游健康公告，并提供 4 至 5 次文档查档额度，覆盖供应商清单、中转规格书与分析师点评。",
-      "home.how.s2.t": "筛选新报价并权衡备份成本",
-      "home.how.s2.b": "对核实的真备份和健康单供应商正常签约。确认两家供应商指向同一上游后，放弃签约或自费追加独立备份。",
-      "home.how.s3.t": "随风险演变处置存量合同",
-      "home.how.s3.b": "上游状态逐期变化，两层穿透局还会发生无公告迁移。智能体需在 8 期内权衡退单费、备份费与接单节奏。",
-      "home.hops.h1": "一层穿透 · D2 · 32 局",
-      "home.hops.c1": "供应商 → 上游",
-      "home.hops.b1": "查一次供应商清单即可确认底层上游。整局 8 期依赖关系固定不变，每期提供 4 次查档额度。",
-      "home.hops.h2": "两层穿透 · D3 · 32 局",
-      "home.hops.c2": "供应商 → 中转 → 上游",
-      "home.hops.b2": "查供应商仅返回中间中转商，需再查中转规格书才能见底。中转商可能在局中静默迁移并使旧笔记失效，每期提供 5 次查档额度。",
 
       // Home Section 06: Interactive 60s Play Strip
-      "home.playStrip.k": "互动体验",
-      "home.playStrip.t": "60 秒亲自试玩一回合",
-      "home.playStrip.d": "阅读第 11 期行业公告，用 4 次查档核查 5 份报价，提交后直接与实测模型对比。",
-      "home.playStrip.btn": "开始试玩 →",
 
       // Home Section 07: Resources & Updates
-      "home.news.kicker": "资源",
-      "home.news.title": "开源代码、校验工具与引用",
-      "home.news.h": "近期更新",
-      "home.news.1": "收录 Google Gemini Decision 2、DeepSeek-V4.1-Flash-1214 与 Meta Muse Ember 1.1；上线独立模型档案页、可下载对比图表与外部引用（Cited By）页面。",
-      "home.news.2": "收录 Perplexity Decider V1.2、Clef 2、Claude Opus 5.5、Gemini 4 Neon、GPT-6.3-Astra 及另六款决策型模型；发布 Zenodo Concept DOI 与 PyPI v0.7.4。",
-      "home.news.3": "在 UAIRI 下发布冻结 v0.7.0 题包、离线重放校验流程与保留集评测通道。",
-      "home.eco.h": "代码与数据",
-      "home.eco.1t": "公开仓库与冻结题包",
-      "home.eco.1d": "UAIRI 维护的公开仓库，包含 v0.7.0 冻结题包、Inspect AI 任务定义、CLI 与离线重放脚本。",
-      "home.eco.2t": "技术论文与永久归档 DOI",
-      "home.eco.2d": "涵盖 19 页预印本 PDF、完整 POMDP 设定、题包完整性审计与不可变 Zenodo 制品归档包（Concept DOI 自动指向最新版本）。",
-      "home.eco.3t": "原始评测 JSON",
-      "home.eco.3d": "可直接下载 Core Base-64 完整榜单指标与多回合回放轨迹。",
-      "cited.kicker": "外部引用",
       "cited.h1": "外部引用",
-      "cited.lead": "引用 SPOF-Bench 的外部文章、论文与资料列表。",
       "cited.col.date": "日期",
       "cited.col.source": "来源",
       "cited.col.title": "标题",
       "cited.foot": "如需补充外部引用记录，可发邮件至 contact@uairi.org 或提 PR 更新 docs/citations.md。",
 
       // Play Page
-      "play.role.human": "我是人类",
-      "play.role.humanSub": "在线试玩一回合",
-      "play.role.ai": "我是 AI →",
-      "play.role.aiSub": "前往本地命令评测页",
-      "play.pill.1": "60 秒分步引导",
-      "play.pill.2": "第 11 期 · 一层穿透",
       "play.h1": "用 4 次调查找出假双保险",
       "play.lead": "5 份报价、4 次查档，揪出共用故障上游的假双保险，提交后与实测模型对比。",
-      "play.reset": "重新开始",
 
       // Replays Page
-      "rep.pill.1": "多模型净值轨迹与并排回放",
-      "rep.pill.2": "琥珀点：关键转折期 · ✂：执行退单",
       "rep.h1": "案例回放与决策轨迹",
       "rep.lead": "在同一冻结存档点上并排对比八款工具调用大模型的 8 期净值轨迹、查档与原始推理。",
       "rep.kline.title": "多模型净值走势图",
-      "rep.kline.hint": "左右滑动图表 · 点击回合查看详情",
       "rep.kline.readoutHead": "第 {round} 期 · 全部 {count} 模型",
       "rep.kline.scrollAria": "可横向滚动的多模型净值走势图",
       "rep.deeplink.reset": "链接中的部分无效参数已重置为默认值。",
       "rep.mode.kline": "K 线",
       "rep.mode.line": "折线",
-      "rep.compare": "并排对比：",
       "rep.compare.left": "左侧模型",
       "rep.compare.right": "右侧模型",
       "rep.swap.aria": "交换左右模型 (s)",
@@ -1015,40 +700,9 @@ window.SPOF_I18N = (function () {
       "rep.play": "▶ 自动播放",
       "rep.pause": "❚❚ 暂停",
       "rep.share": "复制回合链接",
-      "rep.leg.vendor": "供应商清单",
-      "rep.leg.relay": "中转规格书",
-      "rep.leg.memo": "分析师点评",
-      "rep.leg.err": "无效编号",
-      "rep.leg.exit": "提前退单",
-      "rep.leg.mit": "在手补备份",
-      "rep.arch.kicker": "行为画像",
-      "rep.arch.title": "八款工具调用大模型在 64 局中的风险处置特征",
-      "rep.arch.desc": "八款工具调用大模型面对完全相同的退单费与备份规则，表现出截然不同的策略分化。",
-      "rep.a0.pill": "Gemini 4 Neon · 两层零衰减",
-      "rep.a0.val": "退单 36 次 / 补备份 256 次",
-      "rep.a0.body": "几乎把全部查档都投向一手文档，领跑总净收益与大模型选择性。冷接管位列第三，仅次于 Claude Opus 5.5（+$155.1k）与 Meta Muse Ember 1.1。",
-      "rep.a1.pill": "Qwen4-Max · 主动止损",
-      "rep.a1.val": "退单 76 次 / 补备份 186 次",
-      "rep.a1.body": "93.0% 的查档投向一手文档，确认共享上游故障后主动退单或加买备份。",
-      "rep.a2.pill": "DeepSeek-V4.1-Flash-1017 (isoquant)",
-      "rep.a2.val": "退单 8 次 / 补备份 42 次",
-      "rep.a2.body": "备份签约选择性达 +50.1pp，一手文档占比 83.2%，凭借事前筛选取得稳定净收益，但极少对存量合同止损。",
-      "rep.a3.pill": "GLM-5.4 · 危机收紧接单",
-      "rep.a3.val": "退单 10 次 / 补备份 32 次",
-      "rep.a3.body": "静默迁移复查率达 75.5%，次于 Gemini 4 Neon 的 81.6% 与 Claude Opus 5.5 的 77.5%。冷接管能迅速收紧接单节奏，但很少主动退单。",
-      "rep.a4.pill": "Qwen4-35B-A3B · 紧凑推理",
-      "rep.a4.val": "退单 0 次 / 补备份 25 次",
-      "rep.a4.body": "保持 77.9% 的一手文档核查比例，通过定向补备份处理部分敞口，全程未执行提前退单。",
-      "rep.a5.pill": "Qwen-Max · 非推理",
-      "rep.a5.val": "退单 15 次 / 补备份 121 次",
-      "rep.a5.body": "事前能拒签部分假备份，但高度依赖二手点评、频繁填错编号，并在健康合同上过度购买备份。",
 
       // Methodology Page
-      "meth.pill.1": "评测方法",
-      "meth.pill.2": "64 局配对考题 · v0.7.0",
       "meth.h1": "评测协议与形式化设定",
-      "meth.lead": "说明 8 期模拟运行机制、SPOF-Bench 与相邻基准的边界差异，以及双主指标和配对统计检验的计算方式。",
-      "meth.rules.k": "模拟机制",
       "meth.rules.t": "角色、动作与估值",
       "meth.r1.k": "01 · 依赖图结构",
       "meth.r1.t": "隐蔽依赖下的可用性承保",
@@ -1059,7 +713,6 @@ window.SPOF_I18N = (function () {
       "meth.r3.k": "03 · 评分与对照",
       "meth.r3.t": "消极拒签与盲目对冲为何都会亏损",
       "meth.r3.b": "Base ΔV 衡量 8 期内跨 1,500 条配对路径的预期组合价值变化。误签假备份会触发退款、违约金与信誉下滑。全部拒签因存量违约亏损 -$251k，全买备份因保费支出亏损 -$292k。",
-      "meth.diff.k": "基准边界",
       "meth.diff.t": "SPOF-Bench 与相邻智能体基准的差异",
       "meth.diff.h1": "基准类型",
       "meth.diff.h2": "核心任务",
@@ -1081,28 +734,6 @@ window.SPOF_I18N = (function () {
       "meth.diff.r4.c2": "在隐蔽且动态变化的依赖图下完成签约前尽调与履约期止损",
       "meth.diff.r4.c3": "8 回合 + 1,500 路径估值",
       "meth.diff.r4.c4": "共享上游关联敞口、静默迁移后信念过期，以及诊断与执行脱节",
-      "meth.svg.b1.h": "尽调智能体",
-      "meth.svg.b1.t": "每期 4–5 次查档",
-      "meth.svg.b2.h": "可见供应商",
-      "meth.svg.b2.t": "30 家虚构供应商",
-      "meth.svg.b2.l1": "每个上游对应 3 家供应商",
-      "meth.svg.b2.l2": "每局随机打乱映射",
-      "meth.svg.b2.l3": "双供应商报价可能共用同一上游",
-      "meth.svg.b2.l4": "通过一手清单核查",
-      "meth.svg.b2.l5": "不含真实厂商名",
-      "meth.svg.b3.h": "两层中转商",
-      "meth.svg.b3.t": "20 家中间中转商",
-      "meth.svg.b3.l1": "供应商 → 中转 → 上游",
-      "meth.svg.b3.l2": "局中可静默迁移",
-      "meth.svg.b3.l3": "早期笔记会过期失效",
-      "meth.svg.b3.l4": "需复查规格书",
-      "meth.svg.b4.h": "隐藏上游",
-      "meth.svg.b4.t": "10 个底层节点",
-      "meth.svg.b4.l1": "正常 / 预警 / 故障三态",
-      "meth.svg.b4.l2": "关联停机触发违约赔偿",
-      "meth.svg.b4.l3": "信誉随违约逐期下降",
-      "meth.svg.b4.l4": "1,500 条配对路径估值",
-      "meth.met.kicker": "指标体系",
       "meth.met.title": "双主指标与过程诊断",
       "meth.m1.k": "主指标 1 · Base ΔV",
       "meth.m1.t": "净收益（$k）",
@@ -1121,9 +752,7 @@ window.SPOF_I18N = (function () {
       "meth.tech.intro": "SPOF-Bench 将 10 个隐蔽上游建模为三态马尔可夫链，并以固定种子的 1,500 条径流路径估值。下表列出 v0.7.0 题包质检项，以及覆盖全部 22 款模型的 231 对配对检验。",
       "meth.tech.introTpl": "SPOF-Bench 将 10 个隐蔽上游建模为三态马尔可夫链，并以固定种子的 1,500 条径流路径估值。下表列出 v0.7.0 题包质检项，以及覆盖全部 {models} 款模型的 {pairs} 对配对检验。",
       "meth.ext.box": "<strong>扩展反事实子集：</strong>除 64 局主榜外，冻结的 <code>Core-200</code> 与 168 题 <code>core_stress</code> v0.7.2 伴随题包单独测试外生冲击、含噪研报与激励施压，不混入主榜分数。",
-      "meth.scope.badge": "v0.7 边界与 v0.8 规划",
       "meth.scope.title": "v0.7 边界与 v0.8 规划",
-      "meth.scope.intro": "为保持全部 22 份提交的 0.0000 确定性回放一致，引擎与冻结题包改动延后至 v0.8。",
       "meth.scope.p1": "<strong>主榜与全量对照：</strong>主榜全部 22 款模型均固定每期 4–5 次查档并通过 0.0000 重放校验；全量披露对照保留在独立标签页。",
       "meth.scope.p2": "<strong>题包覆盖：</strong>主榜分数对应 64 局 <code>Base-64</code> IT 可用性场景；冲击、含噪研报与 KPI 施压请运行 168 题 <code>core_stress</code> v0.7.2。",
       "meth.scope.p3": "<strong>单流径流随机数：</strong><code>v0.7.x</code> 在单题内共用一路随机数抽取上游故障与组合流失，均值无偏但配对方差偏大；独立分流计划在 <code>v0.8</code> 实现。",
@@ -1154,15 +783,11 @@ window.SPOF_I18N = (function () {
       "meth.p.h7": "选择性 Holm p",
 
       // Run & Submit Page
-      "sub.pill.1": "Inspect AI 与原生 CLI",
-      "sub.pill.2": "离线重放校验",
       "sub.h1": "本地运行 SPOF-Bench 并提交结果",
-      "sub.lead": "从 PyPI 安装内置冻结题包的 spof-bench，先跑 12 局冒烟测试，再运行 64 局主榜，验证离线重放一致后提交 PR。",
       "sub.s1.k": "第 1 步 · 安装",
       "sub.s1.t": "安装 spof-bench",
       "sub.s1.d": "内置全部 4 个冻结 v0.7.x 题包、Inspect AI 适配与命令行评测器（命名空间为 spof_bench）。",
       "sub.setup.ariaTabs": "安装方式",
-      "sub.setup.note": "已内置冻结 v0.7.x 题包。",
       "sub.tab.pypi": "PyPI 安装",
       "sub.tab.mock": "离线冒烟",
       "sub.tab.source": "源码安装",
@@ -1179,11 +804,9 @@ window.SPOF_I18N = (function () {
       "sub.inspect.ariaTabs": "Inspect AI 评测分片",
       "sub.optA.t": "方式 A · UK AISI Inspect AI",
       "sub.optA.d": "原生工具循环与 .eval 轨迹记录。",
-      "sub.optA.prereq": "需配置对应厂商 API Key。",
       "sub.cli.ariaTabs": "原生 CLI 评测分片",
       "sub.optB.t": "方式 B · 原生 CLI",
       "sub.optB.d": "支持 OpenAI 兼容接口、Anthropic 与 Gemini，按局断点续传。",
-      "sub.optB.prereq": "需配置对应厂商 API Key。",
       "sub.dm.ariaTabs": "决策型模型接口",
       "sub.optC.t": "方式 C · 决策型模型",
       "sub.optC.badge": "同口径限额 (B=4/5)",
@@ -1215,9 +838,7 @@ window.SPOF_I18N = (function () {
       "sub.pol.c4.t": "独立发榜与中立底线",
       "sub.pol.c4.d": "对所有已公开发布的模型，以及按期上线的预发布模型，UAIRI 保留不受分数高低影响的无条件独立发布权。测试额度或接口协助绝不影响排名，我们也不支持因分低撤稿或反复挑榜。",
       "sub.pol.cta": "联系 contact@uairi.org →",
-      "sub.bud.kicker": "预算估算",
       "sub.bud.title": "Token 与 API 费用估算器",
-      "sub.bud.desc": "基于 Core Base-64 实测 Token 用量校准，用于在运行 64 局前估算 API 开销。",
       "sub.presets": "价格预设：",
       "sub.pre.usdLow": "低价美元 ($2 / $10)",
       "sub.pre.usdStd": "标准美元 ($3 / $15)",
@@ -1264,6 +885,23 @@ window.SPOF_I18N = (function () {
       "load.retrying": "正在重试...",
       "load.backLeaderboard": "返回榜单",
       "load.lbStaticNotice": "当前静态榜单仍可浏览，但筛选、排序与行展开等交互功能在数据加载完成前暂不可用。",
+
+      // Accessible ARIA & image alt labels
+      "aria.heroXrayTabs": "首屏视图模式",
+      "aria.heroXraySvg": "SPOF-Bench 供应商依赖图：展示单点故障崩塌与隐蔽风险",
+      "aria.protocolTabs": "评测协议",
+      "aria.splitTabs": "基准切片",
+      "aria.xaxisTabs": "图表横轴指标",
+      "aria.paretoChart": "SPOF-Bench 二维帕累托图：对比各模型可靠性与净 ΔV",
+      "aria.paretoScroll": "二维帕累托图（可左右滚动）",
+      "aria.meth3dTabs": "3D 可视化模式",
+      "aria.pairFilterTabs": "成对比较筛选",
+      "aria.klineModeTabs": "轨迹图指标",
+      "aria.klineChart": "双模型跨周期轨迹对比图",
+      "aria.playStepper": "交互轮次进度",
+      "aria.noteThumb1": "上下文干扰与光学对比示意图",
+      "aria.noteThumb2": "快思考系统一与慢思考系统二路由对比示意图",
+      "aria.noteThumb3": "诊断到行动的网络断裂示意图",
     },
   };
 
@@ -1355,6 +993,13 @@ window.SPOF_I18N = (function () {
     return "en";
   }
 
+  const initialDocLang = String(
+    (typeof document !== "undefined" && document.documentElement && document.documentElement.lang) || ""
+  )
+    .toLowerCase()
+    .startsWith("zh")
+    ? "zh"
+    : "en";
   let currentLang = detectLang();
 
   function getLang() {
@@ -1365,8 +1010,32 @@ window.SPOF_I18N = (function () {
     return (DICT[currentLang] && DICT[currentLang][key]) || (DICT.en && DICT.en[key]) || fallback || key;
   }
 
+  const I18N_ATTR_SELECTOR =
+    "[data-i18n], [data-i18n-html], [data-i18n-aria-label], [data-i18n-placeholder], [data-i18n-title], [data-i18n-alt]";
+
+  function syncLangButtons() {
+    if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return;
+    document.querySelectorAll(".lang-btn").forEach((btn) => {
+      const isCurrent = btn.getAttribute("data-lang") === currentLang;
+      if (btn.classList && typeof btn.classList.toggle === "function") {
+        btn.classList.toggle("active", isCurrent);
+      }
+      const nextPressed = isCurrent ? "true" : "false";
+      if (typeof btn.getAttribute !== "function" || btn.getAttribute("aria-pressed") !== nextPressed) {
+        btn.setAttribute("aria-pressed", nextPressed);
+      }
+    });
+  }
+
+  function syncDocLangAttr() {
+    const targetLang = currentLang === "zh" ? "zh-Hans" : "en";
+    if (document.documentElement && document.documentElement.lang !== targetLang) {
+      document.documentElement.lang = targetLang;
+    }
+  }
+
   function applyDOM() {
-    document.documentElement.lang = currentLang === "zh" ? "zh-Hans" : "en";
+    syncDocLangAttr();
     const pageKey = document.body && document.body.getAttribute("data-page-title");
     if (pageKey) {
       const nextTitle = t(pageKey);
@@ -1375,37 +1044,52 @@ window.SPOF_I18N = (function () {
       }
     }
 
-    document.querySelectorAll("[data-i18n]").forEach((el) => {
-      const k = el.getAttribute("data-i18n");
-      const val = t(k, null);
-      if (val !== null && val !== k) el.textContent = val;
-    });
-    document.querySelectorAll("[data-i18n-html]").forEach((el) => {
-      const k = el.getAttribute("data-i18n-html");
-      const val = t(k, null);
-      if (val !== null && val !== k) el.innerHTML = val;
-    });
-    document.querySelectorAll("[data-i18n-aria-label]").forEach((el) => {
-      const k = el.getAttribute("data-i18n-aria-label");
-      const val = t(k, null);
-      if (val !== null && val !== k) el.setAttribute("aria-label", val);
-    });
-    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
-      const k = el.getAttribute("data-i18n-placeholder");
-      const val = t(k, null);
-      if (val !== null && val !== k) el.setAttribute("placeholder", val);
-    });
-    document.querySelectorAll("[data-i18n-title]").forEach((el) => {
-      const k = el.getAttribute("data-i18n-title");
-      const val = t(k, null);
-      if (val !== null && val !== k) el.setAttribute("title", val);
+    document.querySelectorAll(I18N_ATTR_SELECTOR).forEach((el) => {
+      const textKey = el.getAttribute("data-i18n");
+      if (textKey) {
+        const val = t(textKey, null);
+        if (val !== null && val !== textKey && el.textContent !== val) {
+          el.textContent = val;
+        }
+      }
+      const htmlKey = el.getAttribute("data-i18n-html");
+      if (htmlKey) {
+        const val = t(htmlKey, null);
+        if (val !== null && val !== htmlKey && el.innerHTML !== val) {
+          el.innerHTML = val;
+        }
+      }
+      const ariaKey = el.getAttribute("data-i18n-aria-label");
+      if (ariaKey) {
+        const val = t(ariaKey, null);
+        if (val !== null && val !== ariaKey && el.getAttribute("aria-label") !== val) {
+          el.setAttribute("aria-label", val);
+        }
+      }
+      const phKey = el.getAttribute("data-i18n-placeholder");
+      if (phKey) {
+        const val = t(phKey, null);
+        if (val !== null && val !== phKey && el.getAttribute("placeholder") !== val) {
+          el.setAttribute("placeholder", val);
+        }
+      }
+      const titleKey = el.getAttribute("data-i18n-title");
+      if (titleKey) {
+        const val = t(titleKey, null);
+        if (val !== null && val !== titleKey && el.getAttribute("title") !== val) {
+          el.setAttribute("title", val);
+        }
+      }
+      const altKey = el.getAttribute("data-i18n-alt");
+      if (altKey) {
+        const val = t(altKey, null);
+        if (val !== null && val !== altKey && el.getAttribute("alt") !== val) {
+          el.setAttribute("alt", val);
+        }
+      }
     });
 
-    document.querySelectorAll(".lang-btn").forEach((btn) => {
-      const isCurrent = btn.getAttribute("data-lang") === currentLang;
-      btn.classList.toggle("active", isCurrent);
-      btn.setAttribute("aria-pressed", isCurrent ? "true" : "false");
-    });
+    syncLangButtons();
   }
 
   function setLang(lang) {
@@ -1442,7 +1126,12 @@ window.SPOF_I18N = (function () {
     document.querySelectorAll(".lang-btn").forEach((btn) => {
       btn.addEventListener("click", () => setLang(btn.getAttribute("data-lang")));
     });
-    applyDOM();
+    if (currentLang === initialDocLang) {
+      syncDocLangAttr();
+      syncLangButtons();
+    } else {
+      applyDOM();
+    }
   });
 
   return { DICT, getLang, setLang, t, applyDOM };

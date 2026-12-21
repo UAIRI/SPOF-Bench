@@ -1,6 +1,6 @@
 /* Pre-Run API Cost Estimator & Pack Checksum Registry for SPOF-Bench v0.7.0 */
 (function () {
-  const { esc, loadJSON, withDataLoader, initSegmentedControl, syncScrollableRegions } = window.SPOF;
+  const { esc, loadJSON, withDataLoader, initSegmentedControl, syncScrollableRegions, announceLive } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
 
   const COMMAND_TABS = {
@@ -148,7 +148,7 @@
     }
   }
 
-  function calc() {
+  function calc(announce = false) {
     const zh = isZh();
     const packKey = document.getElementById("est-pack")?.value || "base_64";
     const profKey = document.getElementById("est-profile")?.value || "reasoning_flagship";
@@ -174,6 +174,10 @@
 
     const outEl = document.getElementById("est-result");
     if (!outEl) return;
+    if (typeof outEl.getAttribute === "function" && typeof outEl.setAttribute === "function") {
+      if (!outEl.getAttribute("aria-live")) outEl.setAttribute("aria-live", "polite");
+      if (!outEl.getAttribute("aria-atomic")) outEl.setAttribute("aria-atomic", "false");
+    }
     outEl.innerHTML = `
       <div class="kpi-strip" style="margin-top:16px;">
         <div class="kpi-card">
@@ -197,6 +201,14 @@
           <div class="kpi-sub">${zh ? `无缓存原价 ${esc(curr)}${noCache.toFixed(2)}` : `vs ${esc(curr)}${noCache.toFixed(2)} uncached`}</div>
         </div>
       </div>`;
+    if (announce && typeof announceLive === "function") {
+      announceLive(
+        "submit-live-status",
+        zh
+          ? `预估总花费 ${curr}${total.toFixed(2)}（共 ${n} 局，每局 ${curr}${(total / n).toFixed(2)}，缓存省下 ${curr}${saved.toFixed(2)}）。`
+          : `Estimated spend ${curr}${total.toFixed(2)} across ${n} games (${curr}${(total / n).toFixed(2)} per game, saving ${curr}${saved.toFixed(2)} with cache).`
+      );
+    }
   }
 
   function renderPackTable() {
@@ -260,8 +272,8 @@
 
     const ids = ["est-pack", "est-profile", "est-currency", "est-in", "est-cache", "est-out", "est-hit"];
     ids.forEach((id) => {
-      document.getElementById(id)?.addEventListener("input", calc);
-      document.getElementById(id)?.addEventListener("change", calc);
+      document.getElementById(id)?.addEventListener("input", () => calc(true));
+      document.getElementById(id)?.addEventListener("change", () => calc(true));
     });
 
     document.querySelectorAll("[data-preset]").forEach((btn) => {
@@ -274,22 +286,39 @@
         document.getElementById("est-out").value = p.pOut;
         document.getElementById("est-profile").value = p.prof;
         document.getElementById("est-hit").value = PROFILES[p.prof].cacheDefault;
-        calc();
+        calc(true);
       });
     });
 
     window.addEventListener("spof:langchange", () => {
       syncSelectLabels();
-      calc();
+      calc(false);
       renderPackTable();
     });
+  }
+
+  function isDrawerHashTarget(drawer) {
+    const hash = (typeof location !== "undefined" && location.hash ? location.hash : "").replace(/^#/, "");
+    if (!hash) return false;
+    if (hash === "pack-sha-tbody" || hash === "checksums" || hash === "packs" || hash === "bibtex-block") {
+      return true;
+    }
+    const target = document.getElementById(hash);
+    if (!target || !drawer) return false;
+    if (target === drawer) return true;
+    let cur = target.parentElement;
+    while (cur) {
+      if (cur === drawer) return true;
+      cur = cur.parentElement;
+    }
+    return false;
   }
 
   function init() {
     bindCommandTabsOnce();
     bindEstimatorOnce();
     syncSelectLabels();
-    calc();
+    calc(false);
 
     const loader = withDataLoader({
       fetcher: () => loadJSON("data/benchmark_data.json"),
@@ -310,7 +339,31 @@
         renderPackTable();
       },
     });
-    return loader.run();
+
+    const drawer = typeof document.querySelector === "function" ? document.querySelector("details.tech-drawer") : null;
+    const ensurePackDataLoaded = () => {
+      if (PACK_DATA || loader.getStatus() !== "idle") return Promise.resolve();
+      return loader.run();
+    };
+
+    if (drawer) {
+      drawer.addEventListener("toggle", () => {
+        if (drawer.open) ensurePackDataLoaded();
+      });
+      window.addEventListener("hashchange", () => {
+        if (isDrawerHashTarget(drawer)) {
+          drawer.open = true;
+          ensurePackDataLoaded();
+        }
+      });
+      if (drawer.open || isDrawerHashTarget(drawer)) {
+        drawer.open = true;
+        return ensurePackDataLoaded();
+      }
+      return Promise.resolve();
+    }
+
+    return ensurePackDataLoaded();
   }
 
   document.addEventListener("DOMContentLoaded", () => {

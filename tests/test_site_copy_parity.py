@@ -221,10 +221,6 @@ def test_replay_025_copy_matches_actual_episode_scores() -> None:
     assert leader_short in headline and leader_score_str in headline
     assert leader_short in headline_zh and leader_score_str in headline_zh
 
-    en_rt4, zh_rt4 = _extract_i18n_values("home.rt4.body")
-    assert f"{expected_en_word} reasoning models" in en_rt4.lower()
-    assert f"{expected_zh_word}款推理模型" in zh_rt4
-
     glm_p6 = next(p for p in models["glm-5.4"]["periods"] if p["period"] == 6)
     note = glm_p6["annotation"]["note"]
     note_zh = glm_p6["annotation"]["note_zh"]
@@ -258,50 +254,23 @@ def test_silent_switch_reprobing_leader_copy_matches_metrics() -> None:
     assert "复查率最高" not in glm["summary_zh"]
     assert glm_pct in glm["summary_zh"] and leader_pct in glm["summary_zh"]
 
-    i18n_a3 = _extract_i18n_values("rep.a3.body")
-    assert len(i18n_a3) == 2, (
-        f"Expected EN and ZH rep.a3.body entries, found {len(i18n_a3)}"
-    )
-    en_a3, zh_a3 = i18n_a3
-    assert (
-        "highest rate" not in en_a3.lower()
-        and "leads on re-checking" not in en_a3.lower()
-    )
-    assert glm_pct in en_a3 and leader_pct in en_a3
-    assert "复查率最高" not in zh_a3
-    assert glm_pct in zh_a3 and leader_pct in zh_a3
-
     if glm_rank > 2:
-        for text in (glm["summary"], en_a3):
-            assert "second behind" not in text.lower(), (
-                f"GLM-5.4 ranks #{glm_rank}, not #2: {text}"
-            )
-            assert second_pct in text, (
-                f"Expected #2 re-probe rate ({second_pct}) alongside GLM-5.4: {text}"
-            )
-        for text in (glm["summary_zh"], zh_a3):
-            assert second_pct in text, (
-                f"Expected #2 re-probe rate ({second_pct}) in ZH copy: {text}"
-            )
+        assert "second behind" not in glm["summary"].lower(), (
+            f"GLM-5.4 ranks #{glm_rank}, not #2: {glm['summary']}"
+        )
+        assert second_pct in glm["summary"], (
+            f"Expected #2 re-probe rate ({second_pct}) alongside GLM-5.4: {glm['summary']}"
+        )
+        assert second_pct in glm["summary_zh"], (
+            f"Expected #2 re-probe rate ({second_pct}) in ZH copy: {glm['summary_zh']}"
+        )
 
 
 def test_cold_takeover_leader_copy_matches_metrics() -> None:
     """Site copy must credit the actual Cold Takeover leader and list all positive Cold Takeover models."""
     bench = _load_json(BENCHMARK_DATA_PATH)
     all_models = bench["v07_models"]
-    overall_leader = max(all_models, key=lambda m: float(m["base_delta_v"]))
-    cold_leader = max(all_models, key=lambda m: float(m["cold_triage_delta_v"]))
     positive_cold = [m for m in all_models if float(m["cold_triage_delta_v"]) > 0.0]
-
-    cold_leader_short = cold_leader["label"].split(" (")[0]
-    cold_leader_val = f"+${float(cold_leader['cold_triage_delta_v']):.1f}k"
-
-    en_a0, zh_a0 = _extract_i18n_values("rep.a0.body")
-    if cold_leader["key"] != overall_leader["key"]:
-        for text in (en_a0, zh_a0):
-            assert cold_leader_short in text and cold_leader_val in text, (
-                f"rep.a0.body must credit Cold Takeover leader {cold_leader_short} ({cold_leader_val}): {text}"
-            )
 
     en_f3, zh_f3 = _extract_i18n_values("home.f3.body")
     html_f3 = _extract_html_i18n_text(INDEX_HTML_PATH, "home.f3.body")

@@ -12,8 +12,14 @@
     withDataLoader,
     copyText,
     initSegmentedControl,
+    announceLive,
   } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
+  function announceReplays(msg) {
+    if (typeof announceLive === "function") {
+      announceLive("replays-live-status", msg);
+    }
+  }
   function t(key, fallback) {
     if (window.SPOF_I18N && typeof window.SPOF_I18N.t === "function") {
       const val = window.SPOF_I18N.t(key, fallback);
@@ -32,6 +38,34 @@
   const CASE_CACHE = new Map();
   const IN_FLIGHT_CASES = new Map();
   let latestRequestedItemId = null;
+  let klineTipTimer = null;
+  let klineTipHovered = false;
+  let klineTipBound = false;
+
+  function clearKlineTipTimer() {
+    if (klineTipTimer !== null) {
+      clearTimeout(klineTipTimer);
+      klineTipTimer = null;
+    }
+  }
+
+  function hideKlineTooltip() {
+    clearKlineTipTimer();
+    klineTipHovered = false;
+    const tt = document.getElementById("replay-kline-tooltip");
+    if (tt && tt.classList) tt.classList.remove("visible");
+  }
+
+  function scheduleKlineTipHide() {
+    clearKlineTipTimer();
+    klineTipTimer = setTimeout(() => {
+      klineTipTimer = null;
+      if (!klineTipHovered) {
+        const tt = document.getElementById("replay-kline-tooltip");
+        if (tt && tt.classList) tt.classList.remove("visible");
+      }
+    }, 160);
+  }
 
   let state = {
     caseIdx: 0,
@@ -317,6 +351,14 @@
     renderKlineChart();
     renderTimelineControls();
     renderDualPanes();
+    const pnum = currentPeriodNum();
+    const pos = state.matchedRounds.indexOf(targetIdx) + 1;
+    const zh = isZh();
+    announceReplays(
+      zh
+        ? `已跳转至第 ${pnum} 期（第 ${pos}/${state.matchedRounds.length} 处匹配）。`
+        : `Jumped to Round ${pnum} (match ${pos} of ${state.matchedRounds.length}).`
+    );
   }
 
   function swapModels() {
@@ -331,6 +373,14 @@
     renderKlineChart();
     renderTimelineControls();
     renderDualPanes();
+    const zh = isZh();
+    const leftLabel = c.models[state.leftModel]?.label || state.leftModel;
+    const rightLabel = c.models[state.rightModel]?.label || state.rightModel;
+    announceReplays(
+      zh
+        ? `已交换对比模型：左侧 ${leftLabel}，右侧 ${rightLabel}。`
+        : `Swapped models: ${leftLabel} on left, ${rightLabel} on right.`
+    );
   }
 
   function stepPeriod(delta) {
@@ -348,6 +398,9 @@
     renderKlineChart();
     renderTimelineControls();
     renderDualPanes();
+    const pnum = currentPeriodNum();
+    const zh = isZh();
+    announceReplays(zh ? `当前第 ${pnum} 期。` : `Round ${pnum}.`);
   }
 
   function togglePlay() {
@@ -459,6 +512,17 @@
     if (opts.sync !== false) syncUrl(opts.historyMode || "push");
     renderAll();
 
+    if (opts.announce) {
+      const zh = isZh();
+      const title = zh ? (c.title_zh || c.title) : c.title;
+      const pnum = currentPeriodNum();
+      announceReplays(
+        zh
+          ? `已加载案例：${title}，第 ${pnum} 期。`
+          : `Loaded case ${title}, Round ${pnum}.`
+      );
+    }
+
     if (opts.notifyInvalidParams && invalidParams.length > 0 && window.SPOF && typeof window.SPOF.showToast === "function") {
       window.SPOF.showToast(
         t(
@@ -553,7 +617,7 @@
         spreadSpan.className = "case-tab-spread";
         btn.append(idSpan, titleSpan, spreadSpan);
 
-        btn.addEventListener("click", () => selectCase(Number(btn.getAttribute("data-case")), { historyMode: "push" }));
+        btn.addEventListener("click", () => selectCase(Number(btn.getAttribute("data-case")), { historyMode: "push", announce: true }));
         host.appendChild(btn);
         return btn;
       });
@@ -561,7 +625,7 @@
       buttons.forEach((btn) => {
         if (btn.getAttribute("data-bound") !== "1") {
           btn.setAttribute("data-bound", "1");
-          btn.addEventListener("click", () => selectCase(Number(btn.getAttribute("data-case")), { historyMode: "push" }));
+          btn.addEventListener("click", () => selectCase(Number(btn.getAttribute("data-case")), { historyMode: "push", announce: true }));
         }
       });
     }
@@ -711,7 +775,11 @@
     }
     if (!yTicks.includes(0) && yMin < 0 && yMax > 0) yTicks.push(0);
 
-    let svg = `<svg class="kline-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Multi-AI Equity Trajectory Chart">`;
+    const chartAria = t(
+      "aria.klineChart",
+      zh ? "双模型跨周期轨迹对比图" : "Dual-model trajectory chart across periods"
+    );
+    let svg = `<svg class="kline-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(chartAria)}">`;
 
     const activeX = xAt(state.periodIdx);
     svg += `<rect x="${(activeX - colW * 0.44).toFixed(1)}" y="${pad.top}" width="${(colW * 0.88).toFixed(1)}" height="${ph}" fill="rgba(96, 165, 250, 0.08)" stroke="rgba(96, 165, 250, 0.28)" stroke-width="1" rx="3" />`;
@@ -803,7 +871,12 @@
 
     for (let i = 0; i < nSteps; i++) {
       const hx = xAt(i) - colW * 0.45;
-      svg += `<rect class="kline-col-hit" data-pidx="${i}" x="${hx.toFixed(1)}" y="${pad.top}" width="${(colW * 0.9).toFixed(1)}" height="${ph + 24}" fill="transparent" style="cursor:pointer;" />`;
+      const pnum = firstCurve[i].period;
+      const isActCol = i === state.periodIdx;
+      const colAria = zh
+        ? `查看第 ${pnum} 期${isActCol ? "（当前回合）" : ""}`
+        : `Select Round ${pnum}${isActCol ? " (current round)" : ""}`;
+      svg += `<rect class="kline-col-hit" data-pidx="${i}" tabindex="0" role="button" aria-label="${esc(colAria)}" aria-pressed="${isActCol ? "true" : "false"}" x="${hx.toFixed(1)}" y="${pad.top}" width="${(colW * 0.9).toFixed(1)}" height="${ph + 24}" fill="transparent" style="cursor:pointer;" />`;
     }
 
     svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${H - pad.bottom}" y2="${H - pad.bottom}" stroke="var(--border-strong)" stroke-width="1.2" />`;
@@ -873,50 +946,109 @@
       }
     }
 
+    if (tt && !klineTipBound && typeof tt.addEventListener === "function") {
+      klineTipBound = true;
+      tt.addEventListener("mouseenter", () => {
+        klineTipHovered = true;
+        clearKlineTipTimer();
+      });
+      tt.addEventListener("mouseleave", () => {
+        klineTipHovered = false;
+        scheduleKlineTipHide();
+      });
+    }
+
+    const populateKlineTooltip = (pidx) => {
+      if (!tt || !firstCurve[pidx]) return;
+      const pnum = firstCurve[pidx].period;
+      const rows = [...models]
+        .sort((a, b) => ((b.equity_curve[pidx] || {}).close_dv || 0) - ((a.equity_curve[pidx] || {}).close_dv || 0))
+        .map((m) => {
+          const pt = m.equity_curve[pidx];
+          if (!pt) return "";
+          const dCls = pt.period_delta >= 0 ? "val-pos" : "val-neg";
+          return `<span class="tt-k"><span class="dot" style="background:${safeColor(m.color)};margin-right:5px;"></span>${esc(m.label)}</span>
+                  <span class="tt-v">${fmtSigned(pt.close_dv, 0, "k")} <span class="${dCls}" style="font-size:10.5px;">(${fmtSigned(pt.period_delta, 0)})</span></span>`;
+        })
+        .join("");
+      tt.innerHTML = `
+        <div class="tt-head">
+          <span>${zh ? `第 ${pnum} 期 · 全部 ${models.length} 模型累计净值` : `Round ${pnum} · All ${models.length} Models`}</span>
+        </div>
+        <div class="tt-grid">${rows}</div>`;
+      tt.classList.add("visible");
+    };
+
+    const positionKlineTooltipAt = (clientX, clientY) => {
+      if (!tt) return;
+      const stage = tt.offsetParent || (typeof host.closest === "function" ? host.closest(".chart-stage") : null) || host;
+      if (!stage || typeof stage.getBoundingClientRect !== "function") return;
+      const rect = stage.getBoundingClientRect();
+      let left = clientX - rect.left + 12;
+      let top = clientY - rect.top - 10;
+      if (left + 295 > rect.width) left = clientX - rect.left - 305;
+      left = Math.max(6, left);
+      if (top < 6) top = 6;
+      tt.style.left = `${Math.round(left)}px`;
+      tt.style.top = `${Math.round(top)}px`;
+    };
+
+    const selectPeriodFromChart = (pidx, { restoreColFocus = false } = {}) => {
+      hideKlineTooltip();
+      stopPlay();
+      state.periodIdx = pidx;
+      syncUrl("push");
+      renderKlineChart();
+      renderTimelineControls();
+      renderDualPanes();
+      const pnum = currentPeriodNum();
+      announceReplays(zh ? `当前第 ${pnum} 期。` : `Round ${pnum}.`);
+      if (restoreColFocus) {
+        const nextCol = host.querySelector(`.kline-col-hit[data-pidx="${pidx}"]`);
+        if (nextCol && typeof nextCol.focus === "function") {
+          nextCol.focus({ preventScroll: true });
+        }
+      }
+    };
+
     host.querySelectorAll(".kline-col-hit").forEach((col) => {
-      col.addEventListener("mouseenter", () => {
-        if (!tt) return;
+      col.addEventListener("mouseenter", (e) => {
+        clearKlineTipTimer();
         const pidx = Number(col.getAttribute("data-pidx"));
-        const pnum = firstCurve[pidx].period;
-        const rows = [...models]
-          .sort((a, b) => ((b.equity_curve[pidx] || {}).close_dv || 0) - ((a.equity_curve[pidx] || {}).close_dv || 0))
-          .map((m) => {
-            const pt = m.equity_curve[pidx];
-            if (!pt) return "";
-            const dCls = pt.period_delta >= 0 ? "val-pos" : "val-neg";
-            return `<span class="tt-k"><span class="dot" style="background:${safeColor(m.color)};margin-right:5px;"></span>${esc(m.label)}</span>
-                    <span class="tt-v">${fmtSigned(pt.close_dv, 0, "k")} <span class="${dCls}" style="font-size:10.5px;">(${fmtSigned(pt.period_delta, 0)})</span></span>`;
-          })
-          .join("");
-        tt.innerHTML = `
-          <div class="tt-head">
-            <span>${zh ? `第 ${pnum} 期 · 全部 ${models.length} 模型累计净值` : `Round ${pnum} · All ${models.length} Models`}</span>
-          </div>
-          <div class="tt-grid">${rows}</div>`;
-        tt.classList.add("visible");
+        populateKlineTooltip(pidx);
+        if (e && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+          positionKlineTooltipAt(e.clientX, e.clientY);
+        }
       });
       col.addEventListener("mousemove", (e) => {
-        if (!tt) return;
-        const stage = tt.offsetParent || (typeof host.closest === "function" ? host.closest(".chart-stage") : null) || host;
-        const rect = stage.getBoundingClientRect();
-        let left = e.clientX - rect.left + 16;
-        let top = e.clientY - rect.top - 10;
-        if (left + 295 > rect.width) left = e.clientX - rect.left - 305;
-        if (top < 6) top = 6;
-        tt.style.left = `${left}px`;
-        tt.style.top = `${top}px`;
+        if (!tt || klineTipHovered) return;
+        positionKlineTooltipAt(e.clientX, e.clientY);
       });
       col.addEventListener("mouseleave", () => {
-        if (tt) tt.classList.remove("visible");
+        scheduleKlineTipHide();
+      });
+      col.addEventListener("focus", () => {
+        clearKlineTipTimer();
+        const pidx = Number(col.getAttribute("data-pidx"));
+        populateKlineTooltip(pidx);
+        if (typeof col.getBoundingClientRect === "function") {
+          const r = col.getBoundingClientRect();
+          positionKlineTooltipAt(r.left + r.width / 2, r.top + 28);
+        }
+      });
+      col.addEventListener("blur", () => {
+        scheduleKlineTipHide();
       });
       col.addEventListener("click", () => {
-        if (tt) tt.classList.remove("visible");
-        stopPlay();
-        state.periodIdx = Number(col.getAttribute("data-pidx"));
-        syncUrl("push");
-        renderKlineChart();
-        renderTimelineControls();
-        renderDualPanes();
+        selectPeriodFromChart(Number(col.getAttribute("data-pidx")));
+      });
+      col.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          selectPeriodFromChart(Number(col.getAttribute("data-pidx")), { restoreColFocus: true });
+        } else if (e.key === "Escape") {
+          hideKlineTooltip();
+        }
       });
     });
   }
@@ -977,6 +1109,8 @@
             renderKlineChart();
             renderTimelineControls();
             renderDualPanes();
+            const pnum = currentPeriodNum();
+            announceReplays(isZh() ? `当前第 ${pnum} 期。` : `Round ${pnum}.`);
           });
           pillsHost.appendChild(btn);
           buttons.push(btn);
@@ -992,6 +1126,8 @@
               renderKlineChart();
               renderTimelineControls();
               renderDualPanes();
+              const pnum = currentPeriodNum();
+              announceReplays(isZh() ? `当前第 ${pnum} 期。` : `Round ${pnum}.`);
             });
           }
         });
@@ -1193,7 +1329,7 @@
     const nbHtml = per.notebook_excerpt
       ? `<details${nbHasHit ? " open" : ""} style="font-size:12px;color:var(--muted);">
           <summary style="cursor:pointer;font-weight:600;color:var(--ink-2);">${zh ? `智能体笔记本（第 ${per.period} 期）` : `Agent Notebook (Round ${per.period})`}</summary>
-          <div class="cot-box" tabindex="0" data-scroll-label="${esc(nbLabel)}" style="margin-top:6px;max-height:150px;">${highlightEsc(per.notebook_excerpt, q)}</div>
+          <div class="cot-box" tabindex="0" lang="en" data-scroll-label="${esc(nbLabel)}" style="margin-top:6px;max-height:150px;">${highlightEsc(per.notebook_excerpt, q)}</div>
         </details>`
       : "";
 
@@ -1226,6 +1362,8 @@
       ? repVal - oppRepVal
       : null;
 
+    const hasRawCot = Boolean(per.cot_excerpt && String(per.cot_excerpt).trim());
+    const cotLangAttr = hasRawCot ? ' lang="en"' : "";
     const cotText = per.cot_excerpt || (zh ? "（直接发起工具调用，无扩展思考文本）" : "(Direct tool call without extended reasoning text)");
 
     return `<div class="model-pane">
@@ -1301,7 +1439,7 @@
           <div class="pane-sec-head">
             <span>${zh ? "原始推理摘录（逐字保留）" : "Verbatim Reasoning Excerpt"}</span>
           </div>
-          <div class="cot-box" tabindex="0" data-scroll-label="${esc(zh ? `${m.label} — 原始推理摘录` : `${m.label} — Verbatim Reasoning Excerpt`)}">${highlightEsc(cotText, q)}</div>
+          <div class="cot-box" tabindex="0"${cotLangAttr} data-scroll-label="${esc(zh ? `${m.label} — 原始推理摘录` : `${m.label} — Verbatim Reasoning Excerpt`)}">${highlightEsc(cotText, q)}</div>
         </div>
         ${nbHtml}
       </div>
@@ -1366,6 +1504,10 @@
       renderKlineChart();
       renderTimelineControls();
       renderDualPanes();
+      const c = getCurrentCase();
+      const leftLabel = (c && c.models[state.leftModel]?.label) || state.leftModel;
+      const rightLabel = (c && c.models[state.rightModel]?.label) || state.rightModel;
+      announceReplays(isZh() ? `当前对比：${leftLabel} 对 ${rightLabel}。` : `Comparing ${leftLabel} vs ${rightLabel}.`);
     });
     document.getElementById("sel-right")?.addEventListener("change", (e) => {
       const nextRight = e.target.value;
@@ -1379,6 +1521,10 @@
       renderKlineChart();
       renderTimelineControls();
       renderDualPanes();
+      const c = getCurrentCase();
+      const leftLabel = (c && c.models[state.leftModel]?.label) || state.leftModel;
+      const rightLabel = (c && c.models[state.rightModel]?.label) || state.rightModel;
+      announceReplays(isZh() ? `当前对比：${leftLabel} 对 ${rightLabel}。` : `Comparing ${leftLabel} vs ${rightLabel}.`);
     });
 
     document.getElementById("btn-swap-models")?.addEventListener("click", swapModels);
@@ -1387,6 +1533,12 @@
       state.diffsOnly = !state.diffsOnly;
       syncDiffsToggle();
       renderDualPanes();
+      const zh = isZh();
+      announceReplays(
+        state.diffsOnly
+          ? (zh ? "已开启仅高亮差异模式。" : "Differences only enabled.")
+          : (zh ? "已关闭仅高亮差异模式，显示全部项目。" : "Differences only disabled; showing all items.")
+      );
     });
 
     document.getElementById("replay-search")?.addEventListener("input", (e) => {
@@ -1405,6 +1557,12 @@
       onChange: (val) => {
         state.chartMode = val || "kline";
         renderKlineChart();
+        const zh = isZh();
+        announceReplays(
+          state.chartMode === "line"
+            ? (zh ? "轨迹图已切换为折线图。" : "Chart mode switched to line trajectory.")
+            : (zh ? "轨迹图已切换为 K 线图。" : "Chart mode switched to K-line candlesticks.")
+        );
       },
     });
 
@@ -1429,6 +1587,9 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "Escape") {
+        hideKlineTooltip();
+      }
       const active = document.activeElement;
       const tag = active && active.tagName ? active.tagName.toUpperCase() : "";
       const isEditable = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || Boolean(active && active.isContentEditable);
@@ -1442,6 +1603,10 @@
             jumpSearchMatch(e.shiftKey ? -1 : 1);
           }
         }
+        return;
+      }
+
+      if (e.key === "Escape") {
         return;
       }
 
@@ -1470,6 +1635,12 @@
           state.diffsOnly = !state.diffsOnly;
           syncDiffsToggle();
           renderDualPanes();
+          const zh = isZh();
+          announceReplays(
+            state.diffsOnly
+              ? (zh ? "已开启仅高亮差异模式。" : "Differences only enabled.")
+              : (zh ? "已关闭仅高亮差异模式，显示全部项目。" : "Differences only disabled; showing all items.")
+          );
         } else if (e.key === "s" || e.key === "S") {
           swapModels();
         } else if (e.key === "n" || e.key === "N") {
@@ -1507,12 +1678,23 @@
 
   function init() {
     const initial = parseInitialParams();
+    const selectorEl = document.getElementById("case-selector");
+    const rawDefaultCase =
+      (selectorEl && typeof selectorEl.getAttribute === "function" && selectorEl.getAttribute("data-default-case")) ||
+      "CORE_V07_004_D2_BASE";
+    const defaultCaseId = ITEM_ID_RE.test(rawDefaultCase.trim()) ? rawDefaultCase.trim() : "CORE_V07_004_D2_BASE";
+
     const loader = withDataLoader({
       fetcher: async () => {
         const indexPromise = loadJSON("data/replays_index.json");
+        let speculativeCaseId = null;
         let speculativeCasePromise = null;
         if (initial.caseParam && ITEM_ID_RE.test(initial.caseParam)) {
-          speculativeCasePromise = fetchCaseFile(initial.caseParam).catch(() => null);
+          speculativeCaseId = initial.caseParam;
+          speculativeCasePromise = fetchCaseFile(speculativeCaseId).catch(() => null);
+        } else if (!initial.caseParam && defaultCaseId) {
+          speculativeCaseId = defaultCaseId;
+          speculativeCasePromise = fetchCaseFile(speculativeCaseId).catch(() => null);
         }
 
         const rawIndex = await indexPromise;
@@ -1532,7 +1714,7 @@
         const targetItemId = cases[targetIdx].item_id;
 
         let initialCase = null;
-        if (speculativeCasePromise && targetItemId === initial.caseParam) {
+        if (speculativeCasePromise && targetItemId === speculativeCaseId) {
           initialCase = await speculativeCasePromise;
         }
         if (!initialCase) {

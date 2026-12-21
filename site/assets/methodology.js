@@ -1,6 +1,6 @@
 /* Validation Checks (with transparent qc_l2 reporting), All-55 Paired Statistical Tests & Technical Drawer */
 (function () {
-  const { esc, fmtSigned, fmtP, loadJSON, withDataLoader, initSegmentedControl } = window.SPOF;
+  const { esc, fmtSigned, fmtP, loadJSON, withDataLoader, initSegmentedControl, announceLive } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
   const t = (key, fallback) =>
     window.SPOF_I18N && typeof window.SPOF_I18N.t === "function" ? window.SPOF_I18N.t(key, fallback) : fallback;
@@ -214,13 +214,41 @@
     }
   }
 
+  let dataLoader = null;
+
+  function ensureDataLoaded() {
+    if (DATA || !dataLoader || dataLoader.getStatus() !== "idle") return Promise.resolve();
+    return dataLoader.run();
+  }
+
+  function isDrawerHashTarget() {
+    const hash = (typeof location !== "undefined" && location.hash ? location.hash : "").replace(/^#/, "");
+    if (!hash) return false;
+    if (hash === "stats" || hash === "tech-details" || hash === "validation" || hash === "pairwise-stats") {
+      return true;
+    }
+    const d = document.getElementById("tech-details");
+    const target = document.getElementById(hash);
+    if (!d || !target) return false;
+    if (target === d) return true;
+    let cur = target.parentElement;
+    while (cur) {
+      if (cur === d) return true;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
   function openDrawerIfTargeted() {
-    const hash = location.hash.replace(/^#/, "");
-    if (hash === "stats" || hash === "tech-details" || hash === "validation") {
+    const hash = (typeof location !== "undefined" && location.hash ? location.hash : "").replace(/^#/, "");
+    if (isDrawerHashTarget()) {
       const d = document.getElementById("tech-details");
       if (d) d.open = true;
+      ensureDataLoaded();
       const target = document.getElementById(hash);
-      if (target) setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+      if (target && typeof target.scrollIntoView === "function") {
+        setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+      }
     }
   }
 
@@ -233,9 +261,18 @@
     initSegmentedControl("#pair-filter-tabs", {
       valueAttr: "data-pair-filter",
       initialValue: pairFilter,
-      onChange: (val) => {
+      onChange: (val, btn) => {
         pairFilter = val || "llm";
-        render();
+        if (DATA) {
+          render();
+          if (typeof announceLive === "function") {
+            const zh = isZh();
+            const label = (btn && btn.textContent ? btn.textContent.trim() : pairFilter);
+            announceLive("meth-live-status", zh ? `已筛选：${label}` : `Showing ${label}`);
+          }
+        } else {
+          ensureDataLoaded();
+        }
       },
     });
     window.addEventListener("spof:langchange", render);
@@ -243,7 +280,8 @@
   }
 
   function init() {
-    const loader = withDataLoader({
+    bindControlsOnce();
+    dataLoader = withDataLoader({
       fetcher: () => loadJSON("data/benchmark_data.json"),
       targets: [
         {
@@ -273,7 +311,20 @@
         openDrawerIfTargeted();
       },
     });
-    return loader.run();
+
+    const drawer = document.getElementById("tech-details");
+    if (drawer) {
+      drawer.addEventListener("toggle", () => {
+        if (drawer.open) ensureDataLoaded();
+      });
+      if (drawer.open || isDrawerHashTarget()) {
+        drawer.open = true;
+        return ensureDataLoaded();
+      }
+      return Promise.resolve();
+    }
+
+    return ensureDataLoaded();
   }
 
   document.addEventListener("DOMContentLoaded", () => {

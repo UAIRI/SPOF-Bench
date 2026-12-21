@@ -509,3 +509,287 @@ async function runScenario({ search = "", hash = "", delayMap = {} }) {
     # 5. Rapid out-of-order tab clicks
     assert out["raceWinnerIsTab2"] is True
     assert out["raceWinnerNotTab1"] is True
+
+
+I18N_JS = SITE_DIR / "assets" / "i18n.js"
+JSC_BINARY = Path(
+    "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"
+)
+
+
+def _find_js_runtime() -> tuple[str, str] | None:
+    node = shutil.which("node")
+    if node:
+        return ("node", node)
+    if JSC_BINARY.is_file():
+        return ("jsc", str(JSC_BINARY))
+    return None
+
+
+def test_replays_parallel_default_prefetch_and_a11y_markup(tmp_path: Path) -> None:
+    """Verify default load prefetches index + default case in parallel, slug skips prefetch, and K-Line/CoT a11y markup."""
+    runtime = _find_js_runtime()
+    if runtime is None:
+        pytest.skip("Neither Node.js nor JavaScriptCore runtime is available")
+    _kind, binary = runtime
+
+    common_src = COMMON_JS.read_text(encoding="utf-8")
+    i18n_src = I18N_JS.read_text(encoding="utf-8")
+    replays_src = REPLAYS_JS.read_text(encoding="utf-8")
+    index_json = REPLAYS_INDEX_PATH.read_text(encoding="utf-8")
+    case0_json = (REPLAYS_CASE_DIR / "CORE_V07_004_D2_BASE.json").read_text(
+        encoding="utf-8"
+    )
+    case1_json = (REPLAYS_CASE_DIR / "CORE_V07_038_D3_BASE.json").read_text(
+        encoding="utf-8"
+    )
+    bundle_json = json.dumps(common_src + "\n" + i18n_src + "\n" + replays_src)
+
+    driver = f"""
+const __emit = typeof print === "function" ? print : console.log;
+if (typeof globalThis.console === "undefined") {{
+  globalThis.console = {{ log: __emit, error: __emit, warn: __emit }};
+}}
+if (typeof globalThis.clearTimeout === "undefined") globalThis.clearTimeout = () => {{}};
+if (typeof globalThis.setTimeout === "undefined") {{
+  globalThis.setTimeout = (fn) => {{ Promise.resolve().then(fn); return 0; }};
+}}
+if (typeof globalThis.clearInterval === "undefined") globalThis.clearInterval = () => {{}};
+if (typeof globalThis.setInterval === "undefined") globalThis.setInterval = () => 0;
+if (typeof globalThis.URLSearchParams === "undefined") {{
+  globalThis.URLSearchParams = class URLSearchParams {{
+    constructor(search = "") {{
+      this._map = new Map();
+      const s = String(search || "").replace(/^\\?/, "");
+      if (s) {{
+        for (const part of s.split("&")) {{
+          if (!part) continue;
+          const [k, v = ""] = part.split("=");
+          this._map.set(decodeURIComponent(k), decodeURIComponent(v));
+        }}
+      }}
+    }}
+    has(k) {{ return this._map.has(k); }}
+    get(k) {{ return this._map.has(k) ? this._map.get(k) : null; }}
+    set(k, v) {{ this._map.set(String(k), String(v)); }}
+    delete(k) {{ this._map.delete(String(k)); }}
+    toString() {{
+      return [...this._map.entries()]
+        .map(([k, v]) => `${{encodeURIComponent(k)}}=${{encodeURIComponent(v)}}`)
+        .join("&");
+    }}
+  }};
+}}
+if (typeof globalThis.URL === "undefined") {{
+  globalThis.URL = class URL {{
+    constructor(href) {{
+      const str = String(href || "https://spof-bench.uairi.org/replays.html");
+      const qIdx = str.indexOf("?");
+      const hIdx = str.indexOf("#");
+      this.href = str;
+      this.search = qIdx >= 0 ? str.slice(qIdx, hIdx >= 0 && hIdx > qIdx ? hIdx : undefined) : "";
+      this.hash = hIdx >= 0 ? str.slice(hIdx) : "";
+      this.pathname = "/replays.html";
+      this.searchParams = new URLSearchParams(this.search);
+    }}
+  }};
+}}
+if (typeof globalThis.CustomEvent === "undefined") {{
+  globalThis.CustomEvent = class CustomEvent {{
+    constructor(type, init) {{ this.type = type; this.detail = init && init.detail; }}
+  }};
+}}
+
+const fixtures = {{
+  "data/replays_index.json": {index_json},
+  "data/replays/CORE_V07_004_D2_BASE.json": {case0_json},
+  "data/replays/CORE_V07_038_D3_BASE.json": {case1_json},
+}};
+
+function makeEl(id, tag = "DIV", initialAttrs = {{}}) {{
+  let html = "";
+  let text = "";
+  const classes = new Set();
+  const attrs = {{ ...initialAttrs }};
+  const listeners = {{}};
+  const children = [];
+  return {{
+    id,
+    tagName: tag.toUpperCase(),
+    value: "",
+    title: "",
+    hidden: false,
+    disabled: false,
+    dataset: {{}},
+    style: {{}},
+    children,
+    options: [],
+    classList: {{
+      add(...cs) {{ cs.forEach((c) => c && classes.add(c)); }},
+      remove(...cs) {{ cs.forEach((c) => classes.delete(c)); }},
+      contains(c) {{ return classes.has(c); }},
+      toggle(c, f) {{
+        const on = f === undefined ? !classes.has(c) : Boolean(f);
+        if (on) classes.add(c); else classes.delete(c);
+        return on;
+      }},
+    }},
+    get innerHTML() {{ return html; }},
+    set innerHTML(v) {{
+      html = String(v);
+      children.length = 0;
+      if (this.tagName === "SELECT") {{
+        this.options = Array.from(html.matchAll(/<option value="([^"]*)">/g)).map((m) => ({{ value: m[1] }}));
+      }}
+    }},
+    get textContent() {{ return text; }},
+    set textContent(v) {{ text = String(v); }},
+    setAttribute(k, v) {{ attrs[k] = String(v); }},
+    getAttribute(k) {{ return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; }},
+    removeAttribute(k) {{ delete attrs[k]; }},
+    appendChild(child) {{ children.push(child); return child; }},
+    append(...nodes) {{ nodes.forEach((n) => children.push(n)); }},
+    querySelector() {{ return null; }},
+    querySelectorAll() {{ return []; }},
+    addEventListener(evt, fn) {{ (listeners[evt] = listeners[evt] || []).push(fn); }},
+  }};
+}}
+
+async function runCase({{ search = "", defaultCaseAttr = "CORE_V07_004_D2_BASE", clearExcerpts = false }}) {{
+  const fetchLog = [];
+  const inFlight = [];
+  let active = 0;
+  const elements = {{
+    "case-selector": makeEl("case-selector", "DIV", defaultCaseAttr ? {{ "data-default-case": defaultCaseAttr }} : {{}}),
+    "case-briefing": makeEl("case-briefing"),
+    "replay-kline-chart": makeEl("replay-kline-chart"),
+    "replay-kline-tooltip": makeEl("replay-kline-tooltip"),
+    "sel-left": makeEl("sel-left", "SELECT"),
+    "sel-right": makeEl("sel-right", "SELECT"),
+    "period-pills": makeEl("period-pills"),
+    "dual-pane": makeEl("dual-pane"),
+    "btn-prev": makeEl("btn-prev", "BUTTON"),
+    "btn-next": makeEl("btn-next", "BUTTON"),
+    "btn-play": makeEl("btn-play", "BUTTON"),
+    "btn-share-moment": makeEl("btn-share-moment", "BUTTON"),
+    "replays-live-status": makeEl("replays-live-status", "DIV", {{ role: "status", "aria-live": "polite" }}),
+  }};
+  const docListeners = {{}};
+  const winListeners = {{}};
+  const bodyEl = makeEl("body", "BODY");
+  const loc = {{
+    search,
+    hash: "",
+    href: "https://spof-bench.uairi.org/replays.html" + search,
+    pathname: "/replays.html",
+  }};
+  globalThis.document = {{
+    documentElement: {{ lang: "en" }},
+    body: bodyEl,
+    title: "",
+    activeElement: bodyEl,
+    createElement(tag) {{ return makeEl("", tag); }},
+    getElementById(id) {{ return elements[id] || null; }},
+    querySelector(sel) {{ return sel.startsWith("#") ? (elements[sel.slice(1)] || null) : null; }},
+    querySelectorAll() {{ return []; }},
+    addEventListener(evt, fn) {{ (docListeners[evt] = docListeners[evt] || []).push(fn); }},
+  }};
+  globalThis.location = loc;
+  globalThis.history = {{ replaceState() {{}}, pushState() {{}} }};
+  globalThis.window = {{
+    document: globalThis.document,
+    location: loc,
+    history: globalThis.history,
+    localStorage: {{ getItem() {{ return null; }}, setItem() {{}} }},
+    addEventListener(evt, fn) {{ (winListeners[evt] = winListeners[evt] || []).push(fn); }},
+    dispatchEvent(evt) {{ for (const fn of winListeners[evt.type] || []) fn(evt); }},
+  }};
+  globalThis.localStorage = globalThis.window.localStorage;
+  globalThis.fetch = (url) => {{
+    fetchLog.push(url);
+    active += 1;
+    inFlight.push({{ url, concurrent: active }});
+    return new Promise((resolve) => {{
+      Promise.resolve().then(() => Promise.resolve()).then(() => {{
+        active -= 1;
+        const payload = fixtures[url] ? JSON.parse(JSON.stringify(fixtures[url])) : null;
+        if (payload && clearExcerpts && payload.models) {{
+          for (const m of Object.values(payload.models)) {{
+            for (const p of m.periods || []) {{
+              p.notebook_excerpt = "";
+              p.cot_excerpt = "";
+            }}
+          }}
+        }}
+        resolve({{
+          ok: Boolean(payload),
+          status: payload ? 200 : 404,
+          async json() {{ return payload || {{}}; }},
+        }});
+      }});
+    }});
+  }};
+
+  const runCode = new Function({bundle_json});
+  runCode();
+  for (const fn of docListeners.DOMContentLoaded || []) fn();
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+
+  const enKlineHtml = elements["replay-kline-chart"].innerHTML;
+  const enDualHtml = elements["dual-pane"].innerHTML;
+  window.SPOF_I18N.setLang("zh");
+  const zhKlineHtml = elements["replay-kline-chart"].innerHTML;
+  const zhDualHtml = elements["dual-pane"].innerHTML;
+
+  return {{
+    fetchLog,
+    maxConcurrent: Math.max(...inFlight.map((x) => x.concurrent), 0),
+    enKlineHtml,
+    zhKlineHtml,
+    enDualHtml,
+    zhDualHtml,
+  }};
+}}
+
+(async () => {{
+  const defRes = await runCase({{}});
+  const slugRes = await runCase({{ search: "?case=same-diagnosis-different-decisions" }});
+  const emptyCotRes = await runCase({{ clearExcerpts: true }});
+  __emit(JSON.stringify({{ defRes, slugRes, emptyCotRes }}));
+}})();
+"""
+    driver_path = tmp_path / "replays_driver.js"
+    driver_path.write_text(driver, encoding="utf-8")
+    proc = subprocess.run([binary, str(driver_path)], capture_output=True, text=True)
+    assert proc.returncode == 0, f"Driver failed:\n{proc.stderr}\n{proc.stdout}"
+    out = json.loads([line for line in proc.stdout.splitlines() if line.strip()][-1])
+
+    # Default load fetches index + default case in parallel (maxConcurrent == 2)
+    assert out["defRes"]["fetchLog"] == [
+        "data/replays_index.json",
+        "data/replays/CORE_V07_004_D2_BASE.json",
+    ]
+    assert out["defRes"]["maxConcurrent"] == 2
+
+    # Slug deep link does NOT speculatively fetch default case
+    assert out["slugRes"]["fetchLog"] == [
+        "data/replays_index.json",
+        "data/replays/CORE_V07_038_D3_BASE.json",
+    ]
+
+    # Localized K-Line SVG aria-label + keyboardable .kline-col-hit columns
+    assert (
+        'aria-label="Dual-model trajectory chart across periods"'
+        in out["defRes"]["enKlineHtml"]
+    )
+    assert 'aria-label="双模型跨周期轨迹对比图"' in out["defRes"]["zhKlineHtml"]
+    assert 'class="kline-col-hit"' in out["defRes"]["enKlineHtml"]
+    assert 'tabindex="0" role="button" aria-label="' in out["defRes"]["enKlineHtml"]
+
+    # .cot-box carries lang="en" ONLY when raw English excerpt is non-empty
+    assert '<div class="cot-box" tabindex="0" lang="en"' in out["defRes"]["zhDualHtml"]
+    assert (
+        '<div class="cot-box" tabindex="0" lang="en"'
+        not in out["emptyCotRes"]["zhDualHtml"]
+    )
+    assert '<div class="cot-box" tabindex="0"' in out["emptyCotRes"]["zhDualHtml"]

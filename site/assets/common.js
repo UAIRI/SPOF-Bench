@@ -42,12 +42,50 @@ window.SPOF = (function () {
       el = document.createElement("div");
       el.id = "spof-toast";
       el.className = "toast";
+      if (typeof el.setAttribute === "function") {
+        el.setAttribute("role", "status");
+        el.setAttribute("aria-live", "polite");
+        el.setAttribute("aria-atomic", "true");
+      }
       document.body.appendChild(el);
+    } else if (typeof el.getAttribute === "function" && typeof el.setAttribute === "function") {
+      if (!el.getAttribute("role")) el.setAttribute("role", "status");
+      if (!el.getAttribute("aria-live")) el.setAttribute("aria-live", "polite");
+      if (!el.getAttribute("aria-atomic")) el.setAttribute("aria-atomic", "true");
     }
     el.textContent = msg;
     el.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+  }
+
+  const fallbackLiveRegions = new Map();
+  function announceLive(id, message) {
+    if (typeof document === "undefined" || !id) return;
+    let el = typeof document.getElementById === "function" ? document.getElementById(id) : null;
+    if (!el) {
+      el = fallbackLiveRegions.get(id) || null;
+      if (
+        !el &&
+        document.body &&
+        typeof document.createElement === "function" &&
+        typeof document.body.appendChild === "function"
+      ) {
+        el = document.createElement("div");
+        el.id = id;
+        el.className = "sr-only";
+        if (typeof el.setAttribute === "function") {
+          el.setAttribute("role", "status");
+          el.setAttribute("aria-live", "polite");
+          el.setAttribute("aria-atomic", "true");
+        }
+        document.body.appendChild(el);
+        fallbackLiveRegions.set(id, el);
+      }
+    }
+    if (el) {
+      el.textContent = message || "";
+    }
   }
 
   async function copyText(text, label = "Copied to clipboard") {
@@ -226,6 +264,38 @@ window.SPOF = (function () {
     return el;
   }
 
+  function hasPrerenderedContent(target) {
+    const el = resolveEl(target);
+    if (!el) return false;
+    if (el.children && el.children.length > 0) {
+      return Array.from(el.children).some((ch) => {
+        const cls = ch && ch.classList;
+        if (
+          cls &&
+          typeof cls.contains === "function" &&
+          (cls.contains("spof-load-state") ||
+            cls.contains("spof-error-card") ||
+            cls.contains("spof-load-row"))
+        ) {
+          return false;
+        }
+        return true;
+      });
+    }
+    const html = typeof el.innerHTML === "string" ? el.innerHTML.trim() : "";
+    if (!html) return false;
+    const stripped = html.replace(/<!--[\s\S]*?-->/g, "").trim();
+    if (!stripped) return false;
+    if (
+      stripped.includes("spof-load-state") ||
+      stripped.includes("spof-error-card") ||
+      stripped.includes("spof-load-row")
+    ) {
+      return false;
+    }
+    return true;
+  }
+
   function withDataLoader(config) {
     const {
       fetcher,
@@ -240,6 +310,7 @@ window.SPOF = (function () {
     let status = "idle"; // "idle" | "loading" | "error" | "ready"
     let lastError = null;
     let inFlight = false;
+    let hydratingPrerendered = false;
     const savedClasses = new Map();
 
     function setHidden(hidden) {
@@ -273,6 +344,9 @@ window.SPOF = (function () {
     function renderCurrentState() {
       if (status !== "loading" && status !== "error") return;
       targets.forEach((tCfg) => {
+        if (status === "loading" && hydratingPrerendered && hasPrerenderedContent(tCfg.target)) {
+          return;
+        }
         renderLoadState(tCfg.target, status, {
           ...tCfg,
           error: lastError,
@@ -284,14 +358,26 @@ window.SPOF = (function () {
     async function run() {
       if (inFlight) return;
       inFlight = true;
+      const prevStatus = status;
+      const preserveSsr =
+        prevStatus === "idle" &&
+        targets.length > 0 &&
+        targets.some((tCfg) => hasPrerenderedContent(tCfg.target));
+      hydratingPrerendered = preserveSsr;
       status = "loading";
       lastError = null;
-      setHidden(true);
-      setCardClassesStripped(true);
-      renderCurrentState();
+      if (!preserveSsr) {
+        setHidden(true);
+        setCardClassesStripped(true);
+        renderCurrentState();
+      } else {
+        // Render spinner only on any target that lacks SSR content while keeping prerendered DOM intact
+        renderCurrentState();
+      }
       try {
         const data = await fetcher();
         status = "ready";
+        hydratingPrerendered = false;
         setHidden(false);
         setCardClassesStripped(false);
         if (typeof onSuccess === "function") {
@@ -299,8 +385,11 @@ window.SPOF = (function () {
         }
       } catch (err) {
         status = "error";
+        hydratingPrerendered = false;
         lastError = err;
         console.error(err);
+        setHidden(true);
+        setCardClassesStripped(true);
         openDetailsOnError.forEach((sel) => {
           const detailsEl = resolveEl(sel);
           if (detailsEl && detailsEl.tagName === "DETAILS") {
@@ -317,7 +406,7 @@ window.SPOF = (function () {
     }
 
     window.addEventListener("spof:langchange", () => {
-      if (status === "loading" || status === "error") {
+      if (status === "error" || (status === "loading" && !hydratingPrerendered)) {
         renderCurrentState();
       }
     });
@@ -367,7 +456,7 @@ window.SPOF = (function () {
     return { setActive, buttons };
   }
 
-  const SCROLLABLE_SELECTOR = ".table-scroll, .cot-box, pre.code-block";
+  const SCROLLABLE_SELECTOR = ".table-scroll, .cot-box, pre.code-block, .pareto-scroll-wrap";
   const STICKY_OVERLAY_SELECTOR = ".site-nav, .timeline-bar";
   const STICKY_OFFSET_BUFFER_PX = 16;
   const STICKY_OFFSET_MAX_VIEWPORT_RATIO = 0.45;
@@ -390,15 +479,39 @@ window.SPOF = (function () {
     return String(raw || "").replace(/\s+/g, " ").trim();
   }
 
+  function isControlOnlyHeaderChild(child) {
+    if (!child) return true;
+    const tag = child.tagName ? String(child.tagName).toUpperCase() : "";
+    if (tag === "BUTTON" || tag === "A") return true;
+    const role = typeof child.getAttribute === "function" ? String(child.getAttribute("role") || "").toLowerCase() : "";
+    if (role === "group" || role === "tablist" || role === "toolbar") return true;
+    const cls = child.classList;
+    if (
+      cls &&
+      typeof cls.contains === "function" &&
+      (cls.contains("tabs") || cls.contains("tab-group") || cls.contains("submit-card-controls"))
+    ) {
+      return true;
+    }
+    if (typeof child.matches === "function") {
+      try {
+        if (child.matches('.tabs, .tab-group, .submit-card-controls, [role="group"], [role="tablist"], [role="toolbar"]')) {
+          return true;
+        }
+      } catch (_) {}
+    }
+    return false;
+  }
+
   function extractHeaderText(headEl) {
     if (!headEl) return "";
     if (headEl.children && headEl.children.length) {
       for (const child of Array.from(headEl.children)) {
-        const tag = child.tagName ? String(child.tagName).toUpperCase() : "";
-        if (tag === "BUTTON" || tag === "A") continue;
+        if (isControlOnlyHeaderChild(child)) continue;
         const txt = cleanLabelText(child.textContent);
         if (txt) return txt;
       }
+      return "";
     }
     return cleanLabelText(headEl.textContent);
   }
@@ -494,6 +607,11 @@ window.SPOF = (function () {
       }
     }
 
+    const isPareto =
+      el.classList && typeof el.classList.contains === "function" && el.classList.contains("pareto-scroll-wrap");
+    if (isPareto) {
+      return tText("aria.paretoScroll", zh ? "二维帕累托图（可左右滚动）" : "2D Pareto chart (horizontally scrollable)");
+    }
     const isCot = el.classList && typeof el.classList.contains === "function" && el.classList.contains("cot-box");
     if (isCot) return zh ? "可滚动推理摘录" : "Scrollable reasoning excerpt";
     const isTable = el.classList && typeof el.classList.contains === "function" && el.classList.contains("table-scroll");
@@ -968,6 +1086,7 @@ window.SPOF = (function () {
     fmtValClass,
     fmtP,
     showToast,
+    announceLive,
     copyText,
     loadJSON,
     renderLoadState,

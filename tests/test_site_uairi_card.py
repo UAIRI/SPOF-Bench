@@ -44,25 +44,6 @@ def test_uairi_strip_uses_semantic_containment_and_wrapping_pill() -> None:
     assert 'id="hero-xray-card"' in html
     assert "https://uairi.org/" in html
 
-    uairi_meta_match = re.search(r"\.uairi-strip-meta\s*\{([^}]*)\}", css)
-    assert uairi_meta_match, "Missing .uairi-strip-meta rule in styles.css"
-    assert "min-width: 0" in uairi_meta_match.group(1)
-
-    uairi_body_match = re.search(r"\.uairi-strip-body\s*\{([^}]*)\}", css)
-    assert uairi_body_match, "Missing .uairi-strip-body rule in styles.css"
-    assert "min-width: 0" in uairi_body_match.group(1)
-
-    uairi_head_match = re.search(r"\.uairi-strip-head\s*\{([^}]*)\}", css)
-    assert uairi_head_match, "Missing .uairi-strip-head rule in styles.css"
-    assert "flex-wrap: wrap" in uairi_head_match.group(1)
-    assert "min-width: 0" in uairi_head_match.group(1)
-
-    uairi_pill_match = re.search(r"\.uairi-strip\s+\.pill\s*\{([^}]*)\}", css)
-    assert uairi_pill_match, "Missing .uairi-strip .pill rule in styles.css"
-    pill_body = uairi_pill_match.group(1)
-    assert "white-space: normal" in pill_body
-    assert "max-width: 100%" in pill_body
-
     mobile_css = _extract_mobile_media_block(css)
     card_pill_match = re.search(r"\.card\s+\.pill\s*\{([^}]*)\}", mobile_css)
     assert card_pill_match, "Missing .card .pill mobile wrapping rule"

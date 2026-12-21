@@ -303,7 +303,6 @@ def test_mobile_styles_and_active_nav_centering_runtime(tmp_path: Path) -> None:
     """Verify mobile CSS ergonomics and common.js centerActiveNavLink behavior."""
     css = (SITE_DIR / "assets" / "styles.css").read_text(encoding="utf-8")
     assert "env(safe-area-inset-bottom)" in css
-    assert ".table-scroll-cue" in css
     assert ".dna-row .dna-box" in css
     assert "#protocol-tabs," in css
     assert "grid-template-columns: repeat(2, minmax(0, 1fr));" in css

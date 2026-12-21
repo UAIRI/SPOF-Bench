@@ -150,6 +150,7 @@ class FakeElement {
     this.innerHTML = text;
     this.value = attrs.value !== undefined ? String(attrs.value) : "";
     this.checked = Boolean(attrs.checked);
+    this.open = Boolean(attrs.open);
     this.options = [];
     this.children = [];
     this.parentElement = null;
@@ -256,12 +257,13 @@ class FakeElement {
   }
 }
 
-function createFakeEnv(root, fixtureData) {
+function createFakeEnv(root, fixtureData, initialHash = "") {
   const winListeners = new Map();
   const docListeners = new Map();
   const storage = new Map();
+  let fetchCount = 0;
   const win = {
-    location: { search: "", href: "https://spof-bench.uairi.org/", hash: "" },
+    location: { search: "", href: "https://spof-bench.uairi.org/" + initialHash, hash: initialHash },
     localStorage: {
       getItem: (k) => (storage.has(k) ? storage.get(k) : null),
       setItem: (k, v) => storage.set(String(k), String(v)),
@@ -306,12 +308,15 @@ function createFakeEnv(root, fixtureData) {
   globalThis.location = win.location;
   globalThis.localStorage = win.localStorage;
   globalThis.history = { replaceState() {} };
-  globalThis.fetch = async () => ({
-    ok: true,
-    status: 200,
-    async json() { return fixtureData; },
-  });
-  return { win, doc };
+  globalThis.fetch = async () => {
+    fetchCount += 1;
+    return {
+      ok: true,
+      status: 200,
+      async json() { return fixtureData; },
+    };
+  };
+  return { win, doc, getFetchCount: () => fetchCount };
 }
 
 async function flushMicrotasks(n = 12) {
@@ -412,13 +417,17 @@ function snap() {{
     return _run_js_script(script, tmp_path)
 
 
-def _run_methodology_harness(fixture: dict[str, Any], tmp_path: Path) -> dict[str, Any]:
+def _run_methodology_harness(
+    fixture: dict[str, Any], tmp_path: Path, *, initial_hash: str = ""
+) -> dict[str, Any]:
     common_src = COMMON_JS.read_text(encoding="utf-8")
     i18n_src = I18N_JS.read_text(encoding="utf-8")
     meth_src = METHODOLOGY_JS.read_text(encoding="utf-8")
     fixture_json = json.dumps(fixture)
+    hash_json = json.dumps(initial_hash)
     script = f"""
 const fixtureData = {fixture_json};
+const initialHash = {hash_json};
 const root = new FakeElement("BODY");
 const details = new FakeElement("DETAILS", {{ id: "tech-details", class: "tech-drawer" }});
 const summary = new FakeElement("SUMMARY", {{ "data-i18n": "meth.tech.summary" }}, "Technical appendix: POMDP formulation, pack validation (incl. L2 leakage), and all-171 Holm-Bonferroni tests");
@@ -446,7 +455,7 @@ pairwiseSec.appendChild(new FakeElement("TBODY", {{ id: "pairwise-tbody" }}));
 details.appendChild(pairwiseSec);
 root.appendChild(details);
 
-const {{ doc }} = createFakeEnv(root, fixtureData);
+const {{ doc, getFetchCount }} = createFakeEnv(root, fixtureData, initialHash);
 {common_src}
 {i18n_src}
 {meth_src}
@@ -467,24 +476,43 @@ function snap() {{
 (async () => {{
   doc.dispatchEvent({{ type: "DOMContentLoaded" }});
   await flushMicrotasks();
+  const fetchCountBeforeOpen = getFetchCount();
+  const drawerOpenAfterInit = Boolean(details.open);
+  if (!details.open) {{
+    details.open = true;
+    details.dispatchEvent({{ type: "toggle" }});
+    await flushMicrotasks();
+  }}
+  const fetchCountAfterOpen = getFetchCount();
   const enInitial = snap();
   window.SPOF_I18N.setLang("zh");
   const zhAfterToggle = snap();
   window.SPOF_I18N.setLang("en");
   const enAfterReturn = snap();
-  __emit(JSON.stringify({{ enInitial, zhAfterToggle, enAfterReturn }}));
+  __emit(JSON.stringify({{
+    fetchCountBeforeOpen,
+    drawerOpenAfterInit,
+    fetchCountAfterOpen,
+    enInitial,
+    zhAfterToggle,
+    enAfterReturn,
+  }}));
 }})();
 """
     return _run_js_script(script, tmp_path)
 
 
-def _run_submit_harness(fixture: dict[str, Any], tmp_path: Path) -> dict[str, Any]:
+def _run_submit_harness(
+    fixture: dict[str, Any], tmp_path: Path, *, initial_hash: str = ""
+) -> dict[str, Any]:
     common_src = COMMON_JS.read_text(encoding="utf-8")
     i18n_src = I18N_JS.read_text(encoding="utf-8")
     submit_src = SUBMIT_JS.read_text(encoding="utf-8")
     fixture_json = json.dumps(fixture)
+    hash_json = json.dumps(initial_hash)
     script = f"""
 const fixtureData = {fixture_json};
+const initialHash = {hash_json};
 const root = new FakeElement("BODY");
 const estPack = new FakeElement("SELECT", {{ id: "est-pack", value: "base_64" }});
 const estProfile = new FakeElement("SELECT", {{ id: "est-profile", value: "reasoning_flagship" }});
@@ -494,10 +522,12 @@ const estCache = new FakeElement("INPUT", {{ id: "est-cache", value: "2.0" }});
 const estOut = new FakeElement("INPUT", {{ id: "est-out", value: "30.0" }});
 const estHit = new FakeElement("INPUT", {{ id: "est-hit", value: "64" }});
 const estResult = new FakeElement("DIV", {{ id: "est-result" }});
+const drawer = new FakeElement("DETAILS", {{ class: "tech-drawer" }});
 const packTbody = new FakeElement("TBODY", {{ id: "pack-sha-tbody" }});
-[estPack, estProfile, estCurrency, estIn, estCache, estOut, estHit, estResult, packTbody].forEach((el) => root.appendChild(el));
+drawer.appendChild(packTbody);
+[estPack, estProfile, estCurrency, estIn, estCache, estOut, estHit, estResult, drawer].forEach((el) => root.appendChild(el));
 
-const {{ doc }} = createFakeEnv(root, fixtureData);
+const {{ doc, getFetchCount }} = createFakeEnv(root, fixtureData, initialHash);
 {common_src}
 {i18n_src}
 {submit_src}
@@ -505,10 +535,26 @@ const {{ doc }} = createFakeEnv(root, fixtureData);
 (async () => {{
   doc.dispatchEvent({{ type: "DOMContentLoaded" }});
   await flushMicrotasks();
+  const fetchCountBeforeOpen = getFetchCount();
+  const drawerOpenAfterInit = Boolean(drawer.open);
+  const estimatorRenderedBeforeOpen = Boolean(estResult.innerHTML);
+  if (!drawer.open) {{
+    drawer.open = true;
+    drawer.dispatchEvent({{ type: "toggle" }});
+    await flushMicrotasks();
+  }}
+  const fetchCountAfterOpen = getFetchCount();
   const enHtml = packTbody.innerHTML;
   window.SPOF_I18N.setLang("zh");
   const zhHtml = packTbody.innerHTML;
-  __emit(JSON.stringify({{ enHtml, zhHtml }}));
+  __emit(JSON.stringify({{
+    fetchCountBeforeOpen,
+    drawerOpenAfterInit,
+    estimatorRenderedBeforeOpen,
+    fetchCountAfterOpen,
+    enHtml,
+    zhHtml,
+  }}));
 }})();
 """
     return _run_js_script(script, tmp_path)
@@ -557,6 +603,17 @@ def test_methodology_dynamic_pair_tabs_heading_and_summary_22_and_23_models(
     """methodology.js must dynamically compute all 4 pair tabs, heading, and appendix summary in EN and ZH."""
     real_data = _load_benchmark_data()
     res_22 = _run_methodology_harness(real_data, tmp_path / "meth22")
+    assert res_22["fetchCountBeforeOpen"] == 0
+    assert res_22["drawerOpenAfterInit"] is False
+    assert res_22["fetchCountAfterOpen"] == 1
+
+    # Deep-linking to #stats auto-opens #tech-details and loads data immediately
+    res_hash = _run_methodology_harness(
+        real_data, tmp_path / "meth_hash", initial_hash="#stats"
+    )
+    assert res_hash["drawerOpenAfterInit"] is True
+    assert res_hash["fetchCountBeforeOpen"] == 1
+    assert res_hash["enInitial"]["all"] == "All Pairs (231)"
 
     for snap in (res_22["enInitial"], res_22["enAfterReturn"]):
         assert snap["llm"] == "Tool-Calling LLMs (45)"
@@ -635,6 +692,18 @@ def test_submit_renders_four_packs_and_falls_back_cleanly_for_three_packs(
     four_pack_data = copy.deepcopy(real_data)
     four_pack_data["packs"]["core_stress_v072"] = copy.deepcopy(STRESS_PACK_META)
     res_4 = _run_submit_harness(four_pack_data, tmp_path / "sub4")
+    assert res_4["fetchCountBeforeOpen"] == 0
+    assert res_4["drawerOpenAfterInit"] is False
+    assert res_4["estimatorRenderedBeforeOpen"] is True
+    assert res_4["fetchCountAfterOpen"] == 1
+
+    # Deep-linking to #checksums auto-opens drawer and loads data immediately
+    res_hash = _run_submit_harness(
+        four_pack_data, tmp_path / "sub_hash", initial_hash="#checksums"
+    )
+    assert res_hash["drawerOpenAfterInit"] is True
+    assert res_hash["fetchCountBeforeOpen"] == 1
+    assert res_hash["enHtml"].count("<tr>") == 4
 
     assert res_4["enHtml"].count("<tr>") == 4
     assert "Core v0.7.0" in res_4["enHtml"]

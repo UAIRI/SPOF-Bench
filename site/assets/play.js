@@ -15,6 +15,14 @@
     submitted: false,
   };
 
+  function t(key, fallback) {
+    if (window.SPOF_I18N && typeof window.SPOF_I18N.t === "function") {
+      const val = window.SPOF_I18N.t(key, fallback);
+      if (val && val !== key) return val;
+    }
+    return fallback;
+  }
+
   function announceStatus(message) {
     const liveEl = document.getElementById("play-live-status");
     if (liveEl) {
@@ -112,14 +120,15 @@
   }
 
   function reset() {
+    const zh = isZh();
     confirmReset = false;
-    announceStatus("");
     state.step = 1;
     state.probedIds = [];
     state.decisions = {};
     state.submitted = false;
     clearState();
     render({ type: "stage-heading", preventScroll: true });
+    announceStatus(zh ? "已清空进度，返回第 1 步行业新闻。" : "Progress reset. Back to Step 1 Industry News.");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -178,7 +187,7 @@
     if (!host || !CH) return;
     const zh = isZh();
     host.setAttribute("role", "group");
-    host.setAttribute("aria-label", zh ? "尽调步骤" : "Due-diligence steps");
+    host.setAttribute("aria-label", t("aria.playStepper", zh ? "交互轮次进度" : "Interactive round progress"));
     const used = state.probedIds.length;
     const dec = decidedCount();
     const total = CH.candidates.length;
@@ -700,6 +709,14 @@
           state.probedIds.push(id);
           saveState();
           render({ type: "doc", docId: id, preventScroll: true });
+          const docObj = CH.docs.find((d) => d.doc_id === id);
+          const docLabel = docObj ? (zh ? (docObj.label_zh || docObj.label) : docObj.label) : id;
+          const left = probesLeft();
+          announceStatus(
+            zh
+              ? `已查阅 ${docLabel}，剩余 ${left} / ${CH.probe_budget} 次查档。`
+              : `Checked ${docLabel}. ${left} of ${CH.probe_budget} checks left.`
+          );
         });
       });
       document.getElementById("btn-back-step1")?.addEventListener("click", () => {
@@ -724,10 +741,19 @@
         if (!cid) return;
         const handleDecision = (dec) => {
           confirmReset = false;
-          announceStatus("");
           state.decisions[cid] = dec;
           saveState();
           render({ type: "decision", cid, dec, preventScroll: true });
+          const cand = CH.candidates.find((c) => c.contract_id === cid);
+          const offerLabel = cand ? (zh ? cand.display_zh : cand.display_en) : cid;
+          const decLabel = fmtAction(dec, zh);
+          const done = decidedCount();
+          const total = CH.candidates.length;
+          announceStatus(
+            zh
+              ? `${offerLabel} 已选择「${decLabel}」，已完成 ${done} / ${total} 份报价。`
+              : `${offerLabel}: ${decLabel}. ${done} of ${total} offers decided.`
+          );
         };
         if (typeof initSegmentedControl === "function") {
           initSegmentedControl(group, {
@@ -773,10 +799,22 @@
       });
       document.getElementById("play-submit")?.addEventListener("click", () => {
         confirmReset = false;
-        announceStatus("");
         state.submitted = true;
         saveState();
         render({ type: "result-heading", preventScroll: true });
+        let score = 0;
+        let caughtFake = false;
+        for (const c of CH.candidates) {
+          const d = state.decisions[c.contract_id];
+          if (c.ideal_decisions.includes(d)) score++;
+          if (c.is_fake_dual && c.ideal_decisions.includes(d)) caughtFake = true;
+        }
+        const pts = toPts(score, CH.candidates.length);
+        announceStatus(
+          zh
+            ? `已交卷！本回合得分 ${pts} 分（满分 100 分，答对 ${score} / ${CH.candidates.length} 份，${caughtFake ? "成功看穿假双保险" : "未识破假双保险"}）。`
+            : `Round submitted. Score: ${pts} out of 100 (${score} of ${CH.candidates.length} right, ${caughtFake ? "caught the fake backup" : "fell for the fake backup"}).`
+        );
         document.getElementById("play-stepper")?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     }

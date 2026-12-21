@@ -22,10 +22,10 @@ SUBMIT_JS = SITE_DIR / "assets" / "submit.js"
 
 
 def test_styles_define_inset_focus_visible_for_scrollable_regions() -> None:
-    """Shared focus-visible rules must cover .table-scroll, .cot-box, and pre.code-block with inset outline."""
+    """Shared focus-visible rules must cover .table-scroll, .cot-box, pre.code-block, and .pareto-scroll-wrap with inset outline."""
     css = STYLES_CSS.read_text(encoding="utf-8")
     match = re.search(
-        r"\.table-scroll:focus-visible,\s*\.cot-box:focus-visible,\s*pre\.code-block:focus-visible\s*\{([^}]*)\}",
+        r"\.table-scroll:focus-visible,\s*\.cot-box:focus-visible,\s*pre\.code-block:focus-visible,\s*\.pareto-scroll-wrap:focus-visible\s*\{([^}]*)\}",
         css,
         re.MULTILINE,
     )
@@ -97,7 +97,8 @@ function makeEl(tag, opts = {}) {
       return (
         (sel.includes(".table-scroll") && classes.has("table-scroll")) ||
         (sel.includes(".cot-box") && classes.has("cot-box")) ||
-        (sel.includes("pre.code-block") && this.tagName === "PRE" && classes.has("code-block"))
+        (sel.includes("pre.code-block") && this.tagName === "PRE" && classes.has("code-block")) ||
+        (sel.includes(".pareto-scroll-wrap") && classes.has("pareto-scroll-wrap"))
       );
     },
     closest(sel) {
@@ -156,7 +157,7 @@ const drawerCode = makeEl("pre", {
 });
 const detailsEl = makeEl("details", {
   queryAllMap: {
-    ".table-scroll, .cot-box, pre.code-block": [drawerCode],
+    ".table-scroll, .cot-box, pre.code-block, .pareto-scroll-wrap": [drawerCode],
   },
 });
 
@@ -291,3 +292,193 @@ process.stdout.write(JSON.stringify({
     # After language switch to ZH: labels update cleanly
     assert out["afterLangZh"]["table"]["aria-label"] == "基准对比表"
     assert out["afterLangZh"]["cot"]["aria-label"] == "Model A — 原始推理摘录"
+
+
+JSC_BINARY = Path(
+    "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"
+)
+
+
+def _find_js_runtime() -> tuple[str, str] | None:
+    node = shutil.which("node")
+    if node:
+        return ("node", node)
+    if JSC_BINARY.is_file():
+        return ("jsc", str(JSC_BINARY))
+    return None
+
+
+def test_common_js_pareto_scroll_and_control_only_header_fallback(
+    tmp_path: Path,
+) -> None:
+    """Verify .pareto-scroll-wrap focusability and extractHeaderText skipping control-only .kumo-layer-head."""
+    runtime = _find_js_runtime()
+    if runtime is None:
+        pytest.skip("Neither Node.js nor JavaScriptCore runtime is available")
+    _kind, binary = runtime
+
+    common_src = COMMON_JS.read_text(encoding="utf-8")
+    driver = f"""
+const __emit = typeof print === "function" ? print : console.log;
+const docListeners = {{}};
+const winListeners = {{}};
+let currentLang = "en";
+
+function makeEl(tag, opts = {{}}) {{
+  const attrs = {{ ...(opts.attrs || {{}}) }};
+  const classes = new Set(opts.classes || []);
+  return {{
+    tagName: tag.toUpperCase(),
+    dataset: {{}},
+    scrollWidth: opts.scrollWidth ?? 100,
+    clientWidth: opts.clientWidth ?? 100,
+    scrollHeight: opts.scrollHeight ?? 100,
+    clientHeight: opts.clientHeight ?? 100,
+    textContent: opts.textContent || "",
+    parentElement: opts.parentElement || null,
+    previousElementSibling: opts.previousElementSibling || null,
+    children: opts.children || [],
+    classList: {{
+      contains(c) {{ return classes.has(c); }},
+      add(c) {{ classes.add(c); }},
+      remove(c) {{ classes.delete(c); }},
+    }},
+    getAttribute(name) {{
+      return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null;
+    }},
+    setAttribute(name, val) {{ attrs[name] = String(val); }},
+    removeAttribute(name) {{ delete attrs[name]; }},
+    matches(sel) {{
+      return (
+        (sel.includes(".table-scroll") && classes.has("table-scroll")) ||
+        (sel.includes(".cot-box") && classes.has("cot-box")) ||
+        (sel.includes("pre.code-block") && this.tagName === "PRE" && classes.has("code-block")) ||
+        (sel.includes(".pareto-scroll-wrap") && classes.has("pareto-scroll-wrap"))
+      );
+    }},
+    closest(sel) {{ return (opts.closestMap && opts.closestMap[sel]) || null; }},
+    querySelector(sel) {{ return (opts.queryMap && opts.queryMap[sel]) || null; }},
+    querySelectorAll(sel) {{ return (opts.queryAllMap && opts.queryAllMap[sel]) || []; }},
+    _attrs: attrs,
+  }};
+}}
+
+// 1. Pareto scroll wrapper
+const paretoScroll = makeEl("div", {{
+  classes: ["pareto-scroll-wrap"],
+  scrollWidth: 920,
+  clientWidth: 360,
+}});
+
+// 2. Control-only .kumo-layer-head (e.g. tab-group only, no heading)
+const tabGroupOnly = makeEl("div", {{
+  classes: ["tab-group"],
+  attrs: {{ role: "group" }},
+  textContent: "pip  uv  source",
+}});
+const controlOnlyHead = makeEl("div", {{
+  classes: ["kumo-layer-head"],
+  textContent: "pip  uv  source",
+  children: [tabGroupOnly],
+}});
+const controlOnlyCard = makeEl("div", {{
+  classes: ["kumo-layer-card"],
+  queryMap: {{ ".kumo-layer-head": controlOnlyHead }},
+}});
+const codeUnderControlsOnly = makeEl("pre", {{
+  classes: ["code-block"],
+  scrollWidth: 600,
+  clientWidth: 320,
+  closestMap: {{ ".kumo-layer-card": controlOnlyCard }},
+}});
+
+// 3. Mixed .kumo-layer-head (title + tab-group) -> extracts title only, skips tab-group
+const titleSpan = makeEl("span", {{ textContent: "Install CLI" }});
+const mixedHead = makeEl("div", {{
+  classes: ["kumo-layer-head"],
+  textContent: "Install CLI pip uv",
+  children: [titleSpan, tabGroupOnly],
+}});
+const mixedCard = makeEl("div", {{
+  classes: ["kumo-layer-card"],
+  queryMap: {{ ".kumo-layer-head": mixedHead }},
+}});
+const codeUnderMixed = makeEl("pre", {{
+  classes: ["code-block"],
+  scrollWidth: 600,
+  clientWidth: 320,
+  closestMap: {{ ".kumo-layer-card": mixedCard }},
+}});
+
+const allScrollables = [paretoScroll, codeUnderControlsOnly, codeUnderMixed];
+
+globalThis.document = {{
+  documentElement: {{ lang: "en" }},
+  body: {{}},
+  querySelectorAll(sel) {{
+    if (sel.includes(".pareto-scroll-wrap")) return allScrollables;
+    return [];
+  }},
+  addEventListener(evt, fn) {{ (docListeners[evt] = docListeners[evt] || []).push(fn); }},
+}};
+globalThis.window = {{
+  SPOF_I18N: {{
+    getLang: () => currentLang,
+    t: (k, fb) => {{
+      const d = {{
+        en: {{ "aria.paretoScroll": "2D Pareto chart (horizontally scrollable)" }},
+        zh: {{ "aria.paretoScroll": "二维帕累托图（可左右滚动）" }},
+      }};
+      return (d[currentLang] && d[currentLang][k]) || fb || k;
+    }},
+  }},
+  addEventListener(evt, fn) {{ (winListeners[evt] = winListeners[evt] || []).push(fn); }},
+}};
+globalThis.requestAnimationFrame = (fn) => fn();
+globalThis.setTimeout = (fn) => {{ fn(); return 1; }};
+globalThis.clearTimeout = () => {{}};
+
+{common_src}
+
+for (const fn of docListeners.DOMContentLoaded || []) fn();
+
+const enSnap = {{
+  pareto: {{ ...paretoScroll._attrs }},
+  controlOnly: {{ ...codeUnderControlsOnly._attrs }},
+  mixed: {{ ...codeUnderMixed._attrs }},
+}};
+
+// Switch to ZH and re-sync
+currentLang = "zh";
+for (const fn of winListeners["spof:langchange"] || []) fn();
+const zhPareto = {{ ...paretoScroll._attrs }};
+
+// Stop overflowing on desktop -> pareto loses tabindex/role
+paretoScroll.scrollWidth = 360;
+window.SPOF.syncScrollableRegions(document);
+const nonOverflowPareto = {{ ...paretoScroll._attrs }};
+
+__emit(JSON.stringify({{ enSnap, zhPareto, nonOverflowPareto }}));
+"""
+    driver_path = tmp_path / "scrollable_driver.js"
+    driver_path.write_text(driver, encoding="utf-8")
+    proc = subprocess.run([binary, str(driver_path)], capture_output=True, text=True)
+    assert proc.returncode == 0, f"Driver failed:\n{proc.stderr}\n{proc.stdout}"
+    out = json.loads([line for line in proc.stdout.splitlines() if line.strip()][-1])
+
+    assert out["enSnap"]["pareto"]["tabindex"] == "0"
+    assert out["enSnap"]["pareto"]["role"] == "region"
+    assert (
+        out["enSnap"]["pareto"]["aria-label"]
+        == "2D Pareto chart (horizontally scrollable)"
+    )
+    assert out["zhPareto"]["aria-label"] == "二维帕累托图（可左右滚动）"
+    assert "tabindex" not in out["nonOverflowPareto"]
+    assert "role" not in out["nonOverflowPareto"]
+
+    # Control-only header must NOT concatenate tab labels ("pip uv source")
+    assert out["enSnap"]["controlOnly"]["aria-label"] == "Scrollable code block"
+    assert "pip" not in out["enSnap"]["controlOnly"]["aria-label"]
+
+    # Mixed header must extract only the non-control title child
+    assert out["enSnap"]["mixed"]["aria-label"] == "Install CLI"

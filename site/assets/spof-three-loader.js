@@ -107,6 +107,12 @@ export function isReducedMotion() {
   return prefersReducedMotion;
 }
 
+export function subscribeReducedMotion(listener) {
+  if (typeof listener !== "function") return () => {};
+  reducedMotionListeners.add(listener);
+  return () => reducedMotionListeners.delete(listener);
+}
+
 function isZh() {
   return Boolean(
     typeof window !== "undefined" &&
@@ -129,14 +135,6 @@ function tr(key, fallbackEn, fallbackZh) {
 }
 
 let cachedWebGL = null;
-
-function isWebGLApiAbsent() {
-  return (
-    typeof window !== "undefined" &&
-    typeof HTMLCanvasElement !== "undefined" &&
-    !window.WebGLRenderingContext
-  );
-}
 
 export function hasWebGL() {
   if (cachedWebGL !== null) return cachedWebGL;
@@ -171,6 +169,10 @@ export function hasWebGL() {
 
 export function resetWebGLCache() {
   cachedWebGL = null;
+}
+
+export function invalidateWebGLCache() {
+  cachedWebGL = false;
 }
 
 /* --------------------------------------------------------------------------
@@ -230,8 +232,7 @@ function getExplorerUnavailableTitle() {
 
 function findDynamicFallback(stage) {
   if (!stage) return null;
-  const nodes = Array.from(stage.querySelectorAll(".three-fallback"));
-  return nodes.find((el) => !el.classList.contains("three-fallback-panel")) || null;
+  return stage.querySelector(".three-fallback") || null;
 }
 
 function renderThreeFallback(stage, reasonKey) {
@@ -304,7 +305,7 @@ function bindSegmentedControl(container, options) {
   return { setActive, buttons };
 }
 
-function isElementInViewport(el) {
+export function isElementInViewport(el) {
   if (!el || typeof el.getBoundingClientRect !== "function") return true;
   const rect = el.getBoundingClientRect();
   const vh =
@@ -323,6 +324,122 @@ function isElementInViewport(el) {
     rect.right > 0 &&
     rect.left < vw
   );
+}
+
+export function createStageRenderLoop({
+  element,
+  onFrame,
+  onResize = null,
+  onShow = null,
+  canRenderExtra = null,
+}) {
+  let stageWidth = element ? element.clientWidth || 0 : 0;
+  let stageHeight = element ? element.clientHeight || 0 : 0;
+  let visible = "IntersectionObserver" in window ? isElementInViewport(element) : true;
+  let rafId = null;
+
+  function canRender() {
+    if (!visible || document.hidden || stageWidth <= 0 || stageHeight <= 0) return false;
+    if (typeof canRenderExtra === "function" && !canRenderExtra()) return false;
+    return true;
+  }
+
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function tick(timestamp) {
+    rafId = null;
+    if (!canRender()) return;
+    const rm = isReducedMotion();
+    onFrame({ timestamp, width: stageWidth, height: stageHeight, reduced: rm });
+    if (!rm && canRender()) {
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function requestRender() {
+    if (!canRender()) {
+      stopLoop();
+      return;
+    }
+    if (rafId === null) {
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function syncLoop() {
+    if (!canRender()) {
+      stopLoop();
+      return;
+    }
+    requestRender();
+  }
+
+  function updateSize() {
+    const nextW = element ? element.clientWidth || 0 : 0;
+    const nextH = element ? element.clientHeight || 0 : 0;
+    if (nextW <= 0 || nextH <= 0) {
+      stageWidth = nextW;
+      stageHeight = nextH;
+      if (typeof onResize === "function") onResize(nextW, nextH, true);
+      stopLoop();
+      return;
+    }
+    const prevW = stageWidth;
+    const prevH = stageHeight;
+    stageWidth = nextW;
+    stageHeight = nextH;
+    const shouldRender =
+      typeof onResize === "function" ? onResize(nextW, nextH, false, prevW, prevH) !== false : true;
+    if (shouldRender) {
+      syncLoop();
+    }
+  }
+
+  if ("IntersectionObserver" in window && element) {
+    new IntersectionObserver(
+      (entries) => {
+        const entry = entries[entries.length - 1];
+        const nextVisible = Boolean(entry && entry.isIntersecting);
+        if (nextVisible === visible) return;
+        if (nextVisible && typeof onShow === "function") onShow();
+        visible = nextVisible;
+        syncLoop();
+      },
+      { threshold: 0.02 }
+    ).observe(element);
+  }
+
+  if (typeof ResizeObserver === "function" && element) {
+    new ResizeObserver(updateSize).observe(element);
+  } else if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("resize", updateSize, { passive: true });
+  }
+
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", syncLoop);
+  }
+
+  subscribeReducedMotion((rm) => {
+    if (rm) {
+      stopLoop();
+      requestRender();
+    } else {
+      syncLoop();
+    }
+  });
+
+  return {
+    requestRender,
+    stopLoop,
+    syncLoop,
+    updateSize,
+    getSize: () => ({ width: stageWidth, height: stageHeight }),
+  };
 }
 
 /* --------------------------------------------------------------------------
@@ -601,94 +718,59 @@ export function initHeroAmbientLattice(containerId) {
   canvas.style.height = "100%";
   container.appendChild(canvas);
 
-  let stageWidth = 0;
-  let stageHeight = 0;
+  let lastWidth = 0;
+  let lastHeight = 0;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
   let sized = false;
   let cameraX = HERO_REST_CAMERA_X;
   let cameraY = HERO_REST_CAMERA_Y;
   let targetX = 0;
   let targetY = 0;
-  let visible = "IntersectionObserver" in window ? isElementInViewport(container) : true;
-  let rafId = null;
   const startTime = typeof performance !== "undefined" ? performance.now() : Date.now();
 
-  function canRender() {
-    return visible && !document.hidden && stageWidth > 0 && stageHeight > 0;
-  }
+  const loop = createStageRenderLoop({
+    element: container,
+    onFrame({ timestamp, width, height, reduced }) {
+      const now =
+        typeof timestamp === "number"
+          ? timestamp
+          : typeof performance !== "undefined"
+          ? performance.now()
+          : Date.now();
+      const elapsedSec = reduced ? 0 : Math.max(0, (now - startTime) / 1000);
 
-  function stopLoop() {
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
-    }
-  }
+      if (reduced) {
+        cameraX = HERO_REST_CAMERA_X;
+        cameraY = HERO_REST_CAMERA_Y;
+      } else {
+        cameraX += (targetX * 1.4 - cameraX) * 0.035;
+        cameraY += (1.35 - targetY * 0.9 - cameraY) * 0.035;
+      }
 
-  function renderFrame(timestamp) {
-    rafId = null;
-    if (!canRender()) return;
-
-    const rm = isReducedMotion();
-    const now = typeof timestamp === "number" ? timestamp : (typeof performance !== "undefined" ? performance.now() : Date.now());
-    const elapsedSec = rm ? 0 : Math.max(0, (now - startTime) / 1000);
-
-    if (rm) {
-      cameraX = HERO_REST_CAMERA_X;
-      cameraY = HERO_REST_CAMERA_Y;
-    } else {
-      cameraX += (targetX * 1.4 - cameraX) * 0.035;
-      cameraY += (1.35 - targetY * 0.9 - cameraY) * 0.035;
-    }
-
-    const rotationY = rm ? 0 : Math.sin(elapsedSec * 0.12) * 0.05;
-    const cam = createHeroCameraState(stageWidth, stageHeight, cameraX, cameraY, rotationY);
-    renderHeroAmbientFrame(ctx, stageWidth, stageHeight, dpr, cam, elapsedSec, rm);
-
-    if (!rm && canRender()) {
-      rafId = requestAnimationFrame(renderFrame);
-    }
-  }
-
-  function requestRender() {
-    if (!canRender()) {
-      stopLoop();
-      return;
-    }
-    if (rafId === null) {
-      rafId = requestAnimationFrame(renderFrame);
-    }
-  }
-
-  function syncLoop() {
-    if (!canRender()) {
-      stopLoop();
-      return;
-    }
-    requestRender();
-  }
-
-  function updateSize() {
-    const nextWidth = container.clientWidth;
-    const nextHeight = container.clientHeight;
-    const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (nextWidth <= 0 || nextHeight <= 0) {
-      stageWidth = nextWidth;
-      stageHeight = nextHeight;
-      sized = false;
-      stopLoop();
-      return;
-    }
-    if (sized && nextWidth === stageWidth && nextHeight === stageHeight && nextDpr === dpr) {
-      return;
-    }
-    stageWidth = nextWidth;
-    stageHeight = nextHeight;
-    dpr = nextDpr;
-    sized = true;
-    canvas.width = Math.round(stageWidth * dpr);
-    canvas.height = Math.round(stageHeight * dpr);
-    syncLoop();
-  }
+      const rotationY = reduced ? 0 : Math.sin(elapsedSec * 0.12) * 0.05;
+      const cam = createHeroCameraState(width, height, cameraX, cameraY, rotationY);
+      renderHeroAmbientFrame(ctx, width, height, dpr, cam, elapsedSec, reduced);
+    },
+    onResize(nextWidth, nextHeight, isZero) {
+      if (isZero) {
+        lastWidth = nextWidth;
+        lastHeight = nextHeight;
+        sized = false;
+        return false;
+      }
+      const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (sized && nextWidth === lastWidth && nextHeight === lastHeight && nextDpr === dpr) {
+        return false;
+      }
+      lastWidth = nextWidth;
+      lastHeight = nextHeight;
+      dpr = nextDpr;
+      sized = true;
+      canvas.width = Math.round(nextWidth * dpr);
+      canvas.height = Math.round(nextHeight * dpr);
+      return true;
+    },
+  });
 
   window.addEventListener(
     "pointermove",
@@ -701,41 +783,11 @@ export function initHeroAmbientLattice(containerId) {
     { passive: true }
   );
 
-  if ("IntersectionObserver" in window) {
-    new IntersectionObserver(
-      (entries) => {
-        const entry = entries[entries.length - 1];
-        const nextVisible = Boolean(entry && entry.isIntersecting);
-        if (nextVisible === visible) return;
-        visible = nextVisible;
-        syncLoop();
-      },
-      { threshold: 0.02 }
-    ).observe(container);
-  }
-
-  if (typeof ResizeObserver === "function") {
-    new ResizeObserver(updateSize).observe(container);
-  } else {
-    window.addEventListener("resize", updateSize, { passive: true });
-  }
-
-  document.addEventListener("visibilitychange", syncLoop);
-
-  reducedMotionListeners.add((rm) => {
-    if (rm) {
-      stopLoop();
-      requestRender();
-    } else {
-      syncLoop();
-    }
-  });
-
-  updateSize();
+  loop.updateSize();
   return {
-    requestRender,
-    stopLoop,
-    updateSize,
+    requestRender: loop.requestRender,
+    stopLoop: loop.stopLoop,
+    updateSize: loop.updateSize,
   };
 }
 
@@ -944,7 +996,12 @@ export function bootstrapThreeLoader() {
   initSupplyChainExplorers();
 }
 
-if (typeof document !== "undefined" && typeof window !== "undefined") {
+if (
+  typeof document !== "undefined" &&
+  typeof window !== "undefined" &&
+  typeof document.getElementById === "function" &&
+  typeof document.querySelectorAll === "function"
+) {
   if (document.readyState === "loading") {
     window.addEventListener("DOMContentLoaded", bootstrapThreeLoader, { once: true });
   } else {

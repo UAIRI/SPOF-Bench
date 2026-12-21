@@ -89,7 +89,6 @@ def test_webgl_renderer_calls_are_guarded_and_css_disables_tabs() -> None:
     # CSS disabled tab styling & fallback visibility rules
     assert ".tab-btn:disabled" in css_src
     assert ".tab-btn:hover:not(:disabled)" in css_src
-    assert ".three-inline-note" in css_src
     assert ".three-fallback[hidden]" in css_src
     assert ".three-stage.is-fallback" in css_src
 

@@ -1,9 +1,14 @@
 /* Capability-First Leaderboard (Per-Split Filtering + Dynamic Scatter Domains + Formal Reference Policies) */
 (function () {
-  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, withDataLoader, initSegmentedControl } = window.SPOF;
+  const { esc, safeColor, fmtSigned, fmtValClass, loadJSON, withDataLoader, initSegmentedControl, announceLive } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
   const t = (key, fallback) =>
     window.SPOF_I18N && typeof window.SPOF_I18N.t === "function" ? window.SPOF_I18N.t(key, fallback) : fallback;
+  function announceLeaderboard(msg) {
+    if (typeof announceLive === "function") {
+      announceLive("lb-live-status", msg);
+    }
+  }
 
   // Fixed FX conversion constant used to normalize RMB-denominated runs into USD
   const RMB_PER_USD = 7.25;
@@ -406,6 +411,43 @@
 
   let activeTipWrap = null;
   let tipCloseTimer = null;
+  let paretoTipTimer = null;
+  let paretoTipHovered = false;
+  let paretoTipBound = false;
+  let clearParetoFocusCb = null;
+
+  function clearParetoTipTimer() {
+    if (paretoTipTimer !== null) {
+      clearTimeout(paretoTipTimer);
+      paretoTipTimer = null;
+    }
+  }
+
+  function hideParetoTooltip() {
+    clearParetoTipTimer();
+    paretoTipHovered = false;
+    const tt = document.getElementById("pareto-tooltip");
+    if (tt && tt.classList) {
+      tt.classList.remove("visible");
+      if (tt.dataset) delete tt.dataset.pinnedKey;
+    }
+    if (typeof clearParetoFocusCb === "function") {
+      clearParetoFocusCb();
+    }
+  }
+
+  function scheduleParetoTipHide() {
+    clearParetoTipTimer();
+    paretoTipTimer = setTimeout(() => {
+      paretoTipTimer = null;
+      const tt = document.getElementById("pareto-tooltip");
+      if (paretoTipHovered || (tt && tt.dataset && tt.dataset.pinnedKey)) return;
+      if (tt && tt.classList) tt.classList.remove("visible");
+      if (typeof clearParetoFocusCb === "function") {
+        clearParetoFocusCb();
+      }
+    }, 160);
+  }
 
   function clearTipCloseTimer() {
     if (tipCloseTimer !== null) {
@@ -477,27 +519,34 @@
     if (!card || !stage) return;
     let mode = "xray";
     const status = document.getElementById("xray-status-label");
-    const foot = document.getElementById("xray-foot-text");
-    const pill = document.getElementById("xray-foot-pill");
+    const veil = typeof stage.querySelector === "function" ? stage.querySelector(".shutter-veil") : null;
     const revealBtn = document.getElementById("hero-veil-reveal");
 
-    function renderShutter() {
-      const t = window.SPOF_I18N ? window.SPOF_I18N.t : (k, f) => f;
-      stage.classList.toggle("mode-paper", mode === "paper");
-      if (mode === "paper") {
-        if (status) status.textContent = t("home.xray.statusPaper", "Unprobed offers");
-        if (foot) foot.innerHTML = t("home.xray.footPaper", "Both offers look identical until the agent spends checks on vendor filings.");
-        if (pill) {
-          pill.textContent = t("home.xray.pillPaper", "Unverified · Looks identical");
-          pill.className = "pill pill-accent";
+    function renderShutter({ shiftFocusToXray = false } = {}) {
+      const tr = window.SPOF_I18N ? window.SPOF_I18N.t : (k, f) => f;
+      const isPaper = mode === "paper";
+      stage.classList.toggle("mode-paper", isPaper);
+      if (veil) {
+        const focusInsideVeil =
+          typeof veil.contains === "function" &&
+          document.activeElement &&
+          veil.contains(document.activeElement);
+        veil.inert = !isPaper;
+        if (typeof veil.setAttribute === "function") {
+          veil.setAttribute("aria-hidden", isPaper ? "false" : "true");
         }
+        if (!isPaper && (shiftFocusToXray || focusInsideVeil)) {
+          const xrayTab =
+            typeof card.querySelector === "function" ? card.querySelector('[data-shutter="xray"]') : null;
+          if (xrayTab && typeof xrayTab.focus === "function") {
+            xrayTab.focus({ preventScroll: true });
+          }
+        }
+      }
+      if (isPaper) {
+        if (status) status.textContent = tr("home.xray.statusPaper", "Unprobed offers");
       } else {
-        if (status) status.textContent = t("home.xray.statusXray", "Underlying dependency graph");
-        if (foot) foot.innerHTML = t("home.xray.footXray", "Toggle <strong>On paper</strong> above to see what an agent observes before spending its 4–5 checks.");
-        if (pill) {
-          pill.textContent = "min-cut: 2 vs. 1";
-          pill.className = "pill pill-red";
-        }
+        if (status) status.textContent = tr("home.xray.statusXray", "Underlying dependency graph");
       }
     }
 
@@ -513,32 +562,19 @@
     if (revealBtn) {
       revealBtn.addEventListener("click", () => {
         if (shutterControl) {
-          shutterControl.setActive("xray");
-        } else {
-          mode = "xray";
-          renderShutter();
+          shutterControl.setActive("xray", { silent: true });
         }
+        mode = "xray";
+        renderShutter({ shiftFocusToXray: true });
       });
     }
-    window.addEventListener("spof:langchange", renderShutter);
+    window.addEventListener("spof:langchange", () => renderShutter());
     renderShutter();
   }
 
   function scoreBarPct(val) {
     const clamped = Math.max(-450, Math.min(750, Number(val) || 0));
     return Math.round(((clamped + 450) / 1200) * 100);
-  }
-
-  function hydrateHeroKpis() {
-    if (!DATA) return;
-    const top = DATA.v07_models[0];
-    const bl = Object.fromEntries(DATA.offline_baselines.map((b) => [b.key, b]));
-    const elTop = document.getElementById("kpi-top-net");
-    const elDn = document.getElementById("kpi-pass-all");
-    const elOc = document.getElementById("kpi-always-bk");
-    if (elTop && top) elTop.textContent = fmtRoundK(top.base_delta_v);
-    if (elDn && bl.do_nothing) elDn.textContent = fmtRoundK(bl.do_nothing.base_delta_v);
-    if (elOc && bl.overcautious_all_red) elOc.textContent = fmtRoundK(bl.overcautious_all_red.base_delta_v);
   }
 
   function getRefValue(baselineObj) {
@@ -548,21 +584,6 @@
     if (state.split === "cold") return baselineObj.cold_delta_v ?? null;
     return baselineObj.base_delta_v ?? null;
   }
-
-  function shortChartLabel(label) {
-    if (label.length <= 22) return label;
-    const low = label.toLowerCase();
-    if (low.startsWith("deepseek-v4.1-flash-1214")) return "DeepSeek-V4.1-1214";
-    if (low.startsWith("deepseek-v4.1-flash")) return "DeepSeek-V4.1-1017 (iq)";
-    return label.slice(0, 20) + "…";
-  }
-
-  const LABEL_BOX_H = 30;
-  const LABEL_TITLE_OFFSET_Y = 11.5;
-  const LABEL_SUB_OFFSET_Y = 25.0;
-  const LABEL_GAP_X = 6;
-  const LABEL_GAP_Y = 4;
-  const MARKER_OBSTACLE_PAD = 8;
 
   function isWideChar(code) {
     return (
@@ -585,25 +606,6 @@
     return width;
   }
 
-  function estimateLabelWidth(title, subMeta) {
-    // CJK/wide glyphs render at ~1.85x ASCII monospace advance; add 10px padding for stroke halo
-    const titleW = estimateTextWidth(title, 7.3, 13.6);
-    const subW = estimateTextWidth(subMeta, 6.7, 12.4);
-    return Math.ceil(Math.max(titleW, subW)) + 10;
-  }
-
-  function computeMarkerRadius(m, splitData, xAxis) {
-    if (m && m.is_decision_model) {
-      return xAxis === "cost" ? 5.6 : 6.0;
-    }
-    if (xAxis === "cost") {
-      return 5.8;
-    }
-    const rawProbe = splitData ? splitData.underlying_probe_pct : null;
-    const probe = typeof rawProbe === "number" && Number.isFinite(rawProbe) ? Math.max(0, Math.min(100, rawProbe)) : 20;
-    return Number((5.0 + probe * 0.024).toFixed(2));
-  }
-
   function boxesOverlap(a, b, gapX = 0, gapY = 0) {
     return (
       a.xMin - gapX < b.xMax &&
@@ -613,333 +615,10 @@
     );
   }
 
-  function boxHitsMarker(box, marker, padPx = MARKER_OBSTACLE_PAD) {
+  function boxHitsMarker(box, marker, padPx = 8) {
     const nx = Math.max(box.xMin, Math.min(marker.cx, box.xMax));
     const ny = Math.max(box.yMin, Math.min(marker.cy, box.yMax));
     return Math.hypot(marker.cx - nx, marker.cy - ny) < marker.r + padPx;
-  }
-
-  function segmentHitsCircle(x1, y1, x2, y2, cx, cy, rad) {
-    const dx = x2 - x1;
-    const dy = y2 - y1;
-    const lenSq = dx * dx + dy * dy;
-    if (lenSq < 1e-6) return Math.hypot(cx - x1, cy - y1) < rad;
-    let u = ((cx - x1) * dx + (cy - y1) * dy) / lenSq;
-    u = Math.max(0, Math.min(1, u));
-    return Math.hypot(cx - (x1 + u * dx), cy - (y1 + u * dy)) < rad;
-  }
-
-  function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
-    const cross = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
-    const d1 = cross(cx, cy, dx, dy, ax, ay);
-    const d2 = cross(cx, cy, dx, dy, bx, by);
-    const d3 = cross(ax, ay, bx, by, cx, cy);
-    const d4 = cross(ax, ay, bx, by, dx, dy);
-    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
-  }
-
-  function segmentHitsBox(x1, y1, x2, y2, box) {
-    if (Math.max(x1, x2) < box.xMin || Math.min(x1, x2) > box.xMax) return false;
-    if (Math.max(y1, y2) < box.yMin || Math.min(y1, y2) > box.yMax) return false;
-    if (
-      (x1 >= box.xMin && x1 <= box.xMax && y1 >= box.yMin && y1 <= box.yMax) ||
-      (x2 >= box.xMin && x2 <= box.xMax && y2 >= box.yMin && y2 <= box.yMax)
-    ) {
-      return true;
-    }
-    return (
-      segmentsIntersect(x1, y1, x2, y2, box.xMin, box.yMin, box.xMax, box.yMin) ||
-      segmentsIntersect(x1, y1, x2, y2, box.xMax, box.yMin, box.xMax, box.yMax) ||
-      segmentsIntersect(x1, y1, x2, y2, box.xMax, box.yMax, box.xMin, box.yMax) ||
-      segmentsIntersect(x1, y1, x2, y2, box.xMin, box.yMax, box.xMin, box.yMin)
-    );
-  }
-
-  function computeLabelConnector(node, box) {
-    const bx1 = box.xMin - 3;
-    const bx2 = box.xMax + 3;
-    const by1 = box.yMin - 1;
-    const by2 = box.yMax + 1;
-    const x2 = Math.max(bx1, Math.min(node.cx, bx2));
-    const y2 = Math.max(by1, Math.min(node.cy, by2));
-    const dx = x2 - node.cx;
-    const dy = y2 - node.cy;
-    const dist = Math.hypot(dx, dy);
-    const ux = dist > 1e-6 ? dx / dist : 0;
-    const uy = dist > 1e-6 ? dy / dist : 0;
-    const x1 = node.cx + ux * (node.r + 2.5);
-    const y1 = node.cy + uy * (node.r + 2.5);
-    const connLen = Math.hypot(x2 - x1, y2 - y1);
-    const show = connLen >= 10;
-    return { x1, y1, x2, y2, dist, connLen, show };
-  }
-
-  const SEARCH_ANGLES_RAD = [
-    0, 180, -15, 15, -165, 165, -30, 30, -150, 150, -45, 45, -135, 135, -60, 60, -120, 120, -75, 75, -105, 105, -90,
-    90,
-  ].map((deg) => (deg * Math.PI) / 180);
-
-  const SEARCH_RADII = [12, 18, 26, 36, 48, 62, 78, 96, 116, 138, 162, 188];
-
-  function placeParetoLabels(nodes, refBoxes, bounds) {
-    if (!nodes.length) return [];
-
-    // Rank placement order by local cluster density + plot-wall proximity
-    // (wall-pinned & dense-cluster nodes have fewer open directions, so they claim clean nearby slots first)
-    const priorityByKey = new Map();
-    for (const a of nodes) {
-      let neighbors = 0;
-      let minDist = Infinity;
-      for (const b of nodes) {
-        if (a === b) continue;
-        const d = Math.hypot(a.cx - b.cx, a.cy - b.cy);
-        if (d < 95) neighbors += 1;
-        if (d < minDist) minDist = d;
-      }
-      const nearWall = a.cx - bounds.left < 135 || bounds.right - a.cx < 135 ? 85 : 0;
-      priorityByKey.set(a.key, neighbors * 100 + nearWall + (Number.isFinite(minDist) ? 100 / (1 + minDist) : 0));
-    }
-
-    const order = [...nodes].sort((a, b) => {
-      const dd = priorityByKey.get(b.key) - priorityByKey.get(a.key);
-      if (Math.abs(dd) > 1e-6) return dd;
-      if (Math.abs(a.cy - b.cy) > 1e-6) return a.cy - b.cy;
-      if (Math.abs(a.cx - b.cx) > 1e-6) return a.cx - b.cx;
-      return a.key.localeCompare(b.key);
-    });
-
-    const placed = [];
-    const placedByKey = new Map();
-    const minX = bounds.left;
-    const maxX = bounds.right;
-    const minY = bounds.top;
-    const maxY = bounds.bottom;
-
-    const isHardValid = (box) => {
-      if (box.xMin < minX || box.xMax > maxX || box.yMin < minY || box.yMax > maxY) return false;
-      for (let i = 0; i < nodes.length; i++) {
-        if (boxHitsMarker(box, nodes[i], MARKER_OBSTACLE_PAD)) return false;
-      }
-      for (let i = 0; i < placed.length; i++) {
-        if (boxesOverlap(box, placed[i].box, LABEL_GAP_X, LABEL_GAP_Y)) return false;
-      }
-      for (let i = 0; i < refBoxes.length; i++) {
-        if (boxesOverlap(box, refBoxes[i], 4, 2)) return false;
-      }
-      return true;
-    };
-
-    const scoreCandidate = (node, box, uyBias, isMiddle) => {
-      const conn = computeLabelConnector(node, box);
-      const gapDist = Math.max(0, conn.dist - node.r);
-      let score = gapDist * 1.15 + uyBias * 8 + (isMiddle ? 5 : 0);
-
-      for (let i = 0; i < nodes.length; i++) {
-        const other = nodes[i];
-        if (other !== node && segmentHitsCircle(conn.x1, conn.y1, conn.x2, conn.y2, other.cx, other.cy, other.r + 3.5)) {
-          score += 55;
-        }
-        // Soft penalty for sitting over a vertical error bar
-        if (
-          other.cx >= box.xMin - 2 &&
-          other.cx <= box.xMax + 2 &&
-          Math.min(other.yTop, other.yBot) <= box.yMax &&
-          Math.max(other.yTop, other.yBot) >= box.yMin
-        ) {
-          score += 8;
-        }
-      }
-
-      for (let i = 0; i < placed.length; i++) {
-        const prev = placed[i];
-        if (conn.show && segmentHitsBox(conn.x1, conn.y1, conn.x2, conn.y2, prev.box)) {
-          score += 75;
-        }
-        if (prev.conn.show && segmentHitsBox(prev.conn.x1, prev.conn.y1, prev.conn.x2, prev.conn.y2, box)) {
-          score += 75;
-        }
-        if (
-          conn.show &&
-          prev.conn.show &&
-          segmentsIntersect(conn.x1, conn.y1, conn.x2, conn.y2, prev.conn.x1, prev.conn.y1, prev.conn.x2, prev.conn.y2)
-        ) {
-          score += 40;
-        }
-      }
-
-      return { score, conn };
-    };
-
-    let needsRelaxation = false;
-
-    for (const node of order) {
-      const w = node.estW;
-      const h = node.boxH;
-      let best = null;
-
-      // 1. Multi-ring x 24-direction radial search around the marker
-      for (let ri = 0; ri < SEARCH_RADII.length; ri++) {
-        const dist = SEARCH_RADII[ri];
-        if (best && dist * 1.15 > best.score + 12) break;
-
-        for (let ai = 0; ai < SEARCH_ANGLES_RAD.length; ai++) {
-          const ang = SEARCH_ANGLES_RAD[ai];
-          const ux = Math.cos(ang);
-          const uy = Math.sin(ang);
-          const ax = node.cx + ux * (node.r + dist);
-          const ay = node.cy + uy * (node.r + dist);
-
-          let xMin;
-          let yMin;
-          let isMiddle = false;
-          if (ux > 0.32) {
-            xMin = ax;
-            yMin = ay - h * (0.5 - 0.35 * uy);
-          } else if (ux < -0.32) {
-            xMin = ax - w;
-            yMin = ay - h * (0.5 - 0.35 * uy);
-          } else {
-            xMin = ax - w / 2;
-            yMin = uy < 0 ? ay - h : ay;
-            isMiddle = true;
-          }
-
-          const rawBox = { xMin, xMax: xMin + w, yMin, yMax: yMin + h };
-          const tryBoxes = [rawBox];
-
-          // Also consider gently clamped-in-bounds variant if candidate touched plot edge
-          if (rawBox.xMin < minX || rawBox.xMax > maxX || rawBox.yMin < minY || rawBox.yMax > maxY) {
-            const cxMin = Math.max(minX, Math.min(maxX - w, xMin));
-            const cyMin = Math.max(minY, Math.min(maxY - h, yMin));
-            tryBoxes.push({ xMin: cxMin, xMax: cxMin + w, yMin: cyMin, yMax: cyMin + h });
-          }
-
-          for (const candBox of tryBoxes) {
-            if (!isHardValid(candBox)) continue;
-            const evalRes = scoreCandidate(node, candBox, Math.abs(uy), isMiddle);
-            if (!best || evalRes.score < best.score) {
-              best = { box: candBox, score: evalRes.score, conn: evalRes.conn };
-            }
-          }
-        }
-      }
-
-      // 2. Deterministic interior grid sweep fallback (handles dense vertical edge stacks)
-      if (!best) {
-        for (let gx = minX; gx <= maxX - w; gx += 12) {
-          for (let gy = minY; gy <= maxY - h; gy += 8) {
-            const candBox = { xMin: gx, xMax: gx + w, yMin: gy, yMax: gy + h };
-            if (!isHardValid(candBox)) continue;
-            const evalRes = scoreCandidate(node, candBox, 0.25, false);
-            if (!best || evalRes.score < best.score) {
-              best = { box: candBox, score: evalRes.score, conn: evalRes.conn };
-            }
-          }
-        }
-      }
-
-      // 3. Last-resort initial box (will be resolved by deterministic repulsion pass below)
-      if (!best) {
-        needsRelaxation = true;
-        const xMin = Math.max(minX, Math.min(maxX - w, node.cx + node.r + 12));
-        const yMin = Math.max(minY, Math.min(maxY - h, node.cy - h / 2));
-        const fallbackBox = { xMin, xMax: xMin + w, yMin, yMax: yMin + h };
-        best = { box: fallbackBox, score: Infinity, conn: computeLabelConnector(node, fallbackBox) };
-      }
-
-      const rec = { node, box: best.box, conn: best.conn };
-      placed.push(rec);
-      placedByKey.set(node.key, rec);
-    }
-
-    // 4. Deterministic repulsion/relaxation fallback if any box could not find an immediate collision-free slot
-    if (needsRelaxation) {
-      for (let iter = 0; iter < 60; iter++) {
-        let moved = false;
-        for (let i = 0; i < placed.length; i++) {
-          const a = placed[i].box;
-          const aw = a.xMax - a.xMin;
-          const ah = a.yMax - a.yMin;
-          let fx = 0;
-          let fy = 0;
-
-          // Repel from overlapping label boxes
-          for (let j = 0; j < placed.length; j++) {
-            if (i === j) continue;
-            const b = placed[j].box;
-            if (boxesOverlap(a, b, LABEL_GAP_X, LABEL_GAP_Y)) {
-              const ox = Math.min(a.xMax + LABEL_GAP_X - b.xMin, b.xMax + LABEL_GAP_X - a.xMin);
-              const oy = Math.min(a.yMax + LABEL_GAP_Y - b.yMin, b.yMax + LABEL_GAP_Y - a.yMin);
-              const acx = (a.xMin + a.xMax) / 2;
-              const acy = (a.yMin + a.yMax) / 2;
-              const bcx = (b.xMin + b.xMax) / 2;
-              const bcy = (b.yMin + b.yMax) / 2;
-              if (oy <= ox) {
-                fy += acy <= bcy ? -(oy * 0.55 + 1) : oy * 0.55 + 1;
-              } else {
-                fx += acx <= bcx ? -(ox * 0.55 + 1) : ox * 0.55 + 1;
-              }
-            }
-          }
-
-          // Repel from all markers
-          for (let m = 0; m < nodes.length; m++) {
-            const mk = nodes[m];
-            if (boxHitsMarker(a, mk, MARKER_OBSTACLE_PAD)) {
-              const acx = (a.xMin + a.xMax) / 2;
-              const acy = (a.yMin + a.yMax) / 2;
-              const dx = acx - mk.cx;
-              const dy = acy - mk.cy;
-              const d = Math.hypot(dx, dy) || 1;
-              fx += (dx / d) * 6;
-              fy += (dy / d) * 6;
-            }
-          }
-
-          if (Math.abs(fx) > 0.1 || Math.abs(fy) > 0.1) {
-            const nxMin = Math.max(minX, Math.min(maxX - aw, a.xMin + fx));
-            const nyMin = Math.max(minY, Math.min(maxY - ah, a.yMin + fy));
-            if (Math.abs(nxMin - a.xMin) > 0.1 || Math.abs(nyMin - a.yMin) > 0.1) {
-              a.xMin = nxMin;
-              a.xMax = nxMin + aw;
-              a.yMin = nyMin;
-              a.yMax = nyMin + ah;
-              moved = true;
-            }
-          }
-        }
-        if (!moved) break;
-      }
-      for (const rec of placed) {
-        rec.conn = computeLabelConnector(rec.node, rec.box);
-      }
-    }
-
-    return nodes.map((node) => {
-      const rec = placedByKey.get(node.key);
-      const box = rec.box;
-      let anchor;
-      let lx;
-      if (box.xMin >= node.cx) {
-        anchor = "start";
-        lx = box.xMin;
-      } else if (box.xMax <= node.cx) {
-        anchor = "end";
-        lx = box.xMax;
-      } else {
-        anchor = "middle";
-        lx = (box.xMin + box.xMax) / 2;
-      }
-      return {
-        node,
-        box,
-        anchor,
-        lx,
-        ly: box.yMin + LABEL_TITLE_OFFSET_Y,
-        subY: box.yMin + LABEL_SUB_OFFSET_Y,
-        conn: rec.conn,
-      };
-    });
   }
 
   function fmtLegendXMetric(m) {
@@ -1163,11 +842,12 @@
         const s = getSplit(m);
         const isDm = Boolean(m.is_decision_model);
         const isFront = fSet.has(m.key);
+        const isSelected = state.expandedKey === m.key;
         const color = safeColor(m.color);
         const sub = formatLegendSubtitle(m, zh, isFront);
         const xTxt = fmtLegendXMetric(m);
         const valCls = fmtValClass(s.delta_v);
-        return `<div class="legend-item" data-model-key="${esc(m.key)}" data-frontier="${isFront ? "1" : "0"}" role="button" tabindex="0"><span class="legend-rank">${idx + 1}.</span>${renderProviderLogo(m)}<span class="legend-identity"><span class="legend-name">${esc(m.label)}</span><span class="legend-sub">${esc(sub)}</span></span><span class="legend-metrics"><span class="legend-primary ${valCls}">${esc(fmtMoneyK(s.delta_v))}</span><span class="legend-secondary">${esc(xTxt)}</span></span><span class="dot${isDm ? " model-dot-diamond" : ""}" style="background:${color}"></span></div>`;
+        return `<div class="legend-item" data-model-key="${esc(m.key)}" data-frontier="${isFront ? "1" : "0"}" role="button" tabindex="0" aria-pressed="${isSelected ? "true" : "false"}"><span class="legend-rank">${idx + 1}.</span>${renderProviderLogo(m)}<span class="legend-identity"><span class="legend-name">${esc(m.label)}</span><span class="legend-sub">${esc(sub)}</span></span><span class="legend-metrics"><span class="legend-primary ${valCls}">${esc(fmtMoneyK(s.delta_v))}</span><span class="legend-secondary">${esc(xTxt)}</span></span><span class="dot${isDm ? " model-dot-diamond" : ""}" style="background:${color}"></span></div>`;
       })
       .join("");
   }
@@ -1292,7 +972,13 @@
 
     renderLegend(plotModels, frontierKeys);
 
-    let svg = `<svg class="pareto-svg${isEmpty ? " pareto-svg-empty" : ""}" viewBox="0 0 ${W} ${H}" role="img" aria-label="SPOF-Bench Capability Frontier Plot">`;
+    const paretoAria = t(
+      "aria.paretoChart",
+      zh
+        ? "SPOF-Bench 二维帕累托图：对比各模型可靠性与净 ΔV"
+        : "SPOF-Bench 2D Pareto chart comparing reliability and net delta V across models"
+    );
+    let svg = `<svg class="pareto-svg${isEmpty ? " pareto-svg-empty" : ""}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(paretoAria)}">`;
     svg += `<defs>
       <linearGradient id="spofFrontierFill" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="#10b981" stop-opacity="0.14" />
@@ -1431,7 +1117,10 @@
       const iconOff = 12 * iconScale;
       const brandBadge = extractBrandBadgeSvg(m);
 
-      markersSvg += `<g class="pareto-node" data-key="${esc(key)}" data-cx="${cx.toFixed(1)}" data-cy="${cy.toFixed(1)}" data-r="${r.toFixed(1)}" data-is-dm="${isDm ? "1" : "0"}" data-frontier="${isFrontier ? "1" : "0"}" data-selected="${isHi ? "1" : "0"}" style="cursor:pointer;">`;
+      const nodeAria = zh
+        ? `${m.label}，${subMeta}${isFrontier ? "，帕累托前沿" : ""}`
+        : `${m.label}, ${subMeta}${isFrontier ? ", Pareto frontier" : ""}`;
+      markersSvg += `<g class="pareto-node" data-key="${esc(key)}" data-cx="${cx.toFixed(1)}" data-cy="${cy.toFixed(1)}" data-r="${r.toFixed(1)}" data-is-dm="${isDm ? "1" : "0"}" data-frontier="${isFrontier ? "1" : "0"}" data-selected="${isHi ? "1" : "0"}" tabindex="0" role="button" aria-label="${esc(nodeAria)}" aria-pressed="${isHi ? "true" : "false"}" style="cursor:pointer;">`;
       markersSvg += `<title>${esc(`${m.label} · ${subMeta}`)}</title>`;
       if (isFrontier || isHi) {
         const haloR = r + 3.5;
@@ -1641,14 +1330,61 @@
       }
     };
 
-    const selectModelRow = (key) => {
-      state.expandedKey = state.expandedKey === key ? null : key;
+    clearParetoFocusCb = () => setFocusedModel(null);
+
+    if (tt && !paretoTipBound && typeof tt.addEventListener === "function") {
+      paretoTipBound = true;
+      tt.addEventListener("mouseenter", () => {
+        paretoTipHovered = true;
+        clearParetoTipTimer();
+      });
+      tt.addEventListener("mouseleave", () => {
+        paretoTipHovered = false;
+        scheduleParetoTipHide();
+      });
+    }
+
+    const selectModelRow = (key, { focusOrigin = null } = {}) => {
+      const m = modelByKey[key];
+      const nextExpanded = state.expandedKey === key ? null : key;
+      state.expandedKey = nextExpanded;
       state.highlightedKey = state.expandedKey;
       renderTable();
       renderPareto();
-      const safeKey = typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(key) : String(key).replace(/["\\]/g, "\\$&");
-      const tr = document.querySelector(`tr[data-model-row="${safeKey}"]`);
-      if (tr) tr.scrollIntoView({ behavior: "smooth", block: "center" });
+      const safeKey =
+        typeof CSS !== "undefined" && typeof CSS.escape === "function"
+          ? CSS.escape(key)
+          : String(key).replace(/["\\]/g, "\\$&");
+      if (focusOrigin === "legend") {
+        const nextLegendHost = document.getElementById("pareto-legend-items");
+        const nextRow =
+          nextLegendHost && typeof nextLegendHost.querySelector === "function"
+            ? nextLegendHost.querySelector(`.legend-item[data-model-key="${safeKey}"]`)
+            : null;
+        if (nextRow && typeof nextRow.focus === "function") {
+          nextRow.focus({ preventScroll: true });
+        }
+      } else if (focusOrigin === "node") {
+        const nextNode =
+          typeof host.querySelector === "function"
+            ? host.querySelector(`.pareto-node[data-key="${safeKey}"]`)
+            : null;
+        if (nextNode && typeof nextNode.focus === "function") {
+          nextNode.focus({ preventScroll: true });
+        }
+      } else {
+        const tr = document.querySelector(`tr[data-model-row="${safeKey}"]`);
+        if (tr && typeof tr.scrollIntoView === "function") {
+          tr.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }
+      if (m) {
+        announceLeaderboard(
+          nextExpanded
+            ? (zh ? `已展开 ${m.label} 详情。` : `Expanded details for ${m.label}.`)
+            : (zh ? `已收起 ${m.label} 详情。` : `Collapsed details for ${m.label}.`)
+        );
+      }
     };
 
     host.querySelectorAll(".pareto-node").forEach((node) => {
@@ -1656,19 +1392,32 @@
         const key = node.getAttribute("data-key");
         const m = modelByKey[key];
         if (!m) return;
+        clearParetoTipTimer();
         setFocusedModel(key);
         if (!tt) return;
         if (tt.dataset) delete tt.dataset.pinnedKey;
         showParetoTooltip(m, e ? e.clientX : undefined, e ? e.clientY : undefined);
       });
       node.addEventListener("mousemove", (e) => {
-        if (!tt) return;
+        if (!tt || paretoTipHovered) return;
         positionParetoTooltip(e.clientX, e.clientY);
       });
       node.addEventListener("mouseleave", () => {
-        setFocusedModel(null);
-        if (!tt || (tt.dataset && tt.dataset.pinnedKey)) return;
-        tt.classList.remove("visible");
+        scheduleParetoTipHide();
+      });
+      node.addEventListener("focus", () => {
+        const key = node.getAttribute("data-key");
+        const m = modelByKey[key];
+        if (!m) return;
+        clearParetoTipTimer();
+        setFocusedModel(key);
+        if (tt && !(tt.dataset && tt.dataset.pinnedKey)) {
+          showParetoTooltip(m);
+          positionTooltipForNode(key);
+        }
+      });
+      node.addEventListener("blur", () => {
+        scheduleParetoTipHide();
       });
       node.addEventListener("click", (e) => {
         const key = node.getAttribute("data-key");
@@ -1676,9 +1425,7 @@
         if (isCompactOrTouch(e) && m && tt) {
           if (e && typeof e.stopPropagation === "function") e.stopPropagation();
           if (tt.dataset && tt.dataset.pinnedKey === key && tt.classList.contains("visible")) {
-            tt.classList.remove("visible");
-            delete tt.dataset.pinnedKey;
-            setFocusedModel(null);
+            hideParetoTooltip();
           } else {
             const nodeRect = typeof node.getBoundingClientRect === "function" ? node.getBoundingClientRect() : null;
             const cx = e && Number.isFinite(e.clientX) && e.clientX > 0
@@ -1687,6 +1434,7 @@
             const cy = e && Number.isFinite(e.clientY) && e.clientY > 0
               ? e.clientY
               : nodeRect ? nodeRect.top + nodeRect.height / 2 : 0;
+            clearParetoTipTimer();
             if (tt.dataset) tt.dataset.pinnedKey = key;
             setFocusedModel(key);
             showParetoTooltip(m, cx, cy);
@@ -1694,6 +1442,14 @@
           return;
         }
         selectModelRow(key);
+      });
+      node.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          selectModelRow(node.getAttribute("data-key"), { focusOrigin: "node" });
+        } else if (e.key === "Escape") {
+          hideParetoTooltip();
+        }
       });
     });
 
@@ -1703,6 +1459,7 @@
         const m = modelByKey[key];
         if (!m) return;
         const onEnter = () => {
+          clearParetoTipTimer();
           setFocusedModel(key);
           if (tt && !(tt.dataset && tt.dataset.pinnedKey)) {
             showParetoTooltip(m);
@@ -1710,20 +1467,19 @@
           }
         };
         const onLeave = () => {
-          setFocusedModel(null);
-          if (tt && !(tt.dataset && tt.dataset.pinnedKey)) {
-            tt.classList.remove("visible");
-          }
+          scheduleParetoTipHide();
         };
         row.addEventListener("mouseenter", onEnter);
         row.addEventListener("focus", onEnter);
         row.addEventListener("mouseleave", onLeave);
         row.addEventListener("blur", onLeave);
-        row.addEventListener("click", () => selectModelRow(key));
+        row.addEventListener("click", () => selectModelRow(key, { focusOrigin: "legend" }));
         row.addEventListener("keydown", (e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            selectModelRow(key);
+            selectModelRow(key, { focusOrigin: "legend" });
+          } else if (e.key === "Escape") {
+            hideParetoTooltip();
           }
         });
       });
@@ -1789,6 +1545,11 @@
       opts.restoreSortFocus ||
       (activeEl && activeEl.closest && activeEl.closest("#lb-thead button.sort-btn")
         ? activeEl.closest("#lb-thead button.sort-btn").getAttribute("data-sort")
+        : null);
+    const prevRowToggleKey =
+      opts.restoreRowFocus ||
+      (activeEl && activeEl.closest && activeEl.closest("#lb-tbody button.lb-row-toggle")
+        ? activeEl.closest("#lb-tbody button.lb-row-toggle").getAttribute("data-model-toggle")
         : null);
     closeAllTooltips();
 
@@ -1991,6 +1752,10 @@
         ? `/zh/models/${encodeURIComponent(baseModelKey)}`
         : `/models/${encodeURIComponent(baseModelKey)}`;
       const reportBadgeTitle = zh ? `打开 ${m.label} 独立评测档案与引用` : `Open ${m.label} report & citation page`;
+      const drawerId = `lb-drawer-${esc(m.key)}`;
+      const toggleAria = isOpen
+        ? (zh ? `收起 ${m.label} 详情` : `Collapse details for ${m.label}`)
+        : (zh ? `展开 ${m.label} 详情` : `Expand details for ${m.label}`);
       html += `<tr class="lb-row ${isOpen ? "selected-row" : ""}" data-model-row="${esc(m.key)}">
         <td class="left"><span class="rank-badge rank-${rk}">${rk}</span></td>
         <td class="left">
@@ -1999,7 +1764,7 @@
             <div class="model-cell-text">
               <span class="model-name">
                 <span class="model-dot ${isDm ? "model-dot-diamond" : ""}" style="background:${color}" aria-hidden="true"></span>
-                <span>${esc(m.label)}</span>${editionBadgeHtml}<a class="model-row-report-link" href="${modelPageHref}" title="${esc(reportBadgeTitle)}">${zh ? "档案 ↗" : "Report ↗"}</a>
+                <button type="button" class="lb-row-toggle" data-model-toggle="${esc(m.key)}" aria-expanded="${isOpen ? "true" : "false"}"${isOpen ? ` aria-controls="${drawerId}"` : ""} aria-label="${esc(toggleAria)}"><span class="lb-row-caret" aria-hidden="true">▸</span><span>${esc(m.label)}</span></button>${editionBadgeHtml}<a class="model-row-report-link" href="${modelPageHref}" title="${esc(reportBadgeTitle)}">${zh ? "档案 ↗" : "Report ↗"}</a>
               </span>
               <span class="model-meta">${esc(tag)}</span>
             </div>
@@ -2114,7 +1879,7 @@
               )}</span>`
             : "";
 
-        html += `<tr class="dna-row"><td colspan="${cols.length}">
+        html += `<tr class="dna-row" id="${drawerId}"><td colspan="${cols.length}">
           <div class="dna-box">
             <div>
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
@@ -2191,6 +1956,15 @@
           state.sortDir = "desc";
         }
         renderTable({ restoreSortFocus: k });
+        const colObj = cols.find((c) => c.k === k);
+        const colLabel = colObj ? colObj.label : k;
+        const dirTxt =
+          state.sortDir === "asc"
+            ? (zh ? "升序" : "ascending")
+            : (zh ? "降序" : "descending");
+        announceLeaderboard(
+          zh ? `排行榜已按 ${colLabel} ${dirTxt}排列。` : `Leaderboard sorted by ${colLabel}, ${dirTxt}.`
+        );
       });
     });
 
@@ -2235,22 +2009,53 @@
 
     if (prevSortKey) {
       const nextSortBtn = thead.querySelector(`button.sort-btn[data-sort="${prevSortKey}"]`);
-      if (nextSortBtn) {
+      if (nextSortBtn && typeof nextSortBtn.focus === "function") {
         nextSortBtn.focus({ preventScroll: true });
       }
     }
-    tbody.querySelectorAll("tr[data-model-row]").forEach((tr) => {
-      tr.addEventListener("click", (e) => {
-        if (e && e.target && typeof e.target.closest === "function" && e.target.closest("a")) {
-          return;
-        }
-        const k = tr.getAttribute("data-model-row");
-        state.expandedKey = state.expandedKey === k ? null : k;
-        state.highlightedKey = state.expandedKey;
-        renderTable();
-        renderPareto();
+    if (prevRowToggleKey && typeof tbody.querySelector === "function") {
+      const safeRowKey =
+        typeof CSS !== "undefined" && typeof CSS.escape === "function"
+          ? CSS.escape(prevRowToggleKey)
+          : String(prevRowToggleKey).replace(/["\\]/g, "\\$&");
+      const nextToggleBtn = tbody.querySelector(`button.lb-row-toggle[data-model-toggle="${safeRowKey}"]`);
+      if (nextToggleBtn && typeof nextToggleBtn.focus === "function") {
+        nextToggleBtn.focus({ preventScroll: true });
+      }
+    }
+    const toggleModelDrawer = (k, { restoreRowFocus = false } = {}) => {
+      const nextExpanded = state.expandedKey === k ? null : k;
+      state.expandedKey = nextExpanded;
+      state.highlightedKey = state.expandedKey;
+      renderTable(restoreRowFocus ? { restoreRowFocus: k } : {});
+      renderPareto();
+      const targetModel = filteredModels.find((m) => m.key === k);
+      if (targetModel) {
+        announceLeaderboard(
+          nextExpanded
+            ? (zh ? `已展开 ${targetModel.label} 详情。` : `Expanded details for ${targetModel.label}.`)
+            : (zh ? `已收起 ${targetModel.label} 详情。` : `Collapsed details for ${targetModel.label}.`)
+        );
+      }
+    };
+    if (typeof tbody.querySelectorAll === "function") {
+      tbody.querySelectorAll("button.lb-row-toggle").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+          toggleModelDrawer(btn.getAttribute("data-model-toggle"), { restoreRowFocus: true });
+        });
       });
-    });
+      tbody.querySelectorAll("tr[data-model-row]").forEach((tr) => {
+        tr.addEventListener("click", (e) => {
+          if (e && e.target && typeof e.target.closest === "function") {
+            if (e.target.closest("a") || e.target.closest("button.lb-row-toggle")) {
+              return;
+            }
+          }
+          toggleModelDrawer(tr.getAttribute("data-model-row"));
+        });
+      });
+    }
   }
 
   let controlsBound = false;
@@ -2300,33 +2105,42 @@
     xaxisControl = initSegmentedControl("#xaxis-tabs", {
       valueAttr: "data-xaxis",
       initialValue: state.xAxis,
-      onChange: (val) => {
+      onChange: (val, btn) => {
         state.xAxis = val;
         renderPareto();
+        const zh = isZh();
+        const lbl = btn && btn.textContent ? btn.textContent.trim() : val;
+        announceLeaderboard(zh ? `图表横轴已切换为 ${lbl}。` : `Chart X-axis changed to ${lbl}.`);
       },
     });
 
     initSegmentedControl("#split-tabs", {
       valueAttr: "data-split",
       initialValue: state.split,
-      onChange: (val) => {
+      onChange: (val, btn) => {
         state.split = val;
         state.sortKey = "delta_v";
         state.sortDir = "desc";
         renderTable();
         renderPareto();
+        const zh = isZh();
+        const lbl = btn && btn.textContent ? btn.textContent.trim() : val;
+        announceLeaderboard(zh ? `基准切片已切换为 ${lbl}。` : `Benchmark split changed to ${lbl}.`);
       },
     });
 
     protocolControl = initSegmentedControl("#protocol-tabs", {
       valueAttr: "data-protocol",
       initialValue: state.protocol,
-      onChange: (val) => {
+      onChange: (val, btn) => {
         state.protocol = val;
         state.expandedKey = null;
         state.highlightedKey = null;
         renderTable();
         renderPareto();
+        const zh = isZh();
+        const lbl = btn && btn.textContent ? btn.textContent.trim() : val;
+        announceLeaderboard(zh ? `评测协议已筛选为 ${lbl}。` : `Evaluation protocol filtered to ${lbl}.`);
       },
     });
 
@@ -2340,6 +2154,12 @@
           state.sortDir = "desc";
         }
         renderTable();
+        const zh = isZh();
+        announceLeaderboard(
+          state.showAdvanced
+            ? (zh ? "已显示全部诊断指标列。" : "All diagnostic metric columns shown.")
+            : (zh ? "已切换为仅显示核心指标列。" : "Showing core metric columns only.")
+        );
       });
     }
 
@@ -2354,15 +2174,14 @@
       if (e.key === "Escape") {
         if (activeTipWrap) closeAllTooltips();
         const paretoTt = document.getElementById("pareto-tooltip");
-        if (paretoTt && paretoTt.classList.contains("visible")) {
-          paretoTt.classList.remove("visible");
-          if (paretoTt.dataset) delete paretoTt.dataset.pinnedKey;
+        if (paretoTt && paretoTt.classList && paretoTt.classList.contains("visible")) {
+          hideParetoTooltip();
         }
       }
     });
 
     document.addEventListener("click", (e) => {
-      if (activeTipWrap && !e.target.closest(".tip-wrap")) {
+      if (activeTipWrap && e.target && typeof e.target.closest === "function" && !e.target.closest(".tip-wrap")) {
         closeAllTooltips();
       }
       const paretoTt = document.getElementById("pareto-tooltip");
@@ -2370,10 +2189,11 @@
         paretoTt &&
         paretoTt.dataset &&
         paretoTt.dataset.pinnedKey &&
-        (!e.target || typeof e.target.closest !== "function" || !e.target.closest(".pareto-node"))
+        (!e.target ||
+          typeof e.target.closest !== "function" ||
+          (!e.target.closest(".pareto-node") && !e.target.closest("#pareto-tooltip")))
       ) {
-        paretoTt.classList.remove("visible");
-        delete paretoTt.dataset.pinnedKey;
+        hideParetoTooltip();
       }
     });
   }
@@ -2401,7 +2221,6 @@
       ],
       onSuccess: (data) => {
         DATA = data;
-        hydrateHeroKpis();
         syncProtocolTabs();
         bindControlsOnce();
         renderPareto();
@@ -2413,9 +2232,6 @@
 
   window.SPOF_LEADERBOARD_UTILS = {
     RMB_PER_USD,
-    LABEL_BOX_H,
-    LABEL_TITLE_OFFSET_Y,
-    MARKER_OBSTACLE_PAD,
     getProviderBrand,
     renderProviderLogo,
     niceBounds,
@@ -2425,12 +2241,9 @@
     fmtCostTitle,
     fmtTokens,
     fmtCacheHit,
-    shortChartLabel,
-    estimateLabelWidth,
-    computeMarkerRadius,
+    estimateTextWidth,
     computeParetoFrontier,
     placeLandmarkPills,
-    placeParetoLabels,
   };
 
   document.addEventListener("DOMContentLoaded", () => {

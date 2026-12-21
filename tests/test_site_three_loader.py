@@ -207,33 +207,40 @@ def test_spof_three_loader_source_is_readable_and_well_structured() -> None:
 
 
 def test_spof_three_js_and_styles_preserve_security_and_runtime_wins() -> None:
-    """spof-three.js and styles.css must preserve PR #4 security, PR #15 perf wins, and PR #25 WebGL cleanup."""
+    """spof-three.js, spof-three-loader.js, and styles.css must preserve security, perf wins, and deduplicated 3D helpers."""
     src = THREE_JS.read_text(encoding="utf-8")
+    loader_src = LOADER_JS.read_text(encoding="utf-8")
     css = STYLES_CSS.read_text(encoding="utf-8")
 
     # PR #4 security fixes
     assert "window.SPOF.esc" in src
     assert "window.SPOF.safeColor" in src
 
-    # PR #25 memoized hasWebGL + WEBGL_lose_context cleanup, and removal of eager bootstrap / hero WebGL
-    assert "cachedWebGL" in src
-    assert 'getExtension("WEBGL_lose_context")' in src
-    assert "loseContext()" in src
+    # Shared memoized hasWebGL + WEBGL_lose_context + render loop live once in spof-three-loader.js
+    assert 'from "./spof-three-loader.js"' in src
+    assert "createStageRenderLoop" in src
+    assert "export { hasWebGL }" in src
+    assert "cachedWebGL" in loader_src
+    assert 'getExtension("WEBGL_lose_context")' in loader_src
+    assert "loseContext()" in loader_src
+    assert "createStageRenderLoop" in loader_src
+    assert "ResizeObserver" in loader_src
+    assert "IntersectionObserver" in loader_src
+    assert "document.hidden" in loader_src
+
+    # spof-three.js omits duplicate matchMedia/WebGL/observer loops and eager bootstrap
+    assert "matchMedia(" not in src
     assert "DOMContentLoaded" not in src
     assert "initHeroAmbientLattice" not in src
     assert "initCapabilitySpace3D" not in src
 
-    # PR #15 runtime wins: cached matchMedia, translate3d labels, ResizeObserver, pointerdown button guard
-    assert len(re.findall(r"matchMedia\(", src)) == 1
-    assert 'addEventListener("change"' in src
+    # PR #15 runtime wins: translate3d labels, pointerdown button guard, hoverable Escape tooltip
     assert "translate3d(" in src
     assert "translate(-50%, -50%)" in src
-    assert "ResizeObserver" in src
-    assert "IntersectionObserver" in src
-    assert "document.hidden" in src
     assert 'closest("button")' in src
+    assert "Escape" in src
 
-    # Ensure .three-node-tag labels are never positioned via left/top in animate()
+    # Ensure .three-node-tag labels are never positioned via left/top in renderSceneFrame()
     assert "tag.style.left" not in src
     assert "tag.style.top" not in src
     assert "el.style.left" not in src

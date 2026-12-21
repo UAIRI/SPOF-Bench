@@ -499,3 +499,433 @@ const { loadJSON, withDataLoader } = sandbox.window.SPOF;
     assert out["attempts"] == 2
     assert out["successPayload"] == {"ok": True}
     assert out["finalHtml"] == "<p>Loaded</p>"
+
+
+JSC_BINARY = Path(
+    "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"
+)
+
+
+def _find_js_runtime() -> tuple[str, str] | None:
+    node = shutil.which("node")
+    if node:
+        return ("node", node)
+    if JSC_BINARY.is_file():
+        return ("jsc", str(JSC_BINARY))
+    return None
+
+
+def _run_js_script(script_body: str, tmp_path: Path) -> dict:
+    runtime = _find_js_runtime()
+    if runtime is None:
+        pytest.skip("Neither Node.js nor JavaScriptCore runtime is available")
+    _kind, binary = runtime
+    shim = r"""
+const __emit = typeof print === "function" ? print : console.log;
+if (typeof globalThis.console === "undefined") {
+  globalThis.console = { log: __emit, error: __emit, warn: __emit };
+}
+if (typeof globalThis.clearTimeout === "undefined") {
+  globalThis.clearTimeout = function () {};
+}
+if (typeof globalThis.setTimeout === "undefined") {
+  globalThis.setTimeout = function (fn) { Promise.resolve().then(fn); return 0; };
+}
+if (typeof globalThis.URLSearchParams === "undefined") {
+  globalThis.URLSearchParams = class URLSearchParams {
+    constructor(search = "") {
+      this._map = new Map();
+      const s = String(search || "").replace(/^\?/, "");
+      if (s) {
+        for (const part of s.split("&")) {
+          if (!part) continue;
+          const [k, v = ""] = part.split("=");
+          this._map.set(decodeURIComponent(k), decodeURIComponent(v));
+        }
+      }
+    }
+    has(k) { return this._map.has(k); }
+    get(k) { return this._map.has(k) ? this._map.get(k) : null; }
+    set(k, v) { this._map.set(String(k), String(v)); }
+    delete(k) { this._map.delete(String(k)); }
+    toString() {
+      return [...this._map.entries()]
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+        .join("&");
+    }
+  };
+}
+if (typeof globalThis.URL === "undefined") {
+  globalThis.URL = class URL {
+    constructor(href) {
+      const str = String(href || "http://localhost/");
+      const qIdx = str.indexOf("?");
+      const hIdx = str.indexOf("#");
+      this.href = str;
+      this.search = qIdx >= 0 ? str.slice(qIdx, hIdx >= 0 && hIdx > qIdx ? hIdx : undefined) : "";
+      this.hash = hIdx >= 0 ? str.slice(hIdx) : "";
+      this.pathname = "/";
+      this.searchParams = new URLSearchParams(this.search);
+    }
+    toString() {
+      const qs = this.searchParams.toString();
+      return `http://localhost${this.pathname}${qs ? `?${qs}` : ""}${this.hash}`;
+    }
+  };
+}
+if (typeof globalThis.CustomEvent === "undefined") {
+  globalThis.CustomEvent = class CustomEvent {
+    constructor(type, init) {
+      this.type = type;
+      this.detail = init && init.detail;
+    }
+  };
+}
+"""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    driver_path = tmp_path / "driver.js"
+    driver_path.write_text(shim + "\n" + script_body, encoding="utf-8")
+    proc = subprocess.run([binary, str(driver_path)], capture_output=True, text=True)
+    assert proc.returncode == 0, f"JS driver failed:\n{proc.stderr}\n{proc.stdout}"
+    lines = [line for line in proc.stdout.splitlines() if line.strip()]
+    assert lines, f"JS driver produced no output (stderr={proc.stderr!r})"
+    return json.loads(lines[-1])
+
+
+def test_with_data_loader_preserves_ssr_during_hydration_and_recovers_on_error(
+    tmp_path: Path,
+) -> None:
+    """withDataLoader must keep prerendered SSR DOM visible during initial hydration while handling failures and retries."""
+    common_src = COMMON_JS.read_text(encoding="utf-8")
+    script = f"""
+const winListeners = {{}};
+
+function makeContainer(tag = "DIV", initialHtml = "", initialClasses = []) {{
+  let html = initialHtml;
+  let retryBtn = null;
+  const classes = new Set(initialClasses);
+  return {{
+    tagName: tag,
+    children: initialHtml ? [{{ classList: {{ contains() {{ return false; }} }} }}] : [],
+    classList: {{
+      add(c) {{ classes.add(c); }},
+      remove(c) {{ classes.delete(c); }},
+      contains(c) {{ return classes.has(c); }},
+      toggle(c, f) {{
+        const on = f === undefined ? !classes.has(c) : Boolean(f);
+        if (on) classes.add(c); else classes.delete(c);
+        return on;
+      }},
+    }},
+    get innerHTML() {{ return html; }},
+    set innerHTML(v) {{
+      html = String(v);
+      this.children = html.trim() ? [{{ classList: {{ contains(c) {{ return html.includes(c); }} }} }}] : [];
+      retryBtn = html.includes("data-spof-retry") ? {{
+        disabled: false,
+        textContent: "",
+        _listeners: [],
+        addEventListener(e, fn) {{ if (e === "click") this._listeners.push(fn); }},
+        click() {{ this._listeners.forEach((fn) => fn()); }},
+      }} : null;
+    }},
+    get textContent() {{ return html.replace(/<[^>]+>/g, ""); }},
+    querySelector(sel) {{
+      if (sel === "[data-spof-retry]") return retryBtn;
+      return null;
+    }},
+  }};
+}}
+
+const ssrTarget = makeContainer("DIV", "<svg><text>SSR Chart</text></svg>", ["card"]);
+const ssrSibling = makeContainer("DIV", "<button>Filter</button>");
+const errTarget = makeContainer("DIV", "<p>SSR Briefing</p>", ["card"]);
+const errSibling = makeContainer("DIV", "<button>Case</button>");
+
+const byId = {{
+  "ssr-target": ssrTarget,
+  "ssr-sibling": ssrSibling,
+  "err-target": errTarget,
+  "err-sibling": errSibling,
+}};
+
+globalThis.window = {{
+  SPOF_I18N: {{
+    t(k, fb) {{ return fb || k; }},
+  }},
+  addEventListener(evt, fn) {{
+    winListeners[evt] = winListeners[evt] || [];
+    winListeners[evt].push(fn);
+  }},
+}};
+globalThis.document = {{
+  getElementById(id) {{ return byId[id] || null; }},
+  querySelector(sel) {{ return sel.startsWith("#") ? byId[sel.slice(1)] || null : null; }},
+  querySelectorAll() {{ return []; }},
+  addEventListener() {{}},
+}};
+
+{common_src}
+
+const {{ withDataLoader }} = window.SPOF;
+
+(async () => {{
+  // Case 1: SSR hydration succeeds without blanking/hiding prerendered DOM
+  let resolveHydration;
+  const loaderOk = withDataLoader({{
+    fetcher: () => new Promise((r) => {{ resolveHydration = r; }}),
+    targets: [{{ target: "#ssr-target", variant: "card" }}],
+    hideWhileUnavailable: ["#ssr-sibling"],
+    stripCardClassesOn: ["#ssr-target"],
+    onSuccess: () => {{ ssrTarget.innerHTML = "<svg><text>Hydrated Chart</text></svg>"; }},
+  }});
+  const runOkPromise = loaderOk.run();
+  const ssrHtmlWhileLoading = ssrTarget.innerHTML;
+  const ssrCardKeptWhileLoading = ssrTarget.classList.contains("card");
+  const ssrSiblingHiddenWhileLoading = ssrSibling.classList.contains("spof-load-hidden");
+
+  // spof:langchange during initial SSR hydration must not overwrite SSR with spinner
+  (winListeners["spof:langchange"] || []).forEach((fn) => fn());
+  const ssrHtmlAfterLangChangeWhileLoading = ssrTarget.innerHTML;
+
+  resolveHydration({{ ok: true }});
+  await runOkPromise;
+  const ssrHtmlAfterSuccess = ssrTarget.innerHTML;
+
+  // Case 2: SSR hydration fails -> hides siblings, strips card class, renders error; retry shows spinner -> recovers
+  let attempt = 0;
+  let resolveRetry;
+  const loaderErr = withDataLoader({{
+    fetcher: () => {{
+      attempt += 1;
+      if (attempt === 1) return Promise.reject(new Error("Network down"));
+      return new Promise((r) => {{ resolveRetry = r; }});
+    }},
+    targets: [{{ target: "#err-target", variant: "card" }}],
+    hideWhileUnavailable: ["#err-sibling"],
+    stripCardClassesOn: ["#err-target"],
+    onSuccess: () => {{ errTarget.innerHTML = "<p>Recovered</p>"; }},
+  }});
+  await loaderErr.run();
+  const errHasAlert = errTarget.innerHTML.includes('role="alert"');
+  const errCardStrippedOnError = !errTarget.classList.contains("card");
+  const errSiblingHiddenOnError = errSibling.classList.contains("spof-load-hidden");
+
+  // Retry from error state MUST show loading spinner
+  errTarget.querySelector("[data-spof-retry]").click();
+  const retryShowsSpinner =
+    errTarget.innerHTML.includes("spof-load-state") &&
+    errTarget.innerHTML.includes("spof-spinner");
+  resolveRetry({{ ok: true }});
+  for (let i = 0; i < 8; i += 1) await Promise.resolve();
+  const errHtmlAfterRetry = errTarget.innerHTML;
+  const errCardRestored = errTarget.classList.contains("card");
+  const errSiblingRestored = !errSibling.classList.contains("spof-load-hidden");
+
+  __emit(JSON.stringify({{
+    ssrHtmlWhileLoading,
+    ssrCardKeptWhileLoading,
+    ssrSiblingHiddenWhileLoading,
+    ssrHtmlAfterLangChangeWhileLoading,
+    ssrHtmlAfterSuccess,
+    errHasAlert,
+    errCardStrippedOnError,
+    errSiblingHiddenOnError,
+    retryShowsSpinner,
+    errHtmlAfterRetry,
+    errCardRestored,
+    errSiblingRestored,
+  }}));
+}})();
+"""
+    out = _run_js_script(script, tmp_path / "ssr")
+    assert out["ssrHtmlWhileLoading"] == "<svg><text>SSR Chart</text></svg>"
+    assert out["ssrCardKeptWhileLoading"] is True
+    assert out["ssrSiblingHiddenWhileLoading"] is False
+    assert (
+        out["ssrHtmlAfterLangChangeWhileLoading"] == "<svg><text>SSR Chart</text></svg>"
+    )
+    assert out["ssrHtmlAfterSuccess"] == "<svg><text>Hydrated Chart</text></svg>"
+    assert out["errHasAlert"] is True
+    assert out["errCardStrippedOnError"] is True
+    assert out["errSiblingHiddenOnError"] is True
+    assert out["retryShowsSpinner"] is True
+    assert out["errHtmlAfterRetry"] == "<p>Recovered</p>"
+    assert out["errCardRestored"] is True
+    assert out["errSiblingRestored"] is True
+
+
+def test_i18n_aria_contract_alt_and_single_pass_apply_dom(tmp_path: Path) -> None:
+    """Verify 15 aria.* EN/ZH keys, [data-i18n-alt], single-pass applyDOM, and initial no-op DOM skip."""
+    i18n_src = I18N_JS.read_text(encoding="utf-8")
+    expected_aria_keys = [
+        "aria.heroXrayTabs",
+        "aria.heroXraySvg",
+        "aria.protocolTabs",
+        "aria.splitTabs",
+        "aria.xaxisTabs",
+        "aria.paretoChart",
+        "aria.paretoScroll",
+        "aria.meth3dTabs",
+        "aria.pairFilterTabs",
+        "aria.klineModeTabs",
+        "aria.klineChart",
+        "aria.playStepper",
+        "aria.noteThumb1",
+        "aria.noteThumb2",
+        "aria.noteThumb3",
+    ]
+    script = f"""
+const expectedKeys = {json.dumps(expected_aria_keys)};
+
+function makeMockEl(attrs = {{}}, text = "") {{
+  const map = {{ ...attrs }};
+  let _text = text;
+  let textWrites = 0;
+  let attrWrites = 0;
+  return {{
+    classList: {{ toggle() {{}} }},
+    get textContent() {{ return _text; }},
+    set textContent(v) {{ textWrites += 1; _text = String(v); }},
+    getAttribute(k) {{ return Object.prototype.hasOwnProperty.call(map, k) ? map[k] : null; }},
+    setAttribute(k, v) {{ attrWrites += 1; map[k] = String(v); }},
+    addEventListener() {{}},
+    _stats: () => ({{ textWrites, attrWrites, attrs: {{ ...map }}, text: _text }}),
+  }};
+}}
+
+function runInstance(search, htmlLang) {{
+  const docListeners = {{}};
+  const qsaCalls = [];
+  const imgEl = makeMockEl({{ "data-i18n-alt": "aria.noteThumb1", alt: "Context distraction optical contrast" }});
+  const textEl = makeMockEl({{ "data-i18n": "load.retry" }}, "Retry loading");
+  const langEnBtn = makeMockEl({{ "data-lang": "en", "aria-pressed": "true" }});
+  const langZhBtn = makeMockEl({{ "data-lang": "zh", "aria-pressed": "false" }});
+
+  globalThis.document = {{
+    documentElement: {{ lang: htmlLang }},
+    body: {{ getAttribute() {{ return null; }} }},
+    title: "",
+    querySelector() {{ return null; }},
+    querySelectorAll(sel) {{
+      qsaCalls.push(sel);
+      if (sel === ".lang-btn") return [langEnBtn, langZhBtn];
+      if (sel.includes("[data-i18n-alt]")) return [imgEl, textEl];
+      return [];
+    }},
+    addEventListener(evt, fn) {{ (docListeners[evt] = docListeners[evt] || []).push(fn); }},
+  }};
+  globalThis.window = {{
+    location: {{ search, href: "https://spof-bench.uairi.org/" + search }},
+    localStorage: {{ getItem() {{ return null; }}, setItem() {{}} }},
+    addEventListener() {{}},
+    dispatchEvent() {{}},
+  }};
+  globalThis.localStorage = window.localStorage;
+  globalThis.history = {{ replaceState() {{}} }};
+
+  const fn = new Function({json.dumps(i18n_src)});
+  fn();
+
+  for (const cb of docListeners.DOMContentLoaded || []) cb();
+  const qsaAfterDomReady = [...qsaCalls];
+  const imgAfterDomReady = imgEl._stats();
+  const textAfterDomReady = textEl._stats();
+
+  qsaCalls.length = 0;
+  window.SPOF_I18N.setLang("zh");
+  const qsaAfterSetZh = [...qsaCalls];
+  const imgAfterZh = imgEl._stats();
+  const textAfterZh = textEl._stats();
+
+  const dict = window.SPOF_I18N.DICT;
+  const missingEn = expectedKeys.filter((k) => !dict.en[k]);
+  const missingZh = expectedKeys.filter((k) => !dict.zh[k]);
+  const noteThumbs = {{
+    en: [dict.en["aria.noteThumb1"], dict.en["aria.noteThumb2"], dict.en["aria.noteThumb3"]],
+    zh: [dict.zh["aria.noteThumb1"], dict.zh["aria.noteThumb2"], dict.zh["aria.noteThumb3"]],
+  }};
+
+  return {{
+    qsaAfterDomReady,
+    imgAfterDomReady,
+    textAfterDomReady,
+    qsaAfterSetZh,
+    imgAfterZh,
+    textAfterZh,
+    missingEn,
+    missingZh,
+    noteThumbs,
+  }};
+}}
+
+const matched = runInstance("", "en");
+const mismatched = runInstance("?lang=zh", "en");
+__emit(JSON.stringify({{ matched, mismatched }}));
+"""
+    out = _run_js_script(script, tmp_path / "i18n_opt")
+    m = out["matched"]
+    assert m["missingEn"] == []
+    assert m["missingZh"] == []
+    assert m["noteThumbs"]["en"] == [
+        "Context distraction optical contrast",
+        "Fast System-1 vs slow System-2 routing",
+        "Diagnosis to action network fracture",
+    ]
+    assert m["noteThumbs"]["zh"] == [
+        "上下文干扰与光学对比示意图",
+        "快思考系统一与慢思考系统二路由对比示意图",
+        "诊断到行动的网络断裂示意图",
+    ]
+
+    # When initial <html lang="en"> matches currentLang "en", DOMContentLoaded skips attribute pass
+    assert not any("[data-i18n" in sel for sel in m["qsaAfterDomReady"])
+    assert m["imgAfterDomReady"]["attrWrites"] == 0
+    assert m["textAfterDomReady"]["textWrites"] == 0
+
+    # setLang("zh") performs a single combined attribute querySelectorAll and updates alt & text
+    attr_queries = [s for s in m["qsaAfterSetZh"] if "[data-i18n" in s]
+    assert len(attr_queries) == 1
+    assert "[data-i18n-alt]" in attr_queries[0]
+    assert m["imgAfterZh"]["attrs"]["alt"] == "上下文干扰与光学对比示意图"
+    assert m["textAfterZh"]["text"] == "重新加载"
+
+    # When initial <html lang="en"> mismatches ?lang=zh, DOMContentLoaded runs full applyDOM()
+    mm = out["mismatched"]
+    assert len([s for s in mm["qsaAfterDomReady"] if "[data-i18n" in s]) == 1
+    assert mm["imgAfterDomReady"]["attrs"]["alt"] == "上下文干扰与光学对比示意图"
+
+
+def test_show_toast_sets_polite_status_live_region(tmp_path: Path) -> None:
+    """showToast must ensure #spof-toast exposes role='status' and aria-live='polite'."""
+    common_src = COMMON_JS.read_text(encoding="utf-8")
+    script = f"""
+const attrs = {{}};
+const classes = new Set();
+const toastEl = {{
+  id: "spof-toast",
+  textContent: "",
+  classList: {{
+    add(c) {{ classes.add(c); }},
+    remove(c) {{ classes.delete(c); }},
+    contains(c) {{ return classes.has(c); }},
+  }},
+  getAttribute(k) {{ return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; }},
+  setAttribute(k, v) {{ attrs[k] = String(v); }},
+}};
+globalThis.window = {{ addEventListener() {{}} }};
+globalThis.document = {{
+  body: {{ appendChild() {{}} }},
+  getElementById(id) {{ return id === "spof-toast" ? toastEl : null; }},
+  querySelectorAll() {{ return []; }},
+  addEventListener() {{}},
+}};
+{common_src}
+window.SPOF.showToast("Link copied");
+__emit(JSON.stringify({{ attrs, text: toastEl.textContent, visible: toastEl.classList.contains("show") }}));
+"""
+    out = _run_js_script(script, tmp_path / "toast")
+    assert out["attrs"]["role"] == "status"
+    assert out["attrs"]["aria-live"] == "polite"
+    assert out["text"] == "Link copied"
+    assert out["visible"] is True
