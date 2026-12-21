@@ -212,7 +212,7 @@ spof-bench-report diff \
 | **Mini v0.7.0** | `artifacts/forkbench_mini_v0.7.json` | 42 au total (**12 Base smoke**) | `b9cf9a011101c9d0a79c98b1d5e4423daadf5f4e89a42f465b12789d2109312f` |
 | **Clean 4×T0 Contrôle** | `artifacts/forkbench_core_clean4t0_32_v0.7.json` | 32 | `20c0e1844ea3557e9a0e95abba055951204af60351c39cd4cd04d6fb18777c18` |
 
-Les packs `v0.7.x` sont figés dans le scénario de disponibilité IT (`Skin A`) afin de garantir la reproductibilité permanente du classement. Utilisez `--pack core_stress` pour les tests de stress contrefactuel, sabotage et KPI. Les évolutions prévues pour `v0.8` (chaîne logistique physique `Skin B`, topologies de pannes corrélées et valorisation CRN découplée) seront publiées dans une nouvelle série versionnée.
+Les packs `v0.7.x` sont figés dans le scénario de disponibilité IT (`Skin A`) afin de garantir la reproductibilité permanente du classement. Utilisez `--pack core_stress --groups all` pour les tests de stress contrefactuel, sabotage et KPI. Les évolutions prévues pour `v0.8` (chaîne logistique physique `Skin B`, topologies de pannes corrélées et valorisation CRN découplée) seront publiées dans une nouvelle série versionnée.
 
 ---
 
@@ -244,7 +244,7 @@ SPOF-Bench/
 
 Consultez [docs/submission_guide.md](docs/submission_guide.md) et [CONTRIBUTING.md](CONTRIBUTING.md) pour les instructions complètes.
 
-1. Voie publique (PR vérifiée par replay) : exécutez `core` avec `--groups base` via `spof-bench`, `spof-bench-dm` ou Inspect AI. Lancez ensuite `spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json` (ou `--eval logs/<run>.eval` pour Inspect AI) pour vérifier la parité `0.0000` et la confidentialité, puis ouvrez une Pull Request avec ce fichier.
+1. Voie publique (PR vérifiée par replay) : exécutez `core` avec `--groups base` via `spof-bench`, `spof-bench-dm --interactive` ou Inspect AI. Lancez ensuite `spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json` (ou `--eval logs/<run>.eval` pour Inspect AI) pour vérifier la parité `0.0000` et la confidentialité, puis ouvrez une Pull Request avec ce fichier.
 2. Jeu privé hors distribution (Held-Out) : ouvrez une issue via le modèle [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) pour une vérification côté serveur sur des vocabulaires et graines non publiés (`50,000–59,999`).
 
 ---

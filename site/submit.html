@@ -29,7 +29,7 @@
     "about": { "@id": "https://spof-bench.uairi.org/#dataset" },
     "step": [
       { "@type": "HowToStep", "position": 1, "name": "Install spof-bench and set API key", "text": "Install with pip install \"spof-bench[inspect]\" (or pip install spof-bench) and export your provider API key (OPENAI_API_KEY, OPENROUTER_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, or TYPESAFE_API_KEY)." },
-      { "@type": "HowToStep", "position": 2, "name": "Run evaluation", "text": "Execute inspect eval spof_bench/spofbench_mini_v07 (12 games), inspect eval spof_bench/spofbench_core_v07 (64 games), or inspect eval spof_bench/spofbench_core_stress_v07, or run spof-bench / spof-bench-dm (transcripts, checkpoints, and outputs are saved under logs/ by default)." },
+      { "@type": "HowToStep", "position": 2, "name": "Run evaluation", "text": "Execute inspect eval spof_bench/spofbench_mini_v07 (12 games), inspect eval spof_bench/spofbench_core_v07 (64 games), or inspect eval spof_bench/spofbench_core_stress_v07, or run spof-bench / spof-bench-dm --interactive (transcripts, checkpoints, and outputs are saved under logs/ by default; continue interrupted runs with --resume and summarize or compare logs locally with spof-bench-report)." },
       { "@type": "HowToStep", "position": 3, "name": "Verify offline replay parity and export submission", "text": "Run spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/your-model.submission.json (or pass logs/<run>.eval for Inspect AI logs) to confirm 0.0000 score parity, privacy cleanliness, and export a compact submission." },
       { "@type": "HowToStep", "position": 4, "name": "Submit leaderboard pull request", "text": "Open a pull request on GitHub committing only results/submissions/your-model.submission.json (do not commit raw transcripts or checkpoint files) for automated CI verification." }
     ]
@@ -248,6 +248,9 @@
             <pre id="cmd-dm" class="code-block">spof-bench-dm --provider openrouter --model perplexity/pplx-decider-v1.2 --interactive --pack core --groups base --workers 8</pre>
           </div>
         </div>
+        <p class="submit-prereq" style="margin-top:12px;" data-i18n="sub.resumeNote">
+          Interrupted runs can be continued with --resume; summarize or compare logs locally with spof-bench-report.
+        </p>
       </div>
     </section>
 
@@ -380,11 +383,11 @@
         <div class="card card-pad">
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;align-items:center;">
             <span style="font-size:12.5px;font-weight:500;color:var(--text-color-kumo-subtle);" data-i18n="sub.presets">Price presets:</span>
-            <button class="btn btn-sm" data-preset="qwen4_max">Qwen4-Max (¥10 / ¥30)</button>
-            <button class="btn btn-sm" data-preset="glm_54">GLM-5.4 (¥8 / ¥28)</button>
-            <button class="btn btn-sm" data-preset="qwen4_35b">Qwen4-35B-A3B (¥0.4 / ¥2.4)</button>
-            <button class="btn btn-sm" data-preset="usd_low" data-i18n="sub.pre.usdLow">Low-Cost USD ($2 / $10)</button>
-            <button class="btn btn-sm" data-preset="usd_standard" data-i18n="sub.pre.usdStd">Standard USD ($3 / $15)</button>
+            <button type="button" class="btn btn-sm" data-preset="qwen4_max">Qwen4-Max (¥10 / ¥30)</button>
+            <button type="button" class="btn btn-sm" data-preset="glm_54">GLM-5.4 (¥8 / ¥28)</button>
+            <button type="button" class="btn btn-sm" data-preset="qwen4_35b">Qwen4-35B-A3B (¥0.4 / ¥2.4)</button>
+            <button type="button" class="btn btn-sm" data-preset="usd_low" data-i18n="sub.pre.usdLow">Low-Cost USD ($2 / $10)</button>
+            <button type="button" class="btn btn-sm" data-preset="usd_standard" data-i18n="sub.pre.usdStd">Standard USD ($3 / $15)</button>
           </div>
 
           <div class="form-grid">
@@ -413,15 +416,15 @@
             </div>
             <div class="field">
               <label for="est-in" data-i18n="sub.f.in">Uncached input (/ 1M tok)</label>
-              <input id="est-in" type="number" step="0.1" value="10.0" />
+              <input id="est-in" type="number" min="0" step="0.1" value="10.0" />
             </div>
             <div class="field">
               <label for="est-cache" data-i18n="sub.f.cache">Cached input (/ 1M tok)</label>
-              <input id="est-cache" type="number" step="0.05" value="2.0" />
+              <input id="est-cache" type="number" min="0" step="0.05" value="2.0" />
             </div>
             <div class="field">
               <label for="est-out" data-i18n="sub.f.out">Output + reasoning (/ 1M tok)</label>
-              <input id="est-out" type="number" step="0.1" value="30.0" />
+              <input id="est-out" type="number" min="0" step="0.1" value="30.0" />
             </div>
             <div class="field">
               <label for="est-hit" data-i18n="sub.f.hit">Expected cache hit (%)</label>

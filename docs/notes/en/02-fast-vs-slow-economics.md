@@ -23,7 +23,7 @@ Place non-autoregressive, fast System-1 decision models onto the exact same trac
 
 Across SPOF-Bench's 64-game main leaderboard, the 27B open-weights decision model [Perplexity Decider V1.2](/models/pplx-decider-v1.2-dm) completes the entire benchmark for `$0.37`. It achieves `+$385.7k` in `Base ΔV`, virtually tying the `~$28.77` frontier reasoning LLM [Qwen4-Max](/models/qwen4-max) (separated by just `$0.6k`, `p = 0.988`), while taking first place across all 22 models in `Backup Selectivity`. Another decision model, [Clef 2](/models/clef-2-dm), spends only `$4.44` yet outperforms more than half of the tool-calling LLMs.
 
-This is not, however, a story of System-1 replacing System-2. At the very top of the leaderboard, the frontier reasoning model [Gemini 4 Neon](/models/gemini-4-neon) still leads `Perplexity Decider V1.2` by `+$139.6k` (raw paired `p = 0.0019`, `q_BH = 0.0031`, cross-protocol family `p_Holm_family = 0.083`, all-231-pairs `p_Holm_all = 0.153`). The real question is not who wins the headline score, but **what specific capabilities that 138x price premium actually buys.**
+This is not, however, a story of System-1 replacing System-2. At the very top of the leaderboard, the frontier reasoning model [Gemini 4 Neon](/models/gemini-4-neon) still leads `Perplexity Decider V1.2` by `+$139.6k` (raw paired `p = 0.0019`, `q_BH = 0.0029`, cross-protocol family `p_Holm_family = 0.083`, all-231-pairs `p_Holm_all = 0.153`). The real question is not who wins the headline score, but **what specific capabilities that 138x price premium actually buys.**
 
 ## Fair Comparison First: One Yardstick, No Backdoors for Decision Models
 
@@ -47,7 +47,7 @@ The table below extracts representative models along the Pareto frontier and key
 | 7 | [Meta Muse Ember 1.1](/models/meta-muse-ember-1.1) | Reasoning LLM | **`$0.00`** | `+$343.4k` | `+48.8pp` | **`47.7%`** | `+$263.5k` |
 | 8 | [DeepSeek-V4.1-Flash-1214](/models/deepseek-v4.1-flash-1214) | Reasoning LLM | `$7.08` | `+$338.4k` | `+51.9pp` | `27.6%` | `+$255.3k` |
 | 9 | [GPT-6.3-Astra (Med)](/models/gpt-6.3-astra) | Reasoning LLM | `$50.59` | `+$306.5k` | `+56.9pp` | `36.4%` | `+$218.5k` |
-| 10 | [Drex Max V2](/models/drex-max-v2-dm) | Decision Model | `$1.07` | `+$292.9k` | `+66.1pp` | `25.8%` | `+$273.3k` |
+| 10 | [Drex Max V2](/models/drex-max-v2-dm) | Decision Model | `$1.07` | `+$292.9k` | `+66.1pp` | `18.9%` | `+$273.3k` |
 | 12 | [Drex Max Finance](/models/drex-max-finance-dm) | Decision Model | `$0.96` | `+$249.4k` | `+61.2pp` | `23.0%` | `+$190.9k` |
 | 14 | [Gemini Decision 2](/models/gemini-decision-2-dm) | Decision Model | `$1.52` | `+$242.8k` | `+65.2pp` | `15.2%` | `+$218.5k` |
 | 15 | [Qwen4-35B-A3B](/models/qwen4-35b-a3b) | Reasoning LLM | `~$1.25` | `+$216.9k` | `+32.9pp` | `3.4%` | `+$133.0k` |

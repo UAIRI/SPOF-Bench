@@ -212,7 +212,7 @@ spof-bench-report diff \
 | **Mini v0.7.0** | `artifacts/forkbench_mini_v0.7.json` | 計 42 問（**スモーク Base 12 問**） | `b9cf9a011101c9d0a79c98b1d5e4423daadf5f4e89a42f465b12789d2109312f` |
 | **Clean 4×T0 対照** | `artifacts/forkbench_core_clean4t0_32_v0.7.json` | 32 問 | `20c0e1844ea3557e9a0e95abba055951204af60351c39cd4cd04d6fb18777c18` |
 
-`v0.7.x` パックは IT 可用性シナリオ（`Skin A`）で永久凍結されており、すべてのリーダーボード結果を再現できます。反事実ストレス・妨害・KPI 評価には `--pack core_stress` を利用してください。物理サプライチェーン版（`Skin B`）、相関障害トポロジー、分離型マルチピリオド CRN 評価を含む `v0.8` は別バージョンのパック系列として公開予定です。
+`v0.7.x` パックは IT 可用性シナリオ（`Skin A`）で永久凍結されており、すべてのリーダーボード結果を再現できます。反事実ストレス・妨害・KPI 評価には `--pack core_stress --groups all` を利用してください。物理サプライチェーン版（`Skin B`）、相関障害トポロジー、分離型マルチピリオド CRN 評価を含む `v0.8` は別バージョンのパック系列として公開予定です。
 
 ---
 
@@ -244,7 +244,7 @@ SPOF-Bench/
 
 詳細は [docs/submission_guide.md](docs/submission_guide.md) および [CONTRIBUTING.md](CONTRIBUTING.md) をご参照ください。
 
-1. 公開トラック（リプレイ検証済み PR）：`spof-bench`、`spof-bench-dm`、または Inspect AI で `core`（`--groups base`）を実行します。次に `spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json`（Inspect AI は `--eval logs/<run>.eval`）で誤差 `0.0000` とプライバシー検査を確認し、生成された提出ファイルで PR を作成してください。
+1. 公開トラック（リプレイ検証済み PR）：`spof-bench`、`spof-bench-dm --interactive`、または Inspect AI で `core`（`--groups base`）を実行します。次に `spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json`（Inspect AI は `--eval logs/<run>.eval`）で誤差 `0.0000` とプライバシー検査を確認し、生成された提出ファイルで PR を作成してください。
 2. 非公開ホールドアウト分割：[Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) テンプレートから Issue を作成すると、非公開語彙とシード（`50,000–59,999`）によるサーバー側検証を受けられます。
 
 ---

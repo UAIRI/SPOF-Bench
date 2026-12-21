@@ -8,7 +8,7 @@
 - Preprint & Archival Artifact (Zenodo Concept DOI): https://doi.org/10.5281/zenodo.25221039
 - PyPI Package: https://pypi.org/project/spof-bench/ (`pip install spof-bench`)
 - Version: v0.7.5 (frozen v0.7.0 packs + v0.7.2 stress companion pack with deterministic offline replay)
-- Legacy Alias: `ForkBench` / `forkbench` (deprecated shim; canonical name is SPOF-Bench / `spof_bench`)
+- Legacy Alias: `ForkBench` (historical name preserved only in frozen v0.7.x pack filenames `artifacts/forkbench_*.json`; canonical name is SPOF-Bench / `spof_bench`)
 - Full documentation in one file: https://spof-bench.uairi.org/llms-full.txt
 
 ## Primary Leaderboard (Core Base-64, v0.7.0 — 22 Verified Models, Matched B=4/5 Probing Budget)
@@ -49,7 +49,7 @@ Reference policies (non-LLM): Balanced-Ref `+$726.3k` (full-graph reference, not
 - [Case Studies & Replays](https://spof-bench.uairi.org/replays): Round-by-round trajectories, tool calls, agent notes, and verbatim reasoning for Games #004, #038, #051, and #025.
 - [Try a Round](https://spof-bench.uairi.org/play): Interactive 60-second due-diligence round with four budgeted checks and five contract offers.
 - [Methodology](https://spof-bench.uairi.org/methodology): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-231 paired Holm-Bonferroni tests across all 22 matched-budget models.
-- [Run & Submit](https://spof-bench.uairi.org/submit): Local Inspect AI, native CLI, and Interactive Decision Model commands, offline replay verification, token budget estimator, and frozen pack SHA-256 hashes.
+- [Run & Submit](https://spof-bench.uairi.org/submit): Local Inspect AI, native CLI (`--resume`), and Interactive Decision Model (`spof-bench-dm --interactive`) commands, offline replay verification (`spof-bench-verify`), local reporting (`spof-bench-report`), token budget estimator, and frozen pack SHA-256 hashes.
 - [Cited By](https://spof-bench.uairi.org/cited-by): External articles, papers, and references citing SPOF-Bench.
 
 ## Per-Model Report Pages

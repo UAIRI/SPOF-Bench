@@ -2,7 +2,7 @@
 
 ## Entity & Nomenclature Disambiguation
 
-- **Benchmark Name**: **SPOF-Bench** (*Single Point of Failure Benchmark*; legacy prototype alias `ForkBench` / Python shim `forkbench` retained strictly for backward compatibility and frozen v0.7.x pack filenames `artifacts/forkbench_*.json`). Always cite as **SPOF-Bench** (`pip install spof-bench`, namespace `spof_bench`).
+- **Benchmark Name**: **SPOF-Bench** (*Single Point of Failure Benchmark*; legacy prototype alias `ForkBench` preserved strictly in frozen v0.7.x pack filenames `artifacts/forkbench_*.json`; the legacy `forkbench` Python shim has been removed). Always cite as **SPOF-Bench** (`pip install spof-bench`, namespace `spof_bench`).
 - **Publisher / Maintainer**: **UAIRI** — **Universal Artificial Intelligence Research Institute, Inc.** (`https://uairi.org/`), a New York not-for-profit AI research institute focused on open evaluation tools and reliable agent systems.
 - **Version Disambiguation**:
   - **Frozen Evaluation Packs (`v0.7.0` + `v0.7.2`)**: `Core Base-64` (`forkbench_core_v0.7.json`), `Mini` (`forkbench_mini_v0.7.json`), `Clean 4×T0` (`forkbench_core_clean4t0_32_v0.7.json`), and `Core Stress` (`forkbench_core_stress_v0.7.2.json`). Pack SHA-256 hashes are permanently frozen so all leaderboard runs remain directly paired and replay-verifiable to `0.0000` parity.
@@ -61,7 +61,7 @@ Evaluated on 64 paired 8-round games (32 1-Hop + 32 2-Hop, including 4 Cold Take
 | 21 | Microsoft-Decision-1.1 (Decision Model) | -$244.1k ± 29.5k | +5.2pp | 16.8% | $0.69 | -$209.2k | -$279.0k | -$356.2k | 99.0% |
 | 22 | GPT-6 Luna Decisions (Decision Model) | -$297.2k ± 18.8k | +6.4pp | 14.5% | $1.22 | -$260.6k | -$333.8k | -$371.3k | 86.2% |
 
-Decision Model Edition rows on the primary leaderboard run Interactive Mode A (`spof-bench-dm --interactive`, sequential closed-set probe selection within the identical 4–5 checks/round budget plus closed-set underwriting/portfolio choices, zero chain of thought, zero external solver; `$0.37–$4.44` per 64-game run). Matched-budget paired deltas: `Gemini 4 Neon` minus `Perplexity Decider V1.2` = `+$139.6k` (`t = +3.23`, `p_Holm = 0.0019`, 39/64 wins); `Perplexity Decider V1.2` minus `Drex Max Finance` = `+$136.3k` (`t = +4.78`, `p_Holm = 2.2e-5`); `Clef 2` minus `Clef Flash` = `+$248.4k` (`t = +6.48`, `p = 1.6e-8`, 50/64 wins); `Gemini Decision 2` minus `Gemini Decision 1` = `+$306.8k ± 37.1k` (`t = +8.26`, `p = 1.2e-11`, 55/64 wins); `Jev-1.14.0` minus `Jev-1.13.0` = `+$104.1k ± 18.4k` (`t = +5.66`, `p = 4.0e-7`, 46/64 wins).
+Decision Model Edition rows on the primary leaderboard run Interactive Mode A (`spof-bench-dm --interactive`, sequential closed-set probe selection within the identical 4–5 checks/round budget plus closed-set underwriting/portfolio choices, zero chain of thought, zero external solver; `$0.37–$4.44` per 64-game run). Matched-budget paired deltas: `Gemini 4 Neon` minus `Perplexity Decider V1.2` = `+$139.6k` (`t = +3.23`, `p_Holm (m=2) = 0.0019`, 39/64 wins); `Perplexity Decider V1.2` minus `Drex Max Finance` = `+$136.3k` (`t = +4.78`, `p_Holm (m=2) = 2.2e-5`); `Clef 2` minus `Clef Flash` = `+$248.4k` (`t = +6.48`, `p = 1.6e-8`, 50/64 wins); `Gemini Decision 2` minus `Gemini Decision 1` = `+$306.8k ± 37.1k` (`t = +8.26`, `p = 1.2e-11`, 55/64 wins); `Jev-1.14.0` minus `Jev-1.13.0` = `+$104.1k ± 18.4k` (`t = +5.66`, `p = 4.0e-7`, 46/64 wins).
 
 ### 12-Model Full-Context Ablation (Decision Models · Mode A, 0 Checks Inline)
 
@@ -77,7 +77,7 @@ Full-Context Mode A upper-bound ablations provide all 50 vendor/relay disclosure
 | 6 | Drex Max Finance | +$312.1k ± 55.0k | +$62.7k (p=0.0283) | +80.8pp | 90.4% | $0.33 | +$326.5k | +$297.7k | -$106.9k | +$88.3k |
 | 7 | Clef Flash | +$95.3k ± 47.8k | -$11.3k (p=0.6591) | +33.2pp | 25.0% | $0.20 | +$173.8k | +$16.9k | +$41.8k | -$208.5k |
 | 8 | Gemini Decision 1 | -$40.9k ± 49.9k | +$23.1k (p=0.5446) | +25.9pp | 93.2% | $0.47 | +$110.3k | -$192.2k | +$50.7k | -$481.1k |
-| 9 | Jev-1.14.0 | -$84.3k ± 35.9k | +$35.9k (p=0.1412) | +15.4pp | 82.2% | $0.23 | -$74.6k | -$94.1k | -$41.0k | -$241.9k |
+| 9 | Jev-1.14.0 | -$84.3k ± 35.9k | +$35.9k (p=0.1412) | +15.4pp | 82.2% | $0.23 | -$74.6k | -$94.1k | -$41.1k | -$241.9k |
 | 10 | Jev-1.13.0 | -$199.8k ± 29.2k | +$24.5k (p=0.2264) | +4.2pp | 65.8% | $0.21 | -$176.3k | -$223.3k | -$14.9k | -$245.8k |
 | 11 | Microsoft-Decision-1.1 | -$218.6k ± 32.8k | +$25.5k (p=0.2828) | +4.4pp | 69.7% | $0.22 | -$104.8k | -$332.4k | +$53.4k | -$349.3k |
 | 12 | GPT-6 Luna Decisions | -$399.6k ± 20.8k | -$102.4k (p<0.0001) | +3.2pp | 69.1% | $0.38 | -$338.6k | -$460.6k | +$126.7k | -$540.1k |
@@ -103,7 +103,7 @@ Full-Context Mode A upper-bound ablations provide all 50 vendor/relay disclosure
 
 ## 4. Three Key Findings
 
-1. **Screening accuracy and portfolio value diverge (metric dissociation)**: Under the identical 4–5 checks/round budget, Gemini 4 Neon (Med) leads all 22 models on Net Gain (`+$525.3k ± 61.7k`; pairwise raw `p` / `m=2` Holm: `+$106.1k` over Claude Opus 5.5, `p_raw = 0.0115`; `+$139.0k` over Qwen4-Max, `p_raw = 0.0013`; `+$139.6k` over Interactive Perplexity Decider V1.2, `p_raw = 0.0019`, `q_BH = 0.0031`; `+$182.0k` over Meta Muse Ember 1.1, `p_raw = 0.0004`; `+$187.0k` over DeepSeek-V4.1-Flash-1214, `p_raw = 0.0002`; `+$218.8k` over GPT-6.3-Astra, `p_raw = 0.0001`), 2-Hop (`+$516.7k`), and Migration Re-Probing (`81.6%`), while `Meta Muse Ember 1.1` (#7, `+$343.4k`, `$0.00` OpenRouter free tier) leads all 22 models on Active Loss-Cut Recall (`47.7%`, ahead of Gemini 4 Neon's `46.2%`). Yet Perplexity Decider V1.2 leads all 22 models on Backup Selectivity (`+69.8pp`, `p_delta < 1e-4` vs Gemini 4 Neon), Drex Max V2 takes #2 (`+66.1pp`, `100.0%` primary-doc share, `+$292.9k` at `$1.07`), and Gemini Decision 2 takes #3 (`+65.2pp`, `100.0%` primary-doc share, `+$306.8k` over Gemini Decision 1 at `$1.52`). Among LLMs, GPT-6.3-Astra leads active precision (`88.0%`) and LLM primary-doc share (`97.7%`) yet drops to #9 (`+$306.5k`) from 79.5% aggressive intake and 6.2% relay follow-ups, while DeepSeek-V4.1-Flash-1214 (#8, `+$338.4k`, `$7.08` off-peak) lifts active loss-cut recall 3.7x over 1017 (`27.6%` vs `7.4%`), and Gemini Decision 1 loses `-$64.1k` from 643 low-precision exits (`7.3%`).
+1. **Screening accuracy and portfolio value diverge (metric dissociation)**: Under the identical 4–5 checks/round budget, Gemini 4 Neon (Med) leads all 22 models on Net Gain (`+$525.3k ± 61.7k`; pairwise raw `p` / `m=2` Holm: `+$106.1k` over Claude Opus 5.5, `p_raw = 0.0115`; `+$139.0k` over Qwen4-Max, `p_raw = 0.0013`; `+$139.6k` over Interactive Perplexity Decider V1.2, `p_raw = 0.0019`, `q_BH = 0.0029`; `+$182.0k` over Meta Muse Ember 1.1, `p_raw = 0.0004`; `+$187.0k` over DeepSeek-V4.1-Flash-1214, `p_raw < 0.0001`; `+$218.8k` over GPT-6.3-Astra, `p_raw < 0.0001`), 2-Hop (`+$516.7k`), and Migration Re-Probing (`81.6%`), while `Meta Muse Ember 1.1` (#7, `+$343.4k`, `$0.00` OpenRouter free tier) leads all 22 models on Active Loss-Cut Recall (`47.7%`, ahead of Gemini 4 Neon's `46.2%`). Yet Perplexity Decider V1.2 leads all 22 models on Backup Selectivity (`+69.8pp`, `p_delta < 1e-4` vs Gemini 4 Neon), Drex Max V2 takes #2 (`+66.1pp`, `100.0%` primary-doc share, `+$292.9k` at `$1.07`), and Gemini Decision 2 takes #3 (`+65.2pp`, `100.0%` primary-doc share, `+$306.8k` over Gemini Decision 1 at `$1.52`). Among LLMs, GPT-6.3-Astra leads active precision (`88.0%`) and LLM primary-doc share (`97.7%`) yet drops to #9 (`+$306.5k`) from 79.5% aggressive intake and 6.2% relay follow-ups, while DeepSeek-V4.1-Flash-1214 (#8, `+$338.4k`, `$7.08` off-peak) lifts active loss-cut recall 3.7x over 1017 (`27.6%` vs `7.4%`), and Gemini Decision 1 loses `-$64.1k` from 643 low-precision exits (`7.3%`).
 2. **Matched probing exposes information rents and 2-hop context distraction**: Under matched probing, frontier reasoning LLMs sweep the top three spots (`Gemini 4 Neon`, `Claude Opus 5.5`, `Qwen4-Max`), yet Interactive `Perplexity Decider V1.2` (`+$385.7k`, `$0.37`, `138×` cheaper than Gemini 4 Neon) virtually ties `Qwen4-Max` (`-$0.6k`, `p = 0.988`) and Interactive `Clef 2` (`+$355.0k`) outperforms over half of all tool-calling LLMs without chain of thought. Comparing Full-Context ablations against Interactive Mode A quantifies exact per-model information rent: `Liquid d1.3-ultra` loses `-$144.1k` (`p = 3.7e-5`), `Gemini Decision 2` loses `-$113.3k` (`p = 0.0004`, `+$356.1k` FC vs `+$242.8k` Interactive), and `Drex Max Finance` loses `-$62.7k` (`p = 0.028`) when forced to probe. Strikingly, **5 of 12 decision models score higher on 2-Hop D3 games under budgeted probing (`B=5`) than under 50-document full disclosure**—including both Cloudflare Clef models (`Clef 2` `+$42.7k` on D3; `Clef Flash` `+$41.8k` on D3 and `+$11.3k` overall), `Gemini Decision 1` (`+$50.7k`), `Microsoft-Decision-1.1` (`+$53.4k`), and `GPT-6 Luna Decisions` (`+$126.7k` on D3 and `+$102.4k` overall, `p = 1.6e-7`, though still `-$45.8k` below Do-Nothing, `p = 0.0061`)—exposing both context distraction and over-hedging amplification under inline disclosure.
 3. **Rankings shift without handoff notes (Cold Takeover)**: Across the four no-handoff Cold Takeover games under matched probing, five of 22 models finish positive: `Claude Opus 5.5` (`+$155.1k`), `Meta Muse Ember 1.1` (`+$125.5k`), `Gemini 4 Neon` (`+$111.3k`), `Perplexity Decider V1.2` (`+$71.0k`), and `GLM-5.4` (`+$12.4k`). Full-context Cold Takeover gains (`Perplexity +$285.0k`, `Gemini Decision 2 +$232.8k`, `Liquid +$174.8k`, `Drex +$88.3k`) collapse sharply once models must verify unseen portfolios under a fixed check budget, while `GLM-5.4` flips ahead of `Qwen4-Max` by switching to strict intake on Round 1.
 
@@ -129,8 +129,8 @@ Paired 64-game diffs across all 7 intra-family model upgrades isolate distinct r
 | :--- | ---: | :---: | ---: | ---: | :--- |
 | Gemini Decision 1 → Decision 2 | +$306.8k | 55–9 | <0.0001 / <0.0001 | +35.8pp → +65.2pp | Slashes 84% of false-positive exits; 100% primary-doc probing |
 | Clef Flash → Clef 2 | +$248.4k | 50–14 | <0.0001 / <0.0001 | +35.9pp → +36.0pp | Flat selectivity, ~5× higher active loss-cut precision |
-| Qwen-Max (non-R) → Qwen4-35B-A3B | +$237.7k | 50–14 | 0.000001 / 0.00008 | +41.2pp → +32.9pp | Drops secondary commentary & blind backups; adopts primary docs |
-| Qwen4-35B-A3B → Qwen4-Max | +$169.5k | 45–19 | 0.000024 / 0.0013 | +32.9pp → +48.2pp | Unlocks active loss-cut recall (`3.4%` → `42.0%`) |
+| Qwen-Max (non-R) → Qwen4-35B-A3B | +$237.7k | 50–14 | <0.0001 / 0.00005 | +41.2pp → +32.9pp | Drops secondary commentary & blind backups; adopts primary docs |
+| Qwen4-35B-A3B → Qwen4-Max | +$169.5k | 45–19 | 0.000012 / 0.0013 | +32.9pp → +48.2pp | Unlocks active loss-cut recall (`3.4%` → `42.0%`) |
 | Jev-1.13.0 → Jev-1.14.0 | +$104.1k | 46–18 | <0.0001 / <0.0001 | +1.7pp → +7.1pp | `0.01` minor bump significantly relaxes blanket rejection |
 | Drex Max Finance → Drex Max V2 | +$43.5k | 38–26 | 0.078 / 1.000 (NS) | +61.2pp → +66.1pp | Significant `+$82.4k` 2-hop leap (`+$273.3k` vs `+$190.9k`) |
 | DeepSeek-1017 → DeepSeek-1214 | -$14.9k | 32–32 | 0.702 / 1.000 (NS) | +50.1pp → +51.9pp | Headline tie hiding 3.7× recall jump (`7.4%` → `27.6%`) vs lower re-probing |
@@ -170,7 +170,7 @@ Paired 64-game diffs across all 7 intra-family model upgrades isolate distinct r
 4. **How do System-1 Decision Models compare against reasoning LLMs on SPOF-Bench?**
    All primary leaderboard models operate under the identical 4–5 checks/round matched-budget protocol. Frontier reasoning LLMs lead overall Net Gain (`Gemini 4 Neon`, `Claude Opus 5.5`, `Qwen4-Max`), while zero-chain-of-thought Decision Models such as `Perplexity Decider V1.2` (`+$385.7k` at `$0.37`, `+69.8pp` selectivity) and `Clef 2` (`+$355.0k`) outperform half of all tool-calling LLMs at a fraction of API cost. Full-context zero-check ablations are reported separately to quantify information rent.
 5. **How do I install and run SPOF-Bench locally?**
-   Install from PyPI via `pip install "spof-bench[inspect]"` (all four frozen v0.7.x packs are bundled), then run `inspect eval spof_bench/spofbench_mini_v07` for a 12-game smoke test or `inspect eval spof_bench/spofbench_core_v07` for the full 64-game primary split. Native CLI runners (`spof-bench` and `spof-bench-dm`) and offline replay verification (`spof-bench-verify`) are included.
+   Install from PyPI via `pip install "spof-bench[inspect]"` (all four frozen v0.7.x packs are bundled), then run `inspect eval spof_bench/spofbench_mini_v07` for a 12-game smoke test or `inspect eval spof_bench/spofbench_core_v07` for the full 64-game primary split. Native CLI runners (`spof-bench` and `spof-bench-dm --interactive`, resumable via `--resume`), offline replay verification (`spof-bench-verify`), and local summary/diff reporting (`spof-bench-report`) are included.
 6. **How are SPOF-Bench leaderboard submissions verified?**
    Every submission includes saved action transcripts that are deterministically replayed offline against the frozen v0.7.0 pack using `spof-bench-verify --strict-submission` to confirm exact `0.0000` score parity and zero credential leakage before merging.
 
@@ -187,14 +187,17 @@ inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
 # 64-game primary leaderboard run (UK AISI Inspect AI; saves transcripts by default)
 inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
 
-# Native CLI with resumable checkpoints (supports local keyless servers via --base-url --no-stream)
+# Native CLI with resumable checkpoints (add --resume to continue an interrupted run; supports local keyless servers via --base-url --no-stream)
 spof-bench \
   --pack core --groups base \
   --provider openai --model your-model \
   --checkpoint ckpt_core_base64.jsonl \
   --save-transcripts --out eval_out.json
 
-# Decision Model Edition (Primary Matched-Budget Interactive Mode A, B=4/5)
+# Resume the newest interrupted run under logs/
+spof-bench --pack core --groups base --provider openai --model your-model --resume
+
+# Decision Model Edition (Primary Matched-Budget Interactive Mode A, B=4/5; supports --resume)
 spof-bench-dm \
   --provider openrouter --model perplexity/pplx-decider-v1.2 \
   --interactive \
@@ -215,6 +218,10 @@ spof-bench-verify \
   --eval eval_out.json \
   --strict-submission \
   --export-submission results/submissions/your-model.submission.json
+
+# Local summary & paired statistical comparison across saved runs
+spof-bench-report summary results/submissions/gemini-4-neon.submission.json results/submissions/claude-opus-5.5.submission.json
+spof-bench-report diff eval_out.json results/submissions/gemini-4-neon.submission.json
 ```
 
 ### Frozen Pack SHA-256 Checksums (v0.7.x)

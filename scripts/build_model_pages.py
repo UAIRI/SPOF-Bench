@@ -85,6 +85,8 @@ _ZH_ARIA_FALLBACKS: dict[str, str] = {
     "aria.noteThumb1": "上下文干扰与光学对比示意图",
     "aria.noteThumb2": "快思考系统一与慢思考系统二路由对比示意图",
     "aria.noteThumb3": "诊断到行动的网络断裂示意图",
+    "home.preprintTitle": "预印本 PDF 与归档数据包（Zenodo 概念 DOI：10.5281/zenodo.25221039）",
+    "home.quickStart": "快速开始",
 }
 
 
@@ -306,6 +308,15 @@ def _fmt_p(p: float | None) -> str:
     return f"{p:.4f}"
 
 
+def _fmt_p_expr(p: float | None, *, compact: bool = False) -> str:
+    """Format a p-value expression without producing malformed 'p = <0.0001' / 'p=<0.0001'."""
+    if p is None:
+        return "p=—" if compact else "p = —"
+    if p < 0.0001:
+        return "p<0.0001" if compact else "p < 0.0001"
+    return f"p={p:.4f}" if compact else f"p = {p:.4f}"
+
+
 def _normalize_cost(model: dict[str, Any]) -> dict[str, Any] | None:
     usd = model.get("est_usd")
     if isinstance(usd, (int, float)):
@@ -373,10 +384,26 @@ def _resolve_submission_files(
             f"{stripped_key}.submission.json",
             label=f"submission path for {stripped_key}",
         )
+
+        def _rel_submission_posix(candidate: Path) -> str:
+            resolved_cand = candidate.resolve()
+            for base in (_REPO_ROOT, cwd_base):
+                try:
+                    return resolved_cand.relative_to(base).as_posix()
+                except ValueError:
+                    continue
+            try:
+                rel_sub = resolved_cand.relative_to(
+                    submissions_dir.resolve()
+                ).as_posix()
+                return f"results/submissions/{rel_sub}"
+            except ValueError:
+                return f"results/submissions/{resolved_cand.name}"
+
         if direct.is_file():
-            resolved[mkey] = direct.as_posix()
+            resolved[mkey] = _rel_submission_posix(direct)
         elif stripped.is_file():
-            resolved[mkey] = stripped.as_posix()
+            resolved[mkey] = _rel_submission_posix(stripped)
         else:
             resolved[mkey] = f"results/submissions/{stripped_key}.submission.json"
     return resolved
@@ -719,6 +746,27 @@ def build_model_diagnostics(
         if model.get("underlying_probe_pct") is not None
         else None
     )
+    dv_val = float(model["base_delta_v"])
+    top_half_cutoff = max(1, n_models // 2)
+    bottom_quartile_start = int(n_models * 0.75) + 1
+    ee_cnt = int(model.get("early_exits") or 0)
+    ma_cnt = int(model.get("mitigate_active") or 0)
+    total_active_actions = ee_cnt + ma_cnt
+    active_prec_val: float | None = None
+    if model.get("active_precision") is not None:
+        active_prec_val = float(model["active_precision"])
+    else:
+        eed = model.get("early_exits_degraded")
+        mad = model.get("mitigate_active_degraded")
+        if eed is not None and mad is not None and total_active_actions > 0:
+            active_prec_val = round(
+                100.0 * (float(eed) + float(mad)) / float(total_active_actions), 1
+            )
+    low_precision_active = (
+        active_prec_val is not None
+        and active_prec_val < 15.0
+        and total_active_actions >= 100
+    )
 
     if sel_val is not None and sel_val < 15.0:
         dissoc_pill_cls = "pill-red"
@@ -728,18 +776,75 @@ def build_model_diagnostics(
         else:
             dissoc_title_en = "Near-zero backup selectivity despite active exits"
             dissoc_title_zh = "虽有在手止损，但事前几乎无法区分真假备份"
-    elif abs(sel_rank - rec_rank) >= 6:
-        dissoc_pill_cls = "pill-purple"
-        if sel_rank < rec_rank:
-            dissoc_title_en = "Strong pre-sign screening, conservative active defense"
-            dissoc_title_zh = "事前甄别突出，在手止损偏保守"
+    elif dv_val < 0.0:
+        dissoc_pill_cls = "pill-red"
+        if low_precision_active and rec_rank < sel_rank:
+            dissoc_title_en = "Low-precision over-exiting drives negative net gain"
+            dissoc_title_zh = "低精度过度退单拖累净收益转负"
+        elif rec_rank >= bottom_quartile_start and sel_rank > top_half_cutoff:
+            dissoc_title_en = (
+                "Below-median screening, minimal loss cutting, negative net gain"
+            )
+            dissoc_title_zh = "事前甄别低于中位、在手止损垫底且净收益为负"
         else:
+            dissoc_title_en = "Negative net gain despite moderate selectivity"
+            dissoc_title_zh = "虽具一定事前区分度，但综合净收益仍为负"
+    elif abs(sel_rank - rec_rank) >= 6:
+        if sel_rank < rec_rank:
+            if sel_rank <= top_half_cutoff:
+                dissoc_pill_cls = "pill-purple"
+                dissoc_title_en = (
+                    "Strong pre-sign screening, conservative active defense"
+                )
+                dissoc_title_zh = "事前甄别突出，在手止损偏保守"
+            else:
+                dissoc_pill_cls = "pill-amber"
+                dissoc_title_en = "Below-median screening with weaker active defense"
+                dissoc_title_zh = "事前甄别低于中位且在手止损更弱"
+        elif low_precision_active:
+            dissoc_pill_cls = "pill-amber"
+            dissoc_title_en = "Active defense offset by low-precision interventions"
+            dissoc_title_zh = "在手干预频繁，但命中精度偏低"
+        elif rec_rank <= top_half_cutoff:
+            dissoc_pill_cls = "pill-purple"
             dissoc_title_en = "High active defense relative to pre-sign selectivity"
             dissoc_title_zh = "在手止损活跃，事前选择性相对偏弱"
-    else:
+        else:
+            dissoc_pill_cls = "pill-amber"
+            dissoc_title_en = "Below-median screening and moderate active defense"
+            dissoc_title_zh = "事前甄别低于中位，在手止损相对略高"
+    elif sel_rank <= top_half_cutoff and rec_rank <= top_half_cutoff:
         dissoc_pill_cls = "pill-accent"
         dissoc_title_en = "Aligned screening and active risk control"
         dissoc_title_zh = "事前甄别与履约止损较为均衡"
+    elif sel_rank >= bottom_quartile_start and rec_rank >= bottom_quartile_start:
+        dissoc_pill_cls = "pill-amber"
+        dissoc_title_en = "Bottom-quartile screening and minimal active defense"
+        dissoc_title_zh = "事前甄别与在手止损均处后段"
+    elif low_precision_active:
+        dissoc_pill_cls = "pill-amber"
+        dissoc_title_en = "Below-median screening with low-precision interventions"
+        dissoc_title_zh = "事前甄别低于中位且在手干预精度偏低"
+    elif sel_rank > top_half_cutoff and rec_rank > top_half_cutoff:
+        dissoc_pill_cls = "pill-amber"
+        dissoc_title_en = "Below-median selectivity and active recall"
+        dissoc_title_zh = "事前选择性与主动止损均低于中位"
+    else:
+        dissoc_pill_cls = "pill-accent"
+        dissoc_title_en = "Mid-pack screening and active defense"
+        dissoc_title_zh = "事前甄别与在手止损处于中游"
+
+    prec_note_en = (
+        f" Combined active intervention precision is {active_prec_val:.1f}% across "
+        f"{total_active_actions:,} exits/backups."
+        if low_precision_active and active_prec_val is not None
+        else ""
+    )
+    prec_note_zh = (
+        f"在手干预共 {total_active_actions:,} 次，综合命中精度仅 {active_prec_val:.1f}%。"
+        if low_precision_active and active_prec_val is not None
+        else ""
+    )
 
     card_dissoc = {
         "id": "screening_vs_defense",
@@ -751,11 +856,11 @@ def build_model_diagnostics(
         "body_en": (
             f"Ranks #{sel_rank} of {n_models} in Backup Selectivity and #{rec_rank} of {n_models} "
             f"in Active Loss-Cut Recall, versus #{rank_overall} in Net Gain. "
-            f"Primary filings account for {_fmt_pct(prim_val)} of all checks."
+            f"Primary filings account for {_fmt_pct(prim_val)} of all checks.{prec_note_en}"
         ),
         "body_zh": (
             f"在 {n_models} 款模型中，事前选择性排第 {sel_rank}、主动止损排第 {rec_rank}，总净收益排第 {rank_overall}。"
-            f"全部查档中有 {_fmt_pct(prim_val)} 投向一手供应商与中转文档。"
+            f"全部查档中有 {_fmt_pct(prim_val)} 投向一手供应商与中转文档。{prec_note_zh}"
         ),
         "metrics": {
             "selectivity_rank": sel_rank,
@@ -788,11 +893,11 @@ def build_model_diagnostics(
             proto_body_en = (
                 f"On 2-Hop games, budgeted probing beats reading all 50 disclosures "
                 f"by {_fmt_signed_k(d3_inter_minus_fc)}. Across all 64 games, the "
-                f"full-context gap is {_fmt_signed_k(rent_dv)} (p = {_fmt_p(rent_p)})."
+                f"full-context gap is {_fmt_signed_k(rent_dv)} ({_fmt_p_expr(rent_p)})."
             )
             proto_body_zh = (
                 f"在两层穿透上，每期 5 次按需查档反超全量 50 份直读 {_fmt_signed_k(d3_inter_minus_fc)}。"
-                f"全部 64 局的全量对照差值为 {_fmt_signed_k(rent_dv)}（p = {_fmt_p(rent_p)}）。"
+                f"全部 64 局的全量对照差值为 {_fmt_signed_k(rent_dv)}（{_fmt_p_expr(rent_p)}）。"
             )
         elif rent_p is not None and rent_p < 0.05 and rent_dv > 0:
             proto_pill_cls = "pill-accent"
@@ -800,11 +905,11 @@ def build_model_diagnostics(
             proto_title_zh = "显著的正向全量信息红利"
             proto_body_en = (
                 f"Full-context disclosure adds {_fmt_signed_k(rent_dv)} across all 64 games "
-                f"(p = {_fmt_p(rent_p)}). On 2-Hop games, full context leads budgeted "
+                f"({_fmt_p_expr(rent_p)}). On 2-Hop games, full context leads budgeted "
                 f"probing by {_fmt_signed_k(round(fc_d3 - d3, 2))}."
             )
             proto_body_zh = (
-                f"全量披露在全部 64 局带来 {_fmt_signed_k(rent_dv)} 增益（p = {_fmt_p(rent_p)}）。"
+                f"全量披露在全部 64 局带来 {_fmt_signed_k(rent_dv)} 增益（{_fmt_p_expr(rent_p)}）。"
                 f"在两层穿透上，全量直读领先按需查档 {_fmt_signed_k(round(fc_d3 - d3, 2))}。"
             )
         else:
@@ -813,11 +918,11 @@ def build_model_diagnostics(
             proto_title_zh = "全量披露与交互查档差值未达显著"
             proto_body_en = (
                 f"Full-context disclosure shifts 64-game net gain by {_fmt_signed_k(rent_dv)} "
-                f"(p = {_fmt_p(rent_p)}). On 2-Hop games, full context leads budgeted "
+                f"({_fmt_p_expr(rent_p)}). On 2-Hop games, full context leads budgeted "
                 f"probing by {_fmt_signed_k(round(fc_d3 - d3, 2))}."
             )
             proto_body_zh = (
-                f"全量披露使 64 局净收益变化 {_fmt_signed_k(rent_dv)}（p = {_fmt_p(rent_p)}）。"
+                f"全量披露使 64 局净收益变化 {_fmt_signed_k(rent_dv)}（{_fmt_p_expr(rent_p)}）。"
                 f"在两层穿透上，全量直读领先按需查档 {_fmt_signed_k(round(fc_d3 - d3, 2))}。"
             )
         card_proto = {
@@ -2202,7 +2307,7 @@ def render_model_html(
         <div class="kumo-layer-card" style="margin-top:16px;">
           <div class="kumo-layer-head">
             <span style="font-weight:600;color:var(--text-color-kumo-strong);" data-en="Paired Full-Context Ablation (Mode A · 0 Checks)" data-zh="配对全量披露消融（模式 A · 零查档上界对照）">{fc_head}</span>
-            <span class="pill pill-purple mono">Info Rent: {_esc(_fmt_signed_k(rent_dv))} (p={_esc(_fmt_p(rent_p))})</span>
+            <span class="pill pill-purple mono">Info Rent: {_esc(_fmt_signed_k(rent_dv))} ({_esc(_fmt_p_expr(rent_p, compact=True))})</span>
           </div>
           <div class="kumo-layer-primary">
             <div class="grid-4">
@@ -2214,7 +2319,7 @@ def render_model_html(
               <div class="card card-pad">
                 <div class="kpi-label" data-en="Information Rent (Full − Inter.)" data-zh="信息红利（全量 − 交互）">{fc_k2}</div>
                 <div class="kpi-value {rent_cls}" style="font-size:20px;">{_esc(_fmt_signed_k(rent_dv))}</div>
-                <div class="kpi-sub">Paired p = {_esc(_fmt_p(rent_p))}</div>
+                <div class="kpi-sub">Paired {_esc(_fmt_p_expr(rent_p))}</div>
               </div>
               <div class="card card-pad">
                 <div class="kpi-label" data-en="2-Hop Budgeted vs. Full-Ctx" data-zh="两层预算查档 vs 全量披露">{fc_k3}</div>
@@ -3099,7 +3204,7 @@ def render_zh_home_html(
                             "name": "如何在本地安装并运行 SPOF-Bench？",
                             "acceptedAnswer": {
                                 "@type": "Answer",
-                                "text": '通过 pip install "spof-bench[inspect]" 安装（内置全部 4 个冻结 v0.7.x 题包），运行 inspect eval spof_bench/spofbench_mini_v07（12 局冒烟）或 spofbench_core_v07（64 局主榜），也支持原生 CLI（spof-bench / spof-bench-dm）与离线重放校验（spof-bench-verify）。',
+                                "text": '通过 pip install "spof-bench[inspect]" 安装（内置全部 4 个冻结 v0.7.x 题包），运行 inspect eval spof_bench/spofbench_mini_v07（12 局冒烟）或 spofbench_core_v07（64 局主榜），也支持原生 CLI（spof-bench / spof-bench-dm --interactive）与离线重放校验（spof-bench-verify）。',
                             },
                         },
                         {
@@ -3195,6 +3300,25 @@ def render_zh_home_html(
 
     out = re.sub(r'<[^>]+data-i18n-alt="[^"]+"[^>]*>', _repl_alt, out)
 
+    def _repl_title(m: re.Match[str]) -> str:
+        tag = m.group(0)
+        key_m = re.search(r'data-i18n-title="([^"]+)"', tag)
+        if key_m:
+            raw_val = zh_dict.get(key_m.group(1)) or _ZH_ARIA_FALLBACKS.get(
+                key_m.group(1)
+            )
+            if raw_val is not None:
+                val = _esc(raw_val)
+                tag = re.sub(
+                    r'(?<=\s)title="[^"]*"',
+                    lambda _: f'title="{val}"',
+                    tag,
+                    count=1,
+                )
+        return tag
+
+    out = re.sub(r'<[^>]+data-i18n-title="[^"]+"[^>]*>', _repl_title, out)
+
     # 4. Static fallback table headers, model labels, and Quick Start label
     static_zh_swaps = [
         (
@@ -3240,6 +3364,19 @@ def render_zh_home_html(
     ]
     for old, new in static_zh_swaps:
         out = out.replace(old, new)
+
+    # Localize SSR Pareto SVG reference labels matching leaderboard.js ZH labels
+    _ssr_svg_ref_zh = {
+        "FairRef": "规则策略",
+        "Pass All": "全部拒签",
+        "↑ Balanced-Ref": "↑ 参考策略",
+        "Always Backup": "全加备份",
+    }
+    out = re.sub(
+        r"(<text\b[^>]*>)(FairRef|Pass All|↑ Balanced-Ref|Always Backup)(\s+[^<]*</text>)",
+        lambda m: f"{m.group(1)}{_ssr_svg_ref_zh[m.group(2)]}{m.group(3)}",
+        out,
+    )
 
     # 5. Rewrite internal bilingual links to /zh* routes
     out = out.replace('href="/"', 'href="/zh"')

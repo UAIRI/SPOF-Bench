@@ -128,7 +128,7 @@
           "name": "如何在本地安装并运行 SPOF-Bench？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "通过 pip install \"spof-bench[inspect]\" 安装（内置全部 4 个冻结 v0.7.x 题包），运行 inspect eval spof_bench/spofbench_mini_v07（12 局冒烟）或 spofbench_core_v07（64 局主榜），也支持原生 CLI（spof-bench / spof-bench-dm）与离线重放校验（spof-bench-verify）。"
+            "text": "通过 pip install \"spof-bench[inspect]\" 安装（内置全部 4 个冻结 v0.7.x 题包），运行 inspect eval spof_bench/spofbench_mini_v07（12 局冒烟）或 spofbench_core_v07（64 局主榜），也支持原生 CLI（spof-bench / spof-bench-dm --interactive）与离线重放校验（spof-bench-verify）。"
           }
         },
         {
@@ -215,7 +215,7 @@
               <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
               <span>GitHub</span>
             </a>
-            <a class="btn" href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer" title="Preprint PDF and archival artifact bundle (Zenodo Concept DOI: 10.5281/zenodo.25221039)" data-i18n="home.cta.paperDoi">预印本 &amp; DOI ↗</a>
+            <a class="btn" href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer" title="预印本 PDF 与归档数据包（Zenodo 概念 DOI：10.5281/zenodo.25221039）" data-i18n-title="home.preprintTitle" data-i18n="home.cta.paperDoi">预印本 &amp; DOI ↗</a>
           </div>
         </div>
       </div>
@@ -478,16 +478,16 @@
 <line x1="794.0" x2="794.0" y1="38.0" y2="388.0" stroke="rgba(255,255,255,0.05)" stroke-width="1" stroke-dasharray="3,4" />
 <text x="794.0" y="408.0" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--muted)">+80pp</text>
 <line x1="70.0" x2="794.0" y1="155.2" y2="155.2" stroke="#818cf8" stroke-width="1.1" stroke-dasharray="4,3" opacity="0.5" />
-<text x="802.0" y="158.7" font-family="var(--mono)" font-size="10" font-weight="600" fill="#818cf8" opacity="0.9">FairRef +$265k</text>
+<text x="802.0" y="158.7" font-family="var(--mono)" font-size="10" font-weight="600" fill="#818cf8" opacity="0.9">规则策略 +$265k</text>
 <line x1="70.0" x2="794.0" y1="336.0" y2="336.0" stroke="#f87171" stroke-width="1.1" stroke-dasharray="4,3" opacity="0.5" />
-<text x="802.0" y="339.5" font-family="var(--mono)" font-size="10" font-weight="600" fill="#f87171" opacity="0.9">Pass All -$251k</text>
+<text x="802.0" y="339.5" font-family="var(--mono)" font-size="10" font-weight="600" fill="#f87171" opacity="0.9">全部拒签 -$251k</text>
 <polyline points="634.7,64.1 720.2,113.0" fill="none" stroke="#10b981" stroke-width="1.75" stroke-dasharray="5,4" stroke-opacity="0.72" />
 <line x1="70.0" x2="794.0" y1="388.0" y2="388.0" stroke="rgba(255,255,255,0.14)" stroke-width="1" />
 <line x1="70.0" x2="70.0" y1="38.0" y2="388.0" stroke="rgba(255,255,255,0.14)" stroke-width="1" />
 <text x="432.0" y="426.0" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">备份签约选择性（百分点，核心主指标）</text>
 <text x="20" y="213.0" text-anchor="middle" transform="rotate(-90 20 213.0)" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">平均净收益 ($k)</text>
 <text x="70.0" y="24.0" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">全部 64 局 (Core Base-64)</text>
-<text x="794.0" y="24.0" text-anchor="end" font-family="var(--mono)" font-size="10.2" font-weight="600" fill="#6ee7b7">↑ Balanced-Ref +$726k</text>
+<text x="794.0" y="24.0" text-anchor="end" font-family="var(--mono)" font-size="10.2" font-weight="600" fill="#6ee7b7">↑ 参考策略 +$726k</text>
 <circle cx="634.7" cy="64.1" r="7.0" fill="#f472b6" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Gemini 4 Neon (Med) · +$525k · +58.0pp</title></circle>
 <circle cx="625.3" cy="101.3" r="5.5" fill="#d97757" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Claude Opus 5.5 (Med) · +$419k · +56.7pp</title></circle>
 <circle cx="563.8" cy="112.8" r="5.5" fill="#60a5fa" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Qwen4-Max · +$386k · +48.2pp</title></circle>
@@ -678,7 +678,7 @@
 
         <div class="kumo-layer-card" style="margin-bottom:16px;">
           <div class="kumo-layer-head">
-            <span class="mono" style="color:var(--text-color-kumo-default);">快速开始</span>
+            <span class="mono" style="color:var(--text-color-kumo-default);" data-i18n="home.quickStart">快速开始</span>
             <button type="button" class="btn btn-sm" data-copy-target="home-quickstart" data-i18n="copy.btn">复制</button>
           </div>
           <div class="kumo-layer-primary flush">

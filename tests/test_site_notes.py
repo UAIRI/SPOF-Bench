@@ -500,3 +500,94 @@ def test_notes_rejects_path_traversal_and_escapes_jsonld(tmp_path: Path) -> None
             )
             assert any(r"\u003c/script\u003e" in b for b in raw_ld)
             assert any(r"\u0026" in b for b in raw_ld)
+
+
+def test_load_notes_never_leaks_absolute_paths_outside_repo(tmp_path: Path) -> None:
+    """L8 #3-builders: load_notes must never serialize absolute local paths into source_file fields."""
+    mod = _load_notes_builder()
+    ext_notes = tmp_path / "external_notes"
+    ext_en = ext_notes / "en"
+    ext_en.mkdir(parents=True)
+    frontmatter = (
+        "---\n"
+        "slug: path-safety-note\n"
+        "order: 1\n"
+        "date: 2026-12-19\n"
+        "reading_min: 3\n"
+        "category_en: Test\n"
+        "category_zh: 测试\n"
+        "title_en: Path Safety\n"
+        "title_zh: 路径安全\n"
+        "deck_en: Deck\n"
+        "deck_zh: 导语\n"
+        "hero_image: context-distraction.jpg\n"
+        "hero_alt_en: Alt\n"
+        "hero_alt_zh: 说明\n"
+        "---\n\nBody.\n"
+    )
+    (ext_notes / "01-path-safety.md").write_text(frontmatter, encoding="utf-8")
+    (ext_en / "01-path-safety.md").write_text(frontmatter, encoding="utf-8")
+
+    records = mod.load_notes(ext_notes)
+    assert len(records) == 1
+    rec = records[0]
+    for field in ("source_file", "source_file_en"):
+        val = rec[field]
+        assert isinstance(val, str) and val
+        assert not Path(val).is_absolute(), f"{field} leaked absolute path: {val}"
+        assert tmp_path.as_posix() not in val, f"{field} leaked tmp_path: {val}"
+    assert rec["source_file"] == "01-path-safety.md"
+    assert rec["source_file_en"] == "en/01-path-safety.md"
+
+
+def test_notes_and_llms_full_match_verified_leaderboard_numbers() -> None:
+    """L8 #2: guard against corrected numerical, rank, and p-value regressions in notes and llms-full.txt."""
+    for p in (
+        DOCS_NOTES_DIR / "02-fast-vs-slow-economics.md",
+        DOCS_NOTES_EN_DIR / "02-fast-vs-slow-economics.md",
+    ):
+        txt = p.read_text(encoding="utf-8")
+        assert "`q_BH = 0.0029`" in txt
+        assert "`q_BH = 0.0031`" not in txt
+        assert "Drex Max V2" in txt and "`18.9%`" in txt
+        assert "`25.8%`" not in txt
+
+    for p in (
+        DOCS_NOTES_DIR / "03-diagnosis-action-gap.md",
+        DOCS_NOTES_EN_DIR / "03-diagnosis-action-gap.md",
+    ):
+        txt = p.read_text(encoding="utf-8")
+        gem1_line = next(
+            ln for ln in txt.splitlines() if "Gemini Decision 1" in ln and "|" in ln
+        )
+        assert "`#18`" in gem1_line
+        assert "`#17`" not in gem1_line
+
+    for p in (
+        DOCS_NOTES_DIR / "04-generational-evolution.md",
+        DOCS_NOTES_EN_DIR / "04-generational-evolution.md",
+    ):
+        txt = p.read_text(encoding="utf-8")
+        assert "`< 0.0001` / `0.00005`" in txt
+        assert "`0.000012` / `0.0013`" in txt
+        assert "0.00008" not in txt
+        assert "0.000024" not in txt
+
+    n5_zh = (DOCS_NOTES_DIR / "05-cold-takeover-silent-migration.md").read_text(
+        encoding="utf-8"
+    )
+    assert "排第十一" in n5_zh
+    assert "排第十，" not in n5_zh
+
+    llms_full = (SITE_DIR / "llms-full.txt").read_text(encoding="utf-8")
+    assert "q_BH = 0.0029" in llms_full
+    assert "q_BH = 0.0031" not in llms_full
+    assert "<0.0001 / 0.00005" in llms_full
+    assert "0.000012 / 0.0013" in llms_full
+    assert "p_Holm (m=2) = 0.0019" in llms_full
+    assert "DeepSeek-V4.1-Flash-1214, `p_raw < 0.0001`" in llms_full
+    assert "GPT-6.3-Astra, `p_raw < 0.0001`" in llms_full
+    assert "| 9 | Jev-1.14.0 |" in llms_full and "| -$41.1k |" in llms_full
+    assert "deprecated shim" not in (SITE_DIR / "llms.txt").read_text(encoding="utf-8")
+    assert "spof-bench-report" in (SITE_DIR / "llms.txt").read_text(encoding="utf-8")
+    assert "--resume" in (SITE_DIR / "llms.txt").read_text(encoding="utf-8")

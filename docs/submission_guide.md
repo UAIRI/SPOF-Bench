@@ -16,7 +16,7 @@ SPOF-Bench maintains two verification tracks:
    # Optional reasoning flags: --reasoning-effort {low,medium,high,xhigh}, --thinking-budget <tokens>, --enable-thinking
    # Resume an interrupted run: add --resume (or pass --checkpoint path/to/run.ckpt.jsonl)
    ```
-   *(Or via UK AISI Inspect AI: `inspect eval spof_bench/spofbench_core_v07 --model PROVIDER/MODEL`, which saves `.eval` logs with transcripts under `logs/` automatically; or via `spof-bench-dm` for System-1 decision models.)*
+   *(Or via UK AISI Inspect AI: `inspect eval spof_bench/spofbench_core_v07 --model PROVIDER/MODEL`, which saves `.eval` logs with transcripts under `logs/` automatically; or via `spof-bench-dm --interactive` for System-1 decision models.)*
 
 2. **Verify deterministic offline replay, privacy cleanliness, and export a compact CI-replayable submission:**
    ```bash

@@ -4,7 +4,7 @@ We welcome leaderboard submissions, bug reports, adapter improvements, and docum
 
 ## Submitting a Model to the Leaderboard
 
-1. Configure your provider API key (`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or `TYPESAFE_API_KEY`) and run the frozen `core` pack (`--groups base`, 64 games) via `spof-bench`, `spof-bench-dm`, or `inspect eval spof_bench/spofbench_core_v07` (transcripts are saved by default, and timestamped outputs/checkpoints or Inspect `.eval` logs are written under `logs/` automatically).
+1. Configure your provider API key (`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or `TYPESAFE_API_KEY`) and run the frozen `core` pack (`--groups base`, 64 games) via `spof-bench`, `spof-bench-dm --interactive`, or `inspect eval spof_bench/spofbench_core_v07` (transcripts are saved by default, and timestamped outputs/checkpoints or Inspect `.eval` logs are written under `logs/` automatically).
 2. Verify deterministic offline replay parity locally with `--strict-submission` (matching PR CI) and export a compact CI-replayable submission file (~200–400 KB). For Inspect AI runs, pass `logs/<run>.eval` together with `--export-submission` so `spof-bench-verify` computes and populates the required `profile` summary from replay:
    ```bash
    # Native CLI / Decision Model JSON log (under logs/ by default)

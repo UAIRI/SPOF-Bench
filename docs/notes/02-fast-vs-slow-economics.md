@@ -23,7 +23,7 @@ featured_models: pplx-decider-v1.2-dm, gemini-4-neon, claude-opus-5.5, qwen4-max
 
 在 SPOF-Bench 的 64 局主榜里，27B 开源决策模型 [Perplexity Decider V1.2](../models/pplx-decider-v1.2-dm.html) 跑完全部 64 局只花了 `$0.37`。它的净收益达到 `+$385.7k`，与花费约 `$28.77` 的旗舰推理模型 [Qwen4-Max](../models/qwen4-max.html) 几乎打成平手（仅差 `$0.6k`，`p = 0.988`），同时拿下全部 22 款模型的备份签约选择性第一。另一款决策模型 [Clef 2](../models/clef-2-dm.html) 仅花 `$4.44`，就超过了半数工具调用大模型。
 
-不过，这并不是「快思考取代慢思考」的故事。往榜单最顶端看，慢思考旗舰 [Gemini 4 Neon](../models/gemini-4-neon.html) 依然领先 `Perplexity Decider V1.2` 达 `+$139.6k`（原始配对 `p = 0.0019`，`q_BH = 0.0031`，跨协议族 `p_Holm_family = 0.083`，全榜 231 对 `p_Holm_all = 0.153`）。真正有价值的不是谁赢了总分，而是拆清楚：**那 138 倍的价格差，究竟买到了什么能力？**
+不过，这并不是「快思考取代慢思考」的故事。往榜单最顶端看，慢思考旗舰 [Gemini 4 Neon](../models/gemini-4-neon.html) 依然领先 `Perplexity Decider V1.2` 达 `+$139.6k`（原始配对 `p = 0.0019`，`q_BH = 0.0029`，跨协议族 `p_Holm_family = 0.083`，全榜 231 对 `p_Holm_all = 0.153`）。真正有价值的不是谁赢了总分，而是拆清楚：**那 138 倍的价格差，究竟买到了什么能力？**
 
 ## 公平比较的前提：同一把尺子，不给决策模型开后门
 
@@ -47,7 +47,7 @@ SPOF-Bench 把两者拉到了同一条起跑线上。无论面对的是需要 22
 | 7 | [Meta Muse Ember 1.1](../models/meta-muse-ember-1.1.html) | 推理 LLM | **`$0.00`** | `+$343.4k` | `+48.8pp` | **`47.7%`** | `+$263.5k` |
 | 8 | [DeepSeek-V4.1-Flash-1214](../models/deepseek-v4.1-flash-1214.html) | 推理 LLM | `$7.08` | `+$338.4k` | `+51.9pp` | `27.6%` | `+$255.3k` |
 | 9 | [GPT-6.3-Astra (Med)](../models/gpt-6.3-astra.html) | 推理 LLM | `$50.59` | `+$306.5k` | `+56.9pp` | `36.4%` | `+$218.5k` |
-| 10 | [Drex Max V2](../models/drex-max-v2-dm.html) | 决策模型 | `$1.07` | `+$292.9k` | `+66.1pp` | `25.8%` | `+$273.3k` |
+| 10 | [Drex Max V2](../models/drex-max-v2-dm.html) | 决策模型 | `$1.07` | `+$292.9k` | `+66.1pp` | `18.9%` | `+$273.3k` |
 | 12 | [Drex Max Finance](../models/drex-max-finance-dm.html) | 决策模型 | `$0.96` | `+$249.4k` | `+61.2pp` | `23.0%` | `+$190.9k` |
 | 14 | [Gemini Decision 2](../models/gemini-decision-2-dm.html) | 决策模型 | `$1.52` | `+$242.8k` | `+65.2pp` | `15.2%` | `+$218.5k` |
 | 15 | [Qwen4-35B-A3B](../models/qwen4-35b-a3b.html) | 推理 LLM | `~$1.25` | `+$216.9k` | `+32.9pp` | `3.4%` | `+$133.0k` |

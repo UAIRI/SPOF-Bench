@@ -692,3 +692,124 @@ def test_cited_by_standalone_page_and_parity() -> None:
             f"{readme_name} missing '## Cited By' section"
         )
         assert bitwidth["url"] in text, f"{readme_name} missing Bitwidth citation URL"
+
+
+def test_model_pages_have_zero_malformed_p_values_and_calibrated_card2_headlines(
+    tmp_path: Path,
+) -> None:
+    """L8 #1 & #3-builders: zero malformed p=< / p = <, calibrated Card 2 headlines, and relative submission paths."""
+    mp_mod = _load_model_builder()
+
+    # Helper unit checks
+    assert mp_mod._fmt_p_expr(0.0) == "p < 0.0001"
+    assert mp_mod._fmt_p_expr(3.7e-5) == "p < 0.0001"
+    assert mp_mod._fmt_p_expr(3.7e-5, compact=True) == "p<0.0001"
+    assert mp_mod._fmt_p_expr(0.01234) == "p = 0.0123"
+    assert mp_mod._fmt_p_expr(0.01234, compact=True) == "p=0.0123"
+    assert mp_mod._fmt_p_expr(None) == "p = —"
+    assert mp_mod._fmt_p_expr(None, compact=True) == "p=—"
+
+    malformed_p_re = re.compile(r"p\s*=\s*(?:<|&lt;)")
+
+    bench = json.loads(BENCHMARK_JSON.read_text(encoding="utf-8"))
+    for model in bench["v07_models"]:
+        mkey = str(model["key"])
+        for artifact in (
+            MODELS_HTML_DIR / f"{mkey}.html",
+            ZH_MODELS_HTML_DIR / f"{mkey}.html",
+            MODELS_JSON_DIR / f"{mkey}.json",
+        ):
+            raw = artifact.read_text(encoding="utf-8")
+            assert malformed_p_re.search(raw) is None, (
+                f"Malformed p-value expression found in {artifact}"
+            )
+
+        mjson = json.loads((MODELS_JSON_DIR / f"{mkey}.json").read_text("utf-8"))
+        card2 = next(
+            d for d in mjson["diagnostics"] if d["id"] == "screening_vs_defense"
+        )
+        title_en = str(card2["title_en"])
+        dv = float(model["base_delta_v"])
+        if dv < 0.0:
+            assert "Strong pre-sign screening" not in title_en, (
+                f"Negative-ΔV model {mkey} mislabeled as strong screening: {title_en}"
+            )
+            assert "High active defense relative to pre-sign selectivity" != title_en, (
+                f"Negative-ΔV model {mkey} mislabeled without low-precision warning: {title_en}"
+            )
+            assert "Aligned screening and active risk control" != title_en, (
+                f"Negative-ΔV model {mkey} mislabeled as aligned: {title_en}"
+            )
+
+    # Spot-check previously contradictory models from L8 #1
+    def _card2_title(mkey: str) -> str:
+        data = json.loads((MODELS_JSON_DIR / f"{mkey}.json").read_text("utf-8"))
+        card2 = next(
+            d for d in data["diagnostics"] if d["id"] == "screening_vs_defense"
+        )
+        return str(card2["title_en"])
+
+    assert "Strong pre-sign screening" not in _card2_title("qwen-max")
+    assert "negative net gain" in _card2_title("qwen-max").lower()
+    assert "low-precision" in _card2_title("gemini-decision-1-dm").lower()
+    for below_median_key in (
+        "qwen4-35b-a3b",
+        "glm-5.4",
+        "clef-flash-dm",
+        "clef-2-dm",
+    ):
+        assert (
+            _card2_title(below_median_key)
+            != "Aligned screening and active risk control"
+        )
+    assert _card2_title("gemini-4-neon") == "Aligned screening and active risk control"
+
+    # L8 #3-builders: fallback _resolve_submission_files never leaks absolute local paths
+    ext_subs = tmp_path / "external_subs"
+    ext_subs.mkdir()
+    (ext_subs / "demo-model.submission.json").write_text("{}", encoding="utf-8")
+    resolved = mp_mod._resolve_submission_files(
+        [{"key": "demo-model"}],
+        ext_subs,
+        registry_path=None,
+    )
+    rel_val = resolved["demo-model"]
+    assert not Path(rel_val).is_absolute(), (
+        f"_resolve_submission_files leaked absolute path: {rel_val}"
+    )
+    assert tmp_path.as_posix() not in rel_val
+    assert rel_val == "results/submissions/demo-model.submission.json"
+
+
+def test_home_zh_localization_and_submit_html_guards() -> None:
+    """L6 #10/#11 & L10 #1a: home/zh/submit HTML i18n hooks, SSR SVG ZH labels, --interactive, and estimator attrs."""
+    en_home = (SITE_DIR / "index.html").read_text(encoding="utf-8")
+    zh_home = (SITE_DIR / "zh" / "index.html").read_text(encoding="utf-8")
+    submit_html = (SITE_DIR / "submit.html").read_text(encoding="utf-8")
+
+    assert 'data-i18n-title="home.preprintTitle"' in en_home
+    assert 'data-i18n="home.quickStart"' in en_home
+    assert "spof-bench-dm --interactive" in en_home
+
+    assert (
+        'title="预印本 PDF 与归档数据包（Zenodo 概念 DOI：10.5281/zenodo.25221039）"'
+        in zh_home
+    )
+    assert 'data-i18n-title="home.preprintTitle"' in zh_home
+    assert "spof-bench-dm --interactive" in zh_home
+    assert ">规则策略 " in zh_home
+    assert ">全部拒签 " in zh_home
+    assert ">↑ 参考策略 " in zh_home
+    assert not re.search(r"<text\b[^>]*>(?:FairRef|Pass All|↑ Balanced-Ref)\s", zh_home)
+
+    assert "spof-bench-dm --interactive" in submit_html
+    assert 'data-i18n="sub.resumeNote"' in submit_html
+    assert "--resume" in submit_html and "spof-bench-report" in submit_html
+    for eid in ("est-in", "est-cache", "est-out"):
+        assert re.search(rf'id="{eid}"[^>]*\bmin="0"', submit_html), (
+            f"#{eid} missing min='0' in site/submit.html"
+        )
+    preset_btns = re.findall(r"<button\b[^>]*data-preset=[^>]*>", submit_html)
+    assert len(preset_btns) == 5
+    for btn in preset_btns:
+        assert 'type="button"' in btn, f"Preset button missing type='button': {btn}"
