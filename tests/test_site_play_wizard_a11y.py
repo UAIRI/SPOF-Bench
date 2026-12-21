@@ -290,7 +290,7 @@ let syncScrollableCalls = 0;
 
 const bodyEl = new MiniEl("body");
 const langBtnEn = new MiniEl("button", { class: "lang-btn active", "data-lang": "en" });
-const stepperEl = new MiniEl("div", { id: "play-stepper", class: "wizard-stepper", role: "group", "aria-label": "Due-diligence steps" });
+const stepperEl = new MiniEl("div", { id: "play-stepper", class: "wizard-stepper", role: "group", "aria-label": "Interactive round progress" });
 const liveStatusEl = new MiniEl("div", { id: "play-live-status", class: "sr-only", role: "status", "aria-live": "polite" });
 const stageEl = new MiniEl("div", { id: "play-stage" });
 const resultEl = new MiniEl("div", { id: "play-result" });
@@ -557,7 +557,7 @@ run().catch((err) => {
     # Initial load: no focus hijack, proper stepper semantics
     assert out["initial"]["activeIsLangBtn"] is True
     assert out["initial"]["stepperRole"] == "group"
-    assert out["initial"]["stepperAriaLabel"] == "Due-diligence steps"
+    assert out["initial"]["stepperAriaLabel"] == "Interactive round progress"
     assert out["initial"]["stepperButtons"] == [
         {
             "step": "1",
@@ -581,7 +581,7 @@ run().catch((err) => {
 
     # Language switch: no focus hijack, localized stepper label
     assert out["afterLangZh"]["activeIsLangBtn"] is True
-    assert out["afterLangZh"]["stepperAriaLabel"] == "尽调步骤"
+    assert out["afterLangZh"]["stepperAriaLabel"] == "交互轮次进度"
 
     # 1. Clicking already-active Step 1 stepper keeps focus on Step 1 stepper button
     assert out["t1_activeStepper"]["tag"] == "BUTTON"
@@ -641,7 +641,10 @@ run().catch((err) => {
     assert "confirm" in out["t8_resetConfirm"]["liveStatus"].lower()
     assert out["t8_resetFromStep3"]["tag"] == "H2"
     assert out["t8_resetFromStep3"]["lastFocusOpts"] == {"preventScroll": True}
-    assert out["t8_liveStatusAfterReset"] == ""
+    assert (
+        out["t8_liveStatusAfterReset"]
+        == "Progress reset. Back to Step 1 Industry News."
+    )
     assert out["t9_moreChecks"]["tag"] == "H2"
     assert out["t9_moreChecks"]["tabindex"] == "-1"
 

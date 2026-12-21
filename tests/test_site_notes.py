@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -158,7 +159,7 @@ def test_notes_sources_have_no_mermaid_and_match_generated_pages() -> None:
                     f"CJK prose leaked into English note {page_path.name}"
                 )
 
-            # Verify all local href/src links resolve cleanly under site/
+            # Verify all local href/src/srcset links resolve cleanly under site/
             for attr in ("href", "src"):
                 for target in re.findall(rf'{attr}="([^"]+)"', html):
                     if target.startswith(("http://", "https://", "mailto:", "#")):
@@ -168,6 +169,15 @@ def test_notes_sources_have_no_mermaid_and_match_generated_pages() -> None:
                     )
                     assert resolved is not None, (
                         f"Broken {attr}={target!r} in {page_path}"
+                    )
+            for srcset_val in re.findall(r'srcset="([^"]+)"', html):
+                for candidate in srcset_val.split(","):
+                    target = candidate.strip().split()[0]
+                    resolved = _resolve_site_route(
+                        SITE_DIR, target, page_dir=page_path.parent
+                    )
+                    assert resolved is not None, (
+                        f"Broken srcset={target!r} in {page_path}"
                     )
 
 
@@ -235,12 +245,121 @@ def test_notes_sitemap_llms_homepage_and_model_crosslinks() -> None:
         assert zh_url in llms_txt, f"Missing {zh_url} in llms.txt"
 
 
+def test_note_images_have_responsive_webp_picture_and_jpg_og() -> None:
+    """All 6 note covers must ship 18 responsive WebP assets (<1024 KB) and <picture> sources while keeping .jpg OG tags."""
+    index_data = json.loads(NOTES_INDEX_JSON.read_text(encoding="utf-8"))
+    notes = index_data["notes"]
+    assert len(notes) == 6
+    notes_assets_dir = SITE_DIR / "assets" / "notes"
+    widths = (192, 672, 1344)
+
+    webp_count = 0
+    for note in notes:
+        slug = note["slug"]
+        hero_image = note["hero_image"]
+        assert hero_image.endswith(".jpg")
+        stem = Path(hero_image).stem
+
+        # Original .jpg untouched + 3 valid WebP variants well under 1024 KB guard
+        jpg_path = notes_assets_dir / hero_image
+        assert jpg_path.is_file() and jpg_path.stat().st_size > 10_000
+        for width in widths:
+            webp_path = notes_assets_dir / f"{stem}-{width}w.webp"
+            assert webp_path.is_file(), f"Missing responsive WebP asset: {webp_path}"
+            raw = webp_path.read_bytes()
+            assert raw[:4] == b"RIFF" and raw[8:12] == b"WEBP", (
+                f"Invalid WebP header in {webp_path}"
+            )
+            assert 500 < len(raw) < 1024 * 1024, (
+                f"Unexpected WebP file size for {webp_path}: {len(raw)} bytes"
+            )
+            webp_count += 1
+
+        expected_srcset = ", ".join(
+            f"/assets/notes/{stem}-{w}w.webp {w}w" for w in widths
+        )
+        expected_hero_source = (
+            f'<source type="image/webp" srcset="{expected_srcset}" '
+            'sizes="(max-width: 900px) 100vw, 820px" />'
+        )
+        expected_card_source = (
+            f'<source type="image/webp" srcset="{expected_srcset}" '
+            'sizes="(max-width: 680px) 100vw, (max-width: 1024px) 50vw, 380px" />'
+        )
+
+        # Note detail pages (EN + ZH): <picture> WebP hero + .jpg fallback & .jpg OG/Twitter/JSON-LD
+        for page_path in (
+            SITE_NOTES_DIR / f"{slug}.html",
+            SITE_ZH_NOTES_DIR / f"{slug}.html",
+        ):
+            html_doc = page_path.read_text(encoding="utf-8")
+            assert "<picture>" in html_doc
+            assert expected_hero_source in html_doc, (
+                f"Missing responsive WebP hero <source> in {page_path}"
+            )
+            assert f'<img src="/assets/notes/{hero_image}"' in html_doc
+            assert (
+                f'property="og:image" content="https://spof-bench.uairi.org/assets/notes/{hero_image}"'
+                in html_doc
+            )
+            assert (
+                f'name="twitter:image" content="https://spof-bench.uairi.org/assets/notes/{hero_image}"'
+                in html_doc
+            )
+
+        # Notes index pages (EN + ZH): <picture> WebP cards + .jpg fallback & .jpg OG
+        for idx_path in (
+            SITE_NOTES_DIR / "index.html",
+            SITE_ZH_NOTES_DIR / "index.html",
+        ):
+            idx_html = idx_path.read_text(encoding="utf-8")
+            assert expected_card_source in idx_html, (
+                f"Missing responsive WebP card <source> for {slug} in {idx_path}"
+            )
+            assert f'<img src="/assets/notes/{hero_image}"' in idx_html
+            assert (
+                'property="og:image" content="https://spof-bench.uairi.org/assets/notes/context-distraction.jpg"'
+                in idx_html
+            )
+            assert (
+                'name="twitter:image" content="https://spof-bench.uairi.org/assets/notes/context-distraction.jpg"'
+                in idx_html
+            )
+
+    assert webp_count == 18
+
+    # Homepage (EN + ZH): 3 featured note cards use <picture> WebP + preserve data-i18n-alt & .jpg fallback
+    home_featured = (
+        ("context-distraction", "aria.noteThumb1"),
+        ("fast-vs-slow-economics", "aria.noteThumb2"),
+        ("diagnosis-action-gap", "aria.noteThumb3"),
+    )
+    for home_path in (SITE_DIR / "index.html", SITE_DIR / "zh" / "index.html"):
+        home_html = home_path.read_text(encoding="utf-8")
+        for stem, alt_key in home_featured:
+            expected_srcset = ", ".join(
+                f"/assets/notes/{stem}-{w}w.webp {w}w" for w in widths
+            )
+            expected_source = (
+                f'<source type="image/webp" srcset="{expected_srcset}" '
+                'sizes="(max-width: 680px) 100vw, (max-width: 1024px) 50vw, 380px" />'
+            )
+            assert expected_source in home_html, (
+                f"Missing homepage WebP <source> for {stem} in {home_path}"
+            )
+            assert f'src="/assets/notes/{stem}.jpg"' in home_html
+            assert f'data-i18n-alt="{alt_key}"' in home_html
+
+
 def test_pyproject_excludes_site_and_docs_from_pypi_distributions() -> None:
     """Confirm site/notes and docs/notes never bloat PyPI wheel or sdist distributions."""
     pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert '"site/' not in pyproject
     assert '"docs/' not in pyproject
-    assert 'packages = ["src/spof_bench", "src/forkbench"]' in pyproject
+    parsed = tomllib.loads(pyproject)
+    packages = parsed["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"]
+    assert "src/spof_bench" in packages
+    assert all("site" not in pkg and "docs" not in pkg for pkg in packages)
 
 
 def test_notes_temp_dir_rebuild_parity_and_no_trailing_whitespace(

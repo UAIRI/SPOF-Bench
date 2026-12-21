@@ -55,6 +55,16 @@ _INLINE_ITALIC_RE = re.compile(r"(?<!\*)\*([^*]+)\*(?!\*)")
 _ORDERED_LI_RE = re.compile(r"^\d+\.\s+(.*)$")
 
 _UTILITY_ROUTES = {"replays", "play", "methodology", "submit", "cited-by"}
+_NOTE_WEBP_WIDTHS: tuple[int, ...] = (192, 672, 1344)
+
+
+def _note_webp_srcset(hero_image: str) -> str:
+    """Build a responsive WebP srcset string for a committed note cover image."""
+    stem = Path(hero_image).stem
+    return ", ".join(
+        f"/assets/notes/{quote(f'{stem}-{width}w.webp')} {width}w"
+        for width in _NOTE_WEBP_WIDTHS
+    )
 
 
 def _esc(val: Any) -> str:
@@ -665,6 +675,7 @@ def render_note_html(
     zh_url = str(note["zh_url"])
     canonical_url = zh_url if is_zh else en_url
     hero_rel = f"/assets/notes/{quote(str(note['hero_image']))}"
+    hero_srcset = _note_webp_srcset(str(note["hero_image"]))
     hero_url = str(note["hero_image_url"])
 
     title_en = f"{note['title_en']} — SPOF-Bench · UAIRI"
@@ -925,7 +936,10 @@ def render_note_html(
         <p class="hero-lead note-deck" data-en="{_esc(note["deck_en"])}" data-zh="{_esc(note["deck_zh"])}">{_esc(deck_txt)}</p>
 
         <figure class="note-hero-figure">
-          <img src="{_esc(hero_rel)}" alt="{_esc(hero_alt)}" width="1344" height="756" loading="eager" />{caption_html}
+          <picture>
+            <source type="image/webp" srcset="{_esc(hero_srcset)}" sizes="(max-width: 900px) 100vw, 820px" />
+            <img src="{_esc(hero_rel)}" alt="{_esc(hero_alt)}" width="1344" height="756" loading="eager" />
+          </picture>{caption_html}
         </figure>
       </div>
     </div>
@@ -1071,6 +1085,7 @@ def render_notes_index_html(
     for note in notes:
         slug = str(note["slug"])
         hero_rel = f"/assets/notes/{quote(str(note['hero_image']))}"
+        hero_srcset = _note_webp_srcset(str(note["hero_image"]))
         card_alt = note["hero_alt_zh"] if is_zh else note["hero_alt_en"]
         cat_txt = note["category_zh"] if is_zh else note["category_en"]
         min_txt = (
@@ -1081,7 +1096,10 @@ def render_notes_index_html(
         cards_html.append(
             f"""          <a class="note-card" href="{notes_prefix}/{_esc(quote(slug))}">
             <div class="note-card-media">
-              <img src="{_esc(hero_rel)}" alt="{_esc(card_alt)}" width="1344" height="756" loading="lazy" />
+              <picture>
+                <source type="image/webp" srcset="{_esc(hero_srcset)}" sizes="(max-width: 680px) 100vw, (max-width: 1024px) 50vw, 380px" />
+                <img src="{_esc(hero_rel)}" alt="{_esc(card_alt)}" width="1344" height="756" loading="lazy" />
+              </picture>
             </div>
             <div class="note-card-body">
               <div class="note-card-meta">
@@ -1227,6 +1245,17 @@ def build_all_notes(
             raise FileNotFoundError(
                 f"Missing editorial illustration for {slug}: {hero_path}"
             )
+        hero_stem = Path(hero_image).stem
+        for width in _NOTE_WEBP_WIDTHS:
+            webp_path = _resolve_contained_path(
+                resolved_assets_dir,
+                f"{hero_stem}-{width}w.webp",
+                label="note hero_image webp",
+            )
+            if not webp_path.is_file():
+                raise FileNotFoundError(
+                    f"Missing responsive WebP variant for {slug}: {webp_path}"
+                )
         prev_note = notes[idx - 1] if idx > 0 else None
         next_note = notes[idx + 1] if idx + 1 < len(notes) else None
 

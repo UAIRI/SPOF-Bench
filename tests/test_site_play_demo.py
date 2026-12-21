@@ -314,7 +314,7 @@ const resetBtnConfirmAttr = resetBtnConfirm.getAttribute("data-confirm-reset");
 const resetBtnConfirmFocused = resetBtnConfirm.focusCalls.length === 1;
 const resetLiveStatusText = appReloaded.liveStatus.textContent;
 
-// Clicking a decision cancels reset confirmation and clears live status
+// Clicking a decision cancels reset confirmation and announces the decision via live status
 const firstDecBtn = appReloaded.stage.querySelectorAll(".dec-btn")[0];
 firstDecBtn.click();
 const resetBtnAfterDecText = appReloaded.findById("play-reset").text;
@@ -437,7 +437,7 @@ process.stdout.write(
     assert "confirm" in out["resetLiveStatusText"].lower()
     assert out["resetBtnAfterDecText"] == "Reset"
     assert out["resetBtnAfterDecAttr"] is None
-    assert out["resetLiveStatusAfterDec"] == ""
+    assert out["resetLiveStatusAfterDec"] == "Offer #1: Sign. 1 of 5 offers decided."
     assert out["resetBtnAfterNavText"] == "Reset"
     assert out["submittedStepperAllDisabled"] is True
     assert out["resultHasRevealGrid"] is True

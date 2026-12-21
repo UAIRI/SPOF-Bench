@@ -55,6 +55,17 @@ _HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 _SAFE_SLUG_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")
 _CANONICAL_MODELS_CACHE: dict[str, tuple[str, str]] | None = None
 _REPO_ROOT = Path(__file__).resolve().parents[1]
+_NOTE_WEBP_WIDTHS: tuple[int, ...] = (192, 672, 1344)
+
+
+def _note_webp_srcset(hero_image: str) -> str:
+    """Build a responsive WebP srcset string for a committed note cover image."""
+    stem = Path(hero_image).stem
+    return ", ".join(
+        f"/assets/notes/{quote(f'{stem}-{width}w.webp')} {width}w"
+        for width in _NOTE_WEBP_WIDTHS
+    )
+
 
 # Fallback ZH strings for ARIA labels / note thumbnail alts in site/zh/index.html
 # (matches site/assets/i18n.js DICT.zh contract so rebuilds stay deterministic).
@@ -2299,12 +2310,19 @@ def render_model_html(
         note_cards: list[str] = []
         for rn in related_notes:
             rslug = quote(str(rn["slug"]))
-            rimg = quote(str(rn["hero_image"]))
+            rimg_raw = _validate_safe_slug(
+                str(rn["hero_image"]), label="related note hero_image"
+            )
+            rimg = quote(rimg_raw)
+            rsrcset = _note_webp_srcset(rimg_raw)
             rcat = rn["category_zh"] if is_zh else rn["category_en"]
             rtitle = rn["title_zh"] if is_zh else rn["title_en"]
             note_cards.append(
                 f"""          <a class="model-note-link-card" href="{notes_prefix}/{_esc(rslug)}">
-            <img class="model-note-thumb" src="/assets/notes/{_esc(rimg)}" alt="{_esc(rtitle)}" width="96" height="54" loading="lazy" />
+            <picture style="display:flex;flex-shrink:0;">
+              <source type="image/webp" srcset="{_esc(rsrcset)}" sizes="96px" />
+              <img class="model-note-thumb" src="/assets/notes/{_esc(rimg)}" alt="{_esc(rtitle)}" width="96" height="54" loading="lazy" />
+            </picture>
             <div style="display:grid;gap:3px;min-width:0;">
               <span class="mono" style="font-size:11px;color:var(--text-color-kumo-link);" data-en="{_esc(rn["category_en"])}" data-zh="{_esc(rn["category_zh"])}">{_esc(rcat)}</span>
               <strong style="font-size:13.5px;line-height:1.35;color:var(--text-color-kumo-strong);" data-en="{_esc(rn["title_en"])}" data-zh="{_esc(rn["title_zh"])}">{_esc(rtitle)}</strong>

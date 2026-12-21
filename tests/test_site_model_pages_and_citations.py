@@ -172,6 +172,7 @@ def test_all_models_have_verified_html_json_svg_and_sitemap_entries() -> None:
     assert dir_json["n_models"] == len(models)
     assert [m["key"] for m in dir_json["models"]] == [m["key"] for m in models]
 
+    models_with_webp_note_thumbs = 0
     for rank, model in enumerate(models, start=1):
         mkey = model["key"]
         html_path = MODELS_HTML_DIR / f"{mkey}.html"
@@ -263,6 +264,39 @@ def test_all_models_have_verified_html_json_svg_and_sitemap_entries() -> None:
                 resolved = _resolve_site_route(SITE_DIR, ref, page_dir=cur_path.parent)
                 assert resolved is not None, f"{cur_path} broken site reference: {ref}"
 
+            for srcset_val in re.findall(r'srcset="([^"]+)"', html_text):
+                for cand in srcset_val.split(","):
+                    ref = cand.strip().split()[0]
+                    resolved = _resolve_site_route(
+                        SITE_DIR, ref, page_dir=cur_path.parent
+                    )
+                    assert resolved is not None, (
+                        f"{cur_path} broken srcset reference: {ref}"
+                    )
+
+            thumb_imgs = re.findall(
+                r'<img\s+class="model-note-thumb"\s+src="/assets/notes/([^"]+\.jpg)"[^>]*>',
+                html_text,
+            )
+            if thumb_imgs:
+                models_with_webp_note_thumbs += 1
+                picture_thumbs = re.findall(
+                    r'<picture[^>]*>\s*<source\s+type="image/webp"\s+srcset="([^"]+)"\s+sizes="96px"\s*/>\s*'
+                    r'<img\s+class="model-note-thumb"\s+src="/assets/notes/([^"]+\.jpg)"[^>]*width="96"\s+height="54"\s+loading="lazy"\s*/>\s*</picture>',
+                    html_text,
+                    flags=re.S,
+                )
+                assert len(picture_thumbs) == len(thumb_imgs), (
+                    f"{cur_path} has model-note-thumb <img> not wrapped in responsive WebP <picture>"
+                )
+                for srcset_val, jpg_name in picture_thumbs:
+                    stem = Path(jpg_name).stem
+                    assert srcset_val == (
+                        f"/assets/notes/{stem}-192w.webp 192w, "
+                        f"/assets/notes/{stem}-672w.webp 672w, "
+                        f"/assets/notes/{stem}-1344w.webp 1344w"
+                    )
+
         # Model JSON integrity, exact pairwise sign/h2h verification, diagnostics sanity, and privacy scan
         mjson = json.loads(json_path.read_text(encoding="utf-8"))
         assert mjson["rank_overall"] == rank
@@ -342,6 +376,9 @@ def test_all_models_have_verified_html_json_svg_and_sitemap_entries() -> None:
         assert f"https://spof-bench.uairi.org/models/{mkey})" in llms_text
         assert f"https://spof-bench.uairi.org/zh/models/{mkey})" in llms_text
         assert f"https://spof-bench.uairi.org/data/models/{mkey}.json" in llms_text
+
+    # At least 16 EN + 16 ZH model pages link related notes with responsive WebP <picture> thumbnails
+    assert models_with_webp_note_thumbs >= 32
 
 
 def test_model_page_generation_is_deterministic(tmp_path: Path) -> None:
