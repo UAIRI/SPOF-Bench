@@ -1,4 +1,4 @@
-"""Tests for scripts/check_release_version.py, .github/workflows/release.yml, and AGENTS.md."""
+"""Tests for scripts/check_release_version.py, CI/release workflows, pyproject.toml, and AGENTS.md."""
 
 from __future__ import annotations
 
@@ -6,16 +6,30 @@ import importlib.util
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "check_release_version.py"
+CI_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 RELEASE_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "release.yml"
+PYPROJECT_PATH = REPO_ROOT / "pyproject.toml"
 AGENTS_MD_PATH = REPO_ROOT / "AGENTS.md"
 
 SHA_PIN_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}$")
+BATCHED_STRICT_VERIFY_CMD = (
+    'spof-bench-verify --pack core --eval "${subs[@]}" --strict-submission --workers 4'
+)
+PRECOMMIT_NON_RUFF_HOOKS = (
+    "check-added-large-files",
+    "detect-private-key",
+    "check-json",
+    "check-yaml",
+    "end-of-file-fixer",
+    "trailing-whitespace",
+)
 
 
 def _load_version_checker():
@@ -203,35 +217,41 @@ def test_check_release_version_supports_semver_and_pep440_prerelease(
     assert errors == []
 
 
-def test_release_workflow_security_and_structure() -> None:
-    """Validate .github/workflows/release.yml permissions, SHA pinning, job order, and injection safety."""
-    text = RELEASE_WORKFLOW_PATH.read_text(encoding="utf-8")
+def _extract_job_block(text: str, job_name: str, *, label: str) -> str:
+    pattern = rf"^  {re.escape(job_name)}:\n((?:    .*\n|\n)*)"
+    match = re.search(pattern, text, flags=re.MULTILINE)
+    assert match is not None, f"Missing job {job_name!r} in {label}"
+    return match.group(1)
+
+
+def _assert_workflow_action_and_injection_hardening(text: str, *, label: str) -> None:
+    """Assert SHA pinning, persist-credentials: false, pip caching, and zero ${{ }} in run: blocks."""
     lines = text.splitlines()
 
-    # 1. Verify no static PyPI secrets are referenced
-    assert "secrets." not in text
-    assert "PYPI_API_TOKEN" not in text
-    assert "TWINE_PASSWORD" not in text
-
-    # 2. Verify every third-party action is pinned to a 40-char commit SHA
     uses_matches = re.findall(r"^\s*-?\s*uses:\s*([^\s#]+)", text, flags=re.MULTILINE)
     assert len(uses_matches) >= 6, (
-        f"Expected pinned actions in release.yml, found {uses_matches}"
+        f"Expected pinned actions in {label}, found {uses_matches}"
     )
     for ref in uses_matches:
         assert SHA_PIN_RE.match(ref), (
-            f"Action {ref!r} must be pinned to a full 40-char commit SHA"
+            f"Action {ref!r} in {label} must be pinned to a full 40-char commit SHA"
         )
 
-    # 3. Verify every actions/checkout sets persist-credentials: false
     for idx, line in enumerate(lines):
         if "uses: actions/checkout@" in line:
             block = "\n".join(lines[idx : idx + 5])
             assert "persist-credentials: false" in block, (
-                "actions/checkout must set persist-credentials: false"
+                f"actions/checkout in {label} must set persist-credentials: false"
+            )
+        if "uses: actions/setup-python@" in line:
+            block = "\n".join(lines[idx : idx + 7])
+            assert 'cache: "pip"' in block, (
+                f"actions/setup-python in {label} must enable pip cache"
+            )
+            assert "cache-dependency-path: pyproject.toml" in block, (
+                f"actions/setup-python in {label} must set cache-dependency-path: pyproject.toml"
             )
 
-    # 4. Verify zero ${{ ... }} interpolation inside any run: block
     in_run_block = False
     run_indent = 0
     for lineno, line in enumerate(lines, start=1):
@@ -242,7 +262,7 @@ def test_release_workflow_security_and_structure() -> None:
         if in_run_block:
             if indent > run_indent:
                 assert "${{" not in line, (
-                    f"Disallowed inline expression in run block at line {lineno}: {line}"
+                    f"Disallowed inline expression in run block in {label} at line {lineno}: {line}"
                 )
                 continue
             in_run_block = False
@@ -254,27 +274,45 @@ def test_release_workflow_security_and_structure() -> None:
                 run_indent = indent
             else:
                 assert "${{" not in inline_cmd, (
-                    f"Disallowed inline expression in run command at line {lineno}: {line}"
+                    f"Disallowed inline expression in run command in {label} at line {lineno}: {line}"
                 )
 
-    # 5. Verify strict job dependency chain and least-privilege permissions
-    def _extract_job_block(job_name: str) -> str:
-        pattern = rf"^  {re.escape(job_name)}:\n((?:    .*\n|\n)*)"
-        match = re.search(pattern, text, flags=re.MULTILINE)
-        assert match is not None, f"Missing job {job_name!r} in release.yml"
-        return match.group(1)
 
-    # Top-level workflow permissions must be read-only contents
+def test_release_workflow_security_and_structure() -> None:
+    """Validate .github/workflows/release.yml permissions, SHA pinning, job order, CI parity, and injection safety."""
+    text = RELEASE_WORKFLOW_PATH.read_text(encoding="utf-8")
+
+    # 1. Verify no static PyPI secrets are referenced
+    assert "secrets." not in text
+    assert "PYPI_API_TOKEN" not in text
+    assert "TWINE_PASSWORD" not in text
+
+    # 2-4. Verify SHA pins, persist-credentials: false, pip caching, and zero ${{ }} in run: blocks
+    _assert_workflow_action_and_injection_hardening(text, label="release.yml")
+
+    # 5. Verify strict job dependency chain, job timeouts, and least-privilege permissions
     top_perm_match = re.search(
         r"^permissions:\n((?:  .*\n)+)", text, flags=re.MULTILINE
     )
     assert top_perm_match is not None
     assert top_perm_match.group(1).strip() == "contents: read"
 
-    validate_block = _extract_job_block("validate-and-build")
-    attest_block = _extract_job_block("attest-build-provenance")
-    publish_block = _extract_job_block("publish-pypi")
-    release_block = _extract_job_block("github-release")
+    validate_block = _extract_job_block(text, "validate-and-build", label="release.yml")
+    attest_block = _extract_job_block(
+        text, "attest-build-provenance", label="release.yml"
+    )
+    publish_block = _extract_job_block(text, "publish-pypi", label="release.yml")
+    release_block = _extract_job_block(text, "github-release", label="release.yml")
+
+    for job_name, block in (
+        ("validate-and-build", validate_block),
+        ("attest-build-provenance", attest_block),
+        ("publish-pypi", publish_block),
+        ("github-release", release_block),
+    ):
+        assert re.search(
+            r"^\s+timeout-minutes:\s*\d+\s*$", block, flags=re.MULTILINE
+        ), f"release.yml job {job_name!r} must configure timeout-minutes"
 
     assert "permissions:" not in validate_block, (
         "validate-and-build should inherit read-only workflow permissions"
@@ -282,19 +320,45 @@ def test_release_workflow_security_and_structure() -> None:
     assert "actions/setup-node@" in validate_block
     assert 'node-version: "22"' in validate_block
     assert "scripts/check_release_version.py" in validate_block
+    assert "mypy src scripts" in validate_block
+    for hook_id in PRECOMMIT_NON_RUFF_HOOKS:
+        assert hook_id in validate_block, (
+            f"release.yml validate-and-build must enforce pre-commit hook {hook_id!r}"
+        )
     assert "pytest -q" in validate_block
     assert "spof-bench-privacy-check" in validate_block
     assert "site/data/**/*.json" in validate_block
     assert "results/submissions/*.submission.json" in validate_block
+    assert "results/submissions_fullctx/*.submission.json" in validate_block
+    assert "results/baselines/*.json" in validate_block
     assert "results/leaderboard_v0.7.json" in validate_block
     assert "from spof_bench.benchmark_pack import BenchmarkPack" in validate_block
     assert "from forkbench.benchmark_pack" not in validate_block
+    assert BATCHED_STRICT_VERIFY_CMD in validate_block
+    assert 'for f in "${subs[@]}"' not in validate_block
+    assert "results/baselines/bayes_hmm_ev.submission.json" in validate_block
+    assert "--groups base" in validate_block
+    assert "--expected-runoff-samples 1500" in validate_block
+    assert "python scripts/reproduce_tables.py" in validate_block
     assert (
-        'spof-bench-verify --pack core --eval "$f" --strict-submission'
+        "diff -u results/leaderboard_v0.7.json site/data/benchmark_data.json"
         in validate_block
     )
+    assert "scripts/build_site_data.py" in validate_block
+    assert "scripts/prerender_site_pages.py" in validate_block
+    assert "scripts/build_notes.py" in validate_block
+    assert "--assets-dir site/assets/notes" in validate_block
+    assert "scripts/build_model_pages.py" in validate_block
+    assert "--no-og-pngs" in validate_block
     assert "spof_bench/packs/forkbench_core_v0.7.json" in validate_block
     assert "forkbench/packs/forkbench_" not in validate_block
+    assert "tarfile.open" in validate_block
+    assert "expected_sdist_files" in validate_block
+    assert "resolve_pack_path" in validate_block
+    assert "submission_guide.md" in validate_block
+    assert "PULL_REQUEST_TEMPLATE.md" in validate_block
+    assert "inspect eval spof_bench/spofbench_mini_v07" in validate_block
+    assert "inspect eval forkbench/spofbench_mini_v07" in validate_block
     assert "python -m build" in validate_block
     assert "twine check --strict dist/*" in validate_block
     assert "SHA256SUMS.txt" in validate_block
@@ -323,6 +387,75 @@ def test_release_workflow_security_and_structure() -> None:
     assert '--repo "$GITHUB_REPOSITORY"' in release_block
     assert "SHA256SUMS.txt" in release_block
     assert "gh attestation verify" in release_block
+
+
+def test_ci_workflow_security_and_expanded_gates() -> None:
+    """Validate .github/workflows/ci.yml security invariants, timeouts, mypy scripts, hygiene, baselines, and site rebuild."""
+    text = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
+    _assert_workflow_action_and_injection_hardening(text, label="ci.yml")
+
+    top_perm_match = re.search(
+        r"^permissions:\n((?:  .*\n)+)", text, flags=re.MULTILINE
+    )
+    assert top_perm_match is not None
+    assert top_perm_match.group(1).strip() == "contents: read"
+
+    for job_name in (
+        "lint-and-format",
+        "typecheck",
+        "test-and-verify-packs",
+        "js-syntax-check",
+        "verify-packs-and-replays",
+        "inspect-and-packaging",
+        "release-drift-check",
+    ):
+        block = _extract_job_block(text, job_name, label="ci.yml")
+        assert re.search(
+            r"^\s+timeout-minutes:\s*\d+\s*$", block, flags=re.MULTILINE
+        ), f"ci.yml job {job_name!r} must configure timeout-minutes"
+
+    lint_block = _extract_job_block(text, "lint-and-format", label="ci.yml")
+    for hook_id in PRECOMMIT_NON_RUFF_HOOKS:
+        assert hook_id in lint_block, (
+            f"ci.yml lint-and-format must enforce pre-commit hook {hook_id!r}"
+        )
+
+    typecheck_block = _extract_job_block(text, "typecheck", label="ci.yml")
+    assert "mypy src scripts" in typecheck_block
+
+    verify_block = _extract_job_block(text, "verify-packs-and-replays", label="ci.yml")
+    assert "results/baselines/*.json" in verify_block
+    assert BATCHED_STRICT_VERIFY_CMD in verify_block
+    assert 'for f in "${subs[@]}"' not in verify_block
+    assert "results/baselines/bayes_hmm_ev.submission.json" in verify_block
+    assert "--groups base" in verify_block
+    assert "--expected-runoff-samples 1500" in verify_block
+    assert "python scripts/reproduce_tables.py" in verify_block
+    assert "scripts/build_site_data.py" in verify_block
+    assert "scripts/prerender_site_pages.py" in verify_block
+    assert "scripts/build_notes.py" in verify_block
+    assert "--assets-dir site/assets/notes" in verify_block
+    assert "scripts/build_model_pages.py" in verify_block
+    assert "--no-og-pngs" in verify_block
+
+
+def test_pyproject_mypy_overrides_cover_optional_plotting_deps() -> None:
+    """pyproject.toml mypy overrides must ignore missing matplotlib/PIL imports for CI typecheck."""
+    data = tomllib.loads(PYPROJECT_PATH.read_text(encoding="utf-8"))
+    overrides = data["tool"]["mypy"]["overrides"]
+    ignored_modules: set[str] = set()
+    for entry in overrides:
+        if entry.get("ignore_missing_imports") is True:
+            mods = entry.get("module", [])
+            if isinstance(mods, str):
+                ignored_modules.add(mods)
+            else:
+                ignored_modules.update(mods)
+
+    for required in ("matplotlib", "matplotlib.*", "PIL", "PIL.*"):
+        assert required in ignored_modules, (
+            f"pyproject.toml [[tool.mypy.overrides]] missing {required!r}"
+        )
 
 
 @pytest.mark.parametrize(
@@ -376,12 +509,16 @@ def test_agents_md_documents_local_release_checks() -> None:
     assert AGENTS_MD_PATH.is_file(), "AGENTS.md must exist at repository root"
     content = AGENTS_MD_PATH.read_text(encoding="utf-8")
     for required in (
+        "mypy src scripts",
         "scripts/check_release_version.py",
         "pytest -q",
         "spof-bench-privacy-check",
+        "results/baselines/*.json",
         "from spof_bench.benchmark_pack import BenchmarkPack",
         "BenchmarkPack.load",
-        "spof-bench-verify",
+        BATCHED_STRICT_VERIFY_CMD,
+        "results/baselines/bayes_hmm_ev.submission.json",
+        "python scripts/reproduce_tables.py",
         "python -m build",
         "twine check --strict dist/*",
         "spof_bench/packs/forkbench_core_v0.7.json",
@@ -395,11 +532,13 @@ def test_agents_md_documents_local_release_checks() -> None:
 
 
 def test_release_workflow_uses_strict_submission_parity() -> None:
-    """release.yml submission replay gate must use --strict-submission matching ci.yml."""
+    """release.yml and ci.yml submission replay gates must use batched --strict-submission with --workers 4."""
     release_text = RELEASE_WORKFLOW_PATH.read_text(encoding="utf-8")
-    assert (
-        'spof-bench-verify --pack core --eval "$f" --strict-submission' in release_text
-    )
+    ci_text = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
+    assert BATCHED_STRICT_VERIFY_CMD in release_text
+    assert BATCHED_STRICT_VERIFY_CMD in ci_text
+    assert 'for f in "${subs[@]}"' not in release_text
+    assert 'for f in "${subs[@]}"' not in ci_text
     assert "--require-group base --expected-runoff-samples 1500" not in release_text
 
 

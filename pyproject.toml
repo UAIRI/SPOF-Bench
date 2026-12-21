@@ -110,6 +110,10 @@ warn_redundant_casts = true
 module = [
     "inspect_ai",
     "inspect_ai.*",
+    "matplotlib",
+    "matplotlib.*",
+    "PIL",
+    "PIL.*",
     "scipy",
     "scipy.*",
     "sklearn",

@@ -2,13 +2,14 @@
 
 This file documents the exact local commands that mirror the repository's CI and tag-triggered release validation pipeline (`.github/workflows/ci.yml` and `.github/workflows/release.yml`).
 
-CI runs six split jobs in parallel:
-- `lint-and-format`: strict `ruff check src scripts tests` and `ruff format --check src scripts tests` on Python 3.12.
-- `typecheck`: strict `mypy src` on Python 3.11.
+CI runs seven split jobs in parallel:
+- `lint-and-format`: strict `ruff check src scripts tests`, `ruff format --check src scripts tests`, and offline `.pre-commit-config.yaml` repository hygiene checks on Python 3.12.
+- `typecheck`: strict `mypy src scripts` on Python 3.11.
 - `test-and-verify-packs`: `pytest -q` across Python 3.11, 3.12, and 3.13 (with Node.js 22 for site tests).
 - `js-syntax-check`: `node --check` on `site/assets/*.js`.
-- `verify-packs-and-replays`: privacy scan, frozen v0.7.x pack SHA-256 verification, submission replay verification, and leaderboard/site JSON parity check.
+- `verify-packs-and-replays`: privacy scan (including `results/baselines/*.json`), frozen v0.7.x pack SHA-256 verification, batched submission replay verification, BayesHMM-EV baseline replay verification, offline paper table reproduction (`scripts/reproduce_tables.py`), leaderboard/site JSON parity, and full non-PNG static site rebuild parity.
 - `inspect-and-packaging`: Inspect AI adapter & live editable/wheel checks, `python -m build`, `twine check --strict`, wheel + sdist archive verification, and isolated wheel smoke tests.
+- `release-drift-check`: non-blocking warning check for unreleased `src/` changes ahead of the latest `v*.*.*` tag.
 
 ## 1. Environment Setup
 
@@ -41,10 +42,10 @@ To auto-format Python files locally before committing:
 ruff format src scripts tests
 ```
 
-Run strict static type checking across canonical `src/spof_bench/` and deprecated `src/forkbench/` shims (configured in `[tool.mypy]` in `pyproject.toml`; do not mask errors with blanket `# type: ignore` comments):
+Run strict static type checking across canonical `src/spof_bench/`, deprecated `src/forkbench/` shims, and `scripts/` (configured in `[tool.mypy]` in `pyproject.toml`; do not mask errors with blanket `# type: ignore` comments):
 
 ```bash
-mypy src
+mypy src scripts
 ```
 
 Verify that `pyproject.toml`, canonical `src/spof_bench/__init__.py` (`spof_bench.__version__`), compatibility shim `src/forkbench/__init__.py` (`forkbench.__version__`), and `CITATION.cff` report the same version:
@@ -65,7 +66,7 @@ python scripts/check_release_version.py --tag v0.7.2
 pytest -q
 for f in site/assets/*.js; do node --check "$f"; done
 shopt -s nullglob globstar
-spof-bench-privacy-check site/data/**/*.json results/submissions/*.submission.json results/leaderboard_v0.7.json
+spof-bench-privacy-check site/data/**/*.json results/submissions/*.submission.json results/submissions_fullctx/*.submission.json results/baselines/*.json results/leaderboard_v0.7.json results/model_registry.json
 diff -u results/leaderboard_v0.7.json site/data/benchmark_data.json
 ```
 
@@ -88,15 +89,20 @@ for path, sha in expected.items():
 PY
 ```
 
-## 5. Replay-Verify Submitted Leaderboard Runs (0.0000 Parity Gate)
+## 5. Replay-Verify Submitted Leaderboard Runs, Baselines, & Paper Tables (0.0000 Parity Gate)
 
 ```bash
 shopt -s nullglob
-subs=(results/submissions/*.submission.json)
-for f in "${subs[@]}"; do
-  echo "Verifying $f ..."
-  spof-bench-verify --pack core --eval "$f" --strict-submission
-done
+subs=(results/submissions/*.submission.json results/submissions_fullctx/*.submission.json)
+if [ ${#subs[@]} -gt 0 ]; then
+  spof-bench-verify --pack core --eval "${subs[@]}" --strict-submission --workers 4
+fi
+spof-bench-verify --pack core \
+  --eval results/baselines/bayes_hmm_ev.submission.json \
+  --groups base \
+  --expected-runoff-samples 1500 \
+  --tol 1e-4
+python scripts/reproduce_tables.py
 ```
 
 ## 6. Build Wheel & Sdist, Validate Metadata, Verify Archives, & Smoke-Test Wheel
@@ -206,7 +212,7 @@ done
 
 - Preserve deterministic `0.0000` replay parity on all frozen v0.7.x benchmark packs (`artifacts/forkbench_*.json`).
 - Never commit API keys, `.env` files, raw `.ckpt.jsonl` files, or full verbose transcripts.
-- Keep canonical `src/spof_bench/`, deprecated `src/forkbench/` shims, `scripts/`, and `tests/` clean under `ruff check src scripts tests`, `ruff format --check src scripts tests`, and `mypy src`.
+- Keep canonical `src/spof_bench/`, deprecated `src/forkbench/` shims, `scripts/`, and `tests/` clean under `ruff check src scripts tests`, `ruff format --check src scripts tests`, and `mypy src scripts`.
 
 Release steps:
 1. Update version metadata in `pyproject.toml` and `CITATION.cff` (`spof_bench.__version__` resolves dynamically from package metadata / `pyproject.toml`, and `forkbench.__version__` re-exports it).

@@ -48,4 +48,8 @@ def test_all_public_guides_and_workflows_document_strict_submission() -> None:
         )
         assert "site/data/**/*.json" in text
         assert "results/leaderboard_v0.7.json" in text
-        assert 'spof-bench-verify --pack core --eval "$f" --strict-submission' in text
+        assert "results/baselines/*.json" in text
+        assert (
+            'spof-bench-verify --pack core --eval "${subs[@]}" --strict-submission --workers 4'
+            in text
+        )

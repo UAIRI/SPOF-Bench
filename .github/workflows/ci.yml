@@ -30,16 +30,152 @@ jobs:
           cache: "pip"
           cache-dependency-path: pyproject.toml
 
-      - name: Install Ruff
+      - name: Install Ruff and PyYAML
         run: |
           python -m pip install --upgrade pip
-          pip install "ruff>=0.11,<0.18"
+          pip install "ruff>=0.11,<0.18" "pyyaml>=6.0"
 
       - name: Run Ruff lint checks
         run: ruff check src scripts tests
 
       - name: Run Ruff format check
         run: ruff format --check src scripts tests
+
+      - name: Run repository hygiene checks (.pre-commit-config.yaml)
+        run: |
+          python - <<'PY'
+          import json
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          import yaml
+
+          cfg = yaml.safe_load(Path(".pre-commit-config.yaml").read_text(encoding="utf-8"))
+          hooks = {}
+          for repo in cfg.get("repos", []):
+              for hook in repo.get("hooks", []):
+                  hooks[hook["id"]] = hook
+
+          required_hooks = (
+              "check-added-large-files",
+              "detect-private-key",
+              "check-json",
+              "check-yaml",
+              "end-of-file-fixer",
+              "trailing-whitespace",
+          )
+          missing_hooks = [hid for hid in required_hooks if hid not in hooks]
+          if missing_hooks:
+              print(f"Missing expected hooks in .pre-commit-config.yaml: {missing_hooks}", file=sys.stderr)
+              sys.exit(1)
+
+          def _compile_exclude(hook_id: str) -> re.Pattern[str] | None:
+              pat = hooks[hook_id].get("exclude")
+              return re.compile(pat) if pat else None
+
+          maxkb = 1024
+          for arg in hooks["check-added-large-files"].get("args", []):
+              if isinstance(arg, str) and arg.startswith("--maxkb="):
+                  maxkb = int(arg.split("=", 1)[1])
+
+          excl = {hid: _compile_exclude(hid) for hid in required_hooks}
+
+          # Construct PEM/SSH/PGP private key header markers dynamically so this workflow
+          # itself never contains literal private-key header substrings.
+          beg = b"BEGIN "
+          pkey = b"PRIVATE KEY"
+          private_key_markers = (
+              beg + b"RSA " + pkey,
+              beg + b"DSA " + pkey,
+              beg + b"EC " + pkey,
+              beg + b"OPENSSH " + pkey,
+              beg + pkey,
+              b"PuTTY-User-Key-" + b"File-2",
+              beg + b"SSH2 ENCRYPTED " + pkey,
+              beg + b"PGP " + pkey + b" BLOCK",
+              beg + b"ENCRYPTED " + pkey,
+              beg + b"OpenVPN Static " + b"key V1",
+          )
+          binary_suffixes = {
+              ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf",
+              ".woff", ".woff2", ".zip", ".gz", ".tar", ".whl", ".pyc", ".eval",
+          }
+
+          tracked = [
+              Path(p)
+              for p in subprocess.check_output(["git", "ls-files", "-z"]).decode("utf-8").split("\0")
+              if p
+          ]
+          errors: list[str] = []
+
+          def _excluded(hook_id: str, rel: str) -> bool:
+              pat = excl[hook_id]
+              return bool(pat and pat.search(rel))
+
+          for path in tracked:
+              if not path.is_file() or path.is_symlink():
+                  continue
+              rel = path.as_posix()
+              raw = path.read_bytes()
+              suffix = path.suffix.lower()
+
+              if not _excluded("check-added-large-files", rel) and len(raw) > maxkb * 1024:
+                  errors.append(
+                      f"check-added-large-files: {rel} ({len(raw) / 1024:.1f} KB > {maxkb} KB)"
+                  )
+
+              if not _excluded("detect-private-key", rel) and any(m in raw for m in private_key_markers):
+                  errors.append(f"detect-private-key: {rel}")
+
+              if not _excluded("check-json", rel) and suffix == ".json":
+                  try:
+                      json.loads(raw.decode("utf-8"))
+                  except Exception as exc:
+                      errors.append(f"check-json: {rel}: {exc}")
+
+              if not _excluded("check-yaml", rel) and suffix in {".yml", ".yaml", ".cff"}:
+                  try:
+                      list(yaml.safe_load_all(raw.decode("utf-8")))
+                  except Exception as exc:
+                      errors.append(f"check-yaml: {rel}: {exc}")
+
+              if b"\x00" in raw or suffix in binary_suffixes:
+                  continue
+              try:
+                  text = raw.decode("utf-8")
+              except UnicodeDecodeError:
+                  continue
+
+              if not _excluded("end-of-file-fixer", rel) and text:
+                  if text.endswith("\r\n"):
+                      body = text[:-2]
+                  elif text.endswith("\n"):
+                      body = text[:-1]
+                  else:
+                      body = None
+                  if body is None or body.endswith(("\n", "\r")) or not text.strip():
+                      errors.append(f"end-of-file-fixer: {rel}")
+
+              if not _excluded("trailing-whitespace", rel):
+                  bad_lines = [
+                      lineno
+                      for lineno, line in enumerate(text.splitlines(), start=1)
+                      if line.endswith((" ", "\t"))
+                  ]
+                  if bad_lines:
+                      preview = ", ".join(str(n) for n in bad_lines[:5])
+                      errors.append(f"trailing-whitespace: {rel} (lines {preview})")
+
+          if errors:
+              print("Pre-commit hygiene check failed:", file=sys.stderr)
+              for err in errors:
+                  print(f"  - {err}", file=sys.stderr)
+              sys.exit(1)
+
+          print(f"[OK] All 6 non-Ruff pre-commit hygiene checks passed across {len(tracked)} tracked files")
+          PY
 
   typecheck:
     runs-on: ubuntu-latest
@@ -63,7 +199,7 @@ jobs:
           pip install -e ".[dev]"
 
       - name: Run static type checking (mypy)
-        run: mypy src
+        run: mypy src scripts
 
   test-and-verify-packs:
     runs-on: ubuntu-latest
@@ -139,10 +275,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e "."
 
-      - name: Privacy scan published datasets and submissions
+      - name: Privacy scan published datasets, submissions, and baselines
         run: |
           shopt -s nullglob globstar
-          spof-bench-privacy-check site/data/**/*.json results/submissions/*.submission.json results/submissions_fullctx/*.submission.json results/leaderboard_v0.7.json results/model_registry.json
+          spof-bench-privacy-check site/data/**/*.json results/submissions/*.submission.json results/submissions_fullctx/*.submission.json results/baselines/*.json results/leaderboard_v0.7.json results/model_registry.json
 
       - name: Verify frozen v0.7.x pack SHA-256 hashes
         run: |
@@ -169,19 +305,28 @@ jobs:
             echo "No submission files found under results/submissions/ or results/submissions_fullctx/"
             exit 0
           fi
-          for f in "${subs[@]}"; do
-            echo "Verifying $f ..."
-            spof-bench-verify --pack core --eval "$f" --strict-submission
-          done
+          spof-bench-verify --pack core --eval "${subs[@]}" --strict-submission --workers 4
+
+      - name: Replay-verify BayesHMM-EV baseline snapshot (0.0000 parity)
+        run: |
+          spof-bench-verify --pack core \
+            --eval results/baselines/bayes_hmm_ev.submission.json \
+            --groups base \
+            --expected-runoff-samples 1500 \
+            --tol 1e-4
+
+      - name: Verify offline paper tables and statistical reproductions
+        run: python scripts/reproduce_tables.py
 
       - name: Verify leaderboard and site benchmark_data.json stay synchronized
         run: |
           diff -u results/leaderboard_v0.7.json site/data/benchmark_data.json
           echo "[OK] results/leaderboard_v0.7.json and site/data/benchmark_data.json are identical"
 
-      - name: Verify submission-driven rebuild parity (no private artifacts)
+      - name: Verify submission-driven and static site rebuild parity (no private artifacts)
         run: |
-          rm -rf /tmp/ci-rebuild
+          set -euo pipefail
+          rm -rf /tmp/ci-rebuild /tmp/ci-site
           python scripts/build_site_data.py \
             --out-dir /tmp/ci-rebuild \
             --leaderboard-path /tmp/ci-rebuild/leaderboard_v0.7.json \
@@ -189,7 +334,37 @@ jobs:
           diff -u site/data/benchmark_data.json /tmp/ci-rebuild/benchmark_data.json
           diff -u results/leaderboard_v0.7.json /tmp/ci-rebuild/leaderboard_v0.7.json
           diff -u site/llms.txt /tmp/ci-rebuild/llms.txt
-          echo "[OK] Submission-driven rebuild matches committed benchmark_data.json, leaderboard_v0.7.json, and site/llms.txt"
+
+          mkdir -p /tmp/ci-site/data
+          cp /tmp/ci-rebuild/benchmark_data.json /tmp/ci-site/data/benchmark_data.json
+          cp site/data/replays_data.json site/data/replays_index.json site/data/play_challenge.json /tmp/ci-site/data/
+          cp -R site/data/replays /tmp/ci-site/data/replays
+          cp site/index.html site/replays.html site/play.html site/methodology.html site/submit.html /tmp/ci-site/
+
+          python scripts/prerender_site_pages.py --site-dir /tmp/ci-site
+          for page in index.html replays.html play.html methodology.html submit.html; do
+            diff -u "site/${page}" "/tmp/ci-site/${page}"
+          done
+
+          python scripts/build_notes.py \
+            --leaderboard /tmp/ci-rebuild/leaderboard_v0.7.json \
+            --site-dir /tmp/ci-site \
+            --assets-dir site/assets/notes
+          diff -ru site/notes /tmp/ci-site/notes
+          diff -ru site/zh/notes /tmp/ci-site/zh/notes
+          diff -u site/data/notes/index.json /tmp/ci-site/data/notes/index.json
+
+          python scripts/build_model_pages.py \
+            --leaderboard /tmp/ci-rebuild/leaderboard_v0.7.json \
+            --site-dir /tmp/ci-site \
+            --no-og-pngs
+          diff -ru site/models /tmp/ci-site/models
+          diff -ru site/zh/models /tmp/ci-site/zh/models
+          diff -ru site/data/models /tmp/ci-site/data/models
+          diff -ru site/assets/charts /tmp/ci-site/assets/charts
+          diff -u site/zh/index.html /tmp/ci-site/zh/index.html
+          diff -u site/sitemap.xml /tmp/ci-site/sitemap.xml
+          echo "[OK] Submission-driven data, prerendered pages, notes, model pages, charts, and sitemap match committed site/"
 
   inspect-and-packaging:
     runs-on: ubuntu-latest

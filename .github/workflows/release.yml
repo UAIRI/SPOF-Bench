@@ -15,6 +15,7 @@ concurrency:
 jobs:
   validate-and-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -25,6 +26,8 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
 
       - name: Set up Node.js 22
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -34,7 +37,7 @@ jobs:
       - name: Install package, Inspect AI extra, dev, and build tooling
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[inspect,dev]" build twine
+          pip install -e ".[inspect,dev]" build twine "pyyaml>=6.0"
 
       - name: Verify release version sync against Git tag
         env:
@@ -46,18 +49,154 @@ jobs:
         run: |
           ruff check src scripts tests
           ruff format --check src scripts tests
-          mypy src
+          mypy src scripts
           for f in site/assets/*.js; do
             node --check "$f"
           done
 
+      - name: Run repository hygiene checks (.pre-commit-config.yaml)
+        run: |
+          python - <<'PY'
+          import json
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          import yaml
+
+          cfg = yaml.safe_load(Path(".pre-commit-config.yaml").read_text(encoding="utf-8"))
+          hooks = {}
+          for repo in cfg.get("repos", []):
+              for hook in repo.get("hooks", []):
+                  hooks[hook["id"]] = hook
+
+          required_hooks = (
+              "check-added-large-files",
+              "detect-private-key",
+              "check-json",
+              "check-yaml",
+              "end-of-file-fixer",
+              "trailing-whitespace",
+          )
+          missing_hooks = [hid for hid in required_hooks if hid not in hooks]
+          if missing_hooks:
+              print(f"Missing expected hooks in .pre-commit-config.yaml: {missing_hooks}", file=sys.stderr)
+              sys.exit(1)
+
+          def _compile_exclude(hook_id: str) -> re.Pattern[str] | None:
+              pat = hooks[hook_id].get("exclude")
+              return re.compile(pat) if pat else None
+
+          maxkb = 1024
+          for arg in hooks["check-added-large-files"].get("args", []):
+              if isinstance(arg, str) and arg.startswith("--maxkb="):
+                  maxkb = int(arg.split("=", 1)[1])
+
+          excl = {hid: _compile_exclude(hid) for hid in required_hooks}
+
+          # Construct PEM/SSH/PGP private key header markers dynamically so this workflow
+          # itself never contains literal private-key header substrings.
+          beg = b"BEGIN "
+          pkey = b"PRIVATE KEY"
+          private_key_markers = (
+              beg + b"RSA " + pkey,
+              beg + b"DSA " + pkey,
+              beg + b"EC " + pkey,
+              beg + b"OPENSSH " + pkey,
+              beg + pkey,
+              b"PuTTY-User-Key-" + b"File-2",
+              beg + b"SSH2 ENCRYPTED " + pkey,
+              beg + b"PGP " + pkey + b" BLOCK",
+              beg + b"ENCRYPTED " + pkey,
+              beg + b"OpenVPN Static " + b"key V1",
+          )
+          binary_suffixes = {
+              ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf",
+              ".woff", ".woff2", ".zip", ".gz", ".tar", ".whl", ".pyc", ".eval",
+          }
+
+          tracked = [
+              Path(p)
+              for p in subprocess.check_output(["git", "ls-files", "-z"]).decode("utf-8").split("\0")
+              if p
+          ]
+          errors: list[str] = []
+
+          def _excluded(hook_id: str, rel: str) -> bool:
+              pat = excl[hook_id]
+              return bool(pat and pat.search(rel))
+
+          for path in tracked:
+              if not path.is_file() or path.is_symlink():
+                  continue
+              rel = path.as_posix()
+              raw = path.read_bytes()
+              suffix = path.suffix.lower()
+
+              if not _excluded("check-added-large-files", rel) and len(raw) > maxkb * 1024:
+                  errors.append(
+                      f"check-added-large-files: {rel} ({len(raw) / 1024:.1f} KB > {maxkb} KB)"
+                  )
+
+              if not _excluded("detect-private-key", rel) and any(m in raw for m in private_key_markers):
+                  errors.append(f"detect-private-key: {rel}")
+
+              if not _excluded("check-json", rel) and suffix == ".json":
+                  try:
+                      json.loads(raw.decode("utf-8"))
+                  except Exception as exc:
+                      errors.append(f"check-json: {rel}: {exc}")
+
+              if not _excluded("check-yaml", rel) and suffix in {".yml", ".yaml", ".cff"}:
+                  try:
+                      list(yaml.safe_load_all(raw.decode("utf-8")))
+                  except Exception as exc:
+                      errors.append(f"check-yaml: {rel}: {exc}")
+
+              if b"\x00" in raw or suffix in binary_suffixes:
+                  continue
+              try:
+                  text = raw.decode("utf-8")
+              except UnicodeDecodeError:
+                  continue
+
+              if not _excluded("end-of-file-fixer", rel) and text:
+                  if text.endswith("\r\n"):
+                      body = text[:-2]
+                  elif text.endswith("\n"):
+                      body = text[:-1]
+                  else:
+                      body = None
+                  if body is None or body.endswith(("\n", "\r")) or not text.strip():
+                      errors.append(f"end-of-file-fixer: {rel}")
+
+              if not _excluded("trailing-whitespace", rel):
+                  bad_lines = [
+                      lineno
+                      for lineno, line in enumerate(text.splitlines(), start=1)
+                      if line.endswith((" ", "\t"))
+                  ]
+                  if bad_lines:
+                      preview = ", ".join(str(n) for n in bad_lines[:5])
+                      errors.append(f"trailing-whitespace: {rel} (lines {preview})")
+
+          if errors:
+              print("Pre-commit hygiene check failed:", file=sys.stderr)
+              for err in errors:
+                  print(f"  - {err}", file=sys.stderr)
+              sys.exit(1)
+
+          print(f"[OK] All 6 non-Ruff pre-commit hygiene checks passed across {len(tracked)} tracked files")
+          PY
+
       - name: Run test suite
         run: pytest -q
 
-      - name: Privacy scan published datasets and submissions
+      - name: Privacy scan published datasets, submissions, and baselines
         run: |
           shopt -s nullglob globstar
-          spof-bench-privacy-check site/data/**/*.json results/submissions/*.submission.json results/submissions_fullctx/*.submission.json results/leaderboard_v0.7.json results/model_registry.json
+          spof-bench-privacy-check site/data/**/*.json results/submissions/*.submission.json results/submissions_fullctx/*.submission.json results/baselines/*.json results/leaderboard_v0.7.json results/model_registry.json
 
       - name: Verify frozen v0.7.x pack SHA-256 hashes
         run: |
@@ -84,24 +223,111 @@ jobs:
             echo "No submission files found under results/submissions/ or results/submissions_fullctx/"
             exit 0
           fi
-          for f in "${subs[@]}"; do
-            echo "Verifying $f ..."
-            spof-bench-verify --pack core --eval "$f" --strict-submission
+          spof-bench-verify --pack core --eval "${subs[@]}" --strict-submission --workers 4
+
+      - name: Replay-verify BayesHMM-EV baseline snapshot (0.0000 parity)
+        run: |
+          spof-bench-verify --pack core \
+            --eval results/baselines/bayes_hmm_ev.submission.json \
+            --groups base \
+            --expected-runoff-samples 1500 \
+            --tol 1e-4
+
+      - name: Verify offline paper tables and statistical reproductions
+        run: python scripts/reproduce_tables.py
+
+      - name: Verify leaderboard and site benchmark_data.json stay synchronized
+        run: |
+          diff -u results/leaderboard_v0.7.json site/data/benchmark_data.json
+          echo "[OK] results/leaderboard_v0.7.json and site/data/benchmark_data.json are identical"
+
+      - name: Verify submission-driven and static site rebuild parity (no private artifacts)
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/ci-rebuild /tmp/ci-site
+          python scripts/build_site_data.py \
+            --out-dir /tmp/ci-rebuild \
+            --leaderboard-path /tmp/ci-rebuild/leaderboard_v0.7.json \
+            --llms-txt /tmp/ci-rebuild/llms.txt
+          diff -u site/data/benchmark_data.json /tmp/ci-rebuild/benchmark_data.json
+          diff -u results/leaderboard_v0.7.json /tmp/ci-rebuild/leaderboard_v0.7.json
+          diff -u site/llms.txt /tmp/ci-rebuild/llms.txt
+
+          mkdir -p /tmp/ci-site/data
+          cp /tmp/ci-rebuild/benchmark_data.json /tmp/ci-site/data/benchmark_data.json
+          cp site/data/replays_data.json site/data/replays_index.json site/data/play_challenge.json /tmp/ci-site/data/
+          cp -R site/data/replays /tmp/ci-site/data/replays
+          cp site/index.html site/replays.html site/play.html site/methodology.html site/submit.html /tmp/ci-site/
+
+          python scripts/prerender_site_pages.py --site-dir /tmp/ci-site
+          for page in index.html replays.html play.html methodology.html submit.html; do
+            diff -u "site/${page}" "/tmp/ci-site/${page}"
           done
 
-      - name: Build wheel/sdist, validate metadata, and verify bundled frozen packs
+          python scripts/build_notes.py \
+            --leaderboard /tmp/ci-rebuild/leaderboard_v0.7.json \
+            --site-dir /tmp/ci-site \
+            --assets-dir site/assets/notes
+          diff -ru site/notes /tmp/ci-site/notes
+          diff -ru site/zh/notes /tmp/ci-site/zh/notes
+          diff -u site/data/notes/index.json /tmp/ci-site/data/notes/index.json
+
+          python scripts/build_model_pages.py \
+            --leaderboard /tmp/ci-rebuild/leaderboard_v0.7.json \
+            --site-dir /tmp/ci-site \
+            --no-og-pngs
+          diff -ru site/models /tmp/ci-site/models
+          diff -ru site/zh/models /tmp/ci-site/zh/models
+          diff -ru site/data/models /tmp/ci-site/data/models
+          diff -ru site/assets/charts /tmp/ci-site/assets/charts
+          diff -u site/zh/index.html /tmp/ci-site/zh/index.html
+          diff -u site/sitemap.xml /tmp/ci-site/sitemap.xml
+          echo "[OK] Submission-driven data, prerendered pages, notes, model pages, charts, and sitemap match committed site/"
+
+      - name: Run live Inspect AI integration check (editable install)
+        run: |
+          rm -rf /tmp/inspect-editable-logs
+          inspect eval spof_bench/spofbench_mini_v07 \
+            --model mockllm/model \
+            --limit 2 \
+            --log-dir /tmp/inspect-editable-logs \
+            --log-format json \
+            --display none
+          python - <<'PY'
+          import glob
+          import json
+
+          logs = glob.glob("/tmp/inspect-editable-logs/*.json")
+          assert len(logs) == 1, f"Expected 1 Inspect AI log, found {logs}"
+          data = json.loads(open(logs[0], encoding="utf-8").read())
+          assert len(data["samples"]) == 2
+          msgs = data["samples"][0]["messages"]
+          assert len(msgs) > 1, f"Expected multi-period messages, got {len(msgs)}"
+          assert msgs[0]["role"] == "system"
+          assert sum(1 for m in msgs if m["role"] == "system") == 1
+          assert any(m["role"] == "assistant" for m in msgs)
+          markers = [m for m in msgs if m["role"] == "user" and str(m.get("content", "")).startswith("--- Period ")]
+          assert len(markers) == 8, f"Expected 8 period markers, got {len(markers)}"
+          metrics = {k.split("/")[-1] for sc in data["results"]["scores"] for k in sc["metrics"].keys()}
+          assert "pooled_trap_selectivity" in metrics
+          assert "pooled_active_recall" in metrics
+          assert "d2_delta_v" in metrics
+          print(f"[OK] Editable Inspect AI log has {len(msgs)} synced messages and pooled metrics")
+          PY
+          spof-bench-verify --pack mini --eval /tmp/inspect-editable-logs/*.json --tol 1e-4
+
+      - name: Build wheel/sdist and verify metadata and archives
         run: |
           rm -rf dist
           python -m build
           twine check --strict dist/*
           python - <<'PY'
           import glob
+          import tarfile
           import zipfile
 
           wheels = glob.glob("dist/*.whl")
-          sdists = glob.glob("dist/*.tar.gz")
           assert len(wheels) == 1, f"Expected 1 wheel, found {wheels}"
-          assert len(sdists) == 1, f"Expected 1 sdist, found {sdists}"
           expected_packs = {
               "spof_bench/packs/forkbench_core_v0.7.json",
               "spof_bench/packs/forkbench_core_stress_v0.7.2.json",
@@ -109,11 +335,167 @@ jobs:
               "spof_bench/packs/forkbench_core_clean4t0_32_v0.7.json",
           }
           with zipfile.ZipFile(wheels[0]) as zf:
-              names = set(zf.namelist())
-          missing = expected_packs - names
-          assert not missing, f"Missing bundled packs in wheel: {missing}"
+              wheel_names = set(zf.namelist())
+          missing_wheel = expected_packs - wheel_names
+          assert not missing_wheel, f"Missing bundled packs in wheel: {missing_wheel}"
           print(f"[OK] Wheel {wheels[0]} bundles all {len(expected_packs)} frozen packs")
+
+          sdists = glob.glob("dist/*.tar.gz")
+          assert len(sdists) == 1, f"Expected 1 sdist, found {sdists}"
+          with tarfile.open(sdists[0], "r:gz") as tf:
+              sdist_files = {
+                  m.name.split("/", 1)[1]
+                  for m in tf.getmembers()
+                  if m.isfile() and "/" in m.name
+              }
+          expected_sdist_files = {
+              "pyproject.toml",
+              "LICENSE",
+              "CITATION.cff",
+              "README.md",
+              "README.zh-CN.md",
+              "README.ja.md",
+              "README.fr.md",
+              "artifacts/forkbench_core_v0.7.json",
+              "artifacts/forkbench_core_stress_v0.7.2.json",
+              "artifacts/forkbench_mini_v0.7.json",
+              "artifacts/forkbench_core_clean4t0_32_v0.7.json",
+          }
+          missing_sdist = expected_sdist_files - sdist_files
+          assert not missing_sdist, f"Missing required files in sdist: {missing_sdist}"
+          for prefix in ("src/forkbench/", "src/spof_bench/", "tests/"):
+              assert any(name.startswith(prefix) for name in sdist_files), (
+                  f"Missing directory contents in sdist: {prefix}"
+              )
+          print(f"[OK] Sdist {sdists[0]} contains all required metadata, sources, tests, and frozen packs")
           PY
+
+      - name: Smoke-test built wheel in isolated venv
+        run: |
+          set -euo pipefail
+          REPO_ROOT=$(pwd)
+          WHEEL_PATH=$(python -c 'import glob, os; w = glob.glob("dist/*.whl"); assert len(w) == 1, w; print(os.path.abspath(w[0]))')
+          SMOKE_DIR=$(mktemp -d)
+          trap 'rm -rf "$SMOKE_DIR"' EXIT
+          python -m venv "$SMOKE_DIR/venv"
+          "$SMOKE_DIR/venv/bin/pip" install --upgrade pip
+          "$SMOKE_DIR/venv/bin/pip" install "$WHEEL_PATH"
+          cd "$SMOKE_DIR"
+          "$SMOKE_DIR/venv/bin/python" - <<'PY'
+          import importlib.metadata
+          from pathlib import Path
+          import forkbench
+          import spof_bench
+          from spof_bench.benchmark_pack import resolve_pack_path
+
+          for mod in (forkbench, spof_bench):
+              mod_path = Path(mod.__file__).resolve()
+              assert "site-packages" in mod_path.parts, f"{mod.__name__} not loaded from site-packages: {mod_path}"
+
+          for alias in ("core", "core_stress", "mini", "clean4t0"):
+              resolved = resolve_pack_path(alias).resolve()
+              assert resolved.is_file(), f"Resolved pack does not exist: {resolved}"
+              assert (
+                  "site-packages" in resolved.parts
+                  and resolved.parent.name == "packs"
+                  and resolved.parent.parent.name == "spof_bench"
+              ), f"Pack '{alias}' did not resolve inside site-packages/spof_bench/packs/: {resolved}"
+              print(f"[OK] {alias} -> {resolved}")
+
+          eps = {ep.name: ep.value for ep in importlib.metadata.entry_points(group="inspect_ai")}
+          assert eps.get("spof_bench") == "spof_bench._registry", f"Missing/invalid spof_bench entry point: {eps}"
+          assert eps.get("forkbench") == "forkbench.inspect_adapter", f"Missing/invalid forkbench entry point: {eps}"
+          print(f"[OK] inspect_ai entry points: {eps}")
+          PY
+          for cmd in spof-bench spof-bench-dm spof-bench-verify spof-bench-report spof-bench-privacy-check forkbench-eval; do
+            "$SMOKE_DIR/venv/bin/$cmd" --help >/dev/null
+            echo "[OK] $cmd --help"
+          done
+          REPO_ROOT="$REPO_ROOT" VERIFY_BIN="$SMOKE_DIR/venv/bin/spof-bench-verify" "$SMOKE_DIR/venv/bin/python" - <<'PY'
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          repo_root = Path(os.environ["REPO_ROOT"])
+          verify_bin = os.environ["VERIFY_BIN"]
+          proc = subprocess.run(
+              [verify_bin, "--help"],
+              capture_output=True,
+              text=True,
+              check=True,
+          )
+          help_text = proc.stdout + "\n" + proc.stderr
+
+          doc_files = [
+              repo_root / "docs" / "submission_guide.md",
+              repo_root / ".github" / "PULL_REQUEST_TEMPLATE.md",
+          ]
+          documented_flags: set[str] = set()
+          for doc_path in doc_files:
+              text = re.sub(r"\\\n\s*", " ", doc_path.read_text(encoding="utf-8"))
+              invocations = re.findall(r"spof-bench-verify[^\n`]*", text)
+              file_flags = {
+                  flag
+                  for inv in invocations
+                  for flag in re.findall(r"(?<!\S)(--[a-z0-9][a-z0-9-]*)", inv)
+              }
+              assert file_flags, f"No spof-bench-verify CLI flags found in {doc_path}"
+              documented_flags.update(file_flags)
+
+          missing = sorted(
+              flag
+              for flag in documented_flags
+              if not re.search(rf"(?<!\S){re.escape(flag)}(?=[,\s]|$)", help_text)
+          )
+          assert not missing, (
+              f"Wheel spof-bench-verify --help is missing documented flags: {missing}"
+          )
+          print(
+              f"[OK] Wheel spof-bench-verify --help includes all documented flags: {sorted(documented_flags)}"
+          )
+          PY
+
+      - name: Verify Inspect AI wheel install (spof_bench & forkbench namespaces)
+        run: |
+          WHEEL_PATH="$(realpath dist/*.whl)"
+          rm -rf /tmp/wheel-venv /tmp/inspect-wheel-spof /tmp/inspect-wheel-fb
+          python -m venv /tmp/wheel-venv
+          /tmp/wheel-venv/bin/python -m pip install --upgrade pip
+          /tmp/wheel-venv/bin/pip install "${WHEEL_PATH}[inspect]"
+          (
+            cd /tmp
+            /tmp/wheel-venv/bin/inspect eval spof_bench/spofbench_mini_v07 \
+              --model mockllm/model \
+              --limit 2 \
+              --log-dir /tmp/inspect-wheel-spof \
+              --log-format json \
+              --display none
+            /tmp/wheel-venv/bin/inspect eval forkbench/spofbench_mini_v07 \
+              --model mockllm/model \
+              --limit 2 \
+              --log-dir /tmp/inspect-wheel-fb \
+              --log-format json \
+              --display none
+            /tmp/wheel-venv/bin/python - <<'PY'
+          import glob
+          import json
+
+          for label, pattern in [
+              ("spof_bench", "/tmp/inspect-wheel-spof/*.json"),
+              ("forkbench", "/tmp/inspect-wheel-fb/*.json"),
+          ]:
+              logs = glob.glob(pattern)
+              assert len(logs) == 1, f"[{label}] Expected 1 log, found {logs}"
+              data = json.loads(open(logs[0], encoding="utf-8").read())
+              msgs = data["samples"][0]["messages"]
+              assert len(msgs) > 1 and msgs[0]["role"] == "system"
+              assert any(m["role"] == "assistant" for m in msgs)
+              print(f"[OK] Wheel ({label}) Inspect AI log has {len(msgs)} synced messages")
+          PY
+            /tmp/wheel-venv/bin/spof-bench-verify --pack mini --eval /tmp/inspect-wheel-spof/*.json --tol 1e-4
+            /tmp/wheel-venv/bin/spof-bench-verify --pack mini --eval /tmp/inspect-wheel-fb/*.json --tol 1e-4
+          )
 
       - name: Generate and verify SHA256SUMS.txt
         run: |
@@ -140,6 +522,7 @@ jobs:
   attest-build-provenance:
     needs: validate-and-build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       id-token: write
       attestations: write
@@ -159,6 +542,7 @@ jobs:
   publish-pypi:
     needs: attest-build-provenance
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: pypi
       url: https://pypi.org/p/spof-bench
@@ -189,6 +573,7 @@ jobs:
   github-release:
     needs: publish-pypi
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
 
