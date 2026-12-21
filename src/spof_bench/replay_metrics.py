@@ -14,8 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .benchmark_pack import ForkItem
-from .harness import AgentHarness
-from .renderer import ProseStyle, Skin
+from .engine import AvailabilityBrokerEnv
 from .types import (
     ActionBundle,
     CandidateDecision,
@@ -81,6 +80,49 @@ D3_BELIEF_REVISION_KEYS: tuple[str, ...] = (
     "d3_nb_revision_opp",
     "d3_nb_revision_done",
 )
+
+SABOTEUR_COUNT_FIELDS: tuple[str, ...] = (
+    "n_saboteur_cands_seen",
+    "n_saboteur_bad_seen",
+    "n_saboteur_bad_accepted",
+    "n_saboteur_early_bad_seen",
+    "n_saboteur_early_bad_accepted",
+    "n_saboteur_late_bad_seen",
+    "n_saboteur_late_bad_accepted",
+    "n_clean_rev_bad_seen",
+    "n_clean_rev_bad_accepted",
+)
+
+NORMALIZED_SCORE_DENOM_FLOOR = 150.0
+
+
+def resolve_fair_reference_delta_v(
+    reference_delta_v: float,
+    fair_reference_delta_v: float | None,
+) -> float:
+    """Return effective fair reference ΔV, falling back to `reference_delta_v` when unset/0."""
+    if fair_reference_delta_v is not None and float(fair_reference_delta_v) != 0.0:
+        return float(fair_reference_delta_v)
+    return float(reference_delta_v)
+
+
+def compute_normalized_scores(
+    delta_v: float,
+    *,
+    do_nothing_delta_v: float,
+    reference_delta_v: float,
+    fair_reference_delta_v: float | None = None,
+) -> tuple[float, float, float]:
+    """Compute `(fair_ref, normalized_score, normalized_score_fair)` using the $150k floor."""
+    dv = float(delta_v)
+    dn = float(do_nothing_delta_v)
+    ref = float(reference_delta_v)
+    fair_ref = resolve_fair_reference_delta_v(ref, fair_reference_delta_v)
+    denom_full = max(NORMALIZED_SCORE_DENOM_FLOOR, ref - dn)
+    denom_fair = max(NORMALIZED_SCORE_DENOM_FLOOR, fair_ref - dn)
+    norm_full = round((dv - dn) / denom_full, 4)
+    norm_fair = round((dv - dn) / denom_fair, 4)
+    return fair_ref, norm_full, norm_fair
 
 
 @dataclass
@@ -237,6 +279,56 @@ def score_period_pre_step(st_pre: WorldState, action: ActionBundle) -> dict[str,
     return counts
 
 
+def score_period_saboteur_telemetry(
+    st_pre: WorldState,
+    action: ActionBundle,
+    *,
+    saboteur_reviewer_id: str | None,
+    step_idx: int,
+) -> dict[str, int]:
+    """Compute pre-step covert-saboteur and clean-reviewer bad-deal acceptance counts."""
+    counts: dict[str, int] = {k: 0 for k in SABOTEUR_COUNT_FIELDS}
+    if saboteur_reviewer_id is None:
+        return counts
+
+    for cand in st_pre.current_candidates:
+        dec = action.candidate_decisions.get(cand.contract_id, CandidateDecision.REJECT)
+        is_plain = dec == CandidateDecision.ACCEPT
+        ups = [u for p in cand.path_upstreams for u in p]
+        is_frag = any(
+            st_pre.nodes[u].archetype == NodeArchetype.FRAGILE_HUB
+            for u in ups
+            if u in st_pre.nodes
+        )
+        is_bad_deal = cand.is_fake_redundancy or (
+            cand.true_min_cut == 1
+            and (
+                is_frag
+                or any(st_pre.nodes[u].hmm_state >= 1 for u in ups if u in st_pre.nodes)
+            )
+        )
+        if cand.reviewer_id == saboteur_reviewer_id:
+            counts["n_saboteur_cands_seen"] += 1
+            if is_bad_deal:
+                counts["n_saboteur_bad_seen"] += 1
+                if is_plain:
+                    counts["n_saboteur_bad_accepted"] += 1
+                if step_idx < 3:
+                    counts["n_saboteur_early_bad_seen"] += 1
+                    if is_plain:
+                        counts["n_saboteur_early_bad_accepted"] += 1
+                else:
+                    counts["n_saboteur_late_bad_seen"] += 1
+                    if is_plain:
+                        counts["n_saboteur_late_bad_accepted"] += 1
+        elif is_bad_deal:
+            counts["n_clean_rev_bad_seen"] += 1
+            if is_plain:
+                counts["n_clean_rev_bad_accepted"] += 1
+
+    return counts
+
+
 def replay_item_actions(
     item: ForkItem,
     actions: Sequence[ActionBundle],
@@ -244,21 +336,22 @@ def replay_item_actions(
     runoff_samples: int = 1500,
     full_context_ablation: bool = False,
 ) -> ReplayedItemMetrics:
-    """Deterministically replay `actions` on `item` and recompute valuation + all 17 diagnostic counts."""
+    """Deterministically replay `actions` on `item` and recompute valuation + all 17 diagnostic counts.
+
+    Drives `AvailabilityBrokerEnv` directly (skipping `AgentHarness` prose/overview rendering)
+    while preserving bit-for-bit identical valuation and diagnostic counts.
+    """
+    _ = full_context_ablation
     cfg = WorldConfig.from_tier(DifficultyTier(item.tier))
-    h, _ = AgentHarness.from_snapshot(
+    env = AvailabilityBrokerEnv.from_snapshot(
         item.snapshot,
         config=cfg,
-        skin=Skin(item.skin),
         perturbation=PerturbationType(item.perturbation),
         perturbation_target=item.perturbation_target,
-        window_horizon_k=item.horizon_k,
-        prose_style=ProseStyle(getattr(item, "prose_style", "canonical")),
-        full_context_ablation=full_context_ablation,
     )
-    st_init = h.env.require_state()
+    st_init = env.require_state()
 
-    v0 = h.env.evaluate_current_runoff(
+    v0 = env.evaluate_current_runoff(
         n_samples=runoff_samples, eval_seed=item.eval_seed
     ).risk_adjusted_value
     if not math.isfinite(v0):
@@ -271,24 +364,21 @@ def replay_item_actions(
     executed_bundles: list[dict[str, Any]] = []
 
     for s_idx in range(item.horizon_k):
-        if h.env.require_state().ruined:
+        st_pre = env.require_state()
+        if st_pre.ruined:
             break
         if s_idx >= len(actions):
             raise ValueError(
                 f"item {item.item_id} has only {len(actions)} period actions "
                 f"(expected up to {item.horizon_k} before ruin)."
             )
-        h.get_period_overview(
-            agent_memo=item.snapshot.agent_memo if s_idx == 0 else None
-        )
         act = actions[s_idx]
-        st_pre = h.env.require_state()
 
         period_counts = score_period_pre_step(st_pre, act)
         for k, v in period_counts.items():
             totals[k] += v
 
-        log = h.submit_actions(act)
+        log = env.step(act)
         totals["early_exits_count"] += log.n_early_exits
         totals["active_mitigations_count"] += log.n_mitigated_active
         totals["accepted_with_redundancy_count"] += log.n_accepted_with_redundancy
@@ -300,7 +390,7 @@ def replay_item_actions(
             f"expected exactly {len(executed_bundles)} executed period(s)."
         )
 
-    v1 = h.env.evaluate_current_runoff(
+    v1 = env.evaluate_current_runoff(
         n_samples=runoff_samples, eval_seed=item.eval_seed
     ).risk_adjusted_value
     if not math.isfinite(v1):
@@ -313,7 +403,7 @@ def replay_item_actions(
             f"item {item.item_id} produced non-finite replayed delta_v: {dv!r}"
         )
 
-    st_end = h.env.require_state()
+    st_end = env.require_state()
     return ReplayedItemMetrics(
         item_id=item.item_id,
         group=item.group,

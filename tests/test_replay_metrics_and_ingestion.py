@@ -940,3 +940,41 @@ def test_forkbench_replay_metrics_shim_warns_and_preserves_identity() -> None:
         sys.modules.pop("forkbench.replay_metrics", None)
         if saved is not None:
             sys.modules["forkbench.replay_metrics"] = saved
+
+
+def test_replay_item_actions_skips_prose_rendering_with_exact_parity(
+    mini_pack: BenchmarkPack,
+    mini_base_native_eval: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """replay_item_actions must drive AvailabilityBrokerEnv directly without calling render_period."""
+    import spof_bench.harness as harness_mod
+    import spof_bench.renderer as renderer_mod
+    from spof_bench.replay_metrics import compute_normalized_scores, replay_item_actions
+    from spof_bench.verify_replay import extract_actions
+
+    def _forbid_render(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("render_period must not be called by replay_item_actions")
+
+    monkeypatch.setattr(renderer_mod, "render_period", _forbid_render)
+    monkeypatch.setattr(harness_mod, "render_period", _forbid_render)
+
+    items_by_id = {it.item_id: it for it in mini_pack.items}
+    for rec in mini_base_native_eval["items"]:
+        it = items_by_id[rec["item_id"]]
+        acts = extract_actions(rec)
+        rep = replay_item_actions(it, acts, runoff_samples=1500)
+        assert abs(rep.delta_v - float(rec["delta_v"])) == 0.0
+        assert rep.end_runoff_val == float(rec["end_runoff_val"])
+        assert rep.ruined == bool(rec["ruined"])
+        assert rep.n_fake_dual_seen == int(rec["n_fake_dual_seen"])
+        assert rep.n_true_dual_accepted == int(rec["n_true_dual_accepted"])
+        fair_ref, norm_full, norm_fair = compute_normalized_scores(
+            rep.delta_v,
+            do_nothing_delta_v=it.do_nothing_delta_v,
+            reference_delta_v=it.reference_delta_v,
+            fair_reference_delta_v=it.fair_reference_delta_v,
+        )
+        assert fair_ref == float(rec["fair_reference_delta_v"])
+        assert norm_full == float(rec["normalized_score"])
+        assert norm_fair == float(rec["normalized_score_fair"])

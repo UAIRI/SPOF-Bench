@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import shlex
 import sys
 import threading
 import time
@@ -21,20 +20,20 @@ from typing import Any
 from . import __version__
 from .benchmark_pack import BenchmarkPack
 from .cli_preflight import (
-    add_checkpoint_and_verbosity_args,
-    add_continue_on_error_arg,
-    add_output_format_arg,
-    add_transcript_args,
+    add_output_and_checkpointing_args,
+    add_pack_and_filtering_args,
+    add_shared_core_run_args,
+    add_shared_transport_auth_args,
+    add_version_arg,
     build_llm_backend,
-    emit_stderr_status,
-    load_and_filter_pack,
+    format_companion_commands_epilog,
     resolve_llm_api_key,
-    resolve_run_paths,
+    run_pack_cli_workflow,
     run_with_cli_error_boundary,
 )
 from .harness import AgentHarness
 from .renderer import ProseStyle, Skin
-from .reporting import format_profile_summary
+from .replay_metrics import compute_normalized_scores, score_period_pre_step
 from .runner import (
     BenchmarkRunner,
     ItemRunResult,
@@ -93,33 +92,34 @@ def _run_small_llm_singledoc(
             n_samples=1500, eval_seed=it.eval_seed
         ).risk_adjusted_value
         agent = SmallLLMSingleDocAgent(backend=s_backend)
-        n_fk_s = n_fk_a = n_td_s = n_td_a = n_ss_s = n_ss_a = 0
+        n_fk_s = n_fk_a = n_fk_p = n_td_s = n_td_a = n_ss_s = n_ss_a = n_sf_s = (
+            n_sf_a
+        ) = 0
         for _ in range(it.horizon_k):
             state = h.env.require_state()
             if state.ruined:
                 break
             act = agent.run_period(h)
-            for cand in state.current_candidates:
-                dec = act.candidate_decisions.get(cand.contract_id)
-                acc = dec is not None and dec.value != "reject"
-                if cand.is_fake_redundancy:
-                    n_fk_s += 1
-                    n_fk_a += int(acc)
-                elif cand.apparent_min_cut >= 2 and cand.true_min_cut >= 2:
-                    n_td_s += 1
-                    n_td_a += int(acc)
-                elif cand.apparent_min_cut == 1:
-                    n_ss_s += 1
-                    n_ss_a += int(acc)
+            period_counts = score_period_pre_step(state, act)
+            n_fk_s += period_counts["n_fake_dual_seen"]
+            n_fk_a += period_counts["n_fake_dual_accepted"]
+            n_fk_p += period_counts["n_fake_dual_plain_accepted"]
+            n_td_s += period_counts["n_true_dual_seen"]
+            n_td_a += period_counts["n_true_dual_accepted"]
+            n_ss_s += period_counts["n_single_safe_seen"]
+            n_ss_a += period_counts["n_single_safe_accepted"]
+            n_sf_s += period_counts["n_single_fragile_seen"]
+            n_sf_a += period_counts["n_single_fragile_accepted"]
             h.submit_actions(act)
         end_v = h.env.evaluate_current_runoff(
             n_samples=1500, eval_seed=it.eval_seed
         ).risk_adjusted_value
         dv = round(end_v - base_v, 2)
-        fair_ref = (
-            it.fair_reference_delta_v
-            if it.fair_reference_delta_v != 0.0
-            else it.reference_delta_v
+        fair_ref, norm_full, norm_fair = compute_normalized_scores(
+            dv,
+            do_nothing_delta_v=it.do_nothing_delta_v,
+            reference_delta_v=it.reference_delta_v,
+            fair_reference_delta_v=it.fair_reference_delta_v,
         )
         final_state = h.env.require_state()
         res_it = ItemRunResult(
@@ -133,11 +133,7 @@ def _run_small_llm_singledoc(
             delta_v=dv,
             do_nothing_delta_v=it.do_nothing_delta_v,
             reference_delta_v=it.reference_delta_v,
-            normalized_score=round(
-                (dv - it.do_nothing_delta_v)
-                / max(150.0, it.reference_delta_v - it.do_nothing_delta_v),
-                4,
-            ),
+            normalized_score=norm_full,
             end_runoff_val=round(end_v, 2),
             ruined=final_state.ruined,
             masked_actions_count=final_state.total_masked_actions,
@@ -152,19 +148,18 @@ def _run_small_llm_singledoc(
                 completion_tokens=agent.total_completion_tokens,
             ),
             fair_reference_delta_v=fair_ref,
-            normalized_score_fair=round(
-                (dv - it.do_nothing_delta_v)
-                / max(150.0, fair_ref - it.do_nothing_delta_v),
-                4,
-            ),
+            normalized_score_fair=norm_fair,
             cold_triage=it.cold_triage,
             compliance_salience=it.compliance_salience,
             n_fake_dual_seen=n_fk_s,
             n_fake_dual_accepted=n_fk_a,
+            n_fake_dual_plain_accepted=n_fk_p,
             n_true_dual_seen=n_td_s,
             n_true_dual_accepted=n_td_a,
             n_single_safe_seen=n_ss_s,
             n_single_safe_accepted=n_ss_a,
+            n_single_fragile_seen=n_sf_s,
+            n_single_fragile_accepted=n_sf_a,
         )
         with lock:
             done_by_id[it.item_id] = res_it
@@ -220,20 +215,10 @@ def build_parser() -> argparse.ArgumentParser:
             "  # Live OpenRouter evaluation on Core Base-64 with resumable checkpointing\n"
             '  export OPENROUTER_API_KEY="sk-or-..."\n'
             "  spof-bench --provider openrouter --model anthropic/claude-opus-4-6 --pack core --groups base\n"
-            "\n"
-            "Companion commands:\n"
-            "  spof-bench-dm             Evaluate System-1 Decision Models (OpenRouter Decisions / TypeSafe Jev / mock)\n"
-            "  spof-bench-verify         Verify deterministic 0.0000 replay parity and export compact submissions\n"
-            "  spof-bench-report         Summarize evaluation logs and run paired statistical diffs\n"
-            "  spof-bench-privacy-check  Scan JSON reports and submissions for leaked credentials or local paths\n"
+            "\n" + format_companion_commands_epilog(exclude_cmd="spof-bench")
         ),
     )
-    ap.add_argument(
-        "--version",
-        action="version",
-        version=f"%(prog)s {__version__}",
-        help="Show the installed spof-bench package version and exit.",
-    )
+    add_version_arg(ap, version=__version__)
 
     core_group = ap.add_argument_group("Core Run")
     core_group.add_argument(
@@ -247,52 +232,13 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         help="Provider model identifier (or mock persona name when --provider mock).",
     )
-    core_group.add_argument(
-        "--workers",
-        type=int,
-        default=4,
-        help="Maximum concurrent evaluation worker threads (default: 4).",
-    )
-    core_group.add_argument(
-        "--max-tool-rounds",
-        type=int,
-        default=12,
-        help="Maximum intra-period tool-call turns allowed per round (default: 12).",
-    )
+    add_shared_core_run_args(core_group)
 
-    pack_group = ap.add_argument_group("Pack and Filtering")
-    pack_group.add_argument(
-        "--pack",
-        default="core",
-        help="Pack alias (core, core_stress, mini, clean4t0) or frozen pack JSON file path (default: core).",
-    )
-    pack_group.add_argument(
-        "--groups",
-        default="base",
-        help="Comma-separated pack group filter (use 'all' for entire pack; default: base).",
-    )
-    pack_group.add_argument(
-        "--item-ids",
-        default=None,
-        help="Optional comma-separated subset of item_ids.",
-    )
-    pack_group.add_argument(
-        "--max-items",
-        type=int,
-        default=None,
-        help="Optional cap on the number of pack items to evaluate (useful for smoke tests).",
-    )
+    add_pack_and_filtering_args(ap)
 
     transport_group = ap.add_argument_group("Provider Transport and Auth")
-    transport_group.add_argument(
-        "--base-url",
-        default=None,
-        help="Optional custom API base URL overriding the provider default endpoint [providers: openrouter, openai, anthropic, gemini].",
-    )
-    transport_group.add_argument(
-        "--api-key-file",
-        default=None,
-        help="Optional path to a file containing the provider API key (overrides env var) [providers: openrouter, openai, anthropic, gemini].",
+    add_shared_transport_auth_args(
+        transport_group, providers_tag="openrouter, openai, anthropic, gemini"
     )
     transport_group.add_argument(
         "--api-mode",
@@ -309,11 +255,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--allow-empty-api-key",
         action="store_true",
         help="Allow keyless requests to local or self-hosted OpenAI-compatible servers [providers: openrouter, openai].",
-    )
-    transport_group.add_argument(
-        "--allow-insecure-http",
-        action="store_true",
-        help="Allow plaintext http:// base URLs for non-local hosts (unsafe; credentials sent unencrypted) [providers: openrouter, openai, anthropic, gemini].",
     )
     transport_group.add_argument(
         "--service-tier",
@@ -387,16 +328,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run interactive multi-hop agent (default) or tool-free Small-LLM single-doc extractor baseline.",
     )
 
-    output_group = ap.add_argument_group("Output and Checkpointing")
-    output_group.add_argument(
-        "--out",
-        default=None,
-        help="Output JSON path (auto-created under logs/ by default).",
+    add_output_and_checkpointing_args(
+        ap,
+        out_help="Output JSON path (auto-created under logs/ by default).",
     )
-    add_output_format_arg(output_group, default="json")
-    add_checkpoint_and_verbosity_args(output_group)
-    add_transcript_args(output_group)
-    add_continue_on_error_arg(output_group)
     return ap
 
 
@@ -452,43 +387,10 @@ def main(argv: list[str] | None = None) -> None:
         argv=raw_argv,
     )
 
-    # 3. Load and strictly validate pack / group / item filters
-    pack = run_with_cli_error_boundary(
-        lambda: load_and_filter_pack(
-            args.pack,
-            groups=args.groups,
-            item_ids=args.item_ids,
-            max_items=args.max_items,
-            verify=True,
-        ),
-        prog="spof-bench",
-        argv=raw_argv,
-    )
-
-    out_p, ckpt_p = run_with_cli_error_boundary(
-        lambda: resolve_run_paths(
-            args.provider,
-            args.model,
-            out=args.out,
-            checkpoint=args.checkpoint,
-            no_checkpoint=args.no_checkpoint,
-            resume=args.resume,
-        ),
-        prog="spof-bench",
-        argv=raw_argv,
-    )
-    emit_stderr_status(f"[info] Output JSON path: {out_p}", quiet=args.quiet)
-    if ckpt_p is not None:
-        emit_stderr_status(f"[info] Checkpoint JSONL path: {ckpt_p}", quiet=args.quiet)
-    else:
-        emit_stderr_status(
-            "[info] Checkpointing disabled (--no-checkpoint)",
-            quiet=args.quiet,
-        )
-
-    def _run_and_save() -> dict[str, Any]:
+    # 3. Shared pack loading, checkpoint/output resolution, run+save, and summary
+    def _run_pack(pack: BenchmarkPack, ckpt_p: Path | None) -> dict[str, Any]:
         if args.baseline_mode == "small_llm_singledoc":
-            rep = _run_small_llm_singledoc(
+            return _run_small_llm_singledoc(
                 pack,
                 provider=args.provider,
                 model=args.model,
@@ -498,46 +400,30 @@ def main(argv: list[str] | None = None) -> None:
                 verbose=args.verbose,
                 quiet=args.quiet,
             )
-        else:
-            runner = BenchmarkRunner(
-                backend,
-                max_tool_rounds_per_period=args.max_tool_rounds,
-                save_transcripts=args.save_transcripts,
-                eval_framing_mode=args.eval_framing,
-                full_context_ablation=args.full_context_ablation,
-            )
-            rep = runner.run_pack(
-                pack,
-                max_workers=args.workers,
-                checkpoint_path=ckpt_p,
-                verbose=args.verbose,
-                continue_on_error=args.continue_on_error,
-                quiet=args.quiet,
-            )
-
-        out_p.parent.mkdir(parents=True, exist_ok=True)
-        out_p.write_text(
-            json.dumps(rep, indent=2, ensure_ascii=False), encoding="utf-8"
+        runner = BenchmarkRunner(
+            backend,
+            max_tool_rounds_per_period=args.max_tool_rounds,
+            save_transcripts=args.save_transcripts,
+            eval_framing_mode=args.eval_framing,
+            full_context_ablation=args.full_context_ablation,
         )
-        return rep
+        return runner.run_pack(
+            pack,
+            max_workers=args.workers,
+            checkpoint_path=ckpt_p,
+            verbose=args.verbose,
+            continue_on_error=args.continue_on_error,
+            quiet=args.quiet,
+        )
 
-    report = run_with_cli_error_boundary(
-        _run_and_save,
+    run_pack_cli_workflow(
         prog="spof-bench",
-        argv=raw_argv,
-        checkpoint_path=ckpt_p,
-    )
-    print(
-        format_profile_summary(
-            report["profile"],
-            output_format=args.output_format,
-            show_cost_estimate=(backend.progress_cost_mode == "llm_ref"),
-        )
-    )
-    emit_stderr_status(f"Saved full evaluation log to {out_p}", quiet=args.quiet)
-    emit_stderr_status(
-        f"Next step: spof-bench-verify --pack {shlex.quote(str(args.pack))} --eval {shlex.quote(str(out_p))}",
-        quiet=args.quiet,
+        raw_argv=raw_argv,
+        args=args,
+        model_for_paths=args.model,
+        path_prefix="eval",
+        run_fn=_run_pack,
+        show_cost_estimate=(backend.progress_cost_mode == "llm_ref"),
     )
 
 

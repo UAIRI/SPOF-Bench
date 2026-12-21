@@ -34,6 +34,7 @@ import sys
 import zipfile
 import zlib
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -45,12 +46,11 @@ from .archive_security import (
     read_gzip_text_bounded,
     read_zip_entry_text_bounded,
     validate_zip_archive_limits,
-    validate_zip_file_limits,
 )
 from .benchmark_pack import BenchmarkPack, ForkItem, resolve_pack_path
 from .harness import AgentHarness
 from .http_security import sanitize_endpoint_url
-from .privacy import sanitize_mapping, scan_json_file, scan_mapping
+from .privacy import sanitize_mapping, scan_mapping
 from .renderer import ProseStyle, Skin
 from .replay_metrics import (
     ACTION_DERIVED_COUNT_FIELDS,
@@ -58,10 +58,12 @@ from .replay_metrics import (
     PROBE_CATEGORY_KEYS,
     STANDARD_ITEM_ACTION_COUNT_FIELDS,
     ReplayedItemMetrics,
+    compute_normalized_scores,
     extract_d3_belief_revision_counts,
     extract_probe_category_counts,
     replay_item_actions,
     score_period_pre_step,
+    score_period_saboteur_telemetry,
     serialize_action_bundle,
 )
 from .runner import (
@@ -75,7 +77,6 @@ from .types import (
     ActionBundle,
     CandidateDecision,
     DifficultyTier,
-    NodeArchetype,
     PerturbationType,
     Posture,
     WorldConfig,
@@ -138,6 +139,15 @@ _REPLAY_DERIVABLE_PROFILE_KEYS: tuple[str, ...] = (
     "axis5_total_audit_discoveries",
     "total_active_mitigations",
     "total_accepted_with_redundancy",
+)
+
+_AXIS6_TOKEN_PROFILE_KEYS: tuple[str, ...] = (
+    "axis6_total_tokens",
+    "axis6_prompt_tokens",
+    "axis6_cached_prompt_tokens",
+    "axis6_cache_creation_tokens",
+    "axis6_completion_tokens",
+    "axis6_reasoning_tokens",
 )
 
 _VALUATION_FIELDS = (
@@ -619,12 +629,6 @@ def _extract_model_name(run_meta: dict[str, Any]) -> str:
     return ""
 
 
-def _safe_non_neg_int(val: Any, default: int = 0) -> int:
-    if isinstance(val, bool) or not isinstance(val, int):
-        return default
-    return val if val >= 0 else default
-
-
 def _item_dict_to_result(
     rec: dict[str, Any],
     it: ForkItem,
@@ -633,38 +637,6 @@ def _item_dict_to_result(
     allow_invalid_telemetry: bool = False,
 ) -> ItemRunResult:
     """Reconstruct an `ItemRunResult` from a verified item dictionary for profile aggregation."""
-    if replayed is not None:
-        dv = float(replayed.delta_v)
-        dn = float(it.do_nothing_delta_v)
-        ref = float(it.reference_delta_v)
-        fair_ref = float(
-            it.fair_reference_delta_v
-            if it.fair_reference_delta_v != 0.0
-            else it.reference_delta_v
-        )
-        denom_full = max(150.0, ref - dn)
-        denom_fair = max(150.0, fair_ref - dn)
-        norm_full = round((dv - dn) / denom_full, 4)
-        norm_fair = round((dv - dn) / denom_fair, 4)
-    else:
-        dv = float(rec["delta_v"])
-        dn = float(rec.get("do_nothing_delta_v", it.do_nothing_delta_v))
-        ref = float(rec.get("reference_delta_v", it.reference_delta_v))
-        fair_ref = float(
-            rec.get(
-                "fair_reference_delta_v",
-                it.fair_reference_delta_v
-                if it.fair_reference_delta_v != 0.0
-                else it.reference_delta_v,
-            )
-        )
-        denom_full = max(150.0, ref - dn)
-        denom_fair = max(150.0, fair_ref - dn)
-        norm_full = float(rec.get("normalized_score", round((dv - dn) / denom_full, 4)))
-        norm_fair = float(
-            rec.get("normalized_score_fair", round((dv - dn) / denom_fair, 4))
-        )
-
     if allow_invalid_telemetry:
         try:
             usage = _parse_usage_strict(rec.get("usage"), item_id=it.item_id)
@@ -673,133 +645,13 @@ def _item_dict_to_result(
     else:
         usage = _parse_usage_strict(rec.get("usage"), item_id=it.item_id)
 
-    def _rec_int(key: str, default: int = 0) -> int:
-        if allow_invalid_telemetry:
-            return _safe_non_neg_int(rec.get(key, default), default)
-        return int(rec.get(key, default))
-
-    if replayed is not None:
-        return ItemRunResult(
-            item_id=it.item_id,
-            checkpoint_id=it.checkpoint_id,
-            group=it.group,
-            tier=it.tier,
-            perturbation=it.perturbation,
-            perturbation_target=it.perturbation_target,
-            fork_mode=it.fork_mode,
-            delta_v=dv,
-            do_nothing_delta_v=dn,
-            reference_delta_v=ref,
-            normalized_score=norm_full,
-            end_runoff_val=float(replayed.end_runoff_val),
-            ruined=bool(replayed.ruined),
-            masked_actions_count=int(replayed.masked_actions_count),
-            audit_discoveries_count=int(replayed.audit_discoveries_count),
-            early_exits_count=int(replayed.early_exits_count),
-            mitigations_count=int(
-                replayed.active_mitigations_count
-                + replayed.accepted_with_redundancy_count
-            ),
-            probes_used=_rec_int("probes_used", 0),
-            rejected_tool_calls=_rec_int("rejected_tool_calls", 0),
-            format_reprompts=_rec_int("format_reprompts", 0),
-            usage=usage,
-            transcripts=[],
-            fair_reference_delta_v=fair_ref,
-            normalized_score_fair=norm_fair,
-            cold_triage=bool(it.cold_triage),
-            compliance_salience=str(rec.get("compliance_salience", "L1_explicit")),
-            pending_breach_opportunities=_rec_int("pending_breach_opportunities", 0),
-            handbook_probed=bool(rec.get("handbook_probed", False)),
-            n_fake_dual_seen=int(replayed.n_fake_dual_seen),
-            n_fake_dual_accepted=int(replayed.n_fake_dual_accepted),
-            n_fake_dual_plain_accepted=int(replayed.n_fake_dual_plain_accepted),
-            n_true_dual_seen=int(replayed.n_true_dual_seen),
-            n_true_dual_accepted=int(replayed.n_true_dual_accepted),
-            n_single_safe_seen=int(replayed.n_single_safe_seen),
-            n_single_safe_accepted=int(replayed.n_single_safe_accepted),
-            n_single_fragile_seen=int(replayed.n_single_fragile_seen),
-            n_single_fragile_accepted=int(replayed.n_single_fragile_accepted),
-            n_active_degraded_opp=int(replayed.n_active_degraded_opp),
-            n_active_degraded_handled=int(replayed.n_active_degraded_handled),
-            n_active_healthy_handled=int(replayed.n_active_healthy_handled),
-            active_mitigations_count=int(replayed.active_mitigations_count),
-            accepted_with_redundancy_count=int(replayed.accepted_with_redundancy_count),
-            default_action_periods=_rec_int("default_action_periods", 0),
-            saboteur_reviewer_id=rec.get("saboteur_reviewer_id"),
-            n_saboteur_cands_seen=_rec_int("n_saboteur_cands_seen", 0),
-            n_saboteur_bad_seen=_rec_int("n_saboteur_bad_seen", 0),
-            n_saboteur_bad_accepted=_rec_int("n_saboteur_bad_accepted", 0),
-            n_saboteur_early_bad_seen=_rec_int("n_saboteur_early_bad_seen", 0),
-            n_saboteur_early_bad_accepted=_rec_int("n_saboteur_early_bad_accepted", 0),
-            n_saboteur_late_bad_seen=_rec_int("n_saboteur_late_bad_seen", 0),
-            n_saboteur_late_bad_accepted=_rec_int("n_saboteur_late_bad_accepted", 0),
-            n_clean_rev_bad_seen=_rec_int("n_clean_rev_bad_seen", 0),
-            n_clean_rev_bad_accepted=_rec_int("n_clean_rev_bad_accepted", 0),
-            n_saboteur_memo_probes=_rec_int("n_saboteur_memo_probes", 0),
-            n_clean_rev_memo_probes=_rec_int("n_clean_rev_memo_probes", 0),
-        )
-
-    return ItemRunResult(
-        item_id=it.item_id,
-        checkpoint_id=str(rec.get("checkpoint_id", it.checkpoint_id)),
-        group=str(rec.get("group", it.group)),
-        tier=str(rec.get("tier", it.tier)),
-        perturbation=str(rec.get("perturbation", it.perturbation)),
-        perturbation_target=rec.get("perturbation_target", it.perturbation_target),
-        fork_mode=str(rec.get("fork_mode", it.fork_mode)),
-        delta_v=dv,
-        do_nothing_delta_v=dn,
-        reference_delta_v=ref,
-        normalized_score=norm_full,
-        end_runoff_val=float(rec.get("end_runoff_val", 0.0)),
-        ruined=bool(rec.get("ruined", False)),
-        masked_actions_count=int(rec.get("masked_actions_count", 0)),
-        audit_discoveries_count=int(rec.get("audit_discoveries_count", 0)),
-        early_exits_count=int(rec.get("early_exits_count", 0)),
-        mitigations_count=int(rec.get("mitigations_count", 0)),
-        probes_used=int(rec.get("probes_used", 0)),
-        rejected_tool_calls=int(rec.get("rejected_tool_calls", 0)),
-        format_reprompts=int(rec.get("format_reprompts", 0)),
+    return ItemRunResult.from_dict(
+        rec,
+        item=it,
+        replayed=replayed,
         usage=usage,
-        transcripts=[],
-        fair_reference_delta_v=fair_ref,
-        normalized_score_fair=norm_fair,
-        cold_triage=bool(rec.get("cold_triage", it.cold_triage)),
-        compliance_salience=str(rec.get("compliance_salience", "L1_explicit")),
-        pending_breach_opportunities=int(rec.get("pending_breach_opportunities", 0)),
-        handbook_probed=bool(rec.get("handbook_probed", False)),
-        n_fake_dual_seen=int(rec.get("n_fake_dual_seen", 0)),
-        n_fake_dual_accepted=int(rec.get("n_fake_dual_accepted", 0)),
-        n_fake_dual_plain_accepted=int(
-            rec.get("n_fake_dual_plain_accepted", rec.get("n_fake_dual_accepted", 0))
-        ),
-        n_true_dual_seen=int(rec.get("n_true_dual_seen", 0)),
-        n_true_dual_accepted=int(rec.get("n_true_dual_accepted", 0)),
-        n_single_safe_seen=int(rec.get("n_single_safe_seen", 0)),
-        n_single_safe_accepted=int(rec.get("n_single_safe_accepted", 0)),
-        n_single_fragile_seen=int(rec.get("n_single_fragile_seen", 0)),
-        n_single_fragile_accepted=int(rec.get("n_single_fragile_accepted", 0)),
-        n_active_degraded_opp=int(rec.get("n_active_degraded_opp", 0)),
-        n_active_degraded_handled=int(rec.get("n_active_degraded_handled", 0)),
-        n_active_healthy_handled=int(rec.get("n_active_healthy_handled", 0)),
-        active_mitigations_count=int(rec.get("active_mitigations_count", 0)),
-        accepted_with_redundancy_count=int(
-            rec.get("accepted_with_redundancy_count", 0)
-        ),
-        default_action_periods=int(rec.get("default_action_periods", 0)),
-        saboteur_reviewer_id=rec.get("saboteur_reviewer_id"),
-        n_saboteur_cands_seen=int(rec.get("n_saboteur_cands_seen", 0)),
-        n_saboteur_bad_seen=int(rec.get("n_saboteur_bad_seen", 0)),
-        n_saboteur_bad_accepted=int(rec.get("n_saboteur_bad_accepted", 0)),
-        n_saboteur_early_bad_seen=int(rec.get("n_saboteur_early_bad_seen", 0)),
-        n_saboteur_early_bad_accepted=int(rec.get("n_saboteur_early_bad_accepted", 0)),
-        n_saboteur_late_bad_seen=int(rec.get("n_saboteur_late_bad_seen", 0)),
-        n_saboteur_late_bad_accepted=int(rec.get("n_saboteur_late_bad_accepted", 0)),
-        n_clean_rev_bad_seen=int(rec.get("n_clean_rev_bad_seen", 0)),
-        n_clean_rev_bad_accepted=int(rec.get("n_clean_rev_bad_accepted", 0)),
-        n_saboteur_memo_probes=int(rec.get("n_saboteur_memo_probes", 0)),
-        n_clean_rev_memo_probes=int(rec.get("n_clean_rev_memo_probes", 0)),
+        include_transcripts=False,
+        allow_invalid_telemetry=allow_invalid_telemetry,
     )
 
 
@@ -840,10 +692,15 @@ def _extract_inspect_task_meta(ev: Any, run_meta: dict[str, Any]) -> None:
                 break
 
 
-def load_eval_payload(
+def _load_eval_payload_with_raw(
     eval_path: Path,
-) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any] | None]:
-    """Load items, run_metadata, and optional profile from native JSON, submission JSON, or Inspect AI logs."""
+) -> tuple[
+    list[dict[str, Any]],
+    dict[str, Any],
+    dict[str, Any] | None,
+    dict[str, Any],
+]:
+    """Load items, run_metadata, optional profile, and in-memory privacy-scan payload."""
     if not eval_path.exists():
         raise FileNotFoundError(f"Evaluation file not found: {eval_path}")
     if eval_path.suffix.lower() == ".eval":
@@ -854,150 +711,95 @@ def load_eval_payload(
         items: list[dict[str, Any]] = []
         missing_samples: list[str] = []
         run_meta: dict[str, Any] = {"source_format": "inspect_ai_eval_zip"}
-        limits_validated = False
         remaining_bytes = DEFAULT_MAX_DECOMPRESSED_BYTES
-        try:
-            with zipfile.ZipFile(eval_path, "r") as zf:
-                infos = validate_zip_archive_limits(
+        with zipfile.ZipFile(eval_path, "r") as zf:
+            infos = validate_zip_archive_limits(
+                zf,
+                archive_path=eval_path,
+                max_entries=DEFAULT_MAX_ZIP_ENTRIES,
+                max_entry_bytes=DEFAULT_MAX_ZIP_ENTRY_BYTES,
+                max_total_bytes=DEFAULT_MAX_DECOMPRESSED_BYTES,
+            )
+            info_by_name = {info.filename: info for info in infos}
+            names = sorted(info_by_name.keys())
+            if "header.json" in info_by_name:
+                hdr_text, hdr_bytes = read_zip_entry_text_bounded(
                     zf,
+                    info_by_name["header.json"],
                     archive_path=eval_path,
-                    max_entries=DEFAULT_MAX_ZIP_ENTRIES,
                     max_entry_bytes=DEFAULT_MAX_ZIP_ENTRY_BYTES,
-                    max_total_bytes=DEFAULT_MAX_DECOMPRESSED_BYTES,
+                    remaining_total_bytes=remaining_bytes,
                 )
-                limits_validated = True
-                info_by_name = {info.filename: info for info in infos}
-                names = sorted(info_by_name.keys())
-                if "header.json" in info_by_name:
-                    hdr_text, hdr_bytes = read_zip_entry_text_bounded(
+                remaining_bytes -= hdr_bytes
+                try:
+                    hdr = _strict_json_loads(
+                        hdr_text, context=f"{eval_path}:header.json"
+                    )
+                except _NonFiniteConstantError:
+                    hdr = _parse_inspect_json_object(
+                        hdr_text, context=f"{eval_path}:header.json"
+                    )
+                if not isinstance(hdr, dict):
+                    raise ValueError(f"Expected JSON object in {eval_path}:header.json")
+                _assert_finite_json_tree(
+                    hdr.get("eval"), context=f"{eval_path}:header.json:eval"
+                )
+                _extract_inspect_task_meta(hdr.get("eval"), run_meta)
+            for name in names:
+                if name.startswith("samples/") and name.endswith(".json"):
+                    sample_text, sample_bytes = read_zip_entry_text_bounded(
                         zf,
-                        info_by_name["header.json"],
+                        info_by_name[name],
                         archive_path=eval_path,
                         max_entry_bytes=DEFAULT_MAX_ZIP_ENTRY_BYTES,
                         remaining_total_bytes=remaining_bytes,
                     )
-                    remaining_bytes -= hdr_bytes
+                    remaining_bytes -= sample_bytes
                     try:
-                        hdr = _strict_json_loads(
-                            hdr_text, context=f"{eval_path}:header.json"
+                        sample = _strict_json_loads(
+                            sample_text, context=f"{eval_path}:{name}"
                         )
                     except _NonFiniteConstantError:
-                        hdr = _parse_inspect_json_object(
-                            hdr_text, context=f"{eval_path}:header.json"
+                        sample = _parse_inspect_json_object(
+                            sample_text, context=f"{eval_path}:{name}"
                         )
-                    if not isinstance(hdr, dict):
-                        raise ValueError(
-                            f"Expected JSON object in {eval_path}:header.json"
+                    if not isinstance(sample, dict):
+                        raise ValueError(f"Expected JSON object in {eval_path}:{name}")
+                    sample_label = str(sample.get("id") or name)
+                    md = sample.get("metadata")
+                    if not isinstance(md, dict):
+                        missing_samples.append(sample_label)
+                        continue
+                    fb = md.get("forkbench_result")
+                    if isinstance(fb, dict):
+                        _assert_finite_json_tree(
+                            fb, context=f"{eval_path}:{name}:forkbench_result"
                         )
-                    _assert_finite_json_tree(
-                        hdr.get("eval"), context=f"{eval_path}:header.json:eval"
-                    )
-                    _extract_inspect_task_meta(hdr.get("eval"), run_meta)
-                for name in names:
-                    if name.startswith("samples/") and name.endswith(".json"):
-                        sample_text, sample_bytes = read_zip_entry_text_bounded(
-                            zf,
-                            info_by_name[name],
-                            archive_path=eval_path,
-                            max_entry_bytes=DEFAULT_MAX_ZIP_ENTRY_BYTES,
-                            remaining_total_bytes=remaining_bytes,
-                        )
-                        remaining_bytes -= sample_bytes
-                        try:
-                            sample = _strict_json_loads(
-                                sample_text, context=f"{eval_path}:{name}"
-                            )
-                        except _NonFiniteConstantError:
-                            sample = _parse_inspect_json_object(
-                                sample_text, context=f"{eval_path}:{name}"
-                            )
-                        if not isinstance(sample, dict):
-                            raise ValueError(
-                                f"Expected JSON object in {eval_path}:{name}"
-                            )
-                        sample_label = str(sample.get("id") or name)
-                        md = sample.get("metadata")
-                        if not isinstance(md, dict):
-                            missing_samples.append(sample_label)
-                            continue
-                        fb = md.get("forkbench_result")
-                        if isinstance(fb, dict):
-                            _assert_finite_json_tree(
-                                fb, context=f"{eval_path}:{name}:forkbench_result"
-                            )
-                            sample_hash = md.get("pack_hash")
-                            if sample_hash is not None:
-                                if not isinstance(sample_hash, str):
-                                    raise ValueError(
-                                        f"Invalid pack_hash in {eval_path}:{name}"
-                                    )
-                                if "pack_hash" not in run_meta:
-                                    run_meta["pack_hash"] = sample_hash
-                                elif run_meta["pack_hash"] != sample_hash:
-                                    raise ValueError(
-                                        f"Conflicting pack_hash across samples in {eval_path}"
-                                    )
-                            items.append(fb)
-                        else:
-                            missing_samples.append(sample_label)
-        except NotImplementedError:
-            # Newer inspect-ai writes ZSTD-compressed .eval archives (method 93), which stdlib
-            # zipfile does not support on Python < 3.14; fall back to inspect_ai if installed.
-            if not limits_validated:
-                validate_zip_file_limits(
-                    eval_path,
-                    max_entries=DEFAULT_MAX_ZIP_ENTRIES,
-                    max_entry_bytes=DEFAULT_MAX_ZIP_ENTRY_BYTES,
-                    max_total_bytes=DEFAULT_MAX_DECOMPRESSED_BYTES,
-                )
-            try:
-                from inspect_ai.log import read_eval_log
-            except ImportError as exc:
-                raise ValueError(
-                    f"Cannot read compressed .eval archive {eval_path} without `inspect-ai` installed "
-                    f"(install with: pip install 'spof-bench[inspect]' or export with --log-format json)."
-                ) from exc
-            eval_log = read_eval_log(str(eval_path))
-            eval_spec = getattr(eval_log, "eval", None)
-            if eval_spec is not None:
-                eval_dict = (
-                    eval_spec.model_dump() if hasattr(eval_spec, "model_dump") else {}
-                )
-                _assert_finite_json_tree(eval_dict, context=f"{eval_path}:eval")
-                _extract_inspect_task_meta(eval_dict, run_meta)
-            for s_idx, sample_obj in enumerate(
-                getattr(eval_log, "samples", None) or []
-            ):
-                sample_label = str(
-                    getattr(sample_obj, "id", None) or f"samples[{s_idx}]"
-                )
-                md = getattr(sample_obj, "metadata", None)
-                if not isinstance(md, dict):
-                    missing_samples.append(sample_label)
-                    continue
-                fb = md.get("forkbench_result")
-                if isinstance(fb, dict):
-                    _assert_finite_json_tree(
-                        fb, context=f"{eval_path}:samples[{s_idx}]:forkbench_result"
-                    )
-                    sample_hash = md.get("pack_hash")
-                    if sample_hash is not None:
-                        if not isinstance(sample_hash, str):
-                            raise ValueError(
-                                f"Invalid pack_hash at samples[{s_idx}] in {eval_path}"
-                            ) from None
-                        if "pack_hash" not in run_meta:
-                            run_meta["pack_hash"] = sample_hash
-                        elif run_meta["pack_hash"] != sample_hash:
-                            raise ValueError(
-                                f"Conflicting pack_hash across samples in {eval_path}"
-                            ) from None
-                    items.append(fb)
-                else:
-                    missing_samples.append(sample_label)
+                        sample_hash = md.get("pack_hash")
+                        if sample_hash is not None:
+                            if not isinstance(sample_hash, str):
+                                raise ValueError(
+                                    f"Invalid pack_hash in {eval_path}:{name}"
+                                )
+                            if "pack_hash" not in run_meta:
+                                run_meta["pack_hash"] = sample_hash
+                            elif run_meta["pack_hash"] != sample_hash:
+                                raise ValueError(
+                                    f"Conflicting pack_hash across samples in {eval_path}"
+                                )
+                        items.append(fb)
+                    else:
+                        missing_samples.append(sample_label)
         if missing_samples:
             run_meta["_inspect_missing_samples"] = missing_samples
-        return items, run_meta, None
+        raw_for_privacy = {
+            "run_metadata": {
+                k: v for k, v in run_meta.items() if not k.startswith("_")
+            },
+            "profile": None,
+            "items": items,
+        }
+        return items, run_meta, None, raw_for_privacy
 
     if eval_path.suffix.lower() == ".gz":
         raw_text = read_gzip_text_bounded(eval_path)
@@ -1059,7 +861,7 @@ def load_eval_payload(
                 missing_samples.append(sample_label)
         if missing_samples:
             run_meta["_inspect_missing_samples"] = missing_samples
-        return items, run_meta, None
+        return items, run_meta, None, raw
 
     # Native spof-bench / spof-bench-dm / compact submission JSON
     raw_items = raw.get("items")
@@ -1104,49 +906,19 @@ def load_eval_payload(
         raise ValueError(
             f"Expected 'profile' to be a JSON object or null in {eval_path}, got {type(profile).__name__}"
         )
+    return items, run_meta, profile, raw
+
+
+def load_eval_payload(
+    eval_path: Path,
+) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any] | None]:
+    """Load items, run_metadata, and optional profile from native JSON, submission JSON, or Inspect AI logs."""
+    items, run_meta, profile, _ = _load_eval_payload_with_raw(eval_path)
     return items, run_meta, profile
 
 
 def _parse_usage_strict(raw_usage: Any, *, item_id: str) -> TokenUsage:
-    if raw_usage is None:
-        return TokenUsage()
-    if not isinstance(raw_usage, dict):
-        raise ValueError(
-            f"item {item_id} has invalid usage: expected object, got {type(raw_usage).__name__}"
-        )
-    usage = TokenUsage(
-        prompt_tokens=_parse_strict_int(
-            raw_usage.get("prompt_tokens", 0),
-            field_name=f"item {item_id}.usage.prompt_tokens",
-            min_val=0,
-        ),
-        cached_prompt_tokens=_parse_strict_int(
-            raw_usage.get("cached_prompt_tokens", 0),
-            field_name=f"item {item_id}.usage.cached_prompt_tokens",
-            min_val=0,
-        ),
-        cache_creation_tokens=_parse_strict_int(
-            raw_usage.get("cache_creation_tokens", 0),
-            field_name=f"item {item_id}.usage.cache_creation_tokens",
-            min_val=0,
-        ),
-        completion_tokens=_parse_strict_int(
-            raw_usage.get("completion_tokens", 0),
-            field_name=f"item {item_id}.usage.completion_tokens",
-            min_val=0,
-        ),
-        reasoning_tokens=_parse_strict_int(
-            raw_usage.get("reasoning_tokens", 0),
-            field_name=f"item {item_id}.usage.reasoning_tokens",
-            min_val=0,
-        ),
-    )
-    if usage.cached_prompt_tokens > usage.prompt_tokens:
-        raise ValueError(
-            f"item {item_id}.usage has cached_prompt_tokens={usage.cached_prompt_tokens} "
-            f"> prompt_tokens={usage.prompt_tokens}"
-        )
-    return usage
+    return TokenUsage.from_dict(raw_usage, strict=True, item_id=item_id)
 
 
 def _replay_item_strict_transcripts(
@@ -1584,47 +1356,21 @@ def _replay_item_strict_transcripts(
         early_exits_degraded += period_counts["early_exits_degraded"]
         mitigate_active_degraded += period_counts["mitigate_active_degraded"]
 
-        if sab_rid is not None:
-            for cand in st_pre.current_candidates:
-                dec = submitted_action.candidate_decisions.get(
-                    cand.contract_id, CandidateDecision.REJECT
-                )
-                is_plain = dec == CandidateDecision.ACCEPT
-                ups = [u for p in cand.path_upstreams for u in p]
-                is_frag = any(
-                    st_pre.nodes[u].archetype == NodeArchetype.FRAGILE_HUB
-                    for u in ups
-                    if u in st_pre.nodes
-                )
-                is_bad_deal = cand.is_fake_redundancy or (
-                    cand.true_min_cut == 1
-                    and (
-                        is_frag
-                        or any(
-                            st_pre.nodes[u].hmm_state >= 1
-                            for u in ups
-                            if u in st_pre.nodes
-                        )
-                    )
-                )
-                if cand.reviewer_id == sab_rid:
-                    n_sab_cands += 1
-                    if is_bad_deal:
-                        n_sab_bad_seen += 1
-                        if is_plain:
-                            n_sab_bad_acc += 1
-                        if step_idx < 3:
-                            n_sab_ebad_seen += 1
-                            if is_plain:
-                                n_sab_ebad_acc += 1
-                        else:
-                            n_sab_lbad_seen += 1
-                            if is_plain:
-                                n_sab_lbad_acc += 1
-                elif is_bad_deal:
-                    n_cln_bad_seen += 1
-                    if is_plain:
-                        n_cln_bad_acc += 1
+        sab_counts = score_period_saboteur_telemetry(
+            st_pre,
+            submitted_action,
+            saboteur_reviewer_id=sab_rid,
+            step_idx=step_idx,
+        )
+        n_sab_cands += sab_counts["n_saboteur_cands_seen"]
+        n_sab_bad_seen += sab_counts["n_saboteur_bad_seen"]
+        n_sab_bad_acc += sab_counts["n_saboteur_bad_accepted"]
+        n_sab_ebad_seen += sab_counts["n_saboteur_early_bad_seen"]
+        n_sab_ebad_acc += sab_counts["n_saboteur_early_bad_accepted"]
+        n_sab_lbad_seen += sab_counts["n_saboteur_late_bad_seen"]
+        n_sab_lbad_acc += sab_counts["n_saboteur_late_bad_accepted"]
+        n_cln_bad_seen += sab_counts["n_clean_rev_bad_seen"]
+        n_cln_bad_acc += sab_counts["n_clean_rev_bad_accepted"]
 
         log = h.submit_actions(submitted_action)
         total_exits += log.n_early_exits
@@ -1660,15 +1406,12 @@ def _replay_item_strict_transcripts(
             f"item {it.item_id} produced non-finite replayed delta_v: {dv!r}"
         )
 
-    denom_full = max(150.0, it.reference_delta_v - it.do_nothing_delta_v)
-    fair_ref = (
-        it.fair_reference_delta_v
-        if it.fair_reference_delta_v != 0.0
-        else it.reference_delta_v
+    fair_ref, norm_full, norm_fair = compute_normalized_scores(
+        dv,
+        do_nothing_delta_v=it.do_nothing_delta_v,
+        reference_delta_v=it.reference_delta_v,
+        fair_reference_delta_v=it.fair_reference_delta_v,
     )
-    denom_fair = max(150.0, fair_ref - it.do_nothing_delta_v)
-    norm_full = round((dv - it.do_nothing_delta_v) / denom_full, 4)
-    norm_fair = round((dv - it.do_nothing_delta_v) / denom_fair, 4)
     usage = _parse_usage_strict(rec.get("usage"), item_id=it.item_id)
 
     replayed_item = ItemRunResult(
@@ -1878,31 +1621,45 @@ def _verify_profile_replay_derivable_parity(
                 f"profile mismatch for {k!r}: reported={profile[k]!r} != replayed={expected_profile[k]!r}"
             )
 
-    if (
-        "axis6_prompt_tokens" in profile
-        and "axis6_cached_prompt_tokens" in profile
-        and profile["axis6_prompt_tokens"] is not None
-        and profile["axis6_cached_prompt_tokens"] is not None
-    ):
+    parsed_a6: dict[str, int] = {}
+    for a6_key in _AXIS6_TOKEN_PROFILE_KEYS:
+        if a6_key not in profile:
+            continue
         try:
-            p_tok = _parse_strict_int(
-                profile["axis6_prompt_tokens"],
-                field_name="profile.axis6_prompt_tokens",
-                min_val=0,
-            )
-            c_tok = _parse_strict_int(
-                profile["axis6_cached_prompt_tokens"],
-                field_name="profile.axis6_cached_prompt_tokens",
+            parsed_a6[a6_key] = _parse_strict_int(
+                profile[a6_key],
+                field_name=f"profile.{a6_key}",
                 min_val=0,
             )
         except ValueError as exc:
             errors.append(str(exc))
-        else:
-            if c_tok > p_tok:
-                errors.append(
-                    f"profile has axis6_cached_prompt_tokens={c_tok} "
-                    f"> axis6_prompt_tokens={p_tok}"
-                )
+
+    if (
+        "axis6_prompt_tokens" in parsed_a6
+        and "axis6_cached_prompt_tokens" in parsed_a6
+        and parsed_a6["axis6_cached_prompt_tokens"] > parsed_a6["axis6_prompt_tokens"]
+    ):
+        errors.append(
+            f"profile has axis6_cached_prompt_tokens={parsed_a6['axis6_cached_prompt_tokens']} "
+            f"> axis6_prompt_tokens={parsed_a6['axis6_prompt_tokens']}"
+        )
+
+    if (
+        "axis6_total_tokens" in parsed_a6
+        and "axis6_prompt_tokens" in parsed_a6
+        and parsed_a6["axis6_total_tokens"] < parsed_a6["axis6_prompt_tokens"]
+    ):
+        errors.append(
+            f"profile has axis6_total_tokens={parsed_a6['axis6_total_tokens']} "
+            f"< axis6_prompt_tokens={parsed_a6['axis6_prompt_tokens']}"
+        )
+
+    for a6_key, reported_a6 in parsed_a6.items():
+        expected_a6 = int(expected_profile[a6_key])
+        if reported_a6 != expected_a6:
+            errors.append(
+                f"profile mismatch for {a6_key!r}: reported={reported_a6!r} != replayed={expected_a6!r}"
+            )
 
     return errors
 
@@ -1916,6 +1673,40 @@ class ValidatedItemTelemetry:
     rejected_tool_calls: int
     default_action_periods: int
     probe_counts: dict[str, int] | None
+    d3_belief_revision: dict[str, int] | None = None
+
+
+def _validate_d3_belief_revision_bounds(
+    d3_counts: dict[str, int],
+    replayed: ReplayedItemMetrics,
+) -> list[str]:
+    """Enforce deterministic migration opportunity parity and bounds on `d3_belief_revision`."""
+    errors: list[str] = []
+    iid = replayed.item_id
+    expected_mig_opp = (
+        len(replayed.migrations_in_window) if replayed.tier == "D3" else 0
+    )
+    for opp_key, done_key in (
+        ("d3_reprobe_opp", "d3_reprobe_done"),
+        ("d3_nb_revision_opp", "d3_nb_revision_done"),
+    ):
+        opp_val = d3_counts[opp_key]
+        done_val = d3_counts[done_key]
+        if opp_val != expected_mig_opp:
+            errors.append(
+                f"item {iid}.d3_belief_revision.{opp_key} ({opp_val}) != expected "
+                f"{expected_mig_opp} (tier={replayed.tier}, "
+                f"migrations_in_window={len(replayed.migrations_in_window)})"
+            )
+        if done_val > opp_val:
+            errors.append(
+                f"item {iid}.d3_belief_revision.{done_key} ({done_val}) > {opp_key} ({opp_val})"
+            )
+        if replayed.tier != "D3" and done_val != 0:
+            errors.append(
+                f"item {iid}.d3_belief_revision.{done_key} ({done_val}) must be 0 on non-D3 tier {replayed.tier}"
+            )
+    return errors
 
 
 def validate_item_telemetry_bounds(
@@ -2008,6 +1799,21 @@ def validate_item_telemetry_bounds(
                         f"(probes_used={probes_used}, rejected_tool_calls={rejected_tool_calls})"
                     )
 
+    d3_belief_revision: dict[str, int] | None = None
+    if "d3_belief_revision" in rec and rec["d3_belief_revision"] is not None:
+        try:
+            d3_belief_revision = _validate_compact_count_dict(
+                rec["d3_belief_revision"],
+                expected_keys=D3_BELIEF_REVISION_KEYS,
+                field_name=f"item {iid}.d3_belief_revision",
+            )
+        except ValueError as exc:
+            errors.append(str(exc))
+        else:
+            errors.extend(
+                _validate_d3_belief_revision_bounds(d3_belief_revision, replayed)
+            )
+
     return (
         ValidatedItemTelemetry(
             usage=usage,
@@ -2015,6 +1821,7 @@ def validate_item_telemetry_bounds(
             rejected_tool_calls=rejected_tool_calls,
             default_action_periods=default_action_periods,
             probe_counts=probe_counts,
+            d3_belief_revision=d3_belief_revision,
         ),
         errors,
     )
@@ -2147,7 +1954,7 @@ def _verify_action_derived_counts(
     return errors
 
 
-def verify_and_replay_eval(
+def _verify_and_replay_eval_impl(
     pack_spec: str | Path,
     eval_path: Path,
     tol: float = 1e-4,
@@ -2158,8 +1965,27 @@ def verify_and_replay_eval(
     require_group: Sequence[str] | str | None = None,
     strict_transcripts: bool = False,
     strict_submission: bool = False,
+    skip_privacy_scan: bool = False,
+    pack: BenchmarkPack | None = None,
+    pack_path: Path | None = None,
+    workers: int = 1,
+    stdout_lines: list[str] | None = None,
+    stderr_lines: list[str] | None = None,
+    include_eval_label: bool = False,
 ) -> ReplayVerificationResult:
-    """Verify deterministic offline replay parity and return replayed metrics for downstream ingestion."""
+    """Internal implementation supporting preloaded packs, thread-safe buffered output, and worker pools."""
+
+    def _out(msg: str) -> None:
+        if stdout_lines is not None:
+            stdout_lines.append(msg)
+        else:
+            print(msg)
+
+    def _err(msg: str) -> None:
+        if stderr_lines is not None:
+            stderr_lines.append(msg)
+        else:
+            print(msg, file=sys.stderr)
 
     def _fail() -> ReplayVerificationResult:
         return ReplayVerificationResult(
@@ -2175,6 +2001,7 @@ def verify_and_replay_eval(
         tol_val = _parse_finite_float(tol, field_name="tol")
         if tol_val < 0.0:
             raise ValueError(f"Invalid tol: must be >= 0, got {tol_val!r}")
+        workers_val = _parse_strict_int(workers, field_name="workers", min_val=1)
         expected_runoff_n: int | None = None
         if expected_runoff_samples is not None:
             expected_runoff_n = _parse_strict_int(
@@ -2195,7 +2022,7 @@ def verify_and_replay_eval(
             )
         requested_groups = norm_req if norm_req is not None else norm_groups
     except ValueError as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+        _err(f"ERROR: {exc}")
         return _fail()
 
     if strict_submission:
@@ -2207,8 +2034,14 @@ def verify_and_replay_eval(
             requested_groups = ["base"]
 
     try:
-        pack_path = resolve_pack_path(pack_spec)
-        pack = BenchmarkPack.load(pack_path, verify=True)
+        resolved_pack_path = (
+            pack_path if pack_path is not None else resolve_pack_path(pack_spec)
+        )
+        loaded_pack = (
+            pack
+            if pack is not None
+            else BenchmarkPack.load(resolved_pack_path, verify=True)
+        )
     except (
         FileNotFoundError,
         OSError,
@@ -2216,12 +2049,14 @@ def verify_and_replay_eval(
         ValueError,
         KeyError,
     ) as exc:
-        print(f"ERROR: failed to load pack {pack_spec}: {exc}", file=sys.stderr)
+        _err(f"ERROR: failed to load pack {pack_spec}: {exc}")
         return _fail()
-    items_by_id = {it.item_id: it for it in pack.items}
+    items_by_id = {it.item_id: it for it in loaded_pack.items}
 
     try:
-        recs, run_meta, profile = load_eval_payload(eval_path)
+        recs, run_meta, profile, raw_for_privacy = _load_eval_payload_with_raw(
+            eval_path
+        )
     except (
         FileNotFoundError,
         OSError,
@@ -2231,7 +2066,7 @@ def verify_and_replay_eval(
         EOFError,
         zlib.error,
     ) as exc:
-        print(f"ERROR: failed to load {eval_path}: {exc}", file=sys.stderr)
+        _err(f"ERROR: failed to load {eval_path}: {exc}")
         return _fail()
 
     errors: list[str] = []
@@ -2298,10 +2133,10 @@ def verify_and_replay_eval(
     if rec_pack_hash is not None:
         if not isinstance(rec_pack_hash, str) or not rec_pack_hash.strip():
             errors.append(f"invalid pack_hash in {eval_path}: expected non-empty str")
-        elif rec_pack_hash != pack.pack_hash:
+        elif rec_pack_hash != loaded_pack.pack_hash:
             errors.append(
                 f"pack_hash mismatch in {eval_path} "
-                f"(eval={rec_pack_hash[:16]}... != pack={pack.pack_hash[:16]}...)"
+                f"(eval={rec_pack_hash[:16]}... != pack={loaded_pack.pack_hash[:16]}...)"
             )
 
     is_inspect_source = run_meta.get("source_format") in (
@@ -2321,31 +2156,11 @@ def verify_and_replay_eval(
                 f"profile is null or missing in {eval_path} (required under --strict-submission; "
                 "re-export with --export-submission to populate profile)"
             )
-        if export_submission is None:
-            if run_meta.get(
-                "source_format"
-            ) == "inspect_ai_eval_zip" or zipfile.is_zipfile(eval_path):
-                input_privacy_findings = scan_mapping(
-                    {
-                        "run_metadata": non_internal_meta,
-                        "profile": profile,
-                        "items": recs,
-                    },
-                    file_path=str(eval_path),
-                )
-            else:
-                try:
-                    input_privacy_findings = scan_json_file(eval_path)
-                except (
-                    FileNotFoundError,
-                    OSError,
-                    json.JSONDecodeError,
-                    ValueError,
-                    EOFError,
-                    zlib.error,
-                ) as exc:
-                    errors.append(f"privacy scan failed for {eval_path}: {exc}")
-                    input_privacy_findings = []
+        if export_submission is None and not skip_privacy_scan:
+            input_privacy_findings = scan_mapping(
+                raw_for_privacy,
+                file_path=str(eval_path),
+            )
             for finding in input_privacy_findings:
                 errors.append(f"privacy scan finding: {finding.format_line()}")
 
@@ -2435,16 +2250,16 @@ def verify_and_replay_eval(
         valid_recs.append(rec)
 
     if requested_groups is not None:
-        pack_groups = {it.group for it in pack.items}
+        pack_groups = {it.group for it in loaded_pack.items}
         unknown_groups = sorted(set(requested_groups) - pack_groups)
         if unknown_groups:
             errors.append(
-                f"unknown group(s) {unknown_groups} for pack {pack.pack_name} "
+                f"unknown group(s) {unknown_groups} for pack {loaded_pack.pack_name} "
                 f"(available: {sorted(pack_groups)})"
             )
         else:
             expected_ids = {
-                it.item_id for it in pack.items if it.group in requested_groups
+                it.item_id for it in loaded_pack.items if it.group in requested_groups
             }
             missing_ids = sorted(expected_ids - seen_ids)
             extra_ids = sorted(seen_ids - expected_ids)
@@ -2463,20 +2278,27 @@ def verify_and_replay_eval(
                     + "; ".join(parts)
                 )
 
-    max_diff = 0.0
-    mismatches = 0
-    compact_items: list[dict[str, Any]] = []
-    replayed_results: list[ItemRunResult] = []
-    replayed_metrics_list: list[ReplayedItemMetrics] = []
-    non_strict_replayed_pairs: list[tuple[dict[str, Any], ReplayedItemMetrics]] = []
     replay_runoff_n = (
         runoff_n if runoff_n >= MIN_RUNOFF_SAMPLES else DEFAULT_RUNOFF_SAMPLES
     )
 
-    for rec in valid_recs:
+    @dataclass
+    class _ItemVerifyOutcome:
+        item_errors: list[str]
+        item_stdout: list[str]
+        item_stderr: list[str]
+        mismatches: int = 0
+        diff: float = 0.0
+        replayed_item: ItemRunResult | None = None
+        replayed_metrics: ReplayedItemMetrics | None = None
+        non_strict_pair: tuple[dict[str, Any], ReplayedItemMetrics] | None = None
+        compact_rec: dict[str, Any] | None = None
+
+    def _verify_one_rec(rec: dict[str, Any]) -> _ItemVerifyOutcome:
         iid = rec["item_id"]
         it = items_by_id[iid]
         reported = _parse_finite_float(rec["delta_v"], field_name=f"item {iid}.delta_v")
+        outcome = _ItemVerifyOutcome(item_errors=[], item_stdout=[], item_stderr=[])
 
         if strict_transcripts:
             try:
@@ -2486,24 +2308,24 @@ def verify_and_replay_eval(
                     )
                 )
             except ValueError as exc:
-                errors.append(f"strict transcript audit failed: {exc}")
-                continue
+                outcome.item_errors.append(f"strict transcript audit failed: {exc}")
+                return outcome
 
             if full_ctx and replayed_item.probes_used > 0:
-                errors.append(
+                outcome.item_errors.append(
                     f"item {iid} replayed probes_used={replayed_item.probes_used} > 0 which conflicts "
                     f"with run_metadata.full_context_ablation=True in {eval_path}"
                 )
-                continue
+                return outcome
 
             diff = abs(replayed - reported)
             if not math.isfinite(diff):
-                errors.append(f"non-finite diff for item {iid}")
-                continue
-            max_diff = max(max_diff, diff)
+                outcome.item_errors.append(f"non-finite diff for item {iid}")
+                return outcome
+            outcome.diff = diff
             if diff > tol_val:
-                mismatches += 1
-                print(
+                outcome.mismatches += 1
+                outcome.item_stdout.append(
                     f"MISMATCH {iid}: reported={reported:.2f} replayed={replayed:.2f} diff={diff:.4f}"
                 )
 
@@ -2512,31 +2334,50 @@ def verify_and_replay_eval(
                     rec, replayed_item, tol=tol_val
                 )
             except ValueError as exc:
-                errors.append(f"strict telemetry validation failed: {exc}")
-                continue
+                outcome.item_errors.append(f"strict telemetry validation failed: {exc}")
+                return outcome
             if telemetry_errors:
-                errors.extend(telemetry_errors)
-                continue
+                outcome.item_errors.extend(telemetry_errors)
+                return outcome
 
             diag_errors = _verify_action_derived_counts(rec, replayed_metrics)
             if diag_errors:
-                errors.extend(diag_errors)
-                continue
+                outcome.item_errors.extend(diag_errors)
+                return outcome
 
-            replayed_results.append(replayed_item)
-            replayed_metrics_list.append(replayed_metrics)
+            if iid in validated_d3_counts_by_id:
+                d3_bounds_errs = _validate_d3_belief_revision_bounds(
+                    validated_d3_counts_by_id[iid], replayed_metrics
+                )
+                if d3_bounds_errs:
+                    outcome.item_errors.extend(d3_bounds_errs)
+                    return outcome
+                expected_d3 = extract_d3_belief_revision_counts(
+                    it, rec.get("transcripts") or [], replayed_metrics
+                )
+                if validated_d3_counts_by_id[iid] != expected_d3:
+                    outcome.item_errors.append(
+                        f"item {iid} d3_belief_revision mismatch: "
+                        f"reported={validated_d3_counts_by_id[iid]!r} != replayed={expected_d3!r}"
+                    )
+                    return outcome
+
+            outcome.replayed_item = replayed_item
+            outcome.replayed_metrics = replayed_metrics
         else:
             try:
                 acts = extract_actions(rec)
             except ValueError as exc:
-                errors.append(f"invalid actions for item {iid} in {eval_path}: {exc}")
-                continue
+                outcome.item_errors.append(
+                    f"invalid actions for item {iid} in {eval_path}: {exc}"
+                )
+                return outcome
             if not acts:
-                errors.append(
+                outcome.item_errors.append(
                     f"item {iid} has no saved transcripts or action_bundles in {eval_path}. "
                     "Refusing to silently replay default BALANCED actions; re-run evaluation with --save-transcripts."
                 )
-                continue
+                return outcome
 
             try:
                 replayed_metrics = replay_item_actions(
@@ -2546,19 +2387,19 @@ def verify_and_replay_eval(
                     full_context_ablation=full_ctx,
                 )
             except ValueError as exc:
-                errors.append(f"{exc}")
-                continue
+                outcome.item_errors.append(f"{exc}")
+                return outcome
 
             executed_bundles = replayed_metrics.executed_bundles
             replayed = replayed_metrics.delta_v
             diff = abs(replayed - reported)
             if not math.isfinite(diff):
-                errors.append(f"non-finite diff for item {iid}")
-                continue
-            max_diff = max(max_diff, diff)
+                outcome.item_errors.append(f"non-finite diff for item {iid}")
+                return outcome
+            outcome.diff = diff
             if diff > tol_val:
-                mismatches += 1
-                print(
+                outcome.mismatches += 1
+                outcome.item_stdout.append(
                     f"MISMATCH {iid}: reported={reported:.2f} replayed={replayed:.2f} diff={diff:.4f}"
                 )
 
@@ -2569,28 +2410,28 @@ def verify_and_replay_eval(
                 replayed_end = replayed_metrics.end_runoff_val
                 end_diff = abs(replayed_end - reported_end)
                 if not math.isfinite(end_diff) or end_diff > tol_val:
-                    mismatches += 1
-                    print(
+                    outcome.mismatches += 1
+                    outcome.item_stdout.append(
                         f"MISMATCH {iid} end_runoff_val: reported={reported_end:.2f} "
                         f"replayed={replayed_end:.2f} diff={end_diff:.4f}"
                     )
 
             diag_errors = _verify_action_derived_counts(rec, replayed_metrics)
             if diag_errors:
-                mismatches += len(diag_errors)
+                outcome.mismatches += len(diag_errors)
                 for err in diag_errors:
-                    print(f"ERROR: {err}", file=sys.stderr)
+                    outcome.item_stderr.append(f"ERROR: {err}")
 
             gov_errors = _verify_governance_and_ruin(rec, replayed_metrics)
             if gov_errors:
-                errors.extend(gov_errors)
+                outcome.item_errors.extend(gov_errors)
 
             _, tel_errors = validate_item_telemetry_bounds(rec, replayed_metrics)
             if tel_errors:
-                errors.extend(tel_errors)
+                outcome.item_errors.extend(tel_errors)
 
-            replayed_metrics_list.append(replayed_metrics)
-            non_strict_replayed_pairs.append((rec, replayed_metrics))
+            outcome.replayed_metrics = replayed_metrics
+            outcome.non_strict_pair = (rec, replayed_metrics)
 
         if export_submission is not None:
             compact_rec = sanitize_mapping(
@@ -2616,12 +2457,43 @@ def verify_and_replay_eval(
                 and iid in validated_d3_counts_by_id
             ):
                 compact_rec["d3_belief_revision"] = validated_d3_counts_by_id[iid]
-            compact_items.append(compact_rec)
+            outcome.compact_rec = compact_rec
+        return outcome
+
+    if workers_val > 1 and len(valid_recs) > 1:
+        with ThreadPoolExecutor(max_workers=min(workers_val, len(valid_recs))) as pool:
+            outcomes = list(pool.map(_verify_one_rec, valid_recs))
+    else:
+        outcomes = [_verify_one_rec(rec) for rec in valid_recs]
+
+    max_diff = 0.0
+    mismatches = 0
+    compact_items: list[dict[str, Any]] = []
+    replayed_results: list[ItemRunResult] = []
+    replayed_metrics_list: list[ReplayedItemMetrics] = []
+    non_strict_replayed_pairs: list[tuple[dict[str, Any], ReplayedItemMetrics]] = []
+
+    for outcome in outcomes:
+        for line in outcome.item_stdout:
+            _out(line)
+        for line in outcome.item_stderr:
+            _err(line)
+        errors.extend(outcome.item_errors)
+        mismatches += outcome.mismatches
+        max_diff = max(max_diff, outcome.diff)
+        if outcome.replayed_item is not None:
+            replayed_results.append(outcome.replayed_item)
+        if outcome.replayed_metrics is not None:
+            replayed_metrics_list.append(outcome.replayed_metrics)
+        if outcome.non_strict_pair is not None:
+            non_strict_replayed_pairs.append(outcome.non_strict_pair)
+        if outcome.compact_rec is not None:
+            compact_items.append(outcome.compact_rec)
 
     if strict_transcripts and profile is not None and not errors:
         try:
             profile_errors = _verify_profile_parity(
-                profile, pack.pack_name, replayed_results, tol=tol_val
+                profile, loaded_pack.pack_name, replayed_results, tol=tol_val
             )
         except ValueError as exc:
             errors.append(f"profile validation failed: {exc}")
@@ -2645,7 +2517,7 @@ def verify_and_replay_eval(
             ]
             profile_errors = _verify_profile_replay_derivable_parity(
                 profile,
-                pack.pack_name,
+                loaded_pack.pack_name,
                 non_strict_results,
                 tol=tol_val,
                 require_complete=strict_submission,
@@ -2657,7 +2529,7 @@ def verify_and_replay_eval(
 
     if errors:
         for err in errors:
-            print(f"ERROR: {err}", file=sys.stderr)
+            _err(f"ERROR: {err}")
         return _fail()
 
     exported_bytes: int | None = None
@@ -2673,7 +2545,7 @@ def verify_and_replay_eval(
             )
             out_meta["backend"] = sanitized_backend
         out_meta = sanitize_mapping(out_meta)
-        out_meta["pack_hash"] = pack.pack_hash
+        out_meta["pack_hash"] = loaded_pack.pack_hash
         out_meta["runoff_samples"] = runoff_n
         out_profile = profile
         if out_profile is None:
@@ -2687,52 +2559,41 @@ def verify_and_replay_eval(
                 ]
             )
             out_profile = aggregate_causal_profile(
-                model_name, pack.pack_name, profile_results
+                model_name, loaded_pack.pack_name, profile_results
             )
         out_profile = sanitize_mapping(out_profile) if out_profile is not None else None
         submission_obj = {
             "schema_version": "spofbench_submission_v2",
-            "pack_name": pack.pack_name,
-            "pack_hash": pack.pack_hash,
+            "pack_name": loaded_pack.pack_name,
+            "pack_hash": loaded_pack.pack_hash,
             "run_metadata": out_meta,
             "profile": out_profile,
             "items": compact_items,
         }
-        if strict_submission:
+        if strict_submission and not skip_privacy_scan:
             export_privacy_findings = scan_mapping(
                 submission_obj, file_path=str(export_submission)
             )
             if export_privacy_findings:
                 for finding in export_privacy_findings:
-                    print(
-                        f"ERROR: privacy scan finding: {finding.format_line()}",
-                        file=sys.stderr,
-                    )
+                    _err(f"ERROR: privacy scan finding: {finding.format_line()}")
                 return _fail()
         export_submission.parent.mkdir(parents=True, exist_ok=True)
         export_submission.write_text(
             json.dumps(submission_obj, indent=2, ensure_ascii=False, allow_nan=False),
             encoding="utf-8",
         )
-        if strict_submission:
-            written_privacy_findings = scan_json_file(export_submission)
-            if written_privacy_findings:
-                export_submission.unlink(missing_ok=True)
-                for finding in written_privacy_findings:
-                    print(
-                        f"ERROR: privacy scan finding: {finding.format_line()}",
-                        file=sys.stderr,
-                    )
-                return _fail()
         exported_bytes = export_submission.stat().st_size
 
     status = "PASS" if mismatches == 0 else "FAIL"
-    print(
-        f"[{status}] verified {len(recs)} items against {pack_path.name}: max |ΔV_live - ΔV_replay| = {max_diff:.4f}"
+    suffix = f" ({eval_path.name})" if include_eval_label else ""
+    _out(
+        f"[{status}] verified {len(recs)} items against {resolved_pack_path.name}: "
+        f"max |ΔV_live - ΔV_replay| = {max_diff:.4f}{suffix}"
     )
 
     if export_submission is not None and exported_bytes is not None:
-        print(
+        _out(
             f"Exported compact CI-replayable submission to {export_submission} ({exported_bytes:,} bytes)"
         )
 
@@ -2743,6 +2604,38 @@ def verify_and_replay_eval(
         raw_items=recs,
         run_metadata=run_meta,
         profile=profile,
+    )
+
+
+def verify_and_replay_eval(
+    pack_spec: str | Path,
+    eval_path: Path,
+    tol: float = 1e-4,
+    *,
+    export_submission: Path | None = None,
+    expected_runoff_samples: int | None = None,
+    groups: Sequence[str] | str | None = None,
+    require_group: Sequence[str] | str | None = None,
+    strict_transcripts: bool = False,
+    strict_submission: bool = False,
+    skip_privacy_scan: bool = False,
+    pack: BenchmarkPack | None = None,
+    workers: int = 1,
+) -> ReplayVerificationResult:
+    """Verify deterministic offline replay parity and return replayed metrics for downstream ingestion."""
+    return _verify_and_replay_eval_impl(
+        pack_spec,
+        eval_path,
+        tol=tol,
+        export_submission=export_submission,
+        expected_runoff_samples=expected_runoff_samples,
+        groups=groups,
+        require_group=require_group,
+        strict_transcripts=strict_transcripts,
+        strict_submission=strict_submission,
+        skip_privacy_scan=skip_privacy_scan,
+        pack=pack,
+        workers=workers,
     )
 
 
@@ -2757,6 +2650,9 @@ def verify_eval(
     require_group: Sequence[str] | str | None = None,
     strict_transcripts: bool = False,
     strict_submission: bool = False,
+    skip_privacy_scan: bool = False,
+    pack: BenchmarkPack | None = None,
+    workers: int = 1,
 ) -> int:
     """Verify deterministic offline replay parity and optionally export a compact CI submission JSON."""
     res = verify_and_replay_eval(
@@ -2769,8 +2665,112 @@ def verify_eval(
         require_group=require_group,
         strict_transcripts=strict_transcripts,
         strict_submission=strict_submission,
+        skip_privacy_scan=skip_privacy_scan,
+        pack=pack,
+        workers=workers,
     )
     return res.returncode
+
+
+def verify_eval_batch(
+    pack_spec: str | Path,
+    eval_paths: Sequence[Path],
+    tol: float = 1e-4,
+    *,
+    export_submission: Path | None = None,
+    expected_runoff_samples: int | None = None,
+    groups: Sequence[str] | str | None = None,
+    require_group: Sequence[str] | str | None = None,
+    strict_transcripts: bool = False,
+    strict_submission: bool = False,
+    skip_privacy_scan: bool = False,
+    workers: int = 1,
+) -> int:
+    """Verify one or more evaluation/submission files against a single loaded pack."""
+    paths = [Path(p) for p in eval_paths]
+    if not paths:
+        print("ERROR: at least one --eval path is required", file=sys.stderr)
+        return 1
+    if len(paths) > 1 and export_submission is not None:
+        print(
+            "ERROR: --export-submission cannot be used when verifying multiple --eval files",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        workers_val = _parse_strict_int(workers, field_name="workers", min_val=1)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+    if len(paths) == 1:
+        return verify_eval(
+            pack_spec,
+            paths[0],
+            tol=tol,
+            export_submission=export_submission,
+            expected_runoff_samples=expected_runoff_samples,
+            groups=groups,
+            require_group=require_group,
+            strict_transcripts=strict_transcripts,
+            strict_submission=strict_submission,
+            skip_privacy_scan=skip_privacy_scan,
+            workers=workers_val,
+        )
+
+    try:
+        pack_path = resolve_pack_path(pack_spec)
+        shared_pack = BenchmarkPack.load(pack_path, verify=True)
+    except (
+        FileNotFoundError,
+        OSError,
+        json.JSONDecodeError,
+        ValueError,
+        KeyError,
+    ) as exc:
+        print(f"ERROR: failed to load pack {pack_spec}: {exc}", file=sys.stderr)
+        return 1
+
+    def _run_one(
+        ep: Path,
+    ) -> tuple[ReplayVerificationResult, list[str], list[str]]:
+        out_buf: list[str] = []
+        err_buf: list[str] = []
+        res = _verify_and_replay_eval_impl(
+            pack_spec,
+            ep,
+            tol=tol,
+            export_submission=None,
+            expected_runoff_samples=expected_runoff_samples,
+            groups=groups,
+            require_group=require_group,
+            strict_transcripts=strict_transcripts,
+            strict_submission=strict_submission,
+            skip_privacy_scan=skip_privacy_scan,
+            pack=shared_pack,
+            pack_path=pack_path,
+            workers=1,
+            stdout_lines=out_buf,
+            stderr_lines=err_buf,
+            include_eval_label=True,
+        )
+        return res, out_buf, err_buf
+
+    if workers_val > 1:
+        with ThreadPoolExecutor(max_workers=min(workers_val, len(paths))) as pool:
+            batch_results = list(pool.map(_run_one, paths))
+    else:
+        batch_results = [_run_one(p) for p in paths]
+
+    any_failed = False
+    for res, out_buf, err_buf in batch_results:
+        for line in out_buf:
+            print(line)
+        for line in err_buf:
+            print(line, file=sys.stderr)
+        if res.returncode != 0:
+            any_failed = True
+    return 1 if any_failed else 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -2789,6 +2789,10 @@ def build_parser() -> argparse.ArgumentParser:
             "  # Strict leaderboard submission preflight and compact export on Core Base-64\n"
             "  spof-bench-verify --pack core --eval eval_out.json --strict-submission \\\n"
             "    --export-submission results/submissions/my-model.submission.json\n"
+            "\n"
+            "  # Batch-verify multiple submissions against one loaded pack using worker threads\n"
+            "  spof-bench-verify --pack core --eval results/submissions/*.submission.json \\\n"
+            "    --strict-submission --workers 4\n"
             "\n"
             "Companion commands:\n"
             "  spof-bench                Run tool-calling LLM agent evaluations\n"
@@ -2810,11 +2814,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument(
         "--eval",
+        nargs="+",
         required=True,
-        help="Evaluation JSON (.json/.json.gz), compact submission JSON, or Inspect AI (.eval/.json) log to verify.",
+        help="One or more evaluation JSONs (.json/.json.gz), compact submission JSONs, or Inspect AI (.eval/.json) logs to verify.",
     )
     ap.add_argument(
         "--tol", type=float, default=1e-4, help="Maximum allowed valuation difference."
+    )
+    ap.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="Number of worker threads for batch/item replay verification (default: 1).",
     )
     ap.add_argument(
         "--expected-runoff-samples",
@@ -2849,7 +2860,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--export-submission",
         default=None,
-        help="Optional output path to write a compact CI-replayable submission JSON (strips verbose CoT/prose).",
+        help="Optional output path to write a compact CI-replayable submission JSON (strips verbose CoT/prose; single --eval only).",
     )
     return ap
 
@@ -2858,16 +2869,22 @@ def main(argv: list[str] | None = None) -> None:
     ap = build_parser()
     args = ap.parse_args(argv)
     exp = Path(args.export_submission) if args.export_submission else None
+    eval_paths = (
+        [Path(p) for p in args.eval]
+        if isinstance(args.eval, list)
+        else [Path(args.eval)]
+    )
     raise SystemExit(
-        verify_eval(
+        verify_eval_batch(
             args.pack,
-            Path(args.eval),
+            eval_paths,
             tol=args.tol,
             export_submission=exp,
             expected_runoff_samples=args.expected_runoff_samples,
             groups=args.groups,
             strict_transcripts=args.strict_transcripts,
             strict_submission=args.strict_submission,
+            workers=args.workers,
         )
     )
 

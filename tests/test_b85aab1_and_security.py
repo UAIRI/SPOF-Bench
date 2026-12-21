@@ -247,3 +247,56 @@ def test_privacy_hardened_rules_detect_new_secret_and_path_patterns() -> None:
     for sample, expected_rule in cases:
         findings = scan_text(sample, file_path="test.json", json_path="$.x")
         assert any(f.rule == expected_rule for f in findings), (sample, findings)
+
+
+def test_openrouter_key_never_routed_to_spoofed_host_in_cli_preflight(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """cli_preflight.resolve_llm_api_key must not route OPENROUTER_API_KEY to substring-spoofed URLs."""
+    from spof_bench.cli_preflight import resolve_llm_api_key
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-only")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-oai-only")
+    key, _ = resolve_llm_api_key(
+        "openai", base_url="https://evil.example.com/openrouter.ai/v1"
+    )
+    assert key == "sk-oai-only"
+
+
+def test_oversized_http_body_fails_fast_without_retrying_in_runner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Oversized HTTP response must raise HTTPResponseTooLargeError immediately without retries."""
+    from spof_bench.http_security import (
+        HTTPResponseTooLargeError,
+        read_http_response_bytes,
+    )
+    from spof_bench.runner import _post_json_with_retry
+
+    calls = 0
+
+    class _HugeStub:
+        def __enter__(self) -> _HugeStub:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return b"A" * 128
+
+    def _fake_urlopen(
+        req: Any, timeout: float = 120, allow_insecure_http: bool = False
+    ) -> _HugeStub:
+        nonlocal calls
+        calls += 1
+        return _HugeStub()
+
+    monkeypatch.setattr("spof_bench.runner.safe_urlopen", _fake_urlopen)
+    monkeypatch.setattr(
+        "spof_bench.runner.read_http_response_bytes",
+        lambda resp: read_http_response_bytes(resp, max_bytes=32),
+    )
+    with pytest.raises(HTTPResponseTooLargeError):
+        _post_json_with_retry("https://api.example.com/v1/chat", {}, {}, max_retries=5)
+    assert calls == 1

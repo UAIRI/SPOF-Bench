@@ -28,7 +28,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shlex
 import sys
 import time
 import urllib.error
@@ -41,10 +40,13 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     import argparse
 
+    from .benchmark_pack import BenchmarkPack
+
 from .http_security import extract_header_secrets as _extract_header_secrets
 from .http_security import filter_response_headers as _filter_response_headers
 from .http_security import (
     read_http_error_detail,
+    read_http_response_bytes,
     safe_urlopen,
     validate_url,
 )
@@ -213,7 +215,7 @@ class _HTTPDecisionClient(DecisionClient):
                     timeout=self.timeout_s,
                     allow_insecure_http=self.allow_insecure_http,
                 ) as resp:
-                    raw = resp.read().decode("utf-8")
+                    raw = read_http_response_bytes(resp).decode("utf-8")
                     elapsed_ms = int(round((time.monotonic() - t0) * 1000))
                     data = json.loads(raw)
                     return data, dict(resp.headers), resp.status, elapsed_ms
@@ -1569,10 +1571,12 @@ def build_cli_parser() -> argparse.ArgumentParser:
 
     from . import __version__
     from .cli_preflight import (
-        add_checkpoint_and_verbosity_args,
-        add_continue_on_error_arg,
-        add_output_format_arg,
-        add_transcript_args,
+        add_output_and_checkpointing_args,
+        add_pack_and_filtering_args,
+        add_shared_core_run_args,
+        add_shared_transport_auth_args,
+        add_version_arg,
+        format_companion_commands_epilog,
     )
 
     ap = argparse.ArgumentParser(
@@ -1588,20 +1592,10 @@ def build_cli_parser() -> argparse.ArgumentParser:
             '  export OPENROUTER_API_KEY="sk-or-..."\n'
             "  spof-bench-dm --provider openrouter --model perplexity/pplx-decider-v1.2 \\\n"
             "    --interactive --pack core --groups base\n"
-            "\n"
-            "Companion commands:\n"
-            "  spof-bench                Evaluate tool-calling LLM agents (OpenRouter / OpenAI / Anthropic / Gemini / mock)\n"
-            "  spof-bench-verify         Verify deterministic 0.0000 replay parity and export compact submissions\n"
-            "  spof-bench-report         Summarize evaluation logs and run paired statistical diffs\n"
-            "  spof-bench-privacy-check  Scan JSON reports and submissions for leaked credentials or local paths\n"
+            "\n" + format_companion_commands_epilog(exclude_cmd="spof-bench-dm")
         ),
     )
-    ap.add_argument(
-        "--version",
-        action="version",
-        version=f"%(prog)s {__version__}",
-        help="Show the installed spof-bench package version and exit.",
-    )
+    add_version_arg(ap, version=__version__)
 
     core_group = ap.add_argument_group("Core Run")
     core_group.add_argument(
@@ -1615,58 +1609,12 @@ def build_cli_parser() -> argparse.ArgumentParser:
         default=None,
         help="Decision model identifier (required for openrouter/jev; defaults to mock_dm when --provider mock).",
     )
-    core_group.add_argument(
-        "--workers",
-        type=int,
-        default=4,
-        help="Maximum concurrent evaluation worker threads (default: 4).",
-    )
-    core_group.add_argument(
-        "--max-tool-rounds",
-        type=int,
-        default=12,
-        help="Maximum intra-period tool-call turns allowed per round (default: 12).",
-    )
+    add_shared_core_run_args(core_group)
 
-    pack_group = ap.add_argument_group("Pack and Filtering")
-    pack_group.add_argument(
-        "--pack",
-        default="core",
-        help="Pack alias (core, core_stress, mini, clean4t0) or frozen pack JSON file path (default: core).",
-    )
-    pack_group.add_argument(
-        "--groups",
-        default="base",
-        help="Comma-separated pack group filter (use 'all' for entire pack; default: base).",
-    )
-    pack_group.add_argument(
-        "--item-ids",
-        default=None,
-        help="Optional comma-separated list of specific item IDs to evaluate.",
-    )
-    pack_group.add_argument(
-        "--max-items",
-        type=int,
-        default=None,
-        help="Optional cap on the number of pack items to evaluate (useful for smoke tests).",
-    )
+    add_pack_and_filtering_args(ap)
 
     transport_group = ap.add_argument_group("Provider Transport and Auth")
-    transport_group.add_argument(
-        "--api-key-file",
-        default=None,
-        help="Optional path to a file containing the provider API key (overrides env var) [providers: openrouter, jev].",
-    )
-    transport_group.add_argument(
-        "--base-url",
-        default=None,
-        help="Optional custom API base URL overriding the provider default endpoint [providers: openrouter, jev].",
-    )
-    transport_group.add_argument(
-        "--allow-insecure-http",
-        action="store_true",
-        help="Allow plaintext http:// base URLs for non-local hosts (unsafe; credentials sent unencrypted) [providers: openrouter, jev].",
-    )
+    add_shared_transport_auth_args(transport_group, providers_tag="openrouter, jev")
     transport_group.add_argument(
         "--max-questions-per-batch",
         type=int,
@@ -1698,16 +1646,10 @@ def build_cli_parser() -> argparse.ArgumentParser:
         help="Cross-round memory mode for interactive probing (raw_probe_log or zero_memory; default: raw_probe_log).",
     )
 
-    output_group = ap.add_argument_group("Output and Checkpointing")
-    output_group.add_argument(
-        "--out",
-        default=None,
-        help="Output path to write the evaluation report JSON (auto-created under logs/ by default).",
+    add_output_and_checkpointing_args(
+        ap,
+        out_help="Output path to write the evaluation report JSON (auto-created under logs/ by default).",
     )
-    add_output_format_arg(output_group, default="json")
-    add_checkpoint_and_verbosity_args(output_group)
-    add_transcript_args(output_group)
-    add_continue_on_error_arg(output_group)
     return ap
 
 
@@ -1715,13 +1657,10 @@ def cli_main(argv: list[str] | None = None) -> None:
     """Installed CLI entry point (`spof-bench-dm`) for System-1 Decision Model evaluation."""
     from .cli_preflight import (
         build_dm_client,
-        emit_stderr_status,
-        load_and_filter_pack,
         resolve_dm_api_key,
-        resolve_run_paths,
+        run_pack_cli_workflow,
         run_with_cli_error_boundary,
     )
-    from .reporting import format_profile_summary
     from .runner import BenchmarkRunner
 
     ap = build_cli_parser()
@@ -1749,42 +1688,8 @@ def cli_main(argv: list[str] | None = None) -> None:
     if args.full_context_ablation:
         full_ctx = True
 
-    # 3. Load and strictly validate pack / group / item filters
-    pack = run_with_cli_error_boundary(
-        lambda: load_and_filter_pack(
-            args.pack,
-            groups=args.groups,
-            item_ids=args.item_ids,
-            max_items=args.max_items,
-            verify=True,
-        ),
-        prog="spof-bench-dm",
-        argv=raw_argv,
-    )
-
-    out_p, ckpt_p = run_with_cli_error_boundary(
-        lambda: resolve_run_paths(
-            args.provider,
-            client.model_name,
-            out=args.out,
-            checkpoint=args.checkpoint,
-            no_checkpoint=args.no_checkpoint,
-            resume=args.resume,
-            prefix="eval_dm",
-        ),
-        prog="spof-bench-dm",
-        argv=raw_argv,
-    )
-    emit_stderr_status(f"[info] Output JSON path: {out_p}", quiet=args.quiet)
-    if ckpt_p is not None:
-        emit_stderr_status(f"[info] Checkpoint JSONL path: {ckpt_p}", quiet=args.quiet)
-    else:
-        emit_stderr_status(
-            "[info] Checkpointing disabled (--no-checkpoint)",
-            quiet=args.quiet,
-        )
-
-    def _run_and_save() -> dict[str, Any]:
+    # 3. Shared pack loading, checkpoint/output resolution, run+save, and summary
+    def _run_pack(pack: BenchmarkPack, ckpt_p: Path | None) -> dict[str, Any]:
         backend = DecisionModelBackend(
             client=client,
             mode=args.mode,
@@ -1797,7 +1702,7 @@ def cli_main(argv: list[str] | None = None) -> None:
             eval_framing_mode="natural",
             full_context_ablation=full_ctx,
         )
-        rep = runner.run_pack(
+        return runner.run_pack(
             pack,
             max_workers=args.workers,
             checkpoint_path=ckpt_p,
@@ -1805,29 +1710,15 @@ def cli_main(argv: list[str] | None = None) -> None:
             continue_on_error=args.continue_on_error,
             quiet=args.quiet,
         )
-        out_p.parent.mkdir(parents=True, exist_ok=True)
-        out_p.write_text(
-            json.dumps(rep, indent=2, ensure_ascii=False), encoding="utf-8"
-        )
-        return rep
 
-    report = run_with_cli_error_boundary(
-        _run_and_save,
+    run_pack_cli_workflow(
         prog="spof-bench-dm",
-        argv=raw_argv,
-        checkpoint_path=ckpt_p,
-    )
-    print(
-        format_profile_summary(
-            report["profile"],
-            output_format=args.output_format,
-            show_cost_estimate=False,
-        )
-    )
-    emit_stderr_status(f"Saved full evaluation log to {out_p}", quiet=args.quiet)
-    emit_stderr_status(
-        f"Next step: spof-bench-verify --pack {shlex.quote(str(args.pack))} --eval {shlex.quote(str(out_p))}",
-        quiet=args.quiet,
+        raw_argv=raw_argv,
+        args=args,
+        model_for_paths=client.model_name,
+        path_prefix="eval_dm",
+        run_fn=_run_pack,
+        show_cost_estimate=False,
     )
 
 

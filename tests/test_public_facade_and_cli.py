@@ -499,3 +499,80 @@ def test_legacy_forkbench_python_m_cli_entrypoints_work(module_name: str) -> Non
         f"{module_name} --help failed:\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
     )
     assert "usage:" in proc.stdout.lower()
+
+
+def test_runner_import_defers_scipy_stats_until_needed() -> None:
+    """Importing spof_bench.runner must not eagerly import scipy.stats at CLI startup."""
+    env = dict(os.environ)
+    src_dir = str(REPO_ROOT / "src")
+    env["PYTHONPATH"] = (
+        f"{src_dir}{os.pathsep}{env['PYTHONPATH']}"
+        if env.get("PYTHONPATH")
+        else src_dir
+    )
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import sys, spof_bench.runner; "
+                "assert 'scipy' not in sys.modules and 'scipy.stats' not in sys.modules, "
+                "list(m for m in sys.modules if m.startswith('scipy'))"
+            ),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert proc.returncode == 0, f"scipy eagerly imported:\n{proc.stderr}"
+
+
+def test_item_run_result_and_token_usage_canonical_deserialization() -> None:
+    """ItemRunResult.from_dict / TokenUsage.from_dict unify checkpoint & verifier deserialization."""
+    from spof_bench.runner import ItemRunResult, TokenUsage
+
+    legacy_rec = {
+        "item_id": "ITEM_1",
+        "checkpoint_id": "CKPT_1",
+        "group": "base",
+        "tier": "D2",
+        "perturbation": "none",
+        "fork_mode": "warm",
+        "delta_v": 100.0,
+        "do_nothing_delta_v": 0.0,
+        "reference_delta_v": 200.0,
+        "normalized_score": 0.5,
+        "end_runoff_val": 500.0,
+        "ruined": False,
+        "masked_actions_count": 0,
+        "audit_discoveries_count": 0,
+        "early_exits_count": 0,
+        "mitigations_count": 0,
+        "probes_used": 2,
+        "rejected_tool_calls": 0,
+        "format_reprompts": 0,
+        "usage": {
+            "prompt_tokens": 100,
+            "cached_prompt_tokens": 25,
+            "completion_tokens": 50,
+        },
+        "n_fake_dual_accepted": 3,
+    }
+    res = BenchmarkRunner._result_from_dict(legacy_rec)
+    assert isinstance(res, ItemRunResult)
+    assert res.usage == TokenUsage(
+        prompt_tokens=100, cached_prompt_tokens=25, completion_tokens=50
+    )
+    # Unified legacy fallback: missing n_fake_dual_plain_accepted defaults to n_fake_dual_accepted
+    assert res.n_fake_dual_plain_accepted == 3
+    assert res.fair_reference_delta_v == 200.0
+
+    with pytest.raises(
+        ValueError, match="cached_prompt_tokens=200 > prompt_tokens=100"
+    ):
+        TokenUsage.from_dict(
+            {"prompt_tokens": 100, "cached_prompt_tokens": 200},
+            strict=True,
+            item_id="ITEM_1",
+        )

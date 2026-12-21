@@ -19,8 +19,20 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+_SRC_DIR = _REPO_ROOT / "src"
+if _SRC_DIR.is_dir() and str(_SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(_SRC_DIR))
+
+from spof_bench.http_security import (  # noqa: E402
+    read_http_error_detail,
+    read_http_response_bytes,
+    safe_urlopen,
+)
+
 DEFAULT_HOST = "spof-bench.uairi.org"
 DEFAULT_ENDPOINT = "https://api.indexnow.org/indexnow"
+MAX_INDEXNOW_RESPONSE_BYTES = 65536
 _KEY_FILENAME_RE = re.compile(r"^[0-9a-f]{32}\.txt$")
 _KEY_VALUE_RE = re.compile(r"^[0-9a-fA-F]{8,128}$")
 _SITEMAP_NS = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
@@ -122,12 +134,22 @@ def submit_indexnow(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with safe_urlopen(
+            req,
+            timeout=timeout,
+            allow_redirects=False,
+            allow_insecure_http=False,
+        ) as resp:
             status = int(resp.status)
-            text = resp.read().decode("utf-8", errors="replace").strip()
+            raw = read_http_response_bytes(resp, max_bytes=MAX_INDEXNOW_RESPONSE_BYTES)
+            text = raw.decode("utf-8", errors="replace").strip()
             return status, text
     except urllib.error.HTTPError as exc:
-        err_text = exc.read().decode("utf-8", errors="replace").strip()
+        err_text = read_http_error_detail(
+            exc,
+            max_chars=1000,
+            max_read_bytes=MAX_INDEXNOW_RESPONSE_BYTES,
+        ).strip()
         return int(exc.code), err_text
 
 

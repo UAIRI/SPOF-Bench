@@ -6,10 +6,12 @@ import copy
 import gzip
 import io
 import json
+import struct
 import subprocess
 import sys
 import types
 import zipfile
+import zlib
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
@@ -1313,29 +1315,34 @@ def test_strict_submission_rejects_privacy_findings_without_leaking_secrets(
     assert secret_value not in exported_path.read_text(encoding="utf-8")
 
 
-def test_strict_submission_export_unlinks_file_and_suppresses_pass_on_post_write_finding(
+def test_strict_submission_export_blocks_write_and_suppresses_pass_on_privacy_finding(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """If post-write privacy scan detects a finding under --strict-submission, unlink export and suppress [PASS]."""
+    """Pre-write privacy scan under --strict-submission must block export creation and scan only once."""
     from spof_bench import verify_replay
     from spof_bench.privacy import PrivacyFinding
 
     sub_path = SUBMISSIONS_DIR / "gemini-4-neon.submission.json"
-    exported_path = tmp_path / "should_be_unlinked.submission.json"
+    exported_path = tmp_path / "should_not_be_written.submission.json"
 
-    def _fake_scan_json_file(path: str | Path) -> list[PrivacyFinding]:
+    calls: list[str] = []
+
+    def _fake_scan_mapping(
+        obj: Any, *, file_path: str = "<memory>"
+    ) -> list[PrivacyFinding]:
+        calls.append(file_path)
         return [
             PrivacyFinding(
-                file_path=str(path),
+                file_path=str(file_path),
                 json_path="$.run_metadata.notes",
                 rule="sk_api_key",
                 category="secret",
             )
         ]
 
-    monkeypatch.setattr(verify_replay, "scan_json_file", _fake_scan_json_file)
+    monkeypatch.setattr(verify_replay, "scan_mapping", _fake_scan_mapping)
     rc = verify_eval(
         "core",
         sub_path,
@@ -1344,6 +1351,7 @@ def test_strict_submission_export_unlinks_file_and_suppresses_pass_on_post_write
     )
     assert rc == 1
     assert not exported_path.exists()
+    assert len(calls) == 1
     captured = capsys.readouterr()
     assert "[PASS]" not in captured.out
     assert "[secret/sk_api_key]" in captured.err
@@ -2104,3 +2112,440 @@ def test_eval_zip_inspect_fallback_guards_limits_before_read_eval_log(
     with pytest.raises(ValueError, match="exceeding maximum allowed per-entry size"):
         load_eval_payload(eval_zip)
     assert called == []
+
+
+# ---------------------------------------------------------------------------
+# 7. ZSTD bounded streaming decompression, D3 belief-revision & Axis-6 token
+#    parity validation, batched --eval / --workers, and skip_privacy_scan
+# ---------------------------------------------------------------------------
+
+
+def _build_zstd_zip(
+    path: Path,
+    entries: list[tuple[str, bytes, bytes, int | None]],
+) -> Path:
+    """Build a valid ZIP archive with method 93 (ZSTD) entries and optional spoofed file_size."""
+    lfh_struct = struct.Struct("<4sHHHHHIIIHH")
+    cd_struct = struct.Struct("<4sHHHHHHIIIHHHHHII")
+    eocd_struct = struct.Struct("<4sHHHHIIH")
+
+    out = bytearray()
+    cd_records: list[bytes] = []
+    for name, raw_uncompressed, comp_bytes, spoofed_size in entries:
+        name_b = name.encode("utf-8")
+        crc = zlib.crc32(raw_uncompressed) & 0xFFFFFFFF
+        declared_size = len(raw_uncompressed) if spoofed_size is None else spoofed_size
+        offset = len(out)
+        out.extend(
+            lfh_struct.pack(
+                b"PK\x03\x04",
+                63,
+                0,
+                93,  # ZIP_ZSTANDARD
+                0,
+                0,
+                crc,
+                len(comp_bytes),
+                declared_size,
+                len(name_b),
+                0,
+            )
+        )
+        out.extend(name_b)
+        out.extend(comp_bytes)
+        cd_records.append(
+            cd_struct.pack(
+                b"PK\x01\x02",
+                63,
+                63,
+                0,
+                93,  # ZIP_ZSTANDARD
+                0,
+                0,
+                crc,
+                len(comp_bytes),
+                declared_size,
+                len(name_b),
+                0,
+                0,
+                0,
+                0,
+                0,
+                offset,
+            )
+            + name_b
+        )
+    cd_offset = len(out)
+    cd_blob = b"".join(cd_records)
+    out.extend(cd_blob)
+    out.extend(
+        eocd_struct.pack(
+            b"PK\x05\x06",
+            0,
+            0,
+            len(entries),
+            len(entries),
+            len(cd_blob),
+            cd_offset,
+            0,
+        )
+    )
+    path.write_bytes(bytes(out))
+    return path
+
+
+def _make_fake_zstd_module(style: str) -> types.ModuleType:
+    """Create a zlib-backed fake ZSTD streaming module matching `zstandard` or PEP 784/`pyzstd`."""
+    mod = types.ModuleType(f"_fake_{style}")
+
+    if style == "zstandard":
+
+        class _StreamReader:
+            def __init__(self, raw_stream: Any) -> None:
+                self._raw = raw_stream
+                self._decomp = zlib.decompressobj()
+                self._buf = bytearray()
+
+            def __enter__(self) -> _StreamReader:
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+            def read(self, size: int = -1) -> bytes:
+                while size < 0 or len(self._buf) < size:
+                    if self._decomp.unconsumed_tail:
+                        out = self._decomp.decompress(
+                            self._decomp.unconsumed_tail,
+                            max(1, size - len(self._buf)) if size > 0 else 0,
+                        )
+                    else:
+                        chunk = self._raw.read(4096)
+                        if not chunk:
+                            out = self._decomp.flush()
+                            self._buf.extend(out)
+                            break
+                        out = self._decomp.decompress(
+                            chunk,
+                            max(1, size - len(self._buf)) if size > 0 else 0,
+                        )
+                    self._buf.extend(out)
+                    if self._decomp.eof:
+                        break
+                if size < 0 or size >= len(self._buf):
+                    res = bytes(self._buf)
+                    self._buf.clear()
+                    return res
+                res = bytes(self._buf[:size])
+                del self._buf[:size]
+                return res
+
+        class _ZstdDecompressor:
+            def stream_reader(
+                self, raw_stream: Any, closefd: bool = False
+            ) -> _StreamReader:
+                _ = closefd
+                return _StreamReader(raw_stream)
+
+        mod.ZstdDecompressor = _ZstdDecompressor  # type: ignore[attr-defined]
+    else:
+
+        class _PEP784Decompressor:
+            def __init__(self) -> None:
+                self._decomp = zlib.decompressobj()
+                self._pending = b""
+
+            @property
+            def eof(self) -> bool:
+                return bool(self._decomp.eof and not self._pending)
+
+            @property
+            def needs_input(self) -> bool:
+                return not bool(self._pending) and not bool(
+                    self._decomp.unconsumed_tail
+                )
+
+            @property
+            def unused_data(self) -> bytes:
+                return self._decomp.unused_data
+
+            def decompress(self, data: bytes, max_length: int = -1) -> bytes:
+                src = self._pending + data
+                self._pending = b""
+                if max_length > 0:
+                    out = self._decomp.decompress(src, max_length)
+                    self._pending = self._decomp.unconsumed_tail
+                    return out
+                return self._decomp.decompress(src)
+
+        mod.ZstdDecompressor = _PEP784Decompressor  # type: ignore[attr-defined]
+    return mod
+
+
+@pytest.mark.parametrize("backend_style", ["zstandard", "pep784"])
+def test_zstd_eval_zip_bounded_streaming_and_spoofed_file_size_bomb_rejection(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    backend_style: str,
+) -> None:
+    """Spoofed ZipInfo.file_size ZSTD bombs must abort while streaming and never invoke read_eval_log."""
+    import spof_bench.archive_security as arch_mod
+
+    fake_mod = _make_fake_zstd_module(backend_style)
+    monkeypatch.setattr(
+        arch_mod, "_load_zstd_backend", lambda: (backend_style, fake_mod)
+    )
+
+    # Guard: ensure inspect_ai.log.read_eval_log is NEVER called
+    fake_inspect = types.ModuleType("inspect_ai")
+    fake_log = types.ModuleType("inspect_ai.log")
+
+    def _boom_read_eval_log(_path: str) -> Any:
+        raise AssertionError("unbounded read_eval_log must never be called")
+
+    fake_log.read_eval_log = _boom_read_eval_log  # type: ignore[attr-defined]
+    fake_inspect.log = fake_log  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "inspect_ai", fake_inspect)
+    monkeypatch.setitem(sys.modules, "inspect_ai.log", fake_log)
+
+    # 1. Valid ZSTD .eval loads cleanly
+    hdr_raw = json.dumps({"eval": {"model": "openai/test-zstd"}}).encode("utf-8")
+    sample_raw = json.dumps(
+        {
+            "id": "ITEM_1",
+            "metadata": {
+                "pack_hash": "abc123",
+                "forkbench_result": {"item_id": "ITEM_1", "delta_v": 1.0},
+            },
+        }
+    ).encode("utf-8")
+    valid_zip = _build_zstd_zip(
+        tmp_path / f"valid_{backend_style}.eval",
+        [
+            ("header.json", hdr_raw, zlib.compress(hdr_raw), None),
+            ("samples/001.json", sample_raw, zlib.compress(sample_raw), None),
+        ],
+    )
+    items, run_meta, profile = load_eval_payload(valid_zip)
+    assert profile is None
+    assert run_meta["model"] == "openai/test-zstd"
+    assert items == [{"item_id": "ITEM_1", "delta_v": 1.0}]
+
+    # 2. Spoofed ZipInfo.file_size = 10 on a 4 KiB ZSTD bomb aborts at per-entry cap
+    monkeypatch.setattr(verify_replay_mod, "DEFAULT_MAX_ZIP_ENTRY_BYTES", 1024)
+    monkeypatch.setattr(verify_replay_mod, "DEFAULT_MAX_DECOMPRESSED_BYTES", 8192)
+    bomb_raw = b'{"eval": {}}' + (b" " * 4096)
+    bomb_zip = _build_zstd_zip(
+        tmp_path / f"spoofed_bomb_{backend_style}.eval",
+        [("header.json", bomb_raw, zlib.compress(bomb_raw, level=9), 10)],
+    )
+    with pytest.raises(ValueError, match="exceeds maximum allowed per-entry size"):
+        load_eval_payload(bomb_zip)
+
+    # 3. Spoofed cumulative multi-entry ZSTD bomb aborts at cumulative cap
+    monkeypatch.setattr(verify_replay_mod, "DEFAULT_MAX_ZIP_ENTRY_BYTES", 1024)
+    monkeypatch.setattr(verify_replay_mod, "DEFAULT_MAX_DECOMPRESSED_BYTES", 1500)
+    part_raw = b"{}" + (b" " * 600)
+    cum_zip = _build_zstd_zip(
+        tmp_path / f"spoofed_cum_{backend_style}.eval",
+        [
+            ("header.json", hdr_raw, zlib.compress(hdr_raw), 10),
+            ("samples/001.json", part_raw, zlib.compress(part_raw, 9), 10),
+            ("samples/002.json", part_raw, zlib.compress(part_raw, 9), 10),
+            ("samples/003.json", part_raw, zlib.compress(part_raw, 9), 10),
+        ],
+    )
+    with pytest.raises(ValueError, match="exceeds maximum allowed cumulative size"):
+        load_eval_payload(cum_zip)
+
+
+def test_zstd_eval_zip_fails_closed_when_no_streaming_decoder_available(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When no ZSTD streaming decoder exists, ZSTD .eval must fail closed without calling read_eval_log."""
+    import spof_bench.archive_security as arch_mod
+
+    monkeypatch.setattr(arch_mod, "_load_zstd_backend", lambda: None)
+    fake_inspect = types.ModuleType("inspect_ai")
+    fake_log = types.ModuleType("inspect_ai.log")
+    fake_log.read_eval_log = lambda _p: (_ for _ in ()).throw(  # type: ignore[attr-defined]
+        AssertionError("read_eval_log must not be called")
+    )
+    fake_inspect.log = fake_log  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "inspect_ai", fake_inspect)
+    monkeypatch.setitem(sys.modules, "inspect_ai.log", fake_log)
+
+    raw = b'{"eval": {}}'
+    zstd_zip = _build_zstd_zip(
+        tmp_path / "no_decoder.eval",
+        [("header.json", raw, zlib.compress(raw), 10)],
+    )
+    with pytest.raises(ValueError, match="no bounded streaming ZSTD decoder"):
+        load_eval_payload(zstd_zip)
+
+
+def test_d3_belief_revision_and_axis6_total_tokens_validation(
+    tmp_path: Path,
+    mini_full_base_report: dict[str, Any],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verifier must validate d3_belief_revision bounds and profile axis6 token totals against item usage."""
+    raw_path = _write_json(tmp_path / "mini_full.json", mini_full_base_report)
+    compact_path = tmp_path / "mini_full.submission.json"
+    assert verify_eval("mini", raw_path, export_submission=compact_path) == 0
+    capsys.readouterr()
+
+    base_sub = json.loads(compact_path.read_text(encoding="utf-8"))
+    d2_idx = next(i for i, r in enumerate(base_sub["items"]) if r["tier"] == "D2")
+    d3_idx = next(i for i, r in enumerate(base_sub["items"]) if r["tier"] == "D3")
+
+    # 1. Forged done > opp on D3 item rejected
+    bad_done = copy.deepcopy(base_sub)
+    d3_opp = int(bad_done["items"][d3_idx]["d3_belief_revision"]["d3_reprobe_opp"])
+    bad_done["items"][d3_idx]["d3_belief_revision"]["d3_reprobe_done"] = d3_opp + 1
+    assert (
+        verify_eval("mini", _write_json(tmp_path / "bad_d3_done.json", bad_done)) == 1
+    )
+    assert "d3_reprobe_done" in capsys.readouterr().err
+
+    # 2. Forged opp != expected_mig_opp on D3 item rejected
+    bad_opp = copy.deepcopy(base_sub)
+    bad_opp["items"][d3_idx]["d3_belief_revision"]["d3_nb_revision_opp"] = d3_opp + 5
+    assert verify_eval("mini", _write_json(tmp_path / "bad_d3_opp.json", bad_opp)) == 1
+    assert "d3_nb_revision_opp" in capsys.readouterr().err
+
+    # 3. Non-zero d3_belief_revision on non-D3 (D2) item rejected
+    bad_d2 = copy.deepcopy(base_sub)
+    bad_d2["items"][d2_idx]["d3_belief_revision"] = {
+        "d3_reprobe_opp": 1,
+        "d3_reprobe_done": 1,
+        "d3_nb_revision_opp": 0,
+        "d3_nb_revision_done": 0,
+    }
+    assert verify_eval("mini", _write_json(tmp_path / "bad_d2_d3.json", bad_d2)) == 1
+    assert "d3_belief_revision" in capsys.readouterr().err
+
+    # 4. Forged axis6_total_tokens < axis6_prompt_tokens rejected
+    bad_tot_lt = copy.deepcopy(base_sub)
+    bad_tot_lt["profile"]["axis6_total_tokens"] = max(
+        0, int(bad_tot_lt["profile"]["axis6_prompt_tokens"]) - 1
+    )
+    assert (
+        verify_eval("mini", _write_json(tmp_path / "bad_tot_lt.json", bad_tot_lt)) == 1
+    )
+    err_lt = capsys.readouterr().err
+    assert "axis6_total_tokens" in err_lt
+
+    # 5. Forged axis6_total_tokens != summed item usage rejected (even if >= prompt)
+    bad_tot_sum = copy.deepcopy(base_sub)
+    bad_tot_sum["profile"]["axis6_total_tokens"] = (
+        int(bad_tot_sum["profile"]["axis6_total_tokens"]) + 100
+    )
+    assert (
+        verify_eval("mini", _write_json(tmp_path / "bad_tot_sum.json", bad_tot_sum))
+        == 1
+    )
+    assert "profile mismatch for 'axis6_total_tokens'" in capsys.readouterr().err
+
+    # 6. Forged axis6_completion_tokens != summed item usage rejected
+    bad_comp = copy.deepcopy(base_sub)
+    bad_comp["profile"]["axis6_completion_tokens"] = (
+        int(bad_comp["profile"]["axis6_completion_tokens"]) + 50
+    )
+    assert verify_eval("mini", _write_json(tmp_path / "bad_comp.json", bad_comp)) == 1
+    assert "profile mismatch for 'axis6_completion_tokens'" in capsys.readouterr().err
+
+
+def test_batched_eval_loads_pack_once_deterministic_order_and_skip_privacy_scan(
+    tmp_path: Path,
+    mini_d2_base_report: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Batch --eval loads the pack once, supports --workers with deterministic order, and respects skip_privacy_scan."""
+    from spof_bench.verify_replay import verify_and_replay_eval
+
+    p1 = _write_json(tmp_path / "run_a.json", mini_d2_base_report)
+    p2 = _write_json(tmp_path / "run_b.json", mini_d2_base_report)
+
+    bad_report = copy.deepcopy(mini_d2_base_report)
+    bad_report["items"][0]["delta_v"] = float(bad_report["items"][0]["delta_v"]) + 99.0
+    p_bad = _write_json(tmp_path / "run_bad.json", bad_report)
+
+    # 1. --export-submission with >1 --eval paths rejected cleanly
+    with pytest.raises(SystemExit) as exc_exp:
+        verify_main(
+            [
+                "--pack",
+                "mini",
+                "--eval",
+                str(p1),
+                str(p2),
+                "--export-submission",
+                str(tmp_path / "out.json"),
+            ]
+        )
+    assert exc_exp.value.code == 1
+    assert "--export-submission" in capsys.readouterr().err
+
+    # 2. Pack is loaded exactly once for batched verification with --workers 2 in deterministic order
+    load_calls = 0
+    orig_load = BenchmarkPack.load
+
+    @classmethod  # type: ignore[misc]
+    def _counting_load(
+        cls: type[BenchmarkPack], *args: Any, **kwargs: Any
+    ) -> BenchmarkPack:
+        nonlocal load_calls
+        load_calls += 1
+        return orig_load(*args, **kwargs)
+
+    monkeypatch.setattr(BenchmarkPack, "load", _counting_load)
+
+    with pytest.raises(SystemExit) as exc_ok:
+        verify_main(["--pack", "mini", "--eval", str(p1), str(p2), "--workers", "2"])
+    assert exc_ok.value.code == 0
+    assert load_calls == 1
+    out_lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.strip()]
+    assert len(out_lines) == 2
+    assert "(run_a.json)" in out_lines[0]
+    assert "(run_b.json)" in out_lines[1]
+
+    # 3. Any failure in batch causes exit code 1 while preserving order
+    with pytest.raises(SystemExit) as exc_fail:
+        verify_main(
+            ["--pack", "mini", "--eval", str(p1), str(p_bad), str(p2), "--workers", "2"]
+        )
+    assert exc_fail.value.code == 1
+    out_fail = capsys.readouterr().out
+    assert (
+        out_fail.index("(run_a.json)")
+        < out_fail.index("(run_bad.json)")
+        < out_fail.index("(run_b.json)")
+    )
+
+    # 4. skip_privacy_scan=True bypasses privacy scan on already-scanned caller paths
+    dirty = copy.deepcopy(mini_d2_base_report)
+    dirty["run_metadata"]["notes"] = "sk-proj-TestSecretKey1234567890"
+    dirty["run_metadata"]["runoff_samples"] = 1500
+    p_dirty = _write_json(tmp_path / "dirty_skip.json", dirty)
+    scan_calls = 0
+    orig_scan = verify_replay_mod.scan_mapping
+
+    def _counting_scan(obj: Any, *, file_path: str = "<memory>") -> Any:
+        nonlocal scan_calls
+        scan_calls += 1
+        return orig_scan(obj, file_path=file_path)
+
+    monkeypatch.setattr(verify_replay_mod, "scan_mapping", _counting_scan)
+    verify_and_replay_eval(
+        "mini", p_dirty, strict_submission=True, skip_privacy_scan=True
+    )
+    assert scan_calls == 0
+    capsys.readouterr()
+    verify_and_replay_eval(
+        "mini", p_dirty, strict_submission=True, skip_privacy_scan=False
+    )
+    assert scan_calls == 1
+    capsys.readouterr()

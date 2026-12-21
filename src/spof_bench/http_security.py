@@ -6,9 +6,13 @@ Provides:
   - `is_local_host`: identify loopback / local hosts permitted over plaintext HTTP by default.
   - `validate_url`: enforce HTTP(S)-only schemes, non-empty hostnames, and HTTPS-by-default
     for non-local hosts unless `allow_insecure_http=True`.
+  - `HTTPResponseTooLargeError`, `read_http_response_bytes`, `iter_http_response_lines`:
+    bounded HTTP response body and SSE line readers enforcing cumulative and per-line caps.
   - `_NoRedirectHandler` / `safe_urlopen`: disable automatic HTTP 3xx redirect following
     by default so secret headers (`Authorization`, `x-api-key`, `x-goog-api-key`) are never
-    forwarded to redirect targets, while still honoring monkeypatched `urllib.request.urlopen`.
+    forwarded to redirect targets, reuse thread-local HTTP(S) keep-alive connections via
+    `http.client`, fall back to `ProxyHandler` when proxies are configured, and still honor
+    monkeypatched `urllib.request.urlopen`.
   - `extract_header_secrets`: extract credential values from sensitive outgoing request headers.
   - `redact_http_error_text`: scrub explicit request secrets, URL userinfo/query secrets,
     bearer tokens, JSON/plain sensitive key-value pairs, and common API key patterns.
@@ -21,13 +25,31 @@ Provides:
 
 from __future__ import annotations
 
+import http.client
 import re
+import select
+import socket
 import ssl
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
 from typing import Any
+
+DEFAULT_MAX_HTTP_RESPONSE_BYTES = 16 * 1024 * 1024  # 16 MiB
+DEFAULT_MAX_SSE_LINE_BYTES = 2 * 1024 * 1024  # 2 MiB
+_DEFAULT_HTTP_READ_CHUNK_BYTES = 65536
+_POOL_MAX_CONNECTIONS_PER_THREAD = 16
+_POOL_IDLE_TTL_SECONDS = 60.0
+_REDIRECT_STATUS_CODES = frozenset({301, 302, 303, 307, 308})
+
+
+class HTTPResponseTooLargeError(ValueError):
+    """Raised when an HTTP response body or SSE line exceeds configured size limits."""
+
 
 _SENSITIVE_QUERY_KEYS = frozenset(
     {
@@ -250,20 +272,7 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
         headers: Any,
     ) -> Any:
         safe_src = redact_url(req.full_url)
-        location = None
-        if headers is not None:
-            location = headers.get("Location") or headers.get("URI")
-        if location:
-            safe_target = redact_url(str(location))
-            reason = (
-                f"HTTP {code} redirect blocked ({safe_src} -> {safe_target}); "
-                f"automatic redirects are disabled to prevent credential leakage"
-            )
-        else:
-            reason = (
-                f"HTTP {code} redirect blocked ({safe_src}); "
-                f"automatic redirects are disabled to prevent credential leakage"
-            )
+        reason = _format_blocked_redirect_reason(safe_src, code, headers)
         raise urllib.error.HTTPError(safe_src, code, reason, headers, fp)
 
     http_error_301 = _reject_redirect
@@ -332,6 +341,528 @@ def _build_opener(
     return opener
 
 
+_PoolKey = tuple[str, str, int, int]
+
+
+@dataclass
+class _PooledConnEntry:
+    conn: http.client.HTTPConnection
+    last_used: float
+    context: ssl.SSLContext | None
+
+
+_POOL_LOCAL = threading.local()
+
+
+def _validate_positive_int(name: str, value: int) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValueError(f"{name} must be a positive integer, got {value!r}")
+
+
+def _to_bytes(chunk: Any) -> bytes:
+    if isinstance(chunk, bytes):
+        return chunk
+    if isinstance(chunk, bytearray):
+        return bytes(chunk)
+    if isinstance(chunk, memoryview):
+        return chunk.tobytes()
+    if isinstance(chunk, str):
+        return chunk.encode("utf-8")
+    return bytes(chunk) if chunk else b""
+
+
+def read_http_response_bytes(
+    resp: Any,
+    *,
+    max_bytes: int = DEFAULT_MAX_HTTP_RESPONSE_BYTES,
+    chunk_size: int = _DEFAULT_HTTP_READ_CHUNK_BYTES,
+) -> bytes:
+    """Read an HTTP response body in bounded chunks, raising `HTTPResponseTooLargeError` on overflow.
+
+    Preserves a `TypeError` fallback for minimal test stubs defining `def read(self) -> bytes:`
+    while still enforcing `max_bytes`.
+    """
+    _validate_positive_int("max_bytes", max_bytes)
+    _validate_positive_int("chunk_size", chunk_size)
+
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        to_read = min(chunk_size, max_bytes - total + 1)
+        try:
+            raw_chunk = resp.read(to_read)
+        except TypeError:
+            if chunks:
+                break
+            raw_all = _to_bytes(resp.read())
+            if len(raw_all) > max_bytes:
+                raise HTTPResponseTooLargeError(
+                    f"HTTP response body exceeds maximum allowed size of {max_bytes} bytes"
+                ) from None
+            return raw_all
+        if not raw_chunk:
+            break
+        chunk = _to_bytes(raw_chunk)
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPResponseTooLargeError(
+                f"HTTP response body exceeds maximum allowed size of {max_bytes} bytes"
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def iter_http_response_lines(
+    resp: Any,
+    *,
+    max_bytes: int = DEFAULT_MAX_HTTP_RESPONSE_BYTES,
+    max_line_bytes: int = DEFAULT_MAX_SSE_LINE_BYTES,
+) -> Iterator[bytes]:
+    """Yield lines from an HTTP/SSE stream enforcing both per-line and cumulative byte limits."""
+    _validate_positive_int("max_bytes", max_bytes)
+    _validate_positive_int("max_line_bytes", max_line_bytes)
+
+    total = 0
+    readline_fn = getattr(resp, "readline", None)
+    if callable(readline_fn):
+        while True:
+            remaining = max_bytes - total
+            line_limit = min(max_line_bytes + 1, remaining + 1)
+            try:
+                raw_line = readline_fn(line_limit)
+            except TypeError:
+                raw_line = readline_fn()
+            if not raw_line:
+                break
+            line = _to_bytes(raw_line)
+            if len(line) > max_line_bytes:
+                raise HTTPResponseTooLargeError(
+                    f"HTTP SSE line exceeds maximum allowed size of {max_line_bytes} bytes"
+                )
+            total += len(line)
+            if total > max_bytes:
+                raise HTTPResponseTooLargeError(
+                    f"HTTP response stream exceeds maximum allowed size of {max_bytes} bytes"
+                )
+            yield line
+        return
+
+    for raw_line in resp:
+        line = _to_bytes(raw_line)
+        if len(line) > max_line_bytes:
+            raise HTTPResponseTooLargeError(
+                f"HTTP SSE line exceeds maximum allowed size of {max_line_bytes} bytes"
+            )
+        total += len(line)
+        if total > max_bytes:
+            raise HTTPResponseTooLargeError(
+                f"HTTP response stream exceeds maximum allowed size of {max_bytes} bytes"
+            )
+        yield line
+
+
+def _get_thread_pool() -> dict[_PoolKey, _PooledConnEntry]:
+    pool: dict[_PoolKey, _PooledConnEntry] | None = getattr(
+        _POOL_LOCAL, "connections", None
+    )
+    if pool is None:
+        pool = {}
+        _POOL_LOCAL.connections = pool
+    return pool
+
+
+def close_pooled_connections() -> None:
+    """Close and discard all cached keep-alive HTTP(S) connections for the current thread."""
+    pool = _get_thread_pool()
+    entries = list(pool.values())
+    pool.clear()
+    for entry in entries:
+        try:
+            entry.conn.close()
+        except Exception:
+            pass
+
+
+def _is_connection_healthy(
+    entry: _PooledConnEntry,
+    *,
+    now: float,
+    context: ssl.SSLContext | None,
+) -> bool:
+    if entry.context is not context:
+        return False
+    if (now - entry.last_used) > _POOL_IDLE_TTL_SECONDS:
+        return False
+    sock = getattr(entry.conn, "sock", None)
+    if sock is None:
+        return False
+    if isinstance(sock, socket.socket):
+        try:
+            fd = sock.fileno()
+        except Exception:
+            return False
+        if fd < 0:
+            return False
+        try:
+            readable, _, errored = select.select([sock], [], [sock], 0.0)
+            if readable or errored:
+                return False
+        except (OSError, ValueError):
+            return False
+        return True
+    return not bool(getattr(sock, "_closed", False))
+
+
+def _checkout_connection(
+    scheme: str,
+    host: str,
+    port: int,
+    *,
+    pool_key: _PoolKey,
+    timeout: float | None,
+    context: ssl.SSLContext | None,
+) -> tuple[http.client.HTTPConnection, bool]:
+    pool = _get_thread_pool()
+    eff_timeout = socket.getdefaulttimeout() if timeout is None else timeout
+    conn_ctx = context if scheme == "https" else None
+
+    entry = pool.pop(pool_key, None)
+    if entry is not None:
+        if _is_connection_healthy(entry, now=time.monotonic(), context=conn_ctx):
+            entry.conn.timeout = eff_timeout
+            sock = getattr(entry.conn, "sock", None)
+            if sock is not None and hasattr(sock, "settimeout"):
+                try:
+                    sock.settimeout(eff_timeout)
+                    return entry.conn, True
+                except OSError:
+                    pass
+            else:
+                return entry.conn, True
+        try:
+            entry.conn.close()
+        except Exception:
+            pass
+
+    if scheme == "https":
+        conn: http.client.HTTPConnection = http.client.HTTPSConnection(
+            host,
+            port=port,
+            timeout=eff_timeout,
+            context=context,
+        )
+    else:
+        conn = http.client.HTTPConnection(
+            host,
+            port=port,
+            timeout=eff_timeout,
+        )
+    return conn, False
+
+
+def _checkin_connection(
+    pool_key: _PoolKey,
+    conn: http.client.HTTPConnection,
+    *,
+    context: ssl.SSLContext | None,
+) -> None:
+    pool = _get_thread_pool()
+    old = pool.pop(pool_key, None)
+    if old is not None and old.conn is not conn:
+        try:
+            old.conn.close()
+        except Exception:
+            pass
+    while len(pool) >= _POOL_MAX_CONNECTIONS_PER_THREAD:
+        oldest_key = next(iter(pool))
+        evicted = pool.pop(oldest_key)
+        try:
+            evicted.conn.close()
+        except Exception:
+            pass
+    pool[pool_key] = _PooledConnEntry(
+        conn=conn,
+        last_used=time.monotonic(),
+        context=context,
+    )
+
+
+def _should_use_proxy(scheme: str, host: str) -> bool:
+    proxies = urllib.request.getproxies()
+    if not proxies:
+        return False
+    if scheme not in proxies and "all" not in proxies:
+        return False
+    try:
+        if urllib.request.proxy_bypass(host):
+            return False
+    except Exception:
+        pass
+    return True
+
+
+def _format_blocked_redirect_reason(safe_src: str, code: int, headers: Any) -> str:
+    location = None
+    if headers is not None:
+        location = headers.get("Location") or headers.get("URI")
+    if location:
+        safe_target = redact_url(str(location))
+        return (
+            f"HTTP {code} redirect blocked ({safe_src} -> {safe_target}); "
+            f"automatic redirects are disabled to prevent credential leakage"
+        )
+    return (
+        f"HTTP {code} redirect blocked ({safe_src}); "
+        f"automatic redirects are disabled to prevent credential leakage"
+    )
+
+
+class _PooledHTTPResponse:
+    """`urllib`-compatible response wrapper returning clean keep-alive sockets to the thread pool."""
+
+    def __init__(
+        self,
+        *,
+        conn: http.client.HTTPConnection,
+        resp: http.client.HTTPResponse,
+        pool_key: _PoolKey,
+        context: ssl.SSLContext | None,
+        url: str,
+        client_wants_close: bool,
+    ) -> None:
+        self._conn = conn
+        self._resp = resp
+        self._pool_key = pool_key
+        self._context = context
+        self._client_wants_close = client_wants_close
+        self._released = False
+        self._discard = False
+
+        self.status = int(resp.status)
+        self.code = int(resp.status)
+        self.reason = resp.reason
+        self.headers = resp.headers
+        self.msg = resp.headers
+        self.version = resp.version
+        self.url = url
+
+    @property
+    def closed(self) -> bool:
+        return self._released
+
+    def isclosed(self) -> bool:
+        return self._released or self._resp.isclosed()
+
+    def readable(self) -> bool:
+        return True
+
+    def geturl(self) -> str:
+        return self.url
+
+    def info(self) -> Any:
+        return self.headers
+
+    def getcode(self) -> int:
+        return self.status
+
+    def read(self, amt: int | None = None) -> bytes:
+        try:
+            return self._resp.read() if amt is None else self._resp.read(amt)
+        except Exception:
+            self._discard = True
+            raise
+
+    def readline(self, limit: int = -1) -> bytes:
+        try:
+            return self._resp.readline(limit)
+        except Exception:
+            self._discard = True
+            raise
+
+    def __iter__(self) -> Iterator[bytes]:
+        while True:
+            line = self.readline()
+            if not line:
+                break
+            yield line
+
+    def close(self) -> None:
+        if self._released:
+            return
+        self._released = True
+        reusable = (
+            not self._discard
+            and not self._client_wants_close
+            and not bool(getattr(self._resp, "will_close", True))
+        )
+        if reusable and not self._resp.isclosed():
+            if getattr(self._resp, "length", None) == 0:
+                try:
+                    self._resp.read()
+                except Exception:
+                    reusable = False
+        if (
+            reusable
+            and self._resp.isclosed()
+            and getattr(self._conn, "sock", None) is not None
+        ):
+            _checkin_connection(self._pool_key, self._conn, context=self._context)
+            return
+        try:
+            self._resp.close()
+        except Exception:
+            pass
+        try:
+            self._conn.close()
+        except Exception:
+            pass
+
+    def __enter__(self) -> _PooledHTTPResponse:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.close()
+
+
+def _pooled_urlopen(
+    req_or_url: urllib.request.Request | str,
+    raw_url: str,
+    *,
+    timeout: float | None,
+    allow_insecure_http: bool,
+    allow_redirects: bool,
+    context: ssl.SSLContext | None,
+) -> Any:
+    parts = urllib.parse.urlsplit(raw_url)
+    scheme = parts.scheme.lower()
+    host = parts.hostname or ""
+    port = parts.port or (443 if scheme == "https" else 80)
+
+    body = req_or_url.data if isinstance(req_or_url, urllib.request.Request) else None
+    non_bytes_body = body is not None and not isinstance(
+        body, (bytes, bytearray, memoryview)
+    )
+    if allow_redirects or non_bytes_body or _should_use_proxy(scheme, host):
+        opener = _build_opener(
+            allow_redirects=allow_redirects,
+            allow_insecure_http=allow_insecure_http,
+            context=context,
+        )
+        if timeout is None:
+            return opener.open(req_or_url)
+        return opener.open(req_or_url, timeout=timeout)
+
+    target = parts.path or "/"
+    if parts.query:
+        target = f"{target}?{parts.query}"
+
+    if isinstance(req_or_url, urllib.request.Request):
+        method = req_or_url.get_method().upper()
+        send_headers = dict(req_or_url.header_items())
+    else:
+        method = "GET"
+        send_headers = {}
+
+    lower_to_key = {k.lower(): k for k in send_headers}
+    conn_hdr_key = lower_to_key.get("connection")
+    if conn_hdr_key is None:
+        send_headers["Connection"] = "keep-alive"
+        client_wants_close = False
+    else:
+        client_wants_close = "close" in str(send_headers[conn_hdr_key]).lower()
+    if "user-agent" not in lower_to_key:
+        urllib_ver = getattr(urllib.request, "__version__", "3")
+        send_headers["User-Agent"] = f"Python-urllib/{urllib_ver}"
+
+    conn_ctx = context if scheme == "https" else None
+    pool_key: _PoolKey = (
+        scheme,
+        host.lower(),
+        port,
+        0 if conn_ctx is None else id(conn_ctx),
+    )
+    idempotent = method in ("GET", "HEAD", "OPTIONS", "PUT", "DELETE")
+
+    conn: http.client.HTTPConnection | None = None
+    resp: http.client.HTTPResponse | None = None
+    for attempt in range(2):
+        conn, reused = _checkout_connection(
+            scheme,
+            host,
+            port,
+            pool_key=pool_key,
+            timeout=timeout,
+            context=conn_ctx,
+        )
+        try:
+            conn.request(method, target, body=body, headers=send_headers)
+            resp = conn.getresponse()
+            break
+        except (
+            http.client.RemoteDisconnected,
+            http.client.CannotSendRequest,
+            http.client.ResponseNotReady,
+            BrokenPipeError,
+            ConnectionResetError,
+            ConnectionAbortedError,
+        ) as exc:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            if reused and attempt == 0:
+                continue
+            if isinstance(exc, http.client.HTTPException):
+                raise
+            raise urllib.error.URLError(exc) from exc
+        except (http.client.BadStatusLine, EOFError) as exc:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            if reused and idempotent and attempt == 0:
+                continue
+            if isinstance(exc, http.client.HTTPException):
+                raise
+            raise urllib.error.URLError(exc) from exc
+        except OSError as exc:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            raise urllib.error.URLError(exc) from exc
+        except Exception:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            raise
+
+    assert conn is not None and resp is not None
+    safe_src = redact_url(raw_url)
+    wrapped = _PooledHTTPResponse(
+        conn=conn,
+        resp=resp,
+        pool_key=pool_key,
+        context=conn_ctx,
+        url=safe_src,
+        client_wants_close=client_wants_close,
+    )
+    code = wrapped.status
+    if 200 <= code < 300:
+        return wrapped
+    if code in _REDIRECT_STATUS_CODES:
+        reason = _format_blocked_redirect_reason(safe_src, code, wrapped.headers)
+        raise urllib.error.HTTPError(safe_src, code, reason, wrapped.headers, wrapped)  # type: ignore[arg-type]
+    raise urllib.error.HTTPError(
+        safe_src,
+        code,
+        wrapped.reason,
+        wrapped.headers,
+        wrapped,  # type: ignore[arg-type]
+    )
+
+
 def safe_urlopen(
     req_or_url: urllib.request.Request | str,
     timeout: float | None = None,
@@ -340,7 +871,7 @@ def safe_urlopen(
     allow_redirects: bool = False,
     context: ssl.SSLContext | None = None,
 ) -> Any:
-    """Validate URL and open via a hardened HTTP(S)-only opener with redirects disabled.
+    """Validate URL and open via a hardened HTTP(S)-only keep-alive client with redirects disabled.
 
     Honors monkeypatched `urllib.request.urlopen` (after URL validation) so unit tests
     stubbing `urllib.request.urlopen` continue to work seamlessly.
@@ -361,14 +892,14 @@ def safe_urlopen(
             return urllib.request.urlopen(req_or_url)
         return urllib.request.urlopen(req_or_url, timeout=timeout)
 
-    opener = _build_opener(
-        allow_redirects=allow_redirects,
+    return _pooled_urlopen(
+        req_or_url,
+        raw_url,
+        timeout=timeout,
         allow_insecure_http=allow_insecure_http,
+        allow_redirects=allow_redirects,
         context=context,
     )
-    if timeout is None:
-        return opener.open(req_or_url)
-    return opener.open(req_or_url, timeout=timeout)
 
 
 def _replace_kv_secret(match: re.Match[str]) -> str:

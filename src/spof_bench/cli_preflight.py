@@ -20,7 +20,7 @@ import sys
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from .benchmark_pack import BenchmarkPack, filter_pack_items, resolve_pack_path
 from .http_security import redact_url
@@ -31,6 +31,7 @@ from .runner import (
     MockPersonaBackend,
     OpenAICompatibleBackend,
     _is_local_base_url,
+    _is_openrouter_host,
 )
 
 if TYPE_CHECKING:
@@ -121,6 +122,222 @@ def add_continue_on_error_arg(parser: argparse._ActionsContainer) -> None:
         action="store_true",
         help="Continue evaluating remaining items if an item fails, recording failures in the report.",
     )
+
+
+_COMPANION_COMMAND_DESCS: tuple[tuple[str, str], ...] = (
+    (
+        "spof-bench",
+        "Evaluate tool-calling LLM agents (OpenRouter / OpenAI / Anthropic / Gemini / mock)",
+    ),
+    (
+        "spof-bench-dm",
+        "Evaluate System-1 Decision Models (OpenRouter Decisions / TypeSafe Jev / mock)",
+    ),
+    (
+        "spof-bench-verify",
+        "Verify deterministic 0.0000 replay parity and export compact submissions",
+    ),
+    (
+        "spof-bench-report",
+        "Summarize evaluation logs and run paired statistical diffs",
+    ),
+    (
+        "spof-bench-privacy-check",
+        "Scan JSON reports and submissions for leaked credentials or local paths",
+    ),
+)
+
+
+def format_companion_commands_epilog(*, exclude_cmd: str) -> str:
+    """Format the shared `Companion commands:` help epilog block."""
+    lines = ["Companion commands:"]
+    for cmd, desc in _COMPANION_COMMAND_DESCS:
+        if cmd == exclude_cmd:
+            continue
+        lines.append(f"  {cmd:<24s}  {desc}")
+    return "\n".join(lines) + "\n"
+
+
+def add_version_arg(parser: argparse.ArgumentParser, *, version: str) -> None:
+    """Register the shared `--version` flag."""
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {version}",
+        help="Show the installed spof-bench package version and exit.",
+    )
+
+
+def add_shared_core_run_args(core_group: argparse._ActionsContainer) -> None:
+    """Register `--workers` and `--max-tool-rounds` on a runner's `Core Run` group."""
+    core_group.add_argument(
+        "--workers",
+        type=int,
+        default=4,
+        help="Maximum concurrent evaluation worker threads (default: 4).",
+    )
+    core_group.add_argument(
+        "--max-tool-rounds",
+        type=int,
+        default=12,
+        help="Maximum intra-period tool-call turns allowed per round (default: 12).",
+    )
+
+
+def add_pack_and_filtering_args(
+    parser: argparse.ArgumentParser,
+) -> argparse._ArgumentGroup:
+    """Create and populate the shared `Pack and Filtering` argument group."""
+    pack_group = parser.add_argument_group("Pack and Filtering")
+    pack_group.add_argument(
+        "--pack",
+        default="core",
+        help="Pack alias (core, core_stress, mini, clean4t0) or frozen pack JSON file path (default: core).",
+    )
+    pack_group.add_argument(
+        "--groups",
+        default="base",
+        help="Comma-separated pack group filter (use 'all' for entire pack; default: base).",
+    )
+    pack_group.add_argument(
+        "--item-ids",
+        default=None,
+        help="Optional comma-separated subset of item_ids.",
+    )
+    pack_group.add_argument(
+        "--max-items",
+        type=int,
+        default=None,
+        help="Optional cap on the number of pack items to evaluate (useful for smoke tests).",
+    )
+    return pack_group
+
+
+def add_shared_transport_auth_args(
+    transport_group: argparse._ActionsContainer,
+    *,
+    providers_tag: str,
+) -> None:
+    """Register `--base-url`, `--api-key-file`, and `--allow-insecure-http` with provider tag."""
+    transport_group.add_argument(
+        "--base-url",
+        default=None,
+        help=(
+            "Optional custom API base URL overriding the provider default endpoint "
+            f"[providers: {providers_tag}]."
+        ),
+    )
+    transport_group.add_argument(
+        "--api-key-file",
+        default=None,
+        help=(
+            "Optional path to a file containing the provider API key (overrides env var) "
+            f"[providers: {providers_tag}]."
+        ),
+    )
+    transport_group.add_argument(
+        "--allow-insecure-http",
+        action="store_true",
+        help=(
+            "Allow plaintext http:// base URLs for non-local hosts (unsafe; credentials sent unencrypted) "
+            f"[providers: {providers_tag}]."
+        ),
+    )
+
+
+def add_output_and_checkpointing_args(
+    parser: argparse.ArgumentParser,
+    *,
+    out_help: str = "Output JSON path (auto-created under logs/ by default).",
+) -> argparse._ArgumentGroup:
+    """Create and populate the shared `Output and Checkpointing` argument group."""
+    output_group = parser.add_argument_group("Output and Checkpointing")
+    output_group.add_argument(
+        "--out",
+        default=None,
+        help=out_help,
+    )
+    add_output_format_arg(output_group, default="json")
+    add_checkpoint_and_verbosity_args(output_group)
+    add_transcript_args(output_group)
+    add_continue_on_error_arg(output_group)
+    return output_group
+
+
+def run_pack_cli_workflow(
+    *,
+    prog: str,
+    raw_argv: Sequence[str],
+    args: argparse.Namespace,
+    model_for_paths: str,
+    path_prefix: str = "eval",
+    run_fn: Callable[[BenchmarkPack, Path | None], dict[str, Any]],
+    show_cost_estimate: bool = False,
+) -> dict[str, Any]:
+    """Shared post-client CLI orchestration: pack load, path setup, run+save, summary, and next-step hint."""
+    from .reporting import format_profile_summary
+
+    pack = run_with_cli_error_boundary(
+        lambda: load_and_filter_pack(
+            args.pack,
+            groups=args.groups,
+            item_ids=args.item_ids,
+            max_items=args.max_items,
+            verify=True,
+        ),
+        prog=prog,
+        argv=raw_argv,
+    )
+
+    out_p, ckpt_p = run_with_cli_error_boundary(
+        lambda: resolve_run_paths(
+            args.provider,
+            model_for_paths,
+            out=args.out,
+            checkpoint=args.checkpoint,
+            no_checkpoint=args.no_checkpoint,
+            resume=args.resume,
+            prefix=path_prefix,
+        ),
+        prog=prog,
+        argv=raw_argv,
+    )
+    emit_stderr_status(f"[info] Output JSON path: {out_p}", quiet=args.quiet)
+    if ckpt_p is not None:
+        emit_stderr_status(f"[info] Checkpoint JSONL path: {ckpt_p}", quiet=args.quiet)
+    else:
+        emit_stderr_status(
+            "[info] Checkpointing disabled (--no-checkpoint)",
+            quiet=args.quiet,
+        )
+
+    def _run_and_save() -> dict[str, Any]:
+        rep = run_fn(pack, ckpt_p)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(
+            json.dumps(rep, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        return rep
+
+    report = run_with_cli_error_boundary(
+        _run_and_save,
+        prog=prog,
+        argv=raw_argv,
+        checkpoint_path=ckpt_p,
+    )
+    print(
+        format_profile_summary(
+            report["profile"],
+            output_format=args.output_format,
+            show_cost_estimate=show_cost_estimate,
+        )
+    )
+    emit_stderr_status(f"Saved full evaluation log to {out_p}", quiet=args.quiet)
+    emit_stderr_status(
+        f"Next step: spof-bench-verify --pack {shlex.quote(str(args.pack))} --eval {shlex.quote(str(out_p))}",
+        quiet=args.quiet,
+    )
+    return report
 
 
 def emit_stderr_status(message: str, *, quiet: bool = False) -> None:
@@ -261,7 +478,7 @@ def resolve_llm_api_key(
 
     if provider == "openai":
         eff_base_url = base_url or "https://api.openai.com/v1"
-        is_openrouter = "openrouter.ai" in eff_base_url.lower()
+        is_openrouter = _is_openrouter_host(eff_base_url)
         is_local = _is_local_base_url(eff_base_url)
         allow_empty_arg: bool | None = (
             True if allow_empty_api_key else (None if base_url else False)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import http.client
 import http.server
 import importlib.util
 import io
@@ -11,23 +12,32 @@ import threading
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
+from email.message import Message
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 import spof_bench.cli as cli_mod
+import spof_bench.cli_preflight as cli_preflight_mod
 import spof_bench.decision_model as dm_mod
+import spof_bench.http_security as http_sec_mod
 import spof_bench.runner as runner_mod
 from spof_bench.decision_model import (
     OpenRouterDecisionsClient,
     TypeSafeJevClient,
 )
 from spof_bench.http_security import (
+    DEFAULT_MAX_HTTP_RESPONSE_BYTES,
+    DEFAULT_MAX_SSE_LINE_BYTES,
+    HTTPResponseTooLargeError,
+    close_pooled_connections,
     extract_header_secrets,
     filter_response_headers,
     is_local_host,
+    iter_http_response_lines,
     read_http_error_detail,
+    read_http_response_bytes,
     redact_http_error_text,
     redact_url,
     safe_urlopen,
@@ -40,7 +50,10 @@ from spof_bench.runner import (
     GeminiBackend,
     OpenAICompatibleBackend,
     _is_local_base_url,
+    _is_openrouter_host,
     _post_json_with_retry,
+    _post_sse_anthropic_with_retry,
+    _post_sse_openai_responses_with_retry,
     _post_sse_openai_with_retry,
     _redact_url,
 )
@@ -1240,3 +1253,476 @@ def test_read_http_error_detail_redacts_secrets_spanning_truncation_boundary(
     assert "decision-b" not in str(exc_dm.value)
     assert dm_secret not in str(exc_dm.value)
     assert exc_dm.value.__cause__ is None
+
+
+# ---------------------------------------------------------------------------
+# 8. Bounded HTTP/SSE readers, fail-fast on oversized responses, keep-alive
+#    connection pooling, IndexNow hardening, and OpenRouter host isolation
+# ---------------------------------------------------------------------------
+
+
+def test_bounded_http_and_sse_readers_enforce_caps_and_stub_fallback() -> None:
+    assert DEFAULT_MAX_HTTP_RESPONSE_BYTES == 16 * 1024 * 1024
+    assert DEFAULT_MAX_SSE_LINE_BYTES == 2 * 1024 * 1024
+    assert issubclass(HTTPResponseTooLargeError, ValueError)
+
+    # 1. Exact cap succeeds; 1 byte over fails
+    assert (
+        read_http_response_bytes(io.BytesIO(b"A" * 16), max_bytes=16, chunk_size=5)
+        == b"A" * 16
+    )
+    with pytest.raises(HTTPResponseTooLargeError):
+        read_http_response_bytes(io.BytesIO(b"A" * 17), max_bytes=16, chunk_size=5)
+
+    # 2. Minimal stub with no-arg `read()` still enforces max_bytes
+    class _NoArgResp:
+        def __init__(self, data: bytes) -> None:
+            self._data = data
+
+        def read(self) -> bytes:
+            return self._data
+
+    assert read_http_response_bytes(_NoArgResp(b"hello"), max_bytes=5) == b"hello"
+    with pytest.raises(HTTPResponseTooLargeError):
+        read_http_response_bytes(_NoArgResp(b"hello!"), max_bytes=5)
+
+    # 3. SSE line reader enforces both per-line and cumulative byte limits (BytesIO & iterable)
+    stream = io.BytesIO(b"data: 1\ndata: 2\n")
+    assert list(iter_http_response_lines(stream, max_bytes=16, max_line_bytes=8)) == [
+        b"data: 1\n",
+        b"data: 2\n",
+    ]
+    with pytest.raises(HTTPResponseTooLargeError, match="line"):
+        list(
+            iter_http_response_lines(
+                io.BytesIO(b"data: 123456789\n"), max_bytes=100, max_line_bytes=8
+            )
+        )
+    with pytest.raises(HTTPResponseTooLargeError, match="stream"):
+        list(
+            iter_http_response_lines(
+                io.BytesIO(b"1234\n5678\n90\n"), max_bytes=10, max_line_bytes=8
+            )
+        )
+
+    class _IterOnlyResp:
+        def __init__(self, lines: list[bytes]) -> None:
+            self._lines = lines
+
+        def __iter__(self) -> Iterator[bytes]:
+            return iter(self._lines)
+
+    assert list(
+        iter_http_response_lines(
+            _IterOnlyResp([b"a\n", b"b\n"]), max_bytes=4, max_line_bytes=2
+        )
+    ) == [
+        b"a\n",
+        b"b\n",
+    ]
+    with pytest.raises(HTTPResponseTooLargeError):
+        list(
+            iter_http_response_lines(
+                _IterOnlyResp([b"toolong\n"]), max_bytes=100, max_line_bytes=4
+            )
+        )
+    with pytest.raises(HTTPResponseTooLargeError):
+        list(
+            iter_http_response_lines(
+                _IterOnlyResp([b"123\n", b"456\n"]), max_bytes=6, max_line_bytes=10
+            )
+        )
+
+
+def test_all_five_http_readers_fail_fast_without_retrying_oversized_responses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """HTTPResponseTooLargeError must fail fast with zero retries across runner and decision_model."""
+    sleeps: list[float] = []
+    monkeypatch.setattr(runner_mod.time, "sleep", lambda s: sleeps.append(s))
+    monkeypatch.setattr(dm_mod.time, "sleep", lambda s: sleeps.append(s))
+    monkeypatch.setattr(
+        runner_mod,
+        "read_http_response_bytes",
+        lambda resp: read_http_response_bytes(resp, max_bytes=32, chunk_size=16),
+    )
+    monkeypatch.setattr(
+        runner_mod,
+        "iter_http_response_lines",
+        lambda resp: iter_http_response_lines(resp, max_bytes=64, max_line_bytes=32),
+    )
+    monkeypatch.setattr(
+        dm_mod,
+        "read_http_response_bytes",
+        lambda resp: read_http_response_bytes(resp, max_bytes=32, chunk_size=16),
+    )
+
+    attempts = {"n": 0}
+
+    class _OversizedResp:
+        status = 200
+        headers: dict[str, str] = {}
+
+        def __init__(self, body: bytes) -> None:
+            self._buf = io.BytesIO(body)
+
+        def __enter__(self) -> _OversizedResp:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def read(self, n: int = -1) -> bytes:
+            return self._buf.read(n)
+
+        def readline(self, n: int = -1) -> bytes:
+            return self._buf.readline(n)
+
+    def _fake_urlopen(req: Any, timeout: float = 120) -> _OversizedResp:
+        attempts["n"] += 1
+        return _OversizedResp(b"data: " + (b"x" * 100) + b"\n")
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen)
+
+    with pytest.raises(HTTPResponseTooLargeError):
+        _post_json_with_retry("https://api.example.com/v1/chat", {}, {}, max_retries=4)
+    assert attempts["n"] == 1
+
+    with pytest.raises(HTTPResponseTooLargeError):
+        _post_sse_openai_with_retry(
+            "https://api.example.com/v1/chat", {}, {}, max_retries=4
+        )
+    assert attempts["n"] == 2
+
+    with pytest.raises(HTTPResponseTooLargeError):
+        _post_sse_openai_responses_with_retry(
+            "https://api.example.com/v1/responses", {}, {}, max_retries=4
+        )
+    assert attempts["n"] == 3
+
+    with pytest.raises(HTTPResponseTooLargeError):
+        _post_sse_anthropic_with_retry(
+            "https://api.example.com/v1/messages", {}, {}, max_retries=4
+        )
+    assert attempts["n"] == 4
+
+    jev = TypeSafeJevClient(
+        api_key="k", base_url="https://api.example.com/v1/dm", max_retries=4
+    )
+    with pytest.raises(HTTPResponseTooLargeError):
+        jev.ask({"p": 1}, {"q1": {"type": "noul"}})
+    assert attempts["n"] == 5
+    assert sleeps == []
+
+
+def test_safe_urlopen_keepalive_pooling_stale_retry_redirect_and_proxy_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify thread-local HTTP keep-alive reuse, early-close discard, stale retry, 3xx block, and proxy fallback."""
+    close_pooled_connections()
+    monkeypatch.setattr(urllib.request, "getproxies", lambda: {})
+
+    created: list[Any] = []
+    scripted_responses: list[Any] = []
+
+    class _MockSock:
+        def __init__(self) -> None:
+            self._closed = False
+            self.timeouts: list[float | None] = []
+
+        def settimeout(self, t: float | None) -> None:
+            self.timeouts.append(t)
+
+    class _FakeHTTPResp:
+        def __init__(
+            self,
+            status: int,
+            body: bytes,
+            *,
+            reason: str = "OK",
+            headers: dict[str, str] | None = None,
+            will_close: bool = False,
+        ) -> None:
+            self.status = status
+            self.reason = reason
+            self.version = 11
+            self.will_close = will_close
+            self._buf = io.BytesIO(body)
+            self.length: int | None = len(body)
+            self._closed = False
+            msg = Message()
+            for k, v in (headers or {}).items():
+                msg[k] = v
+            self.headers = msg
+
+        def isclosed(self) -> bool:
+            return self._closed
+
+        def read(self, amt: int | None = None) -> bytes:
+            data = self._buf.read() if amt is None else self._buf.read(amt)
+            if self._buf.tell() >= len(self._buf.getvalue()):
+                self._closed = True
+                self.length = 0
+            return data
+
+        def readline(self, limit: int = -1) -> bytes:
+            line = self._buf.readline(limit)
+            if self._buf.tell() >= len(self._buf.getvalue()):
+                self._closed = True
+                self.length = 0
+            return line
+
+        def close(self) -> None:
+            self._closed = True
+
+    class _FakeHTTPSConnection:
+        def __init__(
+            self,
+            host: str,
+            port: int = 443,
+            timeout: float | None = None,
+            context: Any = None,
+        ) -> None:
+            self.host = host
+            self.port = port
+            self.timeout = timeout
+            self.context = context
+            self.sock: _MockSock | None = None
+            self.requests: list[tuple[str, str, dict[str, str]]] = []
+            self.closed_count = 0
+            created.append(self)
+
+        def request(
+            self,
+            method: str,
+            target: str,
+            body: Any = None,
+            headers: dict[str, str] | None = None,
+        ) -> None:
+            if self.sock is None:
+                self.sock = _MockSock()
+            self.requests.append((method, target, dict(headers or {})))
+
+        def getresponse(self) -> Any:
+            nxt = scripted_responses.pop(0)
+            if isinstance(nxt, BaseException):
+                raise nxt
+            return nxt
+
+        def close(self) -> None:
+            self.closed_count += 1
+            if self.sock is not None:
+                self.sock._closed = True
+            self.sock = None
+
+    monkeypatch.setattr(http.client, "HTTPSConnection", _FakeHTTPSConnection)
+
+    try:
+        # 1. Two consecutive requests reuse the same keep-alive connection
+        scripted_responses.extend(
+            [
+                _FakeHTTPResp(200, b'{"step":1}'),
+                _FakeHTTPResp(200, b'{"step":2}'),
+            ]
+        )
+        req1 = urllib.request.Request(
+            "https://api.example.com/v1/a", data=b"{}", method="POST"
+        )
+        with safe_urlopen(req1, timeout=10) as r1:
+            assert read_http_response_bytes(r1) == b'{"step":1}'
+        req2 = urllib.request.Request(
+            "https://api.example.com/v1/b", data=b"{}", method="POST"
+        )
+        with safe_urlopen(req2, timeout=20) as r2:
+            assert read_http_response_bytes(r2) == b'{"step":2}'
+
+        assert len(created) == 1
+        assert len(created[0].requests) == 2
+        assert created[0].requests[0][2].get("Connection") == "keep-alive"
+        assert created[0].sock is not None and 20 in created[0].sock.timeouts
+
+        # 2. Stale pooled socket raising RemoteDisconnected retries ONCE on fresh connection
+        scripted_responses.extend(
+            [
+                http.client.RemoteDisconnected("stale keep-alive"),
+                _FakeHTTPResp(200, b'{"recovered":true}'),
+            ]
+        )
+        with safe_urlopen(req2, timeout=15) as r3:
+            assert read_http_response_bytes(r3) == b'{"recovered":true}'
+        assert len(created) == 2
+        assert created[0].closed_count == 1
+
+        # 3. Fresh connection failure must NOT retry
+        close_pooled_connections()
+        scripted_responses.append(http.client.RemoteDisconnected("fresh failure"))
+        with pytest.raises(http.client.RemoteDisconnected):
+            safe_urlopen(req2, timeout=15)
+        assert len(created) == 3
+
+        # 4. Early close with unread body discards connection instead of pooling it
+        scripted_responses.extend(
+            [
+                _FakeHTTPResp(200, b"unread body bytes"),
+                _FakeHTTPResp(200, b"ok"),
+            ]
+        )
+        with safe_urlopen("https://api.example.com/v1/stream", timeout=10):
+            pass  # intentionally leave body unread
+        assert created[-1].closed_count == 1
+        with safe_urlopen("https://api.example.com/v1/next", timeout=10) as r4:
+            assert read_http_response_bytes(r4) == b"ok"
+        assert len(created) == 5
+
+        # 5. Pooled mode still blocks 302 redirects and redacts src/target secrets
+        scripted_responses.append(
+            _FakeHTTPResp(
+                302,
+                b"",
+                reason="Found",
+                headers={"Location": "https://evil.example/steal?token=TGT_SECRET"},
+            )
+        )
+        with pytest.raises(urllib.error.HTTPError) as redir_exc:
+            safe_urlopen(
+                "https://api.example.com/v1/redir?api_key=SRC_SECRET", timeout=10
+            )
+        err = redir_exc.value
+        try:
+            assert err.code == 302
+            assert "redirect blocked" in str(err.reason).lower()
+            assert "SRC_SECRET" not in str(err.reason)
+            assert "TGT_SECRET" not in str(err.reason)
+        finally:
+            err.close()
+
+        # 6. Proxy env triggers fallback to _build_opener
+        opener_calls: list[str] = []
+
+        class _FakeOpener:
+            def open(self, req: Any, timeout: float | None = None) -> str:
+                opener_calls.append(str(req))
+                return "PROXY_OK"
+
+        monkeypatch.setattr(
+            urllib.request, "getproxies", lambda: {"https": "http://proxy.local:8080"}
+        )
+        monkeypatch.setattr(urllib.request, "proxy_bypass", lambda _h: False)
+        monkeypatch.setattr(http_sec_mod, "_build_opener", lambda **kw: _FakeOpener())
+        assert (
+            safe_urlopen("https://api.example.com/v1/proxied", timeout=5) == "PROXY_OK"
+        )
+        assert opener_calls == ["https://api.example.com/v1/proxied"]
+    finally:
+        close_pooled_connections()
+
+
+def test_ping_indexnow_uses_safe_urlopen_bounded_read_and_closes_http_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """scripts/ping_indexnow.py must disable redirects, cap body reads at 64 KiB, and close HTTPError."""
+    mod = _load_script_module("ping_indexnow.py")
+    seen_kwargs: list[dict[str, Any]] = []
+
+    class _SmallResp:
+        status = 202
+
+        def __init__(self) -> None:
+            self._buf = io.BytesIO(b"accepted")
+
+        def __enter__(self) -> _SmallResp:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def read(self, n: int = -1) -> bytes:
+            return self._buf.read(n)
+
+    def _fake_safe_urlopen(req: Any, **kwargs: Any) -> Any:
+        seen_kwargs.append(dict(kwargs))
+        return _SmallResp()
+
+    monkeypatch.setattr(mod, "safe_urlopen", _fake_safe_urlopen)
+    status, body = mod.submit_indexnow(
+        {"host": "example.org", "key": "abc", "urlList": []}
+    )
+    assert (status, body) == (202, "accepted")
+    assert seen_kwargs[0]["allow_redirects"] is False
+    assert seen_kwargs[0]["allow_insecure_http"] is False
+
+    # Oversized 200 body > 65536 bytes fails fast with HTTPResponseTooLargeError
+    class _HugeResp:
+        status = 200
+
+        def __init__(self) -> None:
+            self._buf = io.BytesIO(b"X" * 70000)
+
+        def __enter__(self) -> _HugeResp:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def read(self, n: int = -1) -> bytes:
+            return self._buf.read(n)
+
+    monkeypatch.setattr(mod, "safe_urlopen", lambda req, **kw: _HugeResp())
+    with pytest.raises(HTTPResponseTooLargeError):
+        mod.submit_indexnow({"host": "example.org", "key": "abc", "urlList": []})
+
+    # HTTPError (e.g., blocked 302) is redacted and closed via read_http_error_detail
+    closed_flag = {"closed": False}
+
+    class _TrackFP(io.BytesIO):
+        def close(self) -> None:
+            closed_flag["closed"] = True
+            super().close()
+
+    def _raise_302(req: Any, **kw: Any) -> Any:
+        raise urllib.error.HTTPError(
+            req.full_url,
+            302,
+            "HTTP 302 redirect blocked",
+            hdrs=Message(),
+            fp=_TrackFP(b""),
+        )
+
+    monkeypatch.setattr(mod, "safe_urlopen", _raise_302)
+    code, err_text = mod.submit_indexnow(
+        {"host": "example.org", "key": "abc", "urlList": []}
+    )
+    assert code == 302
+    assert "redirect blocked" in err_text.lower()
+    assert closed_flag["closed"] is True
+
+
+def test_openrouter_host_check_hardening_and_cli_preflight_isolation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """_is_openrouter_host and resolve_llm_api_key must prevent substring-spoofed key routing."""
+    assert _is_openrouter_host("https://openrouter.ai/api/v1") is True
+    assert _is_openrouter_host("https://openrouter.ai./api/v1") is True
+    assert _is_openrouter_host("https://api.openrouter.ai./v1") is True
+    assert _is_openrouter_host("https://evil.example.com/openrouter.ai/v1") is False
+    assert _is_openrouter_host("https://openrouter.ai.evil.com/v1") is False
+    assert _is_openrouter_host("https://evil.example.com/v1?ref=openrouter.ai") is False
+    assert _is_openrouter_host("https://bad[::1/v1") is False
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-secret-key")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-oai-secret-key")
+
+    key_spoof_path, _ = cli_preflight_mod.resolve_llm_api_key(
+        "openai", base_url="https://evil.example.com/openrouter.ai/v1"
+    )
+    assert key_spoof_path == "sk-oai-secret-key"
+
+    key_spoof_suffix, _ = cli_preflight_mod.resolve_llm_api_key(
+        "openai", base_url="https://openrouter.ai.evil.com/v1"
+    )
+    assert key_spoof_suffix == "sk-oai-secret-key"
+
+    key_legit_dot, _ = cli_preflight_mod.resolve_llm_api_key(
+        "openai", base_url="https://openrouter.ai./api/v1"
+    )
+    assert key_legit_dot == "sk-or-secret-key"
