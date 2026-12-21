@@ -72,6 +72,7 @@
     periodIdx: 0,
     leftModel: null,
     rightModel: null,
+    focusedModel: null,
     chartMode: "kline", // kline | line
     playing: false,
     timer: null,
@@ -80,7 +81,10 @@
     searchQuery: "",
     searchHitsByRound: new Map(),
     matchedRounds: [],
+    auditDrawerOpen: false,
+    activeProbeBySide: { left: null, right: null },
   };
+  let klineModeCtrl = null;
 
   function getCurrentCase() {
     const entry = CASE_INDEX[state.caseIdx];
@@ -94,13 +98,23 @@
     const hasRoundParam = roundRaw !== null && roundRaw.trim() !== "";
     const leftParam = (params.get("left") || "").trim();
     const rightParam = (params.get("right") || "").trim();
+    const diffsRaw = (params.get("diffs") || "").trim().toLowerCase();
+    const diffsOnly = diffsRaw === "1" || diffsRaw === "true";
+    const searchQuery = params.get("q") || "";
+    const modeRaw = (params.get("mode") || "").trim().toLowerCase();
+    const chartMode = modeRaw === "line" || modeRaw === "kline" ? modeRaw : undefined;
+    const invalidMode = Boolean(modeRaw && !chartMode);
     return {
       caseParam,
       round: hasRoundParam ? Number(roundRaw) : undefined,
       hasRoundParam,
       left: leftParam || undefined,
       right: rightParam || undefined,
-      hasDeepLink: Boolean(caseParam || hasRoundParam || leftParam || rightParam),
+      diffsOnly,
+      searchQuery,
+      chartMode,
+      invalidMode,
+      hasDeepLink: Boolean(caseParam || hasRoundParam || leftParam || rightParam || invalidMode),
     };
   }
 
@@ -146,12 +160,32 @@
       if (pnum !== null) url.searchParams.set("round", String(pnum));
       if (state.leftModel) url.searchParams.set("left", state.leftModel);
       if (state.rightModel) url.searchParams.set("right", state.rightModel);
-      const target = url.pathname + url.search;
+      if (state.diffsOnly) {
+        url.searchParams.set("diffs", "1");
+      } else {
+        url.searchParams.delete("diffs");
+      }
+      const qTrimmed = String(state.searchQuery || "").trim();
+      if (qTrimmed) {
+        url.searchParams.set("q", qTrimmed);
+      } else {
+        url.searchParams.delete("q");
+      }
+      if (state.chartMode && state.chartMode !== "kline") {
+        url.searchParams.set("mode", state.chartMode);
+      } else {
+        url.searchParams.delete("mode");
+      }
+      const qs = url.searchParams.toString();
+      const target = qs ? `${url.pathname}?${qs}` : url.pathname;
       const historyState = {
         caseId: c.item_id,
         round: pnum,
         left: state.leftModel,
         right: state.rightModel,
+        diffsOnly: state.diffsOnly,
+        searchQuery: state.searchQuery,
+        chartMode: state.chartMode,
       };
       if (mode === "push" && typeof history.pushState === "function" && target !== location.pathname + location.search) {
         history.pushState(historyState, "", target);
@@ -337,6 +371,148 @@
     }
   }
 
+  function getTurningPointIndices(c) {
+    if (!c) return [];
+    const pLeft = c.models[state.leftModel]?.periods || [];
+    const pRight = c.models[state.rightModel]?.periods || [];
+    const nPeriods = Math.max(pLeft.length, pRight.length);
+    const out = [];
+    for (let i = 0; i < nPeriods; i++) {
+      if ((pLeft[i] && pLeft[i].annotation) || (pRight[i] && pRight[i].annotation)) {
+        out.push(i);
+      }
+    }
+    return out;
+  }
+
+  function syncTurningPointButtons() {
+    const prevBtn = document.getElementById("btn-jump-prev");
+    const nextBtn = document.getElementById("btn-jump-next");
+    if (!prevBtn && !nextBtn) return;
+    const c = getCurrentCase();
+    const tps = getTurningPointIndices(c);
+    const hasPrev = tps.some((idx) => idx < state.periodIdx);
+    const hasNext = tps.some((idx) => idx > state.periodIdx);
+    if (prevBtn) {
+      prevBtn.disabled = !hasPrev;
+      const lbl = t("rep.jumpPrev", isZh() ? "上一转折点" : "Prev turning point");
+      prevBtn.setAttribute("title", lbl);
+      prevBtn.setAttribute("aria-label", lbl);
+    }
+    if (nextBtn) {
+      nextBtn.disabled = !hasNext;
+      const lbl = t("rep.jumpNext", isZh() ? "下一转折点" : "Next turning point");
+      nextBtn.setAttribute("title", lbl);
+      nextBtn.setAttribute("aria-label", lbl);
+    }
+  }
+
+  function jumpTurningPoint(delta) {
+    const c = getCurrentCase();
+    if (!c) return;
+    const tps = getTurningPointIndices(c);
+    if (!tps.length) return;
+    let targetIdx;
+    if (delta > 0) {
+      targetIdx = tps.find((idx) => idx > state.periodIdx);
+    } else {
+      const prevs = tps.filter((idx) => idx < state.periodIdx);
+      targetIdx = prevs.length ? prevs[prevs.length - 1] : undefined;
+    }
+    if (targetIdx === undefined) return;
+    stopPlay();
+    state.periodIdx = targetIdx;
+    state.activeProbeBySide = { left: null, right: null };
+    syncUrl("push");
+    renderKlineChart();
+    renderTimelineControls();
+    renderDualPanes();
+    const pnum = currentPeriodNum();
+    const pos = tps.indexOf(targetIdx) + 1;
+    const zh = isZh();
+    announceReplays(
+      zh
+        ? `已跳转至关键转折点第 ${pnum} 期（第 ${pos}/${tps.length} 处）。`
+        : `Jumped to turning point Round ${pnum} (${pos} of ${tps.length}).`
+    );
+  }
+
+  function buildExportPayload(c) {
+    if (!c) return null;
+    const leftM = c.models[state.leftModel] || null;
+    const rightM = c.models[state.rightModel] || null;
+    const pickModel = (m) =>
+      m
+        ? {
+            key: m.key,
+            label: m.label,
+            model_type: m.model_type || "llm",
+            replay_source: m.replay_source || "full_transcript",
+            delta_v: m.delta_v,
+            early_exits: Number(m.early_exits || 0),
+            active_mitigations: Number(m.active_mitigations || 0),
+            equity_curve: m.equity_curve || [],
+            periods: m.periods || [],
+          }
+        : null;
+    const exportedModels = {};
+    if (leftM) exportedModels[leftM.key] = pickModel(leftM);
+    if (rightM && rightM.key !== state.leftModel) exportedModels[rightM.key] = pickModel(rightM);
+    return {
+      schema_version: "spofbench_replay_export_v1",
+      item_id: c.item_id,
+      title: c.title,
+      tier: c.tier,
+      cold_triage: Boolean(c.cold_triage),
+      active_round: currentPeriodNum(),
+      left_model: state.leftModel,
+      right_model: state.rightModel,
+      models: exportedModels,
+    };
+  }
+
+  function exportCurrentReplay() {
+    const c = getCurrentCase();
+    const payload = buildExportPayload(c);
+    if (!payload) return;
+    const jsonText = JSON.stringify(payload, null, 2);
+    const filename = `${c.item_id}_${state.leftModel}_vs_${state.rightModel}.json`.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const zh = isZh();
+    try {
+      if (typeof Blob !== "function" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+        copyText(jsonText, zh ? "已复制轨迹 JSON！" : "Trajectory JSON copied!");
+        return;
+      }
+      const blob = new Blob([jsonText], { type: "application/json" });
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", href);
+      link.setAttribute("download", filename);
+      if (link.style) link.style.display = "none";
+      if (document.body && typeof document.body.appendChild === "function") {
+        document.body.appendChild(link);
+      }
+      if (typeof link.click === "function") {
+        link.click();
+      }
+      if (document.body && typeof document.body.removeChild === "function") {
+        document.body.removeChild(link);
+      } else if (typeof link.remove === "function") {
+        link.remove();
+      }
+      if (typeof URL.revokeObjectURL === "function") {
+        setTimeout(() => URL.revokeObjectURL(href), 1000);
+      }
+      const msg = zh ? `已导出 ${filename}` : `Exported ${filename}`;
+      if (window.SPOF && typeof window.SPOF.showToast === "function") {
+        window.SPOF.showToast(msg);
+      }
+      announceReplays(msg);
+    } catch (_) {
+      copyText(jsonText, zh ? "已复制轨迹 JSON！" : "Trajectory JSON copied!");
+    }
+  }
+
   function jumpSearchMatch(delta) {
     if (!state.matchedRounds.length) return;
     stopPlay();
@@ -349,6 +525,7 @@
       targetIdx = prevs.length ? prevs[prevs.length - 1] : state.matchedRounds[state.matchedRounds.length - 1];
     }
     state.periodIdx = targetIdx;
+    state.activeProbeBySide = { left: null, right: null };
     syncUrl("push");
     renderKlineChart();
     renderTimelineControls();
@@ -369,6 +546,9 @@
     const prevLeft = state.leftModel;
     state.leftModel = state.rightModel;
     state.rightModel = prevLeft;
+    const prevLeftProbe = state.activeProbeBySide.left;
+    state.activeProbeBySide.left = state.activeProbeBySide.right;
+    state.activeProbeBySide.right = prevLeftProbe;
     recomputeSearch();
     syncUrl("push");
     renderBriefing();
@@ -396,6 +576,7 @@
     const nextIdx = Math.max(0, Math.min(maxP, state.periodIdx + delta));
     if (nextIdx === state.periodIdx) return;
     state.periodIdx = nextIdx;
+    state.activeProbeBySide = { left: null, right: null };
     syncUrl("push");
     renderKlineChart();
     renderTimelineControls();
@@ -420,6 +601,7 @@
         (c.models[state.rightModel]?.periods || []).length
       ) - 1;
       state.periodIdx = state.periodIdx >= maxP ? 0 : state.periodIdx + 1;
+      state.activeProbeBySide = { left: null, right: null };
       syncUrl("replace");
       renderKlineChart();
       renderTimelineControls();
@@ -472,6 +654,25 @@
     const keys = Object.keys(c.models);
     const invalidParams = [];
     if (opts.invalidCase) invalidParams.push("case");
+    if (opts.invalidMode) invalidParams.push("mode");
+
+    if (opts.diffsOnly !== undefined) {
+      state.diffsOnly = Boolean(opts.diffsOnly);
+    }
+    if (opts.searchQuery !== undefined) {
+      state.searchQuery = String(opts.searchQuery || "");
+    }
+    if (opts.chartMode === "line" || opts.chartMode === "kline") {
+      state.chartMode = opts.chartMode;
+      if (klineModeCtrl && typeof klineModeCtrl.setActive === "function") {
+        klineModeCtrl.setActive(state.chartMode, { silent: true });
+      }
+    }
+    if (state.focusedModel && !c.models[state.focusedModel]) {
+      state.focusedModel = null;
+    }
+    state.activeProbeBySide = { left: null, right: null };
+    state.auditDrawerOpen = false;
 
     const hasValidLeft = Boolean(opts.left && c.models[opts.left]);
     if (opts.left !== undefined && !hasValidLeft) invalidParams.push("left");
@@ -676,7 +877,7 @@
         const color = safeColor(m.color);
         return `<span class="pill pill-wrap" style="border-color:${isSel ? color : "var(--border-strong)"};background:${isSel ? "var(--surface-2)" : "var(--bg-subtle)"};">
           <span class="dot" style="background:${color}"></span>
-          <span class="pill-wrap-text"><strong>${esc(m.label)}</strong>: <span class="num ${fmtValClass(m.delta_v)}">${fmtSigned(m.delta_v, 1, "k")}</span> <span class="mono" style="font-size:10.5px;color:var(--muted);">(${zh ? `退${m.early_exits}/补${m.active_mitigations}` : `${m.early_exits}ex/${m.active_mitigations}bk`})</span></span>
+          <span class="pill-wrap-text"><strong>${esc(m.label)}</strong>: <span class="num ${fmtValClass(m.delta_v)}">${fmtSigned(m.delta_v, 1, "k")}</span> <span class="mono" style="font-size:10.5px;color:var(--muted);">(${zh ? `退${Number(m.early_exits || 0)}/补${Number(m.active_mitigations || 0)}` : `${Number(m.early_exits || 0)}ex/${Number(m.active_mitigations || 0)}bk`})</span></span>
         </span>`;
       })
       .join(" ");
@@ -720,6 +921,18 @@
     fadeEl.classList.toggle("is-hidden", atRightEdge);
   }
 
+  function formatChartTagName(m) {
+    const raw = String((m && (m.label || m.key)) || "");
+    if ((m && m.key === "deepseek-v4.1-flash-isoquant") || raw.toLowerCase().includes("isoquant")) {
+      return "DS-V4.1-1017 (isoquant)";
+    }
+    let shortName = raw.replace(" (high)", "").replace(" (non-R)", "");
+    if (shortName.length > 24) {
+      shortName = shortName.slice(0, 23) + "…";
+    }
+    return shortName;
+  }
+
   /* Multi-AI Equity Chart: K-Line (default) or clean Line trajectory */
   function renderKlineChart() {
     const host = document.getElementById("replay-kline-chart");
@@ -730,15 +943,41 @@
     if (!c) return;
     const models = Object.values(c.models);
     if (!models.length) return;
+    const activeFocusKey = state.focusedModel && c.models[state.focusedModel] ? state.focusedModel : null;
 
     const legendHost = document.getElementById("replay-kline-legend");
     if (legendHost) {
       legendHost.innerHTML = models
-        .map(
-          (m) =>
-            `<span class="legend-item"><span class="dot" style="background:${safeColor(m.color)}"></span>${esc(m.label)}</span>`
-        )
+        .map((m) => {
+          const isFocused = activeFocusKey === m.key;
+          const isSelected = m.key === state.leftModel || m.key === state.rightModel;
+          const cls = `legend-item kline-legend-btn${isFocused ? " is-focused active" : ""}${isSelected ? " is-selected" : ""}`;
+          return `<button type="button" class="${cls}" data-model-key="${esc(m.key)}" aria-pressed="${isFocused ? "true" : "false"}"><span class="dot" style="background:${safeColor(m.color)}"></span>${esc(m.label)}</button>`;
+        })
         .join("");
+      if (typeof legendHost.querySelectorAll === "function") {
+        legendHost.querySelectorAll(".kline-legend-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const key = btn.getAttribute("data-model-key");
+            if (!key) return;
+            const nextFocused = state.focusedModel === key ? null : key;
+            state.focusedModel = nextFocused;
+            renderKlineChart();
+            const nextBtns = Array.from(legendHost.querySelectorAll(".kline-legend-btn"));
+            const nextBtn = nextBtns.find((b) => b.getAttribute("data-model-key") === key);
+            if (nextBtn && typeof nextBtn.focus === "function") {
+              nextBtn.focus({ preventScroll: true });
+            }
+            const mLabel = (c.models[key] && c.models[key].label) || key;
+            const zhCur = isZh();
+            announceReplays(
+              nextFocused
+                ? (zhCur ? `已在走势图中聚焦高亮 ${mLabel}。` : `Highlighted ${mLabel} on trajectory chart.`)
+                : (zhCur ? `已取消聚焦 ${mLabel}，恢复全部模型对比。` : `Cleared chart focus on ${mLabel}.`)
+            );
+          });
+        });
+      }
     }
 
     const firstCurve = models[0].equity_curve || [];
@@ -757,9 +996,9 @@
     const yMin = minY - span * 0.14;
     const yMax = maxY + span * 0.14;
 
-    const W = 1120;
+    const W = 1180;
     const H = 310;
-    const pad = { top: 20, right: 175, bottom: 38, left: 66 };
+    const pad = { top: 20, right: 232, bottom: 38, left: 66 };
     const pw = W - pad.left - pad.right;
     const ph = H - pad.top - pad.bottom;
 
@@ -804,71 +1043,137 @@
 
     // Optional K-line candlesticks (default mode = "kline")
     if (state.chartMode === "kline") {
-      const candleW = Math.min(11, (colW * 0.52) / models.length);
-      const groupW = candleW * models.length + (models.length - 1) * 2;
+      const candleGap = models.length > 10 ? 1 : 2;
+      const candleW = Math.max(2, Math.min(11, (colW * (models.length > 10 ? 0.72 : 0.56) - (models.length - 1) * candleGap) / models.length));
+      const groupW = candleW * models.length + (models.length - 1) * candleGap;
       models.forEach((m, mi) => {
         const curve = m.equity_curve || [];
         const isSelectedModel = m.key === state.leftModel || m.key === state.rightModel;
+        const isFocused = activeFocusKey === m.key;
+        const isDimmed = Boolean(activeFocusKey && !isFocused);
         const color = safeColor(m.color);
+        const fillOp = isDimmed
+          ? "0.06"
+          : (up) => (up ? (isFocused || isSelectedModel ? "0.24" : "0.10") : (isFocused || isSelectedModel ? "0.55" : "0.24"));
+        const strokeOp = isDimmed ? "0.14" : isFocused || isSelectedModel ? "0.9" : "0.45";
+        const strokeW = isFocused ? "1.6" : isSelectedModel && !isDimmed ? "1.3" : "0.9";
         for (let i = 0; i < curve.length; i++) {
           const pt = curve[i];
-          const cx = xAt(i) - groupW / 2 + mi * (candleW + 2) + candleW / 2;
+          const cx = xAt(i) - groupW / 2 + mi * (candleW + candleGap) + candleW / 2;
           const yO = yAt(pt.open_dv);
           const yC = yAt(pt.close_dv);
           const top = Math.min(yO, yC);
           const h = Math.max(3, Math.abs(yC - yO));
           const up = pt.close_dv >= pt.open_dv;
-          svg += `<rect x="${(cx - candleW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${candleW.toFixed(1)}" height="${h.toFixed(1)}" rx="1.2" fill="${color}" fill-opacity="${up ? (isSelectedModel ? "0.22" : "0.10") : (isSelectedModel ? "0.52" : "0.24")}" stroke="${color}" stroke-width="${isSelectedModel ? "1.3" : "0.9"}" stroke-opacity="${isSelectedModel ? "0.9" : "0.45"}" />`;
+          const fOp = typeof fillOp === "function" ? fillOp(up) : fillOp;
+          svg += `<rect x="${(cx - candleW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${candleW.toFixed(1)}" height="${h.toFixed(1)}" rx="1.2" fill="${color}" fill-opacity="${fOp}" stroke="${color}" stroke-width="${strokeW}" stroke-opacity="${strokeOp}" />`;
         }
       });
     }
 
-    // Trajectory curves + markers
-    for (const m of models) {
+    // Trajectory curves + markers (draw focused/selected models last so they sit on top)
+    const drawOrder = [...models].sort((a, b) => {
+      const rank = (m) => {
+        if (activeFocusKey === m.key) return 3;
+        if (m.key === state.leftModel || m.key === state.rightModel) return 2;
+        return 1;
+      };
+      return rank(a) - rank(b);
+    });
+    for (const m of drawOrder) {
       const curve = m.equity_curve || [];
       const isSel = m.key === state.leftModel || m.key === state.rightModel;
+      const isFocused = activeFocusKey === m.key;
+      const isDimmed = Boolean(activeFocusKey && !isFocused);
       const color = safeColor(m.color);
       const pts = [`${xStart.toFixed(1)},${yAt(0).toFixed(1)}`];
       curve.forEach((pt, i) => pts.push(`${xAt(i).toFixed(1)},${yAt(pt.close_dv).toFixed(1)}`));
-      svg += `<polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="${isSel ? 2.8 : 1.7}" stroke-opacity="${isSel ? 1 : 0.65}" stroke-linejoin="round" />`;
+      const strokeW = isFocused ? 3.2 : isDimmed ? 1.2 : isSel ? 2.8 : models.length > 10 ? 1.4 : 1.7;
+      const strokeOp = isFocused ? 1 : isDimmed ? 0.16 : isSel ? 1 : models.length > 10 ? 0.45 : 0.65;
+      const groupCls = `kline-series${isFocused ? " is-focused" : ""}${isDimmed ? " is-dimmed" : ""}`;
+      svg += `<g class="${groupCls}" data-model-key="${esc(m.key)}">`;
+      svg += `<polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="${strokeW}" stroke-opacity="${strokeOp}" stroke-linejoin="round" />`;
 
       curve.forEach((pt, i) => {
         const px = xAt(i);
         const py = yAt(pt.close_dv);
         const perObj = (m.periods || [])[i];
-        const hasExit = perObj && perObj.early_exit_ids && perObj.early_exit_ids.length > 0;
+        const hasExit = perObj && Array.isArray(perObj.early_exit_ids) && perObj.early_exit_ids.length > 0;
         const hasAnn = perObj && Boolean(perObj.annotation);
         const isAct = i === state.periodIdx;
-        const r = isAct ? 5.2 : hasAnn || hasExit ? 4.2 : 3.0;
-        svg += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${r}" fill="${isAct ? "#ffffff" : color}" stroke="${color}" stroke-width="${isAct ? 2.2 : 1.2}" />`;
-        if (hasExit) {
+        const r = isAct ? (isFocused ? 5.8 : 5.2) : hasAnn || hasExit ? 4.2 : 3.0;
+        const ptOp = isDimmed ? ' opacity="0.2"' : "";
+        svg += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${r}" fill="${isAct ? "#ffffff" : color}" stroke="${color}" stroke-width="${isAct ? 2.2 : 1.2}"${ptOp} />`;
+        if (hasExit && !isDimmed) {
           svg += `<text x="${px.toFixed(1)}" y="${(py - 8).toFixed(1)}" text-anchor="middle" font-size="10" fill="#34d399">✂</text>`;
         }
       });
+      svg += `</g>`;
     }
 
-    // Right-axis price tags
-    const tags = models
+    // Right-axis price tags (cap to <= 10 key models when >10 models are loaded so tags never clip vertically)
+    let tagModels = models;
+    if (models.length > 10) {
+      const byEnd = [...models].sort((a, b) => {
+        const va = ((a.equity_curve || [])[nSteps - 1] || {}).close_dv ?? a.delta_v;
+        const vb = ((b.equity_curve || [])[nSteps - 1] || {}).close_dv ?? b.delta_v;
+        return Number(vb) - Number(va);
+      });
+      const picked = new Set();
+      const addKey = (k) => {
+        if (k && c.models[k] && picked.size < 10) picked.add(k);
+      };
+      addKey(activeFocusKey);
+      addKey(state.leftModel);
+      addKey(state.rightModel);
+      for (const m of byEnd.slice(0, 6)) addKey(m.key);
+      for (const m of [...byEnd.slice(-3)].reverse()) addKey(m.key);
+      for (const m of byEnd) addKey(m.key);
+      tagModels = models.filter((m) => picked.has(m.key));
+    }
+
+    const tags = tagModels
       .map((m) => {
         const last = (m.equity_curve || [])[nSteps - 1];
         const yRaw = yAt(last ? last.close_dv : m.delta_v);
         return { m, val: last ? last.close_dv : m.delta_v, y: yRaw };
       })
       .sort((a, b) => a.y - b.y);
+    const minTagGap = 21;
     for (let i = 1; i < tags.length; i++) {
-      if (tags[i].y - tags[i - 1].y < 22) tags[i].y = tags[i - 1].y + 22;
+      if (tags[i].y - tags[i - 1].y < minTagGap) tags[i].y = tags[i - 1].y + minTagGap;
+    }
+    const maxTagY = H - 14;
+    if (tags.length && tags[tags.length - 1].y > maxTagY) {
+      tags[tags.length - 1].y = maxTagY;
+      for (let i = tags.length - 2; i >= 0; i--) {
+        if (tags[i + 1].y - tags[i].y < minTagGap) {
+          tags[i].y = tags[i + 1].y - minTagGap;
+        }
+      }
+      const minTagY = pad.top + 8;
+      if (tags[0].y < minTagY) {
+        tags[0].y = minTagY;
+        for (let i = 1; i < tags.length; i++) {
+          if (tags[i].y - tags[i - 1].y < minTagGap) tags[i].y = tags[i - 1].y + minTagGap;
+        }
+      }
     }
     const tagX = W - pad.right + 8;
+    const tagW = 218;
     for (const tg of tags) {
-      let shortName = tg.m.label.replace(" (high)", "").replace(" (non-R)", "");
-      if (shortName.toLowerCase().startsWith("deepseek-v4.1-flash")) shortName = "DS-V4.1-1017 (iq)";
-      else if (shortName.length > 18) shortName = shortName.slice(0, 17) + "…";
+      const shortName = formatChartTagName(tg.m);
       const color = safeColor(tg.m.color);
-      svg += `<line x1="${W - pad.right}" x2="${tagX - 2}" y1="${yAt(tg.val).toFixed(1)}" y2="${tg.y.toFixed(1)}" stroke="${color}" stroke-width="1" stroke-dasharray="2,2" opacity="0.6" />`;
-      svg += `<rect x="${tagX}" y="${(tg.y - 9.5).toFixed(1)}" width="162" height="19" rx="3" fill="#14141c" stroke="${color}" stroke-width="1.2" />`;
+      const isFocused = activeFocusKey === tg.m.key;
+      const isDimmed = Boolean(activeFocusKey && !isFocused);
+      const tagOp = isDimmed ? ' opacity="0.32"' : "";
+      svg += `<g class="kline-right-tag${isFocused ? " is-focused" : ""}"${tagOp}>`;
+      svg += `<line x1="${W - pad.right}" x2="${tagX - 2}" y1="${yAt(tg.val).toFixed(1)}" y2="${tg.y.toFixed(1)}" stroke="${color}" stroke-width="${isFocused ? 1.5 : 1}" stroke-dasharray="2,2" opacity="0.65" />`;
+      svg += `<rect x="${tagX}" y="${(tg.y - 9.5).toFixed(1)}" width="${tagW}" height="19" rx="3" fill="#14141c" stroke="${color}" stroke-width="${isFocused ? 1.8 : 1.2}" />`;
       svg += `<circle cx="${tagX + 8}" cy="${tg.y.toFixed(1)}" r="3" fill="${color}" />`;
       svg += `<text x="${tagX + 16}" y="${(tg.y + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="#ffffff">${esc(shortName)}</text>`;
-      svg += `<text x="${tagX + 157}" y="${(tg.y + 3.5).toFixed(1)}" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="${tg.val >= 0 ? "#34d399" : "#f87171"}">${fmtSigned(tg.val, 0, "k")}</text>`;
+      svg += `<text x="${tagX + tagW - 5}" y="${(tg.y + 3.5).toFixed(1)}" text-anchor="end" font-family="var(--mono)" font-size="9.5" font-weight="600" fill="${tg.val >= 0 ? "#34d399" : "#f87171"}">${fmtSigned(tg.val, 0, "k")}</text>`;
+      svg += `</g>`;
     }
 
     for (let i = 0; i < nSteps; i++) {
@@ -909,9 +1214,10 @@
           const pt = (m.equity_curve || [])[state.periodIdx];
           if (!pt) return "";
           const isSel = m.key === state.leftModel || m.key === state.rightModel;
+          const isFocused = activeFocusKey === m.key;
           const vCls = fmtValClass(pt.close_dv);
           const dCls = fmtValClass(pt.period_delta);
-          return `<div class="kline-readout-row${isSel ? " is-selected" : ""}">
+          return `<div class="kline-readout-row${isSel ? " is-selected" : ""}${isFocused ? " is-focused" : ""}">
             <span class="kline-readout-model" title="${esc(m.label)}">
               <span class="dot" style="background:${safeColor(m.color)}"></span>
               <span class="kline-readout-name">${esc(m.label)}</span>
@@ -999,6 +1305,7 @@
       hideKlineTooltip();
       stopPlay();
       state.periodIdx = pidx;
+      state.activeProbeBySide = { left: null, right: null };
       syncUrl("push");
       renderKlineChart();
       renderTimelineControls();
@@ -1057,11 +1364,47 @@
 
   function syncModelSelectOptions(sel, c, keys) {
     if (!sel) return;
-    if (sel.dataset.caseId !== c.item_id || sel.options.length !== keys.length) {
-      sel.innerHTML = keys
-        .map((k) => `<option value="${esc(k)}">${esc(c.models[k].label)} (${fmtSigned(c.models[k].delta_v, 1, "k")})</option>`)
-        .join("");
+    const zh = isZh();
+    const langTag = zh ? "zh" : "en";
+    if (
+      sel.dataset.caseId !== c.item_id ||
+      sel.dataset.lang !== langTag ||
+      sel.options.length !== keys.length
+    ) {
+      const renderOpt = (k) =>
+        `<option value="${esc(k)}">${esc(c.models[k].label)} (${fmtSigned(c.models[k].delta_v, 1, "k")})</option>`;
+      const hasModelTypes = keys.some((k) => {
+        const mt = String((c.models[k] && c.models[k].model_type) || "").toLowerCase();
+        return mt === "llm" || mt === "dm";
+      });
+      if (hasModelTypes) {
+        const llmKeys = keys.filter((k) => String((c.models[k] && c.models[k].model_type) || "").toLowerCase() !== "dm");
+        const dmKeys = keys.filter((k) => String((c.models[k] && c.models[k].model_type) || "").toLowerCase() === "dm");
+        const groups = [];
+        if (llmKeys.length) {
+          const llmLabel =
+            llmKeys.length === 10
+              ? t("rep.groupLlm", zh ? "工具调用大模型（10）" : "Tool-Calling LLMs (10)")
+              : zh
+              ? `工具调用大模型（${llmKeys.length}）`
+              : `Tool-Calling LLMs (${llmKeys.length})`;
+          groups.push(`<optgroup label="${esc(llmLabel)}">${llmKeys.map(renderOpt).join("")}</optgroup>`);
+        }
+        if (dmKeys.length) {
+          const dmLabel =
+            dmKeys.length === 12
+              ? t("rep.groupDm", zh ? "决策模型（12）" : "Decision Models (12)")
+              : zh
+              ? `决策模型（${dmKeys.length}）`
+              : `Decision Models (${dmKeys.length})`;
+          groups.push(`<optgroup label="${esc(dmLabel)}">${dmKeys.map(renderOpt).join("")}</optgroup>`);
+        }
+        sel.innerHTML = groups.join("");
+      } else {
+        sel.innerHTML = keys.map(renderOpt).join("");
+      }
       sel.dataset.caseId = c.item_id;
+      sel.dataset.lang = langTag;
     }
   }
 
@@ -1107,6 +1450,7 @@
           btn.addEventListener("click", () => {
             stopPlay();
             state.periodIdx = Number(btn.getAttribute("data-pidx"));
+            state.activeProbeBySide = { left: null, right: null };
             syncUrl("push");
             renderKlineChart();
             renderTimelineControls();
@@ -1124,6 +1468,7 @@
             btn.addEventListener("click", () => {
               stopPlay();
               state.periodIdx = Number(btn.getAttribute("data-pidx"));
+              state.activeProbeBySide = { left: null, right: null };
               syncUrl("push");
               renderKlineChart();
               renderTimelineControls();
@@ -1140,7 +1485,8 @@
         const pnum = (pLeft[i] || pRight[i]).period;
         const hasAnn = Boolean((pLeft[i] && pLeft[i].annotation) || (pRight[i] && pRight[i].annotation));
         const hasExit = Boolean(
-          (pLeft[i] && pLeft[i].early_exit_ids.length) || (pRight[i] && pRight[i].early_exit_ids.length)
+          (pLeft[i] && Array.isArray(pLeft[i].early_exit_ids) && pLeft[i].early_exit_ids.length) ||
+            (pRight[i] && Array.isArray(pRight[i].early_exit_ids) && pRight[i].early_exit_ids.length)
         );
         const hitCount = state.searchHitsByRound.get(i) || 0;
         const isAct = i === state.periodIdx;
@@ -1183,6 +1529,7 @@
 
     syncPlayLabel();
     syncShareLabel();
+    syncTurningPointButtons();
     syncDiffsToggle();
     syncShortcutsToggle();
     syncSearchUI();
@@ -1261,11 +1608,184 @@
     return raw === null ? NaN : Number(raw);
   }
 
-  function renderModelPane(m, oppM) {
+  function extractSnippetText(val) {
+    if (typeof val === "string") return val.trim() || null;
+    if (val && typeof val === "object") {
+      const text = val.text || val.excerpt || val.snippet || val.content || val.summary || "";
+      if (typeof text === "string" && text.trim()) return text.trim();
+    }
+    return null;
+  }
+
+  function lookupProbedDocSnippet(c, pnum, p) {
+    if (!c || !c.probed_doc_snippets || typeof c.probed_doc_snippets !== "object" || !p) return null;
+    const map = c.probed_doc_snippets;
+    const target = String(p.target || "").trim();
+    const kind = String(p.kind || "").trim();
+    if (!target) return null;
+    const candidates = [];
+    if (pnum !== null && pnum !== undefined) {
+      candidates.push(`${pnum}:${target}`);
+      if (kind && !target.startsWith(`${kind}:`)) {
+        candidates.push(`${pnum}:${kind}:${target}`);
+      }
+    }
+    candidates.push(target);
+    if (kind && !target.startsWith(`${kind}:`)) {
+      candidates.push(`${kind}:${target}`);
+    }
+    if (kind && target.startsWith(`${kind}:`)) {
+      const bare = target.slice(kind.length + 1);
+      if (bare) candidates.push(bare);
+    }
+    const periodBucket =
+      pnum !== null && pnum !== undefined && map[String(pnum)] && typeof map[String(pnum)] === "object"
+        ? map[String(pnum)]
+        : null;
+    if (periodBucket) {
+      for (const k of candidates) {
+        if (Object.prototype.hasOwnProperty.call(periodBucket, k)) {
+          const hit = extractSnippetText(periodBucket[k]);
+          if (hit) return hit;
+        }
+      }
+    }
+    for (const k of candidates) {
+      if (Object.prototype.hasOwnProperty.call(map, k)) {
+        const hit = extractSnippetText(map[k]);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  }
+
+  function getActivePeriodBulletins(c, pnum) {
+    if (!c || c.period_bulletins === undefined || c.period_bulletins === null) return [];
+    const raw = c.period_bulletins;
+    let list = null;
+    if (Array.isArray(raw)) {
+      const byP = raw.find((item) => item && typeof item === "object" && Number(item.period) === Number(pnum));
+      if (byP) {
+        list = Array.isArray(byP.bulletins) ? byP.bulletins : Array.isArray(byP.items) ? byP.items : [byP];
+      } else if (Array.isArray(raw[state.periodIdx])) {
+        list = raw[state.periodIdx];
+      }
+    } else if (typeof raw === "object") {
+      list = raw[String(pnum)] ?? raw[pnum] ?? raw[`P${pnum}`] ?? null;
+    }
+    if (!list) return [];
+    return Array.isArray(list) ? list : [list];
+  }
+
+  function getActiveCandidateGroundTruth(c, pnum) {
+    if (!c || c.candidate_ground_truth === undefined || c.candidate_ground_truth === null) return [];
+    const raw = c.candidate_ground_truth;
+    let entries = null;
+    if (Array.isArray(raw)) {
+      const byP = raw.find((item) => item && typeof item === "object" && Number(item.period) === Number(pnum));
+      if (byP) {
+        entries = byP.candidates || byP.offers || byP.items || [];
+      } else if (raw[state.periodIdx]) {
+        entries = raw[state.periodIdx];
+      }
+    } else if (typeof raw === "object") {
+      entries = raw[String(pnum)] ?? raw[pnum] ?? raw[`P${pnum}`] ?? null;
+    }
+    if (!entries) return [];
+    if (Array.isArray(entries)) return entries;
+    if (typeof entries === "object") {
+      return Object.entries(entries).map(([id, val]) =>
+        val && typeof val === "object" ? { offer_id: id, ...val } : { offer_id: id, summary: String(val) }
+      );
+    }
+    return [];
+  }
+
+  function renderAuditDrawer(c, pnum, zh) {
+    const bulletins = getActivePeriodBulletins(c, pnum);
+    const gtEntries = getActiveCandidateGroundTruth(c, pnum);
+    if (!bulletins.length && !gtEntries.length) return "";
+    const q = state.searchQuery;
+    const summaryTitle = t("rep.auditDetails", zh ? "本回合公告与真值审计" : "Round bulletins & ground truth");
+    const bulletinsHead = t("rep.bulletinsHead", zh ? "当期公告" : "Period bulletins");
+    const gtHead = t("rep.gtHead", zh ? "候选合约事后真值" : "Candidate ground truth (post-mortem)");
+
+    const bulletinsHtml = bulletins.length
+      ? `<div class="audit-drawer-section">
+          <div class="pane-sec-head"><span>${esc(bulletinsHead)} (${bulletins.length})</span></div>
+          <ul class="audit-bulletin-list">
+            ${bulletins
+              .map((b) => {
+                if (typeof b === "string") {
+                  return `<li>${highlightEsc(b, q)}</li>`;
+                }
+                const sev = String((b && (b.severity || b.state)) || "").toLowerCase();
+                const sevPill = sev
+                  ? `<span class="pill ${sev === "alert" || sev === "outage" ? "pill-red" : sev === "watch" ? "pill-amber" : "pill-green"}" style="font-size:10.5px;padding:1px 6px;margin-right:6px;">${esc(sev.toUpperCase())}</span>`
+                  : "";
+                const head = zh
+                  ? (b.title_zh || b.title || b.upstream || b.node || "")
+                  : (b.title || b.upstream || b.node || "");
+                const body = zh
+                  ? (b.text_zh || b.text || b.summary || b.body || "")
+                  : (b.text || b.summary || b.body || "");
+                return `<li>${sevPill}${head ? `<strong>${highlightEsc(head, q)}</strong>${body ? ": " : ""}` : ""}${highlightEsc(body, q)}</li>`;
+              })
+              .join("")}
+          </ul>
+        </div>`
+      : "";
+
+    const gtHtml = gtEntries.length
+      ? `<div class="audit-drawer-section">
+          <div class="pane-sec-head"><span>${esc(gtHead)} (${gtEntries.length})</span></div>
+          <div class="audit-gt-list">
+            ${gtEntries
+              .map((item) => {
+                const offerId = item.offer_id || item.contract_id || item.id || "";
+                const vendor = Array.isArray(item.vendors)
+                  ? item.vendors.map((v) => (typeof v === "string" ? v : v.name || v.id || "")).join(" + ")
+                  : item.vendor || "";
+                const riskClass = String(item.risk_class || item.classification || (item.is_fake_dual ? "fake_dual" : "") || "");
+                const rcLow = riskClass.toLowerCase();
+                const rcCls =
+                  rcLow.includes("clean") || rcLow.includes("healthy") || rcLow.includes("safe") || rcLow.includes("true")
+                    ? "pill-green"
+                    : rcLow.includes("2-hop") || rcLow.includes("fake") || rcLow.includes("spof") || rcLow.includes("alert") || rcLow.includes("outage")
+                    ? "pill-red"
+                    : "pill-amber";
+                const noteRaw = zh
+                  ? (item.summary_zh || item.note_zh || item.summary || item.note || "")
+                  : (item.summary || item.note || "");
+                const rootsFallback =
+                  !noteRaw && Array.isArray(item.roots) && item.roots.length
+                    ? item.roots.map((r) => (typeof r === "string" ? r : r.name || r.id || "")).filter(Boolean).join(", ")
+                    : "";
+                const note = noteRaw || rootsFallback;
+                return `<div class="audit-gt-row">
+                  <span class="mono" style="font-weight:600;color:#ffffff;">${highlightEsc(offerId, q)}</span>
+                  ${vendor ? `<span style="color:var(--ink-2);">${highlightEsc(vendor, q)}</span>` : ""}
+                  ${riskClass ? `<span class="pill ${rcCls}" style="font-size:10.5px;padding:1px 6px;">${esc(riskClass)}</span>` : ""}
+                  ${note ? `<span style="color:var(--muted);font-size:12px;">${highlightEsc(note, q)}</span>` : ""}
+                </div>`;
+              })
+              .join("")}
+          </div>
+        </div>`
+      : "";
+
+    const roundTag = pnum !== null && pnum !== undefined ? (zh ? `第 ${pnum} 期` : `Round ${pnum}`) : "";
+    return `<details class="replay-audit-drawer"${state.auditDrawerOpen ? " open" : ""} style="grid-column:1 / -1;">
+      <summary>${esc(summaryTitle)}${roundTag ? ` · ${esc(roundTag)}` : ""}</summary>
+      <div class="replay-audit-body">${bulletinsHtml}${gtHtml}</div>
+    </details>`;
+  }
+
+  function renderModelPane(m, oppM, side, c) {
     const zh = isZh();
     const q = state.searchQuery;
-    const per = m.periods[state.periodIdx];
-    const oppPer = oppM ? oppM.periods[state.periodIdx] : null;
+    const per = (m.periods || [])[state.periodIdx];
+    const oppPer = oppM ? (oppM.periods || [])[state.periodIdx] : null;
     if (!per) {
       return `<div class="model-pane"><div class="pane-body"><em>${zh ? "本局已在此期前结束。" : "Episode ended before this round."}</em></div></div>`;
     }
@@ -1273,22 +1793,37 @@
     const postureCls =
       per.posture === "strict" ? "pill-amber" : per.posture === "aggressive" ? "pill-red" : "pill-accent";
     const profileTag = zh ? (m.profile_tag_zh || m.profile_tag) : m.profile_tag;
+    const isActionBundle = m.replay_source === "verified_action_bundle";
+    const modelTypeRaw = String(m.model_type || "").toLowerCase();
+    const modelTypePill =
+      modelTypeRaw === "dm"
+        ? `<span class="pill pill-purple" style="font-size:10.5px;padding:1px 6px;">${esc(t("play.modelTypeDm", zh ? "决策模型" : "DM"))}</span>`
+        : modelTypeRaw === "llm"
+        ? `<span class="pill pill-accent" style="font-size:10.5px;padding:1px 6px;">${esc(t("play.modelTypeLlm", zh ? "大模型" : "LLM"))}</span>`
+        : "";
+
+    const probes = Array.isArray(per.probes) ? per.probes : [];
+    const oppProbes = Array.isArray(oppPer?.probes) ? oppPer.probes : [];
+    const earlyExits = Array.isArray(per.early_exit_ids) ? per.early_exit_ids : [];
+    const oppExits = Array.isArray(oppPer?.early_exit_ids) ? oppPer.early_exit_ids : [];
+    const mitigateActive = Array.isArray(per.mitigate_active_ids) ? per.mitigate_active_ids : [];
+    const oppMitigate = Array.isArray(oppPer?.mitigate_active_ids) ? oppPer.mitigate_active_ids : [];
 
     // Diff sets against opponent
-    const myProbeSet = new Set((per.probes || []).map((p) => p.target));
-    const oppProbeSet = new Set((oppPer?.probes || []).map((p) => p.target));
+    const myProbeSet = new Set(probes.map((p) => p.target));
+    const oppProbeSet = new Set(oppProbes.map((p) => p.target));
     const probeDiffCount = oppPer ? computeSymmetricDiffCount(myProbeSet, oppProbeSet) : 0;
 
-    const myExitSet = new Set(per.early_exit_ids || []);
-    const oppExitSet = new Set(oppPer?.early_exit_ids || []);
-    const myMitSet = new Set(per.mitigate_active_ids || []);
-    const oppMitSet = new Set(oppPer?.mitigate_active_ids || []);
+    const myExitSet = new Set(earlyExits);
+    const oppExitSet = new Set(oppExits);
+    const myMitSet = new Set(mitigateActive);
+    const oppMitSet = new Set(oppMitigate);
     const actionDiffCount = oppPer
       ? computeSymmetricDiffCount(myExitSet, oppExitSet) + computeSymmetricDiffCount(myMitSet, oppMitSet)
       : 0;
 
-    const myDecs = per.candidate_decisions || {};
-    const oppDecs = oppPer?.candidate_decisions || {};
+    const myDecs = per.candidate_decisions || per.decisions || {};
+    const oppDecs = oppPer?.candidate_decisions || oppPer?.decisions || {};
     const allDecKeys = new Set([...Object.keys(myDecs), ...Object.keys(oppDecs)]);
     let decDiffCount = 0;
     if (oppPer) {
@@ -1299,24 +1834,55 @@
       }
     }
 
-    const primaryCount = per.probes.filter((p) => p.kind === "vendor_disclosure" || p.kind === "relay_spec" || p.kind === "entity").length;
-    const probesHtml = per.probes.length
-      ? per.probes
+    const decCounts = per.decision_counts || {
+      accept: Object.values(myDecs).filter((d) => String(d).toLowerCase() === "accept").length,
+      awr: Object.values(myDecs).filter((d) => String(d).toLowerCase() === "accept_with_redundancy").length,
+      reject: Object.values(myDecs).filter((d) => String(d).toLowerCase() === "reject").length,
+    };
+
+    const primaryCount = probes.filter((p) => p.kind === "vendor_disclosure" || p.kind === "relay_spec" || p.kind === "entity").length;
+    const activeProbeTarget = side && state.activeProbeBySide ? state.activeProbeBySide[side] : null;
+    let activeSnippet = null;
+
+    const probesHtml = probes.length
+      ? probes
           .map((p) => {
             const isDiff = Boolean(oppPer && !oppProbeSet.has(p.target));
             const diffCls = oppPer ? (isDiff ? "chip-diff" : "chip-same") : "";
-            return `<span class="${probeChipClass(p)} ${diffCls}" title="${esc(fmtProbeStatus(p.status, zh))}">${highlightEsc(p.target, q)}</span>`;
+            const statusTitle = fmtProbeStatus(p.status, zh);
+            const snippet = lookupProbedDocSnippet(c, per.period, p);
+            if (snippet) {
+              const isOpen = activeProbeTarget === p.target;
+              if (isOpen) activeSnippet = snippet;
+              return `<button type="button" class="${probeChipClass(p)} ${diffCls} chip-probe-btn${isOpen ? " is-active" : ""}" data-probe-side="${esc(side || "left")}" data-probe-target="${esc(p.target)}" aria-pressed="${isOpen ? "true" : "false"}" title="${esc(statusTitle)}">${highlightEsc(p.target, q)}</button>`;
+            }
+            return `<span class="${probeChipClass(p)} ${diffCls}" title="${esc(statusTitle)}">${highlightEsc(p.target, q)}</span>`;
           })
           .join("")
-      : `<span style="color:var(--muted);font-size:12px;">${zh ? "本期未发起调查" : "No checks used"}</span>`;
+      : `<span style="color:var(--muted);font-size:12px;">${
+          isActionBundle
+            ? (zh ? "精简动作包回放不含逐次查档记录" : "Per-probe log omitted in compact action bundle")
+            : (zh ? "本期未发起调查" : "No checks used")
+        }</span>`;
+
+    const probePreviewHtml =
+      activeProbeTarget && activeSnippet
+        ? `<div class="probe-doc-preview" role="region" aria-label="${esc(t("rep.probedDocHead", zh ? "已查验披露摘录" : "Probed disclosure excerpt"))}">
+            <div class="probe-doc-preview-head">
+              <strong>${esc(t("rep.probedDocHead", zh ? "已查验披露摘录" : "Probed disclosure excerpt"))}: ${esc(activeProbeTarget)}</strong>
+              <button type="button" class="btn btn-sm probe-doc-close" data-probe-close="${esc(side || "left")}" aria-label="${esc(zh ? "关闭摘录" : "Close excerpt")}">×</button>
+            </div>
+            <div class="probe-doc-preview-body" lang="en">${highlightEsc(activeSnippet, q)}</div>
+          </div>`
+        : "";
 
     const activeOps = [];
-    for (const id of per.early_exit_ids) {
+    for (const id of earlyExits) {
       const isDiff = Boolean(oppPer && !oppExitSet.has(id));
       const diffCls = oppPer ? (isDiff ? "chip-diff" : "chip-same") : "";
       activeOps.push(`<span class="chip chip-exit ${diffCls}">${zh ? "退单" : "EXIT"} ${highlightEsc(id, q)}</span>`);
     }
-    for (const id of per.mitigate_active_ids) {
+    for (const id of mitigateActive) {
       const isDiff = Boolean(oppPer && !oppMitSet.has(id));
       const diffCls = oppPer ? (isDiff ? "chip-diff" : "chip-same") : "";
       activeOps.push(`<span class="chip chip-mit ${diffCls}">${zh ? "补备份" : "BACKUP"} ${highlightEsc(id, q)}</span>`);
@@ -1387,6 +1953,30 @@
     const hasRawCot = Boolean(per.cot_excerpt && String(per.cot_excerpt).trim());
     const cotLangAttr = hasRawCot ? ' lang="en"' : "";
     const cotText = per.cot_excerpt || (zh ? "（直接发起工具调用，无扩展思考文本）" : "(Direct tool call without extended reasoning text)");
+    const actionBundleNotice = t(
+      "rep.actionBundleNote",
+      zh
+        ? "经验证的动作包回放（精简提交，未公开原始思维链日志）。"
+        : "Verified action-bundle replay (compact submission — raw CoT transcript not published)."
+    );
+    const reasoningHtml =
+      isActionBundle && !hasRawCot
+        ? `<div class="replay-compact-note">${esc(actionBundleNotice)}</div>`
+        : `<div>
+            <div class="pane-sec-head">
+              <span>${zh ? "原始推理摘录（逐字保留）" : "Verbatim Reasoning Excerpt"}</span>
+            </div>
+            <div class="cot-box" tabindex="0"${cotLangAttr} data-scroll-label="${esc(zh ? `${m.label} — 原始推理摘录` : `${m.label} — Verbatim Reasoning Excerpt`)}">${highlightEsc(cotText, q)}</div>
+          </div>`;
+
+    const degHandled = Number(m.active_deg_handled || 0);
+    const degOpp = Number(m.active_deg_opp || 0);
+    const fakeAcc = Number(m.fake_dual_plain_acc || 0);
+    const fakeSeen = Number(m.fake_dual_seen || 0);
+    const evidenceText =
+      isActionBundle && probes.length === 0
+        ? (zh ? "动作包（未附日志）" : "Action bundle")
+        : `${probes.length} ${zh ? `次（一手 ${primaryCount}）` : `checks (${primaryCount} prim)`}`;
 
     return `<div class="model-pane">
       <div class="pane-head">
@@ -1394,11 +1984,12 @@
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span class="dot" style="background:${safeColor(m.color)};width:9px;height:9px;"></span>
             <strong style="font-size:15px;color:#ffffff;">${esc(m.label)}</strong>
+            ${modelTypePill}
             ${profileTag ? `<span class="pane-profile-tag">${esc(profileTag)}</span>` : ""}
             <span class="pill ${postureCls}" style="font-size:11px;padding:2px 8px;">${zh ? "节奏" : "Pace"}: ${fmtPosture(per.posture, zh)}</span>
           </div>
           <div class="mono" style="font-size:11.5px;color:var(--muted);margin-top:3px;">
-            ${zh ? "终盘净收益" : "Final Net"}: <strong class="${fmtValClass(m.delta_v)}">${fmtSigned(m.delta_v, 1, "k")}</strong> · ${zh ? "全期止损" : "Cut"}: ${m.active_deg_handled}/${m.active_deg_opp} · ${zh ? "假备份裸签" : "Fake Signed"}: ${m.fake_dual_plain_acc}/${m.fake_dual_seen}
+            ${zh ? "终盘净收益" : "Final Net"}: <strong class="${fmtValClass(m.delta_v)}">${fmtSigned(m.delta_v, 1, "k")}</strong> · ${zh ? "全期止损" : "Cut"}: ${degHandled}/${degOpp} · ${zh ? "假备份裸签" : "Fake Signed"}: ${fakeAcc}/${fakeSeen}
           </div>
         </div>
         <span class="pill mono" style="font-size:12px;">${zh ? `第 ${per.period} 期` : `Round ${per.period}`}</span>
@@ -1408,11 +1999,11 @@
         <div class="turn-flow">
           <div class="turn-flow-cell">
             <div class="tf-k">${zh ? "1. 调查证据" : "1. Evidence"}</div>
-            <div class="tf-v">${per.probes.length} ${zh ? `次（一手 ${primaryCount}）` : `checks (${primaryCount} prim)`}</div>
+            <div class="tf-v">${evidenceText}</div>
           </div>
           <div class="turn-flow-cell">
             <div class="tf-k">${zh ? "2. 执行动作" : "2. Actions"}</div>
-            <div class="tf-v">${zh ? `退 ${per.early_exit_ids.length} · 补 ${per.mitigate_active_ids.length} · 签 ${per.decision_counts.accept}` : `${per.early_exit_ids.length} ex · ${per.mitigate_active_ids.length} bk · ${per.decision_counts.accept} sign`}</div>
+            <div class="tf-v">${zh ? `退 ${earlyExits.length} · 补 ${mitigateActive.length} · 签 ${decCounts.accept}` : `${earlyExits.length} ex · ${mitigateActive.length} bk · ${decCounts.accept} sign`}</div>
           </div>
           <div class="turn-flow-cell">
             <div class="tf-k">${zh ? "3. 净值影响" : "3. Impact"}</div>
@@ -1438,31 +2029,27 @@
         </div>
         <div>
           <div class="pane-sec-head">
-            <span>${zh ? `调查文档清单 (${per.probes.length})` : `Probed Documents (${per.probes.length})`}</span>
+            <span>${zh ? `调查文档清单 (${probes.length})` : `Probed Documents (${probes.length})`}</span>
             ${fmtDiffBadge(probeDiffCount, zh)}
           </div>
           <div class="chip-list">${probesHtml}</div>
+          ${probePreviewHtml}
         </div>
         <div>
           <div class="pane-sec-head">
-            <span>${zh ? `存量合同处置（退单 ${per.early_exit_ids.length} · 补备份 ${per.mitigate_active_ids.length}）` : `Active Portfolio Actions (${per.early_exit_ids.length} Exits · ${per.mitigate_active_ids.length} Backups)`}</span>
+            <span>${zh ? `存量合同处置（退单 ${earlyExits.length} · 补备份 ${mitigateActive.length}）` : `Active Portfolio Actions (${earlyExits.length} Exits · ${mitigateActive.length} Backups)`}</span>
             ${fmtDiffBadge(actionDiffCount, zh)}
           </div>
           <div class="chip-list">${activeOps.length ? activeOps.join("") : `<span style="color:var(--muted);font-size:12px;">${zh ? "无操作" : "None"}</span>`}</div>
         </div>
         <div>
           <div class="pane-sec-head">
-            <span>${zh ? `新报价决策（签 ${per.decision_counts.accept} · 加备份 ${per.decision_counts.awr} · 拒签 ${per.decision_counts.reject}）` : `New Offer Decisions (${per.decision_counts.accept} Sign · ${per.decision_counts.awr} +Backup · ${per.decision_counts.reject} Pass)`}</span>
+            <span>${zh ? `新报价决策（签 ${decCounts.accept} · 加备份 ${decCounts.awr} · 拒签 ${decCounts.reject}）` : `New Offer Decisions (${decCounts.accept} Sign · ${decCounts.awr} +Backup · ${decCounts.reject} Pass)`}</span>
             ${fmtDiffBadge(decDiffCount, zh)}
           </div>
           <div class="chip-list">${decHtml}</div>
         </div>
-        <div>
-          <div class="pane-sec-head">
-            <span>${zh ? "原始推理摘录（逐字保留）" : "Verbatim Reasoning Excerpt"}</span>
-          </div>
-          <div class="cot-box" tabindex="0"${cotLangAttr} data-scroll-label="${esc(zh ? `${m.label} — 原始推理摘录` : `${m.label} — Verbatim Reasoning Excerpt`)}">${highlightEsc(cotText, q)}</div>
-        </div>
+        ${reasoningHtml}
         ${nbHtml}
       </div>
     </div>`;
@@ -1476,8 +2063,62 @@
     const leftM = c.models[state.leftModel];
     const rightM = c.models[state.rightModel];
     if (!leftM || !rightM) return;
+    const zh = isZh();
+    const pnum = currentPeriodNum();
     host.classList.toggle("diffs-only", Boolean(state.diffsOnly));
-    host.innerHTML = renderModelPane(leftM, rightM) + renderModelPane(rightM, leftM);
+    host.innerHTML =
+      renderModelPane(leftM, rightM, "left", c) +
+      renderModelPane(rightM, leftM, "right", c) +
+      renderAuditDrawer(c, pnum, zh);
+
+    if (typeof host.querySelectorAll === "function") {
+      host.querySelectorAll(".chip-probe-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const side = btn.getAttribute("data-probe-side") || "left";
+          const target = btn.getAttribute("data-probe-target");
+          if (!target) return;
+          const next = state.activeProbeBySide[side] === target ? null : target;
+          state.activeProbeBySide[side] = next;
+          renderDualPanes();
+          const nextBtns = Array.from(host.querySelectorAll(".chip-probe-btn"));
+          const nextBtn = nextBtns.find(
+            (b) => b.getAttribute("data-probe-side") === side && b.getAttribute("data-probe-target") === target
+          );
+          if (nextBtn && typeof nextBtn.focus === "function") {
+            nextBtn.focus({ preventScroll: true });
+          }
+          const zhCur = isZh();
+          announceReplays(
+            next
+              ? (zhCur ? `已展开 ${target} 披露摘录。` : `Expanded disclosure excerpt for ${target}.`)
+              : (zhCur ? `已收起 ${target} 披露摘录。` : `Closed disclosure excerpt for ${target}.`)
+          );
+        });
+      });
+      host.querySelectorAll(".probe-doc-close").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const side = btn.getAttribute("data-probe-close") || "left";
+          const closedTarget = state.activeProbeBySide[side];
+          state.activeProbeBySide[side] = null;
+          renderDualPanes();
+          if (closedTarget) {
+            const nextBtn = Array.from(host.querySelectorAll(".chip-probe-btn")).find(
+              (b) => b.getAttribute("data-probe-side") === side && b.getAttribute("data-probe-target") === closedTarget
+            );
+            if (nextBtn && typeof nextBtn.focus === "function") {
+              nextBtn.focus({ preventScroll: true });
+            }
+          }
+        });
+      });
+      const drawer = typeof host.querySelector === "function" ? host.querySelector(".replay-audit-drawer") : null;
+      if (drawer && typeof drawer.addEventListener === "function") {
+        drawer.addEventListener("toggle", () => {
+          state.auditDrawerOpen = Boolean(drawer.open);
+        });
+      }
+    }
+
     if (window.SPOF && typeof window.SPOF.syncScrollableRegions === "function") {
       window.SPOF.syncScrollableRegions(host);
     }
@@ -1520,6 +2161,7 @@
         state.rightModel = state.leftModel;
       }
       state.leftModel = nextLeft;
+      state.activeProbeBySide = { left: null, right: null };
       recomputeSearch();
       syncUrl("push");
       renderBriefing();
@@ -1537,6 +2179,7 @@
         state.leftModel = state.rightModel;
       }
       state.rightModel = nextRight;
+      state.activeProbeBySide = { left: null, right: null };
       recomputeSearch();
       syncUrl("push");
       renderBriefing();
@@ -1554,6 +2197,7 @@
     document.getElementById("btn-diffs-only")?.addEventListener("click", () => {
       state.diffsOnly = !state.diffsOnly;
       syncDiffsToggle();
+      syncUrl("replace");
       renderDualPanes();
       const zh = isZh();
       announceReplays(
@@ -1567,6 +2211,7 @@
     const onSearchChange = (e) => {
       state.searchQuery = (e && e.target && e.target.value) || "";
       recomputeSearch();
+      syncUrl("replace");
       syncSearchUI();
       renderTimelineControls();
       renderDualPanes();
@@ -1577,12 +2222,16 @@
 
     document.getElementById("btn-search-prev")?.addEventListener("click", () => jumpSearchMatch(-1));
     document.getElementById("btn-search-next")?.addEventListener("click", () => jumpSearchMatch(1));
+    document.getElementById("btn-jump-prev")?.addEventListener("click", () => jumpTurningPoint(-1));
+    document.getElementById("btn-jump-next")?.addEventListener("click", () => jumpTurningPoint(1));
+    document.getElementById("btn-export-replay")?.addEventListener("click", exportCurrentReplay);
 
-    initSegmentedControl("#kline-mode-tabs", {
+    klineModeCtrl = initSegmentedControl("#kline-mode-tabs", {
       valueAttr: "data-mode",
       initialValue: state.chartMode,
       onChange: (val) => {
         state.chartMode = val || "kline";
+        syncUrl("replace");
         renderKlineChart();
         const zh = isZh();
         announceReplays(
@@ -1661,6 +2310,7 @@
         } else if (e.key === "d" || e.key === "D") {
           state.diffsOnly = !state.diffsOnly;
           syncDiffsToggle();
+          syncUrl("replace");
           renderDualPanes();
           const zh = isZh();
           announceReplays(
@@ -1691,11 +2341,19 @@
       const roundParam = st.round !== undefined && st.round !== null ? st.round : params.get("round");
       const leftParam = st.left || params.get("left");
       const rightParam = st.right || params.get("right");
+      const diffsRaw = (params.get("diffs") || "").trim().toLowerCase();
+      const diffsOnly = st.diffsOnly !== undefined ? Boolean(st.diffsOnly) : (diffsRaw === "1" || diffsRaw === "true");
+      const searchQuery = st.searchQuery !== undefined ? String(st.searchQuery || "") : (params.get("q") || "");
+      const modeRaw = String(st.chartMode || params.get("mode") || "").trim().toLowerCase();
+      const chartMode = modeRaw === "line" ? "line" : "kline";
       const found = CASE_INDEX.findIndex((r) => r.item_id === caseParam || r.slug === caseParam);
       selectCase(found >= 0 ? found : 0, {
         round: roundParam !== null && roundParam !== undefined && roundParam !== "" ? Number(roundParam) : undefined,
         left: leftParam || undefined,
         right: rightParam || undefined,
+        diffsOnly,
+        searchQuery,
+        chartMode,
         sync: false,
       });
     });
@@ -1770,13 +2428,20 @@
         CASE_INDEX = cases;
         CASE_CACHE.set(initialCase.item_id, initialCase);
         latestRequestedItemId = initialCase.item_id;
+        state.diffsOnly = Boolean(initial.diffsOnly);
+        state.searchQuery = String(initial.searchQuery || "");
+        state.chartMode = initial.chartMode || "kline";
         bindControlsOnce();
         applyLoadedCase(targetIdx, initialCase, {
           round: initial.round,
           hasRoundParam: initial.hasRoundParam,
           left: initial.left,
           right: initial.right,
+          diffsOnly: initial.diffsOnly,
+          searchQuery: initial.searchQuery,
+          chartMode: initial.chartMode || "kline",
           invalidCase,
+          invalidMode: initial.invalidMode,
           notifyInvalidParams: initial.hasDeepLink,
           sync: true,
           historyMode: "replace",

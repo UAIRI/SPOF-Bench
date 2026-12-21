@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BUILD_SCRIPT = REPO_ROOT / "scripts" / "build_site_data.py"
 SITE_DIR = REPO_ROOT / "site"
@@ -21,10 +23,26 @@ LEADERBOARD_JSON_PATH = REPO_ROOT / "results" / "leaderboard_v0.7.json"
 REGISTRY_JSON_PATH = REPO_ROOT / "results" / "model_registry.json"
 REPLAYS_DATA_PATH = DATA_DIR / "replays_data.json"
 REPLAYS_DIR = DATA_DIR / "replays"
+COMMON_JS_PATH = SITE_DIR / "assets" / "common.js"
 I18N_JS_PATH = SITE_DIR / "assets" / "i18n.js"
+REPLAYS_JS_PATH = SITE_DIR / "assets" / "replays.js"
 INDEX_HTML_PATH = SITE_DIR / "index.html"
 REPLAYS_HTML_PATH = SITE_DIR / "replays.html"
 LLMS_FULL_PATH = SITE_DIR / "llms-full.txt"
+JSC_BINARY = Path(
+    "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"
+)
+
+
+def _find_js_runtime() -> tuple[str, str] | None:
+    node = shutil.which("node")
+    if node:
+        return ("node", node)
+    if JSC_BINARY.is_file():
+        return ("jsc", str(JSC_BINARY))
+    return None
+
+
 README_FILES = [
     REPO_ROOT / "README.md",
     REPO_ROOT / "README.zh-CN.md",
@@ -395,9 +413,12 @@ def test_readmes_llms_full_and_builder_have_no_stale_model_or_test_counts() -> N
         )
 
     replays_bundle = _load_json(REPLAYS_DATA_PATH)
-    replays_llm_count = len(replays_bundle["replays"][0]["models"])
+    replays_model_count = len(replays_bundle["replays"][0]["models"])
     replays_html = REPLAYS_HTML_PATH.read_text(encoding="utf-8")
-    assert f"{replays_llm_count} tool-calling LLMs" in replays_html
+    if replays_model_count < total_models:
+        assert f"{replays_model_count} tool-calling LLMs" in replays_html
+    else:
+        assert replays_model_count == total_models
     assert f"{total_models}-model" in replays_html
     assert f"{total_models} verified models" in replays_html
     assert "6 tool-calling LLMs" not in replays_html
@@ -562,3 +583,748 @@ def test_no_shell_expanded_currency_in_model_copy() -> None:
         assert token in ds1214["summary_zh"], (
             f"deepseek-v4.1-flash-1214 summary_zh missing {token}"
         )
+
+
+def test_i18n_phase4_track2_and_play_replays_keys_parity(tmp_path: Path) -> None:
+    """Verify 100% EN/ZH key parity in i18n.js, v0.8 waitlist framing for Track 2, and all Phase 4 keys."""
+    runtime = _find_js_runtime()
+    if runtime is None:
+        pytest.skip("Neither Node.js nor JavaScriptCore runtime is available")
+    _kind, binary = runtime
+
+    i18n_src = I18N_JS_PATH.read_text(encoding="utf-8")
+    driver = f"""
+const __emit = typeof print === "function" ? print : console.log;
+globalThis.document = {{
+  documentElement: {{ lang: "en" }},
+  addEventListener() {{}},
+  querySelector() {{ return null; }},
+  querySelectorAll() {{ return []; }},
+}};
+globalThis.window = {{
+  document: globalThis.document,
+  location: {{ href: "https://spof-bench.uairi.org/", pathname: "/", search: "", hash: "" }},
+  localStorage: {{ getItem() {{ return null; }}, setItem() {{}} }},
+}};
+globalThis.URLSearchParams = class URLSearchParams {{ get() {{ return null; }} }};
+{i18n_src}
+const en = window.SPOF_I18N.DICT.en;
+const zh = window.SPOF_I18N.DICT.zh;
+const enKeys = Object.keys(en).sort();
+const zhKeys = Object.keys(zh).sort();
+const onlyEn = enKeys.filter((k) => !Object.prototype.hasOwnProperty.call(zh, k));
+const onlyZh = zhKeys.filter((k) => !Object.prototype.hasOwnProperty.call(en, k));
+__emit(JSON.stringify({{ onlyEn, onlyZh, en, zh }}));
+"""
+    script_path = tmp_path / "i18n_phase4.js"
+    script_path.write_text(driver, encoding="utf-8")
+    proc = subprocess.run([binary, str(script_path)], capture_output=True, text=True)
+    assert proc.returncode == 0, f"i18n check failed:\n{proc.stderr}\n{proc.stdout}"
+    out = json.loads([ln for ln in proc.stdout.splitlines() if ln.strip()][-1])
+
+    assert out["onlyEn"] == [], f"EN-only keys: {out['onlyEn']}"
+    assert out["onlyZh"] == [], f"ZH-only keys: {out['onlyZh']}"
+
+    en = out["en"]
+    zh = out["zh"]
+
+    # Track 2 transparently framed as Planned for v0.8 / waitlist
+    assert "v0.8" in en["sub.tr2.t"] and "planned" in en["sub.tr2.t"].lower()
+    assert "v0.8" in en["sub.tr2.d"] and "waitlist" in en["sub.tr2.d"].lower()
+    assert "waitlist" in en["sub.tr2.cta"].lower()
+    assert "v0.8" in zh["sub.tr2.t"]
+    assert "v0.8" in zh["sub.tr2.d"] and "候补" in zh["sub.tr2.d"]
+    assert "候补" in zh["sub.tr2.cta"]
+
+    expected_pairs = {
+        "est.warnCacheGtIn": (
+            "Cache price exceeds input price; check provider pricing.",
+            "缓存单价高于输入单价，请核对服务商定价。",
+        ),
+        "est.profileSynced": (
+            "Updated cache hit rate to profile default.",
+            "已将缓存命中率同步为该档位默认值。",
+        ),
+        "play.realDvLabel": (
+            "Counterfactual ΔV (1,500-runoff)",
+            "反事实 ΔV（1,500 次估值）",
+        ),
+        "play.modelTypeLlm": ("LLM", "大模型"),
+        "play.modelTypeDm": ("DM", "决策模型"),
+        "play.viewReport": ("Report", "报告"),
+        "play.viewReplay": ("Replay", "回放"),
+        "rep.jumpPrev": ("Prev turning point", "上一转折点"),
+        "rep.jumpNext": ("Next turning point", "下一转折点"),
+        "rep.exportJson": ("Export JSON", "导出 JSON"),
+        "rep.actionBundleNote": (
+            "Verified action-bundle replay (compact submission — raw CoT transcript not published).",
+            "经验证的动作包回放（精简提交，未公开原始思维链日志）。",
+        ),
+        "rep.auditDetails": (
+            "Round bulletins & ground truth",
+            "本回合公告与真值审计",
+        ),
+        "rep.bulletinsHead": ("Period bulletins", "当期公告"),
+        "rep.gtHead": ("Candidate ground truth (post-mortem)", "候选合约事后真值"),
+        "rep.probedDocHead": ("Probed disclosure excerpt", "已查验披露摘录"),
+        "rep.groupLlm": ("Tool-Calling LLMs (10)", "工具调用大模型（10）"),
+        "rep.groupDm": ("Decision Models (12)", "决策模型（12）"),
+    }
+    for key, (exp_en, exp_zh) in expected_pairs.items():
+        assert en.get(key) == exp_en, f"EN mismatch for {key}: {en.get(key)!r}"
+        assert zh.get(key) == exp_zh, f"ZH mismatch for {key}: {zh.get(key)!r}"
+
+
+def test_replays_js_phase4_22_models_toolbar_legend_url_audit_and_labels(
+    tmp_path: Path,
+) -> None:
+    """Verify replays.js Phase 4 UI features end-to-end under Node/JSC with 22 models & audit metadata."""
+    runtime = _find_js_runtime()
+    if runtime is None:
+        pytest.skip("Neither Node.js nor JavaScriptCore runtime is available")
+    _kind, binary = runtime
+
+    llm_specs = [
+        ("gemini-4-neon", "Gemini 4 Neon (Med)", "#f472b6", "full_transcript", 724.0),
+        (
+            "claude-opus-5.5",
+            "Claude Opus 5.5 (Med)",
+            "#d97757",
+            "full_transcript",
+            735.0,
+        ),
+        ("qwen4-max", "Qwen4-Max", "#60a5fa", "full_transcript", 895.9),
+        (
+            "deepseek-v4.1-flash-isoquant",
+            "DeepSeek-V4.1-Flash-1017 (isoquant)",
+            "#f59e0b",
+            "full_transcript",
+            312.2,
+        ),
+        (
+            "gpt-6.3-astra",
+            "GPT-6.3-Astra (Med)",
+            "#a3e635",
+            "full_transcript",
+            717.1,
+        ),
+        ("glm-5.4", "GLM-5.4 (high)", "#34d399", "full_transcript", -112.7),
+        ("qwen4-35b-a3b", "Qwen4-35B-A3B", "#a78bfa", "full_transcript", 314.4),
+        ("qwen-max", "Qwen-Max (non-R)", "#f87171", "full_transcript", -155.6),
+        (
+            "meta-muse-ember-1.1",
+            "Meta Muse Ember 1.1",
+            "#38bdf8",
+            "verified_action_bundle",
+            510.0,
+        ),
+        (
+            "deepseek-v4.1-flash-1214",
+            "DeepSeek-V4.1-Flash-1214",
+            "#fb923c",
+            "verified_action_bundle",
+            490.0,
+        ),
+    ]
+    dm_specs = [
+        ("pplx-decider-v1.2-dm", "Perplexity Decider V1.2", "#20b8cd", 650.0),
+        ("clef-2-dm", "Clef 2", "#f38020", 410.0),
+        ("drex-max-v2-dm", "Drex Max V2", "#facc15", 380.0),
+        ("drex-max-finance-dm", "Drex Max Finance", "#eab308", 350.0),
+        ("liquid-d1.3-ultra-dm", "Liquid d1.3-ultra", "#818cf8", 320.0),
+        ("gemini-decision-2-dm", "Gemini Decision 2", "#60a5fa", 290.0),
+        ("clef-flash-dm", "Clef Flash", "#fb923c", 260.0),
+        ("gemini-decision-1-dm", "Gemini Decision 1", "#93c5fd", 210.0),
+        ("jev-1.14.0-dm", "Jev-1.14.0", "#38bdf8", 180.0),
+        ("jev-1.13.0-dm", "Jev-1.13.0", "#0ea5e9", 140.0),
+        ("ms-decision-1.1-dm", "Microsoft-Decision-1.1", "#a3e635", 100.0),
+        ("gpt-6-luna-decisions-dm", "GPT-6 Luna Decisions", "#e2e8f0", 50.0),
+    ]
+
+    def _mk_periods(
+        is_bundle: bool, key: str
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        curve = []
+        periods = []
+        for idx, pnum in enumerate([11, 12, 13, 14, 15]):
+            curve.append(
+                {
+                    "period": pnum,
+                    "open_dv": idx * 40.0,
+                    "close_dv": (idx + 1) * 40.0,
+                    "period_delta": 40.0,
+                    "cash": 1100.0 + idx * 50.0,
+                    "active_count": 15 + idx,
+                    "reputation": 0.85,
+                }
+            )
+            per: dict[str, Any] = {
+                "period": pnum,
+                "posture": "balanced",
+                "probes": []
+                if is_bundle
+                else [
+                    {
+                        "target": "vendor_disclosure:V06",
+                        "kind": "vendor_disclosure",
+                        "status": "ok",
+                    }
+                ],
+                "early_exit_ids": ["C_12_02"]
+                if pnum == 15 and key == "qwen4-max"
+                else [],
+                "mitigate_active_ids": [],
+                "candidate_decisions": {
+                    f"C_{pnum}_00": "accept",
+                    f"C_{pnum}_01": "reject",
+                },
+                "decision_counts": {"accept": 1, "awr": 0, "reject": 1},
+                "cot_excerpt": "" if is_bundle else f"Checking Halcyon on round {pnum}",
+                "notebook_excerpt": "",
+            }
+            if key == "qwen4-max" and pnum in (12, 15):
+                per["annotation"] = {
+                    "type": "success",
+                    "badge": f"Turning point R{pnum}",
+                    "badge_zh": f"第 {pnum} 期转折点",
+                    "note": f"Key move in round {pnum}.",
+                    "note_zh": f"第 {pnum} 期关键动作。",
+                }
+            periods.append(per)
+        return curve, periods
+
+    models_map: dict[str, Any] = {}
+    for key, label, color, src_kind, dv in llm_specs:
+        curve, periods = _mk_periods(src_kind == "verified_action_bundle", key)
+        curve[-1]["close_dv"] = dv
+        models_map[key] = {
+            "key": key,
+            "label": label,
+            "color": color,
+            "model_type": "llm",
+            "replay_source": src_kind,
+            "delta_v": dv,
+            "early_exits": 1,
+            "active_mitigations": 0,
+            "active_deg_handled": 1,
+            "active_deg_opp": 2,
+            "fake_dual_plain_acc": 0,
+            "fake_dual_seen": 2,
+            "equity_curve": curve,
+            "periods": periods,
+        }
+    for key, label, color, dv in dm_specs:
+        curve, periods = _mk_periods(True, key)
+        curve[-1]["close_dv"] = dv
+        models_map[key] = {
+            "key": key,
+            "label": label,
+            "color": color,
+            "model_type": "dm",
+            "replay_source": "verified_action_bundle",
+            "delta_v": dv,
+            "early_exits": 0,
+            "active_mitigations": 1,
+            "active_deg_handled": 1,
+            "active_deg_opp": 2,
+            "fake_dual_plain_acc": 0,
+            "fake_dual_seen": 2,
+            "equity_curve": curve,
+            "periods": periods,
+        }
+
+    mock_case = {
+        "item_id": "CORE_V07_004_D2_BASE",
+        "slug": "batch-early-exit-degraded-root",
+        "featured_period": 12,
+        "title": "Phase 4 Test Case",
+        "title_zh": "第四阶段测试案例",
+        "category": "1-Hop",
+        "category_zh": "一层穿透",
+        "headline": "Headline",
+        "headline_zh": "摘要",
+        "featured_pair": ["qwen4-max", "pplx-decider-v1.2-dm"],
+        "tier": "D2",
+        "cold_triage": False,
+        "start_period": 11,
+        "initial_cash": 1000,
+        "initial_active": 15,
+        "stressed_nodes": [],
+        "do_nothing_delta_v": -200.0,
+        "fair_ref_delta_v": 200.0,
+        "full_ref_delta_v": 600.0,
+        "period_bulletins": {
+            "12": [
+                {
+                    "title": "Halcyon-Cert-Authority",
+                    "severity": "alert",
+                    "text": "Primary cert root outage active.",
+                }
+            ],
+            "15": ["Granite-Compute-Mesh degraded in round 15."],
+        },
+        "candidate_ground_truth": {
+            "12": [
+                {
+                    "offer_id": "C_12_00",
+                    "vendor": "Slate-Broker",
+                    "risk_class": "clean",
+                    "summary": "Independent healthy upstream.",
+                },
+                {
+                    "offer_id": "C_12_01",
+                    "vendor": "Marrow + Lichen",
+                    "risk_class": "1-hop",
+                    "summary": "Shared Halcyon SPOF.",
+                },
+            ],
+            "15": [
+                {
+                    "offer_id": "C_15_00",
+                    "vendor": "Quartz-Metric",
+                    "risk_class": "clean",
+                    "summary": "Healthy root.",
+                }
+            ],
+        },
+        "probed_doc_snippets": {
+            "vendor_disclosure:V06": "Slate-Broker settles all live traffic via Juniper-Time-Sync (U05)."
+        },
+        "models": models_map,
+    }
+    mock_index = {
+        "version": "v0.7.0",
+        "cases": [
+            {
+                "item_id": "CORE_V07_004_D2_BASE",
+                "slug": "batch-early-exit-degraded-root",
+                "title": "Phase 4 Test Case",
+                "title_zh": "第四阶段测试案例",
+                "tier": "D2",
+                "cold_triage": False,
+                "min_delta_v": -155.6,
+                "max_delta_v": 895.9,
+            }
+        ],
+    }
+
+    bundle_json = json.dumps(
+        COMMON_JS_PATH.read_text(encoding="utf-8")
+        + "\n"
+        + I18N_JS_PATH.read_text(encoding="utf-8")
+        + "\n"
+        + REPLAYS_JS_PATH.read_text(encoding="utf-8")
+    )
+
+    driver = f"""
+const __emit = typeof print === "function" ? print : console.log;
+if (typeof globalThis.console === "undefined") {{
+  globalThis.console = {{ log: __emit, error: __emit, warn: __emit }};
+}}
+if (typeof globalThis.setTimeout === "undefined") {{
+  globalThis.setTimeout = (fn) => {{ Promise.resolve().then(fn); return 0; }};
+}}
+if (typeof globalThis.clearTimeout === "undefined") globalThis.clearTimeout = () => {{}};
+if (typeof globalThis.setInterval === "undefined") globalThis.setInterval = () => 1;
+if (typeof globalThis.clearInterval === "undefined") globalThis.clearInterval = () => {{}};
+if (typeof globalThis.CustomEvent === "undefined") {{
+  globalThis.CustomEvent = class CustomEvent {{
+    constructor(type, init) {{ this.type = type; this.detail = init && init.detail; }}
+  }};
+}}
+globalThis.URLSearchParams = class URLSearchParams {{
+  constructor(search = "") {{
+    this._entries = [];
+    const s = String(search || "").replace(/^\\?/, "");
+    if (s) {{
+      for (const part of s.split("&")) {{
+        if (!part) continue;
+        const eq = part.indexOf("=");
+        const k = decodeURIComponent(eq >= 0 ? part.slice(0, eq) : part);
+        const v = eq >= 0 ? decodeURIComponent(part.slice(eq + 1)) : "";
+        this._entries.push([k, v]);
+      }}
+    }}
+  }}
+  has(k) {{ return this._entries.some(([ek]) => ek === k); }}
+  get(k) {{ const h = this._entries.find(([ek]) => ek === k); return h ? h[1] : null; }}
+  set(k, v) {{
+    const key = String(k), val = String(v);
+    const i = this._entries.findIndex(([ek]) => ek === key);
+    if (i >= 0) {{ this._entries[i][1] = val; this._entries = this._entries.filter(([ek], j) => j === i || ek !== key); }}
+    else this._entries.push([key, val]);
+  }}
+  delete(k) {{ this._entries = this._entries.filter(([ek]) => ek !== String(k)); }}
+  toString() {{ return this._entries.map(([k, v]) => `${{encodeURIComponent(k)}}=${{encodeURIComponent(v)}}`).join("&"); }}
+}};
+const blobRecords = [];
+globalThis.Blob = class Blob {{
+  constructor(parts, opts) {{ this.parts = parts; this.type = (opts && opts.type) || ""; }}
+}};
+globalThis.URL = class URL {{
+  constructor(href) {{
+    const str = String(href || "https://spof-bench.uairi.org/replays.html");
+    const m = str.match(/^(https?:\\/\\/[^/?#]+)(\\/[^?#]*)?(\\?[^#]*)?(#.*)?$/);
+    this.origin = m ? m[1] : "https://spof-bench.uairi.org";
+    this.pathname = (m && m[2]) || "/replays.html";
+    this.hash = (m && m[4]) || "";
+    this.searchParams = new URLSearchParams((m && m[3]) || "");
+  }}
+  get search() {{ const qs = this.searchParams.toString(); return qs ? "?" + qs : ""; }}
+  get href() {{ return this.origin + this.pathname + this.search + this.hash; }}
+  toString() {{ return this.href; }}
+}};
+globalThis.URL.createObjectURL = (blob) => {{
+  blobRecords.push(blob);
+  return "blob:spof-test-" + blobRecords.length;
+}};
+globalThis.URL.revokeObjectURL = () => {{}};
+
+function parseInteractiveButtons(html) {{
+  const btns = [];
+  const re = /<button([^>]*)>([\\s\\S]*?)<\\/button>/g;
+  let m;
+  while ((m = re.exec(html)) !== null) {{
+    const attrs = {{}};
+    const attrRe = /([a-zA-Z0-9_-]+)(?:="([^"]*)")?/g;
+    let a;
+    while ((a = attrRe.exec(m[1])) !== null) attrs[a[1]] = a[2] === undefined ? "" : a[2];
+    const listeners = {{}};
+    const clsSet = new Set(String(attrs.class || "").split(/\\s+/).filter(Boolean));
+    btns.push({{
+      tagName: "BUTTON",
+      attrs,
+      focusCount: 0,
+      classList: {{ contains: (c) => clsSet.has(c), toggle() {{}} }},
+      getAttribute(k) {{ return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; }},
+      setAttribute(k, v) {{ attrs[k] = String(v); }},
+      addEventListener(e, fn) {{ (listeners[e] = listeners[e] || []).push(fn); }},
+      click() {{ for (const fn of listeners.click || []) fn({{ target: this, preventDefault() {{}} }}); }},
+      focus() {{ this.focusCount += 1; }},
+    }});
+  }}
+  return btns;
+}}
+
+const exportedLinks = [];
+function makeEl(id, tag = "DIV") {{
+  let html = "";
+  let text = "";
+  let parsedButtons = [];
+  const classes = new Set();
+  const attrs = {{}};
+  const listeners = {{}};
+  const children = [];
+  return {{
+    id,
+    tagName: tag.toUpperCase(),
+    value: "",
+    title: "",
+    hidden: false,
+    disabled: false,
+    dataset: {{}},
+    style: {{}},
+    children,
+    options: [],
+    classList: {{
+      add(...cs) {{ cs.forEach((c) => c && classes.add(c)); }},
+      remove(...cs) {{ cs.forEach((c) => classes.delete(c)); }},
+      contains(c) {{ return classes.has(c); }},
+      toggle(c, f) {{
+        const on = f === undefined ? !classes.has(c) : Boolean(f);
+        if (on) classes.add(c); else classes.delete(c);
+        return on;
+      }},
+    }},
+    get innerHTML() {{ return html; }},
+    set innerHTML(v) {{
+      html = String(v || "");
+      children.length = 0;
+      parsedButtons = parseInteractiveButtons(html);
+      if (this.tagName === "SELECT") {{
+        this.options = Array.from(html.matchAll(/<option value="([^"]*)">/g)).map((m) => ({{ value: m[1] }}));
+      }}
+    }},
+    get textContent() {{ return text; }},
+    set textContent(v) {{ text = String(v); }},
+    setAttribute(k, v) {{ attrs[k] = String(v); }},
+    getAttribute(k) {{ return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; }},
+    removeAttribute(k) {{ delete attrs[k]; }},
+    appendChild(ch) {{ children.push(ch); return ch; }},
+    removeChild(ch) {{ const i = children.indexOf(ch); if (i >= 0) children.splice(i, 1); }},
+    append(...ns) {{ ns.forEach((n) => children.push(n)); }},
+    addEventListener(e, fn) {{ (listeners[e] = listeners[e] || []).push(fn); }},
+    dispatchEvent(ev) {{ for (const fn of listeners[ev.type] || []) fn(ev); }},
+    click() {{
+      if (this.disabled) return;
+      if (this.tagName === "A" && attrs.download) {{
+        exportedLinks.push({{ href: attrs.href, download: attrs.download }});
+      }}
+      for (const fn of listeners.click || []) fn({{ target: this, preventDefault() {{}} }});
+    }},
+    querySelector(sel) {{ return this.querySelectorAll(sel)[0] || null; }},
+    querySelectorAll(sel) {{
+      const cls = sel.startsWith(".") ? sel.slice(1) : null;
+      if (cls && parsedButtons.length) {{
+        const hits = parsedButtons.filter((b) => b.classList.contains(cls));
+        if (hits.length) return hits;
+      }}
+      const out = [];
+      const walk = (n) => {{
+        for (const ch of n.children || []) {{
+          if (cls && ch.classList && ch.classList.contains(cls)) out.push(ch);
+          walk(ch);
+        }}
+      }};
+      walk(this);
+      return out;
+    }},
+  }};
+}}
+
+const byId = {{}};
+for (const [id, tag] of [
+  ["case-selector", "div"],
+  ["case-briefing", "div"],
+  ["replay-kline-legend", "div"],
+  ["replay-kline-chart", "div"],
+  ["replay-kline-readout", "div"],
+  ["replay-kline-tooltip", "div"],
+  ["sel-left", "select"],
+  ["sel-right", "select"],
+  ["period-pills", "div"],
+  ["replay-search", "input"],
+  ["search-status", "span"],
+  ["btn-search-prev", "button"],
+  ["btn-search-next", "button"],
+  ["btn-diffs-only", "button"],
+  ["btn-prev", "button"],
+  ["btn-play", "button"],
+  ["btn-next", "button"],
+  ["btn-jump-prev", "button"],
+  ["btn-jump-next", "button"],
+  ["btn-export-replay", "button"],
+  ["btn-share-moment", "button"],
+  ["btn-shortcuts-toggle", "button"],
+  ["kline-mode-tabs", "div"],
+  ["dual-pane", "div"],
+  ["replays-live-status", "div"],
+]) {{
+  byId[id] = makeEl(id, tag);
+}}
+const modeBtnKline = makeEl("m-kline", "button");
+modeBtnKline.classList.add("tab-btn", "active");
+modeBtnKline.setAttribute("data-mode", "kline");
+const modeBtnLine = makeEl("m-line", "button");
+modeBtnLine.classList.add("tab-btn");
+modeBtnLine.setAttribute("data-mode", "line");
+byId["kline-mode-tabs"].append(modeBtnKline, modeBtnLine);
+
+const docListeners = {{}};
+const winListeners = {{}};
+const bodyEl = makeEl("body", "BODY");
+const loc = {{
+  href: "https://spof-bench.uairi.org/replays.html?case=CORE_V07_004_D2_BASE&round=12&diffs=1&q=Halcyon&mode=line",
+  pathname: "/replays.html",
+  search: "?case=CORE_V07_004_D2_BASE&round=12&diffs=1&q=Halcyon&mode=line",
+  hash: "",
+}};
+let lastHistoryUrl = loc.pathname + loc.search;
+function applyUrl(u) {{
+  lastHistoryUrl = u;
+  const parsed = new URL("https://spof-bench.uairi.org" + u);
+  loc.href = parsed.href;
+  loc.pathname = parsed.pathname;
+  loc.search = parsed.search;
+}}
+
+globalThis.location = loc;
+globalThis.history = {{
+  pushState(_s, _t, u) {{ applyUrl(u); }},
+  replaceState(_s, _t, u) {{ applyUrl(u); }},
+}};
+globalThis.document = {{
+  documentElement: {{ lang: "en" }},
+  body: bodyEl,
+  title: "",
+  activeElement: bodyEl,
+  createElement(tag) {{ return makeEl("", tag); }},
+  getElementById(id) {{ return byId[id] || null; }},
+  querySelector(sel) {{ return sel.startsWith("#") ? byId[sel.slice(1)] || null : null; }},
+  querySelectorAll() {{ return []; }},
+  addEventListener(e, fn) {{ (docListeners[e] = docListeners[e] || []).push(fn); }},
+}};
+globalThis.localStorage = {{ getItem() {{ return null; }}, setItem() {{}} }};
+globalThis.window = {{
+  document: globalThis.document,
+  location: loc,
+  history: globalThis.history,
+  localStorage: globalThis.localStorage,
+  addEventListener(e, fn) {{ (winListeners[e] = winListeners[e] || []).push(fn); }},
+  dispatchEvent(evt) {{ for (const fn of winListeners[evt.type] || []) fn(evt); }},
+}};
+const fixtures = {{
+  "data/replays_index.json": {json.dumps(mock_index)},
+  "data/replays/CORE_V07_004_D2_BASE.json": {json.dumps(mock_case)},
+}};
+globalThis.fetch = async (url) => ({{
+  ok: Boolean(fixtures[url]),
+  status: fixtures[url] ? 200 : 404,
+  json: async () => fixtures[url] || {{}},
+}});
+
+new Function({bundle_json})();
+
+(async () => {{
+  for (const fn of docListeners.DOMContentLoaded || []) fn();
+  for (let i = 0; i < 15; i += 1) await Promise.resolve();
+
+  // 1. Verify initial URL params applied: diffs=1, q=Halcyon, mode=line
+  const initDiffsOn = byId["dual-pane"].classList.contains("diffs-only");
+  const initSearchVal = byId["replay-search"].value;
+  const initLineActive = modeBtnLine.classList.contains("active");
+  const initUrl = lastHistoryUrl;
+
+  // 2. Verify grouped <optgroup> selects (EN) + action-bundle notice + audit drawer + SVG labels
+  const selLeftEn = byId["sel-left"].innerHTML;
+  const selLeftOptCount = byId["sel-left"].options.length;
+  const dualEn = byId["dual-pane"].innerHTML;
+  const chartSvgEn = byId["replay-kline-chart"].innerHTML;
+  const legendEn = byId["replay-kline-legend"].innerHTML;
+
+  // 3. Click probe chip to expand .probe-doc-preview inline
+  const probeBtns = byId["dual-pane"].querySelectorAll(".chip-probe-btn");
+  const probeBtnCount = probeBtns.length;
+  probeBtns[0].click();
+  const dualAfterProbeClick = byId["dual-pane"].innerHTML;
+
+  // 4. Interactive legend button toggles highlight/focus on SVG curve
+  const legendBtns = byId["replay-kline-legend"].querySelectorAll(".kline-legend-btn");
+  const legendBtnCount = legendBtns.length;
+  legendBtns[0].click();
+  const chartAfterLegendFocus = byId["replay-kline-chart"].innerHTML;
+  const legendAfterFocus = byId["replay-kline-legend"].innerHTML;
+
+  // 5. Turning-point jump (#btn-jump-prev disabled at R12, #btn-jump-next jumps to R15)
+  const jumpPrevAt12Disabled = byId["btn-jump-prev"].disabled;
+  const jumpNextAt12Disabled = byId["btn-jump-next"].disabled;
+  byId["btn-jump-next"].click();
+  const urlAfterJumpNext = lastHistoryUrl;
+  const liveAfterJumpNext = byId["replays-live-status"].textContent;
+  const jumpPrevAt15Disabled = byId["btn-jump-prev"].disabled;
+  const jumpNextAt15Disabled = byId["btn-jump-next"].disabled;
+  byId["btn-jump-prev"].click();
+  const urlAfterJumpPrev = lastHistoryUrl;
+
+  // 6. Export trajectory JSON triggers Blob + <a download>
+  byId["btn-export-replay"].click();
+  const exportedPayload = blobRecords.length ? JSON.parse(blobRecords[0].parts.join("")) : null;
+
+  // 7. Switch language to ZH and verify optgroup + actionBundleNote + audit drawer labels
+  window.SPOF_I18N.setLang("zh");
+  const selLeftZh = byId["sel-left"].innerHTML;
+  const dualZh = byId["dual-pane"].innerHTML;
+
+  __emit(JSON.stringify({{
+    initDiffsOn,
+    initSearchVal,
+    initLineActive,
+    initUrl,
+    selLeftEn,
+    selLeftOptCount,
+    selLeftZh,
+    dualEn,
+    dualZh,
+    dualAfterProbeClick,
+    probeBtnCount,
+    chartSvgEn,
+    chartAfterLegendFocus,
+    legendEn,
+    legendBtnCount,
+    legendAfterFocus,
+    jumpPrevAt12Disabled,
+    jumpNextAt12Disabled,
+    urlAfterJumpNext,
+    liveAfterJumpNext,
+    jumpPrevAt15Disabled,
+    jumpNextAt15Disabled,
+    urlAfterJumpPrev,
+    exportedLinks,
+    exportedPayload,
+  }}));
+}})();
+"""
+    script_path = tmp_path / "replays_phase4_driver.js"
+    script_path.write_text(driver, encoding="utf-8")
+    proc = subprocess.run([binary, str(script_path)], capture_output=True, text=True)
+    assert proc.returncode == 0, f"Driver failed:\n{proc.stderr}\n{proc.stdout}"
+    out = json.loads([ln for ln in proc.stdout.splitlines() if ln.strip()][-1])
+
+    # 1. URL persistence of diffs=1, q=Halcyon, mode=line
+    assert out["initDiffsOn"] is True
+    assert out["initSearchVal"] == "Halcyon"
+    assert out["initLineActive"] is True
+    assert "diffs=1" in out["initUrl"]
+    assert "q=Halcyon" in out["initUrl"]
+    assert "mode=line" in out["initUrl"]
+
+    # 2. Grouped <optgroup> selects (22 models: 10 LLMs + 12 DMs)
+    assert out["selLeftOptCount"] == 22
+    assert '<optgroup label="Tool-Calling LLMs (10)">' in out["selLeftEn"]
+    assert '<optgroup label="Decision Models (12)">' in out["selLeftEn"]
+    assert '<optgroup label="工具调用大模型（10）">' in out["selLeftZh"]
+    assert '<optgroup label="决策模型（12）">' in out["selLeftZh"]
+
+    # 3. Action-bundle notice + audit drawer + probe preview
+    assert "replay-compact-note" in out["dualEn"]
+    assert "Verified action-bundle replay" in out["dualEn"]
+    assert "经验证的动作包回放" in out["dualZh"]
+    assert '<details class="replay-audit-drawer"' in out["dualEn"]
+    assert "Round bulletins &amp; ground truth" in out["dualEn"]
+    assert "Primary cert root outage active." in out["dualEn"]
+    assert 'Shared <mark class="search-hit">Halcyon</mark> SPOF.' in out["dualEn"]
+    assert "本回合公告与真值审计" in out["dualZh"]
+    assert "NaN" not in out["dualEn"] and "undefined" not in out["dualEn"]
+
+    assert out["probeBtnCount"] >= 1
+    assert "probe-doc-preview" in out["dualAfterProbeClick"]
+    assert "Juniper-Time-Sync (U05)" in out["dualAfterProbeClick"]
+
+    # 4. Interactive legend buttons toggle SVG curve highlight/focus
+    assert out["legendBtnCount"] == 22
+    assert 'class="legend-item kline-legend-btn' in out["legendEn"]
+    assert 'aria-pressed="true"' in out["legendAfterFocus"]
+    assert "kline-series is-focused" in out["chartAfterLegendFocus"]
+    assert "kline-series is-dimmed" in out["chartAfterLegendFocus"]
+    assert 'class="kline-col-hit"' in out["chartAfterLegendFocus"]
+
+    # 5. Turning-point jump + live region announcements
+    assert out["jumpPrevAt12Disabled"] is True
+    assert out["jumpNextAt12Disabled"] is False
+    assert "round=15" in out["urlAfterJumpNext"]
+    assert "Round 15" in out["liveAfterJumpNext"]
+    assert out["jumpPrevAt15Disabled"] is False
+    assert out["jumpNextAt15Disabled"] is True
+    assert "round=12" in out["urlAfterJumpPrev"]
+
+    # 6. Export trajectory JSON
+    assert len(out["exportedLinks"]) == 1
+    assert out["exportedLinks"][0]["download"].endswith(".json")
+    exported = out["exportedPayload"]
+    assert exported is not None
+    assert exported["item_id"] == "CORE_V07_004_D2_BASE"
+    assert exported["left_model"] == "qwen4-max"
+    assert exported["right_model"] == "pplx-decider-v1.2-dm"
+    assert len(exported["models"]["qwen4-max"]["equity_curve"]) == 5
+    assert len(exported["models"]["pplx-decider-v1.2-dm"]["periods"]) == 5
+
+    # 7. Right-axis SVG labels do not truncate flagship names and stay capped <= 10 tags
+    chart_svg = out["chartSvgEn"]
+    assert chart_svg.count('class="kline-right-tag') <= 10
+    assert "Claude Opus 5.5 (Med)" in chart_svg
+    assert "Gemini 4 Neon (Med)" in chart_svg
+    assert "GPT-6.3-Astra (Med)" in chart_svg
+    assert "Perplexity Decider V1.2" in chart_svg
+    assert "Claude Opus 5.5 (…" not in chart_svg
+    assert "Gemini 4 Neon (Me…" not in chart_svg
+    assert "GPT-6.3-Astra (Me…" not in chart_svg

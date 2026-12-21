@@ -15,8 +15,21 @@ SITE_DIR = REPO_ROOT / "site"
 PLAY_HTML = SITE_DIR / "play.html"
 PLAY_JS = SITE_DIR / "assets" / "play.js"
 COMMON_JS = SITE_DIR / "assets" / "common.js"
+I18N_JS = SITE_DIR / "assets" / "i18n.js"
 STYLES_CSS = SITE_DIR / "assets" / "styles.css"
 PLAY_DATA = SITE_DIR / "data" / "play_challenge.json"
+JSC_BINARY = Path(
+    "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"
+)
+
+
+def _find_js_runtime() -> tuple[str, str] | None:
+    node = shutil.which("node")
+    if node:
+        return ("node", node)
+    if JSC_BINARY.is_file():
+        return ("jsc", str(JSC_BINARY))
+    return None
 
 
 def test_play_html_js_and_styles_define_stepper_aria_disabled_and_focus_visible() -> (
@@ -692,3 +705,255 @@ run().catch((err) => {
         {"step": "2", "ariaCurrent": None, "disabled": False},
         {"step": "3", "ariaCurrent": None, "disabled": False},
     ]
+
+
+def test_play_wizard_a11y_with_22_models_and_counterfactual_dv(
+    tmp_path: Path,
+) -> None:
+    """Verify wizard focus restoration, stepper ARIA, and scrollable sync stay intact with 22 models + delta_v_lookup."""
+    runtime = _find_js_runtime()
+    if runtime is None:
+        pytest.skip("Neither Node.js nor JavaScriptCore runtime is available")
+    _kind, binary = runtime
+
+    base_data = json.loads(PLAY_DATA.read_text(encoding="utf-8"))
+    enriched = json.loads(json.dumps(base_data))
+    enriched["delta_v_lookup"] = {"RRRRR": -24.5, "ARAAA": 112.0}
+    enriched["model_benchmarks"] = [
+        {
+            **base_data["model_benchmarks"][i % len(base_data["model_benchmarks"])],
+            "key": f"m-{i}",
+            "label": f"Model {i}",
+            "provider": "Google" if i % 2 == 0 else "Perplexity",
+            "model_type": "llm" if i < 10 else "dm",
+            "delta_v_k": 100.0 - i,
+            "report_url": f"/models/m-{i}",
+            "replay_url": f"/replays?left=m-{i}",
+        }
+        for i in range(22)
+    ]
+
+    bundle_json = json.dumps(
+        COMMON_JS.read_text(encoding="utf-8")
+        + "\n"
+        + I18N_JS.read_text(encoding="utf-8")
+        + "\n"
+        + PLAY_JS.read_text(encoding="utf-8")
+    )
+    enriched_json = json.dumps(enriched)
+
+    driver = f"""
+const __emit = typeof print === "function" ? print : console.log;
+if (typeof globalThis.console === "undefined") {{
+  globalThis.console = {{ log: __emit, error: __emit, warn: __emit }};
+}}
+if (typeof globalThis.setTimeout === "undefined") {{
+  globalThis.setTimeout = (fn) => {{ Promise.resolve().then(fn); return 0; }};
+}}
+if (typeof globalThis.clearTimeout === "undefined") globalThis.clearTimeout = () => {{}};
+if (typeof globalThis.requestAnimationFrame === "undefined") globalThis.requestAnimationFrame = (fn) => fn();
+if (typeof globalThis.URLSearchParams === "undefined") {{
+  globalThis.URLSearchParams = class URLSearchParams {{
+    constructor() {{}}
+    has() {{ return false; }}
+    get() {{ return null; }}
+    set() {{}}
+    toString() {{ return ""; }}
+  }};
+}}
+if (typeof globalThis.URL === "undefined") {{
+  globalThis.URL = class URL {{
+    constructor(href) {{
+      this.href = String(href || "https://spof-bench.uairi.org/play");
+      this.pathname = "/play";
+      this.searchParams = new URLSearchParams("");
+    }}
+    toString() {{ return this.href; }}
+  }};
+}}
+if (typeof globalThis.CustomEvent === "undefined") {{
+  globalThis.CustomEvent = class CustomEvent {{
+    constructor(type, init) {{ this.type = type; this.detail = init && init.detail; }}
+  }};
+}}
+
+const VOID_TAGS = new Set(["BR", "HR", "IMG", "INPUT", "META", "LINK", "PATH", "RECT", "LINE"]);
+function parseAttrs(raw) {{
+  const attrs = {{}};
+  const re = /([a-zA-Z0-9_:-]+)(?:\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>`]+)))?/g;
+  let m;
+  while ((m = re.exec(raw)) !== null) {{
+    attrs[m[1].toLowerCase()] = m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4] !== undefined ? m[4] : "";
+  }}
+  return attrs;
+}}
+
+class MiniEl {{
+  constructor(tag, attrs = {{}}) {{
+    this.tagName = tag.toUpperCase();
+    this._attrs = {{}};
+    this._classes = new Set();
+    this.children = [];
+    this.parentElement = null;
+    this._listeners = {{}};
+    this._innerHTML = "";
+    this.textContent = "";
+    this.focusCalls = [];
+    for (const [k, v] of Object.entries(attrs)) this.setAttribute(k, v);
+    this.classList = {{
+      contains: (c) => this._classes.has(c),
+      add: (c) => {{ this._classes.add(c); this._attrs.class = Array.from(this._classes).join(" "); }},
+      remove: (c) => {{ this._classes.delete(c); this._attrs.class = Array.from(this._classes).join(" "); }},
+      toggle: (c, f) => {{
+        const on = f !== undefined ? Boolean(f) : !this._classes.has(c);
+        if (on) this._classes.add(c); else this._classes.delete(c);
+        this._attrs.class = Array.from(this._classes).join(" ");
+        return on;
+      }},
+    }};
+  }}
+  get id() {{ return this._attrs.id || ""; }}
+  get disabled() {{ return Object.prototype.hasOwnProperty.call(this._attrs, "disabled"); }}
+  set disabled(v) {{ if (v) this._attrs.disabled = ""; else delete this._attrs.disabled; }}
+  getAttribute(k) {{ const key = String(k).toLowerCase(); return Object.prototype.hasOwnProperty.call(this._attrs, key) ? this._attrs[key] : null; }}
+  setAttribute(k, v) {{ const key = String(k).toLowerCase(); this._attrs[key] = String(v); if (key === "class") this._classes = new Set(String(v).split(/\\s+/).filter(Boolean)); }}
+  removeAttribute(k) {{ delete this._attrs[String(k).toLowerCase()]; }}
+  appendChild(ch) {{ ch.parentElement = this; this.children.push(ch); return ch; }}
+  get innerHTML() {{ return this._innerHTML; }}
+  set innerHTML(html) {{
+    this._innerHTML = String(html || "");
+    this.children = [];
+    const stack = [this];
+    const tokenRe = /<\\/?([a-zA-Z][a-zA-Z0-9-]*)([^>]*?)(\\/?)>|([^<]+)/g;
+    let m;
+    while ((m = tokenRe.exec(this._innerHTML)) !== null) {{
+      if (m[4] !== undefined) {{ stack[stack.length - 1].textContent += m[4]; continue; }}
+      const tag = m[1].toUpperCase();
+      if (m[0].startsWith("</")) {{
+        for (let i = stack.length - 1; i > 0; i--) {{ if (stack[i].tagName === tag) {{ stack.length = i; break; }} }}
+        continue;
+      }}
+      const el = new MiniEl(tag, parseAttrs(m[2] || ""));
+      stack[stack.length - 1].appendChild(el);
+      if (m[3] !== "/" && !VOID_TAGS.has(tag)) stack.push(el);
+    }}
+  }}
+  addEventListener(e, fn) {{ (this._listeners[e] = this._listeners[e] || []).push(fn); }}
+  click() {{ if (!this.disabled) {{ docMock.activeElement = this; for (const fn of this._listeners.click || []) fn({{ target: this, preventDefault() {{}} }}); }} }}
+  focus(opts) {{ if (!this.disabled) {{ this.focusCalls.push(opts || {{}}); docMock.activeElement = this; }} }}
+  scrollIntoView() {{}}
+  matches(sel) {{
+    const s = sel.trim();
+    if (s.startsWith("#")) return this.id === s.slice(1);
+    if (s === 'h2[tabindex="-1"]') return this.tagName === "H2" && this.getAttribute("tabindex") === "-1";
+    if (s.startsWith("[") && s.endsWith("]")) return this.getAttribute(s.slice(1, -1)) !== null;
+    if (s.startsWith(".")) return this._classes.has(s.slice(1));
+    return this.tagName === s.toUpperCase();
+  }}
+  querySelectorAll(sel) {{
+    const parts = sel.split(",").map((p) => p.trim()).filter(Boolean);
+    const out = [];
+    const walk = (n) => {{ for (const ch of n.children) {{ if (parts.some((p) => ch.matches(p))) out.push(ch); walk(ch); }} }};
+    walk(this);
+    return out;
+  }}
+  querySelector(sel) {{ return this.querySelectorAll(sel)[0] || null; }}
+}}
+
+const bodyEl = new MiniEl("body");
+const stepperEl = new MiniEl("div", {{ id: "play-stepper", role: "group", "aria-label": "Interactive round progress" }});
+const liveEl = new MiniEl("div", {{ id: "play-live-status", role: "status", "aria-live": "polite" }});
+const stageEl = new MiniEl("div", {{ id: "play-stage" }});
+const resultEl = new MiniEl("div", {{ id: "play-result" }});
+bodyEl.appendChild(stepperEl);
+bodyEl.appendChild(liveEl);
+bodyEl.appendChild(stageEl);
+bodyEl.appendChild(resultEl);
+
+const docListeners = {{}};
+const winListeners = {{}};
+const docMock = {{
+  documentElement: {{ lang: "en" }},
+  body: bodyEl,
+  title: "",
+  activeElement: bodyEl,
+  getElementById(id) {{ return bodyEl.querySelector("#" + id); }},
+  querySelector(sel) {{ return bodyEl.querySelector(sel); }},
+  querySelectorAll(sel) {{ return bodyEl.querySelectorAll(sel); }},
+  addEventListener(e, fn) {{ (docListeners[e] = docListeners[e] || []).push(fn); }},
+}};
+globalThis.document = docMock;
+globalThis.sessionStorage = {{ getItem() {{ return null; }}, setItem() {{}}, removeItem() {{}} }};
+globalThis.localStorage = {{ getItem() {{ return null; }}, setItem() {{}} }};
+globalThis.window = {{
+  document: docMock,
+  location: {{ href: "https://spof-bench.uairi.org/play", pathname: "/play", search: "", hash: "" }},
+  history: {{ replaceState() {{}} }},
+  localStorage: globalThis.localStorage,
+  addEventListener(e, fn) {{ (winListeners[e] = winListeners[e] || []).push(fn); }},
+  dispatchEvent(evt) {{ for (const fn of winListeners[evt.type] || []) fn(evt); }},
+  scrollTo() {{}},
+}};
+globalThis.fetch = async () => ({{ ok: true, status: 200, json: async () => ({enriched_json}) }});
+
+new Function({bundle_json})();
+let syncCalls = 0;
+const origSync = window.SPOF.syncScrollableRegions;
+window.SPOF.syncScrollableRegions = (root) => {{ syncCalls += 1; return origSync(root); }};
+
+(async () => {{
+  for (const fn of docListeners.DOMContentLoaded || []) fn();
+  for (let i = 0; i < 12; i += 1) await Promise.resolve();
+
+  docMock.getElementById("btn-to-step2").click();
+  const afterStep2Tag = docMock.activeElement.tagName;
+  docMock.getElementById("btn-to-step3").click();
+  const data = {enriched_json};
+  for (const c of data.candidates) {{
+    const btn = stageEl.querySelectorAll(".dec-btn").find(
+      (b) => b.getAttribute("data-cid") === c.contract_id && b.getAttribute("data-dec") === "reject"
+    );
+    btn.click();
+  }}
+  docMock.getElementById("play-submit").click();
+  const submitActiveTag = docMock.activeElement.tagName;
+  const submitActiveTabIndex = docMock.activeElement.getAttribute("tabindex");
+  const stepperDisabled = stepperEl.querySelectorAll(".wizard-step").every((b) => b.disabled);
+  const resultGroupCount = resultEl.querySelectorAll(".dec-group").length;
+  const linkCount = resultEl.querySelectorAll(".play-model-link").length;
+  const hasRealDv = resultEl.innerHTML.includes("-$24.5k");
+
+  docMock.getElementById("play-reset-2").click();
+  const resetActiveTag = docMock.activeElement.tagName;
+  const stepperEnabledAfterReset = stepperEl.querySelectorAll(".wizard-step").every((b) => !b.disabled);
+
+  __emit(JSON.stringify({{
+    afterStep2Tag,
+    submitActiveTag,
+    submitActiveTabIndex,
+    stepperDisabled,
+    resultGroupCount,
+    linkCount,
+    hasRealDv,
+    syncCalls,
+    resetActiveTag,
+    stepperEnabledAfterReset,
+  }}));
+}})();
+"""
+    driver_path = tmp_path / "play_a11y_phase4.js"
+    driver_path.write_text(driver, encoding="utf-8")
+    proc = subprocess.run([binary, str(driver_path)], capture_output=True, text=True)
+    assert proc.returncode == 0, f"Driver failed:\n{proc.stderr}\n{proc.stdout}"
+    out = json.loads([ln for ln in proc.stdout.splitlines() if ln.strip()][-1])
+
+    assert out["afterStep2Tag"] == "H2"
+    assert out["submitActiveTag"] == "H2"
+    assert out["submitActiveTabIndex"] == "-1"
+    assert out["stepperDisabled"] is True
+    assert out["resultGroupCount"] == 5
+    assert out["linkCount"] == 44  # 22 models * (Report + Replay)
+    assert out["hasRealDv"] is True
+    assert out["syncCalls"] >= 1
+    assert out["resetActiveTag"] == "H2"
+    assert out["stepperEnabledAfterReset"] is True

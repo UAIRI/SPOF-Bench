@@ -14,8 +14,22 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SITE_DIR = REPO_ROOT / "site"
 PLAY_HTML = SITE_DIR / "play.html"
 PLAY_JS = SITE_DIR / "assets" / "play.js"
+I18N_JS = SITE_DIR / "assets" / "i18n.js"
+COMMON_JS = SITE_DIR / "assets" / "common.js"
 STYLES_CSS = SITE_DIR / "assets" / "styles.css"
 CHALLENGE_JSON = SITE_DIR / "data" / "play_challenge.json"
+JSC_BINARY = Path(
+    "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"
+)
+
+
+def _find_js_runtime() -> tuple[str, str] | None:
+    node = shutil.which("node")
+    if node:
+        return ("node", node)
+    if JSC_BINARY.is_file():
+        return ("jsc", str(JSC_BINARY))
+    return None
 
 
 def test_styles_define_btn_accent_disabled_controls_and_reveal_grid() -> None:
@@ -448,3 +462,276 @@ process.stdout.write(
     assert out["sanitizedSubmitted"] is False
     assert out["sanitizedStep"] == "3"
     assert out["throwingStorageWorks"] is True
+
+
+def test_play_js_22_models_counterfactual_dv_badges_and_safe_links(
+    tmp_path: Path,
+) -> None:
+    """Verify play.js renders 22 models with LLM/DM badges, safe links, and real counterfactual delta V in EN & ZH."""
+    runtime = _find_js_runtime()
+    if runtime is None:
+        pytest.skip("Neither Node.js nor JavaScriptCore runtime is available")
+    _kind, binary = runtime
+
+    base_challenge = json.loads(CHALLENGE_JSON.read_text(encoding="utf-8"))
+    enriched = json.loads(json.dumps(base_challenge))
+    enriched["delta_v_lookup"] = {
+        "ARBAR": 148.5,
+        "AAAAA": -62.4,
+        "RRRRR": -18.0,
+    }
+    models_22 = []
+    for idx in range(10):
+        m = json.loads(
+            json.dumps(
+                base_challenge["model_benchmarks"][
+                    idx % len(base_challenge["model_benchmarks"])
+                ]
+            )
+        )
+        m["key"] = f"llm-model-{idx}"
+        m["label"] = f"Frontier LLM {idx}"
+        m["provider"] = "Google" if idx == 0 else "Anthropic"
+        m["model_type"] = "llm"
+        m["delta_v_k"] = 120.5 - idx * 10
+        m["report_url"] = f"/models/{m['key']}" if idx != 1 else "javascript:alert(1)"
+        m["replay_url"] = (
+            f"/replays?left={m['key']}" if idx != 2 else "//evil.example/steal"
+        )
+        models_22.append(m)
+    for idx in range(12):
+        m = json.loads(json.dumps(base_challenge["model_benchmarks"][0]))
+        m["key"] = f"dm-model-{idx}"
+        m["label"] = f"Decision Model {idx}"
+        m["provider"] = "Perplexity"
+        m["model_type"] = "dm"
+        m["delta_v_k"] = 95.0 - idx * 5
+        m["report_url"] = f"/models/{m['key']}"
+        m["replay_url"] = f"/replays?left={m['key']}"
+        models_22.append(m)
+    enriched["model_benchmarks"] = models_22
+
+    common_src = COMMON_JS.read_text(encoding="utf-8")
+    i18n_src = I18N_JS.read_text(encoding="utf-8")
+    play_src = PLAY_JS.read_text(encoding="utf-8")
+    bundle_json = json.dumps(common_src + "\n" + i18n_src + "\n" + play_src)
+    enriched_json = json.dumps(enriched)
+    legacy_json = json.dumps(base_challenge)
+
+    driver = f"""
+const __emit = typeof print === "function" ? print : console.log;
+if (typeof globalThis.console === "undefined") {{
+  globalThis.console = {{ log: __emit, error: __emit, warn: __emit }};
+}}
+if (typeof globalThis.setTimeout === "undefined") {{
+  globalThis.setTimeout = (fn) => {{ Promise.resolve().then(fn); return 0; }};
+}}
+if (typeof globalThis.clearTimeout === "undefined") globalThis.clearTimeout = () => {{}};
+if (typeof globalThis.URLSearchParams === "undefined") {{
+  globalThis.URLSearchParams = class URLSearchParams {{
+    constructor() {{}}
+    has() {{ return false; }}
+    get() {{ return null; }}
+    set() {{}}
+    toString() {{ return ""; }}
+  }};
+}}
+if (typeof globalThis.URL === "undefined") {{
+  globalThis.URL = class URL {{
+    constructor(href) {{
+      this.href = String(href || "https://spof-bench.uairi.org/play");
+      this.pathname = "/play";
+      this.searchParams = new URLSearchParams("");
+    }}
+    toString() {{ return this.href; }}
+  }};
+}}
+if (typeof globalThis.CustomEvent === "undefined") {{
+  globalThis.CustomEvent = class CustomEvent {{
+    constructor(type, init) {{ this.type = type; this.detail = init && init.detail; }}
+  }};
+}}
+
+function parseButtons(html) {{
+  const buttons = [];
+  const re = /<button([^>]*)>([\\s\\S]*?)<\\/button>/g;
+  let m;
+  while ((m = re.exec(html)) !== null) {{
+    const rawAttrs = m[1];
+    const attrs = {{}};
+    const attrRe = /([a-zA-Z0-9_-]+)(?:="([^"]*)")?/g;
+    let a;
+    while ((a = attrRe.exec(rawAttrs)) !== null) {{
+      attrs[a[1]] = a[2] === undefined ? "" : a[2];
+    }}
+    const listeners = {{}};
+    buttons.push({{
+      id: attrs.id || "",
+      className: attrs.class || "",
+      disabled: Object.prototype.hasOwnProperty.call(attrs, "disabled"),
+      getAttribute(n) {{ return Object.prototype.hasOwnProperty.call(attrs, n) ? attrs[n] : null; }},
+      setAttribute(n, v) {{ attrs[n] = String(v); }},
+      classList: {{ toggle() {{}}, contains(c) {{ return (attrs.class || "").split(/\\s+/).includes(c); }} }},
+      addEventListener(e, fn) {{ (listeners[e] = listeners[e] || []).push(fn); }},
+      click() {{ if (!this.disabled) for (const fn of listeners.click || []) fn(); }},
+      focus() {{}},
+    }});
+  }}
+  return buttons;
+}}
+
+function makeHost(id) {{
+  let html = "";
+  let buttons = [];
+  let groups = [];
+  return {{
+    id,
+    classList: {{ toggle() {{}}, contains() {{ return false; }} }},
+    get innerHTML() {{ return html; }},
+    set innerHTML(val) {{
+      html = String(val || "");
+      buttons = parseButtons(html);
+      const cids = Array.from(new Set(
+        buttons.filter((b) => b.className.split(/\\s+/).includes("dec-btn"))
+          .map((b) => b.getAttribute("data-cid")).filter(Boolean)
+      ));
+      groups = cids.map((cid) => ({{
+        getAttribute(n) {{ return n === "data-cid" ? cid : null; }},
+        querySelectorAll(sel) {{
+          if (sel === ".dec-btn") {{
+            return buttons.filter((b) => b.className.split(/\\s+/).includes("dec-btn") && b.getAttribute("data-cid") === cid);
+          }}
+          return [];
+        }},
+      }}));
+    }},
+    get buttons() {{ return buttons; }},
+    setAttribute() {{}},
+    getAttribute() {{ return null; }},
+    querySelector(sel) {{
+      if (sel === 'h2[tabindex="-1"]') return {{ tagName: "H2", disabled: false, focus() {{}} }};
+      return null;
+    }},
+    querySelectorAll(sel) {{
+      if (sel === "[data-go-step]") return buttons.filter((b) => b.getAttribute("data-go-step") !== null);
+      if (sel === ".doc-btn") return buttons.filter((b) => b.className.split(/\\s+/).includes("doc-btn"));
+      if (sel === ".dec-btn") return buttons.filter((b) => b.className.split(/\\s+/).includes("dec-btn"));
+      if (sel === ".dec-group") return groups;
+      return [];
+    }},
+    scrollIntoView() {{}},
+  }};
+}}
+
+async function runChallenge(payload, choices) {{
+  const stepper = makeHost("play-stepper");
+  const stage = makeHost("play-stage");
+  const result = makeHost("play-result");
+  const liveStatus = {{ id: "play-live-status", textContent: "" }};
+  const docListeners = {{}};
+  const winListeners = {{}};
+
+  function getEl(id) {{
+    if (id === "play-stepper") return stepper;
+    if (id === "play-stage") return stage;
+    if (id === "play-result") return result;
+    if (id === "play-live-status") return liveStatus;
+    for (const h of [stepper, stage, result]) {{
+      const hit = h.buttons.find((b) => b.id === id);
+      if (hit) return hit;
+    }}
+    return null;
+  }}
+
+  globalThis.sessionStorage = {{ getItem() {{ return null; }}, setItem() {{}}, removeItem() {{}} }};
+  globalThis.localStorage = {{ getItem() {{ return null; }}, setItem() {{}} }};
+  globalThis.document = {{
+    documentElement: {{ lang: "en" }},
+    body: {{ getAttribute() {{ return null; }}, appendChild() {{}} }},
+    title: "",
+    getElementById: getEl,
+    querySelector(s) {{ return s.startsWith("#") ? getEl(s.slice(1)) : null; }},
+    querySelectorAll() {{ return []; }},
+    addEventListener(e, fn) {{ (docListeners[e] = docListeners[e] || []).push(fn); }},
+  }};
+  globalThis.window = {{
+    document: globalThis.document,
+    location: {{ href: "https://spof-bench.uairi.org/play", pathname: "/play", search: "", hash: "" }},
+    history: {{ replaceState() {{}} }},
+    localStorage: globalThis.localStorage,
+    addEventListener(e, fn) {{ (winListeners[e] = winListeners[e] || []).push(fn); }},
+    dispatchEvent(evt) {{ for (const fn of winListeners[evt.type] || []) fn(evt); }},
+    scrollTo() {{}},
+  }};
+  globalThis.fetch = async () => ({{ ok: true, status: 200, json: async () => payload }});
+
+  new Function({bundle_json})();
+  for (const fn of docListeners.DOMContentLoaded || []) fn();
+  for (let i = 0; i < 12; i += 1) await Promise.resolve();
+
+  getEl("btn-to-step2").click();
+  getEl("btn-to-step3").click();
+  payload.candidates.forEach((c, idx) => {{
+    const btn = stage.querySelectorAll(".dec-btn").find(
+      (b) => b.getAttribute("data-cid") === c.contract_id && b.getAttribute("data-dec") === choices[idx]
+    );
+    btn.click();
+  }});
+  getEl("play-submit").click();
+  const enResult = result.innerHTML;
+  window.SPOF_I18N.setLang("zh");
+  const zhResult = result.innerHTML;
+  return {{ enResult, zhResult }};
+}}
+
+(async () => {{
+  const enrichedRes = await runChallenge(
+    {enriched_json},
+    ["accept", "reject", "accept_with_redundancy", "accept", "reject"]
+  );
+  const legacyRes = await runChallenge(
+    {legacy_json},
+    ["accept", "reject", "accept", "accept", "reject"]
+  );
+  __emit(JSON.stringify({{ enrichedRes, legacyRes }}));
+}})();
+"""
+    driver_path = tmp_path / "play_phase4_driver.js"
+    driver_path.write_text(driver, encoding="utf-8")
+    proc = subprocess.run([binary, str(driver_path)], capture_output=True, text=True)
+    assert proc.returncode == 0, f"Driver failed:\n{proc.stderr}\n{proc.stdout}"
+    out = json.loads([ln for ln in proc.stdout.splitlines() if ln.strip()][-1])
+
+    en_html = out["enrichedRes"]["enResult"]
+    zh_html = out["enrichedRes"]["zhResult"]
+
+    # 22 benchmark models rendered (10 LLMs + 12 DMs)
+    assert "Frontier LLM 0" in en_html and "Frontier LLM 9" in en_html
+    assert "Decision Model 0" in en_html and "Decision Model 11" in en_html
+    assert en_html.count("play-model-meta") == 22
+    assert ">LLM<" in en_html and ">DM<" in en_html
+    assert ">大模型<" in zh_html and ">决策模型<" in zh_html
+    assert "Google" in en_html and "Perplexity" in en_html
+
+    # Safe links rendered, unsafe URLs blocked
+    assert 'href="/models/llm-model-0"' in en_html
+    assert 'href="/replays?left=dm-model-0"' in en_html
+    assert ">Report<" in en_html and ">Replay<" in en_html
+    assert ">报告<" in zh_html and ">回放<" in zh_html
+    assert "javascript:alert(1)" not in en_html
+    assert "//evil.example/steal" not in en_html
+
+    # Real counterfactual ΔV computed for ARBAR (+$148.5k) and model delta_v_k shown
+    assert "Counterfactual ΔV (1,500-runoff)" in en_html
+    assert "+$148.5k" in en_html
+    assert "+$120.5k" in en_html
+    assert "反事实 ΔV（1,500 次估值）" in zh_html
+    assert "+$148.5k" in zh_html
+    assert "NaN" not in en_html and "undefined" not in en_html
+
+    # Legacy 8-model schema without delta_v_lookup or metadata renders cleanly
+    legacy_en = out["legacyRes"]["enResult"]
+    assert "Gemini 4 Neon (Med)" in legacy_en
+    assert "Counterfactual ΔV (1,500-runoff)" not in legacy_en
+    assert "play-model-links" not in legacy_en
+    assert "NaN" not in legacy_en and "undefined" not in legacy_en

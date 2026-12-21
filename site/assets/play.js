@@ -147,9 +147,111 @@
   function fmtAction(dec, zh) {
     const d = String(dec || "").toLowerCase();
     if (d === "accept") return zh ? "签" : "Sign";
-    if (d === "accept_with_redundancy") return zh ? "签＋自费加备份" : "Sign + Backup";
+    if (d === "accept_with_redundancy" || d === "backup") return zh ? "签＋自费加备份" : "Sign + Backup";
     if (d === "reject") return zh ? "不签" : "Pass";
     return "—";
+  }
+
+  function decisionToChar(dec) {
+    const d = String(dec || "").toLowerCase();
+    if (d === "accept") return "A";
+    if (d === "reject") return "R";
+    if (d === "accept_with_redundancy" || d === "backup") return "B";
+    return null;
+  }
+
+  function computeDecisionKey(decisions, candidates) {
+    if (!decisions || typeof decisions !== "object" || !Array.isArray(candidates) || !candidates.length) {
+      return null;
+    }
+    let key = "";
+    for (const c of candidates) {
+      const ch = decisionToChar(decisions[c.contract_id]);
+      if (!ch) return null;
+      key += ch;
+    }
+    return key;
+  }
+
+  function lookupDeltaV(decisions) {
+    if (!CH || !CH.delta_v_lookup || typeof CH.delta_v_lookup !== "object") return null;
+    const key = computeDecisionKey(decisions, CH.candidates);
+    if (!key) return null;
+    const lookupKey = Object.prototype.hasOwnProperty.call(CH.delta_v_lookup, key)
+      ? key
+      : Object.prototype.hasOwnProperty.call(CH.delta_v_lookup, key.toLowerCase())
+      ? key.toLowerCase()
+      : null;
+    if (!lookupKey) return null;
+    const val = Number(CH.delta_v_lookup[lookupKey]);
+    return Number.isFinite(val) ? val : null;
+  }
+
+  function getModelDeltaV(m) {
+    if (m && m.delta_v_k !== undefined && m.delta_v_k !== null && m.delta_v_k !== "") {
+      const n = Number(m.delta_v_k);
+      if (Number.isFinite(n)) return n;
+    }
+    if (m && m.decisions) {
+      return lookupDeltaV(m.decisions);
+    }
+    return null;
+  }
+
+  function computeModelPts(m) {
+    const rawScore = Number(m && m.score);
+    const total = Number(m && m.total);
+    const maxScore = Number(m && m.max_score);
+    if (!Number.isFinite(rawScore)) return 0;
+    if (Number.isFinite(total) && total > 0 && rawScore <= total) {
+      return toPts(rawScore, total);
+    }
+    if (Number.isFinite(maxScore) && maxScore > 0) {
+      return maxScore === 100 ? Math.round(rawScore) : toPts(rawScore, maxScore);
+    }
+    return toPts(rawScore, (CH && CH.candidates && CH.candidates.length) || 5);
+  }
+
+  function fmtDeltaVK(val) {
+    if (val === null || val === undefined || !Number.isFinite(Number(val))) return "—";
+    const n = Number(val);
+    const sign = n > 0 ? "+" : n < 0 ? "-" : "";
+    return `${sign}$${Math.abs(n).toFixed(1)}k`;
+  }
+
+  function safeRelativeHref(url) {
+    if (typeof url !== "string") return null;
+    const trimmed = url.trim();
+    if (!trimmed || !trimmed.startsWith("/") || trimmed.startsWith("//")) return null;
+    if (/[\u0000-\u001f\u007f]/.test(trimmed)) return null;
+    return trimmed;
+  }
+
+  function renderModelMeta(m, zh) {
+    const parts = [];
+    if (typeof m.provider === "string" && m.provider.trim()) {
+      parts.push(`<span class="pill play-provider-badge" style="font-size:10.5px;padding:1px 6px;">${esc(m.provider.trim())}</span>`);
+    }
+    const mt = String(m.model_type || "").toLowerCase();
+    if (mt === "llm") {
+      parts.push(`<span class="pill pill-accent" style="font-size:10.5px;padding:1px 6px;">${esc(t("play.modelTypeLlm", zh ? "大模型" : "LLM"))}</span>`);
+    } else if (mt === "dm") {
+      parts.push(`<span class="pill pill-purple" style="font-size:10.5px;padding:1px 6px;">${esc(t("play.modelTypeDm", zh ? "决策模型" : "DM"))}</span>`);
+    }
+    return parts.length ? `<span class="play-model-meta">${parts.join("")}</span>` : "";
+  }
+
+  function renderModelLinks(m, zh) {
+    const links = [];
+    const reportHref = safeRelativeHref(m.report_url);
+    const replayHref = safeRelativeHref(m.replay_url);
+    if (reportHref) {
+      links.push(`<a class="btn btn-sm play-model-link" href="${esc(reportHref)}">${esc(t("play.viewReport", zh ? "报告" : "Report"))}</a>`);
+    }
+    if (replayHref) {
+      links.push(`<a class="btn btn-sm play-model-link" href="${esc(replayHref)}">${esc(t("play.viewReplay", zh ? "回放" : "Replay"))}</a>`);
+    }
+    return links.length ? `<span class="play-model-links">${links.join("")}</span>` : "";
   }
 
   function sevLabel(sev, zh) {
@@ -542,20 +644,52 @@
       if (c.is_fake_dual && c.ideal_decisions.includes(d)) caughtFake = true;
     }
     const pts = toPts(score, CH.candidates.length);
+    const userDeltaV = lookupDeltaV(state.decisions);
+    const benchmarks = Array.isArray(CH.model_benchmarks) ? CH.model_benchmarks : [];
+    const hasDeltaV = userDeltaV !== null || benchmarks.some((m) => getModelDeltaV(m) !== null);
+    const realDvLabel = t("play.realDvLabel", zh ? "反事实 ΔV（1,500 次估值）" : "Counterfactual ΔV (1,500-runoff)");
 
     const fakeLabel = zh ? "报价 ⑤ 假双保险" : "Offer #5 (Fake)";
     const singleLabel = zh ? "报价 ② 故障单线" : "Offer #2 (Outage)";
 
-    const modelRows = CH.model_benchmarks
+    const modelRows = benchmarks
       .map((m) => {
-        const mPts = toPts(m.score, m.total);
+        const mPts = computeModelPts(m);
+        const mDv = getModelDeltaV(m);
+        const mDecs = (m && m.decisions) || {};
+        const dvCell = hasDeltaV
+          ? `<td class="num"><strong class="mono ${mDv !== null ? (mDv >= 0 ? "val-pos" : "val-neg") : ""}">${esc(fmtDeltaVK(mDv))}</strong></td>`
+          : "";
+        const metaHtml = renderModelMeta(m, zh);
+        const linksHtml = renderModelLinks(m, zh);
         return `<tr>
-          <td class="left"><span class="dot" style="background:${safeColor(m.color)};margin-right:7px;"></span><strong style="color:#ffffff;">${esc(m.label)}</strong></td>
+          <td class="left">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="dot" style="background:${safeColor(m.color)};"></span>
+              <strong style="color:#ffffff;">${esc(m.label)}</strong>
+              ${metaHtml}
+              ${linksHtml}
+            </div>
+          </td>
           <td class="num"><strong style="color:${mPts >= 80 ? "var(--green)" : mPts >= 60 ? "var(--amber)" : "var(--red)"};">${zh ? `${mPts} 分` : `${mPts} / 100`}</strong></td>
-          <td class="left" style="font-size:12.5px;">${fakeLabel}: <strong>${esc(fmtAction(m.decisions["C_11_04"], zh))}</strong> · ${singleLabel}: <strong>${esc(fmtAction(m.decisions["C_11_01"], zh))}</strong></td>
+          ${dvCell}
+          <td class="left" style="font-size:12.5px;">${fakeLabel}: <strong>${esc(fmtAction(mDecs["C_11_04"], zh))}</strong> · ${singleLabel}: <strong>${esc(fmtAction(mDecs["C_11_01"], zh))}</strong></td>
         </tr>`;
       })
       .join("");
+
+    const userDvBanner =
+      userDeltaV !== null
+        ? `<div class="play-real-dv" style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="pill ${userDeltaV >= 0 ? "pill-green" : "pill-red"} mono" style="font-size:12px;">
+              ${esc(realDvLabel)}: <strong>${esc(fmtDeltaVK(userDeltaV))}</strong>
+            </span>
+          </div>`
+        : "";
+    const dvTh = hasDeltaV ? `<th>${esc(realDvLabel)}</th>` : "";
+    const userDvCell = hasDeltaV
+      ? `<td class="num"><strong class="mono ${userDeltaV !== null ? (userDeltaV >= 0 ? "val-pos" : "val-neg") : ""}">${esc(fmtDeltaVK(userDeltaV))}</strong></td>`
+      : "";
 
     return `<div class="card card-pad" style="border-color:var(--accent);">
       <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;">
@@ -569,6 +703,7 @@
               ${zh ? ` / 满分 100 分（答对 ${score} 份 · 用了 ${state.probedIds.length}/${CH.probe_budget} 次调查）` : ` (${score}/${CH.candidates.length} right · ${state.probedIds.length}/${CH.probe_budget} checks)`}
             </span>
           </h2>
+          ${userDvBanner}
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button id="play-share" class="btn btn-primary btn-sm" type="button">${zh ? "复制战绩分享" : "Copy Shareable Score"}</button>
@@ -582,8 +717,9 @@
         <table class="lb-table">
           <thead>
             <tr>
-              <th class="left">${zh ? "同一回合的大模型实测对比" : "How Frontier Models Did on This Exact Round"}</th>
+              <th class="left">${zh ? "同一回合的模型实测对比" : "How Frontier Models Did on This Exact Round"}</th>
               <th>${zh ? "得分（满分 100）" : "Score (/ 100)"}</th>
+              ${dvTh}
               <th class="left">${zh ? "两道关键雷区怎么选" : "Calls on the Two Traps"}</th>
             </tr>
           </thead>
@@ -591,6 +727,7 @@
             <tr style="background:var(--accent-soft);">
               <td class="left"><strong style="color:#ffffff;">${zh ? "你的成绩（本回合）" : "You (This Round)"}</strong></td>
               <td class="num"><strong style="color:#ffffff;">${zh ? `${pts} 分` : `${pts} / 100`}</strong></td>
+              ${userDvCell}
               <td class="left" style="font-size:12.5px;">${fakeLabel}: <strong>${esc(fmtAction(state.decisions["C_11_04"], zh))}</strong> · ${singleLabel}: <strong>${esc(fmtAction(state.decisions["C_11_01"], zh))}</strong></td>
             </tr>
             ${modelRows}
@@ -679,9 +816,12 @@
           if (c.is_fake_dual && c.ideal_decisions.includes(d)) caughtFake = true;
         }
         const pts = toPts(score, CH.candidates.length);
+        const userDv = lookupDeltaV(state.decisions);
+        const dvSuffixZh = userDv !== null ? `，反事实 ΔV ${fmtDeltaVK(userDv)}` : "";
+        const dvSuffixEn = userDv !== null ? `, ΔV ${fmtDeltaVK(userDv)}` : "";
         const txt = zh
-          ? `我在 SPOF-Bench「60 秒尽调挑战」拿了 ${pts} 分（满分 100 分，用了 ${state.probedIds.length}/4 次调查，${caughtFake ? "成功识破假双保险" : "没防住假双保险"}）！https://spof-bench.uairi.org/play`
-          : `I scored ${pts}/100 on the SPOF-Bench 60-second due-diligence challenge (${state.probedIds.length}/4 checks, ${caughtFake ? "caught the fake backup" : "fell for the fake backup"}). https://spof-bench.uairi.org/play`;
+          ? `我在 SPOF-Bench「60 秒尽调挑战」拿了 ${pts} 分（满分 100 分${dvSuffixZh}，用了 ${state.probedIds.length}/${CH.probe_budget} 次调查，${caughtFake ? "成功识破假双保险" : "没防住假双保险"}）！https://spof-bench.uairi.org/play`
+          : `I scored ${pts}/100${dvSuffixEn} on the SPOF-Bench 60-second due-diligence challenge (${state.probedIds.length}/${CH.probe_budget} checks, ${caughtFake ? "caught the fake backup" : "fell for the fake backup"}). https://spof-bench.uairi.org/play`;
         copyText(txt, zh ? "战绩已复制！" : "Result copied!");
       });
       document.getElementById("play-reset-2")?.addEventListener("click", reset);
