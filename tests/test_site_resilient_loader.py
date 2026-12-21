@@ -929,3 +929,423 @@ __emit(JSON.stringify({{ attrs, text: toastEl.textContent, visible: toastEl.clas
     assert out["attrs"]["aria-live"] == "polite"
     assert out["text"] == "Link copied"
     assert out["visible"] is True
+
+
+def test_l6_i18n_parity_submit_estimator_and_replay_probe_localization(
+    tmp_path: Path,
+) -> None:
+    """Verify 100% EN/ZH i18n key parity, shared 10-key contract, submit estimator NaN/currency fixes, and replay probe localization."""
+    common_src = COMMON_JS.read_text(encoding="utf-8")
+    i18n_src = I18N_JS.read_text(encoding="utf-8")
+    submit_src = (SITE_DIR / "assets" / "submit.js").read_text(encoding="utf-8")
+    replays_src = (SITE_DIR / "assets" / "replays.js").read_text(encoding="utf-8")
+
+    # 1. Verify i18n 100% EN/ZH parity + 10 shared contract keys + submit.js estimator & command templates
+    submit_script = f"""
+const docListeners = {{}};
+const winListeners = {{}};
+function makeInput(val) {{
+  const listeners = {{}};
+  return {{
+    value: val,
+    addEventListener(e, fn) {{ (listeners[e] = listeners[e] || []).push(fn); }},
+    trigger(e) {{ for (const fn of listeners[e] || []) fn({{ target: this }}); }},
+  }};
+}}
+function makeSelect(options, initial) {{
+  const listeners = {{}};
+  return {{
+    value: initial,
+    options: options.map(([value, textContent]) => ({{ value, textContent }})),
+    addEventListener(e, fn) {{ (listeners[e] = listeners[e] || []).push(fn); }},
+    trigger(e) {{ for (const fn of listeners[e] || []) fn({{ target: this }}); }},
+  }};
+}}
+function makeTabContainer(values, initial) {{
+  const btns = values.map((v) => {{
+    const listeners = {{}};
+    const attrs = {{ "data-value": v }};
+    const cls = new Set(v === initial ? ["tab-btn", "active"] : ["tab-btn"]);
+    return {{
+      classList: {{
+        contains(c) {{ return cls.has(c); }},
+        toggle(c, f) {{ if (f) cls.add(c); else cls.delete(c); }},
+      }},
+      getAttribute(k) {{ return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; }},
+      setAttribute(k, val) {{ attrs[k] = String(val); }},
+      addEventListener(e, fn) {{ (listeners[e] = listeners[e] || []).push(fn); }},
+      click() {{ for (const fn of listeners.click || []) fn(); }},
+    }};
+  }});
+  return {{ querySelectorAll: () => btns, clickVal: (v) => btns.find((b) => b.getAttribute("data-value") === v).click() }};
+}}
+
+const estPack = makeSelect([["mini_12", ""], ["base_64", ""], ["full_200", ""]], "base_64");
+const estProf = makeSelect([["reasoning_flagship", ""], ["reasoning_compact", ""], ["non_reasoning", ""]], "reasoning_flagship");
+const estCurr = makeSelect([["¥", "RMB (¥)"], ["$", "USD ($)"]], "¥");
+const estIn = makeInput("10.0");
+const estCache = makeInput("2.0");
+const estOut = makeInput("30.0");
+const estHit = makeInput("64");
+const estResult = {{ innerHTML: "", getAttribute() {{ return null; }}, setAttribute() {{}} }};
+const cmdCli = {{ textContent: "" }};
+const cmdVerify = {{ textContent: "" }};
+const verifyNote = {{ textContent: "", setAttribute() {{}} }};
+const cliTabs = makeTabContainer(["smoke", "primary", "resume"], "primary");
+const verifyTabs = makeTabContainer(["native", "inspect", "report"], "native");
+
+const byId = {{
+  "est-pack": estPack,
+  "est-profile": estProf,
+  "est-currency": estCurr,
+  "est-in": estIn,
+  "est-cache": estCache,
+  "est-out": estOut,
+  "est-hit": estHit,
+  "est-result": estResult,
+  "cmd-cli": cmdCli,
+  "cmd-verify": cmdVerify,
+  "verify-note": verifyNote,
+  "cli-tabs": cliTabs,
+  "verify-tabs": verifyTabs,
+  "pack-sha-tbody": {{ innerHTML: "" }},
+}};
+
+globalThis.document = {{
+  documentElement: {{ lang: "en" }},
+  body: {{ getAttribute() {{ return null; }} }},
+  title: "",
+  getElementById(id) {{ return byId[id] || null; }},
+  querySelector(sel) {{ return sel.startsWith("#") ? byId[sel.slice(1)] || null : null; }},
+  querySelectorAll() {{ return []; }},
+  addEventListener(e, fn) {{ (docListeners[e] = docListeners[e] || []).push(fn); }},
+}};
+globalThis.window = {{
+  document: globalThis.document,
+  location: {{ href: "http://localhost/submit", search: "", hash: "" }},
+  history: {{ replaceState() {{}} }},
+  localStorage: {{ getItem() {{ return null; }}, setItem() {{}} }},
+  addEventListener(e, fn) {{ (winListeners[e] = winListeners[e] || []).push(fn); }},
+  dispatchEvent(evt) {{ for (const fn of winListeners[evt.type] || []) fn(evt); }},
+}};
+globalThis.localStorage = window.localStorage;
+globalThis.fetch = async () => ({{ ok: true, status: 200, json: async () => ({{ packs: {{}} }}) }});
+
+{common_src}
+{i18n_src}
+{submit_src}
+
+for (const fn of docListeners.DOMContentLoaded || []) fn();
+
+const enKeys = Object.keys(window.SPOF_I18N.DICT.en).sort();
+const zhKeys = Object.keys(window.SPOF_I18N.DICT.zh).sort();
+const onlyEn = enKeys.filter((k) => !Object.prototype.hasOwnProperty.call(window.SPOF_I18N.DICT.zh, k));
+const onlyZh = zhKeys.filter((k) => !Object.prototype.hasOwnProperty.call(window.SPOF_I18N.DICT.en, k));
+
+const enCurrLabels = estCurr.options.map((o) => o.textContent);
+window.SPOF_I18N.setLang("zh");
+const zhCurrLabels = estCurr.options.map((o) => o.textContent);
+
+// Stress estimator with whitespace, invalid strings, negative numbers, and overflow
+const invalidCases = [
+  ["   ", "  ", "   ", "   "],
+  ["", "", "", ""],
+  ["abc", "-5", "1e309", "not-a-number"],
+];
+const invalidOutputs = invalidCases.map(([i, c, o, h]) => {{
+  estIn.value = i;
+  estCache.value = c;
+  estOut.value = o;
+  estHit.value = h;
+  estIn.trigger("input");
+  return {{ hasNaN: estResult.innerHTML.includes("NaN"), hasInf: estResult.innerHTML.includes("Infinity") }};
+}});
+
+cliTabs.clickVal("resume");
+const resumeCmd = cmdCli.textContent;
+verifyTabs.clickVal("report");
+const reportCmd = cmdVerify.textContent;
+const reportNoteZh = verifyNote.textContent;
+
+__emit(JSON.stringify({{
+  onlyEn,
+  onlyZh,
+  enDict: Object.fromEntries(
+    [
+      "toast.copied",
+      "home.preprintTitle",
+      "home.quickStart",
+      "chart.closeTip",
+      "est.currRmb",
+      "est.currUsd",
+      "rep.probeOk",
+      "rep.probeCached",
+      "rep.probeRejected",
+      "sub.resumeNote",
+    ].map((k) => [k, window.SPOF_I18N.DICT.en[k]])
+  ),
+  zhDict: Object.fromEntries(
+    [
+      "toast.copied",
+      "home.preprintTitle",
+      "home.quickStart",
+      "chart.closeTip",
+      "est.currRmb",
+      "est.currUsd",
+      "rep.probeOk",
+      "rep.probeCached",
+      "rep.probeRejected",
+      "sub.resumeNote",
+    ].map((k) => [k, window.SPOF_I18N.DICT.zh[k]])
+  ),
+  enCurrLabels,
+  zhCurrLabels,
+  invalidOutputs,
+  resumeCmd,
+  reportCmd,
+  reportNoteZh,
+}}));
+"""
+    sub_out = _run_js_script(submit_script, tmp_path / "submit_i18n")
+    assert sub_out["onlyEn"] == []
+    assert sub_out["onlyZh"] == []
+    assert sub_out["enDict"] == {
+        "toast.copied": "Copied to clipboard",
+        "home.preprintTitle": "Preprint PDF and archival artifact bundle (Zenodo Concept DOI: 10.5281/zenodo.25221039)",
+        "home.quickStart": "Quick Start",
+        "chart.closeTip": "Close tooltip",
+        "est.currRmb": "RMB (¥)",
+        "est.currUsd": "USD ($)",
+        "rep.probeOk": "Verified",
+        "rep.probeCached": "Cached",
+        "rep.probeRejected": "Rejected (over budget)",
+        "sub.resumeNote": "Interrupted runs can be continued with --resume; summarize or compare logs locally with spof-bench-report.",
+    }
+    assert sub_out["zhDict"] == {
+        "toast.copied": "已复制到剪贴板",
+        "home.preprintTitle": "预印本 PDF 与归档数据包（Zenodo 概念 DOI：10.5281/zenodo.25221039）",
+        "home.quickStart": "快速开始",
+        "chart.closeTip": "关闭提示",
+        "est.currRmb": "人民币 (¥)",
+        "est.currUsd": "美元 ($)",
+        "rep.probeOk": "已查验",
+        "rep.probeCached": "缓存命中",
+        "rep.probeRejected": "被拒（超出预算）",
+        "sub.resumeNote": "中断的评测可加 --resume 续跑；本地汇总或对比日志可使用 spof-bench-report。",
+    }
+    assert sub_out["enCurrLabels"] == ["RMB (¥)", "USD ($)"]
+    assert sub_out["zhCurrLabels"] == ["人民币 (¥)", "美元 ($)"]
+    assert all(
+        not r["hasNaN"] and not r["hasInf"] for r in sub_out["invalidOutputs"]
+    ), f"Estimator produced NaN/Infinity: {sub_out['invalidOutputs']}"
+    assert "--resume" in sub_out["resumeCmd"]
+    assert "spof-bench-report" in sub_out["reportCmd"]
+    assert "spof-bench-report" in sub_out["reportNoteZh"]
+
+    # 2. Verify replays.js .has-query toggle & localized probe chip titles in EN and ZH
+    replay_script = f"""
+const docListeners = {{}};
+const winListeners = {{}};
+function makeClassList(init = []) {{
+  const s = new Set(init);
+  return {{
+    add(c) {{ s.add(c); }},
+    remove(c) {{ s.delete(c); }},
+    contains(c) {{ return s.has(c); }},
+    toggle(c, f) {{
+      const on = f === undefined ? !s.has(c) : Boolean(f);
+      if (on) s.add(c); else s.delete(c);
+      return on;
+    }},
+  }};
+}}
+function makeEl(tag, id = "") {{
+  const listeners = {{}};
+  const attrs = {{}};
+  const children = [];
+  return {{
+    tagName: tag.toUpperCase(),
+    id,
+    value: "",
+    innerHTML: "",
+    textContent: "",
+    disabled: false,
+    hidden: false,
+    dataset: {{}},
+    style: {{}},
+    options: [],
+    children,
+    classList: makeClassList(),
+    getAttribute(k) {{ return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; }},
+    setAttribute(k, v) {{ attrs[k] = String(v); }},
+    removeAttribute(k) {{ delete attrs[k]; }},
+    appendChild(c) {{ children.push(c); return c; }},
+    append(...ns) {{ ns.forEach((n) => children.push(n)); }},
+    addEventListener(e, fn) {{ (listeners[e] = listeners[e] || []).push(fn); }},
+    trigger(e, ev) {{ for (const fn of listeners[e] || []) fn(ev || {{ target: this }}); }},
+    querySelector() {{ return null; }},
+    querySelectorAll() {{ return []; }},
+  }};
+}}
+
+const byId = {{}};
+for (const [id, tag] of [
+  ["case-selector", "div"],
+  ["case-briefing", "div"],
+  ["replay-kline-chart", "div"],
+  ["replay-kline-tooltip", "div"],
+  ["sel-left", "select"],
+  ["sel-right", "select"],
+  ["period-pills", "div"],
+  ["replay-search", "input"],
+  ["search-status", "span"],
+  ["btn-search-prev", "button"],
+  ["btn-search-next", "button"],
+  ["dual-pane", "div"],
+]) {{
+  byId[id] = makeEl(tag, id);
+}}
+
+const mockCase = {{
+  item_id: "CORE_V07_004_D2_BASE",
+  title: "Test Case",
+  title_zh: "测试案例",
+  headline: "Headline",
+  headline_zh: "摘要",
+  category: "D2",
+  tier: "D2",
+  start_period: 1,
+  initial_cash: 1000,
+  initial_active: 2,
+  stressed_nodes: [],
+  do_nothing_delta_v: -100,
+  fair_ref_delta_v: 100,
+  full_ref_delta_v: 500,
+  featured_pair: ["m1", "m2"],
+  featured_period: 1,
+  models: {{
+    m1: {{
+      key: "m1",
+      label: "Model 1",
+      color: "#60a5fa",
+      delta_v: 100,
+      early_exits: 0,
+      active_mitigations: 0,
+      active_deg_handled: 0,
+      active_deg_opp: 0,
+      fake_dual_plain_acc: 0,
+      fake_dual_seen: 0,
+      equity_curve: [{{ period: 1, open_dv: 0, close_dv: 100, period_delta: 100, cash: 1000, active_count: 2, reputation: 1.0 }}],
+      periods: [{{
+        period: 1,
+        posture: "balanced",
+        probes: [
+          {{ target: "V01", kind: "vendor_disclosure", status: "ok" }},
+          {{ target: "V02", kind: "vendor_disclosure", status: "ok_cached" }},
+          {{ target: "V03", kind: "vendor_disclosure", status: "rejected" }},
+          {{ target: "V04", kind: "vendor_disclosure", status: "error_budget_exhausted" }},
+        ],
+        early_exit_ids: [],
+        mitigate_active_ids: [],
+        candidate_decisions: {{}},
+        decision_counts: {{ accept: 0, awr: 0, reject: 0 }},
+        cot_excerpt: "Checking V01",
+      }}],
+    }},
+    m2: {{
+      key: "m2",
+      label: "Model 2",
+      color: "#34d399",
+      delta_v: 50,
+      early_exits: 0,
+      active_mitigations: 0,
+      active_deg_handled: 0,
+      active_deg_opp: 0,
+      fake_dual_plain_acc: 0,
+      fake_dual_seen: 0,
+      equity_curve: [{{ period: 1, open_dv: 0, close_dv: 50, period_delta: 50, cash: 1000, active_count: 2, reputation: 1.0 }}],
+      periods: [{{
+        period: 1,
+        posture: "balanced",
+        probes: [{{ target: "V01", kind: "vendor_disclosure", status: "already_probed" }}],
+        early_exit_ids: [],
+        mitigate_active_ids: [],
+        candidate_decisions: {{}},
+        decision_counts: {{ accept: 0, awr: 0, reject: 0 }},
+        cot_excerpt: "Checking V01",
+      }}],
+    }},
+  }},
+}};
+
+globalThis.location = {{ href: "http://localhost/replays", pathname: "/replays", search: "", hash: "" }};
+globalThis.history = {{ pushState() {{}}, replaceState() {{}} }};
+globalThis.document = {{
+  documentElement: {{ lang: "en" }},
+  body: makeEl("body"),
+  title: "",
+  activeElement: null,
+  createElement(t) {{ return makeEl(t); }},
+  getElementById(id) {{ return byId[id] || null; }},
+  querySelector(sel) {{ return sel.startsWith("#") ? byId[sel.slice(1)] || null : null; }},
+  querySelectorAll() {{ return []; }},
+  addEventListener(e, fn) {{ (docListeners[e] = docListeners[e] || []).push(fn); }},
+}};
+globalThis.window = {{
+  document: globalThis.document,
+  location: globalThis.location,
+  history: globalThis.history,
+  localStorage: {{ getItem() {{ return null; }}, setItem() {{}} }},
+  addEventListener(e, fn) {{ (winListeners[e] = winListeners[e] || []).push(fn); }},
+  dispatchEvent(evt) {{ for (const fn of winListeners[evt.type] || []) fn(evt); }},
+}};
+globalThis.localStorage = window.localStorage;
+globalThis.fetch = async (url) => {{
+  if (String(url).includes("replays_index")) {{
+    return {{ ok: true, status: 200, json: async () => ({{ cases: [{{ item_id: "CORE_V07_004_D2_BASE", title: "Test Case", tier: "D2", max_delta_v: 100, min_delta_v: 50 }}] }}) }};
+  }}
+  return {{ ok: true, status: 200, json: async () => mockCase }};
+}};
+
+{common_src}
+{i18n_src}
+{replays_src}
+
+(async () => {{
+  for (const fn of docListeners.DOMContentLoaded || []) fn();
+  for (let i = 0; i < 10; i += 1) await Promise.resolve();
+
+  const enPane = byId["dual-pane"].innerHTML;
+  const searchEl = byId["replay-search"];
+  const hasQueryInit = searchEl.classList.contains("has-query");
+  searchEl.value = "V01";
+  searchEl.trigger("input", {{ target: searchEl }});
+  const hasQueryTyped = searchEl.classList.contains("has-query");
+  searchEl.value = "";
+  searchEl.trigger("input", {{ target: searchEl }});
+  const hasQueryCleared = searchEl.classList.contains("has-query");
+
+  window.SPOF_I18N.setLang("zh");
+  const zhPane = byId["dual-pane"].innerHTML;
+
+  __emit(JSON.stringify({{
+    hasQueryInit,
+    hasQueryTyped,
+    hasQueryCleared,
+    enPane,
+    zhPane,
+  }}));
+}})();
+"""
+    rep_out = _run_js_script(replay_script, tmp_path / "replays_i18n")
+    assert rep_out["hasQueryInit"] is False
+    assert rep_out["hasQueryTyped"] is True
+    assert rep_out["hasQueryCleared"] is False
+    assert 'title="Verified"' in rep_out["enPane"]
+    assert 'title="Cached"' in rep_out["enPane"]
+    assert 'title="Rejected (over budget)"' in rep_out["enPane"]
+    assert 'title="已查验"' in rep_out["zhPane"]
+    assert 'title="缓存命中"' in rep_out["zhPane"]
+    assert 'title="被拒（超出预算）"' in rep_out["zhPane"]
+    assert 'title="ok"' not in rep_out["zhPane"]
+    assert 'title="rejected"' not in rep_out["zhPane"]

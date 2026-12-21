@@ -249,7 +249,9 @@
 
     if (input) {
       if (input.value !== state.searchQuery) input.value = state.searchQuery;
-      input.classList.toggle("has-query", Boolean(q));
+      if (input.classList && typeof input.classList.toggle === "function") {
+        input.classList.toggle("has-query", Boolean(q));
+      }
     }
 
     const nMatched = state.matchedRounds.length;
@@ -1187,11 +1189,31 @@
   }
 
   function probeChipClass(p) {
-    if (p.status && p.status !== "ok" && p.status !== "already_probed") return "chip chip-err";
+    if (p.status && p.status !== "ok" && p.status !== "already_probed" && p.status !== "ok_cached") return "chip chip-err";
     if (p.kind === "vendor_disclosure") return "chip chip-vendor";
     if (p.kind === "relay_spec") return "chip chip-relay";
     if (p.kind === "reviewer_memo") return "chip chip-memo";
     return "chip";
+  }
+
+  function fmtProbeStatus(status, zh) {
+    const s = String(status || "").trim().toLowerCase();
+    if (!s || s === "ok") {
+      return t("rep.probeOk", zh ? "已查验" : "Verified");
+    }
+    if (s === "ok_cached" || s === "already_probed" || s === "cached") {
+      return t("rep.probeCached", zh ? "缓存命中" : "Cached");
+    }
+    if (s === "rejected" || s === "error_budget_exhausted" || s === "budget_exhausted") {
+      return t("rep.probeRejected", zh ? "被拒（超出预算）" : "Rejected (over budget)");
+    }
+    if (s === "error_not_found" || s === "not_found") {
+      return zh ? "未找到文档" : "Not found";
+    }
+    if (s.startsWith("error") || s.includes("reject")) {
+      return t("rep.probeRejected", zh ? "被拒（超出预算）" : "Rejected (over budget)");
+    }
+    return String(status);
   }
 
   function fmtDiffBadge(count, zh) {
@@ -1283,7 +1305,7 @@
           .map((p) => {
             const isDiff = Boolean(oppPer && !oppProbeSet.has(p.target));
             const diffCls = oppPer ? (isDiff ? "chip-diff" : "chip-same") : "";
-            return `<span class="${probeChipClass(p)} ${diffCls}" title="${esc(p.status)}">${highlightEsc(p.target, q)}</span>`;
+            return `<span class="${probeChipClass(p)} ${diffCls}" title="${esc(fmtProbeStatus(p.status, zh))}">${highlightEsc(p.target, q)}</span>`;
           })
           .join("")
       : `<span style="color:var(--muted);font-size:12px;">${zh ? "本期未发起调查" : "No checks used"}</span>`;
@@ -1541,12 +1563,17 @@
       );
     });
 
-    document.getElementById("replay-search")?.addEventListener("input", (e) => {
-      state.searchQuery = e.target.value || "";
+    const replaySearchInput = document.getElementById("replay-search");
+    const onSearchChange = (e) => {
+      state.searchQuery = (e && e.target && e.target.value) || "";
       recomputeSearch();
+      syncSearchUI();
       renderTimelineControls();
       renderDualPanes();
-    });
+    };
+    replaySearchInput?.addEventListener("input", onSearchChange);
+    replaySearchInput?.addEventListener("search", onSearchChange);
+    replaySearchInput?.addEventListener("change", onSearchChange);
 
     document.getElementById("btn-search-prev")?.addEventListener("click", () => jumpSearchMatch(-1));
     document.getElementById("btn-search-next")?.addEventListener("click", () => jumpSearchMatch(1));
@@ -1762,6 +1789,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     if (document.getElementById("case-selector")) {
       syncShortcutsToggle();
+      syncSearchUI();
       init();
     }
   });

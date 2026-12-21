@@ -400,6 +400,7 @@ function parseSvgGeometry(svgHtml) {{
   const connectorFailures = [];
   const radiusFailures = [];
   const boundFailures = [];
+  const pillDistanceFailures = [];
   let defaultHasFrontier = false;
   let defaultCostHasFrontier = false;
 
@@ -434,11 +435,23 @@ function parseSvgGeometry(svgHtml) {{
             }}
           }}
 
+          const markerByKey = Object.fromEntries(markers.map((mk) => [mk.key, mk]));
           for (const lbl of labels) {{
             if (lbl.xMin < 76 || lbl.xMax > 868 || lbl.yMin < 42 || lbl.yMax > 482) {{
               boundFailures.push(
                 `${{combo}}/${{lbl.key}}: pill [${{lbl.xMin.toFixed(1)}},${{lbl.xMax.toFixed(1)}}]x[${{lbl.yMin.toFixed(1)}},${{lbl.yMax.toFixed(1)}}] out of plot`
               );
+            }}
+            const owner = markerByKey[lbl.key];
+            if (owner) {{
+              const nx = Math.max(lbl.xMin, Math.min(owner.cx, lbl.xMax));
+              const ny = Math.max(lbl.yMin, Math.min(owner.cy, lbl.yMax));
+              const edgeDist = Math.hypot(owner.cx - nx, owner.cy - ny) - owner.r;
+              if (edgeDist < -0.5 || edgeDist > 28) {{
+                pillDistanceFailures.push(
+                  `${{combo}}/${{lbl.key}}: detached pill edgeDist=${{edgeDist.toFixed(1)}}px`
+                );
+              }}
             }}
             for (const rf of refLabels) {{
               if (lbl.xMin < rf.xMax && lbl.xMax > rf.xMin && lbl.yMin < rf.yMax && lbl.yMax > rf.yMin) {{
@@ -529,6 +542,7 @@ function parseSvgGeometry(svgHtml) {{
     connectorFailures,
     radiusFailures,
     boundFailures,
+    pillDistanceFailures,
     defaultHasFrontier,
     defaultCostHasFrontier,
     dmProbeEnHtml,
@@ -580,6 +594,9 @@ function parseSvgGeometry(svgHtml) {{
     )
     assert res["connectorFailures"] == [], (
         f"Unexpected connector lines: {res['connectorFailures']}"
+    )
+    assert res["pillDistanceFailures"] == [], (
+        f"Detached landmark pill failures: {res['pillDistanceFailures']}"
     )
     assert res["defaultHasFrontier"] is True
     assert res["defaultCostHasFrontier"] is True
@@ -1209,3 +1226,281 @@ runCode();
     assert res["veilInertAfterReveal"] is True
     assert res["veilHiddenAfterReveal"] == "true"
     assert res["xrayFocusedAfterReveal"] is True
+
+
+def test_landmark_pills_max_distance_and_pinned_tooltip_close_button(
+    tmp_path: Path,
+) -> None:
+    """Verify landmark pills stay anchored in trapsel/tokens/cost views and pinned touch tooltips expose an accessible close button."""
+    common_src = COMMON_JS.read_text(encoding="utf-8")
+    i18n_src = I18N_JS.read_text(encoding="utf-8")
+    lb_src = LEADERBOARD_JS.read_text(encoding="utf-8")
+    bundle_json = json.dumps(common_src + "\n" + i18n_src + "\n" + lb_src)
+    data_json = BENCHMARK_DATA_JSON.read_text(encoding="utf-8")
+
+    driver = f"""
+const rawData = {data_json};
+
+function makeClassList(initial = []) {{
+  const set = new Set(initial);
+  return {{
+    add(c) {{ set.add(c); }},
+    remove(c) {{ set.delete(c); }},
+    contains(c) {{ return set.has(c); }},
+    toggle(c, force) {{
+      const on = force === undefined ? !set.has(c) : Boolean(force);
+      if (on) set.add(c); else set.delete(c);
+      return on;
+    }},
+  }};
+}}
+
+function makeBtn(attrName, attrVal, active = false) {{
+  const listeners = {{}};
+  const attrs = {{ [attrName]: attrVal, "aria-pressed": active ? "true" : "false" }};
+  return {{
+    classList: makeClassList(active ? ["tab-btn", "active"] : ["tab-btn"]),
+    getAttribute(k) {{ return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; }},
+    setAttribute(k, v) {{ attrs[k] = String(v); }},
+    addEventListener(evt, fn) {{ (listeners[evt] = listeners[evt] || []).push(fn); }},
+    click() {{ for (const fn of listeners.click || []) fn(); }},
+  }};
+}}
+
+function makeTabGroup(id, attrName, values, initialVal) {{
+  const btns = values.map((v) => makeBtn(attrName, v, v === initialVal));
+  return {{
+    id,
+    querySelectorAll() {{ return btns; }},
+    clickValue(val) {{ btns.find((b) => b.getAttribute(attrName) === val).click(); }},
+  }};
+}}
+
+let nodeEls = {{}};
+const paretoHost = {{
+  _html: "",
+  get innerHTML() {{ return this._html; }},
+  set innerHTML(val) {{
+    this._html = String(val);
+    nodeEls = {{}};
+    for (const m of this._html.matchAll(/<g class="pareto-node" data-key="([^"]+)"/g)) {{
+      const key = m[1];
+      const listeners = {{}};
+      nodeEls[key] = {{
+        getAttribute(k) {{ return k === "data-key" ? key : null; }},
+        addEventListener(evt, fn) {{ (listeners[evt] = listeners[evt] || []).push(fn); }},
+        getBoundingClientRect() {{ return {{ left: 100, top: 100, width: 24, height: 24 }}; }},
+        dispatch(evt, evObj = {{}}) {{ for (const fn of listeners[evt] || []) fn(evObj); }},
+      }};
+    }}
+  }},
+  getBoundingClientRect() {{ return {{ left: 0, top: 0, width: 360, height: 260 }}; }},
+  querySelector() {{ return null; }},
+  querySelectorAll(sel) {{
+    if (sel === ".pareto-node") return Object.values(nodeEls);
+    return [];
+  }},
+}};
+
+let closeBtn = null;
+const tooltipListeners = {{}};
+const tooltipEl = {{
+  _html: "",
+  dataset: {{}},
+  style: {{}},
+  offsetWidth: 260,
+  offsetHeight: 150,
+  classList: makeClassList(["chart-tooltip"]),
+  get innerHTML() {{ return this._html; }},
+  set innerHTML(val) {{
+    this._html = String(val);
+    const m = this._html.match(/<button[^>]*class="chart-tooltip-close"[^>]*aria-label="([^"]+)"[^>]*>([^<]*)<\\/button>/);
+    if (m) {{
+      const listeners = {{}};
+      closeBtn = {{
+        ariaLabel: m[1],
+        textContent: m[2],
+        addEventListener(evt, fn) {{ (listeners[evt] = listeners[evt] || []).push(fn); }},
+        click() {{ for (const fn of listeners.click || []) fn({{ stopPropagation() {{}} }}); }},
+      }};
+    }} else {{
+      closeBtn = null;
+    }}
+  }},
+  querySelector(sel) {{ return sel === ".chart-tooltip-close" ? closeBtn : null; }},
+  addEventListener(evt, fn) {{ (tooltipListeners[evt] = tooltipListeners[evt] || []).push(fn); }},
+}};
+
+const xaxisGroup = makeTabGroup(
+  "xaxis-tabs",
+  "data-xaxis",
+  ["trapsel", "actrec", "probe", "d3", "cost", "tokens"],
+  "trapsel"
+);
+const splitGroup = makeTabGroup("split-tabs", "data-split", ["all", "d2", "d3", "cold"], "all");
+const protocolGroup = makeTabGroup("protocol-tabs", "data-protocol", ["all", "llm", "dm", "dm_fullctx"], "all");
+
+const byId = {{
+  "pareto-chart-container": paretoHost,
+  "pareto-legend-items": {{ innerHTML: "" }},
+  "pareto-tooltip": tooltipEl,
+  "lb-thead": {{ innerHTML: "", querySelectorAll() {{ return []; }}, querySelector() {{ return null; }} }},
+  "lb-tbody": {{ innerHTML: "", querySelectorAll() {{ return []; }} }},
+  "lb-ref-strip": {{ innerHTML: "" }},
+  "xaxis-tabs": xaxisGroup,
+  "split-tabs": splitGroup,
+  "protocol-tabs": protocolGroup,
+}};
+
+const docListeners = {{}};
+const winListeners = {{}};
+globalThis.document = {{
+  documentElement: {{ lang: "en" }},
+  body: {{ getAttribute() {{ return null; }} }},
+  title: "",
+  activeElement: null,
+  addEventListener(evt, fn) {{ (docListeners[evt] = docListeners[evt] || []).push(fn); }},
+  getElementById(id) {{ return byId[id] || null; }},
+  querySelector(sel) {{ return sel.startsWith("#") ? byId[sel.slice(1)] || null : null; }},
+  querySelectorAll() {{ return []; }},
+}};
+globalThis.window = {{
+  document: globalThis.document,
+  location: {{ href: "http://localhost/", search: "" }},
+  history: {{ replaceState() {{}} }},
+  localStorage: {{ getItem() {{ return null; }}, setItem() {{}} }},
+  matchMedia() {{ return {{ matches: false }}; }},
+  addEventListener(evt, fn) {{ (winListeners[evt] = winListeners[evt] || []).push(fn); }},
+  dispatchEvent(evt) {{ for (const fn of winListeners[evt.type] || []) fn(evt); }},
+}};
+globalThis.localStorage = window.localStorage;
+globalThis.fetch = async () => ({{ ok: true, status: 200, json: async () => rawData }});
+
+(new Function({bundle_json}))();
+
+(async () => {{
+  for (const fn of docListeners.DOMContentLoaded || []) fn();
+  for (let i = 0; i < 8; i += 1) await Promise.resolve();
+
+  // 1. Check landmark pill max edge distance in trapsel, tokens, cost views
+  const axisDistances = {{}};
+  for (const axis of ["trapsel", "tokens", "cost"]) {{
+    xaxisGroup.clickValue(axis);
+    const html = paretoHost.innerHTML;
+    const nodes = Object.fromEntries(
+      [...html.matchAll(/<g class="pareto-node" data-key="([^"]+)" data-cx="([^"]+)" data-cy="([^"]+)" data-r="([^"]+)"/g)].map(
+        (m) => [m[1], {{ cx: parseFloat(m[2]), cy: parseFloat(m[3]), r: parseFloat(m[4]) }}]
+      )
+    );
+    const pills = [
+      ...html.matchAll(/<g class="pareto-landmark-pill" data-key="([^"]+)" data-xmin="([^"]+)" data-xmax="([^"]+)" data-ymin="([^"]+)" data-ymax="([^"]+)">/g),
+    ].map((m) => ({{
+      key: m[1],
+      xMin: parseFloat(m[2]),
+      xMax: parseFloat(m[3]),
+      yMin: parseFloat(m[4]),
+      yMax: parseFloat(m[5]),
+    }}));
+    axisDistances[axis] = pills.map((p) => {{
+      const n = nodes[p.key];
+      const nx = Math.max(p.xMin, Math.min(n.cx, p.xMax));
+      const ny = Math.max(p.yMin, Math.min(n.cy, p.yMax));
+      return {{ key: p.key, edgeDist: Number((Math.hypot(n.cx - nx, n.cy - ny) - n.r).toFixed(2)) }};
+    }});
+  }}
+
+  // 2. Direct synthetic dense cluster test for placeLandmarkPills: never detach to far right
+  const utils = window.SPOF_LEADERBOARD_UTILS;
+  const denseNodes = [
+    {{ key: "target", m: {{ label: "Gemini Decision 2" }}, cx: 300, cy: 220, yVal: 100, r: 11.5 }},
+  ];
+  for (let dx = -120; dx <= 120; dx += 20) {{
+    for (let dy = -60; dy <= 60; dy += 20) {{
+      if (dx === 0 && dy === 0) continue;
+      denseNodes.push({{
+        key: `obs-${{dx}}-${{dy}}`,
+        m: {{ label: `Obs ${{dx}}` }},
+        cx: 300 + dx,
+        cy: 220 + dy,
+        yVal: 50,
+        r: 11.5,
+      }});
+    }}
+  }}
+  const syntheticPlaced = utils.placeLandmarkPills(
+    denseNodes,
+    new Set(["target"]),
+    [],
+    {{ left: 80, right: 864, top: 46, bottom: 478 }}
+  );
+  const targetSynthetic = syntheticPlaced.find((p) => p.node.key === "target") || null;
+
+  // 3. Hover tooltip must NOT include close button; touch-pinned tooltip MUST include accessible close button
+  xaxisGroup.clickValue("trapsel");
+  const firstKey = rawData.v07_models[0].key;
+  nodeEls[firstKey].dispatch("mouseenter", {{ clientX: 120, clientY: 120 }});
+  const hoverHasClose = Boolean(closeBtn);
+  const hoverVisible = tooltipEl.classList.contains("visible");
+
+  nodeEls[firstKey].dispatch("click", {{ pointerType: "touch", clientX: 120, clientY: 120, stopPropagation() {{}} }});
+  const pinnedEnVisible = tooltipEl.classList.contains("visible");
+  const pinnedEnClass = tooltipEl.classList.contains("is-pinned");
+  const pinnedEnAria = closeBtn ? closeBtn.ariaLabel : null;
+  const pinnedEnText = closeBtn ? closeBtn.textContent : null;
+
+  closeBtn.click();
+  const afterCloseVisible = tooltipEl.classList.contains("visible");
+  const afterClosePinned = Boolean(tooltipEl.dataset.pinnedKey);
+
+  // Re-pin and dismiss via Escape
+  nodeEls[firstKey].dispatch("click", {{ pointerType: "touch", clientX: 120, clientY: 120, stopPropagation() {{}} }});
+  for (const fn of docListeners.keydown || []) fn({{ key: "Escape" }});
+  const afterEscVisible = tooltipEl.classList.contains("visible");
+
+  // ZH touch-pinned tooltip close button aria-label
+  window.SPOF_I18N.setLang("zh");
+  nodeEls[firstKey].dispatch("click", {{ pointerType: "touch", clientX: 120, clientY: 120, stopPropagation() {{}} }});
+  const pinnedZhAria = closeBtn ? closeBtn.ariaLabel : null;
+
+  __emit(JSON.stringify({{
+    axisDistances,
+    targetSyntheticDetached: targetSynthetic !== null,
+    hoverHasClose,
+    hoverVisible,
+    pinnedEnVisible,
+    pinnedEnClass,
+    pinnedEnAria,
+    pinnedEnText,
+    afterCloseVisible,
+    afterClosePinned,
+    afterEscVisible,
+    pinnedZhAria,
+  }}));
+}})();
+"""
+    res = _run_js_script(driver, tmp_path)
+
+    for axis in ("trapsel", "tokens", "cost"):
+        pills = res["axisDistances"][axis]
+        assert len(pills) >= 4, f"Expected landmark pills in {axis} view, got {pills}"
+        for p in pills:
+            assert 0 <= p["edgeDist"] <= 28.0, (
+                f"{axis}/{p['key']} pill detached: edgeDist={p['edgeDist']}px"
+            )
+    tokens_gem2 = [
+        p for p in res["axisDistances"]["tokens"] if p["key"] == "gemini-decision-2-dm"
+    ]
+    assert tokens_gem2 and tokens_gem2[0]["edgeDist"] <= 28.0
+    assert res["targetSyntheticDetached"] is False
+
+    # Hover vs pinned close button & Escape behavior
+    assert res["hoverVisible"] is True
+    assert res["hoverHasClose"] is False
+    assert res["pinnedEnVisible"] is True
+    assert res["pinnedEnClass"] is True
+    assert res["pinnedEnAria"] == "Close tooltip"
+    assert res["pinnedEnText"] == "×"
+    assert res["afterCloseVisible"] is False
+    assert res["afterClosePinned"] is False
+    assert res["afterEscVisible"] is False
+    assert res["pinnedZhAria"] == "关闭提示"

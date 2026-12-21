@@ -88,10 +88,11 @@ window.SPOF = (function () {
     }
   }
 
-  async function copyText(text, label = "Copied to clipboard") {
+  async function copyText(text, label) {
+    const toastLabel = label || tText("toast.copied", "Copied to clipboard");
     try {
       await navigator.clipboard.writeText(text);
-      showToast(label);
+      showToast(toastLabel);
     } catch {
       const ta = document.createElement("textarea");
       ta.value = text;
@@ -99,7 +100,7 @@ window.SPOF = (function () {
       ta.select();
       document.execCommand("copy");
       document.body.removeChild(ta);
-      showToast(label);
+      showToast(toastLabel);
     }
   }
 
@@ -120,7 +121,7 @@ window.SPOF = (function () {
           txt = el ? el.textContent.trim() : copySpec;
         }
         if (txt) {
-          copyText(txt, btn.getAttribute("data-copy-msg") || "Copied to clipboard");
+          copyText(txt, btn.getAttribute("data-copy-msg") || tText("toast.copied", "Copied to clipboard"));
         }
       });
     });
@@ -155,7 +156,7 @@ window.SPOF = (function () {
   }
 
   function tText(key, fallback) {
-    if (window.SPOF_I18N && typeof window.SPOF_I18N.t === "function") {
+    if (typeof window !== "undefined" && window.SPOF_I18N && typeof window.SPOF_I18N.t === "function") {
       const val = window.SPOF_I18N.t(key, fallback);
       if (val && val !== key) return val;
     }
@@ -426,13 +427,26 @@ window.SPOF = (function () {
     const buttons = Array.from(root.querySelectorAll(buttonSelector));
     if (!buttons.length) return null;
 
+    const rootRole =
+      typeof root.getAttribute === "function" ? String(root.getAttribute("role") || "").toLowerCase() : "";
+    const isTablist =
+      rootRole === "tablist" ||
+      buttons.some(
+        (b) => typeof b.getAttribute === "function" && String(b.getAttribute("role") || "").toLowerCase() === "tab"
+      );
+
     function setActive(value, { silent = false } = {}) {
       let matched = null;
       buttons.forEach((btn) => {
         const isMatch = btn.getAttribute(valueAttr) === value;
         if (isMatch) matched = btn;
         btn.classList.toggle("active", isMatch);
-        btn.setAttribute("aria-pressed", isMatch ? "true" : "false");
+        if (isTablist) {
+          btn.setAttribute("aria-selected", isMatch ? "true" : "false");
+          btn.setAttribute("tabindex", isMatch ? "0" : "-1");
+        } else {
+          btn.setAttribute("aria-pressed", isMatch ? "true" : "false");
+        }
       });
       if (!silent && typeof onChange === "function" && matched) {
         onChange(value, matched);
@@ -443,6 +457,31 @@ window.SPOF = (function () {
     buttons.forEach((btn) => {
       btn.addEventListener("click", () => {
         setActive(btn.getAttribute(valueAttr));
+      });
+      btn.addEventListener("keydown", (e) => {
+        if (!e || e.altKey || e.ctrlKey || e.metaKey) return;
+        const enabled = buttons.filter((b) => !b.disabled);
+        if (enabled.length < 2) return;
+        const curIdx = enabled.indexOf(btn);
+        if (curIdx < 0) return;
+        let nextIdx = -1;
+        if (e.key === "ArrowRight") {
+          nextIdx = (curIdx + 1) % enabled.length;
+        } else if (e.key === "ArrowLeft") {
+          nextIdx = (curIdx - 1 + enabled.length) % enabled.length;
+        } else if (e.key === "Home") {
+          nextIdx = 0;
+        } else if (e.key === "End") {
+          nextIdx = enabled.length - 1;
+        }
+        if (nextIdx < 0) return;
+        if (typeof e.preventDefault === "function") e.preventDefault();
+        if (typeof e.stopPropagation === "function") e.stopPropagation();
+        const target = enabled[nextIdx];
+        setActive(target.getAttribute(valueAttr));
+        if (typeof target.focus === "function") {
+          target.focus();
+        }
       });
     });
 

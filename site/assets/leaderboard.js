@@ -429,6 +429,7 @@
     const tt = document.getElementById("pareto-tooltip");
     if (tt && tt.classList) {
       tt.classList.remove("visible");
+      tt.classList.remove("is-pinned");
       if (tt.dataset) delete tt.dataset.pinnedKey;
     }
     if (typeof clearParetoFocusCb === "function") {
@@ -730,8 +731,16 @@
     }));
 
     const placed = [];
-    const hardClear = (box, ownKey) => {
+    const maxPillEdgeDist = 28;
+    const pillEdgeDist = (box, node) => {
+      const nx = Math.max(box.xMin, Math.min(node.cx, box.xMax));
+      const ny = Math.max(box.yMin, Math.min(node.cy, box.yMax));
+      return Math.hypot(node.cx - nx, node.cy - ny) - node.r;
+    };
+    const hardClear = (box, node) => {
       if (box.xMin < minX || box.xMax > maxX || box.yMin < minY || box.yMax > maxY) return false;
+      const edgeDist = pillEdgeDist(box, node);
+      if (edgeDist < 0 || edgeDist > maxPillEdgeDist) return false;
       for (const rf of refLabelBoxes) {
         if (boxesOverlap(box, rf, 4, 3)) return false;
       }
@@ -739,7 +748,7 @@
         if (boxesOverlap(box, prev.box, 5, 3)) return false;
       }
       for (const mk of badgeObstacles) {
-        if (mk.key === ownKey) continue;
+        if (mk.key === node.key) continue;
         if (boxHitsMarker(box, mk, 3.5)) return false;
       }
       return true;
@@ -750,7 +759,10 @@
       const w = Math.ceil(estimateTextWidth(text, 6.9, 12.6)) + 16;
       const gap = node.r + 5.5;
       const diag = node.r + 4.5;
-      const clampedX = Math.max(minX, Math.min(maxX - w, node.cx - w / 2));
+      const clampX = (x) => Math.max(minX, Math.min(maxX - w, x));
+      const clampedX = clampX(node.cx - w / 2);
+      const localRightAlignX = clampX(node.cx + node.r - w);
+      const localLeftAlignX = clampX(node.cx - node.r);
       const isTopGain = byGain[0] && node.key === byGain[0].key;
       const topSlot = { xMin: clampedX, yMin: node.cy - gap - pillH };
       const rightSlot = { xMin: node.cx + gap, yMin: node.cy - pillH / 2 };
@@ -762,31 +774,37 @@
             rightSlot,
             leftSlot,
             botSlot,
-            { xMin: maxX - w, yMin: node.cy - gap - pillH },
-            { xMin: maxX - w, yMin: node.cy + gap },
+            { xMin: localRightAlignX, yMin: node.cy - gap - pillH },
+            { xMin: localLeftAlignX, yMin: node.cy - gap - pillH },
+            { xMin: localRightAlignX, yMin: node.cy + gap },
+            { xMin: localLeftAlignX, yMin: node.cy + gap },
             { xMin: node.cx + diag, yMin: node.cy - diag - pillH },
             { xMin: node.cx - diag - w, yMin: node.cy - diag - pillH },
+            { xMin: node.cx + diag, yMin: node.cy + diag },
+            { xMin: node.cx - diag - w, yMin: node.cy + diag },
           ]
         : [
             rightSlot,
             leftSlot,
             topSlot,
             botSlot,
-            { xMin: maxX - w, yMin: node.cy - gap - pillH },
-            { xMin: maxX - w, yMin: node.cy + gap },
-            { xMin: node.cx + node.r - w, yMin: node.cy - gap - pillH },
-            { xMin: node.cx + node.r - w, yMin: node.cy + gap },
-            { xMin: node.cx - node.r, yMin: node.cy - gap - pillH },
-            { xMin: node.cx - node.r, yMin: node.cy + gap },
+            { xMin: localRightAlignX, yMin: node.cy - gap - pillH },
+            { xMin: localRightAlignX, yMin: node.cy + gap },
+            { xMin: localLeftAlignX, yMin: node.cy - gap - pillH },
+            { xMin: localLeftAlignX, yMin: node.cy + gap },
             { xMin: node.cx + diag, yMin: node.cy - diag - pillH },
             { xMin: node.cx - diag - w, yMin: node.cy - diag - pillH },
             { xMin: node.cx + diag, yMin: node.cy + diag },
             { xMin: node.cx - diag - w, yMin: node.cy + diag },
+            { xMin: node.cx + gap, yMin: node.cy - pillH },
+            { xMin: node.cx + gap, yMin: node.cy },
+            { xMin: node.cx - gap - w, yMin: node.cy - pillH },
+            { xMin: node.cx - gap - w, yMin: node.cy },
           ];
       let chosen = null;
       for (const s of slots) {
         const box = { xMin: s.xMin, xMax: s.xMin + w, yMin: s.yMin, yMax: s.yMin + pillH };
-        if (hardClear(box, node.key)) {
+        if (hardClear(box, node)) {
           chosen = box;
           break;
         }
@@ -856,7 +874,11 @@
     const host = document.getElementById("pareto-chart-container");
     const tt = document.getElementById("pareto-tooltip");
     if (!host || !DATA) return;
-    if (tt) tt.classList.remove("visible");
+    if (tt) {
+      tt.classList.remove("visible");
+      tt.classList.remove("is-pinned");
+      if (tt.dataset) delete tt.dataset.pinnedKey;
+    }
 
     const zh = isZh();
     const cfg = X_AXES[state.xAxis];
@@ -1309,10 +1331,16 @@
       const costTooltipVal = costInfo
         ? `${fmtCost(costInfo)}${costInfo.converted ? ` (¥${costInfo.nativeRmb.toFixed(2)})` : ""}`
         : "—";
+      const isPinned = Boolean(tt.dataset && tt.dataset.pinnedKey);
+      if (tt.classList) tt.classList.toggle("is-pinned", isPinned);
+      const closeLabel = t("chart.closeTip", zh ? "关闭提示" : "Close tooltip");
+      const closeBtnHtml = isPinned
+        ? `<button type="button" class="chart-tooltip-close" aria-label="${esc(closeLabel)}">×</button>`
+        : "";
       tt.innerHTML = `
           <div class="tt-head">
             <span class="tt-model-title">${renderProviderLogo(m, "sm")}<span class="dot${m.is_decision_model ? " model-dot-diamond" : ""}" style="background:${safeColor(m.color)};"></span><span>${esc(m.label)}</span></span>
-            <span class="pill" style="font-size:10px;padding:1px 6px;">${esc(tag)}</span>
+            <span class="tt-head-actions"><span class="pill" style="font-size:10px;padding:1px 6px;">${esc(tag)}</span>${closeBtnHtml}</span>
           </div>
           <div class="tt-grid">
             <span class="tt-k">${zh ? `净收益 (n=${s.n_items})` : `Net Gain (n=${s.n_items})`}</span><span class="tt-v ${fmtValClass(s.delta_v)}">${fmtMoneyK(s.delta_v)}${seTxt}</span>
@@ -1324,6 +1352,15 @@
             <span class="tt-k">${esc(t("lb.tt.cache", "Cache Hit %"))}</span><span class="tt-v">${esc(fmtCacheHit(m.cache_hit_pct))}</span>
             <span class="tt-k">${zh ? "全集 一层 / 两层 / 冷接管" : "1-Hop / 2-Hop / Cold"}</span><span class="tt-v">${fmtSigned(m.d2_delta_v, 0)} / ${fmtSigned(m.d3_delta_v, 0)} / ${fmtSigned(m.cold_triage_delta_v, 0)}</span>
           </div>`;
+      if (isPinned && typeof tt.querySelector === "function") {
+        const closeBtn = tt.querySelector(".chart-tooltip-close");
+        if (closeBtn && typeof closeBtn.addEventListener === "function") {
+          closeBtn.addEventListener("click", (ev) => {
+            if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+            hideParetoTooltip();
+          });
+        }
+      }
       tt.classList.add("visible");
       if (Number.isFinite(clientX) && Number.isFinite(clientY)) {
         positionParetoTooltip(clientX, clientY);

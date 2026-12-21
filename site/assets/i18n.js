@@ -37,6 +37,7 @@ window.SPOF_I18N = (function () {
       "footer.citationsJson": "Citations JSON",
       "copy.btn": "Copy",
       "copy.bibtex": "Copy BibTeX",
+      "toast.copied": "Copied to clipboard",
 
       // UAIRI Institutional Block
 
@@ -45,6 +46,8 @@ window.SPOF_I18N = (function () {
       "home.displaySub": "An <strong>AI benchmark</strong> for detecting and managing hidden single points of failure",
       "home.cta.lb": "Leaderboard ↓",
       "home.cta.paperDoi": "Preprint & DOI ↗",
+      "home.preprintTitle": "Preprint PDF and archival artifact bundle (Zenodo Concept DOI: 10.5281/zenodo.25221039)",
+      "home.quickStart": "Quick Start",
       "home.story.k": "Overview",
       "home.story.badge": "v0.7.0",
       "home.lead": "SPOF-Bench evaluates how LLM agents identify and manage hidden single points of failure in a simulated operating environment. Two vendors presented as mutual backups may depend on the same upstream provider, so one outage breaks both paths at once. Unlike benchmarks focused on post-incident debugging, SPOF-Bench requires agents to check vendor dependencies under a fixed budget before signing, re-assess active contracts as upstream conditions change, and trade off adding backup, exiting early, or holding. To separate true risk detection from blanket conservatism, SPOF-Bench pairs models on identical scenarios and reports both expected portfolio value change and the signing-rate gap between real and fake backups.",
@@ -110,6 +113,7 @@ window.SPOF_I18N = (function () {
       "home.split.cold": "Cold Takeover (4)",
       "home.showAdvanced": "Show full capability metrics",
       "home.pareto.title": "Net gain vs. capability metrics",
+      "chart.closeTip": "Close tooltip",
       "home.pareto.shapeLlm": "Circle badge · Tool-Calling LLM",
       "home.pareto.shapeDm": "Rounded square · Decision Model",
       "home.pareto.shapeFrontier": "Pareto frontier",
@@ -250,6 +254,9 @@ window.SPOF_I18N = (function () {
       "rep.play": "▶ Auto-step",
       "rep.pause": "❚❚ Pause",
       "rep.share": "Copy moment link",
+      "rep.probeOk": "Verified",
+      "rep.probeCached": "Cached",
+      "rep.probeRejected": "Rejected (over budget)",
 
       // Methodology Page
       "meth.h1": "Evaluation protocol and specification",
@@ -369,6 +376,7 @@ window.SPOF_I18N = (function () {
       "sub.verify.ariaTabs": "Verification log format",
       "sub.ver.note.native": "Native CLI and Decision Model logs under logs/.",
       "sub.ver.note.inspect": "Inspect .eval logs require --export-submission under --strict-submission.",
+      "sub.resumeNote": "Interrupted runs can be continued with --resume; summarize or compare logs locally with spof-bench-report.",
       "sub.tracks.k": "Step 4 · Submit",
       "sub.tracks.t": "Leaderboard submission tracks",
       "sub.tr1.t": "Public track · 64 games",
@@ -395,6 +403,8 @@ window.SPOF_I18N = (function () {
       "sub.f.pack": "Evaluation split",
       "sub.f.prof": "Token profile",
       "sub.f.curr": "Currency",
+      "est.currRmb": "RMB (¥)",
+      "est.currUsd": "USD ($)",
       "sub.f.in": "Uncached input (/ 1M tok)",
       "sub.f.cache": "Cached input (/ 1M tok)",
       "sub.f.out": "Output + reasoning (/ 1M tok)",
@@ -487,6 +497,7 @@ window.SPOF_I18N = (function () {
       "footer.citationsJson": "引用 JSON",
       "copy.btn": "复制",
       "copy.bibtex": "复制 BibTeX",
+      "toast.copied": "已复制到剪贴板",
 
       // UAIRI Institutional Block
 
@@ -495,6 +506,8 @@ window.SPOF_I18N = (function () {
       "home.displaySub": "面向隐蔽单点故障识别与管理的<strong>模拟经营 AI 评测基准</strong>",
       "home.cta.lb": "查看榜单 ↓",
       "home.cta.paperDoi": "预印本 & DOI ↗",
+      "home.preprintTitle": "预印本 PDF 与归档数据包（Zenodo 概念 DOI：10.5281/zenodo.25221039）",
+      "home.quickStart": "快速开始",
       "home.story.k": "基准简介",
       "home.story.badge": "v0.7.0",
       "home.lead": "SPOF-Bench 是一个评估大模型智能体识别和管理隐蔽单点故障风险的模拟经营基准。两家互为备份的供应商可能依赖同一家上游，一次故障就足以让两路服务同时中断。与侧重事后排障的运维基准不同，SPOF-Bench 要求智能体在签约前用有限的调查次数核实供应商之间的依赖关系，并在履约期间随上游变化重新评估风险，权衡追加备份、提前解约与继续履约的成本。为区分真正识别风险和单纯保守经营，SPOF-Bench 在相同场景下配对比较各模型，除衡量合同组合的预期价值变化外，还通过真假备份的签约率差异，单独评估智能体的风险辨别能力。",
@@ -560,6 +573,7 @@ window.SPOF_I18N = (function () {
       "home.split.cold": "冷接管 (4)",
       "home.showAdvanced": "显示完整指标列",
       "home.pareto.title": "净收益与选择性、止损率及一手查档的关系",
+      "chart.closeTip": "关闭提示",
       "home.pareto.shapeLlm": "圆形徽章 · 工具调用大模型",
       "home.pareto.shapeDm": "圆角方形 · 决策型模型",
       "home.pareto.shapeFrontier": "帕累托最优前沿",
@@ -700,6 +714,9 @@ window.SPOF_I18N = (function () {
       "rep.play": "▶ 自动播放",
       "rep.pause": "❚❚ 暂停",
       "rep.share": "复制回合链接",
+      "rep.probeOk": "已查验",
+      "rep.probeCached": "缓存命中",
+      "rep.probeRejected": "被拒（超出预算）",
 
       // Methodology Page
       "meth.h1": "评测协议与形式化设定",
@@ -819,6 +836,7 @@ window.SPOF_I18N = (function () {
       "sub.verify.ariaTabs": "待校验日志格式",
       "sub.ver.note.native": "适用于原生 CLI 与决策模型写在 logs/ 下的 JSON 日志。",
       "sub.ver.note.inspect": "Inspect .eval 日志在 --strict-submission 下须同时指定 --export-submission。",
+      "sub.resumeNote": "中断的评测可加 --resume 续跑；本地汇总或对比日志可使用 spof-bench-report。",
       "sub.tracks.k": "第 4 步 · 提交",
       "sub.tracks.t": "榜单提交通道",
       "sub.tr1.t": "公开榜通道 · 64 局",
@@ -845,6 +863,8 @@ window.SPOF_I18N = (function () {
       "sub.f.pack": "评测规模",
       "sub.f.prof": "消耗配置",
       "sub.f.curr": "币种",
+      "est.currRmb": "人民币 (¥)",
+      "est.currUsd": "美元 ($)",
       "sub.f.in": "未命中输入 (/ 1M tok)",
       "sub.f.cache": "缓存输入 (/ 1M tok)",
       "sub.f.out": "输出含推理 (/ 1M tok)",

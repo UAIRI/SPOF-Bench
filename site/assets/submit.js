@@ -2,6 +2,13 @@
 (function () {
   const { esc, loadJSON, withDataLoader, initSegmentedControl, syncScrollableRegions, announceLive } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
+  const t = (key, fallback) => {
+    if (window.SPOF_I18N && typeof window.SPOF_I18N.t === "function") {
+      const val = window.SPOF_I18N.t(key, fallback);
+      if (val && val !== key) return val;
+    }
+    return fallback;
+  };
 
   const COMMAND_TABS = {
     setup: {
@@ -32,6 +39,7 @@
       commands: {
         smoke: "spof-bench --pack mini --groups base --provider openai --model your-model",
         primary: "spof-bench --pack core --groups base --provider openai --model your-model --workers 8",
+        resume: "spof-bench --pack core --groups base --provider openai --model your-model --resume",
       },
     },
     dm: {
@@ -43,10 +51,13 @@
         openrouter:
           "spof-bench-dm --provider openrouter --model perplexity/pplx-decider-v1.2 --interactive --pack core --groups base --workers 8",
         jev: "spof-bench-dm --provider jev --model jev-latest --interactive --pack core --groups base --workers 8",
+        resume:
+          "spof-bench-dm --provider openrouter --model perplexity/pplx-decider-v1.2 --interactive --pack core --groups base --resume",
       },
       noteKeys: {
         openrouter: "sub.optC.prereq.openrouter",
         jev: "sub.optC.prereq.jev",
+        resume: "sub.optC.prereq.openrouter",
       },
     },
     verify: {
@@ -59,10 +70,13 @@
           "spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json",
         inspect:
           "spof-bench-verify --pack core --eval logs/<run>.eval --strict-submission --export-submission results/submissions/<model>.submission.json",
+        report:
+          "spof-bench-report diff logs/<run>/eval_<run>.json results/submissions/gemini-4-neon.submission.json",
       },
       noteKeys: {
         native: "sub.ver.note.native",
         inspect: "sub.ver.note.inspect",
+        report: "sub.resumeNote",
       },
     },
   };
@@ -146,6 +160,19 @@
       };
       Array.from(profSel.options).forEach((o) => { if (map[o.value]) o.textContent = map[o.value]; });
     }
+    const currSel = document.getElementById("est-currency");
+    if (currSel) {
+      const map = {
+        "¥": t("est.currRmb", zh ? "人民币 (¥)" : "RMB (¥)"),
+        "$": t("est.currUsd", zh ? "美元 ($)" : "USD ($)"),
+      };
+      Array.from(currSel.options || []).forEach((o) => { if (map[o.value]) o.textContent = map[o.value]; });
+    }
+  }
+
+  function parseNonNegNumber(raw) {
+    const v = Number.parseFloat(raw ?? "0");
+    return Number.isFinite(v) ? Math.max(0, v) : 0;
   }
 
   function calc(announce = false) {
@@ -153,13 +180,14 @@
     const packKey = document.getElementById("est-pack")?.value || "base_64";
     const profKey = document.getElementById("est-profile")?.value || "reasoning_flagship";
     const curr = document.getElementById("est-currency")?.value || "¥";
-    const pIn = Math.max(0, parseFloat(document.getElementById("est-in")?.value || "0"));
-    const pCache = Math.max(0, parseFloat(document.getElementById("est-cache")?.value || "0"));
-    const pOut = Math.max(0, parseFloat(document.getElementById("est-out")?.value || "0"));
-    const hitPct = Math.max(0, Math.min(95, parseFloat(document.getElementById("est-hit")?.value || "64")));
+    const pIn = parseNonNegNumber(document.getElementById("est-in")?.value);
+    const pCache = parseNonNegNumber(document.getElementById("est-cache")?.value);
+    const pOut = parseNonNegNumber(document.getElementById("est-out")?.value);
+    const rawHit = Number.parseFloat(document.getElementById("est-hit")?.value ?? "64");
+    const hitPct = Number.isFinite(rawHit) ? Math.max(0, Math.min(95, rawHit)) : 0;
 
-    const n = PACK_SIZES[packKey].n;
-    const pr = PROFILES[profKey];
+    const n = (PACK_SIZES[packKey] || PACK_SIZES.base_64).n;
+    const pr = PROFILES[profKey] || PROFILES.reasoning_flagship;
     const totPromptM = n * pr.promptPerItem;
     const cachedM = totPromptM * (hitPct / 100);
     const uncachedM = totPromptM - cachedM;
