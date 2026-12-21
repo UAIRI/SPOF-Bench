@@ -19,6 +19,8 @@ DATA_DIR = SITE_DIR / "data"
 REPLAYS_DATA_PATH = DATA_DIR / "replays_data.json"
 REPLAYS_INDEX_PATH = DATA_DIR / "replays_index.json"
 REPLAYS_CASE_DIR = DATA_DIR / "replays"
+PLAY_CHALLENGE_PATH = DATA_DIR / "play_challenge.json"
+REGISTRY_PATH = REPO_ROOT / "results" / "model_registry.json"
 REPLAYS_HTML = SITE_DIR / "replays.html"
 COMMON_JS = SITE_DIR / "assets" / "common.js"
 REPLAYS_JS = SITE_DIR / "assets" / "replays.js"
@@ -83,6 +85,8 @@ def test_split_replays_stay_in_sync_and_omit_duplicated_equity_fields() -> None:
 
     assert "\n" not in index_raw, "replays_index.json must be minified"
     assert index_data["version"] == full_data["version"]
+    assert index_data["model_count"] == 22
+    assert len(index_data["models"]) == 22
 
     replays = full_data["replays"]
     index_cases = index_data["cases"]
@@ -111,10 +115,53 @@ def test_split_replays_stay_in_sync_and_omit_duplicated_equity_fields() -> None:
         assert "\n" not in case_raw, f"{case_path.name} must be minified"
         case_data = json.loads(case_raw)
 
+        # Verify all 22 primary models, audit context, and flagship annotations
+        models_map = case_data["models"]
+        assert len(models_map) == 22
+        assert (
+            sum(
+                1
+                for m in models_map.values()
+                if m["replay_source"] == "full_transcript"
+            )
+            == 8
+        )
+        assert (
+            sum(
+                1
+                for m in models_map.values()
+                if m["replay_source"] == "verified_action_bundle"
+            )
+            == 14
+        )
+        assert sum(1 for m in models_map.values() if m["model_type"] == "llm") == 10
+        assert sum(1 for m in models_map.values() if m["model_type"] == "dm") == 12
+
+        assert len(case_data["period_bulletins"]) == int(case_data["horizon_k"])
+        assert len(case_data["candidate_ground_truth"]) == int(case_data["horizon_k"])
+        assert len(case_data["probed_doc_snippets"]) > 0
+        for snip_key, snip_val in case_data["probed_doc_snippets"].items():
+            assert ":" in snip_key, f"Snippet key must be kind:target: {snip_key}"
+            assert len(snip_val) <= 220, f"Snippet too long for {snip_key}"
+            assert "(lead tier" not in snip_val.lower()
+
+        for flagship in ("gemini-4-neon", "claude-opus-5.5", "gpt-6.3-astra"):
+            flagship_anns = [
+                p["annotation"]
+                for p in models_map[flagship]["periods"]
+                if isinstance(p.get("annotation"), dict)
+            ]
+            assert flagship_anns, (
+                f"Missing curator annotation for {flagship} on {item_id}"
+            )
+            for ann in flagship_anns:
+                assert ann.get("badge") and ann.get("badge_zh")
+                assert ann.get("note") and ann.get("note_zh")
+
         # Verify every periods[i] omits the six duplicated equity_curve fields
-        # while replays_data.json preserves its original schema.
+        # and stays in sync between replays_data.json and per-case JSONs.
         expected_stripped = copy.deepcopy(full_case)
-        for mkey, model_run in case_data["models"].items():
+        for mkey, model_run in models_map.items():
             full_model = full_case["models"][mkey]
             assert len(model_run["periods"]) == len(full_model["periods"])
             assert model_run["equity_curve"] == full_model["equity_curve"]
@@ -125,8 +172,8 @@ def test_split_replays_stay_in_sync_and_omit_duplicated_equity_fields() -> None:
                     assert dup_key not in per, (
                         f"{item_id} {mkey} period {per['period']} still contains {dup_key}"
                     )
-                    assert dup_key in full_per, (
-                        f"replays_data.json lost {dup_key} on {item_id} {mkey}"
+                    assert dup_key not in full_per, (
+                        f"replays_data.json should omit duplicated {dup_key} on {item_id} {mkey}"
                     )
             for expected_per in expected_stripped["models"][mkey]["periods"]:
                 for dup_key in DUPLICATED_EQUITY_FIELDS:
@@ -138,31 +185,109 @@ def test_split_replays_stay_in_sync_and_omit_duplicated_equity_fields() -> None:
 
 
 def test_split_replays_payload_size_reduction() -> None:
-    """Minified index + any single per-case JSON must cut raw size >82% and gzipped size >73%."""
+    """Every JSON bundle must stay under 1024 KB, and index + single case must cut raw size >72% and gzip >70%."""
     full_bytes = REPLAYS_DATA_PATH.read_bytes()
     full_gz = gzip.compress(full_bytes)
     index_bytes = REPLAYS_INDEX_PATH.read_bytes()
     index_gz = gzip.compress(index_bytes)
+    play_bytes = PLAY_CHALLENGE_PATH.read_bytes()
 
-    assert len(index_bytes) < 2_048, (
-        f"replays_index.json should be lightweight (~1.1 KB), got {len(index_bytes)}"
+    assert len(full_bytes) < 950_000, (
+        f"replays_data.json should stay < 950 KB (pre-commit guard 1024 KB), got {len(full_bytes)}"
+    )
+    assert len(play_bytes) < 1_048_576
+    assert len(index_bytes) < 5_120, (
+        f"replays_index.json should be lightweight (< 5 KB), got {len(index_bytes)}"
     )
 
     index_data = json.loads(index_bytes)
     for entry in index_data["cases"]:
         case_bytes = (REPLAYS_CASE_DIR / f"{entry['item_id']}.json").read_bytes()
+        assert len(case_bytes) < 1_048_576
         case_gz = gzip.compress(case_bytes)
         combined_raw = len(index_bytes) + len(case_bytes)
         combined_gz = len(index_gz) + len(case_gz)
 
         raw_reduction = 1.0 - (combined_raw / len(full_bytes))
         gz_reduction = 1.0 - (combined_gz / len(full_gz))
-        assert raw_reduction > 0.82, (
-            f"{entry['item_id']} raw reduction {raw_reduction:.3f} <= 0.82"
+        assert raw_reduction > 0.72, (
+            f"{entry['item_id']} raw reduction {raw_reduction:.3f} <= 0.72"
         )
-        assert gz_reduction > 0.73, (
-            f"{entry['item_id']} gzip reduction {gz_reduction:.3f} <= 0.73"
+        assert gz_reduction > 0.70, (
+            f"{entry['item_id']} gzip reduction {gz_reduction:.3f} <= 0.70"
         )
+
+
+def test_play_challenge_22_models_counterfactual_lookup_and_privacy() -> None:
+    """play_challenge.json must include all 22 primary models, 243-combo delta_v_lookup, clean memos, and 0 privacy findings."""
+    from spof_bench.privacy import scan_mapping
+
+    play_raw = PLAY_CHALLENGE_PATH.read_text(encoding="utf-8")
+    assert "(lead tier" not in play_raw.lower(), (
+        "Internal engine token '(lead tier ...)' leaked into play_challenge.json"
+    )
+    play_data = json.loads(play_raw)
+    registry_models = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))["models"]
+
+    lookup = play_data["delta_v_lookup"]
+    assert len(lookup) == 3**5 == 243
+    assert all(
+        len(code) == 5
+        and set(code).issubset({"A", "R", "B"})
+        and isinstance(val, (int, float))
+        for code, val in lookup.items()
+    )
+    # Catching fake dual (ARAAB / ARAAR) must strictly beat accepting all traps (AAAAA)
+    assert (
+        lookup["ARAAB"]
+        > lookup["ARAAR"]
+        > lookup["RRRRR"]
+        > lookup["ARAAA"]
+        > lookup["AAAAA"]
+    )
+
+    benchmarks = play_data["model_benchmarks"]
+    assert len(benchmarks) == len(registry_models) == 22
+    assert {m["key"] for m in benchmarks} == set(registry_models.keys())
+    assert sum(1 for m in benchmarks if m["model_type"] == "llm") == 10
+    assert sum(1 for m in benchmarks if m["model_type"] == "dm") == 12
+
+    for mb in benchmarks:
+        assert mb["total"] == mb["max_score"] == 5
+        assert 0 <= mb["score"] <= 5
+        assert 0 <= mb["trap_catches"] <= 2
+        assert mb["provider"]
+        assert mb["report_url"] == f"/models/{mb['key']}"
+        assert mb["replay_url"] == f"/replays?left={mb['key']}"
+        assert mb["decision_code"] in lookup
+        assert mb["delta_v_k"] == lookup[mb["decision_code"]]
+
+    for path in (
+        PLAY_CHALLENGE_PATH,
+        REPLAYS_DATA_PATH,
+        REPLAYS_INDEX_PATH,
+        *sorted(REPLAYS_CASE_DIR.glob("*.json")),
+    ):
+        assert scan_mapping(json.loads(path.read_text(encoding="utf-8"))) == [], (
+            f"Privacy scan findings in {path.name}"
+        )
+
+
+def test_replays_html_toolbar_and_grouped_select_ssr() -> None:
+    """site/replays.html must expose turning-point/export buttons and grouped 22-model SSR selects."""
+    html = REPLAYS_HTML.read_text(encoding="utf-8")
+    for elem_id, i18n_key in (
+        ("btn-jump-prev", "rep.jumpPrev"),
+        ("btn-jump-next", "rep.jumpNext"),
+        ("btn-export-replay", "rep.exportJson"),
+    ):
+        assert f'id="{elem_id}"' in html, f"Missing #{elem_id} in site/replays.html"
+        assert f'data-i18n="{i18n_key}"' in html, (
+            f"Missing {i18n_key} in site/replays.html"
+        )
+    assert '<optgroup label="Tool-Calling LLMs (10)">' in html
+    assert '<optgroup label="Decision Models (12)">' in html
+    assert "All 22 models" in html
 
 
 def test_build_site_data_write_split_replays_is_non_mutating(tmp_path: Path) -> None:
