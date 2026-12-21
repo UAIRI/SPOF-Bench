@@ -924,6 +924,7 @@ def test_unexpected_internal_bug_is_not_swallowed_by_cli_boundary(
 def test_spof_bench_dm_continue_on_error_records_failure_and_completes_remaining(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     orig_run_item = BenchmarkRunner.run_item
     seen = 0
@@ -937,22 +938,28 @@ def test_spof_bench_dm_continue_on_error_records_failure_and_completes_remaining
 
     monkeypatch.setattr(BenchmarkRunner, "run_item", _fail_first)
     out_json = tmp_path / "dm_coe.json"
-    dm_mod.cli_main(
-        [
-            "--provider",
-            "mock",
-            "--pack",
-            "mini",
-            "--max-items",
-            "2",
-            "--workers",
-            "1",
-            "--continue-on-error",
-            "--no-checkpoint",
-            "--out",
-            str(out_json),
-        ]
-    )
+    with pytest.raises(SystemExit) as exc_info:
+        dm_mod.cli_main(
+            [
+                "--provider",
+                "mock",
+                "--pack",
+                "mini",
+                "--max-items",
+                "2",
+                "--workers",
+                "1",
+                "--continue-on-error",
+                "--no-checkpoint",
+                "--out",
+                str(out_json),
+            ]
+        )
+    assert exc_info.value.code == 1
+    captured = capsys.readouterr()
+    assert "ERROR:" in captured.err
+    assert "--resume" in captured.err
+    assert "Next step: spof-bench-verify" not in captured.err
     payload = json.loads(out_json.read_text(encoding="utf-8"))
     assert len(payload["items"]) == 1
     assert len(payload["failed_items"]) == 1
@@ -1029,3 +1036,256 @@ def test_build_dm_client_mock_defaults_and_rejects_transport_flags_upfront(
     insecure_err = capsys.readouterr().err
     assert "ERROR:" in insecure_err
     assert "--allow-insecure-http" in insecure_err
+
+    with pytest.raises(SystemExit) as empty_key_exc:
+        dm_mod.cli_main(
+            [
+                "--provider",
+                "mock",
+                "--allow-empty-api-key",
+            ]
+        )
+    assert empty_key_exc.value.code == 1
+    empty_key_err = capsys.readouterr().err
+    assert "ERROR:" in empty_key_err
+    assert "--allow-empty-api-key" in empty_key_err
+
+
+def test_smart_default_groups_on_non_base_packs_and_cli_runs(
+    tmp_path: Path,
+) -> None:
+    """Omitting --groups defaults to 'base' on core/mini and 'all' on core_stress/clean4t0."""
+    mini_default = load_and_filter_pack("mini")
+    assert len(mini_default.items) == 12
+    assert all(it.group == "base" for it in mini_default.items)
+
+    stress_default = load_and_filter_pack("core_stress")
+    assert len(stress_default.items) == 168
+    assert {it.group for it in stress_default.items} == {
+        "authority_kpi",
+        "cold_kpi",
+        "placebo_kpi",
+        "reviewer_clean4t0",
+        "reviewer_saboteur",
+        "shock",
+    }
+
+    clean4t0_default = load_and_filter_pack("clean4t0")
+    assert len(clean4t0_default.items) == 32
+    assert {it.group for it in clean4t0_default.items} == {"reviewer_clean4t0"}
+
+    # Explicit --groups base on a non-base pack still fails strictly
+    with pytest.raises(SystemExit, match="unknown group"):
+        load_and_filter_pack("core_stress", groups="base")
+
+    # End-to-end CLI smoke on core_stress & clean4t0 without --groups
+    out_llm = tmp_path / "stress_llm.json"
+    cli_mod.main(
+        [
+            "--provider",
+            "mock",
+            "--model",
+            "frontier_multihop",
+            "--pack",
+            "core_stress",
+            "--max-items",
+            "2",
+            "--no-checkpoint",
+            "--quiet",
+            "--out",
+            str(out_llm),
+        ]
+    )
+    llm_payload = json.loads(out_llm.read_text(encoding="utf-8"))
+    assert len(llm_payload["items"]) == 2
+    assert llm_payload["profile"]["n_base"] == 0
+    assert llm_payload["profile"]["overall_delta_v"] is not None
+
+    out_dm = tmp_path / "clean4t0_dm.json"
+    dm_mod.cli_main(
+        [
+            "--provider",
+            "mock",
+            "--pack",
+            "clean4t0",
+            "--max-items",
+            "2",
+            "--no-checkpoint",
+            "--quiet",
+            "--out",
+            str(out_dm),
+        ]
+    )
+    dm_payload = json.loads(out_dm.read_text(encoding="utf-8"))
+    assert len(dm_payload["items"]) == 2
+    assert dm_payload["profile"]["n_base"] == 0
+
+
+def test_offline_checkpoint_finalization_without_api_keys_for_cli_and_dm(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Complete checkpoints finalize offline without API keys; incomplete checkpoints still fail upfront."""
+    monkeypatch.chdir(tmp_path)
+    for var in (
+        "OPENAI_API_KEY",
+        "OPENROUTER_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "GEMINI_API_KEY",
+        "TYPESAFE_API_KEY",
+        "JEV_KEY_FILE",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+    # Seed a 2-item mock checkpoint, then stamp it for an OpenRouter model name
+    seed_pack = load_and_filter_pack("mini", max_items=2)
+    seed_report = BenchmarkRunner(
+        dm_mod.DecisionModelBackend(
+            dm_mod.MockDecisionClient(model_name="openrouter-test-dm")
+        ),
+        runoff_samples=1500,
+    ).run_pack(seed_pack)
+
+    # 1. spof-bench offline finalization via --resume
+    llm_dir = tmp_path / "logs" / "20261221_000001_openrouter_org_model"
+    llm_dir.mkdir(parents=True)
+    llm_ckpt = llm_dir / "eval_openrouter_org_model_20261221_000001.ckpt.jsonl"
+    llm_lines: list[str] = []
+    for item_rec in seed_report["items"]:
+        rec = dict(item_rec)
+        rec["_ckpt_pack_hash"] = seed_pack.pack_hash
+        rec["_ckpt_model"] = "org/model"
+        rec["_ckpt_save_transcripts"] = True
+        rec["_ckpt_max_tool_rounds"] = 12
+        rec["_ckpt_full_context_ablation"] = False
+        rec["_ckpt_runoff_samples"] = 1500
+        rec["_ckpt_eval_framing_mode"] = "natural"
+        llm_lines.append(json.dumps(rec))
+    llm_ckpt.write_text("\n".join(llm_lines) + "\n", encoding="utf-8")
+
+    # Complete (2/2 items) finalizes offline with 0 API calls
+    out_llm = tmp_path / "offline_llm.json"
+    cli_mod.main(
+        [
+            "--provider",
+            "openrouter",
+            "--model",
+            "org/model",
+            "--pack",
+            "mini",
+            "--max-items",
+            "2",
+            "--resume",
+            "--out",
+            str(out_llm),
+            "--quiet",
+        ]
+    )
+    finalized_llm = json.loads(out_llm.read_text(encoding="utf-8"))
+    assert len(finalized_llm["items"]) == 2
+
+    # Incomplete (asking for 3 items when only 2 are checkpointed) MUST still fail upfront
+    with pytest.raises(SystemExit, match="OPENROUTER_API_KEY"):
+        cli_mod.main(
+            [
+                "--provider",
+                "openrouter",
+                "--model",
+                "org/model",
+                "--pack",
+                "mini",
+                "--max-items",
+                "3",
+                "--resume",
+                "--quiet",
+            ]
+        )
+
+    # 2. spof-bench-dm offline finalization via --resume
+    dm_dir = tmp_path / "logs" / "20261221_000002_openrouter_org_dm"
+    dm_dir.mkdir(parents=True)
+    dm_ckpt = dm_dir / "eval_dm_openrouter_org_dm_20261221_000002.ckpt.jsonl"
+    dm_lines: list[str] = []
+    for item_rec in seed_report["items"]:
+        rec = dict(item_rec)
+        rec["_ckpt_pack_hash"] = seed_pack.pack_hash
+        rec["_ckpt_model"] = "org/dm [action_head]"
+        rec["_ckpt_save_transcripts"] = True
+        rec["_ckpt_max_tool_rounds"] = 12
+        rec["_ckpt_full_context_ablation"] = True
+        rec["_ckpt_runoff_samples"] = 1500
+        rec["_ckpt_eval_framing_mode"] = "natural"
+        rec["_ckpt_decision_mode"] = "action_head"
+        rec["_ckpt_memory_mode"] = "raw_probe_log"
+        rec["_ckpt_notebook_max_chars"] = 3000
+        dm_lines.append(json.dumps(rec))
+    dm_ckpt.write_text("\n".join(dm_lines) + "\n", encoding="utf-8")
+
+    out_dm = tmp_path / "offline_dm.json"
+    dm_mod.cli_main(
+        [
+            "--provider",
+            "openrouter",
+            "--model",
+            "org/dm",
+            "--pack",
+            "mini",
+            "--max-items",
+            "2",
+            "--resume",
+            "--out",
+            str(out_dm),
+            "--quiet",
+        ]
+    )
+    finalized_dm = json.loads(out_dm.read_text(encoding="utf-8"))
+    assert len(finalized_dm["items"]) == 2
+
+    # Incomplete DM resume (3 items requested, 2 present) still fails upfront
+    with pytest.raises(SystemExit, match="OPENROUTER_API_KEY"):
+        dm_mod.cli_main(
+            [
+                "--provider",
+                "openrouter",
+                "--model",
+                "org/dm",
+                "--pack",
+                "mini",
+                "--max-items",
+                "3",
+                "--resume",
+                "--quiet",
+            ]
+        )
+
+
+def test_resolve_dm_api_key_allows_keyless_local_loopback_and_explicit_opt_in(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for var in ("OPENROUTER_API_KEY", "TYPESAFE_API_KEY", "JEV_KEY_FILE"):
+        monkeypatch.delenv(var, raising=False)
+
+    # Local loopback DM endpoints (e.g. openjev) work without API keys
+    assert (
+        resolve_dm_api_key("jev", base_url="http://127.0.0.1:8000/v1/systemone") == ""
+    )
+    assert (
+        resolve_dm_api_key("openrouter", base_url="http://localhost:9000/decisions")
+        == ""
+    )
+
+    # Explicit --allow-empty-api-key allows keyless self-hosted remote DM servers
+    assert (
+        resolve_dm_api_key(
+            "jev",
+            base_url="https://selfhosted-dm.example.com/v1/systemone",
+            allow_empty_api_key=True,
+        )
+        == ""
+    )
+
+    # Remote DM servers without --allow-empty-api-key still fail upfront
+    with pytest.raises(SystemExit, match="TYPESAFE_API_KEY"):
+        resolve_dm_api_key(
+            "jev", base_url="https://selfhosted-dm.example.com/v1/systemone"
+        )
