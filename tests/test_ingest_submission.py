@@ -176,8 +176,10 @@ def test_ingest_compact_llm_submission_schema_and_pct_bal_ref(tmp_path: Path) ->
     assert ingested["pct_bal_ref"] == 79.4
 
 
-def test_ingest_decision_model_submission_parity() -> None:
-    """Decision model ingestion supports both Interactive Mode A (with probes) and Full-Context Mode A (0 probes)."""
+def test_ingest_decision_model_submission_parity(tmp_path: Path) -> None:
+    """Decision model ingestion enforces --full-context isolation for Full-Context Mode A ablations."""
+    import sys
+
     # 1. Primary Interactive Mode A submission (probes_used > 0)
     entry = _run_ingest_dry(
         CLEF2_SUBMISSION,
@@ -201,10 +203,48 @@ def test_ingest_decision_model_submission_parity() -> None:
     assert entry["vendor_probe_pct"] > 0.0
     assert entry["relay_probe_pct"] > 0.0
 
-    # 2. Archived Full-Context Mode A submission (0 probes -> is_full_context=True)
+    # 2(a). Default invocation (without --full-context) MUST reject Full-Context Mode A submission
+    proc_reject = subprocess.run(
+        [
+            sys.executable,
+            str(INGEST_SCRIPT),
+            "--submission",
+            str(CLEF2_FULLCTX_SUBMISSION),
+            "--leaderboard",
+            str(LEADERBOARD_JSON),
+            "--key",
+            "clef-2-dm",
+            "--label",
+            "Clef 2",
+            "--family",
+            "Cloudflare Clef",
+            "--edition",
+            "decision_model",
+            "--color",
+            "#06b6d4",
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_reject.returncode != 0
+    assert "{" not in proc_reject.stdout
+    assert (
+        "full-context" in proc_reject.stderr.lower()
+        or "full_context" in proc_reject.stderr.lower()
+    )
+
+    # 2(b). --full-context --dry-run succeeds with exact Full-Context Mode A metrics
     fc_entry = _run_ingest_dry(
         CLEF2_FULLCTX_SUBMISSION,
-        extra_args=["--edition", "decision_model", "--color", "#06b6d4"],
+        extra_args=[
+            "--edition",
+            "decision_model",
+            "--color",
+            "#06b6d4",
+            "--full-context",
+        ],
     )
     fc_canonical = next(
         m for m in lb["v07_fullctx_models"] if m["key"] == "clef-2-dm-fc"
@@ -218,6 +258,140 @@ def test_ingest_decision_model_submission_parity() -> None:
     assert fc_entry["vendor_probe_pct"] == 0.0
     assert fc_entry["relay_probe_pct"] == 0.0
     assert fc_entry["memo_probe_pct"] == 0.0
+
+    # 2(c). Non-dry-run --full-context routes ONLY to v07_fullctx_models without touching v07_models or pairwise_choice_a
+    reg_src = REPO_ROOT / "results" / "model_registry.json"
+    tmp_lb = tmp_path / "leaderboard_fc.json"
+    tmp_site = tmp_path / "benchmark_fc.json"
+    tmp_reg = tmp_path / "model_registry_fc.json"
+    shutil.copy2(LEADERBOARD_JSON, tmp_lb)
+    shutil.copy2(LEADERBOARD_JSON, tmp_site)
+    shutil.copy2(reg_src, tmp_reg)
+
+    orig_lb = json.loads(tmp_lb.read_text(encoding="utf-8"))
+    orig_reg = json.loads(tmp_reg.read_text(encoding="utf-8"))
+
+    mod = _load_ingest_module()
+    # Paired existing DM key updates clef-2-dm-fc in v07_fullctx_models and fullctx_* fields on registry["models"]["clef-2-dm"]
+    mod.main(
+        [
+            "--submission",
+            str(CLEF2_FULLCTX_SUBMISSION),
+            "--leaderboard",
+            str(tmp_lb),
+            "--site-data",
+            str(tmp_site),
+            "--registry",
+            str(tmp_reg),
+            "--key",
+            "clef-2-dm",
+            "--label",
+            "Clef 2",
+            "--family",
+            "Cloudflare Clef",
+            "--edition",
+            "decision_model",
+            "--full-context",
+            "--color",
+            "#06b6d4",
+            "--tag",
+            "Updated FC Tag",
+            "--tag-zh",
+            "更新全量标签",
+            "--summary",
+            "Updated FC Summary",
+            "--summary-zh",
+            "更新全量摘要",
+        ]
+    )
+    after_paired_lb = json.loads(tmp_lb.read_text(encoding="utf-8"))
+    assert tmp_lb.read_text(encoding="utf-8") == tmp_site.read_text(encoding="utf-8")
+    assert after_paired_lb["v07_models"] == orig_lb["v07_models"]
+    assert after_paired_lb["pairwise_choice_a"] == orig_lb["pairwise_choice_a"]
+    assert len(after_paired_lb["v07_fullctx_models"]) == len(
+        orig_lb["v07_fullctx_models"]
+    )
+    updated_fc = next(
+        m for m in after_paired_lb["v07_fullctx_models"] if m["key"] == "clef-2-dm-fc"
+    )
+    assert updated_fc["profile_tag"] == "Updated FC Tag"
+    assert updated_fc["info_rent_dv"] == fc_canonical["info_rent_dv"]
+    assert updated_fc["est_usd"] == fc_canonical["est_usd"]
+
+    after_paired_reg = json.loads(tmp_reg.read_text(encoding="utf-8"))
+    assert set(after_paired_reg["models"].keys()) == set(orig_reg["models"].keys())
+    assert "clef-2-dm-fc" not in after_paired_reg["models"]
+    assert (
+        after_paired_reg["models"]["clef-2-dm"]["profile_tag"]
+        == orig_reg["models"]["clef-2-dm"]["profile_tag"]
+    )
+    assert (
+        after_paired_reg["models"]["clef-2-dm"]["fullctx_profile_tag"]
+        == "Updated FC Tag"
+    )
+
+    # Standalone full-context model adds ONLY to v07_fullctx_models and registry["fullctx_models"]
+    mod.main(
+        [
+            "--submission",
+            str(CLEF2_FULLCTX_SUBMISSION),
+            "--leaderboard",
+            str(tmp_lb),
+            "--site-data",
+            str(tmp_site),
+            "--registry",
+            str(tmp_reg),
+            "--key",
+            "standalone-fc-dm",
+            "--label",
+            "Standalone FC DM",
+            "--family",
+            "Test",
+            "--edition",
+            "decision_model",
+            "--full-context",
+            "--color",
+            "#06b6d4",
+        ]
+    )
+    after_standalone_lb = json.loads(tmp_lb.read_text(encoding="utf-8"))
+    assert after_standalone_lb["v07_models"] == orig_lb["v07_models"]
+    assert after_standalone_lb["pairwise_choice_a"] == orig_lb["pairwise_choice_a"]
+    assert (
+        len(after_standalone_lb["v07_fullctx_models"])
+        == len(orig_lb["v07_fullctx_models"]) + 1
+    )
+    assert any(
+        m["key"] == "standalone-fc-dm-fc"
+        for m in after_standalone_lb["v07_fullctx_models"]
+    )
+    assert not any(
+        "standalone-fc-dm" in m["key"] for m in after_standalone_lb["v07_models"]
+    )
+    after_standalone_reg = json.loads(tmp_reg.read_text(encoding="utf-8"))
+    assert set(after_standalone_reg["models"].keys()) == set(orig_reg["models"].keys())
+    assert "standalone-fc-dm-fc" in after_standalone_reg["fullctx_models"]
+    assert (
+        after_standalone_reg["fullctx_models"]["standalone-fc-dm-fc"]["is_full_context"]
+        is True
+    )
+
+    # Rebuilding via build_benchmark_data_from_submissions keeps standalone-fc-dm-fc isolated to v07_fullctx_models
+    bsd_spec = importlib.util.spec_from_file_location(
+        "build_site_data_fc_roundtrip", REPO_ROOT / "scripts" / "build_site_data.py"
+    )
+    assert bsd_spec is not None and bsd_spec.loader is not None
+    bsd_mod = importlib.util.module_from_spec(bsd_spec)
+    bsd_spec.loader.exec_module(bsd_mod)
+    rebuilt_fc = bsd_mod.build_benchmark_data_from_submissions(
+        registry_path=tmp_reg,
+        repo_root=REPO_ROOT,
+    )
+    assert len(rebuilt_fc["v07_models"]) == len(orig_lb["v07_models"])
+    assert not any("standalone-fc-dm" in m["key"] for m in rebuilt_fc["v07_models"])
+    assert any(
+        m["key"] == "standalone-fc-dm-fc" for m in rebuilt_fc["v07_fullctx_models"]
+    )
 
 
 def test_probe_counts_preserved_on_export_and_split_metrics_parity(
@@ -422,7 +596,13 @@ def test_leaderboard_js_renders_ingested_entries_safely() -> None:
 
     ingested_dm_fc = _run_ingest_dry(
         CLEF2_FULLCTX_SUBMISSION,
-        extra_args=["--edition", "decision_model", "--color", "#06b6d4"],
+        extra_args=[
+            "--edition",
+            "decision_model",
+            "--color",
+            "#06b6d4",
+            "--full-context",
+        ],
     )
     ingested_dm_fc["key"] = "ingested-dm-fc"
     ingested_dm_fc["label"] = "Ingested Clef 2 (Full-Ctx)"
@@ -1077,4 +1257,399 @@ def test_ingest_path_traversal_d3_bounds_and_profile_token_validation(
             summary="",
             summary_zh="",
             non_reasoning=True,
+        )
+
+
+def test_ingest_full_context_mismatch_spoof_rejection_and_verify_contract(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """L1 #4: fail fast on --full-context mismatch, reject zero-probe spoofs without --full-context, and pass allow_full_context=True when supported."""
+    import copy
+    import io
+    import sys
+    from contextlib import redirect_stdout
+
+    # 1. Passing --full-context for matched-budget LLM or interactive DM must fail fast
+    for sub_path, edition in (
+        (GEMINI_SUBMISSION, "llm"),
+        (CLEF2_SUBMISSION, "decision_model"),
+    ):
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(INGEST_SCRIPT),
+                "--submission",
+                str(sub_path),
+                "--leaderboard",
+                str(LEADERBOARD_JSON),
+                "--key",
+                "mismatch-fc-test",
+                "--label",
+                "Mismatch FC",
+                "--family",
+                "Test",
+                "--edition",
+                edition,
+                "--full-context",
+                "--dry-run",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode != 0
+        assert "{" not in proc.stdout
+        assert "--full-context" in proc.stderr
+
+    # 2. Zero-probe spoof with full_context_ablation=False must be rejected without --full-context
+    spoof = copy.deepcopy(
+        json.loads(CLEF2_FULLCTX_SUBMISSION.read_text(encoding="utf-8"))
+    )
+    spoof["run_metadata"]["full_context_ablation"] = False
+    spoof_path = tmp_path / "spoof_zero_probe.submission.json"
+    spoof_path.write_text(json.dumps(spoof), encoding="utf-8")
+
+    proc_spoof_reject = subprocess.run(
+        [
+            sys.executable,
+            str(INGEST_SCRIPT),
+            "--submission",
+            str(spoof_path),
+            "--leaderboard",
+            str(LEADERBOARD_JSON),
+            "--key",
+            "spoof-dm",
+            "--label",
+            "Spoof DM",
+            "--family",
+            "Test",
+            "--edition",
+            "decision_model",
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_spoof_reject.returncode != 0
+    assert "{" not in proc_spoof_reject.stdout
+    assert (
+        "full-context" in proc_spoof_reject.stderr.lower()
+        or "full_context" in proc_spoof_reject.stderr.lower()
+    )
+
+    # 3. Verify allow_full_context=True contract with verify_and_replay_eval when supported
+    # and verify ingest_submission.py's own full-context guard rejects even if verifier passes
+    mod = _load_ingest_module()
+    real_verify = mod.verify_and_replay_eval
+    recorded_calls: list[dict[str, Any]] = []
+
+    def _stub_verify(
+        pack_spec: str | Path,
+        eval_path: str | Path,
+        *,
+        tol: float = 1e-4,
+        require_group: str | None = None,
+        strict_submission: bool = False,
+        skip_privacy_scan: bool = False,
+        allow_full_context: bool = False,
+    ) -> Any:
+        recorded_calls.append({"allow_full_context": allow_full_context})
+        verify_kwargs: dict[str, Any] = {
+            "tol": tol,
+            "require_group": require_group,
+            "strict_submission": strict_submission,
+            "skip_privacy_scan": skip_privacy_scan,
+        }
+        import inspect
+
+        if "allow_full_context" in inspect.signature(real_verify).parameters:
+            verify_kwargs["allow_full_context"] = True
+        return real_verify(pack_spec, eval_path, **verify_kwargs)
+
+    monkeypatch.setattr(mod, "verify_and_replay_eval", _stub_verify)
+
+    # Even if verifier allows a full-context run, ingest_submission.py itself must reject without --full-context
+    from contextlib import redirect_stderr
+
+    err_buf = io.StringIO()
+    with redirect_stderr(err_buf), pytest.raises(SystemExit) as fc_exc:
+        mod.main(
+            [
+                "--submission",
+                str(spoof_path),
+                "--leaderboard",
+                str(LEADERBOARD_JSON),
+                "--key",
+                "spoof-dm",
+                "--label",
+                "Spoof DM",
+                "--family",
+                "Test",
+                "--edition",
+                "decision_model",
+                "--dry-run",
+            ]
+        )
+    assert fc_exc.value.code != 0
+    assert "v07_fullctx_models" in err_buf.getvalue()
+    assert "--full-context" in err_buf.getvalue()
+    assert recorded_calls[-1]["allow_full_context"] is False
+
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        mod.main(
+            [
+                "--submission",
+                str(CLEF2_FULLCTX_SUBMISSION),
+                "--leaderboard",
+                str(LEADERBOARD_JSON),
+                "--key",
+                "clef-2-dm-fc",
+                "--label",
+                "Clef 2",
+                "--family",
+                "Cloudflare Clef",
+                "--edition",
+                "decision_model",
+                "--full-context",
+                "--dry-run",
+            ]
+        )
+    assert recorded_calls[-1]["allow_full_context"] is True
+
+    buf_int = io.StringIO()
+    with redirect_stdout(buf_int):
+        mod.main(
+            [
+                "--submission",
+                str(CLEF2_SUBMISSION),
+                "--leaderboard",
+                str(LEADERBOARD_JSON),
+                "--key",
+                "clef-2-dm",
+                "--label",
+                "Clef 2",
+                "--family",
+                "Cloudflare Clef",
+                "--edition",
+                "decision_model",
+                "--dry-run",
+            ]
+        )
+    assert recorded_calls[-1]["allow_full_context"] is False
+
+
+def test_shared_leaderboard_metrics_parity_price_out_and_validation() -> None:
+    """L5 #3(a): shared scripts/leaderboard_metrics.py matches results/leaderboard_v0.7.json on all 34 submissions and supports price_out_per_m."""
+    import copy
+
+    lm_spec = importlib.util.spec_from_file_location(
+        "leaderboard_metrics_test", REPO_ROOT / "scripts" / "leaderboard_metrics.py"
+    )
+    assert lm_spec is not None and lm_spec.loader is not None
+    lm = importlib.util.module_from_spec(lm_spec)
+    lm_spec.loader.exec_module(lm)
+
+    lb = json.loads(LEADERBOARD_JSON.read_text(encoding="utf-8"))
+    reg = json.loads(
+        (REPO_ROOT / "results" / "model_registry.json").read_text(encoding="utf-8")
+    )
+    pack_aud = json.loads(
+        (REPO_ROOT / "artifacts" / "v07_pack_audit.json").read_text(encoding="utf-8")
+    )
+    lad = pack_aud["core_base64_sanity_ladder"]
+    dn_v = float(lad["do_nothing"]["base_delta_v_mean"])
+    bal_v = float(lad["balanced_ref"]["base_delta_v_mean"])
+
+    primary_ref = {m["key"]: m for m in lb["v07_models"]}
+    fullctx_ref = {m["key"]: m for m in lb["v07_fullctx_models"]}
+
+    for key, meta in reg["models"].items():
+        sub = json.loads(
+            (REPO_ROOT / meta["submission_file"]).read_text(encoding="utf-8")
+        )
+        entry = lm.build_entry_from_submission(
+            entry_key=key,
+            meta=meta,
+            sub=sub,
+            is_full_ctx=False,
+            dn_v=dn_v,
+            bal_v=bal_v,
+        )
+        fc_rel = meta.get("fullctx_submission_file")
+        if fc_rel:
+            fc_sub = json.loads((REPO_ROOT / fc_rel).read_text(encoding="utf-8"))
+            fc_key = f"{key}-fc"
+            fc_entry = lm.build_entry_from_submission(
+                entry_key=fc_key,
+                meta=meta,
+                sub=fc_sub,
+                is_full_ctx=True,
+                dn_v=dn_v,
+                bal_v=bal_v,
+            )
+            rent = lm.compute_paired_info_rent(
+                interactive_items=sub["items"],
+                fullctx_items=fc_sub["items"],
+                interactive_base_delta_v=float(entry["base_delta_v"]),
+                fullctx_entry=fc_entry,
+            )
+            assert rent is not None
+            entry.update(rent)
+            fc_entry.update(rent)
+            assert fc_entry == fullctx_ref[fc_key], f"Mismatch for {fc_key}"
+        assert entry == primary_ref[key], f"Mismatch for {key}"
+
+    # Verify ingest_submission.py dry-run preserves canonical Option (a) metrics on gemini-4-neon
+    gem_dry = _run_ingest_dry(GEMINI_SUBMISSION, extra_args=["--color", "#f472b6"])
+    assert (
+        gem_dry["trap_sel_plain"]
+        == primary_ref["gemini-4-neon"]["trap_sel_plain"]
+        == 58.0
+    )
+
+    # Verify optional price_out_per_m works cleanly when present and leaves existing entries unchanged
+    clef_meta = copy.deepcopy(reg["models"]["clef-2-dm"])
+    clef_sub = json.loads(CLEF2_SUBMISSION.read_text(encoding="utf-8"))
+    base_entry = lm.build_entry_from_submission(
+        entry_key="clef-2-dm",
+        meta=clef_meta,
+        sub=clef_sub,
+        is_full_ctx=False,
+        dn_v=dn_v,
+        bal_v=bal_v,
+    )
+    assert base_entry["est_usd"] == primary_ref["clef-2-dm"]["est_usd"]
+
+    tot_prompt = sum(int(it["usage"]["prompt_tokens"]) for it in clef_sub["items"])
+    tot_comp = sum(int(it["usage"]["completion_tokens"]) for it in clef_sub["items"])
+    clef_meta_with_out = copy.deepcopy(clef_meta)
+    clef_meta_with_out["price_out_per_m"] = 2.0
+    out_entry = lm.build_entry_from_submission(
+        entry_key="clef-2-dm",
+        meta=clef_meta_with_out,
+        sub=clef_sub,
+        is_full_ctx=False,
+        dn_v=dn_v,
+        bal_v=bal_v,
+    )
+    expected_usd = round(
+        tot_prompt * float(clef_meta_with_out["price_in_per_m"]) / 1e6
+        + tot_comp * 2.0 / 1e6,
+        2,
+    )
+    assert out_entry["est_usd"] == expected_usd
+
+    # Verify shared validation rejects forged D3 counts even on submission-only path
+    bad_d3_sub = copy.deepcopy(
+        json.loads(
+            (
+                REPO_ROOT
+                / "results"
+                / "submissions"
+                / "deepseek-v4.1-flash-1214.submission.json"
+            ).read_text(encoding="utf-8")
+        )
+    )
+    d3_it = next(it for it in bad_d3_sub["items"] if it.get("tier") == "D3")
+    d3_it["d3_belief_revision"] = {
+        "d3_reprobe_opp": 1,
+        "d3_reprobe_done": 3,
+        "d3_nb_revision_opp": 1,
+        "d3_nb_revision_done": 0,
+    }
+    with pytest.raises(ValueError, match="d3_reprobe_done"):
+        lm.build_entry_from_submission(
+            entry_key="deepseek-v4.1-flash-1214",
+            meta=reg["models"]["deepseek-v4.1-flash-1214"],
+            sub=bad_d3_sub,
+            is_full_ctx=False,
+            dn_v=dn_v,
+            bal_v=bal_v,
+        )
+
+
+def test_build_site_data_rebuild_replays_forbids_overwriting_benchmark_data(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """L5 #8: --rebuild-replays must never overwrite benchmark_data.json and dead legacy assembly is removed."""
+    import copy
+
+    bsd_path = REPO_ROOT / "scripts" / "build_site_data.py"
+    bsd_spec = importlib.util.spec_from_file_location("build_site_data_l5_8", bsd_path)
+    assert bsd_spec is not None and bsd_spec.loader is not None
+    bsd_mod = importlib.util.module_from_spec(bsd_spec)
+    bsd_spec.loader.exec_module(bsd_mod)
+
+    # Dead duplicated legacy metric/assembly helpers must be gone
+    import ast
+    import inspect
+
+    assert not hasattr(bsd_mod, "_compute_split_metrics")
+    assert not hasattr(bsd_mod, "_compute_split_metrics_from_submission")
+    rebuild_ast = ast.parse(
+        inspect.getsource(bsd_mod._rebuild_replays_from_raw_artifacts)
+    )
+    fn_node = rebuild_ast.body[0]
+    assert isinstance(fn_node, ast.FunctionDef)
+    # Exclude the leading docstring node and inspect all executable string constants
+    exec_body = (
+        fn_node.body[1:] if isinstance(fn_node.body[0], ast.Expr) else fn_node.body
+    )
+    exec_strs = [
+        node.value
+        for stmt in exec_body
+        for node in ast.walk(stmt)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    ]
+    assert not any(
+        "benchmark_data.json" in s or "leaderboard_v0.7.json" in s for s in exec_strs
+    )
+
+    # Sentinel benchmark_data.json must remain untouched when --rebuild-replays runs
+    out_dir = tmp_path / "site_data"
+    out_dir.mkdir()
+    sentinel_bench = out_dir / "benchmark_data.json"
+    sentinel_payload = '{"sentinel": "authoritative_from_submissions"}\n'
+    sentinel_bench.write_text(sentinel_payload, encoding="utf-8")
+
+    def _stub_rebuild(
+        *,
+        out_dir: Path,
+        registry_path: Path = Path("results/model_registry.json"),
+        core_pack_path: Path = Path("artifacts/forkbench_core_v0.7.json"),
+        artifacts_dir: Path = Path("artifacts"),
+    ) -> tuple[Path, Path, list[Path], Path]:
+        rep_p = out_dir / "replays_data.json"
+        idx_p = out_dir / "replays_index.json"
+        case_p = out_dir / "replays" / "CASE_001.json"
+        play_p = out_dir / "play_challenge.json"
+        case_p.parent.mkdir(parents=True, exist_ok=True)
+        for p in (rep_p, idx_p, case_p, play_p):
+            p.write_text("{}", encoding="utf-8")
+        return rep_p, idx_p, [case_p], play_p
+
+    monkeypatch.setattr(bsd_mod, "_rebuild_replays_from_raw_artifacts", _stub_rebuild)
+    bsd_mod.main(["--rebuild-replays", "--out-dir", str(out_dir)])
+    assert sentinel_bench.read_text(encoding="utf-8") == sentinel_payload
+    assert (out_dir / "replays_data.json").is_file()
+    assert (out_dir / "replays_index.json").is_file()
+    assert (out_dir / "play_challenge.json").is_file()
+
+    # Also verify build_benchmark_data_from_submissions rejects full-context models in primary registry['models']
+    reg_data = copy.deepcopy(
+        json.loads(
+            (REPO_ROOT / "results" / "model_registry.json").read_text(encoding="utf-8")
+        )
+    )
+    reg_data["models"]["clef-2-dm"]["is_full_context"] = True
+    bad_reg_path = tmp_path / "bad_fc_reg.json"
+    bad_reg_path.write_text(json.dumps(reg_data), encoding="utf-8")
+    with pytest.raises(ValueError, match="Full-context model"):
+        bsd_mod.build_benchmark_data_from_submissions(
+            registry_path=bad_reg_path,
+            repo_root=REPO_ROOT,
         )

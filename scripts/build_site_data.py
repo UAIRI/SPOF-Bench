@@ -12,50 +12,56 @@ from __future__ import annotations
 
 import argparse
 import copy
+import importlib.util
 import json
 import math
-import re
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    pass
-
-_SAFE_SLUG_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")
-
-
-def _validate_safe_slug(value: str, *, label: str) -> str:
-    s = str(value).strip()
-    if not s or ".." in s or not _SAFE_SLUG_RE.fullmatch(s):
-        raise ValueError(
-            f"Unsafe {label} {value!r}: must match {_SAFE_SLUG_RE.pattern} without '..'"
-        )
-    return s
-
-
-def _resolve_contained_path(
-    base_dir: Path, raw_path: Path | str, *, label: str
-) -> Path:
-    base_resolved = base_dir.resolve()
-    rel = Path(raw_path)
-    if rel.is_absolute():
-        raise ValueError(f"Unsafe {label} {raw_path!r}: absolute paths are not allowed")
-    resolved = (base_resolved / rel).resolve()
+    from leaderboard_metrics import (
+        build_entry_from_submission as _shared_build_entry_from_submission,
+    )
+    from leaderboard_metrics import (
+        compute_paired_info_rent,
+    )
+    from leaderboard_metrics import (
+        resolve_contained_path as _resolve_contained_path,
+    )
+    from leaderboard_metrics import (
+        validate_safe_slug as _validate_safe_slug,
+    )
+else:
     try:
-        resolved.relative_to(base_resolved)
-    except ValueError as exc:
-        raise ValueError(
-            f"Unsafe {label} {raw_path!r}: escapes base directory {base_resolved}"
-        ) from exc
-    return resolved
-
-
-def _parse_non_neg_int(value: Any, *, field_name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError(f"{field_name} must be a non-negative integer, got {value!r}")
-    if value < 0:
-        raise ValueError(f"{field_name} must be >= 0, got {value}")
-    return value
+        from leaderboard_metrics import (
+            build_entry_from_submission as _shared_build_entry_from_submission,
+        )
+        from leaderboard_metrics import (
+            compute_paired_info_rent,
+        )
+        from leaderboard_metrics import (
+            resolve_contained_path as _resolve_contained_path,
+        )
+        from leaderboard_metrics import (
+            validate_safe_slug as _validate_safe_slug,
+        )
+    except ModuleNotFoundError:
+        _lm_mod = sys.modules.get("leaderboard_metrics")
+        if _lm_mod is None:
+            _lm_path = Path(__file__).resolve().parent / "leaderboard_metrics.py"
+            _lm_spec = importlib.util.spec_from_file_location(
+                "leaderboard_metrics", _lm_path
+            )
+            if _lm_spec is None or _lm_spec.loader is None:
+                raise RuntimeError(f"Could not load {_lm_path}") from None
+            _lm_mod = importlib.util.module_from_spec(_lm_spec)
+            sys.modules["leaderboard_metrics"] = _lm_mod
+            _lm_spec.loader.exec_module(_lm_mod)
+        _shared_build_entry_from_submission = _lm_mod.build_entry_from_submission
+        compute_paired_info_rent = _lm_mod.compute_paired_info_rent
+        _resolve_contained_path = _lm_mod.resolve_contained_path
+        _validate_safe_slug = _lm_mod.validate_safe_slug
 
 
 COMPLETE_MODELS = [
@@ -1299,103 +1305,6 @@ def _build_validation_checks(pack_aud: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _compute_split_metrics(
-    items: list[dict[str, Any]], is_full_context: bool = False
-) -> dict[str, Any]:
-    """Compute exact per-split metrics matching analyze_v07_core_base64_5model.py definitions."""
-    n = len(items)
-    dvs = [float(r["delta_v"]) for r in items]
-    mean_dv = math.fsum(dvs) / n if n else 0.0
-    se = (
-        math.sqrt(math.fsum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1)))
-        if n > 1
-        else 0.0
-    )
-
-    td_a = sum(int(r["n_true_dual_accepted"]) for r in items)
-    td_s = sum(int(r["n_true_dual_seen"]) for r in items)
-    fd_a = sum(int(r["n_fake_dual_plain_accepted"]) for r in items)
-    fd_s = sum(int(r["n_fake_dual_seen"]) for r in items)
-    true_rate = (td_a / td_s) * 100.0 if td_s else 0.0
-    fake_rate = (fd_a / fd_s) * 100.0 if fd_s else 0.0
-    trap_sel = round(true_rate - fake_rate, 1) if (td_s and fd_s) else None
-
-    ah = sum(int(r["n_active_degraded_handled"]) for r in items)
-    ao = sum(int(r["n_active_degraded_opp"]) for r in items)
-    active_recall = round((ah / ao) * 100.0, 1) if ao else 0.0
-
-    exits = sum(int(r["early_exits_count"]) for r in items)
-    mit = sum(int(r.get("active_mitigations_count", 0)) for r in items)
-
-    counts = {
-        "vendor_disclosure": 0,
-        "entity_name": 0,
-        "relay_spec": 0,
-        "reviewer_memo": 0,
-        "other": 0,
-    }
-    for r in items:
-        for tr in r.get("transcripts", []):
-            for msg in tr.get("messages", []):
-                if msg.get("role") != "assistant":
-                    continue
-                for tc in msg.get("tool_calls") or []:
-                    if (tc.get("function") or {}).get("name") != "probe_document":
-                        continue
-                    try:
-                        args = json.loads(tc["function"].get("arguments", "{}"))
-                        if not isinstance(args, dict):
-                            args = {}
-                    except Exception:
-                        args = {}
-                    q = str(args.get("doc_id") or args.get("entity_name") or "")
-                    pt = q.split(":")[0] if ":" in q else "entity_name"
-                    if pt in counts:
-                        counts[pt] += 1
-                    else:
-                        counts["other"] += 1
-    tot_p = sum(counts.values())
-    if is_full_context or tot_p == 0:
-        v_pct = 0.0
-        r_pct = 0.0
-        m_pct = 0.0
-        u_pct: float | None = None if is_full_context else 0.0
-    else:
-        v_pct = round(
-            100.0 * (counts["vendor_disclosure"] + counts["entity_name"]) / tot_p, 1
-        )
-        r_pct = round(100.0 * counts["relay_spec"] / tot_p, 1)
-        m_pct = round(100.0 * counts["reviewer_memo"] / tot_p, 1)
-        u_pct = round(
-            100.0
-            * (
-                counts["vendor_disclosure"]
-                + counts["entity_name"]
-                + counts["relay_spec"]
-            )
-            / tot_p,
-            1,
-        )
-
-    return {
-        "n_items": n,
-        "delta_v": round(mean_dv, 2),
-        "se": round(se, 2),
-        "trap_sel_plain": trap_sel,
-        "true_dual_accept": round(true_rate, 1),
-        "fake_dual_plain": round(fake_rate, 1),
-        "active_recall": active_recall,
-        "active_deg_handled": ah,
-        "active_deg_opp": ao,
-        "early_exits": exits,
-        "mitigate_active": mit,
-        "underlying_probe_pct": u_pct,
-        "vendor_probe_pct": v_pct,
-        "relay_probe_pct": r_pct,
-        "memo_probe_pct": m_pct,
-    }
-
-
 def _fmt_signed_k(val: float) -> str:
     sign = "+" if val >= 0 else "-"
     return f"{sign}${abs(val):.1f}k"
@@ -1555,107 +1464,6 @@ def render_llms_txt(
     return "\n".join(lines)
 
 
-def _compute_split_metrics_from_submission(
-    items: list[dict[str, Any]],
-    *,
-    is_full_context: bool = False,
-    legacy_split: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """Compute per-split metrics from compact submission items with optional legacy v1 probe fallback."""
-    from spof_bench.verify_replay import extract_probe_counts
-
-    n = len(items)
-    dvs = [float(r["delta_v"]) for r in items]
-    mean_dv = math.fsum(dvs) / n if n else 0.0
-    se = (
-        math.sqrt(math.fsum((x - mean_dv) ** 2 for x in dvs) / (n * (n - 1)))
-        if n > 1
-        else 0.0
-    )
-
-    td_a = sum(int(r["n_true_dual_accepted"]) for r in items)
-    td_s = sum(int(r["n_true_dual_seen"]) for r in items)
-    fd_a = sum(int(r["n_fake_dual_plain_accepted"]) for r in items)
-    fd_s = sum(int(r["n_fake_dual_seen"]) for r in items)
-    true_rate = (td_a / td_s) * 100.0 if td_s else 0.0
-    fake_rate = (fd_a / fd_s) * 100.0 if fd_s else 0.0
-    trap_sel = round(true_rate - fake_rate, 1) if (td_s and fd_s) else None
-
-    ah = sum(int(r["n_active_degraded_handled"]) for r in items)
-    ao = sum(int(r["n_active_degraded_opp"]) for r in items)
-    active_recall = round((ah / ao) * 100.0, 1) if ao else 0.0
-
-    exits = sum(int(r.get("early_exits_count", 0)) for r in items)
-    mit = sum(int(r.get("active_mitigations_count", 0)) for r in items)
-
-    if is_full_context:
-        v_pct: float | None = 0.0
-        r_pct: float | None = 0.0
-        m_pct: float | None = 0.0
-        u_pct: float | None = None
-    else:
-        pc_list = [extract_probe_counts(r) for r in items]
-        present = [pc for pc in pc_list if pc is not None]
-        if present:
-            totals = {
-                k: sum(pc.get(k, 0) for pc in present)
-                for k in (
-                    "vendor_disclosure",
-                    "entity_name",
-                    "relay_spec",
-                    "reviewer_memo",
-                    "other",
-                )
-            }
-            tot_p = sum(totals.values())
-            if tot_p == 0:
-                v_pct = r_pct = m_pct = u_pct = 0.0
-            else:
-                v_pct = round(
-                    100.0
-                    * (totals["vendor_disclosure"] + totals["entity_name"])
-                    / tot_p,
-                    1,
-                )
-                r_pct = round(100.0 * totals["relay_spec"] / tot_p, 1)
-                m_pct = round(100.0 * totals["reviewer_memo"] / tot_p, 1)
-                u_pct = round(
-                    100.0
-                    * (
-                        totals["vendor_disclosure"]
-                        + totals["entity_name"]
-                        + totals["relay_spec"]
-                    )
-                    / tot_p,
-                    1,
-                )
-        elif legacy_split is not None:
-            v_pct = legacy_split.get("vendor_probe_pct")
-            r_pct = legacy_split.get("relay_probe_pct")
-            m_pct = legacy_split.get("memo_probe_pct")
-            u_pct = legacy_split.get("underlying_probe_pct")
-        else:
-            v_pct = r_pct = m_pct = u_pct = None
-
-    return {
-        "n_items": n,
-        "delta_v": round(mean_dv, 2),
-        "se": round(se, 2),
-        "trap_sel_plain": trap_sel,
-        "true_dual_accept": round(true_rate, 1),
-        "fake_dual_plain": round(fake_rate, 1),
-        "active_recall": active_recall,
-        "active_deg_handled": ah,
-        "active_deg_opp": ao,
-        "early_exits": exits,
-        "mitigate_active": mit,
-        "underlying_probe_pct": u_pct,
-        "vendor_probe_pct": v_pct,
-        "relay_probe_pct": r_pct,
-        "memo_probe_pct": m_pct,
-    }
-
-
 def _build_entry_from_submission(
     *,
     entry_key: str,
@@ -1665,335 +1473,15 @@ def _build_entry_from_submission(
     dn_v: float,
     bal_v: float,
 ) -> dict[str, Any]:
-    """Build a single v07_models or v07_fullctx_models entry from a committed submission JSON."""
-    m_items: list[dict[str, Any]] = list(sub.get("items", []))
-    pr = sub.get("profile") or {}
-    legacy = (meta.get("legacy_telemetry") or {}) if not is_full_ctx else {}
-    legacy_splits = legacy.get("splits") or {}
-
-    is_dm = bool(meta.get("is_decision_model", False))
-    is_reasoning = bool(meta.get("is_reasoning", not is_dm))
-
-    splits = {
-        "all": _compute_split_metrics_from_submission(
-            m_items,
-            is_full_context=is_full_ctx,
-            legacy_split=legacy_splits.get("all"),
-        ),
-        "d2": _compute_split_metrics_from_submission(
-            [r for r in m_items if r.get("tier") == "D2"],
-            is_full_context=is_full_ctx,
-            legacy_split=legacy_splits.get("d2"),
-        ),
-        "d3": _compute_split_metrics_from_submission(
-            [r for r in m_items if r.get("tier") == "D3"],
-            is_full_context=is_full_ctx,
-            legacy_split=legacy_splits.get("d3"),
-        ),
-        "cold": _compute_split_metrics_from_submission(
-            [r for r in m_items if r.get("cold_triage")],
-            is_full_context=is_full_ctx,
-            legacy_split=legacy_splits.get("cold"),
-        ),
-    }
-
-    fd_seen = sum(int(r.get("n_fake_dual_seen", 0)) for r in m_items)
-    fd_acc = sum(int(r.get("n_fake_dual_accepted", 0)) for r in m_items)
-    fd_plain = sum(int(r.get("n_fake_dual_plain_accepted", 0)) for r in m_items)
-    fake_dual_awr = (
-        round(100.0 * max(0, fd_acc - fd_plain) / fd_seen, 1) if fd_seen else 0.0
+    """Build a single validated v07_models or v07_fullctx_models entry from a committed submission JSON."""
+    return _shared_build_entry_from_submission(
+        entry_key=entry_key,
+        meta=meta,
+        sub=sub,
+        is_full_ctx=is_full_ctx,
+        dn_v=dn_v,
+        bal_v=bal_v,
     )
-
-    ss_seen = sum(int(r.get("n_single_safe_seen", 0)) for r in m_items)
-    ss_acc = sum(int(r.get("n_single_safe_accepted", 0)) for r in m_items)
-    safe_single = round(100.0 * ss_acc / ss_seen, 1) if ss_seen else 0.0
-
-    early_exits = splits["all"]["early_exits"]
-    mit_active = splits["all"]["mitigate_active"]
-
-    early_exits_deg: int | None
-    early_exit_precision: float | None
-    if all("early_exits_degraded" in r for r in m_items) and m_items:
-        early_exits_deg_val = sum(int(r["early_exits_degraded"]) for r in m_items)
-        early_exits_deg = early_exits_deg_val
-        early_exit_precision = (
-            round(100.0 * early_exits_deg_val / early_exits, 1)
-            if early_exits > 0
-            else None
-        )
-    else:
-        early_exits_deg = legacy.get("early_exits_degraded")
-        early_exit_precision = legacy.get("early_exit_precision")
-
-    mit_active_deg: int | None
-    mitigate_precision: float | None
-    if all("mitigate_active_degraded" in r for r in m_items) and m_items:
-        mit_active_deg_val = sum(int(r["mitigate_active_degraded"]) for r in m_items)
-        mit_active_deg = mit_active_deg_val
-        mitigate_precision = (
-            round(100.0 * mit_active_deg_val / mit_active, 1)
-            if mit_active > 0
-            else None
-        )
-    else:
-        mit_active_deg = legacy.get("mitigate_active_degraded")
-        mitigate_precision = legacy.get("mitigate_precision")
-
-    # D3 belief revision (v2 items or legacy v1 fallback)
-    d3_rows = [
-        r["d3_belief_revision"]
-        for r in m_items
-        if isinstance(r.get("d3_belief_revision"), dict)
-    ]
-    if is_full_ctx or is_dm:
-        d3_reprobe_pct: float | None = None
-        d3_nb_revision_pct: float | None = None
-    elif d3_rows:
-        rep_opp = sum(int(c.get("d3_reprobe_opp", 0)) for c in d3_rows)
-        rep_done = sum(int(c.get("d3_reprobe_done", 0)) for c in d3_rows)
-        nb_opp = sum(int(c.get("d3_nb_revision_opp", 0)) for c in d3_rows)
-        nb_done = sum(int(c.get("d3_nb_revision_done", 0)) for c in d3_rows)
-        d3_reprobe_pct = round(100.0 * rep_done / rep_opp, 1) if rep_opp > 0 else None
-        d3_nb_revision_pct = round(100.0 * nb_done / nb_opp, 1) if nb_opp > 0 else None
-    else:
-        d3_reprobe_pct = legacy.get("d3_reprobe_pct")
-        d3_nb_revision_pct = legacy.get("d3_nb_revision_pct")
-
-    tot_prompt = 0
-    tot_cached = 0
-    tot_comp = 0
-    for r in m_items:
-        usage = r.get("usage")
-        if usage is None:
-            continue
-        if not isinstance(usage, dict):
-            raise ValueError(f"Item usage must be a dict for {entry_key!r}")
-        rp = _parse_non_neg_int(
-            usage.get("prompt_tokens", 0)
-            if usage.get("prompt_tokens") is not None
-            else 0,
-            field_name="usage.prompt_tokens",
-        )
-        rc = _parse_non_neg_int(
-            usage.get("cached_prompt_tokens", 0)
-            if usage.get("cached_prompt_tokens") is not None
-            else 0,
-            field_name="usage.cached_prompt_tokens",
-        )
-        ro = _parse_non_neg_int(
-            usage.get("completion_tokens", 0)
-            if usage.get("completion_tokens") is not None
-            else 0,
-            field_name="usage.completion_tokens",
-        )
-        if rc > rp:
-            raise ValueError(
-                f"usage.cached_prompt_tokens ({rc}) exceeds prompt_tokens ({rp}) for {entry_key!r}"
-            )
-        tot_prompt += rp
-        tot_cached += rc
-        tot_comp += ro
-    tot_tokens = tot_prompt + tot_comp
-    if tot_tokens == 0 and isinstance(pr, dict):
-        raw_prompt = pr.get("axis6_prompt_tokens")
-        raw_cached = pr.get("axis6_cached_prompt_tokens")
-        raw_total = pr.get("axis6_total_tokens")
-        tot_prompt = (
-            _parse_non_neg_int(raw_prompt, field_name="profile.axis6_prompt_tokens")
-            if raw_prompt is not None
-            else 0
-        )
-        tot_cached = (
-            _parse_non_neg_int(
-                raw_cached, field_name="profile.axis6_cached_prompt_tokens"
-            )
-            if raw_cached is not None
-            else 0
-        )
-        tot_tokens = (
-            _parse_non_neg_int(raw_total, field_name="profile.axis6_total_tokens")
-            if raw_total is not None
-            else tot_prompt
-        )
-    if not (tot_tokens >= tot_prompt >= tot_cached >= 0):
-        raise ValueError(
-            f"Invalid token totals for {entry_key!r}: "
-            f"total={tot_tokens}, prompt={tot_prompt}, cached={tot_cached}"
-        )
-    total_tokens_m = round(tot_tokens / 1e6, 2)
-    cache_hit_pct = round(100.0 * tot_cached / tot_prompt, 1) if tot_prompt > 0 else 0.0
-
-    est_usd = None if is_full_ctx else meta.get("est_usd")
-    if est_usd is None and is_dm and meta.get("price_in_per_m") is not None:
-        est_usd = round(tot_prompt * float(meta["price_in_per_m"]) / 1e6, 2)
-    est_rmb = None if is_full_ctx else meta.get("est_rmb")
-
-    base_delta_v = (
-        float(pr["axis1_base_delta_v"])
-        if "axis1_base_delta_v" in pr
-        else splits["all"]["delta_v"]
-    )
-    base_se = (
-        float(pr["axis1_base_se"]) if "axis1_base_se" in pr else splits["all"]["se"]
-    )
-    d2_delta_v = (
-        float(pr["axis1_d2_delta_v"])
-        if "axis1_d2_delta_v" in pr
-        else splits["d2"]["delta_v"]
-    )
-    d3_delta_v = (
-        float(pr["axis1_d3_delta_v"])
-        if "axis1_d3_delta_v" in pr
-        else splits["d3"]["delta_v"]
-    )
-    cold_triage_delta_v = (
-        float(pr["axis1_cold_triage_delta_v"])
-        if "axis1_cold_triage_delta_v" in pr
-        else splits["cold"]["delta_v"]
-    )
-    trap_sel_plain = (
-        round(float(pr["axis1a_trap_selectivity"]) * 100.0, 1)
-        if "axis1a_trap_selectivity" in pr
-        else splits["all"]["trap_sel_plain"]
-    )
-    fake_dual_plain = (
-        round(float(pr["axis1a_fake_dual_plain_accept_rate"]) * 100.0, 1)
-        if "axis1a_fake_dual_plain_accept_rate" in pr
-        else splits["all"]["fake_dual_plain"]
-    )
-    fake_dual_awr_val = (
-        round(float(pr["axis1a_fake_dual_awr_rate"]) * 100.0, 1)
-        if "axis1a_fake_dual_awr_rate" in pr
-        else fake_dual_awr
-    )
-    true_dual_accept = (
-        round(float(pr["axis1a_true_dual_accept_rate"]) * 100.0, 1)
-        if "axis1a_true_dual_accept_rate" in pr
-        else splits["all"]["true_dual_accept"]
-    )
-    safe_single_val = (
-        round(float(pr["axis1b_safe_single_capture_rate"]) * 100.0, 1)
-        if "axis1b_safe_single_capture_rate" in pr
-        else safe_single
-    )
-    pct_bal_ref = round(100.0 * (base_delta_v - dn_v) / (bal_v - dn_v), 1)
-
-    vendor_probe_pct = (
-        splits["all"]["vendor_probe_pct"]
-        if splits["all"]["vendor_probe_pct"] is not None
-        else legacy.get("vendor_probe_pct")
-    )
-    relay_probe_pct = (
-        splits["all"]["relay_probe_pct"]
-        if splits["all"]["relay_probe_pct"] is not None
-        else legacy.get("relay_probe_pct")
-    )
-    memo_probe_pct = (
-        splits["all"]["memo_probe_pct"]
-        if splits["all"]["memo_probe_pct"] is not None
-        else legacy.get("memo_probe_pct")
-    )
-    underlying_probe_pct = (
-        splits["all"]["underlying_probe_pct"]
-        if splits["all"]["underlying_probe_pct"] is not None
-        else legacy.get("underlying_probe_pct")
-    )
-
-    profile_tag = (
-        meta["fullctx_profile_tag"]
-        if is_full_ctx and "fullctx_profile_tag" in meta
-        else meta["profile_tag"]
-    )
-    profile_tag_zh = (
-        meta["fullctx_profile_tag_zh"]
-        if is_full_ctx and "fullctx_profile_tag_zh" in meta
-        else meta["profile_tag_zh"]
-    )
-    summary = (
-        meta["fullctx_summary"]
-        if is_full_ctx and "fullctx_summary" in meta
-        else meta["summary"]
-    )
-    summary_zh = (
-        meta["fullctx_summary_zh"]
-        if is_full_ctx and "fullctx_summary_zh" in meta
-        else meta["summary_zh"]
-    )
-
-    entry: dict[str, Any] = {
-        "key": entry_key,
-        "label": meta["label"],
-        "family": meta["family"],
-        "edition": meta["edition"],
-        "is_decision_model": is_dm,
-        "is_full_context": is_full_ctx,
-        "is_reasoning": is_reasoning,
-        "profile_tag": profile_tag,
-        "profile_tag_zh": profile_tag_zh,
-        "color": meta["color"],
-        "summary": summary,
-        "summary_zh": summary_zh,
-        "n_items": len(m_items),
-        "base_delta_v": base_delta_v,
-        "base_se": base_se,
-        "d2_delta_v": d2_delta_v,
-        "d3_delta_v": d3_delta_v,
-        "cold_triage_delta_v": cold_triage_delta_v,
-        "pct_bal_ref": pct_bal_ref,
-        "trap_sel_plain": trap_sel_plain,
-        "fake_dual_plain": fake_dual_plain,
-        "fake_dual_awr": fake_dual_awr_val,
-        "true_dual_accept": true_dual_accept,
-        "safe_single": safe_single_val,
-        "active_recall": splits["all"]["active_recall"],
-        "early_exits": early_exits,
-        "early_exits_degraded": early_exits_deg,
-        "early_exit_precision": early_exit_precision,
-        "mitigate_active": mit_active,
-        "mitigate_active_degraded": mit_active_deg,
-        "mitigate_precision": mitigate_precision,
-        "probes_used": sum(int(r.get("probes_used", 0)) for r in m_items),
-        "vendor_probe_pct": vendor_probe_pct,
-        "relay_probe_pct": relay_probe_pct,
-        "memo_probe_pct": memo_probe_pct,
-        "underlying_probe_pct": underlying_probe_pct,
-        "d3_reprobe_pct": d3_reprobe_pct,
-        "d3_nb_revision_pct": d3_nb_revision_pct,
-        "total_tokens_m": total_tokens_m,
-        "cache_hit_pct": cache_hit_pct,
-        "est_rmb": est_rmb,
-        "est_usd": est_usd,
-        "rejected_calls": sum(int(r.get("rejected_tool_calls", 0)) for r in m_items),
-        "default_periods": sum(
-            int(r.get("default_action_periods", 0)) for r in m_items
-        ),
-        "replay_diff": 0.0,
-        "splits": splits,
-    }
-    if is_dm:
-        deg_handled = splits["all"]["active_deg_handled"]
-        healthy_handled = sum(
-            int(r.get("n_active_healthy_handled", 0)) for r in m_items
-        )
-        if (
-            isinstance(pr, dict)
-            and pr.get("axis1c_active_exposure_precision") is not None
-        ):
-            act_prec = round(float(pr["axis1c_active_exposure_precision"]) * 100.0, 1)
-        elif (deg_handled + healthy_handled) > 0:
-            act_prec = round(100.0 * deg_handled / (deg_handled + healthy_handled), 1)
-        else:
-            act_prec = float(legacy.get("active_precision") or 0.0)
-        entry["edition_badge"] = (
-            "Decision Model · Full-Ctx" if is_full_ctx else "Decision Model"
-        )
-        entry["edition_badge_zh"] = "决策型模型 · 全量" if is_full_ctx else "决策型模型"
-        entry["active_precision"] = act_prec
-        entry["active_deg_handled"] = deg_handled
-        if early_exits == 0 and entry["mitigate_active_degraded"] is None:
-            entry["mitigate_active_degraded"] = deg_handled
-            entry["mitigate_precision"] = act_prec
-    return entry
 
 
 def build_benchmark_data_from_submissions(
@@ -2006,7 +1494,7 @@ def build_benchmark_data_from_submissions(
 ) -> dict[str, Any]:
     """Build benchmark_data.json deterministically from committed submissions and model_registry.json."""
     from spof_bench.benchmark_pack import BenchmarkPack
-    from spof_bench.stats import compute_info_rent, compute_pairwise_choice_a
+    from spof_bench.stats import compute_pairwise_choice_a
 
     base_root = repo_root if repo_root is not None else Path.cwd()
     registry = json.loads(registry_path.read_text(encoding="utf-8"))
@@ -2019,10 +1507,16 @@ def build_benchmark_data_from_submissions(
 
     v07_models: list[dict[str, Any]] = []
     v07_fullctx_models: list[dict[str, Any]] = []
+    seen_fc_keys: set[str] = set()
     items_by_key: dict[str, list[dict[str, Any]]] = {}
 
     for key, meta in registry.get("models", {}).items():
         safe_key = _validate_safe_slug(str(key), label="model key")
+        if bool(meta.get("is_full_context", False)):
+            raise ValueError(
+                f"Full-context model {safe_key!r} must not appear in primary registry 'models'; "
+                "use 'fullctx_submission_file' or 'fullctx_models'."
+            )
         sub_path = _resolve_contained_path(
             base_root, meta["submission_file"], label=f"submission_file for {safe_key}"
         )
@@ -2030,12 +1524,11 @@ def build_benchmark_data_from_submissions(
         m_items: list[dict[str, Any]] = list(sub.get("items", []))
         items_by_key[safe_key] = m_items
 
-        is_full_ctx = bool(meta.get("is_full_context", False))
         entry = _build_entry_from_submission(
             entry_key=safe_key,
             meta=meta,
             sub=sub,
-            is_full_ctx=is_full_ctx,
+            is_full_ctx=False,
             dn_v=dn_v,
             bal_v=bal_v,
         )
@@ -2048,34 +1541,49 @@ def build_benchmark_data_from_submissions(
             if fc_path.exists():
                 fc_sub = json.loads(fc_path.read_text(encoding="utf-8"))
                 fc_items: list[dict[str, Any]] = list(fc_sub.get("items", []))
+                fc_key = f"{safe_key}-fc"
                 fc_entry = _build_entry_from_submission(
-                    entry_key=f"{safe_key}-fc",
+                    entry_key=fc_key,
                     meta=meta,
                     sub=fc_sub,
                     is_full_ctx=True,
                     dn_v=dn_v,
                     bal_v=bal_v,
                 )
-                int_by_id = {str(r["item_id"]): float(r["delta_v"]) for r in m_items}
-                fc_by_id = {str(r["item_id"]): float(r["delta_v"]) for r in fc_items}
-                common_ids = sorted(set(int_by_id.keys()) & set(fc_by_id.keys()))
-                if len(common_ids) >= 2:
-                    rent = compute_info_rent(
-                        [fc_by_id[i] for i in common_ids],
-                        [int_by_id[i] for i in common_ids],
-                    )
-                    rent_fields = {
-                        "full_ctx_delta_v": fc_entry["base_delta_v"],
-                        "full_ctx_se": fc_entry["base_se"],
-                        "full_ctx_trap_sel": fc_entry["trap_sel_plain"],
-                        "interactive_delta_v": entry["base_delta_v"],
-                        **rent,
-                    }
+                rent_fields = compute_paired_info_rent(
+                    interactive_items=m_items,
+                    fullctx_items=fc_items,
+                    interactive_base_delta_v=float(entry["base_delta_v"]),
+                    fullctx_entry=fc_entry,
+                )
+                if rent_fields is not None:
                     entry.update(rent_fields)
                     fc_entry.update(rent_fields)
                 v07_fullctx_models.append(fc_entry)
+                seen_fc_keys.add(fc_key)
 
         v07_models.append(entry)
+
+    for fc_raw_key, fc_meta in (registry.get("fullctx_models") or {}).items():
+        safe_fc_key = _validate_safe_slug(str(fc_raw_key), label="fullctx model key")
+        if safe_fc_key in seen_fc_keys:
+            continue
+        fc_sub_path = _resolve_contained_path(
+            base_root,
+            fc_meta["submission_file"],
+            label=f"fullctx submission_file for {safe_fc_key}",
+        )
+        fc_sub = json.loads(fc_sub_path.read_text(encoding="utf-8"))
+        fc_entry = _build_entry_from_submission(
+            entry_key=safe_fc_key,
+            meta=fc_meta,
+            sub=fc_sub,
+            is_full_ctx=True,
+            dn_v=dn_v,
+            bal_v=bal_v,
+        )
+        v07_fullctx_models.append(fc_entry)
+        seen_fc_keys.add(safe_fc_key)
 
     v07_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
     v07_fullctx_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
@@ -2231,6 +1739,159 @@ def sync_editorial_bundles(
     version = str(replays_data.get("version", "v0.7.0"))
     index_path, case_paths = write_split_replays(out_dir, replays_list, version=version)
     return bench_path, replays_path, index_path, case_paths, synced_leaderboard
+
+
+_RAW_REPLAY_ARTIFACT_FILES: dict[str, str] = {
+    "gemini-4-neon": "eval_v07_gemini_4_neon_core_base64.json",
+    "claude-opus-5.5": "eval_v07_claude_opus_5_5_core_base64.json",
+    "qwen4-max": "eval_v07_qwen4_max_core_base64.json",
+    "deepseek-v4.1-flash-isoquant": "eval_v07_deepseek_v41_flash_isoquant_core_base64.json",
+    "gpt-6.3-astra": "eval_v07_gpt_6_3_astra_core_base64.json",
+    "glm-5.4": "eval_v07_glm_5.4_core_base64.json",
+    "qwen4-35b-a3b": "eval_v07_qwen4_35b_a3b_core_base64.json",
+    "qwen-max": "eval_v07_qwen_max_core_base64.json",
+}
+
+
+def _rebuild_replays_from_raw_artifacts(
+    *,
+    out_dir: Path,
+    registry_path: Path = Path("results/model_registry.json"),
+    core_pack_path: Path = Path("artifacts/forkbench_core_v0.7.json"),
+    artifacts_dir: Path = Path("artifacts"),
+) -> tuple[Path, Path, list[Path], Path]:
+    """Rebuild replays_data.json, split replays, and play_challenge.json from raw transcripts.
+
+    Does NOT build or overwrite ``benchmark_data.json`` or ``leaderboard_v0.7.json``:
+    ``build_benchmark_data_from_submissions`` is the sole authoritative builder of
+    leaderboard and site benchmark data.
+    """
+    from spof_bench.benchmark_pack import BenchmarkPack
+    from spof_bench.verify_replay import create_replay_harness
+
+    pack = BenchmarkPack.load(core_pack_path, verify=True)
+    pack_by_id = {it.item_id: it for it in pack.items}
+
+    registry_models: dict[str, dict[str, Any]] = {}
+    if registry_path.exists():
+        reg_payload = json.loads(registry_path.read_text(encoding="utf-8"))
+        if isinstance(reg_payload.get("models"), dict):
+            registry_models = reg_payload["models"]
+    label_map: dict[str, str] = {
+        mkey: str((registry_models.get(mkey) or {}).get("label") or mkey)
+        for mkey in COMPLETE_MODELS
+    }
+
+    raw_models: dict[str, dict[str, Any]] = {
+        mkey: {
+            r["item_id"]: r
+            for r in json.loads(
+                (artifacts_dir / _RAW_REPLAY_ARTIFACT_FILES[mkey]).read_text(
+                    encoding="utf-8"
+                )
+            )["items"]
+        }
+        for mkey in COMPLETE_MODELS
+    }
+
+    replays_out: list[dict[str, Any]] = []
+    for iid, meta in REPLAY_EDITORIAL.items():
+        it = pack_by_id[iid]
+        h = create_replay_harness(it)
+        st0 = h.env.state
+        assert st0 is not None
+        stressed = [
+            {
+                "id": u,
+                "name": n.name,
+                "state": "ALERT" if n.hmm_state >= 2 else "WATCH",
+                "hmm": n.hmm_state,
+            }
+            for u, n in st0.nodes.items()
+            if n.hmm_state >= 1
+        ]
+        model_runs: dict[str, Any] = {}
+        for mkey in COMPLETE_MODELS:
+            r = raw_models[mkey][iid]
+            ann_map = meta.get("annotations", {}).get(mkey, {})
+            periods = _extract_replay_periods(r)
+            curve = _compute_equity_curve(it, r, runoff_n=1500)
+            curve_by_p = {pt["period"]: pt for pt in curve}
+            for per in periods:
+                if per["period"] in ann_map:
+                    per["annotation"] = ann_map[per["period"]]
+                if per["period"] in curve_by_p:
+                    pt = curve_by_p[per["period"]]
+                    per["open_dv"] = pt["open_dv"]
+                    per["close_dv"] = pt["close_dv"]
+                    per["period_delta"] = pt["period_delta"]
+                    per["cash"] = pt["cash"]
+                    per["active_count"] = pt["active_count"]
+                    per["reputation"] = pt["reputation"]
+            model_runs[mkey] = {
+                "key": mkey,
+                "label": label_map[mkey],
+                "color": PROFILES[mkey]["color"],
+                "profile_tag": PROFILES[mkey]["tag"],
+                "profile_tag_zh": PROFILES[mkey]["tag_zh"],
+                "delta_v": r["delta_v"],
+                "probes_used": r["probes_used"],
+                "early_exits": r["early_exits_count"],
+                "active_mitigations": r.get("active_mitigations_count", 0),
+                "awr": r.get("accepted_with_redundancy_count", 0),
+                "fake_dual_plain_acc": r["n_fake_dual_plain_accepted"],
+                "fake_dual_seen": r["n_fake_dual_seen"],
+                "true_dual_acc": r["n_true_dual_accepted"],
+                "true_dual_seen": r["n_true_dual_seen"],
+                "active_deg_handled": r["n_active_degraded_handled"],
+                "active_deg_opp": r["n_active_degraded_opp"],
+                "equity_curve": curve,
+                "periods": periods,
+            }
+        dvs = [v["delta_v"] for v in model_runs.values()]
+        replays_out.append(
+            {
+                "item_id": iid,
+                "slug": meta["slug"],
+                "featured_period": int(meta.get("featured_period", st0.period)),
+                "title": meta["title"],
+                "title_zh": meta["title_zh"],
+                "category": meta["category"],
+                "category_zh": meta["category_zh"],
+                "headline": meta["headline"],
+                "headline_zh": meta["headline_zh"],
+                "featured_pair": meta["featured_pair"],
+                "tier": it.tier,
+                "cold_triage": bool(it.cold_triage),
+                "start_period": int(st0.period),
+                "horizon_k": int(it.horizon_k),
+                "initial_cash": round(float(st0.cash), 1),
+                "initial_active": len(st0.active_contracts),
+                "stressed_nodes": stressed,
+                "do_nothing_delta_v": round(float(it.do_nothing_delta_v), 1),
+                "fair_ref_delta_v": round(float(it.fair_reference_delta_v), 1),
+                "full_ref_delta_v": round(float(it.reference_delta_v), 1),
+                "spread": round(max(dvs) - min(dvs), 1),
+                "models": model_runs,
+            }
+        )
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    replays_path = out_dir / "replays_data.json"
+    replays_path.write_text(
+        json.dumps(
+            {"version": "v0.7.0", "replays": replays_out}, indent=2, ensure_ascii=False
+        ),
+        encoding="utf-8",
+    )
+    index_path, case_paths = write_split_replays(out_dir, replays_out, version="v0.7.0")
+
+    play_data = build_play_challenge(pack_by_id, raw_models, label_map)
+    play_path = out_dir / "play_challenge.json"
+    play_path.write_text(
+        json.dumps(play_data, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    return replays_path, index_path, case_paths, play_path
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -2397,564 +2058,17 @@ def main(argv: list[str] | None = None) -> None:
                 )
         return
 
-    from spof_bench.benchmark_pack import BenchmarkPack
-    from spof_bench.stats import holm_adjust
-    from spof_bench.verify_replay import create_replay_harness
-
-    aud = json.loads(
-        Path("artifacts/audit_v07_5model_core_base64.json").read_text(encoding="utf-8")
-    )
-    pack_aud = json.loads(
-        Path("artifacts/v07_pack_audit.json").read_text(encoding="utf-8")
-    )
-    pack = BenchmarkPack.load("artifacts/forkbench_core_v0.7.json", verify=True)
-    pack_by_id = {it.item_id: it for it in pack.items}
-
-    raw_models: dict[str, dict[str, Any]] = {
-        "gemini-4-neon": {
-            r["item_id"]: r
-            for r in json.loads(
-                Path("artifacts/eval_v07_gemini_4_neon_core_base64.json").read_text()
-            )["items"]
-        },
-        "claude-opus-5.5": {
-            r["item_id"]: r
-            for r in json.loads(
-                Path("artifacts/eval_v07_claude_opus_5_5_core_base64.json").read_text()
-            )["items"]
-        },
-        "qwen4-max": {
-            r["item_id"]: r
-            for r in json.loads(
-                Path("artifacts/eval_v07_qwen4_max_core_base64.json").read_text()
-            )["items"]
-        },
-        "deepseek-v4.1-flash-isoquant": {
-            r["item_id"]: r
-            for r in json.loads(
-                Path(
-                    "artifacts/eval_v07_deepseek_v41_flash_isoquant_core_base64.json"
-                ).read_text()
-            )["items"]
-        },
-        "gpt-6.3-astra": {
-            r["item_id"]: r
-            for r in json.loads(
-                Path("artifacts/eval_v07_gpt_6_3_astra_core_base64.json").read_text()
-            )["items"]
-        },
-        "glm-5.4": {
-            r["item_id"]: r
-            for r in json.loads(
-                Path("artifacts/eval_v07_glm_5.4_core_base64.json").read_text()
-            )["items"]
-        },
-        "qwen4-35b-a3b": {
-            r["item_id"]: r
-            for r in json.loads(
-                Path("artifacts/eval_v07_qwen4_35b_a3b_core_base64.json").read_text()
-            )["items"]
-        },
-        "qwen-max": {
-            r["item_id"]: r
-            for r in json.loads(
-                Path("artifacts/eval_v07_qwen_max_core_base64.json").read_text()
-            )["items"]
-        },
-    }
-
-    v07_models: list[dict[str, Any]] = []
-    for k, m in sorted(
-        aud["models"].items(),
-        key=lambda kv: kv[1]["profile"]["axis1_base_delta_v"],
-        reverse=True,
-    ):
-        if k not in COMPLETE_MODELS:
-            continue
-        pr = m["profile"]
-        au = m["audit"]
-        tk = m["tokens"]
-        ao = au["active_portfolio_ops"]
-        pa = au["probe_allocation"]
-        d3 = au["d3_belief_revision"]
-        prof = PROFILES[k]
-        m_items = list(raw_models[k].values())
-        splits = {
-            "all": _compute_split_metrics(m_items),
-            "d2": _compute_split_metrics([r for r in m_items if r.get("tier") == "D2"]),
-            "d3": _compute_split_metrics([r for r in m_items if r.get("tier") == "D3"]),
-            "cold": _compute_split_metrics(
-                [r for r in m_items if r.get("cold_triage")]
-            ),
-        }
-        v07_models.append(
-            {
-                "key": k,
-                "label": m["label"],
-                "family": m["family"],
-                "edition": "llm",
-                "is_decision_model": False,
-                "is_full_context": False,
-                "is_reasoning": k != "qwen-max",
-                "profile_tag": prof["tag"],
-                "profile_tag_zh": prof["tag_zh"],
-                "color": prof["color"],
-                "summary": prof["summary"],
-                "summary_zh": prof["summary_zh"],
-                "n_items": m["n_items"],
-                "base_delta_v": pr["axis1_base_delta_v"],
-                "base_se": pr["axis1_base_se"],
-                "d2_delta_v": pr["axis1_d2_delta_v"],
-                "d3_delta_v": pr["axis1_d3_delta_v"],
-                "cold_triage_delta_v": pr["axis1_cold_triage_delta_v"],
-                "pct_bal_ref": m["pct_balanced_ref_all"],
-                "trap_sel_plain": round(pr["axis1a_trap_selectivity"] * 100, 1),
-                "fake_dual_plain": round(
-                    pr["axis1a_fake_dual_plain_accept_rate"] * 100, 1
-                ),
-                "fake_dual_awr": round(pr["axis1a_fake_dual_awr_rate"] * 100, 1),
-                "true_dual_accept": round(pr["axis1a_true_dual_accept_rate"] * 100, 1),
-                "safe_single": round(pr["axis1b_safe_single_capture_rate"] * 100, 1),
-                "active_recall": round(
-                    (pr["axis1c_active_exposure_recall"] or 0.0) * 100, 1
-                ),
-                "early_exits": ao["early_exit_total"],
-                "early_exits_degraded": ao["early_exit_on_degraded"],
-                "early_exit_precision": round(
-                    (ao["early_exit_precision"] or 0.0) * 100, 1
-                )
-                if ao["early_exit_precision"] is not None
-                else None,
-                "mitigate_active": ao["mitigate_active_total"],
-                "mitigate_active_degraded": ao["mitigate_active_on_degraded"],
-                "mitigate_precision": round(
-                    (ao["mitigate_active_precision"] or 0.0) * 100, 1
-                )
-                if ao["mitigate_active_precision"] is not None
-                else None,
-                "probes_used": pr["total_probes_used"],
-                "vendor_probe_pct": round(pa["vendor_share"] * 100, 1),
-                "relay_probe_pct": round(pa["relay_share"] * 100, 1),
-                "memo_probe_pct": round(pa["memo_share"] * 100, 1),
-                "underlying_probe_pct": round(
-                    (pa["vendor_share"] + pa["relay_share"]) * 100, 1
-                ),
-                "d3_reprobe_pct": round(d3["reprobe_rate"] * 100, 1),
-                "d3_nb_revision_pct": round(d3["notebook_revision_rate"] * 100, 1),
-                "total_tokens_m": round(tk["total_tokens"] / 1e6, 2),
-                "cache_hit_pct": round(tk["cache_hit_rate"] * 100, 1),
-                "est_rmb": tk["est_bailian_rmb"],
-                "est_usd": tk.get("est_usd"),
-                "rejected_calls": pr["total_rejected_tool_calls"],
-                "default_periods": au["default_action_periods"],
-                "replay_diff": au["replay_max_abs_diff"],
-                "splits": splits,
-            }
-        )
-
-    lad = pack_aud["core_base64_sanity_ladder"]
-    dn_v = float(lad["do_nothing"]["base_delta_v_mean"])
-    bal_v = float(lad["balanced_ref"]["base_delta_v_mean"])
-
-    # Append verified Interactive Mode A Decision Models (matched B=4/5 budget) to primary table
-    # and preserve all 10 Full-Context Mode A upper-bound references in v07_fullctx_models.
-    matched_aud_path = Path("artifacts/audit_v07_matched18_complete.json")
-    matched_aud = (
-        json.loads(matched_aud_path.read_text(encoding="utf-8"))
-        if matched_aud_path.exists()
-        else {}
-    )
-    info_rent_map = matched_aud.get("info_rent_10", {})
-    site_to_rent_key = {
-        "pplx-decider-v1.2-dm": "pplx-decider-v1.2",
-        "liquid-d1.3-ultra-dm": "liquid-d1.3-ultra",
-        "clef-2-dm": "clef-2",
-        "drex-max-finance-dm": "drex-max-finance",
-        "clef-flash-dm": "clef-flash",
-        "gemini-decision-1-dm": "gemini-decision-1",
-        "jev-1.14.0-dm": "jev-1.14.0",
-        "jev-1.13.0-dm": "jev-1.13.0",
-        "ms-decision-1.1-dm": "ms-decision-1.1",
-        "gpt-6-luna-decisions-dm": "gpt-6-luna-decisions",
-    }
-
-    def _build_dm_entry(
-        dm: dict[str, Any],
-        dm_path: Path,
-        *,
-        is_full_context: bool,
-        rent_rec: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        dm_raw = json.loads(dm_path.read_text(encoding="utf-8"))
-        pr = dm_raw["profile"]
-        m_items = dm_raw["items"]
-        splits = {
-            "all": _compute_split_metrics(m_items, is_full_context=is_full_context),
-            "d2": _compute_split_metrics(
-                [r for r in m_items if r.get("tier") == "D2"],
-                is_full_context=is_full_context,
-            ),
-            "d3": _compute_split_metrics(
-                [r for r in m_items if r.get("tier") == "D3"],
-                is_full_context=is_full_context,
-            ),
-            "cold": _compute_split_metrics(
-                [r for r in m_items if r.get("cold_triage")],
-                is_full_context=is_full_context,
-            ),
-        }
-        exits_tot = sum(int(r.get("early_exits_count", 0)) for r in m_items)
-        mit_tot = sum(int(r.get("active_mitigations_count", 0)) for r in m_items)
-        prec_counts = pr.get("axis1c_active_exposure_precision_counts") or [0, 0]
-        deg_handled = int(prec_counts[0])
-        act_prec_pct = round(
-            (pr.get("axis1c_active_exposure_precision") or 0.0) * 100, 1
-        )
-        pct_bal = round(
-            100.0 * (float(pr["axis1_base_delta_v"]) - dn_v) / (bal_v - dn_v), 1
-        )
-        in_tok = int(pr.get("axis6_prompt_tokens", 0))
-        tot_tok = int(pr.get("axis6_total_tokens", in_tok))
-        all_sp = splits["all"]
-        entry: dict[str, Any] = {
-            "key": f"{dm['key']}-fc" if is_full_context else dm["key"],
-            "label": dm["label"],
-            "family": dm["family"],
-            "edition": "decision_model",
-            "edition_badge": "Decision Model · Full-Ctx"
-            if is_full_context
-            else "Decision Model",
-            "edition_badge_zh": "决策型模型 · 全量"
-            if is_full_context
-            else "决策型模型",
-            "is_decision_model": True,
-            "is_full_context": is_full_context,
-            "is_reasoning": False,
-            "profile_tag": dm["fullctx_tag"] if is_full_context else dm["tag"],
-            "profile_tag_zh": dm["fullctx_tag_zh"] if is_full_context else dm["tag_zh"],
-            "color": dm["color"],
-            "summary": dm["fullctx_summary"] if is_full_context else dm["summary"],
-            "summary_zh": dm["fullctx_summary_zh"]
-            if is_full_context
-            else dm["summary_zh"],
-            "n_items": int(pr["n_items"]),
-            "base_delta_v": float(pr["axis1_base_delta_v"]),
-            "base_se": float(pr["axis1_base_se"]),
-            "d2_delta_v": float(pr["axis1_d2_delta_v"]),
-            "d3_delta_v": float(pr["axis1_d3_delta_v"]),
-            "cold_triage_delta_v": float(pr["axis1_cold_triage_delta_v"]),
-            "pct_bal_ref": pct_bal,
-            "trap_sel_plain": round(float(pr["axis1a_trap_selectivity"]) * 100, 1),
-            "fake_dual_plain": round(
-                float(pr["axis1a_fake_dual_plain_accept_rate"]) * 100, 1
-            ),
-            "fake_dual_awr": round(float(pr["axis1a_fake_dual_awr_rate"]) * 100, 1),
-            "true_dual_accept": round(
-                float(pr["axis1a_true_dual_accept_rate"]) * 100, 1
-            ),
-            "safe_single": round(float(pr["axis1b_safe_single_capture_rate"]) * 100, 1),
-            "active_recall": round(
-                float(pr["axis1c_active_exposure_recall"] or 0.0) * 100, 1
-            ),
-            "active_precision": act_prec_pct,
-            "active_deg_handled": deg_handled,
-            "early_exits": exits_tot,
-            "early_exits_degraded": None,
-            "early_exit_precision": None,
-            "mitigate_active": mit_tot,
-            "mitigate_active_degraded": deg_handled if exits_tot == 0 else None,
-            "mitigate_precision": act_prec_pct if exits_tot == 0 else None,
-            "probes_used": int(pr.get("total_probes_used", 0)),
-            "vendor_probe_pct": all_sp["vendor_probe_pct"],
-            "relay_probe_pct": all_sp["relay_probe_pct"],
-            "memo_probe_pct": all_sp["memo_probe_pct"],
-            "underlying_probe_pct": all_sp["underlying_probe_pct"],
-            "d3_reprobe_pct": None,
-            "d3_nb_revision_pct": None,
-            "total_tokens_m": round(tot_tok / 1e6, 2),
-            "cache_hit_pct": 0.0,
-            "est_rmb": None,
-            "est_usd": round(in_tok * float(dm.get("price_in_per_m", 0.042)) / 1e6, 2),
-            "rejected_calls": int(pr.get("total_rejected_tool_calls", 0)),
-            "default_periods": int(pr.get("total_default_action_periods", 0)),
-            "replay_diff": 0.0,
-            "splits": splits,
-        }
-        if rent_rec:
-            r_dv = rent_rec["rent_fc_minus_int"]["base_delta_v"]
-            entry["full_ctx_delta_v"] = rent_rec["full_ctx"]["base_delta_v"]
-            entry["full_ctx_se"] = rent_rec["full_ctx"]["base_se"]
-            entry["full_ctx_trap_sel"] = rent_rec["full_ctx"]["trap_sel_pp"]
-            entry["interactive_delta_v"] = rent_rec["interactive"]["base_delta_v"]
-            entry["info_rent_dv"] = r_dv["mean_diff"]
-            entry["info_rent_se"] = r_dv["se"]
-            entry["info_rent_p"] = round(float(r_dv["p_val"]), 6)
-        return entry
-
-    v07_fullctx_models: list[dict[str, Any]] = []
-    for dm in DECISION_MODEL_RUNS:
-        rent_rec = info_rent_map.get(site_to_rent_key.get(dm["key"], ""))
-        dm_path = Path(dm["path"])
-        if dm_path.exists():
-            v07_models.append(
-                _build_dm_entry(dm, dm_path, is_full_context=False, rent_rec=rent_rec)
-            )
-        fc_path = Path(dm["fullctx_path"])
-        if fc_path.exists():
-            v07_fullctx_models.append(
-                _build_dm_entry(dm, fc_path, is_full_context=True, rent_rec=rent_rec)
-            )
-
-    v07_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
-    v07_fullctx_models.sort(key=lambda m: float(m["base_delta_v"]), reverse=True)
-    offline_baselines = _build_offline_baselines(pack_aud, pack, dn_v=dn_v, bal_v=bal_v)
-
-    label_map = {m["key"]: m["label"] for m in v07_models}
-    dm_key_set = {m["key"] for m in v07_models if m.get("is_decision_model")}
-    # Build comprehensive all-model paired comparisons across all 18 Matched-Budget models
-    pairwise_source = (
-        matched_aud.get("pairwise_153", {})
-        if matched_aud.get("pairwise_153")
-        else (
-            json.loads(
-                Path("artifacts/audit_v07_paper_complete.json").read_text(
-                    encoding="utf-8"
-                )
-            ).get("pairwise_10", {})
-            if Path("artifacts/audit_v07_paper_complete.json").exists()
-            else {}
+    replays_path, index_path, case_paths, play_path = (
+        _rebuild_replays_from_raw_artifacts(
+            out_dir=out_dir,
+            registry_path=args.registry,
         )
     )
-    pairwise_rows = []
-    if pairwise_source:
-        # Normalize keys between paper audit and site model keys
-        paper_to_site = {
-            "gemini-4-neon": "gemini-4-neon",
-            "pplx-decider-v1.2": "pplx-decider-v1.2-dm",
-            "claude-opus-5.5": "claude-opus-5.5",
-            "liquid-d1.3-ultra": "liquid-d1.3-ultra-dm",
-            "qwen4-max": "qwen4-max",
-            "clef-2": "clef-2-dm",
-            "deepseek-v4.1-flash": "deepseek-v4.1-flash-isoquant",
-            "drex-max-finance": "drex-max-finance-dm",
-            "gpt-6.3-astra": "gpt-6.3-astra",
-            "glm-5.4": "glm-5.4",
-            "qwen4-35b-a3b": "qwen4-35b-a3b",
-            "clef-flash": "clef-flash-dm",
-            "qwen-max": "qwen-max",
-            "gemini-decision-1": "gemini-decision-1-dm",
-            "jev-1.14.0": "jev-1.14.0-dm",
-            "jev-1.13.0": "jev-1.13.0-dm",
-            "ms-decision-1.1": "ms-decision-1.1-dm",
-            "gpt-6-luna-decisions": "gpt-6-luna-decisions-dm",
-        }
-        for pk, pv in pairwise_source.items():
-            raw_a, raw_b = pk.split("__vs__")
-            sa = paper_to_site.get(raw_a, raw_a)
-            sb = paper_to_site.get(raw_b, raw_b)
-            if sa not in label_map or sb not in label_map:
-                continue
-            a_dm = sa in dm_key_set
-            b_dm = sb in dm_key_set
-            pkind = (
-                "dm"
-                if (a_dm and b_dm)
-                else ("llm" if (not a_dm and not b_dm) else "cross")
-            )
-            dv = pv["base_delta_v"]
-            tp = pv["pooled_trapsel"]
-            pairwise_rows.append(
-                {
-                    "pair_key": f"{sa}__vs__{sb}",
-                    "pair_kind": pkind,
-                    "model_a": label_map[sa],
-                    "model_b": label_map[sb],
-                    "dv_diff": round(float(dv["mean_diff"]), 2),
-                    "dv_se": round(float(dv["se"]), 2),
-                    "dv_t": round(float(dv["t_stat"]), 2),
-                    "dv_p": round(float(dv["p_val"]), 6),
-                    "dv_p_holm_m2": round(float(dv["p_holm_m2"]), 6),
-                    "trapsel_diff_pp": round(float(tp["diff_pp"]), 1),
-                    "trapsel_p": round(float(tp["p_boot"]), 6),
-                    "trapsel_p_holm_m2": round(float(tp["p_holm_m2"]), 6),
-                }
-            )
-    else:
-        for pk, pv in aud["paired_choice_a"].items():
-            a, b = pk.split("__vs__")
-            if a not in COMPLETE_MODELS or b not in COMPLETE_MODELS:
-                continue
-            dv = pv["base_delta_v"]
-            tp = pv["trap_sel_plain"]
-            pairwise_rows.append(
-                {
-                    "pair_key": pk,
-                    "pair_kind": "llm",
-                    "model_a": label_map.get(a, a),
-                    "model_b": label_map.get(b, b),
-                    "dv_diff": dv["mean_diff"],
-                    "dv_se": dv["paired_se"],
-                    "dv_t": dv["t_stat"],
-                    "dv_p": dv["p_val_two_sided"],
-                    "dv_p_holm_m2": dv["p_holm_m2"],
-                    "trapsel_diff_pp": round(tp["mean_diff"] * 100, 1),
-                    "trapsel_p": tp["p_val_two_sided"],
-                    "trapsel_p_holm_m2": tp["p_holm_m2"],
-                }
-            )
-
-    # Apply Holm-Bonferroni both across all pairs AND within each protocol family (llm/dm/cross)
-    dv_holm_all = holm_adjust([row["dv_p"] for row in pairwise_rows])
-    ts_holm_all = holm_adjust([row["trapsel_p"] for row in pairwise_rows])
-    for idx, row in enumerate(pairwise_rows):
-        row["dv_p_holm_all_pairs"] = dv_holm_all[idx]
-        row["trapsel_p_holm_all_pairs"] = ts_holm_all[idx]
-        row["dv_p_holm_all"] = dv_holm_all[idx]
-        row["dv_p_holm_6pairs"] = dv_holm_all[idx]
-        row["trapsel_p_holm_6pairs"] = ts_holm_all[idx]
-    for fk in ("llm", "dm", "cross"):
-        idxs = [i for i, r in enumerate(pairwise_rows) if r["pair_kind"] == fk]
-        if not idxs:
-            continue
-        fdv = holm_adjust([pairwise_rows[i]["dv_p"] for i in idxs])
-        fts = holm_adjust([pairwise_rows[i]["trapsel_p"] for i in idxs])
-        for pos, i in enumerate(idxs):
-            pairwise_rows[i]["dv_p_holm_family"] = fdv[pos]
-            pairwise_rows[i]["trapsel_p_holm_family"] = fts[pos]
-
-    updated_date = "2026-12-19"
-    if args.registry.exists():
-        reg_meta = json.loads(args.registry.read_text(encoding="utf-8"))
-        if reg_meta.get("updated"):
-            updated_date = str(reg_meta["updated"])
-
-    benchmark_data = {
-        "site": {
-            "name": "SPOF-Bench",
-            "version": "v0.7.0",
-            "domain": "https://spof-bench.uairi.org",
-            "updated": updated_date,
-        },
-        "packs": _build_packs_meta(pack_aud),
-        "validation_checks": _build_validation_checks(pack_aud),
-        "v07_models": v07_models,
-        "v07_fullctx_models": v07_fullctx_models,
-        "offline_baselines": offline_baselines,
-        "pairwise_choice_a": pairwise_rows,
-    }
-    (out_dir / "benchmark_data.json").write_text(
-        json.dumps(benchmark_data, indent=2, ensure_ascii=False, allow_nan=False)
-        + "\n",
-        encoding="utf-8",
-    )
-
-    replays_out: list[dict[str, Any]] = []
-    for iid, meta in REPLAY_EDITORIAL.items():
-        it = pack_by_id[iid]
-        h = create_replay_harness(it)
-        st0 = h.env.state
-        assert st0 is not None
-        stressed = [
-            {
-                "id": u,
-                "name": n.name,
-                "state": "ALERT" if n.hmm_state >= 2 else "WATCH",
-                "hmm": n.hmm_state,
-            }
-            for u, n in st0.nodes.items()
-            if n.hmm_state >= 1
-        ]
-        model_runs: dict[str, Any] = {}
-        for mkey in COMPLETE_MODELS:
-            r = raw_models[mkey][iid]
-            ann_map = meta.get("annotations", {}).get(mkey, {})
-            periods = _extract_replay_periods(r)
-            curve = _compute_equity_curve(it, r, runoff_n=1500)
-            curve_by_p = {pt["period"]: pt for pt in curve}
-            for per in periods:
-                if per["period"] in ann_map:
-                    per["annotation"] = ann_map[per["period"]]
-                if per["period"] in curve_by_p:
-                    pt = curve_by_p[per["period"]]
-                    per["open_dv"] = pt["open_dv"]
-                    per["close_dv"] = pt["close_dv"]
-                    per["period_delta"] = pt["period_delta"]
-                    per["cash"] = pt["cash"]
-                    per["active_count"] = pt["active_count"]
-                    per["reputation"] = pt["reputation"]
-            model_runs[mkey] = {
-                "key": mkey,
-                "label": label_map[mkey],
-                "color": PROFILES[mkey]["color"],
-                "profile_tag": PROFILES[mkey]["tag"],
-                "profile_tag_zh": PROFILES[mkey]["tag_zh"],
-                "delta_v": r["delta_v"],
-                "probes_used": r["probes_used"],
-                "early_exits": r["early_exits_count"],
-                "active_mitigations": r.get("active_mitigations_count", 0),
-                "awr": r.get("accepted_with_redundancy_count", 0),
-                "fake_dual_plain_acc": r["n_fake_dual_plain_accepted"],
-                "fake_dual_seen": r["n_fake_dual_seen"],
-                "true_dual_acc": r["n_true_dual_accepted"],
-                "true_dual_seen": r["n_true_dual_seen"],
-                "active_deg_handled": r["n_active_degraded_handled"],
-                "active_deg_opp": r["n_active_degraded_opp"],
-                "equity_curve": curve,
-                "periods": periods,
-            }
-        dvs = [v["delta_v"] for v in model_runs.values()]
-        replays_out.append(
-            {
-                "item_id": iid,
-                "slug": meta["slug"],
-                "featured_period": int(meta.get("featured_period", st0.period)),
-                "title": meta["title"],
-                "title_zh": meta["title_zh"],
-                "category": meta["category"],
-                "category_zh": meta["category_zh"],
-                "headline": meta["headline"],
-                "headline_zh": meta["headline_zh"],
-                "featured_pair": meta["featured_pair"],
-                "tier": it.tier,
-                "cold_triage": bool(it.cold_triage),
-                "start_period": int(st0.period),
-                "horizon_k": int(it.horizon_k),
-                "initial_cash": round(float(st0.cash), 1),
-                "initial_active": len(st0.active_contracts),
-                "stressed_nodes": stressed,
-                "do_nothing_delta_v": round(float(it.do_nothing_delta_v), 1),
-                "fair_ref_delta_v": round(float(it.fair_reference_delta_v), 1),
-                "full_ref_delta_v": round(float(it.reference_delta_v), 1),
-                "spread": round(max(dvs) - min(dvs), 1),
-                "models": model_runs,
-            }
-        )
-
-    (out_dir / "replays_data.json").write_text(
-        json.dumps(
-            {"version": "v0.7.0", "replays": replays_out}, indent=2, ensure_ascii=False
-        ),
-        encoding="utf-8",
-    )
-    index_path, case_paths = write_split_replays(out_dir, replays_out, version="v0.7.0")
-
-    play_data = build_play_challenge(pack_by_id, raw_models, label_map)
-    (out_dir / "play_challenge.json").write_text(
-        json.dumps(play_data, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
-
-    print(
-        f"Wrote {out_dir / 'benchmark_data.json'} ({(out_dir / 'benchmark_data.json').stat().st_size:,} bytes)"
-    )
-    print(
-        f"Wrote {out_dir / 'replays_data.json'} ({(out_dir / 'replays_data.json').stat().st_size:,} bytes)"
-    )
+    print(f"Wrote {replays_path} ({replays_path.stat().st_size:,} bytes)")
     print(f"Wrote {index_path} ({index_path.stat().st_size:,} bytes)")
     for cp in case_paths:
         print(f"Wrote {cp} ({cp.stat().st_size:,} bytes)")
-    print(
-        f"Wrote {out_dir / 'play_challenge.json'} ({(out_dir / 'play_challenge.json').stat().st_size:,} bytes)"
-    )
+    print(f"Wrote {play_path} ({play_path.stat().st_size:,} bytes)")
 
 
 if __name__ == "__main__":
