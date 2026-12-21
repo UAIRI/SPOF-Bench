@@ -103,7 +103,7 @@ _TEXT_SENSITIVE_QUERY_RE = re.compile(
 )
 _TEXT_BEARER_RE = re.compile(r"(\bBearer\s+)[^\s'\",;}\])]+", re.IGNORECASE)
 _SENSITIVE_KV_KEY_PATTERN = (
-    r"api[_-]?key|access[_-]?token|auth[_-]?token|"
+    r"(?:typesafe[_-]?)?api[_-]?key|access[_-]?token|auth[_-]?token|"
     r"x[_-]api[_-]key|x[_-]goog[_-]api[_-]key|"
     r"(?:proxy-)?authorization|client[_-]?secret|password"
 )
@@ -119,11 +119,24 @@ _TEXT_KEY_VALUE_RE = re.compile(
     re.IGNORECASE,
 )
 _TEXT_COMMON_KEY_RES = (
+    re.compile(
+        r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----"
+        r"(?:[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----"
+        r"|(?:\s|\\n|[A-Za-z0-9+/=:-])*)"
+    ),
     re.compile(r"\bsk-[A-Za-z0-9_-]{12,}\b"),
     re.compile(r"\bAIza[0-9A-Za-z_-]{20,}\b"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+    re.compile(r"\bhf_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bpplx-[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bxai-[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bgsk_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{10,}\b"),
+    re.compile(r"\b(?:sk|pk|rk)_(?:live|test)_[0-9A-Za-z]{16,}\b"),
+    re.compile(r"\bnvapi-[A-Za-z0-9_-]{20,}\b"),
+    re.compile(r"\bgl(?:pat|oas|rt|dt|cbt|ft|soat|ptt)-[A-Za-z0-9_.-]{16,}\b"),
     re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
 )
 

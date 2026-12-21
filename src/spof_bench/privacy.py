@@ -16,12 +16,23 @@ import argparse
 import json
 import re
 import sys
+import zipfile
+import zlib
 from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .archive_security import read_gzip_text_bounded
+from .archive_security import (
+    DEFAULT_MAX_DECOMPRESSED_BYTES,
+    DEFAULT_MAX_ZIP_ENTRIES,
+    DEFAULT_MAX_ZIP_ENTRY_BYTES,
+    ZIP_ZSTANDARD,
+    read_gzip_text_bounded,
+    read_zip_entry_text_bounded,
+    read_zip_zstd_entry_bytes_bounded,
+    validate_zip_archive_limits,
+)
 
 
 @dataclass(frozen=True)
@@ -123,6 +134,8 @@ PRIVACY_RULES: tuple[PrivacyRule, ...] = (
             r"|xai-[A-Za-z0-9]{20,}"
             r"|gsk_[A-Za-z0-9]{20,}"
             r"|(?:sk|pk|rk)_(?:live|test)_[0-9A-Za-z]{16,}"
+            r"|nvapi-[A-Za-z0-9_-]{20,}"
+            r"|gl(?:pat|oas|rt|dt|cbt|ft|soat|ptt)-[A-Za-z0-9_.-]{16,}"
             r"|TYPESAFE_API_KEY\s*=\s*['\"]?[A-Za-z0-9._-]{8,}['\"]?"
             r")\b"
         ),
@@ -160,9 +173,11 @@ PRIVACY_RULES: tuple[PrivacyRule, ...] = (
         placeholder="[REDACTED_PATH]",
         pattern=re.compile(
             r"(?:"
-            r"(?<![A-Za-z0-9_])/(?:Users|home)/[A-Za-z0-9._-]+(?:/[^\s\"'`,;)}\]]*)?"
-            r"|(?<![A-Za-z0-9_])/Volumes/[A-Za-z0-9._-]+(?:/[^\s\"'`,;)}\]]*)?"
-            r"|(?<![A-Za-z0-9_])/mnt/[a-zA-Z]/(?:Users|users)/[A-Za-z0-9._-]+(?:/[^\s\"'`,;)}\]]*)?"
+            r"(?<![A-Za-z0-9_])(?<!:/)(?:/[A-Za-z0-9._-]+){0,8}/(?:Users|home)/[A-Za-z0-9._-]+(?:/[^\s\"'`,;)}\]]*)?"
+            r"|(?<![A-Za-z0-9_])(?<!:/)/private/[A-Za-z0-9._-]+(?:/[^\s\"'`,;)}\]]*)?"
+            r"|(?<![A-Za-z0-9_])(?<!:/)/var/folders/[A-Za-z0-9._-]+(?:/[^\s\"'`,;)}\]]*)?"
+            r"|(?<![A-Za-z0-9_])(?<!:/)(?:/[A-Za-z0-9._-]+){0,4}/Volumes/[A-Za-z0-9._-]+(?:/[^\s\"'`,;)}\]]*)?"
+            r"|(?<![A-Za-z0-9_])(?<!:/)/mnt/[a-zA-Z]/(?:Users|users)/[A-Za-z0-9._-]+(?:/[^\s\"'`,;)}\]]*)?"
             r"|(?<![A-Za-z0-9_])(?i:[A-Za-z]:(?:\\|/)users(?:\\|/)[A-Za-z0-9._-]+(?:(?:\\|/)[^\s\"'`,;)}\]]*)?)"
             r")"
         ),
@@ -181,11 +196,12 @@ _PRIVACY_PREFILTER_RE: re.Pattern[str] = re.compile(
     r"|[?&](?i:api[_-]?key|key|auth|token|secret|password|sig|access_token)="
     r"|eyJ"
     r"|sk-"
-    r"|\b(?:gh[pousr]_|github_pat_|(?:AKIA|ASIA)[0-9A-Z]|AIza|xox[baprs]-|hf_|pplx-|xai-|gsk_|(?:sk|pk|rk)_(?:live|test)_|TYPESAFE_API_KEY)"
+    r"|\b(?:gh[pousr]_|github_pat_|(?:AKIA|ASIA)[0-9A-Z]|AIza|xox[baprs]-|hf_|pplx-|xai-|gsk_|(?:sk|pk|rk)_(?:live|test)_|nvapi-|gl(?:pat|oas|rt|dt|cbt|ft|soat|ptt)-|TYPESAFE_API_KEY)"
     r"|\(\d{3}\)"
     r"|\d{3}[-.]\d{3}[-.]\d{4}"
     r"|\+[1-9]\d{0,2}[-\s]"
-    r"|/(?:Users|home|Volumes|mnt)/"
+    r"|/(?:Users|home|Volumes|mnt|private)/"
+    r"|/var/folders/"
     r"|(?i::[\\/]users[\\/])"
 )
 
@@ -373,12 +389,79 @@ def scan_mapping(
     return findings
 
 
+def _scan_eval_zip_file(file_path: Path) -> list[PrivacyFinding]:
+    """Scan JSON entries inside an Inspect AI ``.eval`` ZIP archive with bounded decompression."""
+    if not zipfile.is_zipfile(file_path):
+        raise zipfile.BadZipFile(f"Corrupt or invalid .eval zip archive: {file_path}")
+
+    findings: list[PrivacyFinding] = []
+    remaining_bytes = DEFAULT_MAX_DECOMPRESSED_BYTES
+    json_entries_scanned = 0
+
+    with zipfile.ZipFile(file_path, "r") as zf:
+        infos = validate_zip_archive_limits(
+            zf,
+            archive_path=file_path,
+            max_entries=DEFAULT_MAX_ZIP_ENTRIES,
+            max_entry_bytes=DEFAULT_MAX_ZIP_ENTRY_BYTES,
+            max_total_bytes=DEFAULT_MAX_DECOMPRESSED_BYTES,
+        )
+        for info in sorted(infos, key=lambda item: item.filename):
+            if info.is_dir():
+                continue
+            safe_entry_name, name_matches = _scan_and_sanitize_text(info.filename)
+            entry_label = f"{file_path}:{safe_entry_name}"
+            for rule_name, category in name_matches:
+                findings.append(
+                    PrivacyFinding(
+                        file_path=entry_label,
+                        json_path="<zip_entry_name>",
+                        rule=rule_name,
+                        category=category,
+                    )
+                )
+            if not info.filename.lower().endswith(".json"):
+                continue
+            json_entries_scanned += 1
+            if info.compress_type == ZIP_ZSTANDARD:
+                raw_bytes = read_zip_zstd_entry_bytes_bounded(
+                    zf,
+                    info,
+                    archive_path=file_path,
+                    max_entry_bytes=DEFAULT_MAX_ZIP_ENTRY_BYTES,
+                    remaining_total_bytes=remaining_bytes,
+                )
+                entry_bytes = len(raw_bytes)
+                entry_text = raw_bytes.decode("utf-8")
+            else:
+                entry_text, entry_bytes = read_zip_entry_text_bounded(
+                    zf,
+                    info,
+                    archive_path=file_path,
+                    max_entry_bytes=DEFAULT_MAX_ZIP_ENTRY_BYTES,
+                    remaining_total_bytes=remaining_bytes,
+                )
+            remaining_bytes -= entry_bytes
+            try:
+                entry_payload = json.loads(entry_text)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"Invalid JSON in {entry_label}: {exc}") from exc
+            findings.extend(scan_mapping(entry_payload, file_path=entry_label))
+
+    if json_entries_scanned == 0:
+        raise ValueError(f"Inspect .eval archive {file_path} contains no JSON entries")
+    return findings
+
+
 def scan_json_file(path: str | Path) -> list[PrivacyFinding]:
-    """Load a JSON (or gzipped JSON) file and return all privacy findings."""
+    """Load a JSON, gzipped JSON (``.json.gz``), or Inspect ``.eval`` ZIP file and return all privacy findings."""
     file_path = Path(path)
     if not file_path.exists():
         raise FileNotFoundError(f"File not found: {file_path}")
-    if file_path.suffix.lower() == ".gz":
+    suffix = file_path.suffix.lower()
+    if suffix == ".eval":
+        return _scan_eval_zip_file(file_path)
+    if suffix == ".gz":
         payload = json.loads(read_gzip_text_bounded(file_path))
     else:
         payload = json.loads(file_path.read_text(encoding="utf-8"))
@@ -389,14 +472,17 @@ def build_parser() -> argparse.ArgumentParser:
     """Build the argument parser for the ``spof-bench-privacy-check`` CLI."""
     ap = argparse.ArgumentParser(
         prog="spof-bench-privacy-check",
-        description="Scan JSON datasets and submission files for leaked credentials, PII, or local paths.",
+        description="Scan JSON datasets, submission files, and Inspect .eval archives for leaked credentials, PII, or local paths.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Examples:\n"
             "  # Scan an exported submission JSON before opening a leaderboard PR\n"
             "  spof-bench-privacy-check results/submissions/my-model.submission.json\n"
             "\n"
-            "  # Scan multiple JSON or gzipped JSON files at once\n"
+            "  # Scan an Inspect AI .eval ZIP archive\n"
+            "  spof-bench-privacy-check logs/my_run.eval\n"
+            "\n"
+            "  # Scan multiple JSON, gzipped JSON, or .eval files at once\n"
             "  spof-bench-privacy-check results/leaderboard_v0.7.json results/submissions/*.submission.json\n"
             "\n"
             "Companion commands:\n"
@@ -409,7 +495,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "files",
         nargs="+",
-        help="One or more JSON (or .json.gz) files to scan.",
+        help="One or more JSON, gzipped JSON (.json.gz), or Inspect .eval ZIP files to scan.",
     )
     return ap
 
@@ -426,7 +512,15 @@ def main(argv: list[str] | None = None) -> None:
         p = Path(raw_path)
         try:
             findings = scan_json_file(p)
-        except (FileNotFoundError, OSError, json.JSONDecodeError, ValueError) as exc:
+        except (
+            FileNotFoundError,
+            OSError,
+            zipfile.BadZipFile,
+            zlib.error,
+            EOFError,
+            json.JSONDecodeError,
+            ValueError,
+        ) as exc:
             errors.append(f"ERROR: failed to scan {raw_path}: {exc}")
             continue
         all_findings.extend(findings)

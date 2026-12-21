@@ -5,13 +5,22 @@ from __future__ import annotations
 import gzip
 import importlib.util
 import json
+import struct
+import types
+import zipfile
+import zlib
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from spof_bench import archive_security as archive_security_mod
 from spof_bench import privacy as privacy_mod
-from spof_bench.archive_security import read_gzip_text_bounded
+from spof_bench.archive_security import (
+    ZIP_ZSTANDARD,
+    read_gzip_text_bounded,
+    read_zip_entry_text_bounded,
+)
 from spof_bench.benchmark_pack import BenchmarkPack, resolve_pack_path
 from spof_bench.privacy import main as privacy_cli_main
 from spof_bench.privacy import (
@@ -946,3 +955,345 @@ def test_scan_mapping_clean_key_memoization_and_repeated_dirty_keys(
     assert cleaned["skip_me"] == payload["skip_me"]
     assert list(cleaned["dirty_list"][0].keys()) == ["[REDACTED_SECRET]"]
     assert cleaned["dirty_list"][1] == {"[REDACTED_SECRET]": "[REDACTED_EMAIL]"}
+
+
+# ---------------------------------------------------------------------------
+# 8. L8 #5 (NVIDIA/GitLab tokens, macOS/nested paths) & L7 #3a (.eval ZIP scan)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected_placeholder", "expected_rule"),
+    [
+        (
+            "NVIDIA_API_KEY=nvapi-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789",
+            "[REDACTED_SECRET]",
+            "provider_token",
+        ),
+        (
+            "GITLAB_PAT=glpat-1234567890abcdefghij",
+            "[REDACTED_SECRET]",
+            "provider_token",
+        ),
+        (
+            "GITLAB_OAUTH=gloas-1234567890abcdefghijklmnop",
+            "[REDACTED_SECRET]",
+            "provider_token",
+        ),
+        (
+            "GITLAB_RUNNER=glrt-t1_1234567890abcdefghij",
+            "[REDACTED_SECRET]",
+            "provider_token",
+        ),
+        (
+            "GITLAB_DEPLOY=gldt-1234567890abcdefghij",
+            "[REDACTED_SECRET]",
+            "provider_token",
+        ),
+        (
+            "GITLAB_CI=glcbt-64_1234567890abcdefghij",
+            "[REDACTED_SECRET]",
+            "provider_token",
+        ),
+        (
+            "GITLAB_FEED=glft-1234567890abcdefghij",
+            "[REDACTED_SECRET]",
+            "provider_token",
+        ),
+        (
+            "GITLAB_AGENT=glsoat-1234567890abcdefghij",
+            "[REDACTED_SECRET]",
+            "provider_token",
+        ),
+        (
+            "GITLAB_TRIGGER=glptt-1234567890abcdef1234567890abcdef",
+            "[REDACTED_SECRET]",
+            "provider_token",
+        ),
+        (
+            "Saved under /private/var/folders/ab/cdef123456/T/eval.json",
+            "[REDACTED_PATH]",
+            "local_path",
+        ),
+        (
+            "Scratch dir /private/tmp/spof_eval_01.json",
+            "[REDACTED_PATH]",
+            "local_path",
+        ),
+        (
+            "Temp cache /var/folders/xy/z987654321/T/run.json",
+            "[REDACTED_PATH]",
+            "local_path",
+        ),
+        (
+            "Nested macOS path /private/Users/alice/work/spof/run.json",
+            "[REDACTED_PATH]",
+            "local_path",
+        ),
+        (
+            "APFS data volume /System/Volumes/Data/Users/alice/Desktop/eval.json",
+            "[REDACTED_PATH]",
+            "local_path",
+        ),
+        (
+            "Chroot home /opt/rootfs/home/bob/.cache/eval.json",
+            "[REDACTED_PATH]",
+            "local_path",
+        ),
+        (
+            "URI file:///private/Users/alice/work/eval.json",
+            "[REDACTED_PATH]",
+            "local_path",
+        ),
+    ],
+)
+def test_l8_5_nvidia_gitlab_and_macos_nested_path_rules_match_prefilter(
+    raw: str, expected_placeholder: str, expected_rule: str
+) -> None:
+    """L8 #5: nvapi-, GitLab tokens, /private/..., /var/folders/..., and nested /Users/ paths are caught and match naive scan."""
+    sanitized = sanitize_text(raw)
+    assert expected_placeholder in sanitized
+    assert sanitized == _naive_sanitize_text(raw)
+    assert scan_mapping({"field": sanitized}, file_path="synthetic.json") == []
+
+    findings = privacy_mod.scan_text(raw, file_path="synthetic.json", json_path="$.x")
+    assert any(f.rule == expected_rule for f in findings)
+    assert findings == _naive_scan_text(
+        raw, file_path="synthetic.json", json_path="$.x"
+    )
+
+    # Nested macOS paths must redact the full prefix (no leftover /private or /System/Volumes/Data)
+    if "/private/" in raw:
+        assert "/private" not in sanitized
+    if "/System/Volumes/Data/" in raw:
+        assert "/System/Volumes/Data" not in sanitized
+
+
+def test_l8_5_url_paths_do_not_false_positive_as_local_paths() -> None:
+    """HTTP(S) URLs containing /Users/, /home/, /private/, or /var/folders/ must not false-positive."""
+    safe_urls = [
+        "https://example.com/Users/profile",
+        "https://example.com/home/about",
+        "https://spof-bench.uairi.org/private/docs/overview",
+        "http://localhost:8000/var/folders/status",
+    ]
+    for url in safe_urls:
+        assert sanitize_text(url) == url
+        assert scan_mapping({"url": url}) == []
+
+
+def _build_single_entry_zstd_eval_zip(
+    path: Path, entry_name: str, payload: bytes
+) -> Path:
+    """Construct a valid ZIP with one ZSTD (method 93) entry using zlib bytes for a fake ZSTD backend."""
+    comp_bytes = zlib.compress(payload)
+    crc = zlib.crc32(payload) & 0xFFFFFFFF
+    name_bytes = entry_name.encode("utf-8")
+    lfh = (
+        struct.pack(
+            "<4sHHHHHIIIHH",
+            b"PK\x03\x04",
+            20,
+            0,
+            ZIP_ZSTANDARD,
+            0,
+            0,
+            crc,
+            len(comp_bytes),
+            len(payload),
+            len(name_bytes),
+            0,
+        )
+        + name_bytes
+    )
+    cd_offset = len(lfh) + len(comp_bytes)
+    cd = (
+        struct.pack(
+            "<4sHHHHHHIIIHHHHHII",
+            b"PK\x01\x02",
+            20,
+            20,
+            0,
+            ZIP_ZSTANDARD,
+            0,
+            0,
+            crc,
+            len(comp_bytes),
+            len(payload),
+            len(name_bytes),
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+        )
+        + name_bytes
+    )
+    eocd = struct.pack(
+        "<4sHHHHIIH",
+        b"PK\x05\x06",
+        0,
+        0,
+        1,
+        1,
+        len(cd),
+        cd_offset,
+        0,
+    )
+    path.write_bytes(lfh + comp_bytes + cd + eocd)
+    return path
+
+
+def test_scan_json_file_and_cli_support_clean_and_dirty_eval_zip_archives(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """L7 #3a: scan_json_file and spof-bench-privacy-check safely scan Inspect .eval ZIP archives."""
+    # 1. Clean .eval ZIP (including directory entry, non-JSON entry, and NaN in summaries.json)
+    clean_eval = tmp_path / "clean.eval"
+    with zipfile.ZipFile(clean_eval, "w") as zf:
+        zf.writestr("samples/", b"")
+        zf.writestr("notes.txt", "benign readme")
+        zf.writestr(
+            "header.json",
+            json.dumps(
+                {
+                    "eval": {
+                        "model": "openai/gpt-5.2-mini",
+                        "model_args": {"base_url": "https://api.openai.com/v1"},
+                    }
+                }
+            ),
+        )
+        zf.writestr("summaries.json", '{"metrics": {"axis1": NaN}}')
+        zf.writestr(
+            "samples/001.json",
+            json.dumps({"id": "CORE_V07_001_D2_BASE", "score": 120.5}),
+        )
+
+    assert scan_json_file(clean_eval) == []
+    privacy_cli_main([str(clean_eval)])
+    assert "[PASS]" in capsys.readouterr().out
+
+    # 2. Dirty .eval ZIP with secrets and macOS paths across entries
+    secret_nv = "nvapi-SuperSecretNvidiaKey1234567890abcd"
+    secret_gl = "glpat-SecretGitLabToken123456"
+    local_macos = "/System/Volumes/Data/Users/alice/work/eval.json"
+    dirty_eval = tmp_path / "dirty.eval"
+    with zipfile.ZipFile(dirty_eval, "w") as zf:
+        zf.writestr(
+            "header.json",
+            json.dumps({"eval": {"model_args": {"api_key": secret_nv}}}),
+        )
+        zf.writestr(
+            "samples/001.json",
+            json.dumps(
+                {
+                    "id": "CORE_V07_001_D2_BASE",
+                    "note": f"Loaded {local_macos} using {secret_gl}",
+                }
+            ),
+        )
+
+    findings = scan_json_file(dirty_eval)
+    finding_pairs = [(f.file_path, f.json_path, f.rule) for f in findings]
+    assert (
+        f"{dirty_eval}:header.json",
+        "$.eval.model_args.api_key",
+        "provider_token",
+    ) in finding_pairs
+    assert (
+        f"{dirty_eval}:samples/001.json",
+        "$.note",
+        "provider_token",
+    ) in finding_pairs
+    assert (f"{dirty_eval}:samples/001.json", "$.note", "local_path") in finding_pairs
+
+    with pytest.raises(SystemExit) as exc_dirty:
+        privacy_cli_main([str(dirty_eval)])
+    assert exc_dirty.value.code == 1
+    captured_dirty = capsys.readouterr()
+    assert f"{dirty_eval}:header.json" in captured_dirty.err
+    assert f"{dirty_eval}:samples/001.json" in captured_dirty.err
+    for raw_secret in (secret_nv, secret_gl, local_macos):
+        assert raw_secret not in captured_dirty.err
+        assert raw_secret not in captured_dirty.out
+
+    # 3. Corrupt (non-ZIP) .eval and empty .eval fail cleanly
+    corrupt_eval = tmp_path / "corrupt.eval"
+    corrupt_eval.write_text("not a zip archive", encoding="utf-8")
+    with pytest.raises(zipfile.BadZipFile):
+        scan_json_file(corrupt_eval)
+    with pytest.raises(SystemExit) as exc_corrupt:
+        privacy_cli_main([str(corrupt_eval)])
+    assert exc_corrupt.value.code == 1
+    assert f"ERROR: failed to scan {corrupt_eval}:" in capsys.readouterr().err
+
+    empty_eval = tmp_path / "no_json.eval"
+    with zipfile.ZipFile(empty_eval, "w") as zf:
+        zf.writestr("readme.txt", "no json here")
+    with pytest.raises(ValueError, match="contains no JSON entries"):
+        scan_json_file(empty_eval)
+
+    # 4. Bounded entry limits are enforced on .eval ZIP archives
+    bomb_eval = tmp_path / "bomb.eval"
+    with zipfile.ZipFile(bomb_eval, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("header.json", '{"pad": "' + ("A" * 4096) + '"}')
+
+    monkeypatch.setattr(
+        privacy_mod,
+        "read_zip_entry_text_bounded",
+        lambda zf, info, **kw: read_zip_entry_text_bounded(
+            zf,
+            info,
+            archive_path=kw.get("archive_path"),
+            max_entry_bytes=512,
+            remaining_total_bytes=512,
+        ),
+    )
+    with pytest.raises(ValueError, match="exceeds|exceeding"):
+        scan_json_file(bomb_eval)
+
+    # 5. ZSTD (method 93) .eval ZIP archive scans via bounded ZSTD reader and fails closed without backend
+    fake_zstd = types.ModuleType("fake_zstd_privacy")
+
+    class _FakeZstdDecompressor:
+        def __init__(self) -> None:
+            self._dobj = zlib.decompressobj()
+
+        @property
+        def eof(self) -> bool:
+            return self._dobj.eof
+
+        @property
+        def needs_input(self) -> bool:
+            return not self._dobj.unconsumed_tail
+
+        @property
+        def unused_data(self) -> bytes:
+            return self._dobj.unused_data
+
+        def decompress(self, data: bytes, max_length: int = -1) -> bytes:
+            buf = self._dobj.unconsumed_tail if self._dobj.unconsumed_tail else data
+            return self._dobj.decompress(buf, max_length if max_length > 0 else 0)
+
+    fake_zstd.ZstdDecompressor = _FakeZstdDecompressor  # type: ignore[attr-defined]
+    zstd_eval = _build_single_entry_zstd_eval_zip(
+        tmp_path / "zstd_dirty.eval",
+        "header.json",
+        json.dumps({"eval": {"token": secret_gl}}).encode("utf-8"),
+    )
+
+    monkeypatch.setattr(
+        archive_security_mod, "_load_zstd_backend", lambda: ("fake", fake_zstd)
+    )
+    zstd_findings = scan_json_file(zstd_eval)
+    assert len(zstd_findings) == 1
+    assert zstd_findings[0].file_path == f"{zstd_eval}:header.json"
+    assert zstd_findings[0].rule == "provider_token"
+
+    monkeypatch.setattr(archive_security_mod, "_load_zstd_backend", lambda: None)
+    with pytest.raises(ValueError, match="no bounded streaming ZSTD decoder"):
+        scan_json_file(zstd_eval)

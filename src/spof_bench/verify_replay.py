@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 import zipfile
 import zlib
@@ -727,6 +728,160 @@ def _item_dict_to_result(
     )
 
 
+_MODEL_ARG_KEY_SPLIT_RE = re.compile(r"[^a-z0-9]+")
+_MODEL_ARG_URL_EXACT_KEYS: frozenset[str] = frozenset(
+    {
+        "url",
+        "urls",
+        "uri",
+        "uris",
+        "base_url",
+        "api_base",
+        "api_url",
+        "endpoint",
+        "endpoints",
+        "proxy",
+        "proxies",
+        "http_proxy",
+        "https_proxy",
+    }
+)
+_MODEL_ARG_URL_SUFFIXES: tuple[str, ...] = (
+    "_url",
+    "_urls",
+    "_uri",
+    "_uris",
+    "_endpoint",
+    "_endpoints",
+    "_api_base",
+    "_base_url",
+    "_proxy",
+    "_proxies",
+)
+_MODEL_ARG_SENSITIVE_PARTS: frozenset[str] = frozenset(
+    {
+        "key",
+        "keys",
+        "apikey",
+        "apikeys",
+        "secret",
+        "secrets",
+        "password",
+        "passwords",
+        "passwd",
+        "passphrase",
+        "pwd",
+        "credential",
+        "credentials",
+        "creds",
+        "auth",
+        "authorization",
+        "bearer",
+        "cookie",
+        "cookies",
+        "header",
+        "headers",
+        "signature",
+        "pem",
+        "pkcs",
+        "privatekey",
+        "accesskey",
+        "secretkey",
+        "clientsecret",
+        "accesstoken",
+        "authtoken",
+        "apitoken",
+        "refreshtoken",
+        "sessiontoken",
+        "idtoken",
+    }
+)
+_MODEL_ARG_NON_SECRET_TOKEN_MODIFIERS: frozenset[str] = frozenset(
+    {
+        "max",
+        "min",
+        "budget",
+        "limit",
+        "count",
+        "counts",
+        "thinking",
+        "reasoning",
+        "prompt",
+        "completion",
+        "output",
+        "input",
+        "context",
+        "stop",
+        "pad",
+        "eos",
+        "bos",
+        "special",
+    }
+)
+
+
+def _is_sensitive_model_arg_key(key: str) -> bool:
+    kl = key.strip().lower().replace("-", "_")
+    if not kl:
+        return False
+    parts = [p for p in _MODEL_ARG_KEY_SPLIT_RE.split(kl) if p]
+    if not parts:
+        return False
+    if any(p in _MODEL_ARG_SENSITIVE_PARTS for p in parts):
+        return True
+    if kl == "sig" or "service_account" in kl:
+        return True
+    if "token" in parts and not any(
+        p in _MODEL_ARG_NON_SECRET_TOKEN_MODIFIERS for p in parts
+    ):
+        return True
+    return False
+
+
+def _is_url_model_arg_key(key: str) -> bool:
+    kl = key.strip().lower().replace("-", "_")
+    return kl in _MODEL_ARG_URL_EXACT_KEYS or kl.endswith(_MODEL_ARG_URL_SUFFIXES)
+
+
+def _sanitize_url_tree(value: Any) -> Any:
+    if isinstance(value, str):
+        return sanitize_endpoint_url(value)
+    if isinstance(value, dict):
+        out: dict[Any, Any] = {}
+        for k, v in value.items():
+            if isinstance(k, str) and _is_sensitive_model_arg_key(k):
+                out[k] = None if v is None else "[REDACTED_SECRET]"
+            else:
+                out[k] = _sanitize_url_tree(v)
+        return out
+    if isinstance(value, list):
+        return [_sanitize_url_tree(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_sanitize_url_tree(item) for item in value)
+    return value
+
+
+def _sanitize_model_args(value: Any) -> Any:
+    """Recursively sanitize URL-valued fields and redact sensitive keys in ``model_args``."""
+    if isinstance(value, dict):
+        out: dict[Any, Any] = {}
+        for k, v in value.items():
+            if isinstance(k, str):
+                if _is_sensitive_model_arg_key(k):
+                    out[k] = None if v is None else "[REDACTED_SECRET]"
+                    continue
+                if _is_url_model_arg_key(k):
+                    out[k] = _sanitize_url_tree(v)
+                    continue
+            out[k] = _sanitize_model_args(v)
+        return out
+    if isinstance(value, list):
+        return [_sanitize_model_args(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_sanitize_model_args(item) for item in value)
+    return value
+
+
 def _extract_inspect_task_meta(ev: Any, run_meta: dict[str, Any]) -> None:
     if not isinstance(ev, dict):
         return
@@ -750,7 +905,7 @@ def _extract_inspect_task_meta(ev: Any, run_meta: dict[str, Any]) -> None:
 
     model_args = ev.get("model_args")
     if isinstance(model_args, dict) and model_args:
-        run_meta["model_args"] = dict(model_args)
+        run_meta["model_args"] = _sanitize_model_args(model_args)
 
     gen_sources = [
         ev.get("model_generate_config"),
@@ -783,6 +938,7 @@ def _load_eval_payload_with_raw(
         items: list[dict[str, Any]] = []
         missing_samples: list[str] = []
         run_meta: dict[str, Any] = {"source_format": "inspect_ai_eval_zip"}
+        raw_header_model_args: Any = None
         remaining_bytes = DEFAULT_MAX_DECOMPRESSED_BYTES
         with zipfile.ZipFile(eval_path, "r") as zf:
             infos = validate_zip_archive_limits(
@@ -816,7 +972,12 @@ def _load_eval_payload_with_raw(
                 _assert_finite_json_tree(
                     hdr.get("eval"), context=f"{eval_path}:header.json:eval"
                 )
-                _extract_inspect_task_meta(hdr.get("eval"), run_meta)
+                hdr_eval = hdr.get("eval")
+                if isinstance(hdr_eval, dict) and isinstance(
+                    hdr_eval.get("model_args"), dict
+                ):
+                    raw_header_model_args = hdr_eval["model_args"]
+                _extract_inspect_task_meta(hdr_eval, run_meta)
             for name in names:
                 if name.startswith("samples/") and name.endswith(".json"):
                     sample_text, sample_bytes = read_zip_entry_text_bounded(
@@ -864,10 +1025,13 @@ def _load_eval_payload_with_raw(
                         missing_samples.append(sample_label)
         if missing_samples:
             run_meta["_inspect_missing_samples"] = missing_samples
+        raw_meta_for_privacy = {
+            k: v for k, v in run_meta.items() if not k.startswith("_")
+        }
+        if raw_header_model_args is not None:
+            raw_meta_for_privacy["model_args"] = raw_header_model_args
         raw_for_privacy = {
-            "run_metadata": {
-                k: v for k, v in run_meta.items() if not k.startswith("_")
-            },
+            "run_metadata": raw_meta_for_privacy,
             "profile": None,
             "items": items,
         }
@@ -2700,6 +2864,9 @@ def _verify_and_replay_eval_impl(
                 backend_meta["base_url"]
             )
             out_meta["backend"] = sanitized_backend
+        model_args_meta = out_meta.get("model_args")
+        if isinstance(model_args_meta, dict):
+            out_meta["model_args"] = _sanitize_model_args(model_args_meta)
         out_meta = sanitize_mapping(out_meta)
         out_meta["pack_hash"] = loaded_pack.pack_hash
         out_meta["runoff_samples"] = runoff_n

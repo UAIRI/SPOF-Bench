@@ -29,12 +29,16 @@ import os
 import re
 import sys
 import tempfile
+import zipfile
+import zlib
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from spof_bench.benchmark_pack import BenchmarkPack, resolve_pack_path
-from spof_bench.privacy import scan_json_file, scan_mapping
+from spof_bench.privacy import scan_json_file, scan_mapping, scan_text
+from spof_bench.replay_metrics import ReplayedItemMetrics
 from spof_bench.stats import compute_pairwise_choice_a
 from spof_bench.verify_replay import verify_and_replay_eval
 
@@ -321,10 +325,63 @@ def _resolve_fullctx_submission_path(
     return next((p for p in candidates if p.is_file()), None)
 
 
+def _serialize_replayed_items(
+    replayed_items: Sequence[ReplayedItemMetrics],
+) -> list[dict[str, Any]]:
+    """Serialize verified ``ReplayedItemMetrics`` into canonical item dicts for stats and info-rent."""
+    return [
+        {
+            "item_id": r.item_id,
+            "group": r.group,
+            "tier": r.tier,
+            "cold_triage": bool(r.cold_triage),
+            "delta_v": float(r.delta_v),
+            "end_runoff_val": float(r.end_runoff_val),
+            "ruined": bool(r.ruined),
+            **r.diagnostic_counts(),
+        }
+        for r in replayed_items
+    ]
+
+
+def _normalize_registry_submission_path(sub_path: Path, *, target_key: str) -> str:
+    """Return a repository-relative or safe basename submission path without leaking local directories."""
+    sub_resolved = sub_path.resolve()
+    repo_root = Path(__file__).resolve().parent.parent
+    try:
+        rel_repo = sub_resolved.relative_to(repo_root).as_posix()
+        if rel_repo and not Path(rel_repo).is_absolute():
+            return rel_repo
+    except ValueError:
+        pass
+
+    cwd_resolved = Path.cwd().resolve()
+    if cwd_resolved != cwd_resolved.parent:
+        try:
+            rel_cwd = sub_resolved.relative_to(cwd_resolved).as_posix()
+            if (
+                rel_cwd
+                and not Path(rel_cwd).is_absolute()
+                and not scan_text(f"/{rel_cwd}")
+            ):
+                return rel_cwd
+        except ValueError:
+            pass
+
+    raw_name = sub_path.name
+    try:
+        safe_name = _validate_safe_slug(raw_name, label="submission filename")
+    except ValueError:
+        safe_name = ""
+    if safe_name and not scan_text(safe_name):
+        return safe_name
+    return f"{target_key}.submission.json"
+
+
 def _attach_info_rent_if_paired(
     entry: dict[str, Any],
     *,
-    raw_items: list[dict[str, Any]],
+    verified_items: list[dict[str, Any]],
     lb: dict[str, Any],
     existing_registry_entry: dict[str, Any] | None,
     submissions_fullctx_dir: Path,
@@ -343,7 +400,7 @@ def _attach_info_rent_if_paired(
         fc_sub = json.loads(fc_path.read_text(encoding="utf-8"))
         fc_items = list(fc_sub.get("items", []))
         rent_fields = compute_paired_info_rent(
-            interactive_items=raw_items,
+            interactive_items=verified_items,
             fullctx_items=fc_items,
             interactive_base_delta_v=float(entry["base_delta_v"]),
             fullctx_profile=fc_sub.get("profile"),
@@ -368,7 +425,7 @@ def _attach_info_rent_for_fullctx(
     entry: dict[str, Any],
     *,
     base_key: str,
-    raw_items: list[dict[str, Any]],
+    verified_items: list[dict[str, Any]],
     lb: dict[str, Any],
     existing_registry_entry: dict[str, Any] | None,
     submissions_dir: Path,
@@ -397,7 +454,7 @@ def _attach_info_rent_for_fullctx(
             int_items = list(int_sub.get("items", []))
             rent_fields = compute_paired_info_rent(
                 interactive_items=int_items,
-                fullctx_items=raw_items,
+                fullctx_items=verified_items,
                 interactive_base_delta_v=float(paired_primary["base_delta_v"]),
                 fullctx_entry=entry,
             )
@@ -655,7 +712,15 @@ def main(argv: list[str] | None = None) -> None:
     privacy_findings = scan_mapping(cli_metadata, file_path="cli_args")
     try:
         privacy_findings.extend(scan_json_file(sub_path))
-    except (FileNotFoundError, OSError, json.JSONDecodeError, ValueError) as exc:
+    except (
+        FileNotFoundError,
+        OSError,
+        zipfile.BadZipFile,
+        zlib.error,
+        EOFError,
+        json.JSONDecodeError,
+        ValueError,
+    ) as exc:
         print(f"ERROR: failed to scan submission {sub_path}: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
     if privacy_findings:
@@ -767,11 +832,13 @@ def main(argv: list[str] | None = None) -> None:
         )
         raise SystemExit(1)
 
+    verified_items = _serialize_replayed_items(verify_res.replayed_items)
+
     if is_full_ctx:
         _attach_info_rent_for_fullctx(
             entry,
             base_key=base_key,
-            raw_items=verify_res.raw_items,
+            verified_items=verified_items,
             lb=lb,
             existing_registry_entry=registry_models.get(base_key),
             submissions_dir=Path(args.submissions_dir),
@@ -780,7 +847,7 @@ def main(argv: list[str] | None = None) -> None:
     else:
         _attach_info_rent_if_paired(
             entry,
-            raw_items=verify_res.raw_items,
+            verified_items=verified_items,
             lb=lb,
             existing_registry_entry=existing_reg_entry,
             submissions_fullctx_dir=Path(args.submissions_fullctx_dir),
@@ -810,7 +877,7 @@ def main(argv: list[str] | None = None) -> None:
         items_by_key = _resolve_submission_items_for_pairwise(
             models,
             ingested_key=args.key,
-            ingested_items=verify_res.raw_items,
+            ingested_items=verified_items,
             registry_models=registry_models,
             submissions_dir=Path(args.submissions_dir),
         )
@@ -828,10 +895,7 @@ def main(argv: list[str] | None = None) -> None:
     elif is_default_lb:
         registry_write_path = default_registry_path
     if registry_write_path is not None:
-        try:
-            sub_rel = sub_path.resolve().relative_to(Path.cwd().resolve()).as_posix()
-        except ValueError:
-            sub_rel = str(sub_path)
+        sub_rel = _normalize_registry_submission_path(sub_path, target_key=target_key)
         if is_full_ctx:
             if base_key in registry_models:
                 updated_parent = dict(registry_models[base_key])
