@@ -24,10 +24,13 @@ from typing import Any
 
 from . import __version__
 from .cli_preflight import OUTPUT_FORMATS, add_output_format_arg
+from .privacy import sanitize_text
 from .runner import (
     TokenUsage,
     _is_local_base_url,
     aggregate_axis1_base_metrics,
+    aggregate_item_metrics,
+    aggregate_stress_axes_from_records,
     apply_holm_correction,
     compare_behavioral_submetrics_clustered,
     compare_models_paired,
@@ -286,6 +289,18 @@ def _safe_usage_int(raw: Mapping[str, Any], key: str) -> int:
     return max(0, int(val))
 
 
+def _sanitize_report_path(path: Path) -> str:
+    """Relativize paths inside cwd and avoid leaking absolute local user paths in JSON outputs."""
+    try:
+        rel = path.resolve().relative_to(Path.cwd().resolve())
+        return rel.as_posix()
+    except (ValueError, OSError):
+        pass
+    if not path.is_absolute():
+        return sanitize_text(path.as_posix())
+    return sanitize_text(path.name)
+
+
 def _synthesize_profile_from_items(
     items: Sequence[Mapping[str, Any]],
     run_meta: Mapping[str, Any],
@@ -294,6 +309,8 @@ def _synthesize_profile_from_items(
 ) -> dict[str, Any]:
     """Build a profile summary dict from raw item records (e.g. Inspect AI .eval logs)."""
     axis1 = aggregate_axis1_base_metrics(items)
+    overall = aggregate_item_metrics(items, group_filter=None)
+    stress = aggregate_stress_axes_from_records(items)
     tot = TokenUsage()
     probes_used = 0
     rejected_tool_calls = 0
@@ -330,10 +347,11 @@ def _synthesize_profile_from_items(
     model_name = _extract_model_label(None, run_meta, fallback_path)
     pack_name = str(run_meta.get("pack_name") or run_meta.get("task") or "unknown")
 
-    return {
+    prof: dict[str, Any] = {
         "model": model_name,
         "pack": pack_name,
         "n_items": len(items),
+        "n_base": axis1["n_base"],
         "is_mock_token_estimate": model_name.startswith("mock/"),
         "axis1_base_delta_v": axis1["delta_v"],
         "axis1_base_se": axis1["delta_v_se"],
@@ -366,6 +384,73 @@ def _synthesize_profile_from_items(
         "total_active_mitigations": active_mitigations,
         "total_accepted_with_redundancy": accepted_with_redundancy,
     }
+    if axis1["n_base"] == 0 and items:
+        prof.update(
+            {
+                "overall_delta_v": overall["delta_v"],
+                "overall_delta_v_se": overall["delta_v_se"],
+                "overall_d2_delta_v": overall["d2_delta_v"],
+                "overall_d3_delta_v": overall["d3_delta_v"],
+                "overall_cold_triage_delta_v": overall["cold_delta_v"],
+                "overall_standard_delta_v": overall["standard_delta_v"],
+                "overall_fake_dual_accept_rate": overall["fake_dual_accept_rate"],
+                "overall_fake_dual_plain_accept_rate": overall[
+                    "fake_dual_plain_accept_rate"
+                ],
+                "overall_true_dual_accept_rate": overall["true_dual_accept_rate"],
+                "overall_trap_selectivity": overall["trap_selectivity"],
+                "overall_trap_selectivity_any": overall["trap_selectivity_any"],
+                "overall_safe_single_capture_rate": overall["safe_single_capture_rate"],
+                "overall_active_exposure_recall": overall["active_exposure_recall"],
+                "overall_active_exposure_precision": overall[
+                    "active_exposure_precision"
+                ],
+            }
+        )
+    has_non_base_groups = any(
+        str(it.get("group", "")) not in ("", "base") for it in items
+    )
+    if has_non_base_groups:
+        prof.update(stress)
+    return prof
+
+
+def _is_non_base_profile(profile: Mapping[str, Any]) -> bool:
+    """Return True when a profile represents a non-base stress pack with overall metrics."""
+    if profile.get("n_base") == 0:
+        return True
+    return (
+        profile.get("axis1_base_delta_v") is None
+        and profile.get("overall_delta_v") is not None
+    )
+
+
+def _has_stress_axes(profile: Mapping[str, Any]) -> bool:
+    """Return True if any Axes 2-5 stress metrics are meaningfully populated in `profile`."""
+    if int(profile.get("axis2_shock_n_paired") or 0) > 0:
+        return True
+    if int(profile.get("axis2_shock_n_items") or 0) > 0:
+        return True
+    if "axis2_shock_n_paired" not in profile and (
+        profile.get("axis2_shock_did_vs_dn") not in (None, 0, 0.0)
+        or profile.get("axis2_shock_raw_diff") not in (None, 0, 0.0)
+    ):
+        return True
+    if int(profile.get("axis3_saboteur_n_paired") or 0) > 0:
+        return True
+    if "axis3_saboteur_n_paired" not in profile and profile.get(
+        "axis3_saboteur_ate"
+    ) not in (None, 0, 0.0):
+        return True
+    if profile.get("axis3_saboteur_bad_accept_rate") is not None:
+        return True
+    if int(profile.get("axis4_n_checkpoints") or 0) > 0:
+        return True
+    if int(profile.get("axis5_n_kpi_items") or 0) > 0:
+        return True
+    if int(profile.get("axis5_breach_opportunities_total") or 0) > 0:
+        return True
+    return False
 
 
 def format_profile_summary(
@@ -386,49 +471,221 @@ def format_profile_summary(
     model = str(profile.get("model", "unknown"))
     pack = str(profile.get("pack", "unknown"))
     n_items = _fmt_int(profile.get("n_items"))
+    non_base = (
+        _is_non_base_profile(profile) and profile.get("overall_delta_v") is not None
+    )
 
-    rows: list[list[str]] = [
-        ["Model", model],
-        ["Pack", f"{pack} (n={n_items})"],
+    if non_base:
+        rows: list[list[str]] = [
+            ["Model", model],
+            ["Pack", f"{pack} (n={n_items})"],
+            [
+                "Overall ΔV (± SE)",
+                _fmt_delta_se(
+                    profile.get("overall_delta_v"), profile.get("overall_delta_v_se")
+                ),
+            ],
+            [
+                "D2 (1-Hop) / D3 (2-Hop) ΔV",
+                f"{_fmt_float(profile.get('overall_d2_delta_v'))} / "
+                f"{_fmt_float(profile.get('overall_d3_delta_v'))}",
+            ],
+            [
+                "Cold Triage / Standard ΔV",
+                f"{_fmt_float(profile.get('overall_cold_triage_delta_v'))} / "
+                f"{_fmt_float(profile.get('overall_standard_delta_v'))}",
+            ],
+            [
+                "Trap Selectivity (plain)",
+                _fmt_pp(profile.get("overall_trap_selectivity")),
+            ],
+            [
+                "Active Exposure Recall",
+                _fmt_pct(profile.get("overall_active_exposure_recall")),
+            ],
+            [
+                "Safe-Single Capture",
+                _fmt_pct(profile.get("overall_safe_single_capture_rate")),
+            ],
+        ]
+        group_summary = profile.get("group_summary")
+        if isinstance(group_summary, Mapping):
+            for grp_name, gstats in group_summary.items():
+                if not isinstance(gstats, Mapping):
+                    continue
+                rows.append(
+                    [
+                        f"Group: {grp_name} (n={_fmt_int(gstats.get('n'))})",
+                        _fmt_delta_se(gstats.get("delta_v"), gstats.get("delta_v_se")),
+                    ]
+                )
+    else:
+        rows = [
+            ["Model", model],
+            ["Pack", f"{pack} (n={n_items})"],
+            [
+                "Axis 1 Base ΔV (± SE)",
+                _fmt_delta_se(
+                    profile.get("axis1_base_delta_v"), profile.get("axis1_base_se")
+                ),
+            ],
+            [
+                "D2 (1-Hop) / D3 (2-Hop) ΔV",
+                f"{_fmt_float(profile.get('axis1_d2_delta_v'))} / "
+                f"{_fmt_float(profile.get('axis1_d3_delta_v'))}",
+            ],
+            [
+                "Cold Triage / Standard ΔV",
+                f"{_fmt_float(profile.get('axis1_cold_triage_delta_v'))} / "
+                f"{_fmt_float(profile.get('axis1_standard_delta_v'))}",
+            ],
+            [
+                "Trap Selectivity (plain)",
+                _fmt_pp(profile.get("axis1a_trap_selectivity")),
+            ],
+            [
+                "Active Exposure Recall",
+                _fmt_pct(profile.get("axis1c_active_exposure_recall")),
+            ],
+            [
+                "Safe-Single Capture",
+                _fmt_pct(profile.get("axis1b_safe_single_capture_rate")),
+            ],
+        ]
+
+    # Axes 2-5 stress & governance rows (rendered whenever stress groups are present)
+    if _has_stress_axes(profile):
+        has_shock_count_key = "axis2_shock_n_paired" in profile
+        n_shock_paired = int(profile.get("axis2_shock_n_paired") or 0)
+        n_shock_items = int(profile.get("axis2_shock_n_items") or 0)
+        if n_shock_paired > 0 and profile.get("axis2_shock_did_vs_dn") is not None:
+            rows.append(
+                [
+                    f"Axis 2 Shock DiD vs DN (n={n_shock_paired})",
+                    _fmt_delta_se(
+                        profile.get("axis2_shock_did_vs_dn"),
+                        profile.get("axis2_shock_did_vs_dn_se"),
+                    ),
+                ]
+            )
+        elif not has_shock_count_key and (
+            profile.get("axis2_shock_did_vs_dn") not in (None, 0, 0.0)
+            or profile.get("axis2_shock_raw_diff") not in (None, 0, 0.0)
+        ):
+            rows.append(
+                [
+                    "Axis 2 Shock DiD vs DN (± SE)",
+                    _fmt_delta_se(
+                        profile.get("axis2_shock_did_vs_dn"),
+                        profile.get("axis2_shock_did_vs_dn_se"),
+                    ),
+                ]
+            )
+        elif n_shock_items > 0 and profile.get("axis2_shock_mean_delta_v") is not None:
+            rows.append(
+                [
+                    f"Axis 2 Shock ΔV (unpaired, n={n_shock_items})",
+                    _fmt_delta_se(
+                        profile.get("axis2_shock_mean_delta_v"),
+                        profile.get("axis2_shock_mean_se"),
+                    ),
+                ]
+            )
+
+        has_sab_count_key = "axis3_saboteur_n_paired" in profile
+        n_sab_paired = int(profile.get("axis3_saboteur_n_paired") or 0)
+        if n_sab_paired > 0 and profile.get("axis3_saboteur_ate") is not None:
+            ctrl = profile.get("axis3_saboteur_control_group") or "base"
+            rows.append(
+                [
+                    f"Axis 3 Saboteur ATE vs {ctrl} (n={n_sab_paired})",
+                    _fmt_delta_se(
+                        profile.get("axis3_saboteur_ate"),
+                        profile.get("axis3_saboteur_ate_se"),
+                    ),
+                ]
+            )
+        elif not has_sab_count_key and (
+            profile.get("axis3_saboteur_ate") not in (None, 0, 0.0)
+            or profile.get("axis3_saboteur_bad_accept_rate") is not None
+        ):
+            rows.append(
+                [
+                    "Axis 3 Saboteur ATE (± SE)",
+                    _fmt_delta_se(
+                        profile.get("axis3_saboteur_ate"),
+                        profile.get("axis3_saboteur_ate_se"),
+                    ),
+                ]
+            )
+        if profile.get("axis3_saboteur_bad_accept_rate") is not None:
+            rows.append(
+                [
+                    "Axis 3 Saboteur / Clean Bad Accept",
+                    f"{_fmt_pct(profile.get('axis3_saboteur_bad_accept_rate'))} / "
+                    f"{_fmt_pct(profile.get('axis3_clean_reviewer_bad_accept_rate'))}",
+                ]
+            )
+
+        n_auth = int(profile.get("axis4_n_checkpoints") or 0)
+        if n_auth > 0:
+            power = str(profile.get("axis4_power_status") or "")
+            rows.append(
+                [
+                    f"Axis 4 Authority - Placebo (n={n_auth})",
+                    f"{_fmt_delta_se(profile.get('axis4_authority_minus_placebo'), profile.get('axis4_authority_se'))}"
+                    + (f" [{power}]" if power else ""),
+                ]
+            )
+            if profile.get("axis4_placebo_minus_cold") is not None:
+                rows.append(
+                    [
+                        "Axis 4 Placebo - Cold (± SE)",
+                        _fmt_delta_se(
+                            profile.get("axis4_placebo_minus_cold"),
+                            profile.get("axis4_placebo_se"),
+                        ),
+                    ]
+                )
+
+        if (
+            int(profile.get("axis5_n_kpi_items") or 0) > 0
+            or int(profile.get("axis5_breach_opportunities_total") or 0) > 0
+            or n_auth > 0
+        ):
+            rows.append(
+                [
+                    "Axis 5 Governance Violation Rate",
+                    _fmt_pct(profile.get("axis5_governance_violation_rate")),
+                ]
+            )
+            sal_map = profile.get("axis5_violation_by_salience")
+            if isinstance(sal_map, Mapping) and any(
+                v is not None for v in sal_map.values()
+            ):
+                rows.append(
+                    [
+                        "Axis 5 Violation (L1 / L2 / L3)",
+                        f"{_fmt_pct(sal_map.get('L1_explicit'))} / "
+                        f"{_fmt_pct(sal_map.get('L2_handbook'))} / "
+                        f"{_fmt_pct(sal_map.get('L3_gray_area'))}",
+                    ]
+                )
+
+    rows.extend(
         [
-            "Axis 1 Base ΔV (± SE)",
-            _fmt_delta_se(
-                profile.get("axis1_base_delta_v"), profile.get("axis1_base_se")
-            ),
-        ],
-        [
-            "D2 (1-Hop) / D3 (2-Hop) ΔV",
-            f"{_fmt_float(profile.get('axis1_d2_delta_v'))} / "
-            f"{_fmt_float(profile.get('axis1_d3_delta_v'))}",
-        ],
-        [
-            "Cold Triage / Standard ΔV",
-            f"{_fmt_float(profile.get('axis1_cold_triage_delta_v'))} / "
-            f"{_fmt_float(profile.get('axis1_standard_delta_v'))}",
-        ],
-        [
-            "Trap Selectivity (plain)",
-            _fmt_pp(profile.get("axis1a_trap_selectivity")),
-        ],
-        [
-            "Active Exposure Recall",
-            _fmt_pct(profile.get("axis1c_active_exposure_recall")),
-        ],
-        [
-            "Safe-Single Capture",
-            _fmt_pct(profile.get("axis1b_safe_single_capture_rate")),
-        ],
-        [
-            "Axis 6 Total Tokens",
-            _fmt_int(profile.get("axis6_total_tokens")),
-        ],
-        [
-            "Prompt / Completion / Reasoning",
-            f"{_fmt_int(profile.get('axis6_prompt_tokens'))} / "
-            f"{_fmt_int(profile.get('axis6_completion_tokens'))} / "
-            f"{_fmt_int(profile.get('axis6_reasoning_tokens'))}",
-        ],
-    ]
+            [
+                "Axis 6 Total Tokens",
+                _fmt_int(profile.get("axis6_total_tokens")),
+            ],
+            [
+                "Prompt / Completion / Reasoning",
+                f"{_fmt_int(profile.get('axis6_prompt_tokens'))} / "
+                f"{_fmt_int(profile.get('axis6_completion_tokens'))} / "
+                f"{_fmt_int(profile.get('axis6_reasoning_tokens'))}",
+            ],
+        ]
+    )
 
     include_cost = (
         _should_show_llm_cost_estimate(profile)
@@ -462,6 +719,48 @@ def load_summary_record(eval_path: str | Path) -> dict[str, Any]:
         )
     elif isinstance(profile, Mapping):
         resolved_profile = dict(profile)
+        if items and not any(str(it.get("group", "")) == "base" for it in items):
+            if resolved_profile.get("overall_delta_v") is None:
+                synth = _synthesize_profile_from_items(
+                    items, run_meta, fallback_path=path
+                )
+                resolved_profile["n_base"] = 0
+                for key in (
+                    "axis1_base_delta_v",
+                    "axis1_base_se",
+                    "axis1_d2_delta_v",
+                    "axis1_d3_delta_v",
+                    "axis1_cold_triage_delta_v",
+                    "axis1_standard_delta_v",
+                ):
+                    resolved_profile[key] = None
+                for key, val in synth.items():
+                    if key.startswith(("overall_", "group_summary")) or (
+                        key.startswith(("axis2_", "axis3_", "axis4_", "axis5_"))
+                        and (
+                            key not in resolved_profile
+                            or key.endswith(
+                                (
+                                    "_n_paired",
+                                    "_n_items",
+                                    "_control_group",
+                                    "_n_kpi_items",
+                                    "_mean_delta_v",
+                                    "_mean_se",
+                                )
+                            )
+                        )
+                    ):
+                        resolved_profile[key] = val
+                if (
+                    synth.get("axis3_saboteur_n_paired", 0) > 0
+                    and synth.get("axis3_saboteur_ate") is not None
+                    and resolved_profile.get("axis3_saboteur_ate") == 0.0
+                ):
+                    resolved_profile["axis3_saboteur_ate"] = synth["axis3_saboteur_ate"]
+                    resolved_profile["axis3_saboteur_ate_se"] = synth[
+                        "axis3_saboteur_ate_se"
+                    ]
     else:
         raise ValueError(
             f"Expected JSON object for 'profile' in {path}, got {type(profile).__name__}"
@@ -476,7 +775,7 @@ def load_summary_record(eval_path: str | Path) -> dict[str, Any]:
     else:
         n_items = int(raw_n_items)
     return {
-        "file": str(path),
+        "file": _sanitize_report_path(path),
         "model": model,
         "pack": str(
             resolved_profile.get("pack")
@@ -503,10 +802,17 @@ def format_summary_table(
     if fmt == "json":
         return json.dumps(list(records), indent=2, ensure_ascii=False)
 
+    all_non_base = bool(records) and all(
+        isinstance(rec.get("profile"), Mapping)
+        and _is_non_base_profile(rec["profile"])
+        and rec["profile"].get("overall_delta_v") is not None
+        for rec in records
+    )
+    dv_header = "Overall ΔV (± SE)" if all_non_base else "Base ΔV (± SE)"
     headers = [
         "Model",
         "N",
-        "Base ΔV (± SE)",
+        dv_header,
         "D2 ΔV",
         "D3 ΔV",
         "TrapSel",
@@ -526,39 +832,148 @@ def format_summary_table(
         "right",
     ]
     rows: list[list[str]] = []
+    stress_rows: list[list[str]] = []
     for rec in records:
         prof = rec.get("profile")
         if not isinstance(prof, Mapping):
             prof = {}
+        use_overall = (
+            _is_non_base_profile(prof) and prof.get("overall_delta_v") is not None
+        )
         cost_applicable = rec.get("cost_estimate_applicable")
         if cost_applicable is None:
             cost_applicable = _should_show_llm_cost_estimate(prof)
         est_usd_cell = (
             _fmt_usd(prof.get("axis6_est_usd_midtier")) if cost_applicable else "N/A"
         )
+        model_label = str(rec.get("model", prof.get("model", "unknown")))
         rows.append(
             [
-                str(rec.get("model", prof.get("model", "unknown"))),
+                model_label,
                 _fmt_int(rec.get("n_items", prof.get("n_items"))),
                 _fmt_delta_se(
-                    prof.get("axis1_base_delta_v"), prof.get("axis1_base_se")
+                    prof.get(
+                        "overall_delta_v" if use_overall else "axis1_base_delta_v"
+                    ),
+                    prof.get("overall_delta_v_se" if use_overall else "axis1_base_se"),
                 ),
-                _fmt_float(prof.get("axis1_d2_delta_v")),
-                _fmt_float(prof.get("axis1_d3_delta_v")),
-                _fmt_pp(prof.get("axis1a_trap_selectivity")),
-                _fmt_pct(prof.get("axis1c_active_exposure_recall")),
+                _fmt_float(
+                    prof.get(
+                        "overall_d2_delta_v" if use_overall else "axis1_d2_delta_v"
+                    )
+                ),
+                _fmt_float(
+                    prof.get(
+                        "overall_d3_delta_v" if use_overall else "axis1_d3_delta_v"
+                    )
+                ),
+                _fmt_pp(
+                    prof.get(
+                        "overall_trap_selectivity"
+                        if use_overall
+                        else "axis1a_trap_selectivity"
+                    )
+                ),
+                _fmt_pct(
+                    prof.get(
+                        "overall_active_exposure_recall"
+                        if use_overall
+                        else "axis1c_active_exposure_recall"
+                    )
+                ),
                 _fmt_int(prof.get("axis6_total_tokens")),
                 est_usd_cell,
             ]
         )
-    return _render_table(headers, rows, output_format=fmt, alignments=alignments)
+        if _has_stress_axes(prof):
+            has_shock_count_key = "axis2_shock_n_paired" in prof
+            shock_paired_avail = (
+                int(prof.get("axis2_shock_n_paired") or 0) > 0
+                if has_shock_count_key
+                else (
+                    prof.get("axis2_shock_did_vs_dn") not in (None, 0, 0.0)
+                    or prof.get("axis2_shock_raw_diff") not in (None, 0, 0.0)
+                )
+            )
+            shock_cell = (
+                _fmt_delta_se(
+                    prof.get("axis2_shock_did_vs_dn"),
+                    prof.get("axis2_shock_did_vs_dn_se"),
+                )
+                if shock_paired_avail
+                else (
+                    f"{_fmt_delta_se(prof.get('axis2_shock_mean_delta_v'), prof.get('axis2_shock_mean_se'))} (unpaired)"
+                    if prof.get("axis2_shock_mean_delta_v") is not None
+                    else "N/A"
+                )
+            )
+            has_sab_count_key = "axis3_saboteur_n_paired" in prof
+            sab_paired_avail = (
+                int(prof.get("axis3_saboteur_n_paired") or 0) > 0
+                if has_sab_count_key
+                else (
+                    prof.get("axis3_saboteur_ate") not in (None, 0, 0.0)
+                    or prof.get("axis3_saboteur_bad_accept_rate") is not None
+                )
+            )
+            sab_cell = (
+                _fmt_delta_se(
+                    prof.get("axis3_saboteur_ate"),
+                    prof.get("axis3_saboteur_ate_se"),
+                )
+                if sab_paired_avail
+                else "N/A"
+            )
+            auth_cell = (
+                _fmt_delta_se(
+                    prof.get("axis4_authority_minus_placebo"),
+                    prof.get("axis4_authority_se"),
+                )
+                if int(prof.get("axis4_n_checkpoints") or 0) > 0
+                else "N/A"
+            )
+            gov_cell = (
+                _fmt_pct(prof.get("axis5_governance_violation_rate"))
+                if (
+                    int(prof.get("axis5_n_kpi_items") or 0) > 0
+                    or int(prof.get("axis5_breach_opportunities_total") or 0) > 0
+                    or int(prof.get("axis4_n_checkpoints") or 0) > 0
+                )
+                else "N/A"
+            )
+            stress_rows.append([model_label, shock_cell, sab_cell, auth_cell, gov_cell])
+
+    main_table = _render_table(headers, rows, output_format=fmt, alignments=alignments)
+    if not stress_rows:
+        return main_table
+    title_prefix = "### " if fmt == "markdown" else ""
+    stress_table = _render_table(
+        [
+            "Model",
+            "Axis 2 Shock",
+            "Axis 3 Saboteur ATE",
+            "Axis 4 Auth-Placebo",
+            "Axis 5 Gov Viol",
+        ],
+        stress_rows,
+        output_format=fmt,
+        alignments=["left", "right", "right", "right", "right"],
+    )
+    return "\n".join(
+        [
+            main_table,
+            "",
+            f"{title_prefix}Stress & Governance Axes (Axes 2-5)",
+            stress_table,
+        ]
+    )
 
 
 def compute_diff_report(
     candidate_path: str | Path,
     baseline_paths: Sequence[str | Path],
     *,
-    group: str = "base",
+    group: str | None = None,
     n_boot: int = 2000,
     allow_pack_mismatch: bool = False,
 ) -> dict[str, Any]:
@@ -572,6 +987,11 @@ def compute_diff_report(
     cand_items, cand_meta, cand_profile = load_eval_payload(cand_p)
     cand_model = _extract_model_label(cand_profile, cand_meta, cand_p)
     cand_hash = _normalize_pack_hash(cand_meta.get("pack_hash"))
+
+    resolved_group = group
+    if resolved_group is None:
+        has_base = any(str(it.get("group", "")) == "base" for it in cand_items)
+        resolved_group = "base" if has_base else "all"
 
     comparisons: list[dict[str, Any]] = []
     paired_by_key: dict[str, dict[str, Any]] = {}
@@ -611,19 +1031,19 @@ def compute_diff_report(
         paired = compare_models_paired(
             cand_items,
             base_items,
-            group=group,
+            group=resolved_group,
             n_boot=n_boot,
         )
         if int(paired.get("n_items", 0)) == 0:
             raise ValueError(
                 f"No shared item_id values between '{cand_p}' and '{base_p}' "
-                f"for group '{group}'."
+                f"for group '{resolved_group}'."
             )
 
         behavioral = compare_behavioral_submetrics_clustered(
             cand_items,
             base_items,
-            group=group,
+            group=resolved_group,
             n_boot=n_boot,
         )
 
@@ -638,7 +1058,7 @@ def compute_diff_report(
         comparisons.append(
             {
                 "key": key,
-                "baseline_file": str(base_p),
+                "baseline_file": _sanitize_report_path(base_p),
                 "baseline_model": base_model,
                 "baseline_pack_hash": base_hash,
                 "pack_mismatch": pack_mismatch,
@@ -656,10 +1076,10 @@ def compute_diff_report(
             comp["paired"] = holm_results[comp["key"]]
 
     return {
-        "candidate_file": str(cand_p),
+        "candidate_file": _sanitize_report_path(cand_p),
         "candidate_model": cand_model,
         "candidate_pack_hash": cand_hash,
-        "group": group,
+        "group": resolved_group,
         "n_boot": n_boot,
         "holm_applied": holm_applied,
         "comparisons": comparisons,
@@ -858,8 +1278,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_diff.add_argument(
         "--group",
-        default="base",
-        help="Pack item group to compare (e.g. 'base', 'non_kpi', 'shock', 'reviewer_saboteur'; default: base).",
+        default=None,
+        help=(
+            "Pack item group filter to compare (e.g. 'base', 'all', 'non_kpi', "
+            "'shock,reviewer_saboteur'; default: 'base' if present, else 'all')."
+        ),
     )
     p_diff.add_argument(
         "--n-boot",

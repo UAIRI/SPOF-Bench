@@ -731,6 +731,10 @@ p code, li code, td code {
   color: var(--text-color-kumo-strong);
   box-shadow: 0 0 0 1px var(--color-kumo-control-border-active), 0 1px 2px var(--color-kumo-shadow-drop);
 }
+.tab-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-kumo-brand);
+}
 .tabs-sm .tab-btn {
   height: 24px;
   padding: 0 8px;
@@ -1233,6 +1237,15 @@ p code, li code, td code {
   stroke: var(--color-kumo-focus);
   stroke-width: 2;
 }
+.pareto-svg .pareto-anchor {
+  transition: opacity 0.14s ease;
+}
+.pareto-svg.has-focus .pareto-anchor:not(.is-focused) {
+  opacity: 0.2;
+}
+.pareto-svg.has-focus .pareto-anchor.is-focused {
+  opacity: 1;
+}
 .pareto-svg.has-focus .pareto-node:not(.is-focused),
 .pareto-svg.has-focus .pareto-landmark-pill:not(.is-focused),
 .pareto-svg.has-focus .pareto-label-title:not(.is-focused) {
@@ -1454,6 +1467,40 @@ p code, li code, td code {
   font-size: 13px;
   color: var(--text-color-kumo-strong);
 }
+.tt-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.chart-tooltip-close {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border);
+  color: var(--text-color-kumo-default);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.chart-tooltip-close:hover {
+  background: var(--color-kumo-tint);
+  color: var(--text-color-kumo-strong);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border-active);
+}
+.chart-tooltip-close:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-kumo-brand);
+}
 .tt-grid { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; }
 .tt-k { color: var(--text-color-kumo-subtle); }
 .tt-v { font-family: var(--mono); font-weight: 500; text-align: right; color: var(--text-color-kumo-default); }
@@ -1645,6 +1692,10 @@ p code, li code, td code {
   display: block;
   width: 16px;
   height: 16px;
+}
+.provider-logo--zhipu {
+  background: #1a2234;
+  box-shadow: inset 0 0 0 1px rgba(226, 232, 240, 0.16);
 }
 .provider-logo--light {
   background: #f8fafc;
@@ -2007,6 +2058,10 @@ pre.code-block:focus-visible,
   background: var(--color-kumo-control);
   box-shadow: 0 0 0 1.5px var(--color-kumo-brand);
 }
+.case-tab:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-kumo-brand);
+}
 .case-tab-id { font-family: var(--mono); font-size: 11px; color: var(--text-color-kumo-subtle); font-weight: 500; }
 .case-tab-title { font-size: 13.5px; font-weight: 600; color: var(--text-color-kumo-strong); line-height: 1.35; }
 .case-tab-spread { font-family: var(--mono); font-size: 11.5px; color: var(--text-color-kumo-link); font-weight: 500; }
@@ -2075,7 +2130,7 @@ pre.code-block:focus-visible,
 .replay-search-input {
   width: 100%;
   height: 30px;
-  padding: 0 112px 0 28px;
+  padding: 0 12px 0 28px;
   border-radius: var(--radius-sm);
   border: 0;
   box-shadow: 0 0 0 1px var(--color-kumo-control-border);
@@ -2092,6 +2147,7 @@ pre.code-block:focus-visible,
   box-shadow: 0 0 0 1.5px var(--color-kumo-warning);
 }
 .replay-search-input.has-query {
+  padding-right: 112px;
   box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.55);
   color: #fde68a;
 }
@@ -2228,6 +2284,15 @@ pre.code-block:focus-visible,
 }
 .period-pill.active.has-search-hit {
   box-shadow: 0 0 0 1.5px #fbbf24;
+}
+.period-pill:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-kumo-brand);
+}
+.period-pill.has-search-hit:focus-visible,
+.period-pill.active.has-search-hit:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-kumo-brand);
 }
 .pill-hit-badge {
   display: inline-flex;
@@ -2565,6 +2630,13 @@ pre.code-block {
   margin: 0;
   box-shadow: 0 0 0 1px var(--color-kumo-line);
 }
+#home-bibtex,
+#bibtex-block,
+#cite-bibtex,
+.model-bibtex-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 .form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .field label { display: block; font-size: 12.5px; font-weight: 500; color: var(--text-color-kumo-subtle); margin-bottom: 5px; }
@@ -2717,6 +2789,10 @@ details.tech-drawer > summary::-webkit-details-marker { display: none; }
 details.tech-drawer > summary::after { content: "+"; font-family: var(--mono); font-size: 18px; color: var(--text-color-kumo-subtle); }
 details.tech-drawer[open] > summary { border-bottom: 1px solid var(--color-kumo-hairline); }
 details.tech-drawer[open] > summary::after { content: "−"; }
+details.tech-drawer > summary:focus-visible {
+  outline: 2px solid var(--color-kumo-brand);
+  outline-offset: -2px;
+}
 .tech-drawer-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 20px; }
 
 /* ==========================================================================
@@ -2813,6 +2889,14 @@ details.tech-drawer[open] > summary::after { content: "−"; }
 .footer-data-links a:hover {
   color: var(--text-color-kumo-strong);
   text-decoration: none;
+}
+.footer-brand-contact:focus-visible,
+.footer-links a:focus-visible,
+.footer-data-links a:focus-visible {
+  outline: none;
+  border-radius: var(--radius-xs);
+  color: var(--text-color-kumo-strong);
+  box-shadow: 0 0 0 2px var(--color-kumo-brand);
 }
 @media (max-width: 900px) and (min-width: 681px) {
   .footer-grid {
@@ -3313,7 +3397,8 @@ details.tech-drawer[open] > summary::after { content: "−"; }
   .timeline-bar { position: static; padding: 10px; }
   .timeline-row-models .timeline-select-group { flex: 1 1 100%; }
   .replay-search-group { flex: 1 1 100%; max-width: 100%; }
-  .replay-search-input { padding-right: 92px; }
+  .replay-search-input { padding-right: 12px; }
+  .replay-search-input.has-query { padding-right: 92px; }
   .shutter-veil {
     width: 58%;
     padding: 12px 10px;
@@ -3355,8 +3440,12 @@ details.tech-drawer[open] > summary::after { content: "−"; }
     -webkit-overflow-scrolling: touch;
     padding-bottom: 4px;
   }
-  .pareto-scroll-wrap .pareto-svg:not(.pareto-svg-empty) {
+  .pareto-scroll-wrap .pareto-svg:not(.pareto-svg-empty):not(.pareto-svg-compact) {
     min-width: 480px;
+  }
+  .pareto-scroll-wrap .pareto-svg.pareto-svg-compact {
+    width: 100%;
+    min-width: 0;
   }
   .kumo-layer-foot.pareto-foot {
     padding: 12px 12px 10px;
@@ -3986,6 +4075,164 @@ details.cite-card:not([open]) .cite-card-head {
 }
 
 /* ==========================================================================
+   Phase 4 Support Utilities (Estimator, Play Meta/Links, Replay Audit/Legend)
+   ========================================================================== */
+.est-preset.active {
+  background: var(--color-kumo-info-tint);
+  color: var(--text-color-kumo-strong);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border-active), 0 0 0 2px rgba(96, 165, 250, 0.25);
+}
+.est-validation-hint {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-kumo-warning-tint);
+  box-shadow: 0 0 0 1px var(--amber-border);
+  color: var(--text-color-kumo-warning);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.est-validation-hint[hidden] {
+  display: none;
+}
+
+.play-model-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-color-kumo-subtle);
+}
+.play-model-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.play-model-links a {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
+  background: var(--color-kumo-recessed);
+  box-shadow: 0 0 0 1px var(--color-kumo-hairline);
+  color: var(--text-color-kumo-link);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.play-model-links a:hover {
+  background: var(--color-kumo-control);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border-active);
+}
+.play-model-links a:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-kumo-brand);
+}
+
+.replay-toolbar-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.replay-audit-drawer {
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-kumo-elevated);
+  box-shadow: 0 0 0 1px var(--color-kumo-hairline);
+  overflow: hidden;
+}
+.replay-audit-drawer > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-color-kumo-strong);
+  background: var(--color-kumo-base);
+  list-style: none;
+}
+.replay-audit-drawer > summary::-webkit-details-marker {
+  display: none;
+}
+.replay-audit-drawer > summary:hover {
+  background: var(--color-kumo-control);
+}
+.replay-audit-drawer > summary:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--color-kumo-brand);
+}
+.replay-audit-drawer[open] > summary {
+  border-bottom: 1px solid var(--color-kumo-hairline);
+}
+.replay-audit-drawer > :not(summary) {
+  padding: 12px 14px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.replay-compact-note {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-kumo-recessed);
+  box-shadow: 0 0 0 1px var(--color-kumo-hairline);
+  color: var(--text-color-kumo-subtle);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.kline-legend-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-kumo-base);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border);
+  color: var(--text-color-kumo-default);
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.kline-legend-btn:hover {
+  background: var(--color-kumo-tint);
+  color: var(--text-color-kumo-strong);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border-active);
+}
+.kline-legend-btn[aria-pressed="true"],
+.kline-legend-btn.active {
+  background: var(--color-kumo-info-tint);
+  color: var(--text-color-kumo-strong);
+  box-shadow: 0 0 0 1px var(--color-kumo-control-border-active);
+}
+.kline-legend-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-kumo-brand);
+}
+.probe-doc-preview {
+  margin-top: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-kumo-recessed);
+  box-shadow: 0 0 0 1px var(--color-kumo-line);
+  color: var(--text-color-kumo-default);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ==========================================================================
    Windows High Contrast / Forced Colors Support (WCAG 2.2 SC 1.4.11)
    Restores visible system-colored boundaries when browsers strip box-shadow.
    ========================================================================== */
@@ -4002,7 +4249,8 @@ details.cite-card:not([open]) .cite-card-head {
   .tip-badge-icon,
   .lang-switch,
   .tabs,
-  .tab-group {
+  .tab-group,
+  .kline-legend-btn {
     outline: 1px solid ButtonBorder;
   }
 
@@ -4010,6 +4258,7 @@ details.cite-card:not([open]) .cite-card-head {
   .nav-dropdown-trigger.active,
   .lang-btn.active,
   .tab-btn.active,
+  .est-preset.active,
   .case-tab.active,
   .period-pill.active,
   .wizard-step.active,
@@ -4018,7 +4267,9 @@ details.cite-card:not([open]) .cite-card-head {
   .dec-btn.active-awr,
   .dec-btn.active-reject,
   .btn-diffs-toggle[aria-pressed="true"],
-  .btn-shortcuts-toggle[aria-pressed="true"] {
+  .btn-shortcuts-toggle[aria-pressed="true"],
+  .kline-legend-btn[aria-pressed="true"],
+  .kline-legend-btn.active {
     outline: 2px solid Highlight;
   }
 
@@ -4044,7 +4295,14 @@ details.cite-card:not([open]) .cite-card-head {
   .field input:focus-visible,
   .field select:focus-visible,
   .pareto-foot .legend-item:focus-visible,
-  .tip-badge:focus-visible .tip-badge-icon {
+  .tip-badge:focus-visible .tip-badge-icon,
+  .chart-tooltip-close:focus-visible,
+  details.tech-drawer > summary:focus-visible,
+  .replay-audit-drawer > summary:focus-visible,
+  .kline-legend-btn:focus-visible,
+  .footer-links a:focus-visible,
+  .footer-data-links a:focus-visible,
+  .footer-brand-contact:focus-visible {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }

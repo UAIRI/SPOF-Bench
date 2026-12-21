@@ -26,7 +26,9 @@ from .cli_preflight import (
     add_shared_transport_auth_args,
     add_version_arg,
     build_llm_backend,
+    emit_stderr_status,
     format_companion_commands_epilog,
+    is_checkpoint_complete_for_run,
     resolve_llm_api_key,
     run_pack_cli_workflow,
     run_with_cli_error_boundary,
@@ -39,6 +41,8 @@ from .runner import (
     ItemRunResult,
     LLMBackend,
     TokenUsage,
+    _atomic_rewrite_jsonl,
+    _sanitize_error_text,
     aggregate_causal_profile,
 )
 from .text_baselines import SmallLLMSingleDocAgent
@@ -55,19 +59,75 @@ def _run_small_llm_singledoc(
     checkpoint: str | None,
     verbose: bool,
     quiet: bool = False,
+    continue_on_error: bool = False,
 ) -> dict[str, Any]:
     """Run the P1.5 tool-free Small-LLM single-document extractor + deterministic optimizer baseline."""
     s_backend = None if provider == "mock" else backend
     ckpt_p = Path(checkpoint) if checkpoint else None
     done_by_id: dict[str, ItemRunResult] = {}
+    failed_by_id: dict[str, dict[str, Any]] = {}
+    backend_secrets: list[str] = []
+    raw_be_key = getattr(backend, "api_key", None)
+    if isinstance(raw_be_key, str) and raw_be_key.strip():
+        backend_secrets.append(raw_be_key.strip())
+
     if ckpt_p and ckpt_p.exists():
-        for line in ckpt_p.read_text(encoding="utf-8").splitlines():
-            if line.strip():
+        raw_lines = [
+            ln for ln in ckpt_p.read_text(encoding="utf-8").splitlines() if ln.strip()
+        ]
+        valid_lines: list[str] = []
+        truncated_tail = False
+        for ln_idx, line in enumerate(raw_lines):
+            try:
                 rec = json.loads(line)
-                done_by_id[rec["item_id"]] = BenchmarkRunner._result_from_dict(rec)
-        if not quiet and done_by_id:
+            except json.JSONDecodeError as exc:
+                if ln_idx == len(raw_lines) - 1:
+                    print(
+                        f"[resume warning] skipping truncated trailing checkpoint line in {ckpt_p}: {exc}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    truncated_tail = True
+                    continue
+                raise ValueError(
+                    f"Corrupted checkpoint line {ln_idx + 1} in {ckpt_p}: {exc}"
+                ) from exc
+            rec_hash = rec.get("_ckpt_pack_hash")
+            if rec_hash and rec_hash != pack.pack_hash:
+                raise ValueError(
+                    f"Checkpoint {ckpt_p} pack_hash mismatch ({rec_hash[:12]} != {pack.pack_hash[:12]}). "
+                    "Refusing to mix items from different benchmark packs."
+                )
+            rec_model = rec.get("_ckpt_model")
+            if rec_model and rec_model != model:
+                raise ValueError(
+                    f"Checkpoint {ckpt_p} model mismatch ({rec_model!r} != {model!r}). "
+                    "Refusing to mix items from different models."
+                )
+            rec_mode = rec.get("_ckpt_baseline_mode")
+            if rec_mode and rec_mode != "small_llm_singledoc":
+                raise ValueError(
+                    f"Checkpoint {ckpt_p} baseline_mode mismatch ({rec_mode!r} != 'small_llm_singledoc'). "
+                    "Refusing to mix items from incompatible baseline modes."
+                )
+            done_by_id[rec["item_id"]] = BenchmarkRunner._result_from_dict(rec)
+            valid_lines.append(line)
+        if truncated_tail:
+            _atomic_rewrite_jsonl(ckpt_p, valid_lines)
+
+    pack_item_ids = {it.item_id for it in pack.items}
+    matched_done_count = sum(1 for it in pack.items if it.item_id in done_by_id)
+    if ckpt_p and ckpt_p.exists() and not quiet and done_by_id:
+        if matched_done_count == len(done_by_id):
             print(
-                f"[resume small_llm_singledoc] loaded {len(done_by_id)} items from {ckpt_p}",
+                f"[resume small_llm_singledoc] loaded {matched_done_count} items from {ckpt_p}",
+                file=sys.stderr,
+                flush=True,
+            )
+        else:
+            print(
+                f"[resume small_llm_singledoc] loaded {matched_done_count} items for current pack selection "
+                f"({len(done_by_id)} total in checkpoint) from {ckpt_p}",
                 file=sys.stderr,
                 flush=True,
             )
@@ -165,11 +225,16 @@ def _run_small_llm_singledoc(
             done_by_id[it.item_id] = res_it
             if ckpt_p:
                 ckpt_p.parent.mkdir(parents=True, exist_ok=True)
+                rec_out = asdict(res_it)
+                rec_out["_ckpt_pack_hash"] = pack.pack_hash
+                rec_out["_ckpt_model"] = model
+                rec_out["_ckpt_baseline_mode"] = "small_llm_singledoc"
                 with ckpt_p.open("a", encoding="utf-8") as f:
-                    f.write(json.dumps(asdict(res_it), ensure_ascii=False) + "\n")
+                    f.write(json.dumps(rec_out, ensure_ascii=False) + "\n")
             if verbose and not quiet:
+                in_pack_done = sum(1 for iid in done_by_id if iid in pack_item_ids)
                 print(
-                    f"[{len(done_by_id):02d}/{len(pack.items):02d}] {it.item_id:<28s} "
+                    f"[{in_pack_done:02d}/{len(pack.items):02d}] {it.item_id:<28s} "
                     f"ΔV={dv:+7.1f} fb={agent.parse_fallbacks} tok={res_it.usage.total_tokens:6d} "
                     f"({time.time() - t0:.1f}s | elapsed {time.time() - t_start:.0f}s)",
                     file=sys.stderr,
@@ -177,21 +242,59 @@ def _run_small_llm_singledoc(
                 )
         return res_it
 
+    def _record_sdoc_failure(it: Any, exc: Exception) -> None:
+        safe_err = _sanitize_error_text(str(exc), secrets=backend_secrets)
+        with lock:
+            failed_by_id[it.item_id] = {
+                "item_id": it.item_id,
+                "tier": it.tier,
+                "group": it.group,
+                "error_type": type(exc).__name__,
+                "error": safe_err,
+            }
+            if not quiet:
+                print(
+                    f"[error] {it.item_id} ({it.tier}/{it.group}): {type(exc).__name__}: {safe_err}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+
     eff_w = 1 if provider == "mock" else max(1, workers)
     if eff_w == 1:
         for it in todo:
-            _run_sdoc_item(it)
+            try:
+                _run_sdoc_item(it)
+            except Exception as exc:
+                if not continue_on_error:
+                    raise
+                _record_sdoc_failure(it, exc)
     else:
         with ThreadPoolExecutor(max_workers=eff_w) as pool:
-            futs = [pool.submit(_run_sdoc_item, it) for it in todo]
-            for fut in as_completed(futs):
-                fut.result()
+            fut_to_item = {pool.submit(_run_sdoc_item, it): it for it in todo}
+            for fut in as_completed(fut_to_item):
+                it = fut_to_item[fut]
+                try:
+                    fut.result()
+                except Exception as exc:
+                    if not continue_on_error:
+                        raise
+                    _record_sdoc_failure(it, exc)
 
-    results = [done_by_id[it.item_id] for it in pack.items]
-    prof = aggregate_causal_profile(
-        f"small_llm_singledoc/{model}", pack.pack_name, results
-    )
-    return {
+    results = [done_by_id[it.item_id] for it in pack.items if it.item_id in done_by_id]
+    ordered_failed = [
+        failed_by_id[it.item_id] for it in pack.items if it.item_id in failed_by_id
+    ]
+    if results or not ordered_failed:
+        prof = aggregate_causal_profile(
+            f"small_llm_singledoc/{model}", pack.pack_name, results
+        )
+    else:
+        prof = {
+            "model": f"small_llm_singledoc/{model}",
+            "pack": pack.pack_name,
+            "n_items": 0,
+        }
+    report: dict[str, Any] = {
         "run_metadata": {
             "baseline_mode": "small_llm_singledoc",
             "pack_hash": pack.pack_hash,
@@ -199,6 +302,9 @@ def _run_small_llm_singledoc(
         "profile": prof,
         "items": [asdict(r) for r in results],
     }
+    if continue_on_error or ordered_failed:
+        report["failed_items"] = ordered_failed
+    return report
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -347,13 +453,45 @@ def main(argv: list[str] | None = None) -> None:
     raw_argv = list(sys.argv[1:]) if argv is None else list(argv)
     args = ap.parse_args(argv)
 
-    # 1. Upfront credential & key-file validation (before pack loading or worker threads)
-    api_key, allow_empty_flag = resolve_llm_api_key(
-        args.provider,
-        api_key_file=args.api_key_file,
-        base_url=args.base_url,
-        allow_empty_api_key=args.allow_empty_api_key,
-    )
+    # 1. Upfront credential & key-file validation (before pack loading or worker threads),
+    # allowing offline finalization when --resume/--checkpoint already covers 100% of pack items.
+    offline_finalization = False
+    try:
+        api_key, allow_empty_flag = resolve_llm_api_key(
+            args.provider,
+            api_key_file=args.api_key_file,
+            base_url=args.base_url,
+            allow_empty_api_key=args.allow_empty_api_key,
+        )
+    except SystemExit:
+        if (
+            args.provider != "mock"
+            and args.api_key_file is None
+            and (args.resume or args.checkpoint is not None)
+            and is_checkpoint_complete_for_run(
+                pack_spec=args.pack,
+                groups=args.groups,
+                item_ids=args.item_ids,
+                max_items=args.max_items,
+                provider=args.provider,
+                model_for_paths=args.model,
+                out=args.out,
+                checkpoint=args.checkpoint,
+                no_checkpoint=args.no_checkpoint,
+                resume=args.resume,
+                prefix="eval",
+            )
+        ):
+            api_key = ""
+            allow_empty_flag = False
+            offline_finalization = True
+            emit_stderr_status(
+                "[info] Checkpoint already covers 100% of filtered pack items "
+                "(0 API calls needed); finalizing offline without API key.",
+                quiet=args.quiet,
+            )
+        else:
+            raise
 
     # 2. Instantiate backend upfront via shared factory (validates flags, base_url security, and model names)
     def _setup_backend() -> LLMBackend:
@@ -378,7 +516,8 @@ def main(argv: list[str] | None = None) -> None:
             rpm_cap=args.rpm_cap,
             max_price=args.max_price,
         )
-        built.validate_credentials()
+        if not offline_finalization:
+            built.validate_credentials()
         return built
 
     backend = run_with_cli_error_boundary(
@@ -399,6 +538,7 @@ def main(argv: list[str] | None = None) -> None:
                 checkpoint=str(ckpt_p) if ckpt_p is not None else None,
                 verbose=args.verbose,
                 quiet=args.quiet,
+                continue_on_error=args.continue_on_error,
             )
         runner = BenchmarkRunner(
             backend,

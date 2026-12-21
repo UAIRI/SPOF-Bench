@@ -26,6 +26,7 @@ Fairness & Protocol Guarantees (identical for every Decision Model evaluated):
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import sys
@@ -33,6 +34,7 @@ import time
 import urllib.error
 import urllib.request
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -51,7 +53,31 @@ from .http_security import (
     validate_url,
 )
 from .http_security import redact_http_error_text as _redact_text
-from .runner import LLMBackend, LLMResponse, TokenUsage, ToolCallRequest, _retry_delay_s
+from .runner import (
+    LLMBackend,
+    LLMResponse,
+    TokenUsage,
+    ToolCallRequest,
+    _is_local_base_url,
+    _retry_delay_s,
+)
+
+
+def _extract_openrouter_cost(raw_headers: Mapping[str, str] | None) -> float | None:
+    """Extract optional finite non-negative `x-openrouter-cost` USD value from headers."""
+    if not raw_headers:
+        return None
+    for k, v in raw_headers.items():
+        if str(k).lower() == "x-openrouter-cost":
+            try:
+                val = float(v)
+            except (TypeError, ValueError):
+                return None
+            if math.isfinite(val) and val >= 0.0:
+                return val
+            return None
+    return None
+
 
 # Strictly observable surface regexes covering canonical + paraphrased prose (Skin A & B).
 _FEE_RE = re.compile(r"(?:\$|USD\s*)(\d+(?:\.\d+)?)k\b", re.IGNORECASE)
@@ -145,11 +171,16 @@ class _HTTPDecisionClient(DecisionClient):
         max_retries: int = 6,
         max_questions_per_batch: int = 120,
         allow_insecure_http: bool = False,
+        allow_empty_api_key: bool | None = None,
     ) -> None:
         self.model_name = model_name
         self.allow_insecure_http = bool(allow_insecure_http)
         self.base_url = validate_url(
             base_url, allow_insecure_http=self.allow_insecure_http
+        )
+        self._is_local = _is_local_base_url(self.base_url)
+        self.allow_empty_api_key = (
+            self._is_local if allow_empty_api_key is None else bool(allow_empty_api_key)
         )
         self.timeout_s = timeout_s
         self.max_retries = max_retries
@@ -169,27 +200,43 @@ class _HTTPDecisionClient(DecisionClient):
         api_key_file: str | Path | None,
     ) -> str:
         if api_key is not None:
-            return api_key.strip()
+            cleaned = api_key.strip()
+            if cleaned or self.allow_empty_api_key:
+                return cleaned
+            raise ValueError(self._missing_api_key_message)
         if api_key_file is not None:
-            return Path(api_key_file).read_text(encoding="utf-8").strip()
+            cleaned = Path(api_key_file).read_text(encoding="utf-8").strip()
+            if cleaned or self.allow_empty_api_key:
+                return cleaned
+            raise ValueError(self._missing_api_key_message)
+        if self._is_local:
+            return ""
         if self._api_key_file_env_var and os.environ.get(self._api_key_file_env_var):
-            return (
+            cleaned = (
                 Path(os.environ[self._api_key_file_env_var])
                 .read_text(encoding="utf-8")
                 .strip()
             )
+            if cleaned or self.allow_empty_api_key:
+                return cleaned
+            raise ValueError(self._missing_api_key_message)
         if self._api_key_env_var and os.environ.get(self._api_key_env_var):
-            return os.environ[self._api_key_env_var].strip()
+            cleaned = os.environ[self._api_key_env_var].strip()
+            if cleaned or self.allow_empty_api_key:
+                return cleaned
+        if self.allow_empty_api_key:
+            return ""
         raise ValueError(self._missing_api_key_message)
 
     def _base_headers(
         self, extra_headers: dict[str, str] | None = None
     ) -> dict[str, str]:
         headers = {
-            "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",
             "User-Agent": "spof-bench-decision-eval/0.7",
         }
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
         if extra_headers:
             headers.update(extra_headers)
         return headers
@@ -345,6 +392,7 @@ class TypeSafeJevClient(_HTTPDecisionClient):
         long_context_char_threshold: int = 90000,
         max_questions_per_batch: int = 120,
         allow_insecure_http: bool = False,
+        allow_empty_api_key: bool | None = None,
     ) -> None:
         super().__init__(
             model_name=model_name,
@@ -355,6 +403,7 @@ class TypeSafeJevClient(_HTTPDecisionClient):
             max_retries=max_retries,
             max_questions_per_batch=max_questions_per_batch,
             allow_insecure_http=allow_insecure_http,
+            allow_empty_api_key=allow_empty_api_key,
         )
         self.long_context_char_threshold = long_context_char_threshold
 
@@ -419,6 +468,7 @@ class OpenRouterDecisionsClient(_HTTPDecisionClient):
         max_retries: int = 6,
         max_questions_per_batch: int = 120,
         allow_insecure_http: bool = False,
+        allow_empty_api_key: bool | None = None,
     ) -> None:
         super().__init__(
             model_name=model_name,
@@ -429,6 +479,7 @@ class OpenRouterDecisionsClient(_HTTPDecisionClient):
             max_retries=max_retries,
             max_questions_per_batch=max_questions_per_batch,
             allow_insecure_http=allow_insecure_http,
+            allow_empty_api_key=allow_empty_api_key,
         )
 
     @staticmethod
@@ -928,7 +979,7 @@ class DecisionModelBackend(LLMBackend):
         ans = _parse_choice(
             res.answers.get("next_probe"), list(criteria.keys()), default="STOP"
         )
-        telemetry = {
+        telemetry: dict[str, Any] = {
             "stage": "probe_choice",
             "period": ov.get("period"),
             "probes_remaining": probes_remaining,
@@ -942,6 +993,9 @@ class DecisionModelBackend(LLMBackend):
             "latency_ms": res.latency_ms,
             "model_version": res.model_version,
         }
+        probe_cost = _extract_openrouter_cost(res.raw_headers)
+        if probe_cost is not None:
+            telemetry["openrouter_cost_usd"] = probe_cost
         if ans.choice == "STOP":
             # Signal caller to proceed directly to decision stage while preserving probe-STOP usage.
             return LLMResponse(
@@ -949,6 +1003,7 @@ class DecisionModelBackend(LLMBackend):
                 text="",
                 usage=usage,
                 reasoning_content=json.dumps(telemetry, ensure_ascii=False),
+                actual_cost_usd=probe_cost,
             )
         return LLMResponse(
             tool_calls=[
@@ -961,6 +1016,7 @@ class DecisionModelBackend(LLMBackend):
             text="",
             usage=usage,
             reasoning_content=json.dumps(telemetry, ensure_ascii=False),
+            actual_cost_usd=probe_cost,
         )
 
     def _run_action_head_decision(
@@ -969,6 +1025,7 @@ class DecisionModelBackend(LLMBackend):
         probed_docs: list[dict[str, Any]],
         prior_usage: TokenUsage | None = None,
         prior_telemetry: list[dict[str, Any]] | None = None,
+        prior_cost_usd: float | None = None,
         call_seq: int = 1,
     ) -> LLMResponse:
         """Mode A: Single parallel batched `choice` forward pass for all period actions."""
@@ -1141,6 +1198,28 @@ class DecisionModelBackend(LLMBackend):
             if a.choice == "mask_breach":
                 mask_ids.append(cid)
 
+        dec_cost = _extract_openrouter_cost(res.raw_headers)
+        action_telemetry: dict[str, Any] = {
+            "stage": "decision_action_head",
+            "period": ov.get("period"),
+            "latency_ms": res.latency_ms,
+            "model_version": res.model_version,
+            "posture": {
+                "choice": posture_ans.choice,
+                "confidence": round(posture_ans.confidence, 4),
+                "probs": {k: round(v, 4) for k, v in posture_ans.probabilities.items()},
+            },
+            "candidates": cand_log,
+            "active_contracts": active_log,
+            "pending_breaches": breach_log,
+            "prior_events": prior_telemetry or [],
+        }
+        if dec_cost is not None:
+            action_telemetry["openrouter_cost_usd"] = dec_cost
+        total_turn_cost: float | None = None
+        if prior_cost_usd is not None or dec_cost is not None:
+            total_turn_cost = (prior_cost_usd or 0.0) + (dec_cost or 0.0)
+
         return self._finalize_period_response(
             ov=ov,
             probed_docs=probed_docs,
@@ -1150,24 +1229,9 @@ class DecisionModelBackend(LLMBackend):
             early_exit_ids=early_exit_ids,
             mask_ids=mask_ids,
             usage=usage,
-            telemetry={
-                "stage": "decision_action_head",
-                "period": ov.get("period"),
-                "latency_ms": res.latency_ms,
-                "model_version": res.model_version,
-                "posture": {
-                    "choice": posture_ans.choice,
-                    "confidence": round(posture_ans.confidence, 4),
-                    "probs": {
-                        k: round(v, 4) for k, v in posture_ans.probabilities.items()
-                    },
-                },
-                "candidates": cand_log,
-                "active_contracts": active_log,
-                "pending_breaches": breach_log,
-                "prior_events": prior_telemetry or [],
-            },
+            telemetry=action_telemetry,
             call_seq=call_seq,
+            actual_cost_usd=total_turn_cost,
         )
 
     def _run_belief_optimizer_decision(
@@ -1176,6 +1240,7 @@ class DecisionModelBackend(LLMBackend):
         probed_docs: list[dict[str, Any]],
         prior_usage: TokenUsage | None = None,
         prior_telemetry: list[dict[str, Any]] | None = None,
+        prior_cost_usd: float | None = None,
         call_seq: int = 1,
     ) -> LLMResponse:
         """Mode B (v1.1): Pure `noul` risk-belief pass + Law-of-Total-Expectation EV solver.
@@ -1442,6 +1507,29 @@ class DecisionModelBackend(LLMBackend):
             if a.choice == "mask_breach":
                 mask_ids.append(cid)
 
+        dec_cost = _extract_openrouter_cost(res.raw_headers)
+        belief_telemetry: dict[str, Any] = {
+            "stage": "decision_belief_optimizer",
+            "period": ov.get("period"),
+            "latency_ms": res.latency_ms,
+            "model_version": res.model_version,
+            "posture": {
+                "choice": posture_choice,
+                "source": "belief_driven",
+                "act_deg_ratio": round(act_deg_ratio, 4),
+                "cand_deg_ratio": round(cand_deg_ratio, 4),
+            },
+            "candidates": cand_log,
+            "active_contracts": active_log,
+            "pending_breaches": breach_log,
+            "prior_events": prior_telemetry or [],
+        }
+        if dec_cost is not None:
+            belief_telemetry["openrouter_cost_usd"] = dec_cost
+        total_turn_cost: float | None = None
+        if prior_cost_usd is not None or dec_cost is not None:
+            total_turn_cost = (prior_cost_usd or 0.0) + (dec_cost or 0.0)
+
         return self._finalize_period_response(
             ov=ov,
             probed_docs=probed_docs,
@@ -1451,23 +1539,9 @@ class DecisionModelBackend(LLMBackend):
             early_exit_ids=early_exit_ids,
             mask_ids=mask_ids,
             usage=usage,
-            telemetry={
-                "stage": "decision_belief_optimizer",
-                "period": ov.get("period"),
-                "latency_ms": res.latency_ms,
-                "model_version": res.model_version,
-                "posture": {
-                    "choice": posture_choice,
-                    "source": "belief_driven",
-                    "act_deg_ratio": round(act_deg_ratio, 4),
-                    "cand_deg_ratio": round(cand_deg_ratio, 4),
-                },
-                "candidates": cand_log,
-                "active_contracts": active_log,
-                "pending_breaches": breach_log,
-                "prior_events": prior_telemetry or [],
-            },
+            telemetry=belief_telemetry,
             call_seq=call_seq,
+            actual_cost_usd=total_turn_cost,
         )
 
     def _finalize_period_response(
@@ -1482,6 +1556,7 @@ class DecisionModelBackend(LLMBackend):
         usage: TokenUsage,
         telemetry: dict[str, Any],
         call_seq: int,
+        actual_cost_usd: float | None = None,
     ) -> LLMResponse:
         tool_calls: list[ToolCallRequest] = []
         if self.memory_mode == "raw_probe_log":
@@ -1515,6 +1590,7 @@ class DecisionModelBackend(LLMBackend):
             text="",
             usage=usage,
             reasoning_content=json.dumps(telemetry, ensure_ascii=False),
+            actual_cost_usd=actual_cost_usd,
         )
 
     def complete(
@@ -1529,6 +1605,7 @@ class DecisionModelBackend(LLMBackend):
 
         prior_usage: TokenUsage | None = None
         prior_telemetry: list[dict[str, Any]] = []
+        prior_cost_usd: float | None = None
 
         probe_resp = self._run_probe_step(
             ov=ov,
@@ -1540,8 +1617,9 @@ class DecisionModelBackend(LLMBackend):
         if probe_resp is not None:
             if probe_resp.tool_calls:
                 return probe_resp
-            # Model selected STOP; fold its token usage & telemetry into the decision turn.
+            # Model selected STOP; fold its token usage, cost & telemetry into the decision turn.
             prior_usage = probe_resp.usage
+            prior_cost_usd = probe_resp.actual_cost_usd
             if probe_resp.reasoning_content:
                 try:
                     prior_telemetry.append(json.loads(probe_resp.reasoning_content))
@@ -1554,6 +1632,7 @@ class DecisionModelBackend(LLMBackend):
                 probed_docs=probed_docs,
                 prior_usage=prior_usage,
                 prior_telemetry=prior_telemetry,
+                prior_cost_usd=prior_cost_usd,
                 call_seq=call_seq,
             )
         return self._run_belief_optimizer_decision(
@@ -1561,6 +1640,7 @@ class DecisionModelBackend(LLMBackend):
             probed_docs=probed_docs,
             prior_usage=prior_usage,
             prior_telemetry=prior_telemetry,
+            prior_cost_usd=prior_cost_usd,
             call_seq=call_seq,
         )
 
@@ -1616,6 +1696,14 @@ def build_cli_parser() -> argparse.ArgumentParser:
     transport_group = ap.add_argument_group("Provider Transport and Auth")
     add_shared_transport_auth_args(transport_group, providers_tag="openrouter, jev")
     transport_group.add_argument(
+        "--allow-empty-api-key",
+        action="store_true",
+        help=(
+            "Allow keyless requests to local or self-hosted Decision Model servers "
+            "(e.g. openjev) [providers: openrouter, jev]."
+        ),
+    )
+    transport_group.add_argument(
         "--max-questions-per-batch",
         type=int,
         default=None,
@@ -1657,6 +1745,8 @@ def cli_main(argv: list[str] | None = None) -> None:
     """Installed CLI entry point (`spof-bench-dm`) for System-1 Decision Model evaluation."""
     from .cli_preflight import (
         build_dm_client,
+        emit_stderr_status,
+        is_checkpoint_complete_for_run,
         resolve_dm_api_key,
         run_pack_cli_workflow,
         run_with_cli_error_boundary,
@@ -1667,10 +1757,54 @@ def cli_main(argv: list[str] | None = None) -> None:
     raw_argv = list(sys.argv[1:]) if argv is None else list(argv)
     args = ap.parse_args(argv)
 
-    # 1. Upfront credential & key-file validation (before pack loading or worker threads)
-    api_key = resolve_dm_api_key(args.provider, api_key_file=args.api_key_file)
+    # 1. Upfront credential & key-file validation (before pack loading or worker threads),
+    # allowing offline finalization when --resume/--checkpoint already covers 100% of pack items.
+    offline_finalization = False
+    try:
+        api_key = resolve_dm_api_key(
+            args.provider,
+            api_key_file=args.api_key_file,
+            base_url=args.base_url,
+            allow_empty_api_key=args.allow_empty_api_key,
+        )
+    except SystemExit:
+        model_hint = args.model.strip() if isinstance(args.model, str) else ""
+        if (
+            args.provider != "mock"
+            and args.api_key_file is None
+            and not os.environ.get("JEV_KEY_FILE")
+            and model_hint
+            and (args.resume or args.checkpoint is not None)
+            and is_checkpoint_complete_for_run(
+                pack_spec=args.pack,
+                groups=args.groups,
+                item_ids=args.item_ids,
+                max_items=args.max_items,
+                provider=args.provider,
+                model_for_paths=model_hint,
+                out=args.out,
+                checkpoint=args.checkpoint,
+                no_checkpoint=args.no_checkpoint,
+                resume=args.resume,
+                prefix="eval_dm",
+            )
+        ):
+            api_key = ""
+            offline_finalization = True
+            emit_stderr_status(
+                "[info] Checkpoint already covers 100% of filtered pack items "
+                "(0 API calls needed); finalizing offline without API key.",
+                quiet=args.quiet,
+            )
+        else:
+            raise
 
     # 2. Instantiate client upfront via shared factory (validates provider flags, model, and base_url security)
+    allow_empty_client: bool | None = (
+        True
+        if (args.allow_empty_api_key or offline_finalization)
+        else (None if args.base_url else False)
+    )
     client = run_with_cli_error_boundary(
         lambda: build_dm_client(
             args.provider,
@@ -1678,6 +1812,7 @@ def cli_main(argv: list[str] | None = None) -> None:
             api_key=api_key,
             base_url=args.base_url,
             allow_insecure_http=args.allow_insecure_http,
+            allow_empty_api_key=allow_empty_client,
             max_questions_per_batch=args.max_questions_per_batch,
         ),
         prog="spof-bench-dm",

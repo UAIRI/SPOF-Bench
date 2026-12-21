@@ -671,3 +671,125 @@ def test_compare_behavioral_submetrics_clustered_vectorized_performance():
     assert median_ms < 300.0, (
         f"Expected vectorized bootstrap < 300 ms at N=64, got {median_ms:.2f} ms"
     )
+
+
+def test_compare_models_group_filters_unrounded_holm_and_openrouter_cost_capture(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify non_kpi includes reviewer_clean4t0, all/comma groups work, Holm uses unrounded p, and OpenRouter cost is captured."""
+    import json as _json
+
+    import spof_bench.runner as runner_mod
+
+    items_a = [
+        {
+            "item_id": f"CLN_{i}",
+            "checkpoint_id": f"CK_{i}",
+            "group": "reviewer_clean4t0",
+            "delta_v": 100.0 + i * 2.0,
+            "n_fake_dual_seen": 4,
+            "n_fake_dual_accepted": 0,
+            "n_fake_dual_plain_accepted": 0,
+            "n_true_dual_seen": 4,
+            "n_true_dual_accepted": 4,
+            "n_single_safe_seen": 2,
+            "n_single_safe_accepted": 2,
+        }
+        for i in range(6)
+    ] + [
+        {
+            "item_id": f"SHK_{i}",
+            "checkpoint_id": f"CK_S_{i}",
+            "group": "shock",
+            "delta_v": 80.0 + i,
+            "n_fake_dual_seen": 2,
+            "n_fake_dual_accepted": 1,
+            "n_fake_dual_plain_accepted": 1,
+            "n_true_dual_seen": 2,
+            "n_true_dual_accepted": 2,
+            "n_single_safe_seen": 2,
+            "n_single_safe_accepted": 1,
+        }
+        for i in range(4)
+    ]
+    items_b = [
+        {**r, "delta_v": float(r["delta_v"]) - (25.0 + (idx % 3) * 0.5)}
+        for idx, r in enumerate(items_a)
+    ]
+
+    # non_kpi includes reviewer_clean4t0 in both paired and behavioral comparisons
+    cmp_nonkpi = compare_models_paired(items_a, items_b, group="non_kpi", n_boot=200)
+    beh_nonkpi = compare_behavioral_submetrics_clustered(
+        items_a, items_b, group="non_kpi", n_boot=200
+    )
+    assert cmp_nonkpi["n_items"] == 10
+    assert beh_nonkpi["n_items"] == 10
+
+    # 'all' and comma-separated group lists work in both functions
+    cmp_comma = compare_models_paired(
+        items_a, items_b, group="shock,reviewer_clean4t0", n_boot=200
+    )
+    beh_comma = compare_behavioral_submetrics_clustered(
+        items_a, items_b, group="shock,reviewer_clean4t0", n_boot=200
+    )
+    assert cmp_comma["n_items"] == 10
+    assert beh_comma["n_items"] == 10
+    assert (
+        compare_models_paired(items_a, items_b, group="all", n_boot=200)["n_items"]
+        == 10
+    )
+
+    # Unrounded p_val_two_sided preserves sub-1e-5 precision into apply_holm_correction
+    assert 0.0 < cmp_nonkpi["p_val_two_sided"] < 1e-5
+    holm = apply_holm_correction(
+        {"pair_a": cmp_nonkpi, "pair_b": {"p_val_two_sided": 0.5}}
+    )
+    assert holm["pair_a"]["significant_95_holm"] is True
+    assert holm["pair_a"]["p_holm"] == round(2 * cmp_nonkpi["p_val_two_sided"], 5)
+
+    # OpenAICompatibleBackend captures OpenRouter usage.cost (non-streaming) and SSE usage.cost
+    be_json = runner_mod.OpenAICompatibleBackend(
+        model_name="deepseek/deepseek-v4",
+        api_key="sk-or-test",
+        base_url="https://openrouter.ai/api/v1",
+        use_streaming=False,
+        is_openrouter=True,
+    )
+    monkeypatch.setattr(
+        runner_mod,
+        "_post_json_with_retry",
+        lambda *_a, **_kw: {
+            "choices": [{"message": {"content": "ok", "tool_calls": []}}],
+            "usage": {"prompt_tokens": 50, "completion_tokens": 10, "cost": 0.00234},
+        },
+    )
+    resp_json = be_json.complete([{"role": "user", "content": "hi"}], [])
+    assert resp_json.actual_cost_usd == pytest.approx(0.00234)
+
+    be_sse = runner_mod.OpenAICompatibleBackend(
+        model_name="deepseek/deepseek-v4",
+        api_key="sk-or-test",
+        base_url="https://openrouter.ai/api/v1",
+        use_streaming=True,
+        is_openrouter=True,
+    )
+    monkeypatch.setattr(
+        runner_mod,
+        "_post_sse_openai_with_retry",
+        lambda *_a, **_kw: (
+            "ok",
+            None,
+            [],
+            {"prompt_tokens": 50, "completion_tokens": 10, "__header_cost__": 0.00456},
+        ),
+    )
+    resp_sse = be_sse.complete([{"role": "user", "content": "hi"}], [])
+    assert resp_sse.actual_cost_usd == pytest.approx(0.00456)
+    # TokenUsage serialized dict schema remains unchanged
+    assert _json.loads(_json.dumps(resp_sse.usage.__dict__)) == {
+        "prompt_tokens": 50,
+        "cached_prompt_tokens": 0,
+        "cache_creation_tokens": 0,
+        "completion_tokens": 10,
+        "reasoning_tokens": 0,
+    }

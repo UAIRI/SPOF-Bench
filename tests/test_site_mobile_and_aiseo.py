@@ -307,15 +307,21 @@ def test_mobile_styles_and_active_nav_centering_runtime(tmp_path: Path) -> None:
     assert "#protocol-tabs," in css
     assert "grid-template-columns: repeat(2, minmax(0, 1fr));" in css
 
-    if shutil.which("node") is None:
-        pytest.skip("Node.js runtime not available")
+    if shutil.which("node") is not None:
+        js_bin = shutil.which("node")
+    else:
+        jsc = Path(
+            "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"
+        )
+        if not jsc.is_file():
+            pytest.skip("Neither Node.js nor JavaScriptCore runtime is available")
+        js_bin = str(jsc)
 
     common_src = (SITE_DIR / "assets" / "common.js").read_text(encoding="utf-8")
-    driver = tmp_path / "test_nav_center.mjs"
+    driver = tmp_path / "test_nav_center.js"
     driver.write_text(
         f"""
-import vm from "node:vm";
-
+const __emit = typeof print === "function" ? print : console.log;
 const activeLink = {{ offsetLeft: 320, offsetWidth: 110 }};
 const navLinks = {{
   scrollWidth: 520,
@@ -323,36 +329,251 @@ const navLinks = {{
   scrollLeft: 0,
   querySelector: (sel) => (sel.includes("active") ? activeLink : null),
 }};
-const ctx = {{
-  console,
-  Math,
-  Number,
-  String,
-  Boolean,
-  Array,
-  Object,
-  Set,
-  Map,
-  window: {{ addEventListener() {{}}, innerHeight: 844 }},
-  document: {{
-    documentElement: {{ style: {{ setProperty() {{}}, removeProperty() {{}} }} }},
-    querySelector: (sel) => (sel === ".nav-links" ? navLinks : null),
-    querySelectorAll: () => [],
-    addEventListener() {{}},
-  }},
+globalThis.document = {{
+  documentElement: {{ style: {{ setProperty() {{}}, removeProperty() {{}} }} }},
+  querySelector: (sel) => (sel === ".nav-links" ? navLinks : null),
+  querySelectorAll: () => [],
+  addEventListener() {{}},
 }};
-ctx.globalThis = ctx;
-vm.createContext(ctx);
-vm.runInContext({json.dumps(common_src)}, ctx);
+globalThis.window = {{ document: globalThis.document, addEventListener() {{}}, innerHeight: 844 }};
+(new Function({json.dumps(common_src)}))();
 
-ctx.window.SPOF.centerActiveNavLink();
-console.log(JSON.stringify({{ scrollLeft: navLinks.scrollLeft }}));
+window.SPOF.centerActiveNavLink();
+__emit(JSON.stringify({{ scrollLeft: navLinks.scrollLeft }}));
 """,
         encoding="utf-8",
     )
     proc = subprocess.run(
-        ["node", str(driver)], capture_output=True, text=True, check=True
+        [js_bin, str(driver)], capture_output=True, text=True, check=True
     )
-    res = json.loads(proc.stdout)
+    lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
+    res = json.loads(lines[-1])
     # 320 - (358 - 110) / 2 = 320 - 124 = 196, clamped to max scroll (520 - 358 = 162)
     assert res["scrollLeft"] == 162
+
+
+def test_track2_v08_waitlist_copy_and_submit_estimator_ux(tmp_path: Path) -> None:
+    """L10 #11 & L6 #11: Track 2 framed as v0.8 waitlist across docs/submit.html, plus preset active/profile sync/validation hint UX."""
+    # 1. Track 2 v0.8 waitlist copy parity across docs, READMEs, issue template, and submit.html
+    for rel in (
+        "docs/submission_guide.md",
+        "CONTRIBUTING.md",
+        ".github/ISSUE_TEMPLATE/held_out_eval_request.md",
+        "README.md",
+        "README.zh-CN.md",
+        "README.ja.md",
+        "README.fr.md",
+        "site/submit.html",
+    ):
+        text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        assert "v0.8" in text, f"{rel} must frame Track 2 as planned for v0.8"
+        assert "50,000–59,999" not in text, (
+            f"{rel} still advertises live v0.7 held-out seeds"
+        )
+
+    submit_html = (SITE_DIR / "submit.html").read_text(encoding="utf-8")
+    for key in ("sub.tr2.t", "sub.tr2.d", "sub.tr2.cta", "sub.pol.c3.d"):
+        assert f'data-i18n="{key}"' in submit_html, f"site/submit.html missing {key}"
+    assert 'id="est-validation-hint"' in submit_html
+    assert 'role="status"' in submit_html
+    assert 'class="btn btn-sm est-preset active"' in submit_html
+
+    # 2. Runtime verification of submit.js preset highlight, profile->hit sync, and pCache > pIn validation hint
+    js_bin = shutil.which("node")
+    if js_bin is None:
+        jsc = Path(
+            "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"
+        )
+        if not jsc.is_file():
+            pytest.skip("Neither Node.js nor JavaScriptCore runtime is available")
+        js_bin = str(jsc)
+
+    common_src = (SITE_DIR / "assets" / "common.js").read_text(encoding="utf-8")
+    i18n_src = (SITE_DIR / "assets" / "i18n.js").read_text(encoding="utf-8")
+    submit_src = (SITE_DIR / "assets" / "submit.js").read_text(encoding="utf-8")
+    bundle_json = json.dumps(common_src + "\n" + i18n_src + "\n" + submit_src)
+
+    driver = tmp_path / "test_submit_ux.js"
+    driver.write_text(
+        f"""
+const __emit = typeof print === "function" ? print : console.log;
+if (typeof globalThis.console === "undefined") globalThis.console = {{ log: __emit, error: __emit, warn: __emit }};
+if (typeof globalThis.clearTimeout === "undefined") globalThis.clearTimeout = () => {{}};
+if (typeof globalThis.setTimeout === "undefined") globalThis.setTimeout = (fn) => {{ Promise.resolve().then(fn); return 0; }};
+if (typeof globalThis.URLSearchParams === "undefined") globalThis.URLSearchParams = class {{ constructor(){{}} get(){{return null;}} set(){{}} delete(){{}} toString(){{return "";}} }};
+if (typeof globalThis.URL === "undefined") globalThis.URL = class {{ constructor(){{ this.searchParams = new URLSearchParams(); }} toString(){{return "http://localhost/";}} }};
+if (typeof globalThis.CustomEvent === "undefined") globalThis.CustomEvent = class {{ constructor(t,i){{ this.type=t; this.detail=i&&i.detail; }} }};
+
+function makeInput(val) {{
+  const listeners = {{}};
+  return {{
+    value: String(val),
+    addEventListener(e, fn) {{ (listeners[e] = listeners[e] || []).push(fn); }},
+    trigger(e) {{ for (const fn of listeners[e] || []) fn({{ target: this }}); }},
+  }};
+}}
+function makeSelect(options, initial) {{
+  const listeners = {{}};
+  return {{
+    value: initial,
+    options: options.map(([value, textContent]) => ({{ value, textContent }})),
+    addEventListener(e, fn) {{ (listeners[e] = listeners[e] || []).push(fn); }},
+    trigger(e) {{ for (const fn of listeners[e] || []) fn({{ target: this }}); }},
+  }};
+}}
+function makePresetBtn(key) {{
+  const listeners = {{}};
+  const attrs = {{ "data-preset": key, "aria-pressed": "false" }};
+  const cls = new Set(["btn", "btn-sm", "est-preset"]);
+  return {{
+    key,
+    classList: {{
+      contains(c) {{ return cls.has(c); }},
+      toggle(c, f) {{ if (f) cls.add(c); else cls.delete(c); }},
+    }},
+    getAttribute(k) {{ return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; }},
+    setAttribute(k, v) {{ attrs[k] = String(v); }},
+    addEventListener(e, fn) {{ (listeners[e] = listeners[e] || []).push(fn); }},
+    click() {{ for (const fn of listeners.click || []) fn(); }},
+  }};
+}}
+
+const estPack = makeSelect([["mini_12",""],["base_64",""],["full_200",""]], "base_64");
+const estProf = makeSelect([["reasoning_flagship",""],["reasoning_compact",""],["non_reasoning",""]], "reasoning_flagship");
+const estCurr = makeSelect([["¥","RMB (¥)"],["$","USD ($)"]], "¥");
+const estIn = makeInput("10.0");
+const estCache = makeInput("2.0");
+const estOut = makeInput("30.0");
+const estHit = makeInput("64");
+const estResult = {{ innerHTML: "", getAttribute(){{return null;}}, setAttribute(){{}} }};
+const estHint = {{
+  textContent: "",
+  hidden: true,
+  attrs: {{ hidden: "" }},
+  setAttribute(k, v) {{ this.attrs[k] = String(v); }},
+  removeAttribute(k) {{ delete this.attrs[k]; }},
+}};
+const liveEl = {{ textContent: "" }};
+const presetBtns = ["qwen4_max", "glm_54", "qwen4_35b", "usd_low", "usd_standard"].map(makePresetBtn);
+
+const byId = {{
+  "est-pack": estPack,
+  "est-profile": estProf,
+  "est-currency": estCurr,
+  "est-in": estIn,
+  "est-cache": estCache,
+  "est-out": estOut,
+  "est-hit": estHit,
+  "est-result": estResult,
+  "est-validation-hint": estHint,
+  "submit-live-status": liveEl,
+  "pack-sha-tbody": {{ innerHTML: "" }},
+}};
+
+const docListeners = {{}};
+const winListeners = {{}};
+globalThis.document = {{
+  documentElement: {{ lang: "en" }},
+  body: {{ getAttribute() {{ return null; }} }},
+  title: "",
+  getElementById(id) {{ return byId[id] || null; }},
+  querySelector(sel) {{ return sel.startsWith("#") ? byId[sel.slice(1)] || null : null; }},
+  querySelectorAll(sel) {{ return sel === "[data-preset]" ? presetBtns : []; }},
+  addEventListener(e, fn) {{ (docListeners[e] = docListeners[e] || []).push(fn); }},
+}};
+globalThis.window = {{
+  document: globalThis.document,
+  location: {{ href: "http://localhost/submit", search: "", hash: "" }},
+  history: {{ replaceState() {{}} }},
+  localStorage: {{ getItem() {{ return null; }}, setItem() {{}} }},
+  addEventListener(e, fn) {{ (winListeners[e] = winListeners[e] || []).push(fn); }},
+  dispatchEvent(evt) {{ for (const fn of winListeners[evt.type] || []) fn(evt); }},
+}};
+globalThis.localStorage = window.localStorage;
+globalThis.fetch = async () => ({{ ok: true, status: 200, json: async () => ({{ packs: {{}} }}) }});
+
+(new Function({bundle_json}))();
+for (const fn of docListeners.DOMContentLoaded || []) fn();
+
+const presetState = () => presetBtns.map((b) => ({{ key: b.key, active: b.classList.contains("active"), pressed: b.getAttribute("aria-pressed") }}));
+const initPresets = presetState();
+
+// Click glm_54 preset
+presetBtns[1].click();
+const afterGlm = presetState();
+
+// Changing pack split keeps preset active
+estPack.value = "mini_12";
+estPack.trigger("change");
+const afterPackChange = presetState();
+
+// Manually modifying #est-in clears preset highlight
+estIn.value = "12.5";
+estIn.trigger("input");
+const afterManualIn = presetState();
+
+// Re-select qwen4_35b (compact profile, cacheDefault=65) then change profile -> non_reasoning (cacheDefault=36)
+presetBtns[2].click();
+const hitAfterCompactPreset = estHit.value;
+estProf.value = "non_reasoning";
+estProf.trigger("change");
+const hitAfterProfileChange = estHit.value;
+const liveAfterProfileChange = liveEl.textContent;
+const presetsAfterProfileChange = presetState();
+
+// Validation hint: pCache > pIn shows warning without NaN, then hides when corrected
+estIn.value = "2.0";
+estCache.value = "5.0";
+estCache.trigger("input");
+const hintShownEn = {{ hidden: estHint.hidden, text: estHint.textContent, hasNaN: estResult.innerHTML.includes("NaN") }};
+window.SPOF_I18N.setLang("zh");
+const hintShownZh = {{ hidden: estHint.hidden, text: estHint.textContent }};
+estCache.value = "1.0";
+estCache.trigger("input");
+const hintCleared = {{ hidden: estHint.hidden, text: estHint.textContent }};
+
+__emit(JSON.stringify({{
+  initPresets,
+  afterGlm,
+  afterPackChange,
+  afterManualIn,
+  hitAfterCompactPreset,
+  hitAfterProfileChange,
+  liveAfterProfileChange,
+  presetsAfterProfileChange,
+  hintShownEn,
+  hintShownZh,
+  hintCleared,
+}}));
+""",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [js_bin, str(driver)], capture_output=True, text=True, check=True
+    )
+    lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
+    res = json.loads(lines[-1])
+
+    # Initial qwen4_max matches default inputs; clicking glm_54 switches active + aria-pressed
+    assert [p["key"] for p in res["initPresets"] if p["active"]] == ["qwen4_max"]
+    assert [p["key"] for p in res["afterGlm"] if p["active"]] == ["glm_54"]
+    assert [p["key"] for p in res["afterGlm"] if p["pressed"] == "true"] == ["glm_54"]
+    assert [p["key"] for p in res["afterPackChange"] if p["active"]] == ["glm_54"]
+    assert all(
+        not p["active"] and p["pressed"] == "false" for p in res["afterManualIn"]
+    )
+
+    # Profile -> Cache Hit auto-sync + live announcement + preset clear
+    assert res["hitAfterCompactPreset"] == "65"
+    assert res["hitAfterProfileChange"] == "36"
+    assert "cache hit" in res["liveAfterProfileChange"].lower()
+    assert all(not p["active"] for p in res["presetsAfterProfileChange"])
+
+    # Validation hint EN/ZH + zero NaN + clears when pCache <= pIn
+    assert res["hintShownEn"]["hidden"] is False
+    assert "exceeds input price" in res["hintShownEn"]["text"]
+    assert res["hintShownEn"]["hasNaN"] is False
+    assert res["hintShownZh"]["hidden"] is False
+    assert "缓存单价" in res["hintShownZh"]["text"]
+    assert res["hintCleared"]["hidden"] is True
+    assert res["hintCleared"]["text"] == ""

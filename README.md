@@ -212,7 +212,7 @@ spof-bench-report diff \
 | **Mini v0.7.0** | `artifacts/forkbench_mini_v0.7.json` | 42 total (**12 Base smoke**) | `b9cf9a011101c9d0a79c98b1d5e4423daadf5f4e89a42f465b12789d2109312f` |
 | **Clean 4×T0 Control** | `artifacts/forkbench_core_clean4t0_32_v0.7.json` | 32 | `20c0e1844ea3557e9a0e95abba055951204af60351c39cd4cd04d6fb18777c18` |
 
-The `v0.7.x` packs are frozen under IT availability framing (`Skin A`) so all leaderboard runs remain permanently replayable. Use `--pack core_stress` for counterfactual stress, saboteur, and KPI evaluation. Planned `v0.8` updates, including physical supply-chain packs (`Skin B`), correlated failure topologies, and decoupled multi-period CRN valuation, will ship as a separate versioned pack series.
+The `v0.7.x` packs are frozen under IT availability framing (`Skin A`) so all leaderboard runs remain permanently replayable. Use `--pack core_stress --groups all` for counterfactual stress, saboteur, and KPI evaluation. Planned `v0.8` updates, including physical supply-chain packs (`Skin B`), correlated failure topologies, and decoupled multi-period CRN valuation, will ship as a separate versioned pack series.
 
 ---
 
@@ -244,8 +244,8 @@ SPOF-Bench/
 
 See [docs/submission_guide.md](https://github.com/UAIRI/SPOF-Bench/blob/main/docs/submission_guide.md) and [CONTRIBUTING.md](https://github.com/UAIRI/SPOF-Bench/blob/main/CONTRIBUTING.md) for full instructions.
 
-1. Public Track (CI Replay-Verified PR): Run `core` with `--groups base` using `spof-bench`, `spof-bench-dm`, or Inspect AI. Run `spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json` (or `--eval logs/<run>.eval` for Inspect AI) to verify `0.0000` parity and clean privacy checks, then open a pull request with that submission file.
-2. Held-Out Private Split: Open an issue using the [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) template for server-side verification on undisclosed vendor vocabularies and seeds (`50,000–59,999`).
+1. Public Track (CI Replay-Verified PR): Run `core` with `--groups base` using `spof-bench`, `spof-bench-dm --interactive`, or Inspect AI. Run `spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json` (or `--eval logs/<run>.eval` for Inspect AI) to verify `0.0000` parity and clean privacy checks, then open a pull request with that submission file.
+2. Held-Out Private Split (Planned for v0.8 · Waitlist): Pluggable disjoint-vocabulary private held-out packs and the **Held-Out Verified** badge are planned for `v0.8` (not yet live in `v0.7`; see [docs/protocol.md](https://github.com/UAIRI/SPOF-Bench/blob/main/docs/protocol.md)). Open an issue using the [Held-Out Evaluation Request](https://github.com/UAIRI/SPOF-Bench/issues/new?template=held_out_eval_request.md) template to join the v0.8 waitlist.
 
 ---
 

@@ -315,3 +315,241 @@ function runScenario({ failClipboard }) {
     assert out["fallback"]["copied"] == []
     assert out["fallback"]["execCopied"] == expected_texts
     assert out["fallback"]["toasts"] == expected_toasts
+
+
+JSC_BINARY = Path(
+    "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"
+)
+I18N_JS = SITE_DIR / "assets" / "i18n.js"
+
+
+def _find_js_runtime() -> tuple[str, str] | None:
+    node = shutil.which("node")
+    if node:
+        return ("node", node)
+    if JSC_BINARY.is_file():
+        return ("jsc", str(JSC_BINARY))
+    return None
+
+
+def test_common_js_localized_copy_toast_and_segmented_control_keyboard_nav(
+    tmp_path: Path,
+) -> None:
+    """Verify ZH/EN copy toast localization and Arrow/Home/End keyboard nav for group and tablist segmented controls."""
+    runtime = _find_js_runtime()
+    if runtime is None:
+        pytest.skip("Neither Node.js nor JavaScriptCore runtime is available")
+    _kind, binary = runtime
+
+    common_src = COMMON_JS.read_text(encoding="utf-8")
+    i18n_src = I18N_JS.read_text(encoding="utf-8")
+    driver = f"""
+const __emit = typeof print === "function" ? print : console.log;
+if (typeof globalThis.setTimeout === "undefined") {{
+  globalThis.setTimeout = function () {{ return 1; }};
+}}
+if (typeof globalThis.clearTimeout === "undefined") {{
+  globalThis.clearTimeout = function () {{}};
+}}
+if (typeof globalThis.URLSearchParams === "undefined") {{
+  globalThis.URLSearchParams = class {{
+    constructor() {{}}
+    has() {{ return false; }}
+    get() {{ return null; }}
+  }};
+}}
+if (typeof globalThis.URL === "undefined") {{
+  globalThis.URL = class {{
+    constructor(h) {{ this.href = h; this.pathname = "/"; this.search = ""; this.hash = ""; this.searchParams = new URLSearchParams(); }}
+  }};
+}}
+if (typeof globalThis.CustomEvent === "undefined") {{
+  globalThis.CustomEvent = class {{
+    constructor(t, i) {{ this.type = t; this.detail = i && i.detail; }}
+  }};
+}}
+
+const toasts = [];
+let toastEl = null;
+const docListeners = {{}};
+const copyBtnDefault = (() => {{
+  const listeners = {{}};
+  const attrs = {{ "data-copy-target": "code-sample" }};
+  return {{
+    dataset: {{}},
+    getAttribute(k) {{ return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; }},
+    addEventListener(e, fn) {{ (listeners[e] = listeners[e] || []).push(fn); }},
+    click() {{ for (const fn of listeners.click || []) fn(); }},
+  }};
+}})();
+const copyBtnCustom = (() => {{
+  const listeners = {{}};
+  const attrs = {{ "data-copy-target": "code-sample", "data-copy-msg": "Custom toast" }};
+  return {{
+    dataset: {{}},
+    getAttribute(k) {{ return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; }},
+    addEventListener(e, fn) {{ (listeners[e] = listeners[e] || []).push(fn); }},
+    click() {{ for (const fn of listeners.click || []) fn(); }},
+  }};
+}})();
+
+globalThis.document = {{
+  documentElement: {{ lang: "en" }},
+  body: {{
+    getAttribute() {{ return null; }},
+    appendChild(el) {{ if (el.id === "spof-toast") toastEl = el; }},
+    removeChild() {{}},
+  }},
+  title: "",
+  activeElement: null,
+  createElement(tag) {{
+    const classes = new Set();
+    return {{
+      tagName: tag.toUpperCase(),
+      id: "",
+      className: "",
+      value: "",
+      _text: "",
+      get textContent() {{ return this._text; }},
+      set textContent(v) {{ this._text = String(v); if (this.id === "spof-toast") toasts.push(this._text); }},
+      setAttribute() {{}},
+      getAttribute() {{ return null; }},
+      classList: {{ add(c) {{ classes.add(c); }}, remove(c) {{ classes.delete(c); }} }},
+      select() {{}},
+    }};
+  }},
+  getElementById(id) {{
+    if (id === "spof-toast") return toastEl;
+    if (id === "code-sample") return {{ textContent: "spof-bench --pack core" }};
+    return null;
+  }},
+  querySelector() {{ return null; }},
+  querySelectorAll(sel) {{
+    if (sel.includes("[data-copy-target]")) return [copyBtnDefault, copyBtnCustom];
+    return [];
+  }},
+  execCommand() {{ return true; }},
+  addEventListener(e, fn) {{ (docListeners[e] = docListeners[e] || []).push(fn); }},
+}};
+globalThis.window = {{
+  document: globalThis.document,
+  location: {{ href: "http://localhost/", search: "" }},
+  history: {{ replaceState() {{}} }},
+  localStorage: {{ getItem() {{ return null; }}, setItem() {{}} }},
+  addEventListener() {{}},
+  dispatchEvent() {{}},
+}};
+globalThis.localStorage = window.localStorage;
+globalThis.navigator = {{ clipboard: {{ writeText: () => Promise.resolve() }} }};
+
+{common_src}
+{i18n_src}
+
+(async () => {{
+  for (const fn of docListeners.DOMContentLoaded || []) fn();
+
+  // 1. Copy toast localization EN -> ZH -> custom override
+  copyBtnDefault.click();
+  await Promise.resolve();
+  window.SPOF_I18N.setLang("zh");
+  copyBtnDefault.click();
+  await Promise.resolve();
+  copyBtnCustom.click();
+  await Promise.resolve();
+
+  // 2. Segmented control keyboard navigation: role="group" (aria-pressed)
+  function makeTabBtn(val, extraAttrs = {{}}, disabled = false) {{
+    const attrs = {{ "data-value": val, ...extraAttrs }};
+    const classes = new Set(["tab-btn"]);
+    const listeners = {{}};
+    return {{
+      disabled,
+      focused: false,
+      classList: {{
+        contains(c) {{ return classes.has(c); }},
+        toggle(c, f) {{ if (f) classes.add(c); else classes.delete(c); }},
+      }},
+      getAttribute(k) {{ return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; }},
+      setAttribute(k, v) {{ attrs[k] = String(v); }},
+      addEventListener(e, fn) {{ (listeners[e] = listeners[e] || []).push(fn); }},
+      focus() {{ this.focused = true; document.activeElement = this; }},
+      keydown(key) {{
+        let prevented = false;
+        let stopped = false;
+        for (const fn of listeners.keydown || []) {{
+          fn({{ key, preventDefault() {{ prevented = true; }}, stopPropagation() {{ stopped = true; }} }});
+        }}
+        return {{ prevented, stopped }};
+      }},
+      _attrs: attrs,
+    }};
+  }}
+
+  const gBtns = [makeTabBtn("a"), makeTabBtn("b", {{}}, true), makeTabBtn("c")];
+  const groupRoot = {{ getAttribute: (k) => (k === "role" ? "group" : null), querySelectorAll: () => gBtns }};
+  const groupChanges = [];
+  window.SPOF.initSegmentedControl(groupRoot, {{ initialValue: "a", onChange: (v) => groupChanges.push(v) }});
+  const gRight = gBtns[0].keydown("ArrowRight"); // skips disabled "b" -> "c"
+  const gWrap = gBtns[2].keydown("ArrowRight");  // wraps -> "a"
+  const gEnd = gBtns[0].keydown("End");          // -> "c"
+  const gHome = gBtns[2].keydown("Home");        // -> "a"
+  const gLeft = gBtns[0].keydown("ArrowLeft");   // wraps -> "c"
+
+  // 3. Segmented control keyboard navigation: role="tablist" / role="tab" (aria-selected + roving tabindex)
+  const tBtns = [
+    makeTabBtn("pypi", {{ role: "tab" }}),
+    makeTabBtn("mock", {{ role: "tab" }}),
+    makeTabBtn("source", {{ role: "tab" }}),
+  ];
+  const tabRoot = {{ getAttribute: (k) => (k === "role" ? "tablist" : null), querySelectorAll: () => tBtns }};
+  const tabChanges = [];
+  window.SPOF.initSegmentedControl(tabRoot, {{ initialValue: "pypi", onChange: (v) => tabChanges.push(v) }});
+  const tabInitAttrs = tBtns.map((b) => ({{ sel: b._attrs["aria-selected"], ti: b._attrs.tabindex, pressed: b._attrs["aria-pressed"] ?? null }}));
+  tBtns[0].keydown("ArrowRight");
+  const tabAfterRight = tBtns.map((b) => ({{ sel: b._attrs["aria-selected"], ti: b._attrs.tabindex }}));
+  const focusedAfterRight = document.activeElement === tBtns[1];
+
+  __emit(JSON.stringify({{
+    toasts,
+    groupChanges,
+    gRight,
+    gWrap,
+    gEnd,
+    gHome,
+    gLeft,
+    groupFinalAttrs: gBtns.map((b) => b._attrs["aria-pressed"]),
+    groupFocusFinal: document.activeElement === tBtns[1],
+    tabChanges,
+    tabInitAttrs,
+    tabAfterRight,
+    focusedAfterRight,
+  }}));
+}})();
+"""
+    driver_path = tmp_path / "copy_and_tabs_driver.js"
+    driver_path.write_text(driver, encoding="utf-8")
+    proc = subprocess.run([binary, str(driver_path)], capture_output=True, text=True)
+    assert proc.returncode == 0, f"JS driver failed:\n{proc.stderr}\n{proc.stdout}"
+    out = json.loads([ln for ln in proc.stdout.splitlines() if ln.strip()][-1])
+
+    assert out["toasts"] == [
+        "Copied to clipboard",
+        "已复制到剪贴板",
+        "Custom toast",
+    ]
+    assert out["groupChanges"] == ["c", "a", "c", "a", "c"]
+    assert out["gRight"] == {"prevented": True, "stopped": True}
+    assert out["groupFinalAttrs"] == ["false", "false", "true"]
+
+    assert out["tabInitAttrs"] == [
+        {"sel": "true", "ti": "0", "pressed": None},
+        {"sel": "false", "ti": "-1", "pressed": None},
+        {"sel": "false", "ti": "-1", "pressed": None},
+    ]
+    assert out["tabChanges"] == ["mock"]
+    assert out["tabAfterRight"] == [
+        {"sel": "false", "ti": "-1"},
+        {"sel": "true", "ti": "0"},
+        {"sel": "false", "ti": "-1"},
+    ]
+    assert out["focusedAfterRight"] is True

@@ -52,7 +52,7 @@ Game #038 is no outlier. Separating all 22 models across upfront screening, live
 | [DeepSeek-V4.1-Flash-1214](/models/deepseek-v4.1-flash-1214) | `#8` | `+$338.4k` | `+51.9pp` | `27.6%` | `24 / 101` | 3.7x recall jump over the 1017 release |
 | [GPT-6.3-Astra](/models/gpt-6.3-astra) | `#9` | `+$306.5k` | `+56.9pp` | `36.4%` | `42 / 141` | #1 loss-cut precision (`88.0%`), dragged down by aggressive intake |
 | [Qwen4-35B-A3B](/models/qwen4-35b-a3b) | `#15` | `+$216.9k` | `+32.9pp` | `3.4%` | `0 / 25` | Zero early exits across all 64 games |
-| [Gemini Decision 1](/models/gemini-decision-1-dm) | `#17` | `-$64.1k` | `+35.8pp` | `28.1%` | `643 / 38` | Hyperactive exiting; overall precision only `7.3%` |
+| [Gemini Decision 1](/models/gemini-decision-1-dm) | `#18` | `-$64.1k` | `+35.8pp` | `28.1%` | `643 / 38` | Hyperactive exiting; overall precision only `7.3%` |
 
 Four distinct diagnosis-to-action failure profiles stand out immediately.
 

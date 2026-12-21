@@ -1726,3 +1726,107 @@ def test_openrouter_host_check_hardening_and_cli_preflight_isolation(
         "openai", base_url="https://openrouter.ai./api/v1"
     )
     assert key_legit_dot == "sk-or-secret-key"
+
+
+def test_redact_http_error_text_covers_extended_provider_tokens_typesafe_and_pem_blocks() -> (
+    None
+):
+    """L8 #3: redact_http_error_text and read_http_error_detail must scrub extended provider tokens,
+    TYPESAFE_API_KEY assignments, and complete or truncated PEM/PGP private key blocks."""
+    tokens = [
+        "hf_abcdefghijklmnopqrstuvwxyz1234",
+        "pplx-1234567890abcdefghijklmnop",
+        "xai-1234567890abcdefghijklmnop",
+        "gsk_1234567890abcdefghijklmnop",
+        "ASIAIOSFODNN7EXAMPLE",
+        "xoxb-1234567890-abcdef123456",
+        "xoxp-9876543210-fedcba654321",
+        "xoxa-1111111111-aaaaaa111111",
+        "xoxr-2222222222-bbbbbb222222",
+        "xoxs-3333333333-cccccc333333",
+        "sk_live_0123456789abcdef012345",
+        "pk_test_0123456789abcdef012345",
+        "rk_live_0123456789abcdef012345",
+        "nvapi-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789",
+        "glpat-1234567890abcdefghij",
+        "gloas-1234567890abcdefghij",
+        "glrt-t1_1234567890abcdefghij",
+        "gldt-1234567890abcdefghij",
+        "glcbt-64_1234567890abcdefghij",
+        "glft-1234567890abcdefghij",
+        "glsoat-1234567890abcdefghij",
+        "glptt-1234567890abcdef1234567890abcdef",
+    ]
+    for tok in tokens:
+        msg = f"Upstream rejected credential {tok} for request_id=req_123"
+        redacted = redact_http_error_text(msg)
+        assert tok not in redacted
+        assert (
+            redacted == "Upstream rejected credential REDACTED for request_id=req_123"
+        )
+
+    # TYPESAFE_API_KEY in bare, single/double-quoted, and JSON forms
+    ts_secret = "ts_super_secret_token_98765"
+    for raw_ts in (
+        f"env TYPESAFE_API_KEY={ts_secret} failed",
+        f'env TYPESAFE_API_KEY="{ts_secret}" failed',
+        f"env TYPESAFE_API_KEY='{ts_secret}' failed",
+        json.dumps({"TYPESAFE_API_KEY": ts_secret, "error": "unauthorized"}),
+    ):
+        cleaned = redact_http_error_text(raw_ts)
+        assert ts_secret not in cleaned
+        assert "REDACTED" in cleaned
+        if raw_ts.startswith("{"):
+            parsed = json.loads(cleaned)
+            assert parsed["TYPESAFE_API_KEY"] == "REDACTED"
+            assert parsed["error"] == "unauthorized"
+
+    # Complete multiline PEM, PGP private key block, JSON-escaped PEM, and truncated PEM
+    # (constructed dynamically so synthetic fixtures do not trip detect-private-key hooks)
+    pem_begin = "-----BEGIN "
+    pem_end = "-----END "
+    rsa_pem = (
+        f"{pem_begin}RSA PRIVATE KEY-----\n"
+        "MIIEpAIBAAKCAQEAtestSecretKeyBody12345\n"
+        f"{pem_end}RSA PRIVATE KEY-----"
+    )
+    pgp_pem = (
+        f"{pem_begin}PGP PRIVATE KEY BLOCK-----\n"
+        "lQOYBGtestPgpSecretBody67890\n"
+        f"{pem_end}PGP PRIVATE KEY BLOCK-----"
+    )
+    trunc_pem = (
+        f"{pem_begin}OPENSSH PRIVATE KEY-----\n"
+        "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ"
+    )
+    json_escaped_pem = json.dumps({"error": rsa_pem, "status": 401})
+
+    for pem_sample, secret_fragment in (
+        (f"bad cert: {rsa_pem} (status 401)", "MIIEpAIBAAKCAQEAtestSecretKeyBody12345"),
+        (f"pgp: {pgp_pem} done", "lQOYBGtestPgpSecretBody67890"),
+        (f"truncated: {trunc_pem}", "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ"),
+        (json_escaped_pem, "MIIEpAIBAAKCAQEAtestSecretKeyBody12345"),
+    ):
+        redacted_pem = redact_http_error_text(pem_sample)
+        assert secret_fragment not in redacted_pem
+        assert "PRIVATE KEY" not in redacted_pem
+        assert "REDACTED" in redacted_pem
+        if pem_sample.startswith("{"):
+            parsed_pem = json.loads(redacted_pem)
+            assert parsed_pem["error"] == "REDACTED"
+            assert parsed_pem["status"] == 401
+
+    # Also verify read_http_error_detail redacts extended tokens before truncation
+    spanning_tok = "nvapi-SpanningBoundarySecretKey0123456789abcd"
+    body = ("X" * 490) + " " + spanning_tok + " tail"
+    exc = urllib.error.HTTPError(
+        "https://api.example.com/v1/chat",
+        401,
+        "Unauthorized",
+        hdrs=None,
+        fp=io.BytesIO(body.encode("utf-8")),
+    )
+    detail = read_http_error_detail(exc, max_chars=500)
+    assert len(detail) <= 500
+    assert "nvapi-" not in detail
+    assert "SpanningBoundary" not in detail

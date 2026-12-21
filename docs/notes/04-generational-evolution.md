@@ -31,8 +31,8 @@ featured_models: gemini-decision-2-dm, gemini-decision-1-dm, clef-2-dm, clef-fla
 | :--- | ---: | :---: | ---: | ---: | :--- |
 | [Gemini Decision 1](../models/gemini-decision-1-dm.html) → [Decision 2](../models/gemini-decision-2-dm.html) | **`+$306.8k`** | `55–9` | `< 0.0001` / `< 0.0001` | `+35.8pp → +65.2pp` | 砍掉 84% 误杀退单 + 拉满一手查档与选择性 |
 | [Clef Flash](../models/clef-flash-dm.html) → [Clef 2](../models/clef-2-dm.html) | **`+$248.4k`** | `50–14` | `< 0.0001` / `< 0.0001` | `+35.9pp → +36.0pp` | 选择性原地踏步，但止损精度翻了近五倍 |
-| [Qwen-Max (非推理)](../models/qwen-max.html) → [Qwen4-35B-A3B](../models/qwen4-35b-a3b.html) | **`+$237.7k`** | `50–14` | `0.000001` / `0.00008` | `+41.2pp → +32.9pp` | 戒掉二手点评与乱买备份，建立一手查档纪律 |
-| [Qwen4-35B-A3B](../models/qwen4-35b-a3b.html) → [Qwen4-Max](../models/qwen4-max.html) | **`+$169.5k`** | `45–19` | `0.000024` / `0.0013` | `+32.9pp → +48.2pp` | 从零退单进化到 42% 主动止损 |
+| [Qwen-Max (非推理)](../models/qwen-max.html) → [Qwen4-35B-A3B](../models/qwen4-35b-a3b.html) | **`+$237.7k`** | `50–14` | `< 0.0001` / `0.00005` | `+41.2pp → +32.9pp` | 戒掉二手点评与乱买备份，建立一手查档纪律 |
+| [Qwen4-35B-A3B](../models/qwen4-35b-a3b.html) → [Qwen4-Max](../models/qwen4-max.html) | **`+$169.5k`** | `45–19` | `0.000012` / `0.0013` | `+32.9pp → +48.2pp` | 从零退单进化到 42% 主动止损 |
 | [Jev-1.13.0](../models/jev-1.13.0-dm.html) → [Jev-1.14.0](../models/jev-1.14.0-dm.html) | **`+$104.1k`** | `46–18` | `< 0.0001` / `< 0.0001` | `+1.7pp → +7.1pp` | 仅 0.01 小版本迭代，显著放宽过度拒签 |
 | [Drex Max Finance](../models/drex-max-finance-dm.html) → [Drex Max V2](../models/drex-max-v2-dm.html) | `+$43.5k` | `38–26` | `0.078` / `1.000` (NS) | `+61.2pp → +66.1pp` | 两层穿透显著跃升 `+$82.4k`，总分点估计上升但全量未达 `p<0.05` |
 | [DeepSeek-1017](../models/deepseek-v4.1-flash-isoquant.html) → [1214](../models/deepseek-v4.1-flash-1214.html) | `-$14.9k` | `32–32` | `0.702` / `1.000` (NS) | `+50.1pp → +51.9pp` | 总分打平，但内部换成了高止损、低复查策略 |

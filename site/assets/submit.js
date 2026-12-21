@@ -2,6 +2,13 @@
 (function () {
   const { esc, loadJSON, withDataLoader, initSegmentedControl, syncScrollableRegions, announceLive } = window.SPOF;
   const isZh = () => window.SPOF_I18N && window.SPOF_I18N.getLang() === "zh";
+  const t = (key, fallback) => {
+    if (window.SPOF_I18N && typeof window.SPOF_I18N.t === "function") {
+      const val = window.SPOF_I18N.t(key, fallback);
+      if (val && val !== key) return val;
+    }
+    return fallback;
+  };
 
   const COMMAND_TABS = {
     setup: {
@@ -32,6 +39,7 @@
       commands: {
         smoke: "spof-bench --pack mini --groups base --provider openai --model your-model",
         primary: "spof-bench --pack core --groups base --provider openai --model your-model --workers 8",
+        resume: "spof-bench --pack core --groups base --provider openai --model your-model --resume",
       },
     },
     dm: {
@@ -43,10 +51,13 @@
         openrouter:
           "spof-bench-dm --provider openrouter --model perplexity/pplx-decider-v1.2 --interactive --pack core --groups base --workers 8",
         jev: "spof-bench-dm --provider jev --model jev-latest --interactive --pack core --groups base --workers 8",
+        resume:
+          "spof-bench-dm --provider openrouter --model perplexity/pplx-decider-v1.2 --interactive --pack core --groups base --resume",
       },
       noteKeys: {
         openrouter: "sub.optC.prereq.openrouter",
         jev: "sub.optC.prereq.jev",
+        resume: "sub.optC.prereq.openrouter",
       },
     },
     verify: {
@@ -59,10 +70,13 @@
           "spof-bench-verify --pack core --eval logs/<run>/eval_<run>.json --strict-submission --export-submission results/submissions/<model>.submission.json",
         inspect:
           "spof-bench-verify --pack core --eval logs/<run>.eval --strict-submission --export-submission results/submissions/<model>.submission.json",
+        report:
+          "spof-bench-report diff logs/<run>/eval_<run>.json results/submissions/gemini-4-neon.submission.json",
       },
       noteKeys: {
         native: "sub.ver.note.native",
         inspect: "sub.ver.note.inspect",
+        report: "sub.resumeNote",
       },
     },
   };
@@ -146,20 +160,101 @@
       };
       Array.from(profSel.options).forEach((o) => { if (map[o.value]) o.textContent = map[o.value]; });
     }
+    const currSel = document.getElementById("est-currency");
+    if (currSel) {
+      const map = {
+        "¥": t("est.currRmb", zh ? "人民币 (¥)" : "RMB (¥)"),
+        "$": t("est.currUsd", zh ? "美元 ($)" : "USD ($)"),
+      };
+      Array.from(currSel.options || []).forEach((o) => { if (map[o.value]) o.textContent = map[o.value]; });
+    }
   }
 
-  function calc(announce = false) {
+  let activePresetKey = null;
+
+  function setActivePreset(presetKey) {
+    activePresetKey = presetKey || null;
+    if (typeof document.querySelectorAll !== "function") return;
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
+      const isMatch = Boolean(activePresetKey && btn.getAttribute("data-preset") === activePresetKey);
+      if (btn.classList && typeof btn.classList.toggle === "function") {
+        btn.classList.toggle("active", isMatch);
+      }
+      if (typeof btn.setAttribute === "function") {
+        btn.setAttribute("aria-pressed", isMatch ? "true" : "false");
+      }
+    });
+  }
+
+  function inputsMatchPreset(presetKey) {
+    const p = presetKey ? PRESETS[presetKey] : null;
+    if (!p) return false;
+    const curr = document.getElementById("est-currency")?.value;
+    const prof = document.getElementById("est-profile")?.value;
+    const pIn = Number.parseFloat(document.getElementById("est-in")?.value ?? "");
+    const pCache = Number.parseFloat(document.getElementById("est-cache")?.value ?? "");
+    const pOut = Number.parseFloat(document.getElementById("est-out")?.value ?? "");
+    if (curr !== p.curr || prof !== p.prof) return false;
+    if (!Number.isFinite(pIn) || !Number.isFinite(pCache) || !Number.isFinite(pOut)) return false;
+    return (
+      Math.abs(pIn - p.pIn) < 1e-6 &&
+      Math.abs(pCache - p.pCache) < 1e-6 &&
+      Math.abs(pOut - p.pOut) < 1e-6
+    );
+  }
+
+  function detectMatchingPreset() {
+    for (const key of Object.keys(PRESETS)) {
+      if (inputsMatchPreset(key)) return key;
+    }
+    return null;
+  }
+
+  function clearPresetIfDiverged() {
+    if (activePresetKey && !inputsMatchPreset(activePresetKey)) {
+      setActivePreset(null);
+    }
+  }
+
+  function updateValidationHint(pIn, pCache, zh) {
+    const hintEl = document.getElementById("est-validation-hint");
+    if (!hintEl) return;
+    if (pCache > pIn) {
+      hintEl.textContent = t(
+        "est.warnCacheGtIn",
+        zh
+          ? "缓存单价高于输入单价，请核对服务商定价。"
+          : "Cache price exceeds input price; check provider pricing."
+      );
+      hintEl.hidden = false;
+      if (typeof hintEl.removeAttribute === "function") hintEl.removeAttribute("hidden");
+    } else {
+      hintEl.textContent = "";
+      hintEl.hidden = true;
+      if (typeof hintEl.setAttribute === "function") hintEl.setAttribute("hidden", "");
+    }
+  }
+
+  function parseNonNegNumber(raw) {
+    const v = Number.parseFloat(raw ?? "0");
+    return Number.isFinite(v) ? Math.max(0, v) : 0;
+  }
+
+  function calc(announce = false, statusPrefix = "") {
     const zh = isZh();
     const packKey = document.getElementById("est-pack")?.value || "base_64";
     const profKey = document.getElementById("est-profile")?.value || "reasoning_flagship";
     const curr = document.getElementById("est-currency")?.value || "¥";
-    const pIn = Math.max(0, parseFloat(document.getElementById("est-in")?.value || "0"));
-    const pCache = Math.max(0, parseFloat(document.getElementById("est-cache")?.value || "0"));
-    const pOut = Math.max(0, parseFloat(document.getElementById("est-out")?.value || "0"));
-    const hitPct = Math.max(0, Math.min(95, parseFloat(document.getElementById("est-hit")?.value || "64")));
+    const pIn = parseNonNegNumber(document.getElementById("est-in")?.value);
+    const pCache = parseNonNegNumber(document.getElementById("est-cache")?.value);
+    const pOut = parseNonNegNumber(document.getElementById("est-out")?.value);
+    const rawHit = Number.parseFloat(document.getElementById("est-hit")?.value ?? "64");
+    const hitPct = Number.isFinite(rawHit) ? Math.max(0, Math.min(95, rawHit)) : 0;
 
-    const n = PACK_SIZES[packKey].n;
-    const pr = PROFILES[profKey];
+    updateValidationHint(pIn, pCache, zh);
+
+    const n = (PACK_SIZES[packKey] || PACK_SIZES.base_64).n;
+    const pr = PROFILES[profKey] || PROFILES.reasoning_flagship;
     const totPromptM = n * pr.promptPerItem;
     const cachedM = totPromptM * (hitPct / 100);
     const uncachedM = totPromptM - cachedM;
@@ -202,12 +297,10 @@
         </div>
       </div>`;
     if (announce && typeof announceLive === "function") {
-      announceLive(
-        "submit-live-status",
-        zh
-          ? `预估总花费 ${curr}${total.toFixed(2)}（共 ${n} 局，每局 ${curr}${(total / n).toFixed(2)}，缓存省下 ${curr}${saved.toFixed(2)}）。`
-          : `Estimated spend ${curr}${total.toFixed(2)} across ${n} games (${curr}${(total / n).toFixed(2)} per game, saving ${curr}${saved.toFixed(2)} with cache).`
-      );
+      const estMsg = zh
+        ? `预估总花费 ${curr}${total.toFixed(2)}（共 ${n} 局，每局 ${curr}${(total / n).toFixed(2)}，缓存省下 ${curr}${saved.toFixed(2)}）。`
+        : `Estimated spend ${curr}${total.toFixed(2)} across ${n} games (${curr}${(total / n).toFixed(2)} per game, saving ${curr}${saved.toFixed(2)} with cache).`;
+      announceLive("submit-live-status", statusPrefix ? `${statusPrefix} ${estMsg}` : estMsg);
     }
   }
 
@@ -270,25 +363,51 @@
     if (estimatorBound) return;
     estimatorBound = true;
 
+    const presetClearIds = new Set(["est-in", "est-cache", "est-out", "est-currency", "est-profile"]);
     const ids = ["est-pack", "est-profile", "est-currency", "est-in", "est-cache", "est-out", "est-hit"];
     ids.forEach((id) => {
-      document.getElementById(id)?.addEventListener("input", () => calc(true));
-      document.getElementById(id)?.addEventListener("change", () => calc(true));
+      const el = document.getElementById(id);
+      if (!el) return;
+      const handler = () => {
+        let statusPrefix = "";
+        if (id === "est-profile") {
+          const pr = PROFILES[el.value];
+          if (pr) {
+            const hitEl = document.getElementById("est-hit");
+            if (hitEl) hitEl.value = String(pr.cacheDefault);
+            const zh = isZh();
+            statusPrefix = t(
+              "est.profileSynced",
+              zh ? "已将缓存命中率同步为该档位默认值。" : "Updated cache hit rate to profile default."
+            );
+          }
+        }
+        if (presetClearIds.has(id)) {
+          clearPresetIfDiverged();
+        }
+        calc(true, statusPrefix);
+      };
+      el.addEventListener("input", handler);
+      el.addEventListener("change", handler);
     });
 
     document.querySelectorAll("[data-preset]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const p = PRESETS[btn.getAttribute("data-preset")];
+        const presetKey = btn.getAttribute("data-preset");
+        const p = PRESETS[presetKey];
         if (!p) return;
         document.getElementById("est-currency").value = p.curr;
-        document.getElementById("est-in").value = p.pIn;
-        document.getElementById("est-cache").value = p.pCache;
-        document.getElementById("est-out").value = p.pOut;
+        document.getElementById("est-in").value = String(p.pIn);
+        document.getElementById("est-cache").value = String(p.pCache);
+        document.getElementById("est-out").value = String(p.pOut);
         document.getElementById("est-profile").value = p.prof;
-        document.getElementById("est-hit").value = PROFILES[p.prof].cacheDefault;
+        document.getElementById("est-hit").value = String(PROFILES[p.prof].cacheDefault);
+        setActivePreset(presetKey);
         calc(true);
       });
     });
+
+    setActivePreset(detectMatchingPreset());
 
     window.addEventListener("spof:langchange", () => {
       syncSelectLabels();

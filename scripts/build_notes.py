@@ -446,12 +446,18 @@ def load_notes(notes_src_dir: Path = Path("docs/notes")) -> list[dict[str, Any]]
     en_dir = notes_src_dir / "en"
     repo_root = Path(__file__).resolve().parents[1]
 
+    notes_root_resolved = notes_src_dir.resolve()
+
     def _rel_source_posix(p: Path) -> str:
         resolved = p.resolve()
         try:
             return resolved.relative_to(repo_root).as_posix()
         except ValueError:
-            return p.as_posix()
+            pass
+        try:
+            return resolved.relative_to(notes_root_resolved).as_posix()
+        except ValueError:
+            return p.name
 
     records: list[dict[str, Any]] = []
     for md_path in sorted(notes_src_dir.glob("*.md")):

@@ -149,13 +149,13 @@
     },
     {
       "id": "screening_vs_defense",
-      "pill_cls": "pill-purple",
+      "pill_cls": "pill-red",
       "pill_en": "02 · Screening vs. action",
       "pill_zh": "02 · 事前甄别 vs 履约止损",
-      "title_en": "Strong pre-sign screening, conservative active defense",
-      "title_zh": "事前甄别突出，在手止损偏保守",
-      "body_en": "Ranks #13 of 22 in Backup Selectivity and #22 of 22 in Active Loss-Cut Recall, versus #17 in Net Gain. Primary filings account for 13.0% of all checks.",
-      "body_zh": "在 22 款模型中，事前选择性排第 13、主动止损排第 22，总净收益排第 17。全部查档中有 13.0% 投向一手供应商与中转文档。",
+      "title_en": "Below-median screening, minimal loss cutting, negative net gain",
+      "title_zh": "事前甄别低于中位、在手止损垫底且净收益为负",
+      "body_en": "Ranks #13 of 22 in Backup Selectivity and #22 of 22 in Active Loss-Cut Recall, versus #17 in Net Gain. Primary filings account for 13.0% of all checks. Combined active intervention precision is 6.6% across 136 exits/backups.",
+      "body_zh": "在 22 款模型中，事前选择性排第 13、主动止损排第 22，总净收益排第 17。全部查档中有 13.0% 投向一手供应商与中转文档。在手干预共 136 次，综合命中精度仅 6.6%。",
       "metrics": {
         "selectivity_rank": 13,
         "active_recall_rank": 22,

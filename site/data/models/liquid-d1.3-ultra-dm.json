@@ -309,8 +309,8 @@
       "pill_zh": "03 · 信息红利与上下文干扰",
       "title_en": "Significant full-context information rent",
       "title_zh": "显著的正向全量信息红利",
-      "body_en": "Full-context disclosure adds +$144.1k across all 64 games (p = <0.0001). On 2-Hop games, full context leads budgeted probing by +$182.6k.",
-      "body_zh": "全量披露在全部 64 局带来 +$144.1k 增益（p = <0.0001）。在两层穿透上，全量直读领先按需查档 +$182.6k。",
+      "body_en": "Full-context disclosure adds +$144.1k across all 64 games (p < 0.0001). On 2-Hop games, full context leads budgeted probing by +$182.6k.",
+      "body_zh": "全量披露在全部 64 局带来 +$144.1k 增益（p < 0.0001）。在两层穿透上，全量直读领先按需查档 +$182.6k。",
       "metrics": {
         "full_ctx_delta_v": 388.53,
         "full_ctx_d3_delta_v": 373.17,

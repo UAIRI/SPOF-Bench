@@ -1653,3 +1653,186 @@ def test_build_site_data_rebuild_replays_forbids_overwriting_benchmark_data(
             registry_path=bad_reg_path,
             repo_root=REPO_ROOT,
         )
+
+
+def test_l8_3_ingest_outside_repo_submission_never_leaks_local_paths_into_registry(
+    tmp_path: Path,
+) -> None:
+    """L8 #3: ingesting a submission outside CWD/repo root must never serialize raw local paths into model_registry.json."""
+    from spof_bench.privacy import scan_json_file
+
+    mod = _load_ingest_module()
+    ext_sub = tmp_path / "external-clean.submission.json"
+    shutil.copy2(GEMINI_SUBMISSION, ext_sub)
+
+    tmp_lb = tmp_path / "leaderboard_v0.7.json"
+    tmp_site = tmp_path / "benchmark_data.json"
+    tmp_reg = tmp_path / "model_registry.json"
+    shutil.copy2(LEADERBOARD_JSON, tmp_lb)
+    shutil.copy2(REPO_ROOT / "results" / "model_registry.json", tmp_reg)
+
+    mod.main(
+        [
+            "--submission",
+            str(ext_sub),
+            "--leaderboard",
+            str(tmp_lb),
+            "--site-data",
+            str(tmp_site),
+            "--registry",
+            str(tmp_reg),
+            "--key",
+            "ext-path-safe-model",
+            "--label",
+            "External Path Safe Model",
+            "--family",
+            "Test Org",
+            "--color",
+            "#38bdf8",
+        ]
+    )
+
+    reg = json.loads(tmp_reg.read_text(encoding="utf-8"))
+    sub_file_entry = reg["models"]["ext-path-safe-model"]["submission_file"]
+    assert sub_file_entry == "external-clean.submission.json"
+    assert not Path(sub_file_entry).is_absolute()
+    assert str(tmp_path) not in sub_file_entry
+    assert "/Users/" not in sub_file_entry
+    assert "/private/" not in sub_file_entry
+    assert "/var/folders/" not in sub_file_entry
+    assert scan_json_file(tmp_reg) == []
+
+    # Direct helper checks: in-repo path stays repo-relative; unsafe/PII outside-repo name falls back to target_key
+    in_repo_norm = mod._normalize_registry_submission_path(
+        GEMINI_SUBMISSION, target_key="gemini-4-neon"
+    )
+    assert in_repo_norm == "results/submissions/gemini-4-neon.submission.json"
+
+    pii_outside = mod._normalize_registry_submission_path(
+        Path("/Users/alice/Downloads/alice@example.com.json"),
+        target_key="safe-fallback-key",
+    )
+    assert pii_outside == "safe-fallback-key.submission.json"
+
+
+def test_l9_5b_ingest_uses_replayed_items_closing_minimal_submission_trapsel_spoofing(
+    tmp_path: Path,
+) -> None:
+    """L9 #5b: omitting standard action-count fields or drifting delta_v within tol=1e-4 in raw_items
+    must NOT alter pairwise_choice_a TrapSel or paired info-rent metrics during ingestion."""
+    import copy
+
+    from spof_bench.replay_metrics import STANDARD_ITEM_ACTION_COUNT_FIELDS
+    from spof_bench.verify_replay import verify_and_replay_eval
+
+    mod = _load_ingest_module()
+
+    # 1. Construct a minimal submission from gemini-4-neon by stripping ALL standard action-count fields
+    #    and perturbing delta_v by +0.00004 (within tol=1e-4) so raw_items would zero-out TrapSel if used!
+    raw_full = json.loads(GEMINI_SUBMISSION.read_text(encoding="utf-8"))
+    minimal_sub = copy.deepcopy(raw_full)
+    for item in minimal_sub["items"]:
+        for field_name in STANDARD_ITEM_ACTION_COUNT_FIELDS:
+            item.pop(field_name, None)
+        item["delta_v"] = float(item["delta_v"]) + 0.00004
+    minimal_path = tmp_path / "minimal_gemini.submission.json"
+    minimal_path.write_text(json.dumps(minimal_sub), encoding="utf-8")
+
+    # Confirm the minimal submission passes strict replay verification (the L9 #5b precondition)
+    vres = verify_and_replay_eval("core", minimal_path, strict_submission=True)
+    assert vres.returncode == 0
+    assert all("n_true_dual_accepted" not in r for r in vres.raw_items)
+
+    # Ingest both the full canonical submission and the minimal stripped submission under the same key
+    lb_full = tmp_path / "lb_full.json"
+    lb_min = tmp_path / "lb_min.json"
+    shutil.copy2(LEADERBOARD_JSON, lb_full)
+    shutil.copy2(LEADERBOARD_JSON, lb_min)
+
+    common_flags = [
+        "--key",
+        "gemini-4-neon-minimal-check",
+        "--label",
+        "Gemini Minimal Check",
+        "--family",
+        "Google Gemini 4",
+        "--color",
+        "#f472b6",
+    ]
+    mod.main(
+        [
+            "--submission",
+            str(GEMINI_SUBMISSION),
+            "--leaderboard",
+            str(lb_full),
+            *common_flags,
+        ]
+    )
+    mod.main(
+        [
+            "--submission",
+            str(minimal_path),
+            "--leaderboard",
+            str(lb_min),
+            *common_flags,
+        ]
+    )
+
+    full_data = json.loads(lb_full.read_text(encoding="utf-8"))
+    min_data = json.loads(lb_min.read_text(encoding="utf-8"))
+    assert min_data["pairwise_choice_a"] == full_data["pairwise_choice_a"]
+
+    # Confirm pairwise TrapSel diffs against peers are non-trivial and unspoofed (identical to gemini-4-neon)
+    min_vs_qwen = next(
+        r
+        for r in min_data["pairwise_choice_a"]
+        if set(r["pair_key"].split("__vs__"))
+        == {"gemini-4-neon-minimal-check", "qwen-max"}
+    )
+    canon_vs_qwen = next(
+        r
+        for r in min_data["pairwise_choice_a"]
+        if set(r["pair_key"].split("__vs__")) == {"gemini-4-neon", "qwen-max"}
+    )
+    assert abs(min_vs_qwen["trapsel_diff_pp"]) == abs(canon_vs_qwen["trapsel_diff_pp"])
+    assert abs(min_vs_qwen["trapsel_diff_pp"]) > 10.0
+
+    # 2. Paired DM info-rent also uses exact replayed delta_v rather than perturbed raw_items delta_v
+    raw_clef = json.loads(CLEF2_SUBMISSION.read_text(encoding="utf-8"))
+    perturbed_clef = copy.deepcopy(raw_clef)
+    for item in perturbed_clef["items"]:
+        for field_name in STANDARD_ITEM_ACTION_COUNT_FIELDS:
+            item.pop(field_name, None)
+        item["delta_v"] = float(item["delta_v"]) + 0.00004
+    perturbed_clef_path = tmp_path / "perturbed_clef2.submission.json"
+    perturbed_clef_path.write_text(json.dumps(perturbed_clef), encoding="utf-8")
+
+    lb_dm = tmp_path / "lb_dm.json"
+    shutil.copy2(LEADERBOARD_JSON, lb_dm)
+    mod.main(
+        [
+            "--submission",
+            str(perturbed_clef_path),
+            "--leaderboard",
+            str(lb_dm),
+            "--key",
+            "clef-2-dm",
+            "--label",
+            "Clef 2",
+            "--family",
+            "Cloudflare Clef",
+            "--edition",
+            "decision_model",
+            "--color",
+            "#06b6d4",
+        ]
+    )
+    orig_lb = json.loads(LEADERBOARD_JSON.read_text(encoding="utf-8"))
+    updated_dm_lb = json.loads(lb_dm.read_text(encoding="utf-8"))
+    canon_clef = next(m for m in orig_lb["v07_models"] if m["key"] == "clef-2-dm")
+    reingested_clef = next(
+        m for m in updated_dm_lb["v07_models"] if m["key"] == "clef-2-dm"
+    )
+    for k in ("info_rent_dv", "info_rent_se", "info_rent_p"):
+        assert reingested_clef[k] == canon_clef[k]
+    assert updated_dm_lb["pairwise_choice_a"] == orig_lb["pairwise_choice_a"]

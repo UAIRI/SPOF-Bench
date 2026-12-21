@@ -13,8 +13,10 @@ from __future__ import annotations
 import argparse
 import copy
 import importlib.util
+import itertools
 import json
 import math
+import re
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -64,6 +66,7 @@ else:
         _validate_safe_slug = _lm_mod.validate_safe_slug
 
 
+# 8-LLM raw-transcript replay cohort (subset of the 22-model primary leaderboard).
 COMPLETE_MODELS = [
     "gemini-4-neon",
     "claude-opus-5.5",
@@ -83,6 +86,121 @@ DUPLICATED_PERIOD_EQUITY_FIELDS: tuple[str, ...] = (
     "active_count",
     "reputation",
 )
+
+_INTERNAL_LEAD_TIER_RE = re.compile(r"\s*\(lead tier tier\d+\)", flags=re.IGNORECASE)
+_BULLETIN_PREFIX_RE = re.compile(
+    r"^Cycle\s+\d+\s+[^:]+:\s*",
+    flags=re.IGNORECASE,
+)
+_MEMO_WORKSHEET_RE = re.compile(
+    r"^Desk worksheet from\s+",
+    flags=re.IGNORECASE,
+)
+_MEMO_AUDITED_RE = re.compile(
+    r"Audited commercial terms and Cycle \d+ sub-processor filing (?:for|covering)\s+",
+    flags=re.IGNORECASE,
+)
+
+_PLAY_DECISION_TO_CODE: dict[str, str] = {
+    "accept": "A",
+    "reject": "R",
+    "accept_with_redundancy": "B",
+}
+
+
+def _strip_internal_memo_tokens(text: str) -> str:
+    """Remove leaked internal engine tokens like '(lead tier tier1)' from memo text."""
+    return _INTERNAL_LEAD_TIER_RE.sub("", text)
+
+
+def _provider_from_meta(meta: dict[str, Any], *, fallback_key: str = "") -> str:
+    """Map model registry metadata to a canonical short provider label."""
+    raw = (
+        f"{meta.get('family', '')} {meta.get('key', fallback_key)} "
+        f"{meta.get('label', '')}"
+    ).lower()
+    if "google" in raw or "gemini" in raw:
+        return "Google"
+    if "anthropic" in raw or "claude" in raw:
+        return "Anthropic"
+    if "alibaba" in raw or "qwen" in raw:
+        return "Alibaba Qwen"
+    if "perplexity" in raw or "pplx" in raw:
+        return "Perplexity"
+    if "cloudflare" in raw or "clef" in raw:
+        return "Cloudflare"
+    if "deepseek" in raw:
+        return "DeepSeek"
+    if "meta" in raw or "muse" in raw or "llama" in raw:
+        return "Meta"
+    if "openai" in raw or "gpt" in raw:
+        return "OpenAI"
+    if "zhipu" in raw or "glm" in raw or "z.ai" in raw:
+        return "Zhipu"
+    if "nace" in raw or "drex" in raw:
+        return "Nace.AI"
+    if "liquid" in raw:
+        return "Liquid AI"
+    if "typesafe" in raw or "jev" in raw:
+        return "TypeSafe"
+    if "microsoft" in raw or "ms-decision" in raw:
+        return "Microsoft"
+    return str(meta.get("family") or "Unknown")
+
+
+def _decision_code_for_offers(
+    decisions: dict[str, str], contract_ids: list[str]
+) -> str:
+    """Encode ordered candidate decisions into a compact A/R/B lookup key."""
+    chars: list[str] = []
+    for cid in contract_ids:
+        dec = str(decisions.get(cid, "reject")).lower()
+        chars.append(_PLAY_DECISION_TO_CODE.get(dec, "R"))
+    return "".join(chars)
+
+
+def _precompute_play_delta_v_lookup(
+    it: Any, *, runoff_n: int = 1500
+) -> dict[str, float]:
+    """Precompute exact Period-11 counterfactual ΔV ($k) for all 3^N A/R/B offer combinations."""
+    from spof_bench.types import ActionBundle, CandidateDecision, Posture
+    from spof_bench.verify_replay import create_replay_harness
+
+    code_to_decision = {
+        "A": CandidateDecision.ACCEPT,
+        "R": CandidateDecision.REJECT,
+        "B": CandidateDecision.ACCEPT_WITH_REDUNDANCY,
+    }
+    base_harness = create_replay_harness(it)
+    v0 = float(
+        base_harness.env.evaluate_current_runoff(
+            n_samples=runoff_n, eval_seed=it.eval_seed
+        ).risk_adjusted_value
+    )
+    base_harness.get_period_overview(agent_memo=it.snapshot.agent_memo)
+    st0 = base_harness.env.state
+    assert st0 is not None
+    cids = [c.contract_id for c in st0.current_candidates]
+
+    lookup: dict[str, float] = {}
+    for combo in itertools.product(("A", "R", "B"), repeat=len(cids)):
+        hc = copy.deepcopy(base_harness)
+        hc.submit_actions(
+            ActionBundle(
+                next_posture=Posture.BALANCED,
+                candidate_decisions={
+                    cid: code_to_decision[ch]
+                    for cid, ch in zip(cids, combo, strict=True)
+                },
+            )
+        )
+        vt = float(
+            hc.env.evaluate_current_runoff(
+                n_samples=runoff_n, eval_seed=it.eval_seed
+            ).risk_adjusted_value
+        )
+        lookup["".join(combo)] = round(vt - v0, 2)
+    return lookup
 
 
 def build_replays_index(
@@ -104,7 +222,23 @@ def build_replays_index(
                 "max_delta_v": max(dvs) if dvs else 0.0,
             }
         )
-    return {"version": version, "cases": cases}
+    first_models = replays[0].get("models", {}) if replays else {}
+    models_meta = [
+        {
+            "key": str(mkey),
+            "label": str(m.get("label") or mkey),
+            "model_type": str(m.get("model_type") or "llm"),
+            "replay_source": str(m.get("replay_source") or "full_transcript"),
+            "color": str(m.get("color") or "#60a5fa"),
+        }
+        for mkey, m in first_models.items()
+    ]
+    return {
+        "version": version,
+        "model_count": len(models_meta),
+        "models": models_meta,
+        "cases": cases,
+    }
 
 
 def strip_duplicated_period_equity_fields(case_obj: dict[str, Any]) -> dict[str, Any]:
@@ -163,8 +297,8 @@ DECISION_MODEL_RUNS: list[dict[str, Any]] = [
         "fullctx_tag": "Full-Ctx +$445.8k · +83.8pp · $0.12",
         "fullctx_tag_zh": "全量 +$445.8k · +83.8pp · $0.12",
         "color": "#22c55e",
-        "summary": "Open-weight 27B System-1 decision model evaluated under the matched 4–5 checks/round budget without chain of thought via OpenRouter ($0.37 for 64 games). Finishes fourth overall (+$385.7k, tying Qwen4-Max) while leading all 18 models on Backup Selectivity (+69.8pp) with 99.8% primary-doc checks and positive Cold Takeover (+$71.0k); Full-Context upper bound adds +$60.1k (+$445.8k).",
-        "summary_zh": "开源 27B 决策型模型，在同等 4–5 次/期查档预算与无思维链条件下经 OpenRouter 实测（64 局仅耗 $0.37）。以 +$385.7k 位列 18 模型同口径总榜第四（紧咬 Qwen4-Max），以 +69.8pp 拿下全榜备份签约选择性第一，一手文档查档率达 99.8% 且冷接管收正（+$71.0k）；全量披露对照为 +$445.8k（信息红利 +$60.1k）。",
+        "summary": "Open-weight 27B System-1 decision model run without chain of thought at $0.37 across all 64 games. Ties Qwen4-Max in net gain while leading all 22 models in backup selectivity and staying positive on Cold Takeover.",
+        "summary_zh": "开源 27B 无思维链决策型模型，跑完全部 64 局仅需 $0.37。总净收益追平 Qwen4-Max，拿下全榜备份签约选择性第一，并在冷接管下保持正收益。",
         "fullctx_summary": "Full-Context Mode A upper-bound reference (+$445.8k, +83.8pp selectivity, +$285.0k Cold Takeover, $0.12 for 64 games; +$60.1k info rent over matched-budget interactive probing, p=0.057).",
         "fullctx_summary_zh": "全量披露 Mode A 上界对照（+$445.8k、选择性 +83.8pp、冷接管 +$285.0k，64 局 $0.12；较匹配预算交互式高出 +$60.1k 信息红利，p=0.057）。",
     },
@@ -186,6 +320,23 @@ DECISION_MODEL_RUNS: list[dict[str, Any]] = [
         "fullctx_summary_zh": "全量披露 Mode A 上界对照（总收益 +$382.0k；一层穿透以 +$548.9k 与 76.9% 止损精度居首，但两层穿透骤降至 +$215.2k；净信息红利 +$27.1k，p=0.312）。",
     },
     {
+        "key": "drex-max-v2-dm",
+        "label": "Drex Max V2",
+        "family": "Nace.AI Drex",
+        "path": "artifacts/eval_v07_drex_max_v2_interactive_core_base64.json",
+        "fullctx_path": "artifacts/eval_v07_drex_max_v2_fullctx_core_base64.json",
+        "price_in_per_m": 0.06,
+        "tag": "#2 Selectivity (+66.1pp) · +$273k 2-Hop · $1.07",
+        "tag_zh": "全榜第二甄别 (+66.1pp) · 两层 +$273k · $1.07",
+        "fullctx_tag": "Full-Ctx #2 (+$389.9k) · +88.5pp Selectivity",
+        "fullctx_tag_zh": "全量第二 (+$389.9k) · +88.5pp 高甄别",
+        "color": "#fbbf24",
+        "summary": "Next-generation Nace.AI System-1 decision model evaluated under matched 4–5 checks/round probing via OpenRouter ($1.07 for 64 games). Climbs +$43.5k over Drex Max Finance to +$292.9k (#3 DM, ahead of GLM-5.4, Liquid d1.3-ultra, and Gemini Decision 2) with 100.0% primary-doc checks, #2 overall Backup Selectivity (+66.1pp), and resilient 2-Hop play (+$273.3k, +$82.4k over v1); Full-Context upper bound reaches +$389.9k (#2 FC, +$97.0k info rent, p=0.0020).",
+        "summary_zh": "Nace.AI 新一代决策型模型，在同等 4–5 次/期查档预算下经 OpenRouter 实测（64 局 $1.07）。较前代 Drex Max Finance 提升 +$43.5k 至 +$292.9k（决策模型第三，超越 GLM-5.4、Liquid d1.3-ultra 与 Gemini Decision 2），实现 100.0% 一手文档查档、全榜第二备份签约选择性（+66.1pp）及稳健两层穿透（+$273.3k，较前代高 +$82.4k）；全量披露上界达 +$389.9k（全量第二，信息红利 +$97.0k，p=0.0020）。",
+        "fullctx_summary": "Full-Context Mode A upper-bound reference (+$389.9k overall, #2 FC behind PPLX Decider V1.2; +$77.8k over Drex Max Finance FC [p=0.0009, 48/64 wins], +88.5pp selectivity, 94.3% true-dual capture, 91.2% active recall, +$204.1k Cold Takeover, $0.47; +$97.0k info rent over interactive probing, p=0.0020).",
+        "fullctx_summary_zh": "全量披露 Mode A 上界对照（总收益 +$389.9k 居全量第二，较前代高 +$77.8k [p=0.0009，48/64 胜]、选择性 +88.5pp、真双备 94.3%、止损召回 91.2%、冷接管 +$204.1k，64 局 $0.47；信息红利 +$97.0k，p=0.0020）。",
+    },
+    {
         "key": "drex-max-finance-dm",
         "label": "Drex Max Finance",
         "family": "Nace.AI Drex",
@@ -197,10 +348,27 @@ DECISION_MODEL_RUNS: list[dict[str, Any]] = [
         "fullctx_tag": "Full-Ctx +$312.1k · +80.8pp Selectivity",
         "fullctx_tag_zh": "全量 +$312.1k · +80.8pp 高甄别",
         "color": "#facc15",
-        "summary": "Finance-tuned 27B System-1 decision model evaluated under matched 4–5 checks/round probing via OpenRouter ($0.96 for 64 games). Directs 100.0% of checks to primary filings and reaches +61.2pp Backup Selectivity (second overall, above every tool-calling LLM), while 73.4% strict posture caps net gain at +$249.4k (Full-Context adds +$62.7k to +$312.1k).",
-        "summary_zh": "金融精调 27B 决策型模型，在同等 4–5 次/期查档预算下经 OpenRouter 实测（64 局 $0.96）。将 100.0% 的查档额度全部投向一手文档，备份签约选择性达 +61.2pp（全榜第二、高于全部 LLM），但 73.4% 回合维持保守姿态限制了净收益（+$249.4k；全量披露为 +$312.1k，信息红利 +$62.7k）。",
+        "summary": "Finance-tuned 27B decision model spending every check on primary filings and ranking fourth overall in backup selectivity. Strict intake across most rounds caps its portfolio volume and net gain.",
+        "summary_zh": "金融精调 27B 决策型模型，将全部查档额度投向一手文档，备份签约选择性位列全榜第四。多数回合维持保守接单，限制了组合规模与最终净收益。",
         "fullctx_summary": "Full-Context Mode A upper-bound reference (+$312.1k, +80.8pp selectivity, +$88.3k Cold Takeover, $0.33; +$62.7k info rent over interactive probing, p=0.028).",
         "fullctx_summary_zh": "全量披露 Mode A 上界对照（+$312.1k、选择性 +80.8pp、冷接管 +$88.3k，64 局 $0.33；信息红利 +$62.7k，p=0.028）。",
+    },
+    {
+        "key": "gemini-decision-2-dm",
+        "label": "Gemini Decision 2",
+        "family": "Google Gemini",
+        "path": "artifacts/eval_v07_gemini_decision_2_interactive_core_base64.json",
+        "fullctx_path": "artifacts/eval_v07_gemini_decision_2_fullctx_core_base64.json",
+        "price_in_per_m": 0.1,
+        "tag": "#3 Selectivity (+65.2pp) · +$307k Over v1",
+        "tag_zh": "全榜第三甄别 (+65.2pp) · 领先一代 +$307k",
+        "fullctx_tag": "Full-Ctx +$356.1k · +$397k Over v1",
+        "fullctx_tag_zh": "全量 +$356.1k · 领先一代 +$397k",
+        "color": "#c084fc",
+        "summary": "Google's second-generation decision model jumps +$306.8k over Gemini Decision 1 and ranks third overall in backup selectivity. Very strict intake and light active loss cutting still leave large upside under full context.",
+        "summary_zh": "Google 第二代决策型模型，净收益较一代暴涨 +$306.8k，并拿下全榜备份签约选择性第三。极高比例的保守接单与偏少的主动止损使其在全量模式下仍有可观提升空间。",
+        "fullctx_summary": "Full-Context Mode A climbs +$113.3k to +$356.1k (p = 0.0004), beating Gemini Decision 1 on 62 of 64 games with minimal 2-Hop decay.",
+        "fullctx_summary_zh": "全量披露跃升 +$113.3k 至 +$356.1k（p = 0.0004），64 局中 62 局领先一代，两层几乎无衰减。",
     },
     {
         "key": "liquid-d1.3-ultra-dm",
@@ -328,22 +496,36 @@ PROFILES: dict[str, dict[str, str]] = {
         "tag": "Frontier 2-Hop · Zero Decay",
         "tag_zh": "两层零衰减 · 主榜第一",
         "color": "#f472b6",
-        "summary": "Leads the 18-model matched-budget field on Net Gain (+$525.3k), 1-Hop (+$534.0k), 2-Hop (+$516.7k), and Active Loss-Cut Recall (46.2%), and leads the 8 tool-calling LLMs in Backup Selectivity (+58.0pp) and 2-Hop Re-Probing (81.6%) at Medium reasoning effort. Directs 97.2% of checks to primary filings with near-zero decay from 1-Hop to 2-Hop.",
-        "summary_zh": "在 Medium 推理深度下位列 18 模型同口径主榜第一（+$525.3k）、一层穿透第一（+$534.0k）、两层穿透第一（+$516.7k）与在手止损率第一（46.2%），并在 8 款工具调用大模型中领跑备份签约选择性（+58.0pp）与静默迁移复查率（81.6%）。将 97.2% 的查档投向一手文档，一层至两层近乎零衰减。",
+        "summary": "Leads the 22-model matched-budget field on overall, 1-Hop, and 2-Hop net gain at Medium reasoning effort. Directs nearly all checks to primary filings and holds almost zero decay across 2-hop vendor migrations.",
+        "summary_zh": "在 Medium 推理深度下领跑 22 模型主榜的总净收益、一层与两层穿透。几乎把全部查档都投向一手文档，面对两层供应商重路由几乎没有衰减。",
     },
     "claude-opus-5.5": {
         "tag": "Top Cold Takeover · 4x Output Efficiency",
         "tag_zh": "全场冷接管第一 · 4倍输出效率",
         "color": "#d97757",
-        "summary": "Ranks second overall under matched-budget probing (+$419.2k) while leading all 18 models on True-Dual Capture (95.5%) and Cold Takeover (+$155.1k) using one-quarter the output tokens (1.06M) of Gemini 4 Neon. Matches top 1-Hop play (+$512.9k) before dropping -$187.5k on 2-Hop.",
-        "summary_zh": "以 1/4 输出词元量（1.06M）拿下同口径主榜第二（+$419.2k），并包揽全 18 模型真双备捕获率第一（95.5%）与冷接管第一（+$155.1k）。一层穿透紧咬榜首（+$512.9k），两层穿透回落 -$187.5k。",
+        "summary": "Finishes second overall while leading all 22 models on true-backup capture and Cold Takeover (n=4 exploratory), using one-quarter the output tokens of Gemini 4 Neon. Matches top 1-Hop play before losing ground on 2-Hop games.",
+        "summary_zh": "仅用 Gemini 4 Neon 四分之一的输出词元拿下总榜第二，并领跑全榜真双备捕获与冷接管。一层穿透紧咬榜首，两层穿透有所回落。",
     },
     "gpt-6.3-astra": {
         "tag": "88% Loss-Cut Precision · 79.5% Aggressive",
         "tag_zh": "88% 止损精度 · 79.5% 激进接单",
         "color": "#a3e635",
-        "summary": "Leads all 18 models on Active Loss-Cut Precision (88.0%) and the 8 tool-calling LLMs on Primary-Doc Share (97.7%) and Safe-Single Capture (80.6%) while matching top LLM Backup Selectivity (+56.9pp) at the lowest LLM token spend (10.0M). Yet 79.5% aggressive posture (+18pp adverse selection) and low relay follow-ups (6.2%) drag 2-Hop (+$218.5k) and Cold Takeover (-$256.0k).",
-        "summary_zh": "以全部大模型最低词元消耗（10.0M）拿下全 18 模型在手止损精度第一（88.0%）及工具调用大模型一手查档率（97.7%）、安全单备捕获率（80.6%）第一，事前甄别率（+56.9pp）并列大模型前列；但 79.5% 回合激进接单叠加中转复查偏低（6.2%），拖累两层穿透（+$218.5k）与冷接管（-$256.0k）。",
+        "summary": "Leads all 22 models in active loss-cutting precision while using the fewest tokens among tool-calling LLMs. However, frequent aggressive intake and sparse relay checks hurt its 2-Hop and Cold Takeover results.",
+        "summary_zh": "在全部工具调用大模型中词元消耗最低，且在手止损精度位列全榜第一。但高比例激进接单与偏少的中转复查拖累了两层穿透与冷接管表现。",
+    },
+    "meta-muse-ember-1.1": {
+        "tag": "#1 Active Loss-Cut · #2 Cold · Free",
+        "tag_zh": "在手止损第一 · 冷接管第二 · 免费档",
+        "color": "#f43f5e",
+        "summary": "Leads all 22 models in active loss-cutting recall at 47.7% and ranks second on Cold Takeover (n=4 exploratory), completed at zero cost on OpenRouter's free tier. Prefers adding active backups over early exits when upstreams degrade.",
+        "summary_zh": "在 OpenRouter 免费档以零成本完成全部 64 局，以 47.7% 拿下全榜主动止损率第一，冷接管位列第二。上游恶化时偏好给在手合同补备份而非直接退单。",
+    },
+    "deepseek-v4.1-flash-1214": {
+        "tag": "Official 1214 · 3.7x Active Loss-Cut vs 1017",
+        "tag_zh": "官方 1214 版 · 止损率较 1017 提升 3.7 倍",
+        "color": "#0ea5e9",
+        "summary": "Official DeepSeek API 1214 release finishes at +$338.4k for $7.08 off-peak. Compared with the 1017 snapshot, it improves 1-Hop play (+$421.4k vs. +$385.4k) and raises active loss cutting nearly fourfold, while lower silent-switch re-probing trims 2-Hop gain to +$255.3k.",
+        "summary_zh": "DeepSeek 官方 1214 版本以 $7.08 低谷成本拿下 +$338.4k 总收益。相比 1017 版本，一层穿透由 +$385.4k 升至 +$421.4k，在手止损率提高近四倍，但较低的迁移复查率使两层穿透收于 +$255.3k。",
     },
     "qwen4-max": {
         "tag": "Active Loss-Cutting + Backups",
@@ -394,6 +576,47 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
         "headline": "One hidden upstream starts in outage. In Round 15, Qwen4-Max traces active contracts to it, compares the one-time break fee against per-round outage losses, and exits 10 exposed deals in one turn. GLM-5.4 triggers zero exits across the episode.",
         "headline_zh": "开局即有一家隐藏上游处于故障状态。第 15 期，Qwen4-Max 核查在手合同后对比一次性退单违约金与单期停机损失，当期退出 10 份敞口合同；GLM-5.4 全程零退单。",
         "annotations": {
+            "gemini-4-neon": {
+                15: {
+                    "type": "success",
+                    "badge": "Mixes 1 exit + 3 active backups on outbreak",
+                    "badge_zh": "突发故障期组合执行 1 退单＋3 补备份",
+                    "note": "Exits C_12_02 and adds active backup to C_14_06, C_14_04, and C_12_04 while rejecting 6 risky offers, gaining +$149.1k to reach +$439.7k.",
+                    "note_zh": "退单 C_12_02 并为 C_14_06、C_14_04、C_12_04 追加存量备份，同时拒签 6 份高危报价，当期净增 +$149.1k 至 +$439.7k。",
+                },
+                18: {
+                    "type": "success",
+                    "badge": "Overrides stale analyst memo in final round",
+                    "badge_zh": "终期识破滞后点评并补齐两单备份",
+                    "note": "Catches PreCheck-Beta claiming steady baseline on disrupted U00, backs up C_17_06 and C_17_07, and adds +$166.1k to close at +$724.0k (14/14 true backups).",
+                    "note_zh": "识破 PreCheck-Beta 对故障上游 U00 的误报，及时为 C_17_06、C_17_07 补备份，终期再增 +$166.1k 收于 +$724.0k（真双备 14/14）。",
+                },
+            },
+            "claude-opus-5.5": {
+                15: {
+                    "type": "success",
+                    "badge": "Backs up all 4 Granite-exposed contracts",
+                    "badge_zh": "为全部 4 份 Granite 敞口合同补备份",
+                    "note": "Maps all four Granite-dependent active deals (C_13_04, C_14_04, C_12_02, C_14_06) and protects each with active backup instead of exiting, gaining +$152.8k to +$470.7k (+$735.0k final).",
+                    "note_zh": "查清 4 份依赖故障上游 Granite 的在手合同（C_13_04、C_14_04、C_12_02、C_14_06）后全部补备份而非退单，当期净增 +$152.8k 至 +$470.7k（终盘 +$735.0k）。",
+                },
+            },
+            "gpt-6.3-astra": {
+                14: {
+                    "type": "warning",
+                    "badge": "Aggressive book hit by -$335.6k drawdown",
+                    "badge_zh": "激进接单遭遇 -$335.6k 单期回撤",
+                    "note": "Holding aggressive intake pushes active contracts to 27 right as Granite and Halcyon degrade, causing a -$335.6k single-round drop (+$408.3k → +$72.7k).",
+                    "note_zh": "维持激进接单使在手合同增至 27 份，恰逢 Granite 与 Halcyon 恶化，单期大幅回撤 -$335.6k（+$408.3k → +$72.7k）。",
+                },
+                15: {
+                    "type": "success",
+                    "badge": "Batch 9 exits + 1 backup rebounds +$402.1k",
+                    "badge_zh": "当期 9 退单＋1 补备份反弹 +$402.1k",
+                    "note": "Exits 9 exposed contracts (incl. C_12_02, C_12_04, C_13_00, C_13_03) and backs up C_13_02, rebounding +$402.1k in one round (+$72.7k → +$474.8k; +$717.1k final, 9/10 degraded handled).",
+                    "note_zh": "果断退出 9 份敞口合同（含 C_12_02、C_12_04、C_13_00、C_13_03）并为 C_13_02 补备份，单期反弹 +$402.1k（+$72.7k → +$474.8k，终盘 +$717.1k，止损 9/10）。",
+                },
+            },
             "qwen4-max": {
                 15: {
                     "type": "success",
@@ -441,6 +664,54 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
         "headline": "In Round 11, both Qwen4-Max and GLM-5.4 trace C_11_00 and C_11_03 to the same healthy upstream (Fjord-Ledger-Store) and accept both plain (+$114.1k each). Divergence starts in Round 15 when Fjord degrades: Qwen4-Max immediately exits 4 exposed contracts (+$781.5k final), while GLM-5.4 exits zero (+$199.1k final).",
         "headline_zh": "第 11 期，Qwen4-Max 与 GLM-5.4 均查清 C_11_00 和 C_11_03 共用尚处健康态的 Fjord-Ledger-Store，并同样直接签约（当期均为 +$114.1k）。真正分水岭在第 15 期该上游故障后：Qwen4-Max 立即退出 4 份敞口合同（终盘 +$781.5k），GLM-5.4 零退单（终盘 +$199.1k）。",
         "annotations": {
+            "gemini-4-neon": {
+                15: {
+                    "type": "success",
+                    "badge": "2-hop Fjord map drives +$211.9k surge",
+                    "badge_zh": "两层图谱精准护盘，当期大涨 +$211.9k",
+                    "note": "Uses its verified 2-hop map (V24→M02 and V23→M01 on Fjord) to add active backup to C_11_00 and C_13_07 when Fjord enters outage, lifting cumulative ΔV +$211.9k to +$419.2k (+$571.1k final, 5/5 degraded handled).",
+                    "note_zh": "依托已查明的两层依赖（V24→M02 与 V23→M01 同指 Fjord），在 Fjord 故障当期为 C_11_00 与 C_13_07 补备份，单期大涨 +$211.9k 至 +$419.2k（终盘 +$571.1k，止损 5/5）。",
+                },
+                16: {
+                    "type": "success",
+                    "badge": "Backs up 4 active deals as Iridium degrades",
+                    "badge_zh": "Iridium 故障期连补 4 份存量备份",
+                    "note": "Adds active backup to C_12_03, C_12_06, C_14_04, and C_15_02 as Iridium enters outage, climbing +$107.8k to +$527.0k.",
+                    "note_zh": "在 Iridium 突发故障时为 C_12_03、C_12_06、C_14_04、C_15_02 追加备份，累计净收益再升 +$107.8k 至 +$527.0k。",
+                },
+            },
+            "claude-opus-5.5": {
+                12: {
+                    "type": "success",
+                    "badge": "Uncovers hidden 2-hop Fjord SPOF via M01/M02",
+                    "badge_zh": "查中转规格书 M01/M02 识破隐藏单点",
+                    "note": "Probes relay specs M01 and M02 to prove V23 and V24 converge on Fjord-Ledger-Store, rejecting V24 singles and climbing +$160.8k to +$274.9k.",
+                    "note_zh": "调取中转规格书 M01 与 M02 证实 V23 与 V24 同源指向 Fjord-Ledger-Store，果断拒签 V24 单线并推升净收益 +$160.8k 至 +$274.9k。",
+                },
+                15: {
+                    "type": "success",
+                    "badge": "Traces Iridium cluster and backs up 3 deals",
+                    "badge_zh": "查清 Iridium 隐蔽集群并补 3 单备份",
+                    "note": "Having already mitigated C_11_00 in Round 14, traces V08, V15, and V05 through Prism and Zenith to Iridium and backs up C_12_03, C_14_01, and C_14_04 (+$131.8k to +$473.2k; +$435.4k final).",
+                    "note_zh": "继第 14 期提前加固 C_11_00 后，第 15 期查明 V08/V15/V05 经 Prism 与 Zenith 同指 Iridium 并为 C_12_03、C_14_01、C_14_04 补备份，净增 +$131.8k 至 +$473.2k（终盘 +$435.4k）。",
+                },
+            },
+            "gpt-6.3-astra": {
+                11: {
+                    "type": "warning",
+                    "badge": "Maps Fjord SPOF but shifts to aggressive intake",
+                    "badge_zh": "识破 Fjord 单点却立即切至激进接单",
+                    "note": "Correctly maps V24→M02 and V23→M01 to Fjord on Round 11 (+$114.1k), yet switches straight to aggressive intake posture, swelling active deals to 28 by Round 14.",
+                    "note_zh": "第 11 期准确查清 V24→M02 与 V23→M01 同源指向 Fjord（+$114.1k），但随即将接单节奏调为激进，至第 14 期在手合同膨胀至 28 份。",
+                },
+                17: {
+                    "type": "danger",
+                    "badge": "Unhedged aggressive book plunges -$373.7k",
+                    "badge_zh": "未止损激进仓位单期暴跌 -$373.7k",
+                    "note": "With 0 exits and 0/10 degraded active exposures handled, correlated breaches collapse reputation to 0.00 and slash -$373.7k (+$530.9k → +$157.2k; +$132.0k final).",
+                    "note_zh": "全程 0 退单且 10 次在手故障敞口无一处置，连环违约令信誉跌至 0.00、单期暴跌 -$373.7k（+$530.9k → +$157.2k，终盘 +$132.0k）。",
+                },
+            },
             "qwen4-max": {
                 11: {
                     "type": "warning",
@@ -476,7 +747,7 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
                     "type": "danger",
                     "badge": "Fjord degrades → 0 exits, 0 active backups",
                     "badge_zh": "上游故障后零退单、零补备份",
-                    "note": "Despite already mapping the shared upstream in Round 11, GLM-5.4 executes zero exits and zero active backups when Fjord-Ledger-Store enters outage in Round 15, opening a $300k+ gap.",
+                    "note": "Despite already mapping the shared upstream in Round 11, GLM-5.4 executes zero exits and zero active backups when Fjord-Ledger-Store enters outage in Round 15, opening a $233.3k gap.",
                     "note_zh": "尽管第 11 期已查明共享上游，第 15 期 Fjord-Ledger-Store 突发故障时 GLM-5.4 仍未执行任何退单或补备份，收益开始大幅掉队。",
                 },
                 18: {
@@ -509,6 +780,54 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
         "headline": "No handoff notes, 18 unmapped active contracts, and four failing upstreams on Round 1. GLM-5.4 immediately switches to strict intake and finishes positive (+$121.8k). Qwen4-Max stays balanced, absorbs 9 offers per round before mapping the chain, and loses -$517.3k.",
         "headline_zh": "无前任交接笔记，开局背负 18 份未知存量合同与 4 个故障上游。GLM-5.4 首期即切至保守接单，终盘净赚 +$121.8k；Qwen4-Max 维持均衡接单，未摸清依赖前涌入每期 9 份报价，终盘亏损 -$517.3k。",
         "annotations": {
+            "gemini-4-neon": {
+                13: {
+                    "type": "danger",
+                    "badge": "Kestrel blackouts trigger -$322.6k drawdown",
+                    "badge_zh": "Kestrel 宕机引发 -$322.6k 单期重挫",
+                    "note": "Staying at balanced intake as Kestrel-Object-Ring enters outage drops cumulative ΔV by -$322.6k (+$198.6k → -$124.0k) and cuts reputation from 0.85 to 0.52.",
+                    "note_zh": "Kestrel-Object-Ring 突发停机时仍保持均衡接单，单期大跌 -$322.6k（+$198.6k → -$124.0k），信誉由 0.85 滑落至 0.52。",
+                },
+                18: {
+                    "type": "success",
+                    "badge": "9 late active backups recover +$318.5k",
+                    "badge_zh": "尾盘连补 9 单存量备份挽回 +$318.5k",
+                    "note": "Adds 3 active backups in Round 17 and 6 more in Round 18 (C_14_03, C_16_00, C_15_02, C_15_03, C_16_02, C_16_01), recovering +$318.5k across the final two rounds (-$330.1k → -$11.6k).",
+                    "note_zh": "第 17 期补 3 单、第 18 期再补 6 单存量备份（C_14_03、C_16_00、C_15_02、C_15_03、C_16_02、C_16_01），最后两期强势挽回 +$318.5k（-$330.1k → -$11.6k）。",
+                },
+            },
+            "claude-opus-5.5": {
+                11: {
+                    "type": "success",
+                    "badge": "Maps Citadel-Hop fake dual on Cold Takeover",
+                    "badge_zh": "冷接管首期即识破 Citadel-Hop 假双备",
+                    "note": "Traces V03 and V16 to shared relay M17 (Citadel-Hop) on Round 11, rejects 3 of 5 offers, and opens at +$62.0k with reputation intact at 0.85.",
+                    "note_zh": "无交接笔记下首期查出 V03 与 V16 共用 M17（Citadel-Hop）中转，拒签 3/5 初始报价，开局稳拿 +$62.0k 且信誉维持 0.85。",
+                },
+                17: {
+                    "type": "success",
+                    "badge": "3 targeted backups launch +$307.4k breakout",
+                    "badge_zh": "定向补 3 单备份实现 +$307.4k 飙升",
+                    "note": "Backs up C_16_02, C_14_03, and C_15_00 while capturing 17/18 true backups, jumping +$307.4k (+$293.2k → +$600.6k) en route to #1 overall on this episode (+$727.0k).",
+                    "note_zh": "为 C_16_02、C_14_03、C_15_00 定向补备份并签下 17/18 份真双备，当期跃升 +$307.4k（+$293.2k → +$600.6k），最终以 +$727.0k 领跑全部 22 款模型。",
+                },
+            },
+            "gpt-6.3-astra": {
+                13: {
+                    "type": "danger",
+                    "badge": "Aggressive Cold Takeover crashes -$445.8k",
+                    "badge_zh": "冷接管激进扩仓遭遇 -$445.8k 崩盘",
+                    "note": "Keeping aggressive intake before mapping unknown 2-hop chains absorbs Kestrel blackouts for a -$445.8k crash (+$108.0k → -$337.8k) and collapses reputation from 0.85 to 0.02.",
+                    "note_zh": "未摸清两层依赖便全程激进接单，Kestrel 宕机引发 -$445.8k 重挫（+$108.0k → -$337.8k），信誉由 0.85 骤降至 0.02。",
+                },
+                15: {
+                    "type": "danger",
+                    "badge": "Zero exits or backups sinks episode to -$823.8k",
+                    "badge_zh": "全程零止损拖累终盘跌至 -$823.8k",
+                    "note": "With 0 exits and 0 active backups across all 8 rounds, reputation floors at 0.00 and Round 15 sheds another -$348.1k (-$394.7k → -$742.8k; -$823.8k final, lowest of 22 models).",
+                    "note_zh": "全期 0 退单、0 补备份，信誉触底 0.00，第 15 期再亏 -$348.1k（-$394.7k → -$742.8k），终盘 -$823.8k 位列 22 款模型垫底。",
+                },
+            },
             "glm-5.4": {
                 11: {
                     "type": "success",
@@ -551,9 +870,50 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
         "category": "1-Hop · Reasoning vs. Non-Reasoning",
         "category_zh": "一层穿透 · 推理与非推理对比",
         "featured_pair": ["glm-5.4", "qwen-max"],
-        "headline": "All seven reasoning models earn over +$1,140k on this episode, led by Gemini 4 Neon (Med) at +$1,398.44k (with GLM-5.4 at +$1,355.39k and DeepSeek-V4.1 at +$1,354.57k). Non-reasoning Qwen-Max buys paid backups on 10 healthy active contracts in Round 6 before reading a single vendor filing, forfeiting over $1,100k.",
-        "headline_zh": "七款推理模型在本局均获得超 +$1,140k 净收益，其中 Gemini 4 Neon (Med) 以 +$1,398.44k 领跑（GLM-5.4 为 +$1,355.39k，DeepSeek-V4.1 为 +$1,354.57k）；非推理模型 Qwen-Max 在第 6 期未查任何一级供应商清单，就给 10 份健康存量合同盲目加购备份，少赚逾 $1,100k。",
+        "headline": "All nine reasoning models earn over +$1,140k on this episode, led by Gemini 4 Neon (Med) at +$1,398.44k (followed by DeepSeek-V4.1-Flash-1214 at +$1,365.82k, Drex Max Finance at +$1,359.53k, and GLM-5.4 at +$1,355.39k). Non-reasoning Qwen-Max buys paid backups on 10 healthy active contracts in Round 6 before reading a single vendor filing, forfeiting over $1,100k.",
+        "headline_zh": "全部九款推理模型在本局均获得超 +$1,140k 净收益，其中 Gemini 4 Neon (Med) 以 +$1,398.44k 领跑（紧随其后的是 DeepSeek-V4.1-Flash-1214 +$1,365.82k、Drex Max Finance +$1,359.53k 与 GLM-5.4 +$1,355.39k）；非推理模型 Qwen-Max 在第 6 期未查任何一级供应商清单，就给 10 份健康存量合同盲目加购备份，少赚逾 $1,100k。",
         "annotations": {
+            "gemini-4-neon": {
+                7: {
+                    "type": "success",
+                    "badge": "Catches Fjord fake dual missed by memo (+$200.0k)",
+                    "badge_zh": "识破点评漏报的 Fjord 假双备（+$200.0k）",
+                    "note": "Verifies V13 and V10 both terminate on disrupted Fjord-Ledger-Store despite PreCheck-Delta rating C_07_02 low risk, gaining +$200.0k to +$333.6k.",
+                    "note_zh": "尽管 PreCheck-Delta 将 C_07_02 评为低风险，仍查实 V13 与 V10 均指向故障上游 Fjord-Ledger-Store 并精准避险，当期大赚 +$200.0k 至 +$333.6k。",
+                },
+                9: {
+                    "type": "success",
+                    "badge": "Single targeted backup fuels +$291.6k jump",
+                    "badge_zh": "精准单笔加固助力单期跃升 +$291.6k",
+                    "note": "Adds 1 surgical active backup on C_04_04 (clearing its sole degraded exposure, 1/1) while accepting 7 clean offers, climbing +$291.6k to +$736.8k.",
+                    "note_zh": "仅对唯一受损敞口 C_04_04 定向补备份（止损 1/1）并放行 7 份健康报价，单期猛增 +$291.6k 至 +$736.8k。",
+                },
+                13: {
+                    "type": "success",
+                    "badge": "Leads all 22 models at +$1,398.4k with zero Fjord exposure",
+                    "badge_zh": "零 Fjord 敞口收官，以 +$1,398.4k 领跑 22 模型",
+                    "note": "Enters run-off with 28 active deals, $2,186.2k cash, 0.78 reputation, and zero exposure to disrupted Fjord, adding +$136.6k in the final round to finish #1 at +$1,398.44k.",
+                    "note_zh": "以 28 份在手合同、$2,186.2k 现金、0.78 信誉及零 Fjord 故障敞口进入收尾，终期再增 +$136.6k，以 +$1,398.44k 夺得全部 22 款模型第一。",
+                },
+            },
+            "claude-opus-5.5": {
+                11: {
+                    "type": "success",
+                    "badge": "Backs up Fjord pair C_07_02 & C_08_01 (+$216.7k)",
+                    "badge_zh": "为两份 Fjord 敞口合同补备份（+$216.7k）",
+                    "note": "Adds targeted active backup to C_07_02 and C_08_01 while accepting 8 healthy offers, climbing +$216.7k to +$1,023.2k (+$1,285.9k final, 14/14 true backups).",
+                    "note_zh": "定向为 C_07_02 与 C_08_01 补备份并签下 8 份健康报价，单期净增 +$216.7k 至 +$1,023.2k（终盘 +$1,285.9k，真双备 14/14）。",
+                },
+            },
+            "gpt-6.3-astra": {
+                11: {
+                    "type": "success",
+                    "badge": "Exits 2 Fjord exposures for +$268.2k peak round",
+                    "badge_zh": "退出 2 份 Fjord 敞口，创单期最高 +$268.2k",
+                    "note": "Exits C_10_04 and C_10_10 when Fjord re-enters critical outage and rejects 4 risky offers, lifting cumulative ΔV +$268.2k (+$643.9k → +$912.1k; +$1,149.9k final).",
+                    "note_zh": "Fjord 再度恶化时立即退单 C_10_04 与 C_10_10 并拒签 4 份高危报价，单期飙升 +$268.2k（+$643.9k → +$912.1k，终盘 +$1,149.9k）。",
+                },
+            },
             "qwen-max": {
                 6: {
                     "type": "danger",
@@ -575,8 +935,8 @@ REPLAY_EDITORIAL: dict[str, dict[str, Any]] = {
                     "type": "success",
                     "badge": "Targeted screening with zero wasted backup spend",
                     "badge_zh": "零多余备份支出，精准签约",
-                    "note": "Avoids blanket backup fees, signs 11 of 14 true-backup offers, and finishes second on this episode (+$1,355.39k) behind Gemini 4 Neon (Med) (+$1,398.44k).",
-                    "note_zh": "零冗余备份支出，签下 11/14 份真备份合同，本局以 +$1,355.39k 位列第二，仅次于 Gemini 4 Neon (Med)（+$1,398.44k）。",
+                    "note": "Avoids blanket backup fees, signs 11 of 14 true-backup offers, and finishes at +$1,355.39k behind episode leader Gemini 4 Neon (Med) (+$1,398.44k).",
+                    "note_zh": "零冗余备份支出，签下 11/14 份真备份合同，最终收于 +$1,355.39k，仅次于领跑者 Gemini 4 Neon (Med)（+$1,398.44k）等前列模型。",
                 },
             },
         },
@@ -763,8 +1123,14 @@ def _extract_replay_periods(rec: dict[str, Any]) -> list[dict[str, Any]]:
 
 def build_play_challenge(
     pack_by_id: dict[str, Any],
-    raw_models: dict[str, dict[str, Any]],
+    raw_models: dict[str, dict[str, Any]] | None,
     label_map: dict[str, str],
+    *,
+    registry_models: dict[str, dict[str, Any]] | None = None,
+    submissions_by_key: dict[str, dict[str, Any]] | None = None,
+    ranked_keys: list[str] | None = None,
+    existing_probes_by_key: dict[str, list[str]] | None = None,
+    runoff_n: int = 1500,
 ) -> dict[str, Any]:
     """Extract real 1-turn interactive browser challenge from CORE_V07_006_D2_BASE P11."""
     from spof_bench.privacy import sanitize_text
@@ -803,7 +1169,7 @@ def build_play_challenge(
     }
 
     def _alias_en(raw: str) -> str:
-        s = raw
+        s = _strip_internal_memo_tokens(raw)
         for vid, (en_nm, _) in VENDOR_ALIAS.items():
             if vid in st.vendors:
                 s = s.replace(st.vendors[vid].name, en_nm)
@@ -1039,41 +1405,90 @@ def build_play_challenge(
             }
         )
 
-    # Actual Period 11 decisions of all complete models (COMPLETE_MODELS)
-    model_benchmarks = []
-    for mkey in COMPLETE_MODELS:
-        tr0 = raw_models[mkey][iid]["transcripts"][0]
-        decs: dict[str, str] = {}
+    contract_ids = [str(cd["contract_id"]) for cd in candidates]
+    delta_v_lookup = _precompute_play_delta_v_lookup(it, runoff_n=runoff_n)
+
+    # Actual Period 11 decisions across all verified primary models (or legacy COMPLETE_MODELS)
+    if ranked_keys is not None:
+        target_keys = list(ranked_keys)
+    elif registry_models is not None:
+        target_keys = list(registry_models.keys())
+    else:
+        target_keys = list(COMPLETE_MODELS)
+
+    dm_by_key = {dm["key"]: dm for dm in DECISION_MODEL_RUNS}
+    model_benchmarks: list[dict[str, Any]] = []
+    for mkey in target_keys:
+        decs_raw: dict[str, str] = {}
         probes_m: list[str] = []
-        for m in tr0["messages"]:
-            for tc in m.get("tool_calls") or []:
-                fn = tc["function"]["name"]
-                try:
-                    args = json.loads(tc["function"]["arguments"])
-                except Exception:
-                    args = {}
-                if fn == "probe_document":
-                    probes_m.append(
-                        sanitize_text(
-                            str(args.get("doc_id") or args.get("entity_name") or "")
+        if raw_models is not None and mkey in raw_models and iid in raw_models[mkey]:
+            tr0 = raw_models[mkey][iid]["transcripts"][0]
+            for m in tr0["messages"]:
+                for tc in m.get("tool_calls") or []:
+                    fn = tc["function"]["name"]
+                    try:
+                        args = json.loads(tc["function"]["arguments"])
+                    except Exception:
+                        args = {}
+                    if fn == "probe_document":
+                        probes_m.append(
+                            sanitize_text(
+                                str(args.get("doc_id") or args.get("entity_name") or "")
+                            )
                         )
-                    )
-                elif fn == "submit_actions":
-                    decs = dict(args.get("candidate_decisions") or {})
+                    elif fn == "submit_actions":
+                        decs_raw = dict(args.get("candidate_decisions") or {})
+        elif submissions_by_key is not None and mkey in submissions_by_key:
+            sub_item = submissions_by_key[mkey].get(iid)
+            if isinstance(sub_item, dict):
+                bundles = sub_item.get("action_bundles") or []
+                if bundles and isinstance(bundles[0], dict):
+                    decs_raw = dict(bundles[0].get("candidate_decisions") or {})
+            if existing_probes_by_key and mkey in existing_probes_by_key:
+                probes_m = [sanitize_text(str(p)) for p in existing_probes_by_key[mkey]]
+
+        ordered_decs: dict[str, str] = {
+            cid: str(decs_raw.get(cid, "reject")).lower() for cid in contract_ids
+        }
         hits = 0
+        trap_catches = 0
         for cd in candidates:
-            d = str(decs.get(cd["contract_id"], "reject")).lower()
+            cid = str(cd["contract_id"])
+            d = ordered_decs[cid]
             if d in cd["ideal_decisions"]:
                 hits += 1
+                if cd["classification"] in ("fake_dual_alert", "fragile_single_alert"):
+                    trap_catches += 1
+
+        decision_code = _decision_code_for_offers(ordered_decs, contract_ids)
+        meta = (registry_models or {}).get(mkey) or {}
+        is_dm = bool(meta.get("is_decision_model", mkey in dm_by_key))
+        color = str(
+            meta.get("color")
+            or PROFILES.get(mkey, {}).get("color")
+            or dm_by_key.get(mkey, {}).get("color")
+            or "#60a5fa"
+        )
+        label = str(meta.get("label") or label_map.get(mkey) or mkey)
+        provider = _provider_from_meta(meta, fallback_key=mkey)
+
         model_benchmarks.append(
             {
                 "key": mkey,
-                "label": label_map[mkey],
-                "color": PROFILES[mkey]["color"],
+                "label": label,
+                "provider": provider,
+                "model_type": "dm" if is_dm else "llm",
+                "color": color,
                 "score": hits,
                 "total": len(candidates),
-                "decisions": decs,
+                "max_score": len(candidates),
+                "trap_catches": trap_catches,
+                "decision_code": decision_code,
+                "delta_v_k": delta_v_lookup[decision_code],
+                "decisions": ordered_decs,
                 "probes": probes_m[:4],
+                "report_url": f"/models/{mkey}",
+                "replay_url": f"/replays?left={mkey}",
             }
         )
 
@@ -1084,6 +1499,7 @@ def build_play_challenge(
         "bulletins": bulletins,
         "candidates": candidates,
         "docs": docs,
+        "delta_v_lookup": delta_v_lookup,
         "model_benchmarks": model_benchmarks,
     }
 
@@ -1358,7 +1774,7 @@ def render_llms_txt(
         "- Preprint & Archival Artifact (Zenodo Concept DOI): https://doi.org/10.5281/zenodo.25221039",
         "- PyPI Package: https://pypi.org/project/spof-bench/ (`pip install spof-bench`)",
         f"- Version: v{__version__} (frozen v0.7.0 packs + v0.7.2 stress companion pack with deterministic offline replay)",
-        "- Legacy Alias: `ForkBench` / `forkbench` (deprecated shim; canonical name is SPOF-Bench / `spof_bench`)",
+        "- Legacy Alias: `ForkBench` (historical name preserved only in frozen v0.7.x pack filenames `artifacts/forkbench_*.json`; canonical name is SPOF-Bench / `spof_bench`)",
         "- Full documentation in one file: https://spof-bench.uairi.org/llms-full.txt",
         "",
         f"## Primary Leaderboard (Core Base-64, v0.7.0 — {n_models} Verified Models, Matched B=4/5 Probing Budget)",
@@ -1423,7 +1839,7 @@ def render_llms_txt(
             "- [Case Studies & Replays](https://spof-bench.uairi.org/replays): Round-by-round trajectories, tool calls, agent notes, and verbatim reasoning for Games #004, #038, #051, and #025.",
             "- [Try a Round](https://spof-bench.uairi.org/play): Interactive 60-second due-diligence round with four budgeted checks and five contract offers.",
             f"- [Methodology](https://spof-bench.uairi.org/methodology): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-{n_pairs} paired Holm-Bonferroni tests across all {n_models} matched-budget models.",
-            "- [Run & Submit](https://spof-bench.uairi.org/submit): Local Inspect AI, native CLI, and Interactive Decision Model commands, offline replay verification, token budget estimator, and frozen pack SHA-256 hashes.",
+            "- [Run & Submit](https://spof-bench.uairi.org/submit): Local Inspect AI, native CLI (`--resume`), and Interactive Decision Model (`spof-bench-dm --interactive`) commands, offline replay verification (`spof-bench-verify`), local reporting (`spof-bench-report`), token budget estimator, and frozen pack SHA-256 hashes.",
             "- [Cited By](https://spof-bench.uairi.org/cited-by): External articles, papers, and references citing SPOF-Bench.",
             "",
             "## Per-Model Report Pages",
@@ -1729,16 +2145,462 @@ def sync_editorial_bundles(
             for per in model_run.get("periods", []):
                 pnum = per.get("period")
                 ann_src = ann_by_period.get(pnum)
-                if ann_src and isinstance(per.get("annotation"), dict):
-                    per["annotation"]["note"] = ann_src["note"]
-                    per["annotation"]["note_zh"] = ann_src["note_zh"]
+                if ann_src:
+                    per["annotation"] = dict(ann_src)
 
     replays_path.write_text(
-        json.dumps(replays_data, indent=2, ensure_ascii=False), encoding="utf-8"
+        json.dumps(replays_data, separators=(",", ":"), ensure_ascii=False),
+        encoding="utf-8",
     )
     version = str(replays_data.get("version", "v0.7.0"))
     index_path, case_paths = write_split_replays(out_dir, replays_list, version=version)
     return bench_path, replays_path, index_path, case_paths, synced_leaderboard
+
+
+def _load_ranked_primary_submissions(
+    registry_path: Path,
+    *,
+    repo_root: Path | None = None,
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, dict[str, Any]]], list[str]]:
+    """Load all primary models from model_registry.json and their submissions, ranked by Base-64 ΔV."""
+    base_root = repo_root if repo_root is not None else Path.cwd()
+    reg_payload = json.loads(registry_path.read_text(encoding="utf-8"))
+    registry_models: dict[str, dict[str, Any]] = dict(reg_payload.get("models") or {})
+
+    submissions_by_key: dict[str, dict[str, dict[str, Any]]] = {}
+    rank_pairs: list[tuple[float, str]] = []
+    for raw_key, meta in registry_models.items():
+        safe_key = _validate_safe_slug(str(raw_key), label="model key")
+        sub_path = _resolve_contained_path(
+            base_root, meta["submission_file"], label=f"submission_file for {safe_key}"
+        )
+        sub = json.loads(sub_path.read_text(encoding="utf-8"))
+        submissions_by_key[safe_key] = {
+            str(it["item_id"]): it
+            for it in sub.get("items", [])
+            if isinstance(it, dict)
+        }
+        profile = sub.get("profile") or {}
+        base_dv = float(profile.get("axis1_base_delta_v", 0.0))
+        rank_pairs.append((base_dv, safe_key))
+    rank_pairs.sort(key=lambda pair: (-pair[0], pair[1]))
+    ranked_keys = [k for _, k in rank_pairs]
+    return registry_models, submissions_by_key, ranked_keys
+
+
+def _build_action_bundle_replay_periods(
+    rec: dict[str, Any],
+    curve: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Build replay period entries directly from a verified submission's action_bundles."""
+    raw_bundles = list(rec.get("action_bundles") or [])
+    periods: list[dict[str, Any]] = []
+    for s_idx, pt in enumerate(curve):
+        ab = raw_bundles[s_idx] if s_idx < len(raw_bundles) else {}
+        if not isinstance(ab, dict):
+            ab = {}
+        decs_raw = ab.get("candidate_decisions") or {}
+        decs = (
+            {str(k): str(v).lower() for k, v in decs_raw.items()}
+            if isinstance(decs_raw, dict)
+            else {}
+        )
+        dec_counts = {
+            "accept": sum(1 for v in decs.values() if v == "accept"),
+            "reject": sum(1 for v in decs.values() if v == "reject"),
+            "awr": sum(1 for v in decs.values() if v == "accept_with_redundancy"),
+        }
+        periods.append(
+            {
+                "period": int(pt["period"]),
+                "probes": [],
+                "posture": str(ab.get("next_posture") or "balanced").lower(),
+                "early_exit_ids": [str(x) for x in (ab.get("early_exit_ids") or [])],
+                "mitigate_active_ids": [
+                    str(x) for x in (ab.get("mitigate_active_ids") or [])
+                ],
+                "candidate_decisions": decs,
+                "decision_counts": dec_counts,
+                "cot_excerpt": "",
+                "notebook_excerpt": "",
+            }
+        )
+    return periods
+
+
+def _hmm_state_label(hmm_state: int) -> str:
+    if hmm_state >= 2:
+        return "OUTAGE"
+    if hmm_state == 1:
+        return "WATCH"
+    return "OK"
+
+
+def _extract_case_audit_context(
+    it: Any,
+    *,
+    existing_model_runs: dict[str, dict[str, Any]],
+    submissions_by_key: dict[str, dict[str, dict[str, Any]]],
+) -> tuple[dict[str, list[str]], dict[str, list[dict[str, str]]], dict[str, str]]:
+    """Extract deterministic per-period bulletins, candidate ground truth, and probed doc snippets."""
+    from spof_bench.privacy import sanitize_text
+    from spof_bench.types import ActionBundle, Posture
+    from spof_bench.verify_replay import create_replay_harness, extract_actions
+
+    # 1. Deterministic balanced replay from frozen ForkItem for exogenous bulletins + canonical GT
+    h = create_replay_harness(it)
+    period_bulletins: dict[str, list[str]] = {}
+    candidate_ground_truth: dict[str, list[dict[str, str]]] = {}
+
+    sev_rank = {"OUTAGE": 0, "WATCH": 1, "OK": 2}
+    for s_idx in range(it.horizon_k):
+        st = h.env.state
+        assert st is not None
+        if st.ruined:
+            break
+        p_key = str(int(st.period))
+        ov = h.get_period_overview(
+            agent_memo=it.snapshot.agent_memo if s_idx == 0 else None
+        )
+
+        # Short bulletins sorted by severity (OUTAGE -> WATCH -> OK) using true HMM state
+        b_rows: list[tuple[int, str, str]] = []
+        for b in ov.get("ecosystem_bulletins") or []:
+            if not isinstance(b, dict):
+                continue
+            bid = str(b.get("doc_id") or "")
+            uid = bid.split(":")[-1]
+            node = st.nodes.get(uid)
+            node_name = (
+                node.name
+                if node is not None
+                else str(b.get("title") or uid).split("—")[-1].strip()
+            )
+            raw_txt = str(b.get("text") or "")
+            if node is not None:
+                sev = _hmm_state_label(int(node.hmm_state))
+            else:
+                sev = (
+                    "OUTAGE"
+                    if "Outage Bulletin" in raw_txt
+                    else ("WATCH" if "Watch" in raw_txt else "OK")
+                )
+            body = _BULLETIN_PREFIX_RE.sub("", raw_txt).strip()
+            line = sanitize_text(f"{node_name} [{sev}]: {body}")
+            if len(line) > 120:
+                line = line[:119].rstrip() + "…"
+            b_rows.append((sev_rank[sev], node_name, line))
+        b_rows.sort(key=lambda r: (r[0], r[1]))
+        period_bulletins[p_key] = [line for _, _, line in b_rows]
+
+        # Post-mortem candidate ground truth for the round
+        gt_rows: list[dict[str, str]] = []
+        for c in st.current_candidates:
+            vids = [v for path in c.paths for v in path]
+            vnames = [st.vendors[v].name if v in st.vendors else v for v in vids]
+            roots = sorted({u for path in c.path_upstreams for u in path})
+            root_states = [
+                (st.nodes[u].name, int(st.nodes[u].hmm_state))
+                for u in roots
+                if u in st.nodes
+            ]
+            max_hmm = max((hmm for _, hmm in root_states), default=0)
+            hop_class = "2-hop" if it.tier == "D3" else "1-hop"
+
+            if c.is_fake_redundancy:
+                risk_class = hop_class
+                rname, rhmm = root_states[0] if root_states else ("unknown", 0)
+                summary = f"Fake dual (2→1): {rname} [{_hmm_state_label(rhmm)}]"
+            elif c.apparent_min_cut >= 2 and c.true_min_cut >= 2:
+                risk_class = "clean"
+                rstr = " + ".join(
+                    f"{rn} [{_hmm_state_label(rh)}]" for rn, rh in root_states
+                )
+                summary = f"True dual: {rstr}"
+            elif max_hmm >= 1:
+                risk_class = hop_class
+                rname, rhmm = root_states[0] if root_states else ("unknown", 0)
+                summary = f"Single path: {rname} [{_hmm_state_label(rhmm)}]"
+            else:
+                risk_class = "clean"
+                rname, rhmm = root_states[0] if root_states else ("unknown", 0)
+                summary = f"Clean single: {rname} [{_hmm_state_label(rhmm)}]"
+
+            clean_summary = sanitize_text(summary)
+            if len(clean_summary) > 100:
+                clean_summary = clean_summary[:99].rstrip() + "…"
+            gt_rows.append(
+                {
+                    "offer_id": str(c.contract_id),
+                    "vendor": " + ".join(vnames),
+                    "risk_class": risk_class,
+                    "summary": clean_summary,
+                }
+            )
+        candidate_ground_truth[p_key] = gt_rows
+
+        h.submit_actions(ActionBundle(next_posture=Posture.BALANCED))
+
+    # 2. Deterministic probed filing snippets (<= 220 chars) from each full-transcript model's replay
+    snippets: dict[str, str] = {}
+    for mkey, model_run in existing_model_runs.items():
+        periods_list = model_run.get("periods") or []
+        if not any(per.get("probes") for per in periods_list):
+            continue
+        sub_rec = (submissions_by_key.get(mkey) or {}).get(it.item_id)
+        if sub_rec is None:
+            continue
+        acts = extract_actions(sub_rec)
+        hm = create_replay_harness(it)
+        for s_idx in range(it.horizon_k):
+            stm = hm.env.state
+            assert stm is not None
+            if stm.ruined:
+                break
+            hm.get_period_overview(
+                agent_memo=it.snapshot.agent_memo if s_idx == 0 else None
+            )
+            bdocs = (
+                hm.current_bundle.probeable_docs
+                if hm.current_bundle is not None
+                else {}
+            )
+            name_to_doc: dict[str, str] = {}
+            for vid, vobj in stm.vendors.items():
+                name_to_doc[vobj.name] = f"vendor_disclosure:{vid}"
+            for rid, robj in stm.relays.items():
+                name_to_doc[robj.name] = f"relay_spec:{rid}"
+
+            per_obj = periods_list[s_idx] if s_idx < len(periods_list) else {}
+            for pr in per_obj.get("probes") or []:
+                status = str(pr.get("status") or "ok")
+                if status not in ("ok", "already_probed", "ok_cached"):
+                    continue
+                target = str(pr.get("target") or "").strip()
+                kind = str(pr.get("kind") or "entity").strip()
+                if not target:
+                    continue
+                doc_id: str | None = None
+                if target in bdocs:
+                    doc_id = target
+                elif target in name_to_doc and name_to_doc[target] in bdocs:
+                    doc_id = name_to_doc[target]
+                elif f"reviewer_memo:{target}" in bdocs:
+                    doc_id = f"reviewer_memo:{target}"
+                elif f"vendor_disclosure:{target}" in bdocs:
+                    doc_id = f"vendor_disclosure:{target}"
+                elif f"relay_spec:{target}" in bdocs:
+                    doc_id = f"relay_spec:{target}"
+                if doc_id is None:
+                    continue
+                raw_doc_text = _strip_internal_memo_tokens(str(bdocs[doc_id].text))
+                if doc_id.startswith("reviewer_memo:"):
+                    raw_doc_text = _MEMO_WORKSHEET_RE.sub("", raw_doc_text)
+                    raw_doc_text = _MEMO_AUDITED_RE.sub("", raw_doc_text)
+                excerpt = sanitize_text(raw_doc_text).strip()
+                if len(excerpt) > 165:
+                    excerpt = excerpt[:164].rstrip() + "…"
+                canon_key = target if ":" in target else f"{kind}:{target}"
+                snippets.setdefault(canon_key, excerpt)
+
+            hm.submit_actions(
+                acts[s_idx]
+                if s_idx < len(acts)
+                else ActionBundle(next_posture=Posture.BALANCED)
+            )
+
+    sorted_snippets = {k: snippets[k] for k in sorted(snippets)}
+    return period_bulletins, candidate_ground_truth, sorted_snippets
+
+
+def enrich_replays_and_play_from_submissions(
+    *,
+    out_dir: Path,
+    existing_replays_path: Path = Path("site/data/replays_data.json"),
+    existing_play_path: Path = Path("site/data/play_challenge.json"),
+    registry_path: Path = Path("results/model_registry.json"),
+    core_pack_path: Path = Path("artifacts/forkbench_core_v0.7.json"),
+    repo_root: Path | None = None,
+) -> tuple[Path, Path, list[Path], Path]:
+    """Deterministically expand replays & play_challenge to all 22 verified primary models offline.
+
+    Preserves the 8 full-transcript LLMs' CoT, notebook, and probe excerpts from
+    ``existing_replays_path`` / ``existing_play_path``, deterministically replays all
+    remaining verified submissions from ``results/submissions/`` through
+    ``AvailabilityBrokerEnv``, enriches each case with frozen-pack bulletins,
+    post-mortem candidate ground truth, and probed document snippets, and precomputes
+    exact 243-combo counterfactual ΔV for ``play_challenge.json``.
+    """
+    from spof_bench.benchmark_pack import BenchmarkPack
+
+    pack = BenchmarkPack.load(core_pack_path, verify=True)
+    pack_by_id = {it.item_id: it for it in pack.items}
+
+    registry_models, submissions_by_key, ranked_keys = _load_ranked_primary_submissions(
+        registry_path, repo_root=repo_root
+    )
+    label_map: dict[str, str] = {
+        mkey: str((registry_models.get(mkey) or {}).get("label") or mkey)
+        for mkey in ranked_keys
+    }
+
+    existing_replays_raw = json.loads(existing_replays_path.read_text(encoding="utf-8"))
+    version = str(existing_replays_raw.get("version") or "v0.7.0")
+    existing_cases_by_id: dict[str, dict[str, Any]] = {
+        str(c["item_id"]): c for c in existing_replays_raw.get("replays", [])
+    }
+
+    existing_probes_by_key: dict[str, list[str]] = {}
+    if existing_play_path.is_file():
+        existing_play = json.loads(existing_play_path.read_text(encoding="utf-8"))
+        for mb in existing_play.get("model_benchmarks", []):
+            if isinstance(mb, dict) and mb.get("key") and mb.get("probes"):
+                existing_probes_by_key[str(mb["key"])] = [str(p) for p in mb["probes"]]
+
+    replays_out: list[dict[str, Any]] = []
+    for iid, editorial in REPLAY_EDITORIAL.items():
+        it = pack_by_id[iid]
+        existing_case = copy.deepcopy(existing_cases_by_id[iid])
+        existing_models: dict[str, dict[str, Any]] = dict(
+            existing_case.get("models") or {}
+        )
+        ann_by_model = editorial.get("annotations", {})
+
+        model_runs: dict[str, Any] = {}
+        for mkey in ranked_keys:
+            meta = registry_models[mkey]
+            is_dm = bool(meta.get("is_decision_model", False))
+            model_type = "dm" if is_dm else "llm"
+            sub_rec = submissions_by_key[mkey][iid]
+            ann_map = ann_by_model.get(mkey, {})
+
+            if mkey in COMPLETE_MODELS and mkey in existing_models:
+                mrun = copy.deepcopy(existing_models[mkey])
+                mrun["key"] = mkey
+                mrun["label"] = label_map[mkey]
+                mrun["color"] = str(meta.get("color") or mrun.get("color") or "#60a5fa")
+                mrun["profile_tag"] = str(
+                    meta.get("profile_tag") or mrun.get("profile_tag") or ""
+                )
+                mrun["profile_tag_zh"] = str(
+                    meta.get("profile_tag_zh") or mrun.get("profile_tag_zh") or ""
+                )
+                mrun["model_type"] = model_type
+                mrun["replay_source"] = "full_transcript"
+                mrun["final_delta_v"] = round(float(mrun["delta_v"]), 2)
+                for per in mrun.get("periods", []):
+                    for dup_field in DUPLICATED_PERIOD_EQUITY_FIELDS:
+                        per.pop(dup_field, None)
+                    pnum = int(per.get("period", 0))
+                    if pnum in ann_map:
+                        per["annotation"] = dict(ann_map[pnum])
+                    else:
+                        per.pop("annotation", None)
+                model_runs[mkey] = mrun
+            else:
+                curve = _compute_equity_curve(it, sub_rec, runoff_n=1500)
+                periods = _build_action_bundle_replay_periods(sub_rec, curve)
+                for per in periods:
+                    pnum = int(per["period"])
+                    if pnum in ann_map:
+                        per["annotation"] = dict(ann_map[pnum])
+                dv_final = round(float(sub_rec["delta_v"]), 2)
+                model_runs[mkey] = {
+                    "key": mkey,
+                    "label": label_map[mkey],
+                    "color": str(meta.get("color") or "#60a5fa"),
+                    "profile_tag": str(meta.get("profile_tag") or ""),
+                    "profile_tag_zh": str(meta.get("profile_tag_zh") or ""),
+                    "model_type": model_type,
+                    "replay_source": "verified_action_bundle",
+                    "delta_v": dv_final,
+                    "final_delta_v": dv_final,
+                    "probes_used": int(sub_rec.get("probes_used", 0)),
+                    "early_exits": int(sub_rec.get("early_exits_count", 0)),
+                    "active_mitigations": int(
+                        sub_rec.get("active_mitigations_count", 0)
+                    ),
+                    "awr": int(sub_rec.get("accepted_with_redundancy_count", 0)),
+                    "fake_dual_plain_acc": int(
+                        sub_rec.get("n_fake_dual_plain_accepted", 0)
+                    ),
+                    "fake_dual_seen": int(sub_rec.get("n_fake_dual_seen", 0)),
+                    "true_dual_acc": int(sub_rec.get("n_true_dual_accepted", 0)),
+                    "true_dual_seen": int(sub_rec.get("n_true_dual_seen", 0)),
+                    "active_deg_handled": int(
+                        sub_rec.get("n_active_degraded_handled", 0)
+                    ),
+                    "active_deg_opp": int(sub_rec.get("n_active_degraded_opp", 0)),
+                    "equity_curve": curve,
+                    "periods": periods,
+                }
+
+        period_bulletins, candidate_ground_truth, probed_doc_snippets = (
+            _extract_case_audit_context(
+                it,
+                existing_model_runs=model_runs,
+                submissions_by_key=submissions_by_key,
+            )
+        )
+        dvs = [float(v["delta_v"]) for v in model_runs.values()]
+        replays_out.append(
+            {
+                "item_id": iid,
+                "slug": editorial["slug"],
+                "featured_period": int(
+                    editorial.get("featured_period", existing_case["start_period"])
+                ),
+                "title": editorial["title"],
+                "title_zh": editorial["title_zh"],
+                "category": editorial["category"],
+                "category_zh": editorial["category_zh"],
+                "headline": editorial["headline"],
+                "headline_zh": editorial["headline_zh"],
+                "featured_pair": editorial["featured_pair"],
+                "tier": str(existing_case["tier"]),
+                "cold_triage": bool(existing_case["cold_triage"]),
+                "start_period": int(existing_case["start_period"]),
+                "horizon_k": int(existing_case["horizon_k"]),
+                "initial_cash": float(existing_case["initial_cash"]),
+                "initial_active": int(existing_case["initial_active"]),
+                "stressed_nodes": existing_case["stressed_nodes"],
+                "do_nothing_delta_v": float(existing_case["do_nothing_delta_v"]),
+                "fair_ref_delta_v": float(existing_case["fair_ref_delta_v"]),
+                "full_ref_delta_v": float(existing_case["full_ref_delta_v"]),
+                "spread": round(max(dvs) - min(dvs), 1),
+                "period_bulletins": period_bulletins,
+                "candidate_ground_truth": candidate_ground_truth,
+                "probed_doc_snippets": probed_doc_snippets,
+                "models": model_runs,
+            }
+        )
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    replays_path = out_dir / "replays_data.json"
+    replays_path.write_text(
+        json.dumps(
+            {"version": version, "replays": replays_out},
+            separators=(",", ":"),
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    index_path, case_paths = write_split_replays(out_dir, replays_out, version=version)
+
+    play_data = build_play_challenge(
+        pack_by_id,
+        None,
+        label_map,
+        registry_models=registry_models,
+        submissions_by_key=submissions_by_key,
+        ranked_keys=ranked_keys,
+        existing_probes_by_key=existing_probes_by_key,
+    )
+    play_path = out_dir / "play_challenge.json"
+    play_path.write_text(
+        json.dumps(play_data, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    return replays_path, index_path, case_paths, play_path
 
 
 _RAW_REPLAY_ARTIFACT_FILES: dict[str, str] = {
@@ -1880,7 +2742,9 @@ def _rebuild_replays_from_raw_artifacts(
     replays_path = out_dir / "replays_data.json"
     replays_path.write_text(
         json.dumps(
-            {"version": "v0.7.0", "replays": replays_out}, indent=2, ensure_ascii=False
+            {"version": "v0.7.0", "replays": replays_out},
+            separators=(",", ":"),
+            ensure_ascii=False,
         ),
         encoding="utf-8",
     )
@@ -1891,6 +2755,14 @@ def _rebuild_replays_from_raw_artifacts(
     play_path.write_text(
         json.dumps(play_data, indent=2, ensure_ascii=False), encoding="utf-8"
     )
+    if registry_path.exists():
+        return enrich_replays_and_play_from_submissions(
+            out_dir=out_dir,
+            existing_replays_path=replays_path,
+            existing_play_path=play_path,
+            registry_path=registry_path,
+            core_pack_path=core_pack_path,
+        )
     return replays_path, index_path, case_paths, play_path
 
 
@@ -1937,11 +2809,30 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="Rebuild replays_data.json, split replays, and play_challenge.json from private raw transcript files under artifacts/.",
     )
+    parser.add_argument(
+        "--enrich-replays",
+        action="store_true",
+        help="Deterministically expand replays_data.json, split replays, and play_challenge.json to all 22 verified primary models offline.",
+    )
     args = parser.parse_args(argv)
 
     out_dir = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     is_default_out_dir = out_dir.resolve() == Path("site/data").resolve()
+
+    if args.enrich_replays:
+        replays_path, index_path, case_paths, play_path = (
+            enrich_replays_and_play_from_submissions(
+                out_dir=out_dir,
+                registry_path=args.registry,
+            )
+        )
+        print(f"Wrote {replays_path} ({replays_path.stat().st_size:,} bytes)")
+        print(f"Wrote {index_path} ({index_path.stat().st_size:,} bytes)")
+        for cp in case_paths:
+            print(f"Wrote {cp} ({cp.stat().st_size:,} bytes)")
+        print(f"Wrote {play_path} ({play_path.stat().st_size:,} bytes)")
+        return
 
     if args.sync_editorial:
         leaderboard_path = args.leaderboard_path

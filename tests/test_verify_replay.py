@@ -2777,3 +2777,174 @@ def test_strict_submission_rejects_full_context_unless_allow_full_context_set(
     # 5. Non-strict verification continues to pass full-context runs without --allow-full-context
     assert verify_eval("core", fullctx_sub, strict_submission=False) == 0
     capsys.readouterr()
+
+
+def test_l8_5_inspect_and_native_model_args_sanitized_on_load_and_export(
+    mini_pack: BenchmarkPack,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """L8 #5: URL-valued keys in model_args are stripped via sanitize_endpoint_url() and sensitive
+    key names (even with unprefixed credentials) are redacted on load and export."""
+    from spof_bench.privacy import scan_json_file
+
+    d2_item = next(
+        it for it in mini_pack.items if it.tier == "D2" and it.group == "base"
+    )
+    sub_pack = replace(mini_pack, items=[d2_item])
+    report = BenchmarkRunner(
+        _FullToolSuiteBackend(), runoff_samples=200, save_transcripts=True
+    ).run_pack(sub_pack, max_workers=1)
+    it_rec = report["items"][0]
+
+    dirty_model_args = {
+        "base_url": "https://alice:hunter2@proxy.internal:8443/v1?tenant=secret-t&k=1#frag",
+        "api_base": "https://gateway.example.com/openai?debug=true#sec",
+        "endpoint": "https://bob:pw@azure.example.com/v2?api-version=2025#anchor",
+        "api_key": "unprefixed-raw-api-key-111",
+        "token": "unprefixed-raw-token-222",
+        "secret": "unprefixed-raw-secret-333",
+        "password": "unprefixed-raw-password-444",
+        "authorization": "Custom raw-auth-header-555",
+        "headers": {"X-Internal-Gateway": "raw-custom-header-666"},
+        "max_tokens": 4096,
+        "aws_region": "us-east-1",
+        "client_kwargs": {
+            "url": "https://u:p@nested.example.com/v1?org=hidden#top",
+            "proxies": {
+                "https": "https://pxuser:pxpass@corp-proxy.internal:3128/p?mode=1#h"
+            },
+            "aws_secret_access_key": "unprefixed-aws-secret-777",
+            "default_headers": {"X-Api-Key": "raw-nested-hdr-888"},
+            "optional_key": None,
+            "timeout": 30,
+        },
+    }
+
+    inspect_header = {
+        "eval": {
+            "model": "openai/gpt-5.2-mini",
+            "task": "spof_bench/spofbench_mini_v07",
+            "task_args": {"runoff_samples": 200},
+            "model_args": dirty_model_args,
+        }
+    }
+    eval_zip = tmp_path / "inspect_dirty_model_args.eval"
+    with zipfile.ZipFile(eval_zip, "w") as zf:
+        zf.writestr("header.json", json.dumps(inspect_header))
+        zf.writestr(
+            "samples/001.json",
+            json.dumps(
+                {
+                    "id": d2_item.item_id,
+                    "metadata": {
+                        "pack_hash": mini_pack.pack_hash,
+                        "forkbench_result": it_rec,
+                    },
+                }
+            ),
+        )
+
+    leaked_markers = (
+        "hunter2",
+        "tenant=secret-t",
+        "#frag",
+        "debug=true",
+        "#sec",
+        "api-version=2025",
+        "#anchor",
+        "unprefixed-raw-api-key-111",
+        "unprefixed-raw-token-222",
+        "unprefixed-raw-secret-333",
+        "unprefixed-raw-password-444",
+        "raw-auth-header-555",
+        "raw-custom-header-666",
+        "org=hidden",
+        "pxpass",
+        "mode=1",
+        "unprefixed-aws-secret-777",
+        "raw-nested-hdr-888",
+    )
+
+    # 1. load_eval_payload already returns sanitized model_args
+    _, loaded_meta, _ = load_eval_payload(eval_zip)
+    loaded_ma = loaded_meta["model_args"]
+    loaded_ma_str = json.dumps(loaded_ma)
+    for marker in leaked_markers:
+        assert marker not in loaded_ma_str
+    assert loaded_ma["base_url"] == "https://proxy.internal:8443/v1"
+    assert loaded_ma["api_base"] == "https://gateway.example.com/openai"
+    assert loaded_ma["endpoint"] == "https://azure.example.com/v2"
+    assert loaded_ma["api_key"] == "[REDACTED_SECRET]"
+    assert loaded_ma["token"] == "[REDACTED_SECRET]"
+    assert loaded_ma["secret"] == "[REDACTED_SECRET]"
+    assert loaded_ma["password"] == "[REDACTED_SECRET]"
+    assert loaded_ma["authorization"] == "[REDACTED_SECRET]"
+    assert loaded_ma["headers"] == "[REDACTED_SECRET]"
+    assert loaded_ma["max_tokens"] == 4096
+    assert loaded_ma["aws_region"] == "us-east-1"
+    assert loaded_ma["client_kwargs"]["url"] == "https://nested.example.com/v1"
+    assert (
+        loaded_ma["client_kwargs"]["proxies"]["https"]
+        == "https://corp-proxy.internal:3128/p"
+    )
+    assert loaded_ma["client_kwargs"]["aws_secret_access_key"] == "[REDACTED_SECRET]"
+    assert loaded_ma["client_kwargs"]["default_headers"] == "[REDACTED_SECRET]"
+    assert loaded_ma["client_kwargs"]["optional_key"] is None
+    assert loaded_ma["client_kwargs"]["timeout"] == 30
+
+    # 2. Strict verification WITHOUT export still detects raw URL userinfo in header.json
+    rc_strict_in = verify_eval(
+        "mini",
+        eval_zip,
+        strict_submission=True,
+        expected_runoff_samples=1500,
+    )
+    assert rc_strict_in == 1
+    assert "privacy scan finding" in capsys.readouterr().err
+
+    # 3. Export from Inspect .eval ZIP strips URL userinfo/query/fragments & unprefixed secrets
+    out_inspect_sub = tmp_path / "inspect_clean.submission.json"
+    rc_exp = verify_eval(
+        "mini",
+        eval_zip,
+        expected_runoff_samples=200,
+        export_submission=out_inspect_sub,
+    )
+    assert rc_exp == 0
+    capsys.readouterr()
+    exported_text = out_inspect_sub.read_text(encoding="utf-8")
+    for marker in leaked_markers:
+        assert marker not in exported_text
+    assert scan_json_file(out_inspect_sub) == []
+    assert verify_eval("mini", out_inspect_sub, expected_runoff_samples=200) == 0
+    capsys.readouterr()
+
+    # 4. Native JSON carrying run_metadata.model_args is also sanitized during export
+    native_dirty = copy.deepcopy(report)
+    native_dirty["run_metadata"]["model_args"] = copy.deepcopy(dirty_model_args)
+    native_in = _write_json(tmp_path / "native_dirty_model_args.json", native_dirty)
+    native_out = tmp_path / "native_clean.submission.json"
+    assert (
+        verify_eval(
+            "mini",
+            native_in,
+            expected_runoff_samples=200,
+            export_submission=native_out,
+        )
+        == 0
+    )
+    capsys.readouterr()
+    native_out_text = native_out.read_text(encoding="utf-8")
+    for marker in leaked_markers:
+        assert marker not in native_out_text
+    native_exported = json.loads(native_out_text)
+    assert (
+        native_exported["run_metadata"]["model_args"]["base_url"]
+        == "https://proxy.internal:8443/v1"
+    )
+    assert native_exported["run_metadata"]["model_args"]["max_tokens"] == 4096
+    assert (
+        native_exported["run_metadata"]["model_args"]["api_key"] == "[REDACTED_SECRET]"
+    )
+    assert scan_json_file(native_out) == []

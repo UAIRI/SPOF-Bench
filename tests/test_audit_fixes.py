@@ -1873,37 +1873,47 @@ def test_run_pack_cancels_pending_futures_on_error_and_supports_continue_on_erro
     assert len(rep_zero["failed_items"]) == 2
     assert rep_zero["profile"]["n_items"] == 0
 
-    # 4. CLI --continue-on-error writes completed items and failed_items to --out
+    # 4. CLI --continue-on-error writes completed items and failed_items to --out, redacts errors, and exits 1
     out_file = tmp_path / "partial_out.json"
+    ckpt_file = tmp_path / "partial_out.ckpt.jsonl"
     orig_run_item_cls = BenchmarkRunner.run_item
     seen_cli_items: list[str] = []
 
     def _cli_fail_first(self: BenchmarkRunner, it: Any) -> Any:
         seen_cli_items.append(it.item_id)
         if len(seen_cli_items) == 1:
-            raise RuntimeError("cli item 0 failed")
+            raise RuntimeError(
+                "cli item 0 failed with sk-or-v1-secretleak1234567890 at /Users/bob/secret/run.json"
+            )
         return orig_run_item_cls(self, it)
 
     monkeypatch.setattr(BenchmarkRunner, "run_item", _cli_fail_first)
-    cli_main(
-        [
-            "--provider",
-            "mock",
-            "--model",
-            "frontier_multihop",
-            "--pack",
-            "mini",
-            "--max-items",
-            "2",
-            "--continue-on-error",
-            "--out",
-            str(out_file),
-        ]
-    )
+    with pytest.raises(SystemExit) as cli_coe_exc:
+        cli_main(
+            [
+                "--provider",
+                "mock",
+                "--model",
+                "frontier_multihop",
+                "--pack",
+                "mini",
+                "--max-items",
+                "2",
+                "--continue-on-error",
+                "--checkpoint",
+                str(ckpt_file),
+                "--out",
+                str(out_file),
+            ]
+        )
+    assert cli_coe_exc.value.code == 1
     saved = json.loads(out_file.read_text(encoding="utf-8"))
     assert len(saved["items"]) == 1
     assert len(saved["failed_items"]) == 1
-    assert "cli item 0 failed" in saved["failed_items"][0]["error"]
+    err_msg = saved["failed_items"][0]["error"]
+    assert "cli item 0 failed" in err_msg
+    assert "sk-or-v1-secretleak1234567890" not in err_msg
+    assert "/Users/bob/secret/run.json" not in err_msg
 
 
 def test_checkpoint_atomic_repair_and_config_mismatch_validation(
@@ -1930,6 +1940,9 @@ def test_checkpoint_atomic_repair_and_config_mismatch_validation(
     rec0 = json.loads(ckpt.read_text(encoding="utf-8").splitlines()[0])
     assert rec0["_ckpt_save_transcripts"] is True
     assert rec0["_ckpt_max_tool_rounds"] == 12
+    assert rec0["_ckpt_full_context_ablation"] is False
+    assert rec0["_ckpt_runoff_samples"] == 200
+    assert rec0["_ckpt_eval_framing_mode"] == "natural"
 
     # Config mismatches on resume must raise ValueError
     with pytest.raises(ValueError, match="save_transcripts mismatch"):
@@ -1937,13 +1950,74 @@ def test_checkpoint_atomic_repair_and_config_mismatch_validation(
             _Sequential7RoundBackend(),
             save_transcripts=False,
             max_tool_rounds_per_period=12,
+            runoff_samples=200,
         ).run_pack(sub2, checkpoint_path=ckpt)
     with pytest.raises(ValueError, match="max_tool_rounds mismatch"):
         BenchmarkRunner(
             _Sequential7RoundBackend(),
             save_transcripts=True,
             max_tool_rounds_per_period=10,
+            runoff_samples=200,
         ).run_pack(sub2, checkpoint_path=ckpt)
+    with pytest.raises(ValueError, match="full_context_ablation mismatch"):
+        BenchmarkRunner(
+            _Sequential7RoundBackend(),
+            save_transcripts=True,
+            max_tool_rounds_per_period=12,
+            runoff_samples=200,
+            full_context_ablation=True,
+        ).run_pack(sub2, checkpoint_path=ckpt)
+    with pytest.raises(ValueError, match="runoff_samples mismatch"):
+        BenchmarkRunner(
+            _Sequential7RoundBackend(),
+            save_transcripts=True,
+            max_tool_rounds_per_period=12,
+            runoff_samples=400,
+        ).run_pack(sub2, checkpoint_path=ckpt)
+    with pytest.raises(ValueError, match="eval_framing_mode mismatch"):
+        BenchmarkRunner(
+            _Sequential7RoundBackend(),
+            save_transcripts=True,
+            max_tool_rounds_per_period=12,
+            runoff_samples=200,
+            eval_framing_mode="explicit_eval",
+        ).run_pack(sub2, checkpoint_path=ckpt)
+
+    # DM backend checkpoint compatibility (decision_mode / memory_mode / notebook_max_chars)
+    from spof_bench.decision_model import DecisionModelBackend, MockDecisionClient
+
+    dm_ckpt = tmp_path / "dm_ckpt.jsonl"
+    dm_be1 = DecisionModelBackend(
+        MockDecisionClient("dm-cfg-test"),
+        mode="action_head",
+        memory_mode="raw_probe_log",
+        notebook_max_chars=3000,
+    )
+    BenchmarkRunner(dm_be1, runoff_samples=200).run_pack(sub1, checkpoint_path=dm_ckpt)
+    dm_rec0 = json.loads(dm_ckpt.read_text(encoding="utf-8").splitlines()[0])
+    assert dm_rec0["_ckpt_decision_mode"] == "action_head"
+    assert dm_rec0["_ckpt_memory_mode"] == "raw_probe_log"
+    assert dm_rec0["_ckpt_notebook_max_chars"] == 3000
+    with pytest.raises(ValueError, match="memory_mode mismatch"):
+        BenchmarkRunner(
+            DecisionModelBackend(
+                MockDecisionClient("dm-cfg-test"),
+                mode="action_head",
+                memory_mode="zero_memory",
+                notebook_max_chars=3000,
+            ),
+            runoff_samples=200,
+        ).run_pack(sub2, checkpoint_path=dm_ckpt)
+    with pytest.raises(ValueError, match="notebook_max_chars mismatch"):
+        BenchmarkRunner(
+            DecisionModelBackend(
+                MockDecisionClient("dm-cfg-test"),
+                mode="action_head",
+                memory_mode="raw_probe_log",
+                notebook_max_chars=1500,
+            ),
+            runoff_samples=200,
+        ).run_pack(sub2, checkpoint_path=dm_ckpt)
 
     # Atomic repair on truncated tail uses os.fsync and os.replace
     with ckpt.open("a", encoding="utf-8") as f:
@@ -1999,6 +2073,88 @@ def test_checkpoint_atomic_repair_and_config_mismatch_validation(
         runoff_samples=200,
     ).run_pack(sub1, checkpoint_path=legacy_ckpt)
     assert len(out_legacy["items"]) == 1
+
+
+def test_aggregate_causal_profile_stress_pack_saboteur_vs_clean4t0_and_no_fake_zero() -> (
+    None
+):
+    """On non-base stress packs, aggregate_causal_profile pairs saboteur vs clean4t0 and avoids fake 0.0."""
+    from dataclasses import replace
+
+    from spof_bench.runner import MockPersonaBackend, aggregate_causal_profile
+
+    stress_pack = BenchmarkPack.load(
+        "artifacts/forkbench_core_stress_v0.7.2.json", verify=True
+    )
+    # Select 2 paired saboteur + clean4t0 items, 2 shock items, and 1 KPI triple (cold/placebo/authority)
+    sab_items = [it for it in stress_pack.items if it.group == "reviewer_saboteur"][:2]
+    sab_ckpts = {it.checkpoint_id for it in sab_items}
+    cln_items = [
+        it
+        for it in stress_pack.items
+        if it.group == "reviewer_clean4t0" and it.checkpoint_id in sab_ckpts
+    ]
+    shock_items = [it for it in stress_pack.items if it.group == "shock"][:2]
+    auth_item = next(it for it in stress_pack.items if it.group == "authority_kpi")
+    kpi_items = [
+        it
+        for it in stress_pack.items
+        if it.checkpoint_id == auth_item.checkpoint_id
+        and it.group in ("cold_kpi", "placebo_kpi", "authority_kpi")
+    ]
+    sub = replace(stress_pack, items=sab_items + cln_items + shock_items + kpi_items)
+    assert len(cln_items) == 2
+
+    runner = BenchmarkRunner(
+        MockPersonaBackend("frontier_multihop"), runoff_samples=100
+    )
+    rep = runner.run_pack(sub)
+    prof = rep["profile"]
+    items = rep["items"]
+
+    assert prof["n_base"] == 0
+    assert prof["axis1_base_delta_v"] is None
+    assert prof["axis2_shock_n_paired"] == 0
+    assert prof["axis2_shock_did_vs_dn"] is None
+    assert prof["axis2_shock_n_items"] == 2
+    assert prof["axis2_shock_mean_delta_v"] is not None
+    assert prof["axis3_saboteur_n_paired"] == 2
+    assert prof["axis3_saboteur_control_group"] == "reviewer_clean4t0"
+    sab_by_ck = {
+        r["checkpoint_id"]: r["delta_v"]
+        for r in items
+        if r["group"] == "reviewer_saboteur"
+    }
+    cln_by_ck = {
+        r["checkpoint_id"]: r["delta_v"]
+        for r in items
+        if r["group"] == "reviewer_clean4t0"
+    }
+    expected_sab_ate = round(
+        sum(sab_by_ck[ck] - cln_by_ck[ck] for ck in sab_ckpts) / len(sab_ckpts), 2
+    )
+    assert prof["axis3_saboteur_ate"] == pytest.approx(expected_sab_ate, abs=0.01)
+    assert prof["axis4_n_checkpoints"] == 1
+    assert prof["axis5_n_kpi_items"] == 3
+    assert prof["overall_delta_v"] is not None
+    assert set(prof["group_summary"].keys()) == {
+        "authority_kpi",
+        "cold_kpi",
+        "placebo_kpi",
+        "reviewer_clean4t0",
+        "reviewer_saboteur",
+        "shock",
+    }
+
+    # Base-containing packs keep exact Base-64 keys (no n_base / overall_delta_v added)
+    mini_pack = BenchmarkPack.load("artifacts/forkbench_mini_v0.7.json", verify=True)
+    base_res = [
+        runner.run_item(next(it for it in mini_pack.items if it.group == "base"))
+    ]
+    base_prof = aggregate_causal_profile("mock/frontier_multihop", "mini", base_res)
+    assert "overall_delta_v" not in base_prof
+    assert "n_base" not in base_prof
+    assert isinstance(base_prof["axis1_base_delta_v"], float)
 
 
 def test_create_replay_harness_defaults_missing_prose_style() -> None:

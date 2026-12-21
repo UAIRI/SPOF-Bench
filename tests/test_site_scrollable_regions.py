@@ -482,3 +482,58 @@ __emit(JSON.stringify({{ enSnap, zhPareto, nonOverflowPareto }}));
 
     # Mixed header must extract only the non-control title child
     assert out["enSnap"]["mixed"]["aria-label"] == "Install CLI"
+
+
+def test_styles_define_normal_mode_focus_visible_bibtex_wrap_and_mobile_search() -> (
+    None
+):
+    """Verify normal-mode :focus-visible rings, BibTeX pre-wrap, mobile search padding toggle, and preserved design tokens."""
+    css = STYLES_CSS.read_text(encoding="utf-8")
+    forced_idx = css.index("@media (forced-colors: active)")
+    normal_css = css[:forced_idx]
+
+    # Guardrail tokens/classes must remain intact
+    assert "--color-kumo-brand: #059669;" in normal_css
+    assert ".ann-warning {" in normal_css
+
+    # L6 #12-auto: normal-mode :focus-visible rules with --color-kumo-brand ring
+    required_focus_selectors = (
+        ".tab-btn:focus-visible",
+        "details.tech-drawer > summary:focus-visible",
+        ".footer-links a:focus-visible",
+        ".footer-data-links a:focus-visible",
+        ".footer-brand-contact:focus-visible",
+        ".case-tab:focus-visible",
+        ".period-pill:focus-visible",
+        ".chart-tooltip-close:focus-visible",
+    )
+    for sel in required_focus_selectors:
+        pattern = rf"{re.escape(sel)}[^{{]*\{{([^}}]*)\}}"
+        match = re.search(pattern, normal_css, re.DOTALL)
+        assert match is not None, (
+            f"Missing normal-mode :focus-visible rule for {sel} in styles.css"
+        )
+        assert "var(--color-kumo-brand)" in match.group(1), (
+            f"{sel} focus-visible rule must use var(--color-kumo-brand)"
+        )
+
+    # L6 #9: BibTeX blocks wrap cleanly without desktop horizontal overflow
+    bib_match = re.search(
+        r"#home-bibtex,\s*#bibtex-block,\s*#cite-bibtex,\s*\.model-bibtex-code\s*\{([^}]*)\}",
+        normal_css,
+        re.DOTALL,
+    )
+    assert bib_match is not None, "Missing BibTeX wrap rule in styles.css"
+    assert "white-space: pre-wrap;" in bib_match.group(1)
+    assert "overflow-wrap: anywhere;" in bib_match.group(1)
+
+    # L6 #9: Mobile #replay-search uses compact padding when empty and wide padding only with .has-query
+    mobile_match = re.search(
+        r"@media \(max-width: 680px\)\s*\{(.+?)\n\}\n@media \(max-width: 1080px\)",
+        normal_css,
+        re.DOTALL,
+    )
+    assert mobile_match is not None, "Missing @media (max-width: 680px) block"
+    mobile_css = mobile_match.group(1)
+    assert ".replay-search-input { padding-right: 12px; }" in mobile_css
+    assert ".replay-search-input.has-query { padding-right: 92px; }" in mobile_css

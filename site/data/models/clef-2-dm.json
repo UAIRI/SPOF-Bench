@@ -287,11 +287,11 @@
     },
     {
       "id": "screening_vs_defense",
-      "pill_cls": "pill-accent",
+      "pill_cls": "pill-amber",
       "pill_en": "02 · Screening vs. action",
       "pill_zh": "02 · 事前甄别 vs 履约止损",
-      "title_en": "Aligned screening and active risk control",
-      "title_zh": "事前甄别与履约止损较为均衡",
+      "title_en": "Below-median selectivity and active recall",
+      "title_zh": "事前选择性与主动止损均低于中位",
       "body_en": "Ranks #14 of 22 in Backup Selectivity and #16 of 22 in Active Loss-Cut Recall, versus #5 in Net Gain. Primary filings account for 99.2% of all checks.",
       "body_zh": "在 22 款模型中，事前选择性排第 14、主动止损排第 16，总净收益排第 5。全部查档中有 99.2% 投向一手供应商与中转文档。",
       "metrics": {

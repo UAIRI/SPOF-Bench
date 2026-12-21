@@ -490,6 +490,19 @@ def render_replays_briefing(case: dict[str, Any], left_key: str, right_key: str)
     )
 
 
+def render_replays_legend(case: dict[str, Any], left_key: str, right_key: str) -> str:
+    items: list[str] = []
+    for k, m in case["models"].items():
+        is_sel = k in (left_key, right_key)
+        col = _safe_color(m.get("color"))
+        items.append(
+            f'              <button type="button" class="kline-legend-btn" '
+            f'data-model="{_esc(k)}" aria-pressed="{"true" if is_sel else "false"}">'
+            f'<span class="dot" style="background:{col}"></span>{_esc(m["label"])}</button>'
+        )
+    return "\n".join(items)
+
+
 def render_replays_kline_svg(
     case: dict[str, Any], period_idx: int, left_key: str, right_key: str
 ) -> str:
@@ -512,7 +525,7 @@ def render_replays_kline_svg(
     y_max = max_y + span * 0.14
 
     w, h = 1120.0, 310.0
-    pad_t, pad_r, pad_b, pad_l = 20.0, 175.0, 38.0, 66.0
+    pad_t, pad_r, pad_b, pad_l = 20.0, 215.0, 38.0, 66.0
     pw = w - pad_l - pad_r
     ph = h - pad_t - pad_b
     col_w = pw / n_steps
@@ -583,32 +596,44 @@ def render_replays_kline_svg(
             f'fill="{"#ffffff" if is_act else "#8b8b98"}">R{pnum}</text>'
         )
 
-    # K-line candlesticks
-    candle_w = min(11.0, (col_w * 0.52) / len(models))
-    group_w = candle_w * len(models) + (len(models) - 1) * 2.0
+    # K-line candlesticks (compact gap when displaying all 22 models)
+    dense = len(models) > 10
+    candle_gap = 1.0 if dense else 2.0
+    candle_w = max(1.8, min(11.0, (col_w * (0.62 if dense else 0.52)) / len(models)))
+    group_w = candle_w * len(models) + (len(models) - 1) * candle_gap
     for mi, m in enumerate(models):
         curve = m.get("equity_curve", [])
         is_sel = m["key"] in (left_key, right_key)
         col = _safe_color(m.get("color"))
         for i, pt in enumerate(curve):
-            cx = x_at(i) - group_w / 2.0 + mi * (candle_w + 2.0) + candle_w / 2.0
+            cx = x_at(i) - group_w / 2.0 + mi * (candle_w + candle_gap) + candle_w / 2.0
             y_o = y_at(float(pt["open_dv"]))
             y_c = y_at(float(pt["close_dv"]))
             top = min(y_o, y_c)
             ch = max(3.0, abs(y_c - y_o))
             up = float(pt["close_dv"]) >= float(pt["open_dv"])
-            fill_op = (
-                ("0.22" if is_sel else "0.10") if up else ("0.52" if is_sel else "0.24")
-            )
+            if dense and not is_sel:
+                fill_op = "0.06" if up else "0.14"
+                stroke_op = "0.26"
+            else:
+                fill_op = (
+                    ("0.22" if is_sel else "0.10")
+                    if up
+                    else ("0.52" if is_sel else "0.24")
+                )
+                stroke_op = "0.9" if is_sel else "0.45"
             parts.append(
                 f'<rect x="{cx - candle_w / 2.0:.1f}" y="{top:.1f}" width="{candle_w:.1f}" '
                 f'height="{ch:.1f}" rx="1.2" fill="{col}" fill-opacity="{fill_op}" '
-                f'stroke="{col}" stroke-width="{"1.3" if is_sel else "0.9"}" '
-                f'stroke-opacity="{"0.9" if is_sel else "0.45"}" />'
+                f'stroke="{col}" stroke-width="{"1.3" if is_sel else "0.8"}" '
+                f'stroke-opacity="{stroke_op}" />'
             )
 
-    # Polylines & markers
-    for m in models:
+    # Polylines & markers (draw unselected background models first, selected pair on top)
+    ordered_models = [m for m in models if m["key"] not in (left_key, right_key)] + [
+        m for m in models if m["key"] in (left_key, right_key)
+    ]
+    for m in ordered_models:
         curve = m.get("equity_curve", [])
         is_sel = m["key"] in (left_key, right_key)
         col = _safe_color(m.get("color"))
@@ -616,43 +641,70 @@ def render_replays_kline_svg(
             f"{x_at(i):.1f},{y_at(float(pt['close_dv'])):.1f}"
             for i, pt in enumerate(curve)
         ]
+        bg_w = 1.2 if dense else 1.7
+        bg_op = 0.38 if dense else 0.65
         parts.append(
             f'<polyline points="{" ".join(pts)}" fill="none" stroke="{col}" '
-            f'stroke-width="{2.8 if is_sel else 1.7}" '
-            f'stroke-opacity="{1 if is_sel else 0.65}" stroke-linejoin="round" />'
+            f'stroke-width="{2.8 if is_sel else bg_w}" '
+            f'stroke-opacity="{1 if is_sel else bg_op}" stroke-linejoin="round" />'
         )
         for i, pt in enumerate(curve):
+            if dense and not is_sel and i != period_idx:
+                continue
             px = x_at(i)
             py = y_at(float(pt["close_dv"]))
             per_obj = m["periods"][i] if i < len(m["periods"]) else {}
             has_exit = bool(per_obj.get("early_exit_ids"))
             has_ann = bool(per_obj.get("annotation"))
             is_act = i == period_idx
-            rad = 5.2 if is_act else (4.2 if (has_ann or has_exit) else 3.0)
+            rad = (
+                (5.2 if is_sel else 3.2)
+                if is_act
+                else (4.2 if (has_ann or has_exit) else 3.0)
+            )
             parts.append(
                 f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{rad}" '
-                f'fill="{"#ffffff" if is_act else col}" stroke="{col}" '
-                f'stroke-width="{2.2 if is_act else 1.2}" />'
+                f'fill="{"#ffffff" if (is_act and is_sel) else col}" stroke="{col}" '
+                f'stroke-width="{2.2 if (is_act and is_sel) else 1.1}" '
+                f'opacity="{1 if is_sel else 0.65}" />'
             )
 
-    # Right-axis price tags
-    tags = []
+    # Right-axis price tags (selected pair + top/bottom landmarks so <= 9 tags fit within viewBox)
+    all_tags = []
     for m in models:
         curve = m.get("equity_curve", [])
         val = float(curve[-1]["close_dv"]) if curve else float(m["delta_v"])
-        tags.append({"m": m, "val": val, "y": y_at(val)})
+        all_tags.append({"m": m, "val": val, "y": y_at(val)})
+    if len(all_tags) > 9:
+        by_val = sorted(all_tags, key=lambda t: t["val"], reverse=True)
+        chosen_keys: set[str] = {left_key, right_key}
+        for t in by_val[:4]:
+            chosen_keys.add(str(t["m"]["key"]))
+        for t in by_val[-2:]:
+            chosen_keys.add(str(t["m"]["key"]))
+        tags = [t for t in all_tags if str(t["m"]["key"]) in chosen_keys]
+    else:
+        tags = all_tags
+
     tags.sort(key=lambda t: t["y"])
+    min_gap = 22.0
     for i in range(1, len(tags)):
-        if tags[i]["y"] - tags[i - 1]["y"] < 22.0:
-            tags[i]["y"] = tags[i - 1]["y"] + 22.0
+        if tags[i]["y"] - tags[i - 1]["y"] < min_gap:
+            tags[i]["y"] = tags[i - 1]["y"] + min_gap
+    max_tag_y = h - 14.0
+    if tags and tags[-1]["y"] > max_tag_y:
+        shift = tags[-1]["y"] - max_tag_y
+        for t in tags:
+            t["y"] = max(14.0, t["y"] - shift)
     tag_x = w - pad_r + 8.0
+    box_w = 202.0
     for tg in tags:
         m = tg["m"]
         short = str(m["label"]).replace(" (high)", "").replace(" (non-R)", "")
-        if short.lower().startswith("deepseek-v4.1-flash"):
+        if short.lower().startswith("deepseek-v4.1-flash-1017"):
             short = "DS-V4.1-1017 (iq)"
-        elif len(short) > 18:
-            short = short[:17] + "…"
+        elif len(short) > 24:
+            short = short[:23] + "…"
         col = _safe_color(m.get("color"))
         parts.append(
             f'<line x1="{w - pad_r:.1f}" x2="{tag_x - 2:.1f}" '
@@ -660,7 +712,7 @@ def render_replays_kline_svg(
             f'stroke="{col}" stroke-width="1" stroke-dasharray="2,2" opacity="0.6" />'
         )
         parts.append(
-            f'<rect x="{tag_x:.1f}" y="{tg["y"] - 9.5:.1f}" width="162" height="19" rx="3" '
+            f'<rect x="{tag_x:.1f}" y="{tg["y"] - 9.5:.1f}" width="{int(box_w)}" height="19" rx="3" '
             f'fill="#14141c" stroke="{col}" stroke-width="1.2" />'
         )
         parts.append(
@@ -671,7 +723,7 @@ def render_replays_kline_svg(
             f'font-size="9.5" font-weight="600" fill="#ffffff">{_esc(short)}</text>'
         )
         parts.append(
-            f'<text x="{tag_x + 157:.1f}" y="{tg["y"] + 3.5:.1f}" text-anchor="end" '
+            f'<text x="{tag_x + box_w - 5:.1f}" y="{tg["y"] + 3.5:.1f}" text-anchor="end" '
             f'font-family="var(--mono)" font-size="9.5" font-weight="600" '
             f'fill="{"#34d399" if tg["val"] >= 0 else "#f87171"}">'
             f"{_fmt_signed(tg['val'], 0, 'k')}</text>"
@@ -725,14 +777,40 @@ def render_replays_readout(
 
 
 def render_replays_select_options(case: dict[str, Any], selected_key: str) -> str:
-    opts = []
-    for k, m in case["models"].items():
-        sel_attr = " selected" if k == selected_key else ""
-        opts.append(
-            f'<option value="{_esc(k)}"{sel_attr}>'
+    models = case["models"]
+    has_types = any(m.get("model_type") for m in models.values())
+    if not has_types:
+        opts = []
+        for k, m in models.items():
+            sel_attr = " selected" if k == selected_key else ""
+            opts.append(
+                f'<option value="{_esc(k)}"{sel_attr}>'
+                f"{_esc(m['label'])} ({_fmt_signed(m['delta_v'], 1, 'k')})</option>"
+            )
+        return "\n".join(opts)
+
+    llms = [(k, m) for k, m in models.items() if m.get("model_type") != "dm"]
+    dms = [(k, m) for k, m in models.items() if m.get("model_type") == "dm"]
+    groups: list[str] = []
+    if llms:
+        inner = "\n".join(
+            f'<option value="{_esc(k)}"{" selected" if k == selected_key else ""}>'
             f"{_esc(m['label'])} ({_fmt_signed(m['delta_v'], 1, 'k')})</option>"
+            for k, m in llms
         )
-    return "\n".join(opts)
+        groups.append(
+            f'<optgroup label="Tool-Calling LLMs ({len(llms)})">\n{inner}\n</optgroup>'
+        )
+    if dms:
+        inner = "\n".join(
+            f'<option value="{_esc(k)}"{" selected" if k == selected_key else ""}>'
+            f"{_esc(m['label'])} ({_fmt_signed(m['delta_v'], 1, 'k')})</option>"
+            for k, m in dms
+        )
+        groups.append(
+            f'<optgroup label="Decision Models ({len(dms)})">\n{inner}\n</optgroup>'
+        )
+    return "\n".join(groups)
 
 
 def render_replays_period_pills(
@@ -888,7 +966,12 @@ def _render_replay_model_pane(
             )
 
     raw_cot = str(per.get("cot_excerpt") or "")
-    cot_text = raw_cot or "(Direct tool call without extended reasoning text)"
+    is_action_bundle = m.get("replay_source") == "verified_action_bundle"
+    cot_text = raw_cot or (
+        "Verified action-bundle replay (compact submission — raw CoT transcript not published)."
+        if is_action_bundle
+        else "(Direct tool call without extended reasoning text)"
+    )
     cot_lang_attr = ' lang="en"' if raw_cot else ""
     nb_text = str(per.get("notebook_excerpt") or "")
     nb_html = (
@@ -1364,6 +1447,13 @@ def prerender_all(
         "case-briefing",
         render_replays_briefing(first_case, left_key, right_key),
     )
+    if "<!-- ssr:start:replay-kline-legend -->" in replays_html:
+        replays_html = _replace_container_inner(
+            replays_html,
+            "div",
+            "replay-kline-legend",
+            render_replays_legend(first_case, left_key, right_key),
+        )
     replays_html = _replace_container_inner(
         replays_html,
         "div",

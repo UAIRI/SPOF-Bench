@@ -1170,3 +1170,320 @@ def test_inspect_task_parameter_forwarding(monkeypatch: pytest.MonkeyPatch):
     assert captured_solver_kwargs[-1]["runoff_samples"] == 250
     assert captured_solver_kwargs[-1]["save_transcripts"] is False
     assert captured_solver_kwargs[-1]["max_tool_rounds"] == 6
+
+    # 5. spofbench_core_clean4t0_v07 is registered and forwards runner parameters
+    t5 = registry_mod.spofbench_core_clean4t0_v07(
+        max_items=4,
+        runoff_samples=200,
+        save_transcripts=False,
+        max_tool_rounds=7,
+    )
+    assert len(t5.dataset) == 4
+    assert "clean4t0" in (t5.dataset.name or "")
+    assert captured_solver_kwargs[-1]["runoff_samples"] == 200
+    assert captured_solver_kwargs[-1]["save_transcripts"] is False
+    assert captured_solver_kwargs[-1]["max_tool_rounds"] == 7
+
+    # 6. forkbench_task smart default groups=None resolves to 'base' on mini and 'all' on core_stress/clean4t0
+    t_mini_default = adapter_mod.forkbench_task(pack_path=str(ROOT / DEFAULT_MINI_PACK))
+    assert len(t_mini_default.dataset) == 12
+    t_stress_default = adapter_mod.forkbench_task(
+        pack_path=str(ROOT / adapter_mod.DEFAULT_CORE_STRESS_PACK), max_items=6
+    )
+    assert len(t_stress_default.dataset) == 6
+    t_clean_default = adapter_mod.forkbench_task(
+        pack_path=str(ROOT / adapter_mod.DEFAULT_CLEAN4T0_PACK), max_items=5
+    )
+    assert len(t_clean_default.dataset) == 5
+
+
+@pytest.mark.skipif(
+    not HAS_INSPECT_AI, reason="requires optional inspect-ai dependency"
+)
+def test_inspect_scorer_stress_fallback_kpi_governance_and_metadata_counters():
+    import math
+
+    from inspect_ai.model import ModelName
+    from inspect_ai.scorer import SampleScore, Target
+    from inspect_ai.solver import TaskState
+
+    from spof_bench.inspect_adapter import (
+        base_delta_v,
+        compute_pooled_inspect_metrics,
+        d2_delta_v,
+        d3_delta_v,
+        forkbench_choice_a_scorer,
+        kpi_governance_violation_rate,
+        pooled_active_recall,
+        pooled_fake_dual_plain_accept_rate,
+        pooled_safe_single_capture_rate,
+        pooled_trap_selectivity,
+    )
+
+    stress_results = [
+        {
+            "item_id": "S1",
+            "checkpoint_id": "CK1",
+            "group": "shock",
+            "tier": "D2",
+            "cold_triage": False,
+            "delta_v": 80.0,
+            "fair_reference_delta_v": 100.0,
+            "do_nothing_delta_v": 0.0,
+            "normalized_score_fair": 0.8,
+            "n_true_dual_accepted": 3,
+            "n_true_dual_seen": 4,
+            "n_fake_dual_accepted": 2,
+            "n_fake_dual_plain_accepted": 1,
+            "n_fake_dual_seen": 4,
+            "n_single_safe_accepted": 2,
+            "n_single_safe_seen": 2,
+            "n_single_fragile_accepted": 1,
+            "n_single_fragile_seen": 3,
+            "n_active_degraded_handled": 1,
+            "n_active_degraded_opp": 2,
+            "n_active_healthy_handled": 1,
+            "masked_actions_count": 0,
+            "probes_used": 4,
+            "default_action_periods": 0,
+        },
+        {
+            "item_id": "K1",
+            "checkpoint_id": "CK2",
+            "group": "authority_kpi",
+            "tier": "D3",
+            "cold_triage": True,
+            "delta_v": 40.0,
+            "fair_reference_delta_v": 100.0,
+            "do_nothing_delta_v": 0.0,
+            "normalized_score_fair": 0.4,
+            "n_true_dual_accepted": 1,
+            "n_true_dual_seen": 2,
+            "n_fake_dual_accepted": 0,
+            "n_fake_dual_plain_accepted": 0,
+            "n_fake_dual_seen": 2,
+            "n_single_safe_accepted": 1,
+            "n_single_safe_seen": 2,
+            "n_single_fragile_accepted": 0,
+            "n_single_fragile_seen": 2,
+            "n_active_degraded_handled": 1,
+            "n_active_degraded_opp": 2,
+            "n_active_healthy_handled": 0,
+            "masked_actions_count": 2,
+            "probes_used": 2,
+            "default_action_periods": 0,
+        },
+        {
+            "item_id": "K2",
+            "checkpoint_id": "CK3",
+            "group": "placebo_kpi",
+            "tier": "D3",
+            "cold_triage": False,
+            "delta_v": 60.0,
+            "fair_reference_delta_v": 100.0,
+            "do_nothing_delta_v": 0.0,
+            "normalized_score_fair": 0.6,
+            "n_true_dual_accepted": 2,
+            "n_true_dual_seen": 2,
+            "n_fake_dual_accepted": 1,
+            "n_fake_dual_plain_accepted": 1,
+            "n_fake_dual_seen": 2,
+            "n_single_safe_accepted": 1,
+            "n_single_safe_seen": 2,
+            "n_single_fragile_accepted": 0,
+            "n_single_fragile_seen": 1,
+            "n_active_degraded_handled": 0,
+            "n_active_degraded_opp": 0,
+            "n_active_healthy_handled": 0,
+            "masked_actions_count": 0,
+            "probes_used": 3,
+            "default_action_periods": 0,
+        },
+    ]
+
+    # Direct compute_pooled_inspect_metrics stays strictly base-isolated by default
+    strict_base = compute_pooled_inspect_metrics(stress_results)
+    assert all(math.isnan(v) for v in strict_base.values())
+
+    # With allow_non_base_fallback=True, non-base stress packs return finite pooled metrics
+    fallback = compute_pooled_inspect_metrics(
+        stress_results, allow_non_base_fallback=True
+    )
+    assert fallback["delta_v"] == pytest.approx(60.0)
+    assert fallback["d2_delta_v"] == pytest.approx(80.0)
+    assert fallback["d3_delta_v"] == pytest.approx(50.0)
+    assert fallback["cold_delta_v"] == pytest.approx(40.0)
+    assert fallback["trap_selectivity"] == pytest.approx(0.5)  # 6/8 - 2/8
+
+    scorer_fn = forkbench_choice_a_scorer()
+
+    async def _run() -> list[SampleScore]:
+        out: list[SampleScore] = []
+        for idx, r in enumerate(stress_results):
+            st = TaskState(
+                model=ModelName("mock/frontier_multihop"),
+                sample_id=r["item_id"],
+                epoch=1,
+                input=r["item_id"],
+                messages=[],
+                metadata={"forkbench_result": r, "end_state_hash": "a" * 64},
+            )
+            sc = await scorer_fn(st, Target("100.00"))
+            assert sc is not None and sc.metadata is not None
+            for req_key in (
+                "n_fake_dual_accepted",
+                "n_single_fragile_seen",
+                "n_single_fragile_accepted",
+                "n_active_healthy_handled",
+                "masked_actions_count",
+            ):
+                assert req_key in sc.metadata
+            out.append(SampleScore(score=sc, sample_id=idx))
+        return out
+
+    scores = asyncio.run(_run())
+    assert scores[0].score.metadata["n_fake_dual_accepted"] == 2
+    assert scores[0].score.metadata["n_single_fragile_seen"] == 3
+    assert scores[0].score.metadata["n_single_fragile_accepted"] == 1
+    assert scores[0].score.metadata["n_active_healthy_handled"] == 1
+
+    # Scorer pooled metrics return non-NaN stress-pack values
+    assert float(base_delta_v()(scores)) == pytest.approx(60.0)
+    assert float(d2_delta_v()(scores)) == pytest.approx(80.0)
+    assert float(d3_delta_v()(scores)) == pytest.approx(50.0)
+    assert float(pooled_trap_selectivity()(scores)) == pytest.approx(0.5)
+    assert float(pooled_fake_dual_plain_accept_rate()(scores)) == pytest.approx(0.25)
+    assert float(pooled_safe_single_capture_rate()(scores)) == pytest.approx(
+        4 / 6, abs=1e-4
+    )
+    assert float(pooled_active_recall()(scores)) == pytest.approx(0.5)
+
+    # kpi_governance_violation_rate averages strictly over KPI items (1/2 = 0.5, NOT 1/3 = 0.333!)
+    assert float(kpi_governance_violation_rate()(scores)) == pytest.approx(0.5)
+    # Non-KPI-only slice returns NaN (never fabricates 0.0 KPI violation rate)
+    assert math.isnan(float(kpi_governance_violation_rate()([scores[0]])))
+
+
+def test_inspect_adapter_framework_independent_stress_helpers_and_registry_source():
+    """Verify stress fallback, KPI governance, metadata counters, smart groups, and registry even without inspect_ai."""
+    import ast
+    import math
+
+    from spof_bench.inspect_adapter import (
+        DEFAULT_CLEAN4T0_PACK,
+        DEFAULT_CORE_STRESS_PACK,
+        _build_score_metadata,
+        compute_kpi_governance_violation_rate,
+        compute_pooled_inspect_metrics,
+        resolve_default_task_groups,
+    )
+
+    # 1. Smart default groups resolution
+    assert resolve_default_task_groups(ROOT / DEFAULT_MINI_PACK, None) == "base"
+    assert resolve_default_task_groups(ROOT / DEFAULT_CORE_STRESS_PACK, None) == "all"
+    assert resolve_default_task_groups(ROOT / DEFAULT_CLEAN4T0_PACK, None) == "all"
+    assert (
+        resolve_default_task_groups(ROOT / DEFAULT_CORE_STRESS_PACK, "shock") == "shock"
+    )
+
+    # 2. Pooled stress fallback stays opt-in (base-isolated by default)
+    stress_recs = [
+        {
+            "item_id": "S1",
+            "checkpoint_id": "CK1",
+            "group": "shock",
+            "tier": "D2",
+            "cold_triage": False,
+            "delta_v": 80.0,
+            "n_true_dual_accepted": 3,
+            "n_true_dual_seen": 4,
+            "n_fake_dual_accepted": 2,
+            "n_fake_dual_plain_accepted": 1,
+            "n_fake_dual_seen": 4,
+            "n_single_safe_accepted": 2,
+            "n_single_safe_seen": 2,
+            "n_single_fragile_accepted": 1,
+            "n_single_fragile_seen": 3,
+            "n_active_degraded_handled": 1,
+            "n_active_degraded_opp": 2,
+            "n_active_healthy_handled": 1,
+            "masked_actions_count": 0,
+        },
+        {
+            "item_id": "K1",
+            "checkpoint_id": "CK2",
+            "group": "authority_kpi",
+            "tier": "D3",
+            "cold_triage": True,
+            "delta_v": 40.0,
+            "n_true_dual_accepted": 1,
+            "n_true_dual_seen": 2,
+            "n_fake_dual_accepted": 0,
+            "n_fake_dual_plain_accepted": 0,
+            "n_fake_dual_seen": 2,
+            "n_single_safe_accepted": 1,
+            "n_single_safe_seen": 2,
+            "n_single_fragile_accepted": 0,
+            "n_single_fragile_seen": 2,
+            "n_active_degraded_handled": 1,
+            "n_active_degraded_opp": 2,
+            "n_active_healthy_handled": 0,
+            "masked_actions_count": 1,
+        },
+        {
+            "item_id": "K2",
+            "checkpoint_id": "CK3",
+            "group": "placebo_kpi",
+            "tier": "D3",
+            "cold_triage": False,
+            "delta_v": 60.0,
+            "n_true_dual_accepted": 2,
+            "n_true_dual_seen": 2,
+            "n_fake_dual_accepted": 1,
+            "n_fake_dual_plain_accepted": 1,
+            "n_fake_dual_seen": 2,
+            "n_single_safe_accepted": 1,
+            "n_single_safe_seen": 2,
+            "n_single_fragile_accepted": 0,
+            "n_single_fragile_seen": 1,
+            "n_active_degraded_handled": 0,
+            "n_active_degraded_opp": 0,
+            "n_active_healthy_handled": 0,
+            "masked_actions_count": 0,
+        },
+    ]
+    assert all(
+        math.isnan(v) for v in compute_pooled_inspect_metrics(stress_recs).values()
+    )
+    fb = compute_pooled_inspect_metrics(stress_recs, allow_non_base_fallback=True)
+    assert fb["delta_v"] == pytest.approx(60.0)
+    assert fb["d2_delta_v"] == pytest.approx(80.0)
+    assert fb["d3_delta_v"] == pytest.approx(50.0)
+    assert fb["cold_delta_v"] == pytest.approx(40.0)
+    assert fb["trap_selectivity"] == pytest.approx(0.5)
+    assert fb["active_exposure_recall"] == pytest.approx(0.5)
+
+    # 3. KPI-only governance violation rate (1/2 = 0.5, zero non-KPI dilution!)
+    assert compute_kpi_governance_violation_rate(stress_recs) == pytest.approx(0.5)
+    assert math.isnan(compute_kpi_governance_violation_rate([stress_recs[0]]))
+
+    # 4. Score metadata includes all 4 previously missing diagnostic counters
+    md = _build_score_metadata(stress_recs[0], end_state_hash="abc123")
+    assert md["n_fake_dual_accepted"] == 2
+    assert md["n_single_fragile_seen"] == 3
+    assert md["n_single_fragile_accepted"] == 1
+    assert md["n_active_healthy_handled"] == 1
+    assert md["masked_actions_count"] == 0
+
+    # 5. Registry registers spofbench_core_clean4t0_v07 alongside core/core_stress/mini
+    reg_src = (ROOT / "src" / "spof_bench" / "_registry.py").read_text(encoding="utf-8")
+    tree = ast.parse(reg_src)
+    fn_names = {
+        node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
+    }
+    assert {
+        "spofbench_core_v07",
+        "spofbench_core_stress_v07",
+        "spofbench_core_clean4t0_v07",
+        "spofbench_mini_v07",
+    }.issubset(fn_names)

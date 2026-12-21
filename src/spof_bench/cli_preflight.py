@@ -196,8 +196,11 @@ def add_pack_and_filtering_args(
     )
     pack_group.add_argument(
         "--groups",
-        default="base",
-        help="Comma-separated pack group filter (use 'all' for entire pack; default: base).",
+        default=None,
+        help=(
+            "Comma-separated pack group filter (use 'all' for entire pack; "
+            "default: 'base' if present in pack, else 'all')."
+        ),
     )
     pack_group.add_argument(
         "--item-ids",
@@ -332,12 +335,109 @@ def run_pack_cli_workflow(
             show_cost_estimate=show_cost_estimate,
         )
     )
+    failed_items = report.get("failed_items") or []
+    if failed_items:
+        n_ok = len(report.get("items") or [])
+        n_fail = len(failed_items)
+        n_total = n_ok + n_fail
+        emit_stderr_status(f"Saved partial evaluation log to {out_p}", quiet=args.quiet)
+        print(
+            f"ERROR: Evaluation completed with {n_fail} failed item(s) "
+            f"({n_ok}/{n_total} succeeded). Partial results saved to {out_p}.",
+            file=sys.stderr,
+            flush=True,
+        )
+        if ckpt_p is not None:
+            resume_cmd = format_resume_command(prog, raw_argv, ckpt_p)
+            print(
+                f"To retry failed items from checkpoint, run:\n  {resume_cmd}\n"
+                "  (or pass --resume to continue from the latest checkpoint)",
+                file=sys.stderr,
+                flush=True,
+            )
+        else:
+            print(
+                "Checkpointing was disabled (--no-checkpoint); re-run without "
+                "--no-checkpoint (or use --resume with an active checkpoint) to retry failed items.",
+                file=sys.stderr,
+                flush=True,
+            )
+        raise SystemExit(1)
+
     emit_stderr_status(f"Saved full evaluation log to {out_p}", quiet=args.quiet)
     emit_stderr_status(
         f"Next step: spof-bench-verify --pack {shlex.quote(str(args.pack))} --eval {shlex.quote(str(out_p))}",
         quiet=args.quiet,
     )
     return report
+
+
+def is_checkpoint_complete_for_run(
+    *,
+    pack_spec: str | Path,
+    groups: str | None,
+    item_ids: str | None,
+    max_items: int | None,
+    provider: str,
+    model_for_paths: str,
+    out: str | Path | None,
+    checkpoint: str | Path | None,
+    no_checkpoint: bool,
+    resume: bool,
+    prefix: str = "eval",
+) -> bool:
+    """Return True iff `--resume` or `--checkpoint` resolves to an existing checkpoint
+    covering 100% of filtered `pack.items` (`len(todo) == 0`), allowing offline finalization
+    without requiring live API credentials."""
+    if no_checkpoint or (not resume and checkpoint is None):
+        return False
+    try:
+        _, ckpt_p = resolve_run_paths(
+            provider,
+            model_for_paths,
+            out=out,
+            checkpoint=checkpoint,
+            no_checkpoint=False,
+            resume=resume,
+            prefix=prefix,
+        )
+    except (ValueError, OSError):
+        return False
+    if ckpt_p is None or not ckpt_p.is_file():
+        return False
+    try:
+        pack = load_and_filter_pack(
+            pack_spec,
+            groups=groups,
+            item_ids=item_ids,
+            max_items=max_items,
+            verify=True,
+        )
+    except SystemExit:
+        return False
+    needed_ids = {it.item_id for it in pack.items}
+    if not needed_ids:
+        return False
+    try:
+        raw_lines = [
+            ln for ln in ckpt_p.read_text(encoding="utf-8").splitlines() if ln.strip()
+        ]
+    except OSError:
+        return False
+    found_ids: set[str] = set()
+    for ln_idx, line in enumerate(raw_lines):
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            if ln_idx == len(raw_lines) - 1:
+                continue
+            return False
+        if not isinstance(rec, dict):
+            return False
+        iid = rec.get("item_id")
+        if isinstance(iid, str) and iid:
+            found_ids.add(iid)
+    return needed_ids.issubset(found_ids)
 
 
 def emit_stderr_status(message: str, *, quiet: bool = False) -> None:
@@ -535,6 +635,8 @@ def resolve_dm_api_key(
     provider: str,
     *,
     api_key_file: str | Path | None = None,
+    base_url: str | None = None,
+    allow_empty_api_key: bool = False,
 ) -> str | None:
     """Validate and resolve Decision Model provider credentials upfront."""
     key_from_file = read_api_key_file(api_key_file)
@@ -542,20 +644,30 @@ def resolve_dm_api_key(
         return key_from_file
 
     if provider == "openrouter":
-        or_key = (
-            key_from_file
-            if key_from_file is not None
-            else os.environ.get("OPENROUTER_API_KEY", "").strip()
-        )
-        if not or_key:
+        eff_base_url = base_url or "https://openrouter.ai/api/alpha/decisions"
+        is_local = _is_local_base_url(eff_base_url)
+        effective_allow_empty = bool(allow_empty_api_key) or is_local
+        if key_from_file is not None:
+            or_key = key_from_file
+        elif is_local:
+            or_key = ""
+        else:
+            or_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+        if not or_key and not effective_allow_empty:
             raise SystemExit(
-                "ERROR: OPENROUTER_API_KEY is not set and --api-key-file was not provided."
+                "ERROR: OPENROUTER_API_KEY is not set and --api-key-file was not provided. "
+                "Set OPENROUTER_API_KEY, pass --api-key-file, or pass --allow-empty-api-key for keyless servers."
             )
         return or_key
 
     if provider == "jev":
+        eff_base_url = base_url or "https://api.typesafe.ai/v1/systemone"
+        is_local = _is_local_base_url(eff_base_url)
+        effective_allow_empty = bool(allow_empty_api_key) or is_local
         if key_from_file is not None:
             jev_key = key_from_file
+        elif is_local:
+            jev_key = ""
         elif os.environ.get("JEV_KEY_FILE"):
             jev_key = (
                 read_api_key_file(os.environ["JEV_KEY_FILE"], label="JEV_KEY_FILE")
@@ -563,9 +675,10 @@ def resolve_dm_api_key(
             )
         else:
             jev_key = os.environ.get("TYPESAFE_API_KEY", "").strip()
-        if not jev_key:
+        if not jev_key and not effective_allow_empty:
             raise SystemExit(
-                "ERROR: TYPESAFE_API_KEY is not set and neither --api-key-file nor JEV_KEY_FILE was provided."
+                "ERROR: TYPESAFE_API_KEY is not set and neither --api-key-file nor JEV_KEY_FILE was provided. "
+                "Set TYPESAFE_API_KEY, pass --api-key-file, or pass --allow-empty-api-key for keyless local servers (e.g. openjev)."
             )
         return jev_key
 
@@ -575,13 +688,15 @@ def resolve_dm_api_key(
 def load_and_filter_pack(
     pack_spec: str | Path,
     *,
-    groups: str | None = "base",
+    groups: str | None = None,
     item_ids: str | None = None,
     max_items: int | None = None,
     verify: bool = True,
 ) -> BenchmarkPack:
     """Resolve, load, and strictly filter a frozen SPOF-Bench pack.
 
+    When `groups` is omitted (`None`), defaults to `"base"` if `"base"` exists in the
+    pack (`core`, `mini`), else `"all"` (`core_stress`, `clean4t0`).
     Validates `--groups` against the pack's distinct groups and rejects empty item sets upfront.
     """
     try:
@@ -595,10 +710,14 @@ def load_and_filter_pack(
         KeyError,
     ) as exc:
         raise SystemExit(f"ERROR: failed to load pack {pack_spec}: {exc}") from None
+    resolved_groups: str | None = groups
+    if resolved_groups is None:
+        available_groups = {it.group for it in pack.items}
+        resolved_groups = "base" if "base" in available_groups else "all"
     try:
         pack.items = filter_pack_items(
             pack,
-            groups=groups,
+            groups=resolved_groups,
             item_ids=item_ids,
             max_items=max_items,
         )
@@ -963,6 +1082,7 @@ def build_dm_client(
     api_key: str | None = None,
     base_url: str | None = None,
     allow_insecure_http: bool = False,
+    allow_empty_api_key: bool | None = None,
     max_questions_per_batch: int | None = None,
 ) -> DecisionClient:
     """Shared Decision Model client factory with upfront unsupported-flag validation."""
@@ -982,6 +1102,8 @@ def build_dm_client(
             unsupported.append("--base-url")
         if allow_insecure_http:
             unsupported.append("--allow-insecure-http")
+        if allow_empty_api_key:
+            unsupported.append("--allow-empty-api-key")
         if max_questions_per_batch is not None:
             unsupported.append("--max-questions-per-batch")
 
@@ -1009,6 +1131,7 @@ def build_dm_client(
             api_key=api_key,
             base_url=base_url or "https://api.typesafe.ai/v1/systemone",
             allow_insecure_http=allow_insecure_http,
+            allow_empty_api_key=allow_empty_api_key,
             max_questions_per_batch=batch_size,
         )
 
@@ -1017,5 +1140,6 @@ def build_dm_client(
         api_key=api_key,
         base_url=base_url or "https://openrouter.ai/api/alpha/decisions",
         allow_insecure_http=allow_insecure_http,
+        allow_empty_api_key=allow_empty_api_key,
         max_questions_per_batch=batch_size,
     )

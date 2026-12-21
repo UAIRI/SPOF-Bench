@@ -743,3 +743,112 @@ def test_http_decision_client_filters_sensitive_response_headers_while_keeping_r
         "X-Request-Id": "req-keep-123",
         "Retry-After": "0",
     }
+
+
+def test_http_decision_client_keyless_local_and_allow_empty_api_key_omits_auth_header(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TYPESAFE_API_KEY", "should-not-leak-to-localhost")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "should-not-leak-or-localhost")
+    monkeypatch.delenv("JEV_KEY_FILE", raising=False)
+
+    captured: list[urllib.request.Request] = []
+
+    def _fake_urlopen(
+        req: urllib.request.Request, timeout: float | None = None
+    ) -> _FakeHTTPResponse:
+        captured.append(req)
+        return _FakeHTTPResponse(
+            json.dumps(
+                {
+                    "model": "openjev-local",
+                    "answers": {"q1": {"type": "noul", "noul": 0.5}},
+                    "usage": {"input_tokens": 10, "output_tokens": 2},
+                }
+            )
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen)
+
+    # 1. Local loopback Jev client (openjev) works keyless and omits Authorization header
+    local_jev = TypeSafeJevClient(
+        model_name="openjev-local",
+        base_url="http://127.0.0.1:8000/v1/systemone",
+    )
+    assert local_jev._api_key == ""
+    local_jev.ask({"period": 1}, {"q1": {"type": "noul"}})
+    assert captured[-1].get_header("Authorization") is None
+
+    # 2. Remote self-hosted client with allow_empty_api_key=True omits Authorization header
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    remote_keyless = TypeSafeJevClient(
+        model_name="openjev-remote",
+        base_url="https://selfhosted.example.com/v1/systemone",
+        allow_empty_api_key=True,
+    )
+    assert remote_keyless._api_key == ""
+    remote_keyless.ask({"period": 1}, {"q1": {"type": "noul"}})
+    assert captured[-1].get_header("Authorization") is None
+
+
+@pytest.mark.parametrize("mode", ["action_head", "belief_optimizer"])
+def test_decision_model_backend_preserves_openrouter_cost_in_telemetry_and_run_metadata(
+    mode: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    class _CostedMockDecisionClient(DecisionClient):
+        provider_name = "openrouter_decisions"
+
+        def __init__(self) -> None:
+            self.model_name = "cloudflare/clef-flash"
+            self._delegate = MockDecisionClient(
+                model_name="cloudflare/clef-flash", probe_steps=1
+            )
+            self.calls = 0
+
+        def ask(
+            self,
+            state: str | dict[str, Any],
+            questions: dict[str, dict[str, Any]],
+        ) -> dm_mod.DecisionBatchResponse:
+            self.calls += 1
+            res = self._delegate.ask(state, questions)
+            res.raw_headers = {"x-openrouter-cost": "0.00125"}
+            return res
+
+    pack = BenchmarkPack.load(MINI_PACK, verify=True)
+    pack.items = pack.items[:1]
+    client = _CostedMockDecisionClient()
+    backend = DecisionModelBackend(client=client, mode=mode)
+    runner = BenchmarkRunner(backend, save_transcripts=True, runoff_samples=200)
+    report = runner.run_pack(pack)
+    stderr_out = capsys.readouterr().err
+
+    # Telemetry inside transcripts retains per-call openrouter_cost_usd
+    transcripts = report["items"][0]["transcripts"]
+    telemetry_costs: list[float] = []
+    for period_tr in transcripts:
+        for msg in period_tr["messages"]:
+            if msg.get("role") == "assistant" and msg.get("reasoning_content"):
+                tel = json.loads(msg["reasoning_content"])
+                if "openrouter_cost_usd" in tel:
+                    telemetry_costs.append(float(tel["openrouter_cost_usd"]))
+                for ev in tel.get("prior_events") or []:
+                    if "openrouter_cost_usd" in ev:
+                        telemetry_costs.append(float(ev["openrouter_cost_usd"]))
+    assert len(telemetry_costs) == client.calls
+    assert all(c == pytest.approx(0.00125) for c in telemetry_costs)
+
+    # Progress output and run_metadata report actual billed USD without altering TokenUsage
+    expected_total_cost = round(client.calls * 0.00125, 6)
+    assert report["run_metadata"]["actual_cost_usd"] == pytest.approx(
+        expected_total_cost
+    )
+    assert "billed $" in stderr_out
+    assert set(report["items"][0]["usage"].keys()) == {
+        "prompt_tokens",
+        "cached_prompt_tokens",
+        "cache_creation_tokens",
+        "completion_tokens",
+        "reasoning_tokens",
+    }

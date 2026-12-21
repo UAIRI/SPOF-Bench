@@ -829,29 +829,231 @@ def test_spof_bench_dm_resume_and_continue_on_error(
 
     monkeypatch.setattr(BenchmarkRunner, "run_item", _flaky_run_item)
     out_json = tmp_path / "dm_continue.json"
-    dm_mod.cli_main(
-        [
-            "--provider",
-            "mock",
-            "--pack",
-            "mini",
-            "--max-items",
-            "2",
-            "--workers",
-            "1",
-            "--continue-on-error",
-            "--no-checkpoint",
-            "--out",
-            str(out_json),
-        ]
-    )
+    with pytest.raises(SystemExit) as exc_info:
+        dm_mod.cli_main(
+            [
+                "--provider",
+                "mock",
+                "--pack",
+                "mini",
+                "--max-items",
+                "2",
+                "--workers",
+                "1",
+                "--continue-on-error",
+                "--no-checkpoint",
+                "--out",
+                str(out_json),
+            ]
+        )
+    assert exc_info.value.code == 1
     cap3 = capsys.readouterr()
     profile = json.loads(cap3.out)
     assert profile["n_items"] == 1
     assert "[error]" in cap3.err
+    assert "failed=1" in cap3.err
+    assert "100.0%" not in cap3.err
+    assert "ERROR:" in cap3.err
+    assert "--resume" in cap3.err
+    assert "Next step: spof-bench-verify" not in cap3.err
     assert "est $" not in cap3.err
     assert "$0.00 (mock)" in cap3.err
     report = json.loads(out_json.read_text(encoding="utf-8"))
     assert len(report["items"]) == 1
     assert len(report["failed_items"]) == 1
     assert report["failed_items"][0]["error_type"] == "RuntimeError"
+
+
+def test_progress_reporter_failure_percentage_redaction_and_actual_free_budget_costs() -> (
+    None
+):
+    pack = BenchmarkPack.load(resolve_pack_path("mini"), verify=True)
+    it1, it2 = pack.items[0], pack.items[1]
+    res2 = _make_dummy_result(
+        it2.item_id,
+        prompt_tokens=100_000,
+        cached_prompt_tokens=20_000,
+        completion_tokens=10_000,
+    )
+
+    # 1. Partial failure never displays misleading 100.0% and redacts secrets + local paths
+    err_stream = _FakeTTYStream(tty=False)
+    rep = PackProgressReporter(total=2, stream=err_stream, cost_mode="llm_ref")
+    rep.record_error(
+        item=it1,
+        error=RuntimeError(
+            "HTTP 401 sk-or-v1-secretkey999999999999 at /Users/alice/private/eval.json"
+        ),
+    )
+    rep.update(item=it2, result=res2)
+    rep.finish()
+    err_out = err_stream.getvalue()
+    assert "sk-or-v1-secretkey999999999999" not in err_out
+    assert "/Users/alice/private/eval.json" not in err_out
+    assert "failed=1" in err_out
+    assert "ok=1" in err_out
+    assert "50.0%" in err_out
+    assert "100.0%" not in err_out
+
+    # 2. Provider-reported actual billed USD overrides $3/$15 estimate
+    billed_stream = _FakeTTYStream(tty=False)
+    billed_rep = PackProgressReporter(
+        total=1, stream=billed_stream, cost_mode="llm_ref"
+    )
+    billed_rep.update(item=it2, result=res2, actual_cost_usd=0.0042)
+    billed_rep.finish()
+    billed_out = billed_stream.getvalue()
+    assert "billed $0.0042" in billed_out
+    assert "3/15 ref" not in billed_out
+
+    # 3. Free mode (--max-price 0 or :free OpenRouter model) displays $0.00 (free)
+    free_be = OpenAICompatibleBackend(
+        model_name="meta-llama/llama-4:free",
+        api_key="sk-or-test",
+        base_url="https://openrouter.ai/api/v1",
+        is_openrouter=True,
+    )
+    assert free_be.progress_cost_mode == "free"
+    max_price_zero_be = OpenAICompatibleBackend(
+        model_name="deepseek/deepseek-v4",
+        api_key="sk-or-test",
+        base_url="https://openrouter.ai/api/v1",
+        max_price=0.0,
+        is_openrouter=True,
+    )
+    assert max_price_zero_be.progress_cost_mode == "free"
+    budget_be = OpenAICompatibleBackend(
+        model_name="deepseek/deepseek-v4",
+        api_key="sk-or-test",
+        base_url="https://openrouter.ai/api/v1",
+        max_price=0.5,
+        is_openrouter=True,
+    )
+    assert budget_be.progress_cost_mode == "budget"
+
+    free_stream = _FakeTTYStream(tty=False)
+    free_rep = PackProgressReporter(total=1, stream=free_stream, cost_mode="free")
+    free_rep.update(item=it2, result=res2)
+    free_rep.finish()
+    assert "$0.00 (free)" in free_stream.getvalue()
+    assert "3/15 ref" not in free_stream.getvalue()
+
+    budget_stream = _FakeTTYStream(tty=False)
+    budget_rep = PackProgressReporter(total=1, stream=budget_stream, cost_mode="budget")
+    budget_rep.update(item=it2, result=res2)
+    budget_rep.finish()
+    assert "110,000 tok (budget)" in budget_stream.getvalue()
+    assert "3/15 ref" not in budget_stream.getvalue()
+
+
+def test_checkpoint_filtered_subset_resume_and_singledoc_validation(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Resuming a larger checkpoint on a smaller filtered subset never overflows completed/total."""
+    from dataclasses import replace
+
+    pack = BenchmarkPack.load(resolve_pack_path("mini"), verify=True)
+    base_items = [it for it in pack.items if it.group == "base"]
+    ckpt = tmp_path / "subset.ckpt.jsonl"
+
+    # Run 3 base items into checkpoint
+    pack3 = replace(pack, items=base_items[:3])
+    runner = BenchmarkRunner(
+        MockPersonaBackend("frontier_multihop"), runoff_samples=100
+    )
+    runner.run_pack(pack3, checkpoint_path=ckpt)
+    capsys.readouterr()
+
+    # Resume on a 2-item subset containing 1 completed + 1 new item
+    pack_sub = replace(pack, items=[base_items[0], base_items[3]])
+    runner.run_pack(pack_sub, checkpoint_path=ckpt)
+    err = capsys.readouterr().err
+    assert "[2/2]" in err
+    assert "3/2" not in err
+    assert "4/2" not in err
+    assert (
+        "loaded 1 completed items for current pack selection (3 total in checkpoint)"
+        in err
+    )
+
+    # Small-LLM singledoc checkpoint validation, tail repair, and filtered progress
+    sdoc_ckpt = tmp_path / "sdoc.ckpt.jsonl"
+    out1 = tmp_path / "sdoc1.json"
+    cli_mod.main(
+        [
+            "--provider",
+            "mock",
+            "--model",
+            "frontier_multihop",
+            "--baseline-mode",
+            "small_llm_singledoc",
+            "--pack",
+            "mini",
+            "--max-items",
+            "2",
+            "--checkpoint",
+            str(sdoc_ckpt),
+            "--out",
+            str(out1),
+            "--quiet",
+        ]
+    )
+    capsys.readouterr()
+
+    # Append truncated trailing line and resume with smaller subset (--max-items 1)
+    with sdoc_ckpt.open("a", encoding="utf-8") as fh:
+        fh.write('{"item_id": "TRUNCATED_SDOC')
+    out2 = tmp_path / "sdoc2.json"
+    cli_mod.main(
+        [
+            "--provider",
+            "mock",
+            "--model",
+            "frontier_multihop",
+            "--baseline-mode",
+            "small_llm_singledoc",
+            "--pack",
+            "mini",
+            "--max-items",
+            "1",
+            "--checkpoint",
+            str(sdoc_ckpt),
+            "--out",
+            str(out2),
+        ]
+    )
+    sdoc_err = capsys.readouterr().err
+    assert "[resume warning] skipping truncated trailing checkpoint line" in sdoc_err
+    assert (
+        "loaded 1 items for current pack selection (2 total in checkpoint)" in sdoc_err
+    )
+    # Truncated tail was atomically repaired
+    assert all(
+        json.loads(ln)["_ckpt_baseline_mode"] == "small_llm_singledoc"
+        for ln in sdoc_ckpt.read_text(encoding="utf-8").splitlines()
+        if ln.strip()
+    )
+
+    # Model mismatch in singledoc checkpoint fails cleanly
+    with pytest.raises(SystemExit) as mismatch_exc:
+        cli_mod.main(
+            [
+                "--provider",
+                "mock",
+                "--model",
+                "surface_fast",
+                "--baseline-mode",
+                "small_llm_singledoc",
+                "--pack",
+                "mini",
+                "--max-items",
+                "1",
+                "--checkpoint",
+                str(sdoc_ckpt),
+                "--out",
+                str(tmp_path / "sdoc_mismatch.json"),
+            ]
+        )
+    assert mismatch_exc.value.code == 1
+    assert "model mismatch" in capsys.readouterr().err

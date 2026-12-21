@@ -13,16 +13,30 @@
   // Fixed FX conversion constant used to normalize RMB-denominated runs into USD
   const RMB_PER_USD = 7.25;
 
-  // Tool-calling LLM keys with full multi-round replay traces in site/data/replays/
+  // All 22 verified primary model keys with multi-round replay traces in site/data/replays/
   const REPLAY_MODEL_KEYS = new Set([
     "gemini-4-neon",
     "claude-opus-5.5",
     "qwen4-max",
+    "pplx-decider-v1.2-dm",
+    "clef-2-dm",
     "deepseek-v4.1-flash-isoquant",
+    "meta-muse-ember-1.1",
+    "deepseek-v4.1-flash-1214",
     "gpt-6.3-astra",
+    "drex-max-v2-dm",
     "glm-5.4",
+    "drex-max-finance-dm",
+    "liquid-d1.3-ultra-dm",
+    "gemini-decision-2-dm",
     "qwen4-35b-a3b",
+    "clef-flash-dm",
     "qwen-max",
+    "gemini-decision-1-dm",
+    "jev-1.14.0-dm",
+    "jev-1.13.0-dm",
+    "ms-decision-1.1-dm",
+    "gpt-6-luna-decisions-dm",
   ]);
 
   // Authentic dark-mode-native inline SVG brand marks (24x24 viewBox, zero duplicate <defs> IDs)
@@ -78,8 +92,8 @@
     zhipu: {
       id: "zhipu",
       name: "Z.ai / Zhipu",
-      tone: "light",
-      svg: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true"><path d="M5.5 6.2H18.5V8.7L9.3 15.3H18.5V17.8H5.5V15.3L14.7 8.7H5.5V6.2Z" fill="#0F1117"/></svg>`,
+      tone: "dark",
+      svg: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true"><path d="M5.5 6.2H18.5V8.7L9.3 15.3H18.5V17.8H5.5V15.3L14.7 8.7H5.5V6.2Z" fill="#E2E8F0"/></svg>`,
     },
     nace: {
       id: "nace",
@@ -429,6 +443,7 @@
     const tt = document.getElementById("pareto-tooltip");
     if (tt && tt.classList) {
       tt.classList.remove("visible");
+      tt.classList.remove("is-pinned");
       if (tt.dataset) delete tt.dataset.pinnedKey;
     }
     if (typeof clearParetoFocusCb === "function") {
@@ -685,10 +700,24 @@
     return front.sort((a, b) => a.cx - b.cx);
   }
 
-  function shortLandmarkName(m) {
+  function shortLandmarkName(m, compact = false) {
     const label = String((m && m.label) || "");
     const clean = label.replace(/\s*\(Med\)|\s*\(high\)|\s*\(non-R\)/gi, "").trim();
     const low = clean.toLowerCase();
+    if (compact) {
+      if (low === "perplexity decider v1.2") return "Pplx V1.2";
+      if (low === "gemini decision 2") return "Gemini Dec 2";
+      if (low === "gemini decision 1") return "Gemini Dec 1";
+      if (low === "gpt-6 luna decisions") return "GPT-6 Luna";
+      if (low === "drex max finance") return "Drex Finance";
+      if (low === "liquid d1.3-ultra") return "Liquid d1.3";
+      if (low === "microsoft-decision-1.1") return "MS Dec 1.1";
+      if (low === "claude opus 5.5") return "Opus 5.5";
+      if (low.startsWith("deepseek-v4.1-flash-1214")) return "DS-1214";
+      if (low.startsWith("deepseek-v4.1-flash")) return "DS-1017";
+      if (clean.length <= 14) return clean;
+      return clean.slice(0, 13) + "…";
+    }
     if (low === "perplexity decider v1.2") return "Perplexity V1.2";
     if (low.startsWith("deepseek-v4.1-flash-1214")) return "DeepSeek-1214";
     if (low.startsWith("deepseek-v4.1-flash")) return "DeepSeek-1017";
@@ -696,9 +725,179 @@
     return clean.slice(0, 21) + "…";
   }
 
-  function placeLandmarkPills(plotNodes, frontierKeys, refLabelBoxes, bounds) {
+  function getParetoContainerWidth(host) {
+    if (host && typeof host.clientWidth === "number" && host.clientWidth > 0) {
+      return host.clientWidth;
+    }
+    if (host && typeof host.getBoundingClientRect === "function") {
+      const rect = host.getBoundingClientRect();
+      if (rect && typeof rect.width === "number" && rect.width > 0) {
+        return rect.width;
+      }
+    }
+    if (typeof window !== "undefined" && typeof window.innerWidth === "number" && window.innerWidth > 0) {
+      return window.innerWidth;
+    }
+    return 1000;
+  }
+
+  function getParetoLayout(containerWidth) {
+    const compact = Number.isFinite(containerWidth) && containerWidth > 0 && containerWidth <= 520;
+    if (compact) {
+      return {
+        compact: true,
+        W: 630,
+        H: 460,
+        pad: { top: 50, right: 20, bottom: 62, left: 82 },
+        tickFont: 16.8,
+        axisFont: 17,
+        refFont: 16.8,
+        quadFont: 16.8,
+        pillFont: 16.8,
+        pillH: 26,
+        pillAsciiPx: 9.2,
+        pillWidePx: 15.8,
+        pillPadX: 12,
+        topPillFont: 16.8,
+        topPillH: 26,
+        splitFont: 16.8,
+        refInsidePlot: true,
+        minXTickGap: 60,
+        maxPillEdgeDist: 28,
+        maxMarkerOffset: 12,
+      };
+    }
+    return {
+      compact: false,
+      W: 1000,
+      H: 540,
+      pad: { top: 42, right: 132, bottom: 58, left: 76 },
+      tickFont: 11,
+      axisFont: 11.5,
+      refFont: 10,
+      quadFont: 10.5,
+      pillFont: 10.8,
+      pillH: 22,
+      pillAsciiPx: 6.9,
+      pillWidePx: 12.6,
+      pillPadX: 16,
+      topPillFont: 10.2,
+      topPillH: 20,
+      splitFont: 10.5,
+      refInsidePlot: false,
+      minXTickGap: 0,
+      maxPillEdgeDist: 28,
+      maxMarkerOffset: 12,
+    };
+  }
+
+  function deconflictMarkerPositions(nodes, bounds, opts = {}) {
+    if (!Array.isArray(nodes) || nodes.length === 0) return [];
+    const maxOffset = Number.isFinite(opts.maxOffset) ? Math.max(0, opts.maxOffset) : 12;
+    const pad = Number.isFinite(opts.pad) ? opts.pad : 1.0;
+    const iterations = Number.isFinite(opts.iterations) ? opts.iterations : 40;
+    const work = nodes.map((n, idx) => ({
+      idx,
+      node: n,
+      key: String(n.key || idx),
+      trueCx: n.cx,
+      trueCy: n.cy,
+      vx: n.cx,
+      vy: n.cy,
+      r: n.r,
+      isFrontier: Boolean(n.isFrontier),
+    }));
+    const order = [...work].sort((a, b) => a.key.localeCompare(b.key));
+    const clampPoint = (item, x, y) => {
+      const cap = Math.max(0, maxOffset - 0.15);
+      let dx = x - item.trueCx;
+      let dy = y - item.trueCy;
+      const d = Math.hypot(dx, dy);
+      if (d > cap && d > 1e-9) {
+        const scale = cap / d;
+        dx *= scale;
+        dy *= scale;
+      }
+      let nx = item.trueCx + dx;
+      let ny = item.trueCy + dy;
+      if (bounds) {
+        if (bounds.right >= bounds.left) nx = Math.max(bounds.left, Math.min(bounds.right, nx));
+        if (bounds.bottom >= bounds.top) ny = Math.max(bounds.top, Math.min(bounds.bottom, ny));
+        const cdx = nx - item.trueCx;
+        const cdy = ny - item.trueCy;
+        const cd = Math.hypot(cdx, cdy);
+        if (cd > cap && cd > 1e-9) {
+          nx = item.trueCx + (cdx * cap) / cd;
+          ny = item.trueCy + (cdy * cap) / cd;
+        }
+      }
+      return { x: nx, y: ny };
+    };
+
+    for (let it = 0; it < iterations; it += 1) {
+      let anyMoved = false;
+      for (let i = 0; i < order.length; i += 1) {
+        for (let j = i + 1; j < order.length; j += 1) {
+          const a = order[i];
+          const b = order[j];
+          const dx = b.vx - a.vx;
+          const dy = b.vy - a.vy;
+          const dist = Math.hypot(dx, dy);
+          const minDist = a.r + b.r + pad;
+          if (dist >= minDist) continue;
+          const overlap = minDist - dist;
+          let ux;
+          let uy;
+          if (dist > 1e-4) {
+            ux = dx / dist;
+            uy = dy / dist;
+          } else {
+            const angle = ((i * 7 + j * 13) % 12) * (Math.PI / 6);
+            ux = Math.cos(angle);
+            uy = Math.sin(angle);
+          }
+          const wA = a.isFrontier && !b.isFrontier ? 0.35 : !a.isFrontier && b.isFrontier ? 0.65 : 0.5;
+          const wB = 1 - wA;
+          const push = overlap * 0.55 + 0.1;
+          const nextA = clampPoint(a, a.vx - ux * push * wA, a.vy - uy * push * wA);
+          const nextB = clampPoint(b, b.vx + ux * push * wB, b.vy + uy * push * wB);
+          const movedA = Math.hypot(nextA.x - a.vx, nextA.y - a.vy);
+          const movedB = Math.hypot(nextB.x - b.vx, nextB.y - b.vy);
+          a.vx = nextA.x;
+          a.vy = nextA.y;
+          b.vx = nextB.x;
+          b.vy = nextB.y;
+          const remaining = push - (movedA + movedB);
+          if (remaining > 0.05) {
+            const extraA = clampPoint(a, a.vx - ux * remaining * 0.5, a.vy - uy * remaining * 0.5);
+            const extraB = clampPoint(b, b.vx + ux * remaining * 0.5, b.vy + uy * remaining * 0.5);
+            a.vx = extraA.x;
+            a.vy = extraA.y;
+            b.vx = extraB.x;
+            b.vy = extraB.y;
+          }
+          if (movedA > 1e-3 || movedB > 1e-3) anyMoved = true;
+        }
+      }
+      if (!anyMoved) break;
+    }
+
+    return work.map((item) => ({
+      ...item.node,
+      trueCx: item.trueCx,
+      trueCy: item.trueCy,
+      cx: item.vx,
+      cy: item.vy,
+      offsetDist: Math.hypot(item.vx - item.trueCx, item.vy - item.trueCy),
+    }));
+  }
+
+  function placeLandmarkPills(plotNodes, frontierKeys, refLabelBoxes, bounds, opts = {}) {
     if (!plotNodes || plotNodes.length === 0) return [];
-    const pillH = 22;
+    const pillH = Number.isFinite(opts.pillH) ? opts.pillH : 22;
+    const asciiPx = Number.isFinite(opts.asciiPx) ? opts.asciiPx : 6.9;
+    const widePx = Number.isFinite(opts.widePx) ? opts.widePx : 12.6;
+    const padX = Number.isFinite(opts.padX) ? opts.padX : 16;
     const minX = bounds.left;
     const maxX = bounds.right;
     const minY = bounds.top;
@@ -730,8 +929,16 @@
     }));
 
     const placed = [];
-    const hardClear = (box, ownKey) => {
+    const maxPillEdgeDist = Number.isFinite(opts.maxPillEdgeDist) ? opts.maxPillEdgeDist : 28;
+    const pillEdgeDist = (box, node) => {
+      const nx = Math.max(box.xMin, Math.min(node.cx, box.xMax));
+      const ny = Math.max(box.yMin, Math.min(node.cy, box.yMax));
+      return Math.hypot(node.cx - nx, node.cy - ny) - node.r;
+    };
+    const hardClear = (box, node) => {
       if (box.xMin < minX || box.xMax > maxX || box.yMin < minY || box.yMax > maxY) return false;
+      const edgeDist = pillEdgeDist(box, node);
+      if (edgeDist < 0 || edgeDist > maxPillEdgeDist) return false;
       for (const rf of refLabelBoxes) {
         if (boxesOverlap(box, rf, 4, 3)) return false;
       }
@@ -739,18 +946,22 @@
         if (boxesOverlap(box, prev.box, 5, 3)) return false;
       }
       for (const mk of badgeObstacles) {
-        if (mk.key === ownKey) continue;
+        if (mk.key === node.key) continue;
         if (boxHitsMarker(box, mk, 3.5)) return false;
       }
       return true;
     };
 
+    const compact = Boolean(opts.compact);
     for (const node of candidates) {
-      const text = shortLandmarkName(node.m);
-      const w = Math.ceil(estimateTextWidth(text, 6.9, 12.6)) + 16;
+      const text = shortLandmarkName(node.m, compact);
+      const w = Math.ceil(estimateTextWidth(text, asciiPx, widePx)) + padX;
       const gap = node.r + 5.5;
       const diag = node.r + 4.5;
-      const clampedX = Math.max(minX, Math.min(maxX - w, node.cx - w / 2));
+      const clampX = (x) => Math.max(minX, Math.min(maxX - w, x));
+      const clampedX = clampX(node.cx - w / 2);
+      const localRightAlignX = clampX(node.cx + node.r - w);
+      const localLeftAlignX = clampX(node.cx - node.r);
       const isTopGain = byGain[0] && node.key === byGain[0].key;
       const topSlot = { xMin: clampedX, yMin: node.cy - gap - pillH };
       const rightSlot = { xMin: node.cx + gap, yMin: node.cy - pillH / 2 };
@@ -762,31 +973,67 @@
             rightSlot,
             leftSlot,
             botSlot,
-            { xMin: maxX - w, yMin: node.cy - gap - pillH },
-            { xMin: maxX - w, yMin: node.cy + gap },
+            { xMin: localRightAlignX, yMin: node.cy - gap - pillH },
+            { xMin: localLeftAlignX, yMin: node.cy - gap - pillH },
+            { xMin: localRightAlignX, yMin: node.cy + gap },
+            { xMin: localLeftAlignX, yMin: node.cy + gap },
             { xMin: node.cx + diag, yMin: node.cy - diag - pillH },
             { xMin: node.cx - diag - w, yMin: node.cy - diag - pillH },
+            { xMin: node.cx + diag, yMin: node.cy + diag },
+            { xMin: node.cx - diag - w, yMin: node.cy + diag },
           ]
         : [
             rightSlot,
             leftSlot,
             topSlot,
             botSlot,
-            { xMin: maxX - w, yMin: node.cy - gap - pillH },
-            { xMin: maxX - w, yMin: node.cy + gap },
-            { xMin: node.cx + node.r - w, yMin: node.cy - gap - pillH },
-            { xMin: node.cx + node.r - w, yMin: node.cy + gap },
-            { xMin: node.cx - node.r, yMin: node.cy - gap - pillH },
-            { xMin: node.cx - node.r, yMin: node.cy + gap },
+            { xMin: localRightAlignX, yMin: node.cy - gap - pillH },
+            { xMin: localRightAlignX, yMin: node.cy + gap },
+            { xMin: localLeftAlignX, yMin: node.cy - gap - pillH },
+            { xMin: localLeftAlignX, yMin: node.cy + gap },
             { xMin: node.cx + diag, yMin: node.cy - diag - pillH },
             { xMin: node.cx - diag - w, yMin: node.cy - diag - pillH },
             { xMin: node.cx + diag, yMin: node.cy + diag },
             { xMin: node.cx - diag - w, yMin: node.cy + diag },
+            { xMin: node.cx + gap, yMin: node.cy - pillH },
+            { xMin: node.cx + gap, yMin: node.cy },
+            { xMin: node.cx - gap - w, yMin: node.cy - pillH },
+            { xMin: node.cx - gap - w, yMin: node.cy },
           ];
+      const gap2 = node.r + 14;
+      const gap3 = node.r + 22;
+      const gap4 = node.r + 26;
+      const diag2 = node.r + 11;
+      const extraLocalSlots = [
+        { xMin: node.cx + gap2, yMin: node.cy - pillH / 2 },
+        { xMin: node.cx - gap2 - w, yMin: node.cy - pillH / 2 },
+        { xMin: clampedX, yMin: node.cy - gap2 - pillH },
+        { xMin: clampedX, yMin: node.cy + gap2 },
+        { xMin: localRightAlignX, yMin: node.cy - gap2 - pillH },
+        { xMin: localLeftAlignX, yMin: node.cy - gap2 - pillH },
+        { xMin: localRightAlignX, yMin: node.cy + gap2 },
+        { xMin: localLeftAlignX, yMin: node.cy + gap2 },
+        { xMin: node.cx + diag2, yMin: node.cy - diag2 - pillH },
+        { xMin: node.cx - diag2 - w, yMin: node.cy - diag2 - pillH },
+        { xMin: node.cx + diag2, yMin: node.cy + diag2 },
+        { xMin: node.cx - diag2 - w, yMin: node.cy + diag2 },
+        { xMin: node.cx + gap3, yMin: node.cy - pillH / 2 },
+        { xMin: node.cx - gap3 - w, yMin: node.cy - pillH / 2 },
+        { xMin: clampedX, yMin: node.cy - gap3 - pillH },
+        { xMin: clampedX, yMin: node.cy + gap3 },
+        { xMin: localRightAlignX, yMin: node.cy - gap3 - pillH },
+        { xMin: localLeftAlignX, yMin: node.cy - gap3 - pillH },
+        { xMin: localRightAlignX, yMin: node.cy + gap3 },
+        { xMin: localLeftAlignX, yMin: node.cy + gap3 },
+        { xMin: clampedX, yMin: node.cy - gap4 - pillH },
+        { xMin: clampedX, yMin: node.cy + gap4 },
+        { xMin: localRightAlignX, yMin: node.cy + gap4 },
+        { xMin: localLeftAlignX, yMin: node.cy + gap4 },
+      ];
       let chosen = null;
-      for (const s of slots) {
+      for (const s of [...slots, ...extraLocalSlots]) {
         const box = { xMin: s.xMin, xMax: s.xMin + w, yMin: s.yMin, yMax: s.yMin + pillH };
-        if (hardClear(box, node.key)) {
+        if (hardClear(box, node)) {
           chosen = box;
           break;
         }
@@ -856,16 +1103,22 @@
     const host = document.getElementById("pareto-chart-container");
     const tt = document.getElementById("pareto-tooltip");
     if (!host || !DATA) return;
-    if (tt) tt.classList.remove("visible");
+    if (tt) {
+      tt.classList.remove("visible");
+      tt.classList.remove("is-pinned");
+      if (tt.dataset) delete tt.dataset.pinnedKey;
+    }
 
     const zh = isZh();
     const cfg = X_AXES[state.xAxis];
     const models = getFilteredModels();
     const blMap = Object.fromEntries(DATA.offline_baselines.map((b) => [b.key, b]));
 
-    const W = 1000;
-    const H = 540;
-    const pad = { top: 42, right: 132, bottom: 58, left: 76 };
+    const containerWidth = getParetoContainerWidth(host);
+    const layout = getParetoLayout(containerWidth);
+    const W = layout.W;
+    const H = layout.H;
+    const pad = layout.pad;
     const pw = W - pad.left - pad.right;
     const ph = H - pad.top - pad.bottom;
 
@@ -964,11 +1217,20 @@
 
     const frontierNodes = computeParetoFrontier(rawNodes, cfg.better || "high");
     const frontierKeys = new Set(frontierNodes.map((n) => n.key));
-    const plotNodes = rawNodes.map((n) => ({
+    const sizedNodes = rawNodes.map((n) => ({
       ...n,
       isFrontier: frontierKeys.has(n.key),
       r: frontierKeys.has(n.key) ? 13 : 11.5,
     }));
+    const plotBounds = {
+      left: pad.left,
+      right: W - pad.right,
+      top: pad.top,
+      bottom: H - pad.bottom,
+    };
+    const plotNodes = deconflictMarkerPositions(sizedNodes, plotBounds, {
+      maxOffset: layout.maxMarkerOffset,
+    });
 
     renderLegend(plotModels, frontierKeys);
 
@@ -978,7 +1240,8 @@
         ? "SPOF-Bench 二维帕累托图：对比各模型可靠性与净 ΔV"
         : "SPOF-Bench 2D Pareto chart comparing reliability and net delta V across models"
     );
-    let svg = `<svg class="pareto-svg${isEmpty ? " pareto-svg-empty" : ""}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(paretoAria)}">`;
+    const svgCls = `pareto-svg${layout.compact ? " pareto-svg-compact" : ""}${isEmpty ? " pareto-svg-empty" : ""}`;
+    let svg = `<svg class="${svgCls}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(paretoAria)}">`;
     svg += `<defs>
       <linearGradient id="spofFrontierFill" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="#10b981" stop-opacity="0.14" />
@@ -998,13 +1261,13 @@
         const quadW = pw * 0.44;
         svg += `<rect x="${pad.left}" y="${pad.top}" width="${quadW.toFixed(1)}" height="${Math.max(24, quadY - pad.top).toFixed(1)}" rx="6" fill="rgba(16,185,129,0.036)" />`;
         if (quadTxt) {
-          svg += `<text x="${pad.left + 10}" y="${pad.top + 17}" text-anchor="start" font-size="10.5" font-weight="500" fill="#34d399" fill-opacity="0.62">${esc(quadTxt)}</text>`;
+          svg += `<text x="${pad.left + 10}" y="${pad.top + (layout.compact ? 19 : 17)}" text-anchor="start" font-size="${layout.quadFont}" font-weight="500" fill="#34d399" fill-opacity="0.62">${esc(quadTxt)}</text>`;
         }
       } else {
         const quadX = pad.left + pw * 0.56;
         svg += `<rect x="${quadX.toFixed(1)}" y="${pad.top}" width="${(pw * 0.44).toFixed(1)}" height="${Math.max(24, quadY - pad.top).toFixed(1)}" rx="6" fill="rgba(16,185,129,0.036)" />`;
         if (quadTxt) {
-          svg += `<text x="${W - pad.right - 10}" y="${pad.top + 17}" text-anchor="end" font-size="10.5" font-weight="500" fill="#34d399" fill-opacity="0.62">${esc(quadTxt)}</text>`;
+          svg += `<text x="${W - pad.right - 10}" y="${pad.top + (layout.compact ? 19 : 17)}" text-anchor="end" font-size="${layout.quadFont}" font-weight="500" fill="#34d399" fill-opacity="0.62">${esc(quadTxt)}</text>`;
         }
       }
     }
@@ -1021,23 +1284,32 @@
 
     // In-canvas reference lines (clamped cleanly inside plot Y bounds)
     const visibleRefs = inCanvasRefs.filter((r) => r.val >= yB.min && r.val <= yB.max);
+    const refMinGap = layout.compact ? 20 : 18;
     const refPlaced = visibleRefs
       .map((rl) => ({ ...rl, py: yScale(rl.val), ly: yScale(rl.val) }))
       .sort((a, b) => a.py - b.py);
     for (let i = 1; i < refPlaced.length; i++) {
-      if (refPlaced[i].ly - refPlaced[i - 1].ly < 18) refPlaced[i].ly = refPlaced[i - 1].ly + 18;
+      if (refPlaced[i].ly - refPlaced[i - 1].ly < refMinGap) refPlaced[i].ly = refPlaced[i - 1].ly + refMinGap;
     }
     const refLabelBoxes = [];
     for (const rl of refPlaced) {
       const lbl = `${zh ? rl.labelZh : rl.labelEn} ${fmtRoundK(rl.val)}`;
-      const refX = W - pad.right + 8;
-      const refW = Math.ceil(estimateTextWidth(lbl, 6.7, 12.4)) + 8;
-      refLabelBoxes.push({ xMin: refX - 4, xMax: refX + refW, yMin: rl.ly - 10, yMax: rl.ly + 8 });
       svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${rl.py.toFixed(1)}" y2="${rl.py.toFixed(1)}" stroke="${rl.color}" stroke-width="1.1" stroke-dasharray="${rl.dash}" opacity="0.48" />`;
-      svg += `<text class="pareto-ref-label" x="${refX}" y="${(rl.ly + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="10" font-weight="600" fill="${rl.color}" opacity="0.88">${esc(lbl)}</text>`;
+      if (layout.refInsidePlot) {
+        const refRight = W - pad.right - 4;
+        const refW = Math.ceil(estimateTextWidth(lbl, 9.6, 16.5)) + 8;
+        const labelY = Math.max(pad.top + 18, rl.ly - 6);
+        refLabelBoxes.push({ xMin: refRight - refW, xMax: refRight + 2, yMin: labelY - 16, yMax: labelY + 3 });
+        svg += `<text class="pareto-ref-label" x="${refRight.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="end" font-family="var(--mono)" font-size="${layout.refFont}" font-weight="600" fill="${rl.color}" opacity="0.9">${esc(lbl)}</text>`;
+      } else {
+        const refX = W - pad.right + 8;
+        const refW = Math.ceil(estimateTextWidth(lbl, 6.7, 12.4)) + 8;
+        refLabelBoxes.push({ xMin: refX - 4, xMax: refX + refW, yMin: rl.ly - 10, yMax: rl.ly + 8 });
+        svg += `<text class="pareto-ref-label" x="${refX}" y="${(rl.ly + 3.5).toFixed(1)}" font-family="var(--mono)" font-size="${layout.refFont}" font-weight="600" fill="${rl.color}" opacity="0.88">${esc(lbl)}</text>`;
+      }
     }
 
-    // Pareto frontier envelope polyline + subtle area sheen
+    // Pareto frontier envelope polyline + subtle area sheen (true metric coordinates)
     if (!isEmpty && frontierNodes.length >= 2) {
       const polyPts = frontierNodes.map((n) => `${n.cx.toFixed(1)},${n.cy.toFixed(1)}`).join(" ");
       const firstN = frontierNodes[0];
@@ -1050,38 +1322,51 @@
 
     for (const yt of yB.ticks) {
       const py = yScale(yt);
-      svg += `<text x="${pad.left - 10}" y="${(py + 4).toFixed(1)}" text-anchor="end" font-family="var(--mono)" font-size="11" fill="var(--muted)">${yt > 0 ? "+$" + Math.round(yt) + "k" : yt < 0 ? "-$" + Math.abs(Math.round(yt)) + "k" : "$0"}</text>`;
+      svg += `<text x="${pad.left - 8}" y="${(py + 4.5).toFixed(1)}" text-anchor="end" font-family="var(--mono)" font-size="${layout.tickFont}" fill="var(--muted)">${yt > 0 ? "+$" + Math.round(yt) + "k" : yt < 0 ? "-$" + Math.abs(Math.round(yt)) + "k" : "$0"}</text>`;
     }
 
+    let lastXTickPx = -Infinity;
     for (const xt of xB.ticks) {
       const px = xScale(xt);
-      svg += `<text x="${px.toFixed(1)}" y="${H - pad.bottom + 20}" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--muted)">${cfg.fmt(xt)}</text>`;
+      if (layout.minXTickGap > 0 && px - lastXTickPx < layout.minXTickGap) continue;
+      lastXTickPx = px;
+      svg += `<text x="${px.toFixed(1)}" y="${H - pad.bottom + (layout.compact ? 22 : 20)}" text-anchor="middle" font-family="var(--mono)" font-size="${layout.tickFont}" fill="var(--muted)">${cfg.fmt(xt)}</text>`;
     }
 
-    const splitTitleTag =
-      state.split === "d2"
-        ? (zh ? "1-Hop 一层穿透 (n=32)" : "1-Hop Split (n=32)")
+    const splitTitleTag = layout.compact
+      ? state.split === "d2"
+        ? (zh ? "1-Hop (n=32)" : "1-Hop (n=32)")
         : state.split === "d3"
-        ? (zh ? "2-Hop 两层穿透 (n=32)" : "2-Hop Split (n=32)")
+        ? (zh ? "2-Hop (n=32)" : "2-Hop (n=32)")
         : state.split === "cold"
-        ? (zh ? "冷接管子集 (n=4)" : "Cold Takeover (n=4)")
-        : (zh ? "全部 64 局 (Core Base-64)" : "All 64 Games (Core Base-64)");
+        ? (zh ? "冷接管 (n=4)" : "Cold (n=4)")
+        : (zh ? "全部 64 局 (Base-64)" : "All 64 (Base-64)")
+      : state.split === "d2"
+      ? (zh ? "1-Hop 一层穿透 (n=32)" : "1-Hop Split (n=32)")
+      : state.split === "d3"
+      ? (zh ? "2-Hop 两层穿透 (n=32)" : "2-Hop Split (n=32)")
+      : state.split === "cold"
+      ? (zh ? "冷接管子集 (n=4)" : "Cold Takeover (n=4)")
+      : (zh ? "全部 64 局 (Core Base-64)" : "All 64 Games (Core Base-64)");
 
     const xAxisLabel = cfg.labelKey ? t(cfg.labelKey, zh ? cfg.label_zh : cfg.label) : zh ? cfg.label_zh : cfg.label;
     svg += `<line x1="${pad.left}" x2="${W - pad.right}" y1="${H - pad.bottom}" y2="${H - pad.bottom}" stroke="rgba(255,255,255,0.14)" stroke-width="1" />`;
     svg += `<line x1="${pad.left}" x2="${pad.left}" y1="${pad.top}" y2="${H - pad.bottom}" stroke="rgba(255,255,255,0.14)" stroke-width="1" />`;
-    svg += `<text x="${pad.left + pw / 2}" y="${H - 14}" text-anchor="middle" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">${esc(xAxisLabel)}</text>`;
-    svg += `<text x="20" y="${pad.top + ph / 2}" text-anchor="middle" transform="rotate(-90 20 ${pad.top + ph / 2})" font-family="var(--mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">${zh ? "平均净收益 ($k)" : "Mean Net Gain ($k)"}</text>`;
-    svg += `<g class="pareto-dimmable"><text x="${pad.left}" y="${pad.top - 16}" font-family="var(--mono)" font-size="10.5" fill="var(--muted)">${esc(splitTitleTag)}</text>`;
+    svg += `<text x="${pad.left + pw / 2}" y="${H - (layout.compact ? 12 : 14)}" text-anchor="middle" font-family="var(--mono)" font-size="${layout.axisFont}" font-weight="600" fill="var(--ink-2)">${esc(xAxisLabel)}</text>`;
+    const yAxisTitleX = layout.compact ? 13 : 20;
+    svg += `<text x="${yAxisTitleX}" y="${pad.top + ph / 2}" text-anchor="middle" transform="rotate(-90 ${yAxisTitleX} ${pad.top + ph / 2})" font-family="var(--mono)" font-size="${layout.axisFont}" font-weight="600" fill="var(--ink-2)">${zh ? "平均净收益 ($k)" : "Mean Net Gain ($k)"}</text>`;
+    svg += `<g class="pareto-dimmable"><text x="${pad.left}" y="${pad.top - 16}" font-family="var(--mono)" font-size="${layout.splitFont}" fill="var(--muted)">${esc(splitTitleTag)}</text>`;
 
     // Sleek top-right off-chart reference badge when Balanced-Ref sits above the plotted cluster
     if (topOffChartRef) {
       const pillTxt = `↑ ${zh ? topOffChartRef.labelZh : topOffChartRef.labelEn} ${fmtRoundK(topOffChartRef.val)}`;
-      const pillW = Math.ceil(estimateTextWidth(pillTxt, 6.6, 12.2)) + 16;
+      const pillW = Math.ceil(
+        estimateTextWidth(pillTxt, layout.compact ? 9.6 : 6.6, layout.compact ? 16.5 : 12.2)
+      ) + 16;
       const pillX = W - pad.right - pillW;
-      const pillY = pad.top - 29;
-      svg += `<rect x="${pillX}" y="${pillY}" width="${pillW}" height="20" rx="10" fill="rgba(16,185,129,0.1)" stroke="rgba(52,211,153,0.34)" stroke-width="1" />`;
-      svg += `<text x="${(pillX + pillW / 2).toFixed(1)}" y="${(pillY + 13.5).toFixed(1)}" text-anchor="middle" font-family="var(--mono)" font-size="10.2" font-weight="600" fill="#6ee7b7">${esc(pillTxt)}</text>`;
+      const pillY = pad.top - (layout.compact ? 36 : 29);
+      svg += `<rect x="${pillX}" y="${pillY}" width="${pillW}" height="${layout.topPillH}" rx="${layout.topPillH / 2}" fill="rgba(16,185,129,0.1)" stroke="rgba(52,211,153,0.34)" stroke-width="1" />`;
+      svg += `<text x="${(pillX + pillW / 2).toFixed(1)}" y="${(pillY + (layout.compact ? 18.5 : 13.5)).toFixed(1)}" text-anchor="middle" font-family="var(--mono)" font-size="${layout.topPillFont}" font-weight="600" fill="#6ee7b7">${esc(pillTxt)}</text>`;
     }
     svg += `</g>`;
 
@@ -1091,9 +1376,17 @@
       top: pad.top + 4,
       bottom: H - pad.bottom - 4,
     };
-    const landmarkPills = placeLandmarkPills(plotNodes, frontierKeys, refLabelBoxes, labelBounds);
+    const landmarkPills = placeLandmarkPills(plotNodes, frontierKeys, refLabelBoxes, labelBounds, {
+      compact: layout.compact,
+      pillH: layout.pillH,
+      asciiPx: layout.pillAsciiPx,
+      widePx: layout.pillWidePx,
+      padX: layout.pillPadX,
+      maxPillEdgeDist: layout.maxPillEdgeDist,
+    });
 
     let errorBarsSvg = "";
+    let anchorsSvg = "";
     let markersSvg = "";
     let labelsSvg = "";
     const nodeByKey = {};
@@ -1104,14 +1397,21 @@
     );
 
     for (const node of drawOrder) {
-      const { m, key, cx, cy, yTop, yBot, isDm, isFrontier, r, isHi, color, subMeta } = node;
+      const { m, key, cx, cy, trueCx, trueCy, offsetDist, yTop, yBot, isDm, isFrontier, r, isHi, color, subMeta } = node;
       nodeByKey[key] = node;
 
       errorBarsSvg += `<g class="pareto-errorbar${isHi ? " is-selected" : ""}" data-key="${esc(key)}">`;
-      errorBarsSvg += `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.5" />`;
-      errorBarsSvg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yTop.toFixed(1)}" stroke="${color}" stroke-width="1.5" />`;
-      errorBarsSvg += `<line x1="${(cx - 4).toFixed(1)}" x2="${(cx + 4).toFixed(1)}" y1="${yBot.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.5" />`;
+      errorBarsSvg += `<line x1="${trueCx.toFixed(1)}" x2="${trueCx.toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.5" />`;
+      errorBarsSvg += `<line x1="${(trueCx - 4).toFixed(1)}" x2="${(trueCx + 4).toFixed(1)}" y1="${yTop.toFixed(1)}" y2="${yTop.toFixed(1)}" stroke="${color}" stroke-width="1.5" />`;
+      errorBarsSvg += `<line x1="${(trueCx - 4).toFixed(1)}" x2="${(trueCx + 4).toFixed(1)}" y1="${yBot.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="${color}" stroke-width="1.5" />`;
       errorBarsSvg += `</g>`;
+
+      if (offsetDist >= 0.75) {
+        anchorsSvg += `<g class="pareto-anchor" data-key="${esc(key)}" style="pointer-events:none;">`;
+        anchorsSvg += `<line class="pareto-anchor-tick" x1="${trueCx.toFixed(1)}" y1="${trueCy.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${cy.toFixed(1)}" stroke="${color}" stroke-opacity="0.55" stroke-width="1.2" stroke-linecap="round" />`;
+        anchorsSvg += `<circle class="pareto-anchor-dot" cx="${trueCx.toFixed(1)}" cy="${trueCy.toFixed(1)}" r="2.2" fill="${color}" fill-opacity="0.75" />`;
+        anchorsSvg += `</g>`;
+      }
 
       const iconScale = isFrontier ? 0.68 : 0.6;
       const iconOff = 12 * iconScale;
@@ -1120,7 +1420,7 @@
       const nodeAria = zh
         ? `${m.label}，${subMeta}${isFrontier ? "，帕累托前沿" : ""}`
         : `${m.label}, ${subMeta}${isFrontier ? ", Pareto frontier" : ""}`;
-      markersSvg += `<g class="pareto-node" data-key="${esc(key)}" data-cx="${cx.toFixed(1)}" data-cy="${cy.toFixed(1)}" data-r="${r.toFixed(1)}" data-is-dm="${isDm ? "1" : "0"}" data-frontier="${isFrontier ? "1" : "0"}" data-selected="${isHi ? "1" : "0"}" tabindex="0" role="button" aria-label="${esc(nodeAria)}" aria-pressed="${isHi ? "true" : "false"}" style="cursor:pointer;">`;
+      markersSvg += `<g class="pareto-node" data-key="${esc(key)}" data-cx="${cx.toFixed(1)}" data-cy="${cy.toFixed(1)}" data-r="${r.toFixed(1)}" data-is-dm="${isDm ? "1" : "0"}" data-frontier="${isFrontier ? "1" : "0"}" data-true-cx="${trueCx.toFixed(1)}" data-true-cy="${trueCy.toFixed(1)}" data-selected="${isHi ? "1" : "0"}" tabindex="0" role="button" aria-label="${esc(nodeAria)}" aria-pressed="${isHi ? "true" : "false"}" style="cursor:pointer;">`;
       markersSvg += `<title>${esc(`${m.label} · ${subMeta}`)}</title>`;
       if (isFrontier || isHi) {
         const haloR = r + 3.5;
@@ -1137,9 +1437,10 @@
 
     for (const pill of landmarkPills) {
       const { node, text, isFrontier, box, w, h } = pill;
+      const textY = box.yMin + (layout.compact ? 19 : 14.5);
       labelsSvg += `<g class="pareto-landmark-pill" data-key="${esc(node.key)}" data-xmin="${box.xMin.toFixed(1)}" data-xmax="${box.xMax.toFixed(1)}" data-ymin="${box.yMin.toFixed(1)}" data-ymax="${box.yMax.toFixed(1)}">`;
       labelsSvg += `<rect x="${box.xMin.toFixed(1)}" y="${box.yMin.toFixed(1)}" width="${w.toFixed(1)}" height="${h}" rx="5" fill="rgba(12,15,22,0.9)" stroke="${isFrontier ? "rgba(52,211,153,0.42)" : "rgba(255,255,255,0.14)"}" stroke-width="1" />`;
-      labelsSvg += `<text class="pareto-label-title" data-key="${esc(node.key)}" x="${(box.xMin + w / 2).toFixed(1)}" y="${(box.yMin + 14.5).toFixed(1)}" text-anchor="middle" font-family="var(--mono)" font-size="10.8" font-weight="600" fill="${isFrontier ? "#ecfdf5" : "#d4d4d8"}">${esc(text)}</text>`;
+      labelsSvg += `<text class="pareto-label-title" data-key="${esc(node.key)}" x="${(box.xMin + w / 2).toFixed(1)}" y="${textY.toFixed(1)}" text-anchor="middle" font-family="var(--mono)" font-size="${layout.pillFont}" font-weight="600" fill="${isFrontier ? "#ecfdf5" : "#d4d4d8"}">${esc(text)}</text>`;
       labelsSvg += `</g>`;
     }
 
@@ -1149,6 +1450,7 @@
     svg += `<circle class="pareto-xhair-halo" cx="0" cy="0" r="16" fill="none" stroke="#ffffff" stroke-width="1.5" opacity="0.7" />`;
     svg += `</g>`;
     svg += `<g class="pareto-errorbars">${errorBarsSvg}</g>`;
+    svg += `<g class="pareto-anchors">${anchorsSvg}</g>`;
     svg += `<g class="pareto-markers">${markersSvg}</g>`;
     svg += `<g class="pareto-labels">${labelsSvg}</g>`;
     svg += `</svg>`;
@@ -1228,13 +1530,15 @@
         if (target) {
           xhairGroup.style.display = "";
           if (xhairV) {
-            xhairV.setAttribute("x1", target.cx.toFixed(1));
-            xhairV.setAttribute("x2", target.cx.toFixed(1));
+            const tx = Number.isFinite(target.trueCx) ? target.trueCx : target.cx;
+            xhairV.setAttribute("x1", tx.toFixed(1));
+            xhairV.setAttribute("x2", tx.toFixed(1));
             xhairV.setAttribute("stroke", target.color);
           }
           if (xhairH) {
-            xhairH.setAttribute("y1", target.cy.toFixed(1));
-            xhairH.setAttribute("y2", target.cy.toFixed(1));
+            const ty = Number.isFinite(target.trueCy) ? target.trueCy : target.cy;
+            xhairH.setAttribute("y1", ty.toFixed(1));
+            xhairH.setAttribute("y2", ty.toFixed(1));
             xhairH.setAttribute("stroke", target.color);
           }
           if (xhairHalo) {
@@ -1309,10 +1613,16 @@
       const costTooltipVal = costInfo
         ? `${fmtCost(costInfo)}${costInfo.converted ? ` (¥${costInfo.nativeRmb.toFixed(2)})` : ""}`
         : "—";
+      const isPinned = Boolean(tt.dataset && tt.dataset.pinnedKey);
+      if (tt.classList) tt.classList.toggle("is-pinned", isPinned);
+      const closeLabel = t("chart.closeTip", zh ? "关闭提示" : "Close tooltip");
+      const closeBtnHtml = isPinned
+        ? `<button type="button" class="chart-tooltip-close" aria-label="${esc(closeLabel)}">×</button>`
+        : "";
       tt.innerHTML = `
           <div class="tt-head">
             <span class="tt-model-title">${renderProviderLogo(m, "sm")}<span class="dot${m.is_decision_model ? " model-dot-diamond" : ""}" style="background:${safeColor(m.color)};"></span><span>${esc(m.label)}</span></span>
-            <span class="pill" style="font-size:10px;padding:1px 6px;">${esc(tag)}</span>
+            <span class="tt-head-actions"><span class="pill" style="font-size:10px;padding:1px 6px;">${esc(tag)}</span>${closeBtnHtml}</span>
           </div>
           <div class="tt-grid">
             <span class="tt-k">${zh ? `净收益 (n=${s.n_items})` : `Net Gain (n=${s.n_items})`}</span><span class="tt-v ${fmtValClass(s.delta_v)}">${fmtMoneyK(s.delta_v)}${seTxt}</span>
@@ -1324,6 +1634,15 @@
             <span class="tt-k">${esc(t("lb.tt.cache", "Cache Hit %"))}</span><span class="tt-v">${esc(fmtCacheHit(m.cache_hit_pct))}</span>
             <span class="tt-k">${zh ? "全集 一层 / 两层 / 冷接管" : "1-Hop / 2-Hop / Cold"}</span><span class="tt-v">${fmtSigned(m.d2_delta_v, 0)} / ${fmtSigned(m.d3_delta_v, 0)} / ${fmtSigned(m.cold_triage_delta_v, 0)}</span>
           </div>`;
+      if (isPinned && typeof tt.querySelector === "function") {
+        const closeBtn = tt.querySelector(".chart-tooltip-close");
+        if (closeBtn && typeof closeBtn.addEventListener === "function") {
+          closeBtn.addEventListener("click", (ev) => {
+            if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+            hideParetoTooltip();
+          });
+        }
+      }
       tt.classList.add("visible");
       if (Number.isFinite(clientX) && Number.isFinite(clientY)) {
         positionParetoTooltip(clientX, clientY);
@@ -2170,6 +2489,27 @@
       renderTable();
     });
 
+    let lastCompactMode = getParetoLayout(
+      getParetoContainerWidth(document.getElementById("pareto-chart-container"))
+    ).compact;
+    let resizeTimer = null;
+    if (typeof window.addEventListener === "function") {
+      window.addEventListener("resize", () => {
+        if (!DATA) return;
+        if (resizeTimer !== null) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          resizeTimer = null;
+          const nextCompact = getParetoLayout(
+            getParetoContainerWidth(document.getElementById("pareto-chart-container"))
+          ).compact;
+          if (nextCompact !== lastCompactMode) {
+            lastCompactMode = nextCompact;
+            renderPareto();
+          }
+        }, 120);
+      });
+    }
+
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         if (activeTipWrap) closeAllTooltips();
@@ -2242,6 +2582,8 @@
     fmtTokens,
     fmtCacheHit,
     estimateTextWidth,
+    getParetoLayout,
+    deconflictMarkerPositions,
     computeParetoFrontier,
     placeLandmarkPills,
   };

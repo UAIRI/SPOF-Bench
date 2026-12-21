@@ -292,8 +292,8 @@
       "pill_zh": "02 · 事前甄别 vs 履约止损",
       "title_en": "Near-zero backup selectivity and low active defense",
       "title_zh": "备份区分度极低且在手止损偏弱",
-      "body_en": "Ranks #20 of 22 in Backup Selectivity and #18 of 22 in Active Loss-Cut Recall, versus #22 in Net Gain. Primary filings account for 86.2% of all checks.",
-      "body_zh": "在 22 款模型中，事前选择性排第 20、主动止损排第 18，总净收益排第 22。全部查档中有 86.2% 投向一手供应商与中转文档。",
+      "body_en": "Ranks #20 of 22 in Backup Selectivity and #18 of 22 in Active Loss-Cut Recall, versus #22 in Net Gain. Primary filings account for 86.2% of all checks. Combined active intervention precision is 6.2% across 258 exits/backups.",
+      "body_zh": "在 22 款模型中，事前选择性排第 20、主动止损排第 18，总净收益排第 22。全部查档中有 86.2% 投向一手供应商与中转文档。在手干预共 258 次，综合命中精度仅 6.2%。",
       "metrics": {
         "selectivity_rank": 20,
         "active_recall_rank": 18,
@@ -309,8 +309,8 @@
       "pill_zh": "03 · 信息红利与上下文干扰",
       "title_en": "2-hop budgeted probing outperforms full context",
       "title_zh": "两层预算查档反超全量披露",
-      "body_en": "On 2-Hop games, budgeted probing beats reading all 50 disclosures by +$126.7k. Across all 64 games, the full-context gap is -$102.4k (p = <0.0001).",
-      "body_zh": "在两层穿透上，每期 5 次按需查档反超全量 50 份直读 +$126.7k。全部 64 局的全量对照差值为 -$102.4k（p = <0.0001）。",
+      "body_en": "On 2-Hop games, budgeted probing beats reading all 50 disclosures by +$126.7k. Across all 64 games, the full-context gap is -$102.4k (p < 0.0001).",
+      "body_zh": "在两层穿透上，每期 5 次按需查档反超全量 50 份直读 +$126.7k。全部 64 局的全量对照差值为 -$102.4k（p < 0.0001）。",
       "metrics": {
         "full_ctx_delta_v": -399.58,
         "full_ctx_d3_delta_v": -460.55,
