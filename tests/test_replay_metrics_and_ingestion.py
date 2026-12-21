@@ -851,26 +851,42 @@ def test_ingest_dm_with_false_or_null_full_context_ablation_remains_full_context
     modified["run_metadata"]["full_context_ablation"] = fc_value
     sub_path = _write_json(tmp_path / f"clef2_fc_{fc_value}.submission.json", modified)
 
+    lb_orig = json.loads(LEADERBOARD_PATH.read_text(encoding="utf-8"))
+    tmp_lb = _write_json(tmp_path / f"leaderboard_{fc_value}.json", lb_orig)
+
+    base_cmd = [
+        sys.executable,
+        str(INGEST_SCRIPT),
+        "--submission",
+        str(sub_path),
+        "--leaderboard",
+        str(tmp_lb),
+        "--pack",
+        "core",
+        "--key",
+        f"clef-2-fc-{fc_value}",
+        "--label",
+        "Clef 2 Test",
+        "--family",
+        "Cloudflare Clef",
+        "--edition",
+        "decision_model",
+    ]
+
+    # Without --full-context, spoofed/unflagged zero-probe full-context DM submission MUST be rejected.
+    proc_reject = subprocess.run(
+        [*base_cmd, "--dry-run"],
+        capture_output=True,
+        text=True,
+    )
+    assert proc_reject.returncode != 0
+    assert "{" not in proc_reject.stdout
+    err_lower = proc_reject.stderr.lower()
+    assert "full-context" in err_lower or "full_context" in err_lower
+
+    # With --full-context --dry-run, it succeeds, classifies as is_full_context=True, and leaves primary v07_models untouched.
     proc = subprocess.run(
-        [
-            sys.executable,
-            str(INGEST_SCRIPT),
-            "--submission",
-            str(sub_path),
-            "--leaderboard",
-            str(LEADERBOARD_PATH),
-            "--pack",
-            "core",
-            "--key",
-            f"clef-2-fc-{fc_value}",
-            "--label",
-            "Clef 2 Test",
-            "--family",
-            "Cloudflare Clef",
-            "--edition",
-            "decision_model",
-            "--dry-run",
-        ],
+        [*base_cmd, "--full-context", "--dry-run"],
         capture_output=True,
         text=True,
     )
@@ -879,6 +895,8 @@ def test_ingest_dm_with_false_or_null_full_context_ablation_remains_full_context
     assert entry["is_decision_model"] is True
     assert entry["is_full_context"] is True
     assert entry["underlying_probe_pct"] is None
+    after_lb = json.loads(tmp_lb.read_text(encoding="utf-8"))
+    assert after_lb["v07_models"] == lb_orig["v07_models"]
 
 
 def test_ingest_interactive_dm_with_observed_probes_classifies_as_matched_budget(
