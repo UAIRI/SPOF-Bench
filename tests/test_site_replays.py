@@ -1099,13 +1099,13 @@ function runScenario(initialSearch, storageImpl = null) {
     assert out["fadeHiddenAtStart"] is False
     assert out["fadeHiddenAtRightEdge"] is True
 
-    # Docked readout lists active round and all 8 models with deltas, and updates on round change
-    assert "Round 15 · All 8 models" in out["initialReadout"]
-    assert out["initialReadout"].count("kline-readout-row") == 8
+    # Docked readout lists active round and all 22 models with deltas, and updates on round change
+    assert "Round 15 · All 22 models" in out["initialReadout"]
+    assert out["initialReadout"].count("kline-readout-row") == 22
     assert "kline-readout-delta" in out["initialReadout"]
-    assert "Round 11 · All 8 models" in out["firstReadout"]
-    assert "Round 18 · All 8 models" in out["lastReadout"]
-    assert "第 18 期 · 全部 8 模型" in out["readoutZh"]
+    assert "Round 11 · All 22 models" in out["firstReadout"]
+    assert "Round 18 · All 22 models" in out["lastReadout"]
+    assert "第 18 期 · 全部 22 模型" in out["readoutZh"]
 
     # Sentence-case EN and matching ZH button labels
     assert out["playLabelEn"] == "▶ Auto-step"

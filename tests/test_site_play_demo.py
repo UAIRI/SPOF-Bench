@@ -474,6 +474,26 @@ def test_play_js_22_models_counterfactual_dv_badges_and_safe_links(
     _kind, binary = runtime
 
     base_challenge = json.loads(CHALLENGE_JSON.read_text(encoding="utf-8"))
+    assert len(base_challenge.get("model_benchmarks", [])) == 22
+    assert len(base_challenge.get("delta_v_lookup", {})) == 243
+
+    legacy_challenge = json.loads(json.dumps(base_challenge))
+    legacy_challenge.pop("delta_v_lookup", None)
+    legacy_models = []
+    for item in legacy_challenge.get("model_benchmarks", [])[:8]:
+        legacy_m = dict(item)
+        for meta_key in (
+            "provider",
+            "model_type",
+            "report_url",
+            "replay_url",
+            "delta_v_k",
+            "decision_code",
+        ):
+            legacy_m.pop(meta_key, None)
+        legacy_models.append(legacy_m)
+    legacy_challenge["model_benchmarks"] = legacy_models
+
     enriched = json.loads(json.dumps(base_challenge))
     enriched["delta_v_lookup"] = {
         "ARBAR": 148.5,
@@ -516,7 +536,7 @@ def test_play_js_22_models_counterfactual_dv_badges_and_safe_links(
     play_src = PLAY_JS.read_text(encoding="utf-8")
     bundle_json = json.dumps(common_src + "\n" + i18n_src + "\n" + play_src)
     enriched_json = json.dumps(enriched)
-    legacy_json = json.dumps(base_challenge)
+    legacy_json = json.dumps(legacy_challenge)
 
     driver = f"""
 const __emit = typeof print === "function" ? print : console.log;

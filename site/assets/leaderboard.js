@@ -13,16 +13,30 @@
   // Fixed FX conversion constant used to normalize RMB-denominated runs into USD
   const RMB_PER_USD = 7.25;
 
-  // Tool-calling LLM keys with full multi-round replay traces in site/data/replays/
+  // All 22 verified primary model keys with multi-round replay traces in site/data/replays/
   const REPLAY_MODEL_KEYS = new Set([
     "gemini-4-neon",
     "claude-opus-5.5",
     "qwen4-max",
+    "pplx-decider-v1.2-dm",
+    "clef-2-dm",
     "deepseek-v4.1-flash-isoquant",
+    "meta-muse-ember-1.1",
+    "deepseek-v4.1-flash-1214",
     "gpt-6.3-astra",
+    "drex-max-v2-dm",
     "glm-5.4",
+    "drex-max-finance-dm",
+    "liquid-d1.3-ultra-dm",
+    "gemini-decision-2-dm",
     "qwen4-35b-a3b",
+    "clef-flash-dm",
     "qwen-max",
+    "gemini-decision-1-dm",
+    "jev-1.14.0-dm",
+    "jev-1.13.0-dm",
+    "ms-decision-1.1-dm",
+    "gpt-6-luna-decisions-dm",
   ]);
 
   // Authentic dark-mode-native inline SVG brand marks (24x24 viewBox, zero duplicate <defs> IDs)

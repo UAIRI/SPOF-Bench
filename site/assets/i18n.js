@@ -229,7 +229,7 @@ window.SPOF_I18N = (function () {
 
       // Replays Page
       "rep.h1": "Case studies and decision replays",
-      "rep.lead": "Round-by-round trajectories, tool calls, and reasoning across eight tool-calling LLMs on identical frozen checkpoints.",
+      "rep.lead": "Round-by-round trajectories, tool calls, and verified actions across all 22 models (10 tool-calling LLMs and 12 decision models) on identical frozen checkpoints.",
       "rep.kline.title": "Multi-model equity trajectory",
       "rep.kline.readoutHead": "Round {round} · All {count} models",
       "rep.kline.scrollAria": "Scrollable multi-model equity trajectory chart",
@@ -706,7 +706,7 @@ window.SPOF_I18N = (function () {
 
       // Replays Page
       "rep.h1": "案例回放与决策轨迹",
-      "rep.lead": "在同一冻结存档点上并排对比八款工具调用大模型的 8 期净值轨迹、查档与原始推理。",
+      "rep.lead": "在同一冻结存档点上并排对比全部 22 款模型（10 款工具调用大模型与 12 款决策模型）的 8 期净值轨迹、查档与已核验动作。",
       "rep.kline.title": "多模型净值走势图",
       "rep.kline.readoutHead": "第 {round} 期 · 全部 {count} 模型",
       "rep.kline.scrollAria": "可横向滚动的多模型净值走势图",
