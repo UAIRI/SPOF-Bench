@@ -170,12 +170,48 @@ PRIVACY_RULES: tuple[PrivacyRule, ...] = (
 )
 
 
+# Fast-path prefilter covering a strict necessary condition for every rule in
+# PRIVACY_RULES. Any string matching any PrivacyRule MUST match this regex;
+# clean strings short-circuit in a single pass, while candidates fall back to
+# the exact ordered per-rule scan/redaction loop.
+_PRIVACY_PREFILTER_RE: re.Pattern[str] = re.compile(
+    r"@"
+    r"|-----BEGIN "
+    r"|(?i:\b(?:bearer|authorization)\b)"
+    r"|[?&](?i:api[_-]?key|key|auth|token|secret|password|sig|access_token)="
+    r"|eyJ"
+    r"|sk-"
+    r"|\b(?:gh[pousr]_|github_pat_|(?:AKIA|ASIA)[0-9A-Z]|AIza|xox[baprs]-|hf_|pplx-|xai-|gsk_|(?:sk|pk|rk)_(?:live|test)_|TYPESAFE_API_KEY)"
+    r"|\(\d{3}\)"
+    r"|\d{3}[-.]\d{3}[-.]\d{4}"
+    r"|\+[1-9]\d{0,2}[-\s]"
+    r"|/(?:Users|home|Volumes|mnt)/"
+    r"|(?i::[\\/]users[\\/])"
+)
+
+
+def _scan_and_sanitize_text(text: str) -> tuple[str, list[tuple[str, str]]]:
+    """Scan and sanitize ``text`` in a single ordered pass over ``PRIVACY_RULES``."""
+    if not text or not _PRIVACY_PREFILTER_RE.search(text):
+        return text, []
+    matched: list[tuple[str, str]] = []
+    # Apply rules in order and mask matched spans in a working copy so a single
+    # sensitive token (e.g., "Bearer sk-...") is attributed to its primary rule
+    # rather than double-reported.
+    working = text
+    for rule in PRIVACY_RULES:
+        if rule.pattern.search(working):
+            matched.append((rule.name, rule.category))
+            working = rule.pattern.sub(rule.placeholder, working)
+    return working, matched
+
+
 def sanitize_text(text: str) -> str:
     """Replace matched credentials, PII, and local paths with typed placeholders.
 
     Non-matching text is returned untouched.
     """
-    if not text:
+    if not text or not _PRIVACY_PREFILTER_RE.search(text):
         return text
     result = text
     for rule in PRIVACY_RULES:
@@ -190,6 +226,7 @@ def sanitize_mapping(obj: Any, *, skip_keys: Collection[str] = ()) -> Any:
     Dictionary entries whose key is in ``skip_keys`` are preserved verbatim.
     """
     skip_set = set(skip_keys) if skip_keys else set()
+    clean_keys: set[str] = set()
 
     def _walk(value: Any) -> Any:
         if isinstance(value, str):
@@ -197,13 +234,19 @@ def sanitize_mapping(obj: Any, *, skip_keys: Collection[str] = ()) -> Any:
         if isinstance(value, dict):
             out: dict[Any, Any] = {}
             for k, v in value.items():
-                new_k = (
-                    sanitize_text(k) if isinstance(k, str) and k not in skip_set else k
-                )
-                if isinstance(k, str) and k in skip_set:
-                    out[k] = v
+                if isinstance(k, str):
+                    if k in skip_set:
+                        out[k] = v
+                        continue
+                    if k in clean_keys:
+                        new_k: Any = k
+                    else:
+                        new_k = sanitize_text(k)
+                        if new_k == k:
+                            clean_keys.add(k)
                 else:
-                    out[new_k] = _walk(v)
+                    new_k = k
+                out[new_k] = _walk(v)
             return out
         if isinstance(value, list):
             return [_walk(item) for item in value]
@@ -221,25 +264,18 @@ def scan_text(
     json_path: str = "$",
 ) -> list[PrivacyFinding]:
     """Scan a single string and return metadata-only findings."""
-    if not text:
+    _, matched = _scan_and_sanitize_text(text)
+    if not matched:
         return []
-    findings: list[PrivacyFinding] = []
-    # Apply rules in order and mask matched spans in a working copy so a single
-    # sensitive token (e.g., "Bearer sk-...") is attributed to its primary rule
-    # rather than double-reported.
-    working = text
-    for rule in PRIVACY_RULES:
-        if rule.pattern.search(working):
-            findings.append(
-                PrivacyFinding(
-                    file_path=file_path,
-                    json_path=json_path,
-                    rule=rule.name,
-                    category=rule.category,
-                )
-            )
-            working = rule.pattern.sub(rule.placeholder, working)
-    return findings
+    return [
+        PrivacyFinding(
+            file_path=file_path,
+            json_path=json_path,
+            rule=rule_name,
+            category=category,
+        )
+        for rule_name, category in matched
+    ]
 
 
 def scan_mapping(
@@ -252,28 +288,86 @@ def scan_mapping(
     """Recursively scan a JSON-compatible object for privacy findings."""
     skip_set = set(skip_keys) if skip_keys else set()
     findings: list[PrivacyFinding] = []
+    clean_keys: set[str] = set()
+    prefilter_search = _PRIVACY_PREFILTER_RE.search
 
     def _walk(value: Any, path: str) -> None:
         if isinstance(value, str):
-            findings.extend(scan_text(value, file_path=file_path, json_path=path))
+            if value and prefilter_search(value):
+                _, matched = _scan_and_sanitize_text(value)
+                for rule_name, category in matched:
+                    findings.append(
+                        PrivacyFinding(
+                            file_path=file_path,
+                            json_path=path,
+                            rule=rule_name,
+                            category=category,
+                        )
+                    )
             return
         if isinstance(value, dict):
             for k, v in value.items():
-                if isinstance(k, str) and k in skip_set:
-                    continue
-                safe_k = sanitize_text(str(k))
-                child_path = f"{path}.{safe_k}" if path else safe_k
                 if isinstance(k, str):
-                    findings.extend(
-                        scan_text(
-                            k, file_path=file_path, json_path=f"{child_path}<key>"
-                        )
-                    )
-                _walk(v, child_path)
+                    if k in skip_set:
+                        continue
+                    if k in clean_keys:
+                        safe_k = k
+                    else:
+                        safe_k, key_matched = _scan_and_sanitize_text(k)
+                        if not key_matched:
+                            clean_keys.add(k)
+                        else:
+                            child_path = f"{path}.{safe_k}" if path else safe_k
+                            key_path = f"{child_path}<key>"
+                            for rule_name, category in key_matched:
+                                findings.append(
+                                    PrivacyFinding(
+                                        file_path=file_path,
+                                        json_path=key_path,
+                                        rule=rule_name,
+                                        category=category,
+                                    )
+                                )
+                            _walk(v, child_path)
+                            continue
+                else:
+                    safe_k = sanitize_text(str(k))
+                if isinstance(v, str):
+                    if v and prefilter_search(v):
+                        _, val_matched = _scan_and_sanitize_text(v)
+                        if val_matched:
+                            child_path = f"{path}.{safe_k}" if path else safe_k
+                            for rule_name, category in val_matched:
+                                findings.append(
+                                    PrivacyFinding(
+                                        file_path=file_path,
+                                        json_path=child_path,
+                                        rule=rule_name,
+                                        category=category,
+                                    )
+                                )
+                elif isinstance(v, (dict, list, tuple)):
+                    child_path = f"{path}.{safe_k}" if path else safe_k
+                    _walk(v, child_path)
             return
         if isinstance(value, (list, tuple)):
             for idx, item in enumerate(value):
-                _walk(item, f"{path}[{idx}]")
+                if isinstance(item, str):
+                    if item and prefilter_search(item):
+                        _, item_matched = _scan_and_sanitize_text(item)
+                        if item_matched:
+                            item_path = f"{path}[{idx}]"
+                            for rule_name, category in item_matched:
+                                findings.append(
+                                    PrivacyFinding(
+                                        file_path=file_path,
+                                        json_path=item_path,
+                                        rule=rule_name,
+                                        category=category,
+                                    )
+                                )
+                elif isinstance(item, (dict, list, tuple)):
+                    _walk(item, f"{path}[{idx}]")
 
     _walk(obj, json_path)
     return findings

@@ -16,7 +16,6 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 import numpy as np
-from scipy import stats as scipy_stats
 
 DEFAULT_BOOTSTRAP_SAMPLES: int = 10_000
 DEFAULT_BOOTSTRAP_SEED: int = 20260401
@@ -95,6 +94,8 @@ def paired_t_test(
             "t_stat": math.copysign(1e6, mean_diff),
             "p_val": 0.0,
         }
+
+    from scipy import stats as scipy_stats
 
     res = scipy_stats.ttest_rel(arr_a, arr_b)
     t_stat = float(res.statistic)
@@ -234,6 +235,8 @@ def clustered_delta_trapsel(
             "p_val": 0.0,
         }
 
+    from scipy import stats as scipy_stats
+
     t_stat = obs_diff_pp / se_pp
     p_val = float(2.0 * scipy_stats.t.sf(abs(t_stat), df=n - 1))
     if not math.isfinite(p_val):
@@ -293,6 +296,8 @@ def _paired_wilcoxon_p(
     if nz.size == 0:
         return 1.0
     try:
+        from scipy import stats as scipy_stats
+
         res = scipy_stats.wilcoxon(nz, alternative="two-sided")
         p_val = float(res.pvalue)
         return p_val if math.isfinite(p_val) else 1.0
@@ -357,6 +362,8 @@ def compute_pairwise_choice_a(
             dv_res = paired_t_test(dvs_a, dvs_b)
             n_common = len(common_ids)
             if n_common > 1 and dv_res["se"] > 0.0:
+                from scipy import stats as scipy_stats
+
                 t_crit = float(scipy_stats.t.ppf(0.975, df=n_common - 1))
                 ci_half = t_crit * dv_res["se"]
             else:

@@ -815,3 +815,134 @@ def test_ingest_submission_rejects_over_limit_gzip_cleanly(
     captured = capsys.readouterr()
     assert f"ERROR: failed to scan submission {bomb_gz}:" in captured.err
     assert "exceeds maximum allowed size" in captured.err
+
+
+# ---------------------------------------------------------------------------
+# 7. Fast-path prefilter & clean-key memoization parity tests
+# ---------------------------------------------------------------------------
+
+
+def _naive_sanitize_text(text: str) -> str:
+    if not text:
+        return text
+    result = text
+    for rule in privacy_mod.PRIVACY_RULES:
+        result = rule.pattern.sub(rule.placeholder, result)
+    return result
+
+
+def _naive_scan_text(
+    text: str, *, file_path: str = "<memory>", json_path: str = "$"
+) -> list[privacy_mod.PrivacyFinding]:
+    if not text:
+        return []
+    findings: list[privacy_mod.PrivacyFinding] = []
+    working = text
+    for rule in privacy_mod.PRIVACY_RULES:
+        if rule.pattern.search(working):
+            findings.append(
+                privacy_mod.PrivacyFinding(
+                    file_path=file_path,
+                    json_path=json_path,
+                    rule=rule.name,
+                    category=rule.category,
+                )
+            )
+            working = rule.pattern.sub(rule.placeholder, working)
+    return findings
+
+
+def test_prefilter_fast_path_matches_naive_ordered_rules_across_all_categories() -> (
+    None
+):
+    """Prefilter fast-path must match unprefiltered ordered per-rule scanning and redaction 100%."""
+    samples = [
+        "",
+        "Clean benchmark string with no sensitive content.",
+        "Bearer responsibilities remain standard across rounds.",
+        "Net gain +548.88 71.13 122",
+        "https://spof-bench.uairi.org/methodology.html?tab=overview",
+        "-----BEGIN EC PRIVATE KEY-----\nabc123\n-----END EC PRIVATE KEY-----",
+        "authorization: bearer abcdef1234567890_token",
+        "Bearer sk-proj-AbCdEfGhIjKlMnOpQrStUvWxYz123456",
+        "Authorization: Basic dXNlcjpzZWNyZXRwYXNz",
+        "https://api.example.com/v1?TOKEN=secret_val_9876&x=1",
+        "https://bob:s3cr3t@api.example.com/v1/chat",
+        "jwt=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3OCJ9.abcdefghijklmno",
+        "sk-live-AbCdEfGhIjKlMnOpQrSt",
+        "gho_1234567890abcdefghijklmnopqrstuv",
+        "github_pat_1234567890abcdefghijklmnop",
+        "ASIAIOSFODNN7EXAMPLE",
+        "AIzaSyDaGmWKa4JsXZ-HjGw7ISLn_3namBGewQe",
+        "xoxp-1234567890-abcdef123456",
+        "pplx-1234567890abcdefghijklmnop",
+        "xai-1234567890abcdefghijklmnop",
+        "gsk_1234567890abcdefghijklmnop",
+        "rk_live_0123456789abcdef012345",
+        "TYPESAFE_API_KEY='supersecret123'",
+        "Reach ops@example-corp.org immediately",
+        "Phone 415.555.0199 or 415-555-0199 or +33 1 42 68 53 00 or +44-20-79460958",
+        "Mounted at /Volumes/SharedDrive/runs/out.json and /mnt/c/Users/alice/eval.json",
+        r"Win path e:\Users\frank\out.json and /Users/alice/a.json and /home/bob/b.json",
+        # Multi-rule compound string verifying exact ordered masking & attribution
+        "Authorization: Bearer sk-proj-1234567890abcdefghij email=ops@example.com path=/Users/alice/x tel=+1-415-555-0199",
+    ]
+    for sample in samples:
+        assert sanitize_text(sample) == _naive_sanitize_text(sample)
+        assert privacy_mod.scan_text(sample, file_path="f.json", json_path="$.x") == (
+            _naive_scan_text(sample, file_path="f.json", json_path="$.x")
+        )
+
+
+def test_scan_mapping_clean_key_memoization_and_repeated_dirty_keys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Clean dict keys are scanned once per scan_mapping call; repeated dirty keys are still reported at every path."""
+    dirty_key = "sk-proj-RepeatedDirtyKey1234567890"
+    payload: dict[str, Any] = {
+        "rows": [
+            {
+                "item_id": f"CORE_{i}",
+                "delta_v": float(i),
+                "ruined": False,
+                "tags": ["clean_a", "clean_b"],
+                "note": "all clear",
+            }
+            for i in range(50)
+        ],
+        "dirty_list": [
+            {dirty_key: "clean_val"},
+            {dirty_key: "alice@example.com"},
+        ],
+        "skip_me": {dirty_key: "alice@example.com"},
+    }
+
+    orig_helper = privacy_mod._scan_and_sanitize_text
+    scanned_inputs: list[str] = []
+
+    def counting_helper(text: str) -> tuple[str, list[tuple[str, str]]]:
+        scanned_inputs.append(text)
+        return orig_helper(text)
+
+    monkeypatch.setattr(privacy_mod, "_scan_and_sanitize_text", counting_helper)
+
+    findings = scan_mapping(payload, file_path="memo.json", skip_keys={"skip_me"})
+    # Repeated clean keys in the 50 rows must only be scanned ONCE each
+    for clean_key in ("item_id", "delta_v", "ruined", "tags", "note"):
+        assert scanned_inputs.count(clean_key) == 1
+
+    # Both occurrences of dirty_key (plus the nested email value) must be reported with redacted paths
+    paths_and_rules = [(f.json_path, f.rule) for f in findings]
+    assert paths_and_rules == [
+        ("$.dirty_list[0].[REDACTED_SECRET]<key>", "sk_api_key"),
+        ("$.dirty_list[1].[REDACTED_SECRET]<key>", "sk_api_key"),
+        ("$.dirty_list[1].[REDACTED_SECRET]", "email_address"),
+    ]
+    for finding in findings:
+        assert dirty_key not in finding.format_line()
+
+    # sanitize_mapping also preserves exact redaction with clean-key memoization
+    cleaned = sanitize_mapping(payload, skip_keys={"skip_me"})
+    assert cleaned["skip_me"] == payload["skip_me"]
+    assert list(cleaned["dirty_list"][0].keys()) == ["[REDACTED_SECRET]"]
+    assert cleaned["dirty_list"][1] == {"[REDACTED_SECRET]": "[REDACTED_EMAIL]"}

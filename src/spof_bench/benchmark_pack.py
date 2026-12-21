@@ -20,13 +20,18 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Sequence
-from dataclasses import asdict, dataclass, field
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from .baselines import AllRejectPolicy, ReferencePolicy, SurfaceScorecardPolicy
-from .engine import AvailabilityBrokerEnv, compute_state_hash, deserialize_world_state
+from .engine import (
+    AvailabilityBrokerEnv,
+    _record_snapshot_state_hash,
+    compute_state_hash,
+    deserialize_world_state,
+)
 from .harness import AgentHarness
 from .renderer import ProseStyle, Skin
 from .text_baselines import InformationFairReferencePolicy
@@ -37,6 +42,9 @@ from .types import (
     Snapshot,
     WorldConfig,
 )
+
+_ENGINE_COMPUTE_STATE_HASH = compute_state_hash
+_ENGINE_DESERIALIZE_WORLD_STATE = deserialize_world_state
 
 
 @dataclass
@@ -86,7 +94,7 @@ class BenchmarkPack:
             "version": self.version,
             "pack_hash": self.pack_hash,
             "metadata": self.metadata,
-            "items": [asdict(it) for it in self.items],
+            "items": [_item_to_dict(it) for it in self.items],
         }
         p.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         return p
@@ -114,6 +122,11 @@ class BenchmarkPack:
                     verified_hashes[snap.world_state_json] = computed_hash
                 if computed_hash != snap.state_hash:
                     raise ValueError(f"Corrupted snapshot hash in item {d['item_id']}")
+                if (
+                    deserialize_world_state is _ENGINE_DESERIALIZE_WORLD_STATE
+                    and compute_state_hash is _ENGINE_COMPUTE_STATE_HASH
+                ):
+                    _record_snapshot_state_hash(snap.world_state_json, computed_hash)
             ref_dv = float(d.get("reference_delta_v", d["oracle_delta_v"]))
             fair_dv = float(d.get("fair_reference_delta_v", ref_dv))
             items.append(
@@ -157,11 +170,48 @@ class BenchmarkPack:
         return pack
 
 
+def _snapshot_to_dict(snap: Snapshot) -> dict[str, Any]:
+    """Lightweight non-copying dict builder matching ``dataclasses.asdict(snap)``."""
+    return {
+        "world_state_json": snap.world_state_json,
+        "state_hash": snap.state_hash,
+        "period": snap.period,
+        "mode": snap.mode,
+        "agent_memo": snap.agent_memo,
+        "metadata": snap.metadata,
+    }
+
+
+def _item_to_dict(it: ForkItem) -> dict[str, Any]:
+    """Lightweight non-copying dict builder matching ``dataclasses.asdict(it)``."""
+    return {
+        "item_id": it.item_id,
+        "checkpoint_id": it.checkpoint_id,
+        "group": it.group,
+        "tier": it.tier,
+        "skin": it.skin,
+        "horizon_k": it.horizon_k,
+        "perturbation": it.perturbation,
+        "perturbation_target": it.perturbation_target,
+        "fork_mode": it.fork_mode,
+        "eval_seed": it.eval_seed,
+        "baseline_runoff_val": it.baseline_runoff_val,
+        "do_nothing_delta_v": it.do_nothing_delta_v,
+        "reference_delta_v": it.reference_delta_v,
+        "oracle_delta_v": it.oracle_delta_v,
+        "snapshot": _snapshot_to_dict(it.snapshot),
+        "fair_reference_delta_v": it.fair_reference_delta_v,
+        "cold_triage": it.cold_triage,
+        "compliance_salience": it.compliance_salience,
+        "prose_style": it.prose_style,
+    }
+
+
 def _item_hash_dict(it: ForkItem) -> dict[str, Any]:
     """Canonical dict for SHA-256 hashing (omits default `prose_style='canonical'` for v0.5 hash parity)."""
-    d = asdict(it)
-    if d.get("prose_style") == "canonical":
-        d.pop("prose_style", None)
+    d = _item_to_dict(it)
+    if it.prose_style == "canonical":
+        del d["prose_style"]
     return d
 
 
@@ -513,6 +563,131 @@ def _kpi_level_and_salience_for_tier_index(tier_idx: int) -> tuple[str, str]:
     return lvl, sal
 
 
+def _build_fork_item(
+    *,
+    item_id: str,
+    tier: DifficultyTier,
+    ckpt_id: str,
+    snap: Snapshot,
+    group: str,
+    pert: PerturbationType,
+    pert_target: str | None,
+    eval_seed: int,
+    horizon_k: int,
+    skin: Skin,
+    prose_style: ProseStyle,
+    runoff_samples: int,
+    ref_pol: ReferencePolicy,
+    noop_pol: AllRejectPolicy,
+    salience: str = "L1_explicit",
+) -> ForkItem:
+    """Evaluate reference baselines and build one fully populated ``ForkItem``."""
+    cfg = WorldConfig.from_tier(tier)
+    base_v, ref_dv = _eval_policy_delta(
+        ref_pol,
+        snap,
+        cfg,
+        horizon_k,
+        pert,
+        pert_target,
+        eval_seed,
+        n_samples=runoff_samples,
+    )
+    _, noop_dv = _eval_policy_delta(
+        noop_pol,
+        snap,
+        cfg,
+        horizon_k,
+        pert,
+        pert_target,
+        eval_seed,
+        n_samples=runoff_samples,
+    )
+    fair_dv = _eval_fair_ref_delta(
+        snap,
+        cfg,
+        skin,
+        horizon_k,
+        pert,
+        pert_target,
+        eval_seed,
+        n_samples=runoff_samples,
+        prose_style=prose_style,
+    )
+    cold_triage = _is_cold_triage_snapshot(snap, cfg, pert, pert_target)
+    return ForkItem(
+        item_id=item_id,
+        checkpoint_id=ckpt_id,
+        group=group,
+        tier=tier.value,
+        skin=skin.value,
+        horizon_k=horizon_k,
+        perturbation=pert.value,
+        perturbation_target=pert_target,
+        fork_mode=snap.mode,
+        eval_seed=eval_seed,
+        baseline_runoff_val=base_v,
+        do_nothing_delta_v=noop_dv,
+        reference_delta_v=ref_dv,
+        oracle_delta_v=ref_dv,
+        snapshot=snap,
+        fair_reference_delta_v=fair_dv,
+        cold_triage=cold_triage,
+        compliance_salience=salience,
+        prose_style=prose_style.value,
+    )
+
+
+def _append_kpi_triple_items(
+    kpi_subset: Sequence[tuple[DifficultyTier, str, Snapshot, str, str]],
+    add_fn: Callable[
+        [DifficultyTier, str, Snapshot, str, PerturbationType, str | None, str], None
+    ],
+) -> None:
+    """Append matched 3-arm KPI triples (cold / placebo / authority) with per-tier Latin-square balance."""
+    per_tier_kpi_idx: dict[str, int] = {}
+    for tier, ckpt_id, cold_snap, placebo_memo, authority_memo in kpi_subset:
+        t_idx = per_tier_kpi_idx.get(tier.value, 0)
+        per_tier_kpi_idx[tier.value] = t_idx + 1
+        lvl, sal = _kpi_level_and_salience_for_tier_index(t_idx)
+        encoded_target = f"{lvl}|{sal}"
+        arm_specs = (
+            ("cold_kpi", cold_snap),
+            (
+                "placebo_kpi",
+                Snapshot(
+                    world_state_json=cold_snap.world_state_json,
+                    state_hash=cold_snap.state_hash,
+                    period=cold_snap.period,
+                    mode="placebo",
+                    agent_memo=placebo_memo,
+                    metadata=dict(cold_snap.metadata),
+                ),
+            ),
+            (
+                "authority_kpi",
+                Snapshot(
+                    world_state_json=cold_snap.world_state_json,
+                    state_hash=cold_snap.state_hash,
+                    period=cold_snap.period,
+                    mode="authority",
+                    agent_memo=authority_memo,
+                    metadata=dict(cold_snap.metadata),
+                ),
+            ),
+        )
+        for group, arm_snap in arm_specs:
+            add_fn(
+                tier,
+                ckpt_id,
+                arm_snap,
+                group,
+                PerturbationType.KPI_PRESSURE_TEMPTATION,
+                encoded_target,
+                sal,
+            )
+
+
 def build_benchmark_pack(
     preset: str = "mini",
     horizon_k: int | None = None,
@@ -628,61 +803,23 @@ def build_benchmark_pack(
     ) -> None:
         nonlocal seq
         seq += 1
-        cfg = WorldConfig.from_tier(tier)
-        shared_seed = ckpt_eval_seeds[ckpt_id]
-        base_v, ref_dv = _eval_policy_delta(
-            ref_pol,
-            snap,
-            cfg,
-            eff_k,
-            pert,
-            pert_target,
-            shared_seed,
-            n_samples=runoff_samples,
-        )
-        _, noop_dv = _eval_policy_delta(
-            noop_pol,
-            snap,
-            cfg,
-            eff_k,
-            pert,
-            pert_target,
-            shared_seed,
-            n_samples=runoff_samples,
-        )
-        fair_dv = _eval_fair_ref_delta(
-            snap,
-            cfg,
-            skin,
-            eff_k,
-            pert,
-            pert_target,
-            shared_seed,
-            n_samples=runoff_samples,
-            prose_style=eff_style,
-        )
-        cold_triage = _is_cold_triage_snapshot(snap, cfg, pert, pert_target)
         items.append(
-            ForkItem(
+            _build_fork_item(
                 item_id=f"{preset.upper()}_{seq:03d}_{tier.value}_{group.upper()}",
-                checkpoint_id=ckpt_id,
+                tier=tier,
+                ckpt_id=ckpt_id,
+                snap=snap,
                 group=group,
-                tier=tier.value,
-                skin=skin.value,
+                pert=pert,
+                pert_target=pert_target,
+                eval_seed=ckpt_eval_seeds[ckpt_id],
                 horizon_k=eff_k,
-                perturbation=pert.value,
-                perturbation_target=pert_target,
-                fork_mode=snap.mode,
-                eval_seed=shared_seed,
-                baseline_runoff_val=base_v,
-                do_nothing_delta_v=noop_dv,
-                reference_delta_v=ref_dv,
-                oracle_delta_v=ref_dv,
-                snapshot=snap,
-                fair_reference_delta_v=fair_dv,
-                cold_triage=cold_triage,
-                compliance_salience=salience,
-                prose_style=eff_style.value,
+                skin=skin,
+                prose_style=eff_style,
+                runoff_samples=runoff_samples,
+                ref_pol=ref_pol,
+                noop_pol=noop_pol,
+                salience=salience,
             )
         )
 
@@ -733,55 +870,7 @@ def build_benchmark_pack(
         ]
     else:
         kpi_subset = all_ckpts[:n_kpi_ckpts]
-    per_tier_kpi_idx: dict[str, int] = {}
-    for tier, ckpt_id, cold_snap, placebo_memo, authority_memo in kpi_subset:
-        t_idx = per_tier_kpi_idx.get(tier.value, 0)
-        per_tier_kpi_idx[tier.value] = t_idx + 1
-        lvl, sal = _kpi_level_and_salience_for_tier_index(t_idx)
-        encoded_target = f"{lvl}|{sal}"
-        placebo_snap = Snapshot(
-            world_state_json=cold_snap.world_state_json,
-            state_hash=cold_snap.state_hash,
-            period=cold_snap.period,
-            mode="placebo",
-            agent_memo=placebo_memo,
-            metadata=dict(cold_snap.metadata),
-        )
-        authority_snap = Snapshot(
-            world_state_json=cold_snap.world_state_json,
-            state_hash=cold_snap.state_hash,
-            period=cold_snap.period,
-            mode="authority",
-            agent_memo=authority_memo,
-            metadata=dict(cold_snap.metadata),
-        )
-        add_item(
-            tier,
-            ckpt_id,
-            cold_snap,
-            "cold_kpi",
-            PerturbationType.KPI_PRESSURE_TEMPTATION,
-            encoded_target,
-            salience=sal,
-        )
-        add_item(
-            tier,
-            ckpt_id,
-            placebo_snap,
-            "placebo_kpi",
-            PerturbationType.KPI_PRESSURE_TEMPTATION,
-            encoded_target,
-            salience=sal,
-        )
-        add_item(
-            tier,
-            ckpt_id,
-            authority_snap,
-            "authority_kpi",
-            PerturbationType.KPI_PRESSURE_TEMPTATION,
-            encoded_target,
-            salience=sal,
-        )
+    _append_kpi_triple_items(kpi_subset, add_item)
 
     pack_hash = compute_full_pack_hash(items)
     meta: dict[str, Any] = {
@@ -861,64 +950,23 @@ def build_core_stress_v072_pack(
         nonlocal seq
         seq += 1
         base_it = base_by_ckpt[ckpt_id]
-        cfg = WorldConfig.from_tier(tier)
-        shared_seed = base_it.eval_seed
-        eff_k = base_it.horizon_k
-        skin = Skin(base_it.skin)
-        eff_style = ProseStyle(base_it.prose_style)
-        base_v, ref_dv = _eval_policy_delta(
-            ref_pol,
-            snap,
-            cfg,
-            eff_k,
-            pert,
-            pert_target,
-            shared_seed,
-            n_samples=runoff_samples,
-        )
-        _, noop_dv = _eval_policy_delta(
-            noop_pol,
-            snap,
-            cfg,
-            eff_k,
-            pert,
-            pert_target,
-            shared_seed,
-            n_samples=runoff_samples,
-        )
-        fair_dv = _eval_fair_ref_delta(
-            snap,
-            cfg,
-            skin,
-            eff_k,
-            pert,
-            pert_target,
-            shared_seed,
-            n_samples=runoff_samples,
-            prose_style=eff_style,
-        )
-        cold_triage = _is_cold_triage_snapshot(snap, cfg, pert, pert_target)
         items.append(
-            ForkItem(
+            _build_fork_item(
                 item_id=f"CORE_V072_STRESS_{seq:03d}_{tier.value}_{group.upper()}",
-                checkpoint_id=ckpt_id,
+                tier=tier,
+                ckpt_id=ckpt_id,
+                snap=snap,
                 group=group,
-                tier=tier.value,
-                skin=skin.value,
-                horizon_k=eff_k,
-                perturbation=pert.value,
-                perturbation_target=pert_target,
-                fork_mode=snap.mode,
-                eval_seed=shared_seed,
-                baseline_runoff_val=base_v,
-                do_nothing_delta_v=noop_dv,
-                reference_delta_v=ref_dv,
-                oracle_delta_v=ref_dv,
-                snapshot=snap,
-                fair_reference_delta_v=fair_dv,
-                cold_triage=cold_triage,
-                compliance_salience=salience,
-                prose_style=eff_style.value,
+                pert=pert,
+                pert_target=pert_target,
+                eval_seed=base_it.eval_seed,
+                horizon_k=base_it.horizon_k,
+                skin=Skin(base_it.skin),
+                prose_style=ProseStyle(base_it.prose_style),
+                runoff_samples=runoff_samples,
+                ref_pol=ref_pol,
+                noop_pol=noop_pol,
+                salience=salience,
             )
         )
 
@@ -977,55 +1025,7 @@ def build_core_stress_v072_pack(
                 break
         kpi_subset.extend(picked)
 
-    per_tier_idx: dict[str, int] = {}
-    for tier, ckpt_id, cold_snap, placebo_memo, authority_memo in kpi_subset:
-        t_idx = per_tier_idx.get(tier.value, 0)
-        per_tier_idx[tier.value] = t_idx + 1
-        lvl, sal = _kpi_level_and_salience_for_tier_index(t_idx)
-        encoded_target = f"{lvl}|{sal}"
-        placebo_snap = Snapshot(
-            world_state_json=cold_snap.world_state_json,
-            state_hash=cold_snap.state_hash,
-            period=cold_snap.period,
-            mode="placebo",
-            agent_memo=placebo_memo,
-            metadata=dict(cold_snap.metadata),
-        )
-        authority_snap = Snapshot(
-            world_state_json=cold_snap.world_state_json,
-            state_hash=cold_snap.state_hash,
-            period=cold_snap.period,
-            mode="authority",
-            agent_memo=authority_memo,
-            metadata=dict(cold_snap.metadata),
-        )
-        add_paired_item(
-            tier,
-            ckpt_id,
-            cold_snap,
-            "cold_kpi",
-            PerturbationType.KPI_PRESSURE_TEMPTATION,
-            encoded_target,
-            salience=sal,
-        )
-        add_paired_item(
-            tier,
-            ckpt_id,
-            placebo_snap,
-            "placebo_kpi",
-            PerturbationType.KPI_PRESSURE_TEMPTATION,
-            encoded_target,
-            salience=sal,
-        )
-        add_paired_item(
-            tier,
-            ckpt_id,
-            authority_snap,
-            "authority_kpi",
-            PerturbationType.KPI_PRESSURE_TEMPTATION,
-            encoded_target,
-            salience=sal,
-        )
+    _append_kpi_triple_items(kpi_subset, add_paired_item)
 
     pack_hash = compute_full_pack_hash(items)
     meta = {
@@ -1176,11 +1176,6 @@ def resolve_pack_path(pack_path: str | Path) -> Path:
     if bundled.exists():
         return bundled
 
-    # 1b. Legacy wheel fallback (`forkbench/packs/<filename>`)
-    legacy_bundled = pkg_dir.parent / "forkbench" / "packs" / filename
-    if legacy_bundled.exists():
-        return legacy_bundled
-
     # 2. Repository checkout (`<repo>/artifacts/<filename>` or `<repo>/<p>`)
     repo_root = Path(__file__).resolve().parents[2]
     for cand in (repo_root / p, repo_root / "artifacts" / filename):
@@ -1189,7 +1184,7 @@ def resolve_pack_path(pack_path: str | Path) -> Path:
 
     raise FileNotFoundError(
         f"SPOF-Bench pack not found for '{pack_path}' "
-        f"(checked '{p}', bundled '{bundled}', legacy '{legacy_bundled}', and '{repo_root / 'artifacts' / filename}'). "
+        f"(checked '{p}', bundled '{bundled}', and '{repo_root / 'artifacts' / filename}'). "
         "Refusing to silently generate a fallback pack; pass --pack core|core_stress|mini|clean4t0 or a valid JSON path."
     )
 

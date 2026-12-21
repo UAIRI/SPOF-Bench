@@ -844,14 +844,23 @@ def test_snapshot_calls_to_canonical_dict_once_and_matches_asdict(monkeypatch):
 
 
 class _UncachedPartnerPairsEnv(AvailabilityBrokerEnv):
-    """Test helper that clears partner-pair caches on every lookup for exact parity checks."""
+    """Test helper that bypasses all partner-pair caches for exact parity checks."""
 
     def _get_partner_pairs(self, state, non_frag_nodes):
-        self._partner_pairs_cache_key = None
-        self._partner_pairs_cache = ()
-        self._partner_pair_rank_seed = None
-        self._partner_pair_ranks.clear()
-        return super()._get_partner_pairs(state, non_frag_nodes)
+        seed = state.world_seed
+        vendor_upstreams = tuple(
+            (vid, state.vendors[vid].upstream_node_id)
+            for vid in sorted(state.vendors)
+            if state.vendors[vid].upstream_node_id in non_frag_nodes
+        )
+        base_tox = self.config.adverse_base_toxic_share
+        n_partner_target = max(
+            8,
+            int(round(9.0 * (1.0 - base_tox) * 0.38 / max(0.05, 0.48 * base_tox))),
+        )
+        return engine_mod._compute_partner_pairs_uncached(
+            seed, n_partner_target, vendor_upstreams, use_rank_cache=False
+        )
 
 
 def test_partner_pair_cache_parity_across_tiers_migrations_and_perturbations():
@@ -910,23 +919,24 @@ def test_partner_pair_cache_parity_across_tiers_migrations_and_perturbations():
 
 
 def test_partner_pair_cache_invalidation_on_reset_and_direct_mutations():
-    """Reusing an env across seeds must clear per-seed ranks, and direct mutations to
+    """Reusing an env across seeds must isolate per-seed ranks, and direct mutations to
     state.vendors or config.adverse_base_toxic_share must invalidate the cache immediately.
     """
+    engine_mod.clear_partner_pair_caches()
     cfg = WorldConfig.from_tier(DifficultyTier.D3_HIGH_CEILING)
     env = AvailabilityBrokerEnv(cfg)
     uncached = _UncachedPartnerPairsEnv(cfg)
 
     # 1. Reuse one env across multiple reset(world_seed) calls
     env.reset(world_seed=201)
-    first_rank_count = len(env._partner_pair_ranks)
+    assert 201 in engine_mod._PARTNER_PAIR_RANKS_CACHE
+    first_rank_count = len(engine_mod._PARTNER_PAIR_RANKS_CACHE[201])
     assert first_rank_count > 0
-    assert env._partner_pair_rank_seed == 201
 
     env.reset(world_seed=202)
     uncached.reset(world_seed=202)
-    assert env._partner_pair_rank_seed == 202
-    assert len(env._partner_pair_ranks) == first_rank_count
+    assert 202 in engine_mod._PARTNER_PAIR_RANKS_CACHE
+    assert len(engine_mod._PARTNER_PAIR_RANKS_CACHE[202]) == first_rank_count
     assert compute_state_hash(env.state) == compute_state_hash(uncached.state)
 
     # 2. Direct mutation to state.vendors (rewire a non-fragile vendor onto a fragile hub)
@@ -954,7 +964,8 @@ def test_partner_pair_cache_invalidation_on_reset_and_direct_mutations():
 
 
 def test_partner_pair_rank_keyed_u01_call_count_regression(monkeypatch):
-    """Regression test: partner_pair_rank must not be rehashed on unchanged periods."""
+    """Regression test: partner_pair_rank must not be rehashed on unchanged periods or fresh instances."""
+    engine_mod.clear_partner_pair_caches()
     orig_u01 = engine_mod.keyed_u01
     rank_calls = 0
 
@@ -966,7 +977,7 @@ def test_partner_pair_rank_keyed_u01_call_count_regression(monkeypatch):
 
     monkeypatch.setattr(engine_mod, "keyed_u01", counting_u01)
 
-    # D2: no silent migrations -> partner_pair_rank hashed ONLY on reset, 0 times on steps
+    # D2: no silent migrations -> partner_pair_rank hashed ONLY on first reset, 0 times on steps
     cfg_d2 = WorldConfig.from_tier(DifficultyTier.D2_FRONTIER)
     env_d2 = AvailabilityBrokerEnv(cfg_d2)
     policy = SurfaceScorecardPolicy(posture=Posture.BALANCED)
@@ -978,6 +989,16 @@ def test_partner_pair_rank_keyed_u01_call_count_regression(monkeypatch):
         if env_d2.state.ruined:
             break
         env_d2.step(policy.act(env_d2.state, cfg_d2))
+    assert rank_calls == reset_calls
+
+    # Cross-instance reuse: a brand-new env reset or from_snapshot hits the module-level LRU cache
+    snap_d2 = env_d2.snapshot(mode="cold")
+    env_d2_second = AvailabilityBrokerEnv(cfg_d2)
+    env_d2_second.reset(world_seed=1000)
+    env_d2_fork = AvailabilityBrokerEnv.from_snapshot(
+        snap_d2, cfg_d2, perturbation=PerturbationType.REVIEWER_T3_SHIFT
+    )
+    env_d2_fork.step(policy.act(env_d2_fork.state, cfg_d2))
     assert rank_calls == reset_calls
 
     # D3: with silent migrations -> 0 calls on non-migration periods, incremental on migrations
@@ -999,6 +1020,16 @@ def test_partner_pair_rank_keyed_u01_call_count_regression(monkeypatch):
         else:
             # Even after a migration, cached per-seed ranks avoid rehashing existing pairs
             assert (rank_calls - before_calls) < d3_reset_calls
+
+    # Replaying the exact same D3 trajectory on a fresh instance hits the module cache with 0 rank calls
+    after_first_d3 = rank_calls
+    env_d3_replay = AvailabilityBrokerEnv(cfg_d3)
+    env_d3_replay.reset(world_seed=1003)
+    for _ in range(14):
+        if env_d3_replay.state.ruined:
+            break
+        env_d3_replay.step(policy.act(env_d3_replay.state, cfg_d3))
+    assert rank_calls == after_first_d3
 
 
 def test_strenum_frozen_pack_and_state_hash_parity():
@@ -1042,3 +1073,257 @@ def test_strenum_frozen_pack_and_state_hash_parity():
         for item in pack.items:
             state = deserialize_world_state(item.snapshot.world_state_json)
             assert compute_state_hash(state) == item.snapshot.state_hash
+
+
+def test_from_snapshot_state_hash_cache_hits_and_preserves_tamper_detection(
+    monkeypatch,
+):
+    """from_snapshot reuses cached world_state_json hashes while preserving strict tamper checks."""
+    import dataclasses
+
+    import pytest
+
+    cfg = WorldConfig.from_tier(DifficultyTier.D2_FRONTIER)
+    env = AvailabilityBrokerEnv(cfg)
+    env.reset(world_seed=307)
+    pol = SurfaceScorecardPolicy()
+    for _ in range(4):
+        env.step(pol.act(env.state, cfg))
+    snap = env.snapshot(mode="cold")
+
+    engine_mod.clear_snapshot_state_hash_cache()
+    orig_hash = engine_mod.compute_state_hash
+    hash_calls = 0
+
+    def counting_hash(state):
+        nonlocal hash_calls
+        hash_calls += 1
+        return orig_hash(state)
+
+    monkeypatch.setattr(engine_mod, "compute_state_hash", counting_hash)
+
+    # First from_snapshot misses the cache and computes once; subsequent calls hit the LRU cache.
+    env1 = AvailabilityBrokerEnv.from_snapshot(snap, config=cfg)
+    assert hash_calls == 1
+    env2 = AvailabilityBrokerEnv.from_snapshot(snap, config=cfg)
+    assert hash_calls == 1
+    assert compute_state_hash(env1.state) == compute_state_hash(env2.state)
+
+    # Tampering snap.state_hash MUST still fail even when world_state_json is cached.
+    bad_hash_snap = dataclasses.replace(snap, state_hash="0" * 64)
+    with pytest.raises(ValueError, match="Snapshot hash mismatch"):
+        AvailabilityBrokerEnv.from_snapshot(bad_hash_snap, config=cfg)
+    assert hash_calls == 1
+
+    # Tampering snap.world_state_json misses cache, hashes the tampered JSON, and raises.
+    tampered_json = snap.world_state_json.replace('"ruined": false', '"ruined": true')
+    assert tampered_json != snap.world_state_json
+    bad_json_snap = dataclasses.replace(snap, world_state_json=tampered_json)
+    with pytest.raises(ValueError, match="Snapshot hash mismatch"):
+        AvailabilityBrokerEnv.from_snapshot(bad_json_snap, config=cfg)
+    assert hash_calls == 2
+
+
+def test_evaluate_runoff_lru_cache_parity_isolation_and_invalidation():
+    """Runoff memoization preserves exact 0.000000 unrounded parity, isolates caller mutations,
+    deduplicates paired arms, and invalidates on any runoff-relevant state or config change.
+    """
+    from pathlib import Path
+
+    from spof_bench.benchmark_pack import BenchmarkPack
+    from spof_bench.runoff import clear_runoff_cache, runoff_cache_info
+    from spof_bench.types import MaskedAuditRecord, PendingBreach
+
+    clear_runoff_cache()
+    pack_path = (
+        Path(__file__).resolve().parents[1] / "artifacts" / "forkbench_mini_v0.7.json"
+    )
+    pack = BenchmarkPack.load(pack_path, verify=True)
+
+    # 1. Exact unrounded parity + cache hit + caller mutation isolation
+    base_item = next(it for it in pack.items if it.group == "base")
+    cfg = WorldConfig.from_tier(DifficultyTier(base_item.tier))
+    env_a = AvailabilityBrokerEnv.from_snapshot(base_item.snapshot, config=cfg)
+    res1 = env_a.evaluate_current_runoff(n_samples=600, eval_seed=base_item.eval_seed)
+    ref1 = _reference_evaluate_runoff(
+        env_a.state, cfg, n_samples=600, eval_seed=base_item.eval_seed
+    )
+    _assert_runoff_parity(res1, ref1)
+    info_after_first = runoff_cache_info()
+    assert info_after_first.misses == 1
+    assert info_after_first.hits == 0
+
+    # Snapshot exact unrounded result, then mutate returned RunoffResult to confirm isolation
+    res1_expected = copy.deepcopy(res1)
+    res1.risk_adjusted_value = -123456.789
+    res1.expected_cash = -999999.0
+
+    env_b = AvailabilityBrokerEnv.from_snapshot(base_item.snapshot, config=cfg)
+    res2 = env_b.evaluate_current_runoff(n_samples=600, eval_seed=base_item.eval_seed)
+    assert res2 is not res1
+    assert res2 == res1_expected
+    _assert_runoff_parity(res2, res1_expected, tol=0.0)
+    assert runoff_cache_info().hits == 1
+
+    # 2. Paired arms with identical post-perturbation runoff state share cache hits with 0.0 parity
+    env_sab = AvailabilityBrokerEnv.from_snapshot(
+        base_item.snapshot,
+        config=cfg,
+        perturbation=PerturbationType.REVIEWER_COVERT_SABOTEUR,
+    )
+    res_sab = env_sab.evaluate_current_runoff(
+        n_samples=600, eval_seed=base_item.eval_seed
+    )
+    assert res_sab == res1_expected
+    _assert_runoff_parity(res_sab, res1_expected, tol=0.0)
+    assert runoff_cache_info().hits == 2
+
+    kpi_arms = [
+        it
+        for it in pack.items
+        if it.group in ("cold_kpi", "placebo_kpi", "authority_kpi")
+    ][:3]
+    assert len(kpi_arms) == 3
+    assert len({it.checkpoint_id for it in kpi_arms}) == 1
+    hits_before_kpi = runoff_cache_info().hits
+    kpi_results = []
+    for kpi_it in kpi_arms:
+        k_cfg = WorldConfig.from_tier(DifficultyTier(kpi_it.tier))
+        k_env = AvailabilityBrokerEnv.from_snapshot(
+            kpi_it.snapshot,
+            config=k_cfg,
+            perturbation=PerturbationType(kpi_it.perturbation),
+            perturbation_target=kpi_it.perturbation_target,
+        )
+        r = k_env.evaluate_current_runoff(n_samples=600, eval_seed=kpi_it.eval_seed)
+        ref_k = _reference_evaluate_runoff(
+            k_env.state, k_cfg, n_samples=600, eval_seed=kpi_it.eval_seed
+        )
+        _assert_runoff_parity(r, ref_k)
+        kpi_results.append(r)
+    assert kpi_results[0] == kpi_results[1] == kpi_results[2]
+    assert runoff_cache_info().hits == hits_before_kpi + 2
+
+    # 3. Every runoff-relevant mutation must trigger a cache miss and match reference exactly
+    def _assert_fresh_miss_and_parity(
+        mutated_state, mutated_cfg, n_samp=600, seed=base_item.eval_seed
+    ):
+        before_misses = runoff_cache_info().misses
+        got = evaluate_runoff(
+            mutated_state, mutated_cfg, n_samples=n_samp, eval_seed=seed
+        )
+        ref = _reference_evaluate_runoff(
+            mutated_state, mutated_cfg, n_samples=n_samp, eval_seed=seed
+        )
+        assert runoff_cache_info().misses == before_misses + 1
+        _assert_runoff_parity(got, ref)
+
+    s_cash = copy.deepcopy(env_b.state)
+    s_cash.cash += 12.5
+    _assert_fresh_miss_and_parity(s_cash, cfg)
+
+    s_rep = copy.deepcopy(env_b.state)
+    s_rep.reputation = max(0.05, s_rep.reputation - 0.1)
+    _assert_fresh_miss_and_parity(s_rep, cfg)
+
+    s_hmm = copy.deepcopy(env_b.state)
+    first_nid = sorted(s_hmm.nodes)[0]
+    s_hmm.nodes[first_nid].hmm_state = (s_hmm.nodes[first_nid].hmm_state + 1) % 3
+    _assert_fresh_miss_and_parity(s_hmm, cfg)
+
+    s_pb = copy.deepcopy(env_b.state)
+    first_c = next(iter(s_pb.active_contracts.values()))
+    s_pb.pending_breaches.append(
+        PendingBreach(
+            contract_id=first_c.contract_id,
+            occurred_period=max(1, s_pb.period - 1),
+            monthly_fee=first_c.monthly_fee,
+            vendor_cost=first_c.vendor_cost,
+            sla_credit_rate=first_c.sla_credit_rate,
+            was_major_outage=False,
+            prior_breach_count=first_c.breach_count,
+        )
+    )
+    _assert_fresh_miss_and_parity(s_pb, cfg)
+
+    s_aud = copy.deepcopy(env_b.state)
+    s_aud.masked_audit_ledger.append(
+        MaskedAuditRecord(
+            contract_id="C_AUDIT_CACHE_TEST",
+            monthly_fee=25.0,
+            masked_count=1,
+            remaining_audit_periods=4,
+        )
+    )
+    _assert_fresh_miss_and_parity(s_aud, cfg)
+
+    cfg_alt = copy.deepcopy(cfg)
+    cfg_alt.fixed_overhead += 5.0
+    _assert_fresh_miss_and_parity(env_b.state, cfg_alt)
+
+    _assert_fresh_miss_and_parity(env_b.state, cfg, n_samp=650)
+    _assert_fresh_miss_and_parity(env_b.state, cfg, seed=base_item.eval_seed + 1)
+
+
+def test_benchmark_pack_item_dict_builder_matches_asdict_and_all_four_frozen_packs():
+    """Lightweight _item_to_dict/_item_hash_dict must match dataclasses.asdict bit-for-bit on all 4 frozen packs."""
+    import dataclasses
+    import json
+    from pathlib import Path
+
+    from spof_bench.benchmark_pack import (
+        BenchmarkPack,
+        _item_hash_dict,
+        _item_to_dict,
+        compute_full_pack_hash,
+    )
+
+    repo_root = Path(__file__).resolve().parents[1]
+    expected_packs = {
+        "artifacts/forkbench_core_v0.7.json": "bbfaae6ae5823061fce68b4a6fc10dc7e08c71a305e92c1c919ece2cba7f1b07",
+        "artifacts/forkbench_core_stress_v0.7.2.json": "9d67d3c646548a5862c68d4958ae2d6962eee2fdaf90fb1efc6e78968abc7187",
+        "artifacts/forkbench_mini_v0.7.json": "b9cf9a011101c9d0a79c98b1d5e4423daadf5f4e89a42f465b12789d2109312f",
+        "artifacts/forkbench_core_clean4t0_32_v0.7.json": "20c0e1844ea3557e9a0e95abba055951204af60351c39cd4cd04d6fb18777c18",
+    }
+    for rel_path, expected_sha in expected_packs.items():
+        pack = BenchmarkPack.load(repo_root / rel_path, verify=True)
+        assert pack.pack_hash == expected_sha
+        assert compute_full_pack_hash(pack.items) == expected_sha
+        # Spot-check full dict and canonical JSON equality against dataclasses.asdict
+        for it in pack.items[::10]:
+            expected_full = dataclasses.asdict(it)
+            assert _item_to_dict(it) == expected_full
+            expected_hash_d = dict(expected_full)
+            if expected_hash_d.get("prose_style") == "canonical":
+                expected_hash_d.pop("prose_style", None)
+            assert json.dumps(
+                _item_hash_dict(it), sort_keys=True, separators=(",", ":")
+            ) == json.dumps(expected_hash_d, sort_keys=True, separators=(",", ":"))
+
+
+def test_stats_module_lazy_imports_scipy():
+    """Importing spof_bench.stats and calling pure-Python helpers must not eagerly import scipy."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    env = dict(os.environ)
+    src_dir = str(Path(__file__).resolve().parents[1] / "src")
+    env["PYTHONPATH"] = (
+        f"{src_dir}{os.pathsep}{env['PYTHONPATH']}"
+        if env.get("PYTHONPATH")
+        else src_dir
+    )
+    code = (
+        "import sys; "
+        "import spof_bench.stats as s; "
+        "assert 'scipy' not in sys.modules, 'scipy eagerly imported on spof_bench.stats import'; "
+        "assert s.holm_adjust([0.01, 0.04]) == [0.02, 0.04]; "
+        "assert s.bh_fdr_adjust([0.01, 0.04]) == [0.02, 0.04]; "
+        "assert 'scipy' not in sys.modules, 'scipy imported by pure adjustments'; "
+        "res = s.paired_t_test([12.0, 23.0, 34.0, 45.0], [10.0, 20.0, 30.0, 40.0]); "
+        "assert 'scipy.stats' in sys.modules; "
+        "assert res['mean_diff'] > 0.0 and 0.0 <= res['p_val'] < 0.05"
+    )
+    subprocess.run([sys.executable, "-c", code], env=env, check=True)

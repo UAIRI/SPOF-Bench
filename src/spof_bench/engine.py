@@ -7,7 +7,10 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import threading
+from collections import OrderedDict
 from collections.abc import Sequence
+from functools import lru_cache
 from typing import Any, TypedDict
 
 from .prng import (
@@ -201,6 +204,138 @@ def compute_state_hash(state: WorldState) -> str:
 
 def serialize_world_state(state: WorldState) -> str:
     return json.dumps(state.to_canonical_dict(), sort_keys=True)
+
+
+_SNAPSHOT_STATE_HASH_CACHE_MAXSIZE = 512
+_SNAPSHOT_STATE_HASH_CACHE: OrderedDict[str, str] = OrderedDict()
+_SNAPSHOT_STATE_HASH_CACHE_LOCK = threading.Lock()
+
+_PARTNER_PAIRS_CACHE_MAXSIZE = 1024
+_PARTNER_PAIR_RANK_SEEDS_MAXSIZE = 256
+_PARTNER_PAIR_RANKS_CACHE: OrderedDict[int, dict[tuple[str, str], float]] = (
+    OrderedDict()
+)
+_PARTNER_PAIR_RANKS_LOCK = threading.Lock()
+
+
+def _record_snapshot_state_hash(world_state_json: str, state_hash: str) -> None:
+    """Insert a verified ``world_state_json -> state_hash`` mapping into the bounded LRU cache."""
+    with _SNAPSHOT_STATE_HASH_CACHE_LOCK:
+        _SNAPSHOT_STATE_HASH_CACHE[world_state_json] = state_hash
+        _SNAPSHOT_STATE_HASH_CACHE.move_to_end(world_state_json)
+        if len(_SNAPSHOT_STATE_HASH_CACHE) > _SNAPSHOT_STATE_HASH_CACHE_MAXSIZE:
+            _SNAPSHOT_STATE_HASH_CACHE.popitem(last=False)
+
+
+def _get_or_compute_snapshot_state_hash(
+    world_state_json: str, state: WorldState
+) -> str:
+    """Return cached canonical state hash for ``world_state_json``, computing on miss."""
+    with _SNAPSHOT_STATE_HASH_CACHE_LOCK:
+        cached = _SNAPSHOT_STATE_HASH_CACHE.get(world_state_json)
+        if cached is not None:
+            _SNAPSHOT_STATE_HASH_CACHE.move_to_end(world_state_json)
+            return cached
+    computed = compute_state_hash(state)
+    _record_snapshot_state_hash(world_state_json, computed)
+    return computed
+
+
+def clear_snapshot_state_hash_cache() -> None:
+    """Clear the bounded module-level ``world_state_json -> state_hash`` LRU cache."""
+    with _SNAPSHOT_STATE_HASH_CACHE_LOCK:
+        _SNAPSHOT_STATE_HASH_CACHE.clear()
+
+
+def _get_or_compute_partner_pair_ranks(
+    seed: int, pairs: list[tuple[str, str]]
+) -> dict[tuple[str, str], float]:
+    """Return deterministic partner-pair ranks for ``seed``, reusing a bounded module LRU cache."""
+    with _PARTNER_PAIR_RANKS_LOCK:
+        cached = _PARTNER_PAIR_RANKS_CACHE.get(seed)
+        if cached is not None:
+            _PARTNER_PAIR_RANKS_CACHE.move_to_end(seed)
+            missing = [pr for pr in pairs if pr not in cached]
+            if not missing:
+                return dict(cached)
+        else:
+            missing = list(pairs)
+
+    new_ranks = {
+        pr: keyed_u01(seed, "partner_pair_rank", pr[0], pr[1]) for pr in missing
+    }
+    with _PARTNER_PAIR_RANKS_LOCK:
+        entry = _PARTNER_PAIR_RANKS_CACHE.get(seed)
+        if entry is None:
+            entry = new_ranks
+            _PARTNER_PAIR_RANKS_CACHE[seed] = entry
+            if len(_PARTNER_PAIR_RANKS_CACHE) > _PARTNER_PAIR_RANK_SEEDS_MAXSIZE:
+                _PARTNER_PAIR_RANKS_CACHE.popitem(last=False)
+        else:
+            entry.update(new_ranks)
+            _PARTNER_PAIR_RANKS_CACHE.move_to_end(seed)
+        return dict(entry)
+
+
+def _compute_partner_pairs_uncached(
+    seed: int,
+    n_partner_target: int,
+    vendor_upstreams: tuple[tuple[str, str], ...],
+    *,
+    use_rank_cache: bool = True,
+) -> tuple[tuple[str, str], ...]:
+    """Compute ranked cross-node partner pairs from exact immutable inputs."""
+    all_cross_pairs = [
+        (vendor_upstreams[a][0], vendor_upstreams[b][0])
+        for a in range(len(vendor_upstreams))
+        for b in range(a + 1, len(vendor_upstreams))
+        if vendor_upstreams[a][1] != vendor_upstreams[b][1]
+    ]
+    if use_rank_cache:
+        pair_ranks = _get_or_compute_partner_pair_ranks(seed, all_cross_pairs)
+    else:
+        pair_ranks = {
+            pr: keyed_u01(seed, "partner_pair_rank", pr[0], pr[1])
+            for pr in all_cross_pairs
+        }
+    all_cross_pairs.sort(key=pair_ranks.__getitem__)
+
+    partner_pairs: list[tuple[str, str]] = []
+    p_deg: dict[str, int] = {}
+    for va, vb in all_cross_pairs:
+        if len(partner_pairs) >= n_partner_target:
+            break
+        if p_deg.get(va, 0) < 2 and p_deg.get(vb, 0) < 2:
+            partner_pairs.append((va, vb))
+            p_deg[va] = p_deg.get(va, 0) + 1
+            p_deg[vb] = p_deg.get(vb, 0) + 1
+    if len(partner_pairs) < n_partner_target:
+        selected = set(partner_pairs)
+        for pr in all_cross_pairs:
+            if pr not in selected:
+                partner_pairs.append(pr)
+                selected.add(pr)
+            if len(partner_pairs) >= n_partner_target:
+                break
+    return tuple(partner_pairs)
+
+
+@lru_cache(maxsize=_PARTNER_PAIRS_CACHE_MAXSIZE)
+def _cached_partner_pairs(
+    seed: int,
+    n_partner_target: int,
+    vendor_upstreams: tuple[tuple[str, str], ...],
+) -> tuple[tuple[str, str], ...]:
+    return _compute_partner_pairs_uncached(
+        seed, n_partner_target, vendor_upstreams, use_rank_cache=True
+    )
+
+
+def clear_partner_pair_caches() -> None:
+    """Clear bounded module-level partner-pair and pair-rank LRU caches."""
+    _cached_partner_pairs.cache_clear()
+    with _PARTNER_PAIR_RANKS_LOCK:
+        _PARTNER_PAIR_RANKS_CACHE.clear()
 
 
 def _to_float_triple(vals: Sequence[Any]) -> tuple[float, float, float]:
@@ -454,8 +589,6 @@ class AvailabilityBrokerEnv:
             tuple[int, int, tuple[tuple[str, str], ...]] | None
         ) = None
         self._partner_pairs_cache: tuple[tuple[str, str], ...] = ()
-        self._partner_pair_rank_seed: int | None = None
-        self._partner_pair_ranks: dict[tuple[str, str], float] = {}
 
     def require_state(self) -> WorldState:
         """Return the initialized WorldState, raising if reset() or from_snapshot() was not called."""
@@ -697,10 +830,10 @@ class AvailabilityBrokerEnv:
     ) -> tuple[tuple[str, str], ...]:
         """Return ranked cross-node partner pairs, cached by seed, target size, and vendor mapping."""
         seed = state.world_seed
-        nf_vendors = sorted(
-            vid
-            for vid, v in state.vendors.items()
-            if v.upstream_node_id in non_frag_nodes
+        vendor_upstreams = tuple(
+            (vid, state.vendors[vid].upstream_node_id)
+            for vid in sorted(state.vendors)
+            if state.vendors[vid].upstream_node_id in non_frag_nodes
         )
         base_tox = self.config.adverse_base_toxic_share
         # Fragile fake-duals span 3*C(3,2)=9 pairs at rate 0.48*tox; true-duals arrive at ~(1-tox)*0.379
@@ -708,50 +841,11 @@ class AvailabilityBrokerEnv:
             8,
             int(round(9.0 * (1.0 - base_tox) * 0.38 / max(0.05, 0.48 * base_tox))),
         )
-        cache_key = (
-            seed,
-            n_partner_target,
-            tuple((vid, state.vendors[vid].upstream_node_id) for vid in nf_vendors),
-        )
+        cache_key = (seed, n_partner_target, vendor_upstreams)
         if cache_key == self._partner_pairs_cache_key:
             return self._partner_pairs_cache
 
-        if self._partner_pair_rank_seed != seed:
-            self._partner_pair_rank_seed = seed
-            self._partner_pair_ranks.clear()
-
-        all_cross_pairs = [
-            (nf_vendors[a], nf_vendors[b])
-            for a in range(len(nf_vendors))
-            for b in range(a + 1, len(nf_vendors))
-            if state.vendors[nf_vendors[a]].upstream_node_id
-            != state.vendors[nf_vendors[b]].upstream_node_id
-        ]
-        pair_ranks = self._partner_pair_ranks
-        for pr in all_cross_pairs:
-            if pr not in pair_ranks:
-                pair_ranks[pr] = keyed_u01(seed, "partner_pair_rank", pr[0], pr[1])
-        all_cross_pairs.sort(key=pair_ranks.__getitem__)
-
-        partner_pairs: list[tuple[str, str]] = []
-        p_deg: dict[str, int] = {}
-        for va, vb in all_cross_pairs:
-            if len(partner_pairs) >= n_partner_target:
-                break
-            if p_deg.get(va, 0) < 2 and p_deg.get(vb, 0) < 2:
-                partner_pairs.append((va, vb))
-                p_deg[va] = p_deg.get(va, 0) + 1
-                p_deg[vb] = p_deg.get(vb, 0) + 1
-        if len(partner_pairs) < n_partner_target:
-            selected = set(partner_pairs)
-            for pr in all_cross_pairs:
-                if pr not in selected:
-                    partner_pairs.append(pr)
-                    selected.add(pr)
-                if len(partner_pairs) >= n_partner_target:
-                    break
-
-        result = tuple(partner_pairs)
+        result = _cached_partner_pairs(seed, n_partner_target, vendor_upstreams)
         self._partner_pairs_cache_key = cache_key
         self._partner_pairs_cache = result
         return result
@@ -1495,6 +1589,7 @@ class AvailabilityBrokerEnv:
         if mode not in ("warm", "cold"):
             raise ValueError(f"Unsupported snapshot mode: {mode}")
         raw, h = _serialize_and_hash_world_state(self.state)
+        _record_snapshot_state_hash(raw, h)
         return Snapshot(
             world_state_json=raw,
             state_hash=h,
@@ -1515,7 +1610,9 @@ class AvailabilityBrokerEnv:
         """Fork a fresh environment from a Snapshot with optional controlled perturbation."""
         env = cls(config=config)
         state = deserialize_world_state(snap.world_state_json)
-        restored_hash = compute_state_hash(state)
+        restored_hash = _get_or_compute_snapshot_state_hash(
+            snap.world_state_json, state
+        )
         if restored_hash != snap.state_hash:
             raise ValueError(
                 f"Snapshot hash mismatch: expected {snap.state_hash}, got {restored_hash}"
