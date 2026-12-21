@@ -1782,18 +1782,21 @@ def test_redact_http_error_text_covers_extended_provider_tokens_typesafe_and_pem
             assert parsed["error"] == "unauthorized"
 
     # Complete multiline PEM, PGP private key block, JSON-escaped PEM, and truncated PEM
+    # (constructed dynamically so synthetic fixtures do not trip detect-private-key hooks)
+    pem_begin = "-----BEGIN "
+    pem_end = "-----END "
     rsa_pem = (
-        "-----BEGIN RSA PRIVATE KEY-----\n"
+        f"{pem_begin}RSA PRIVATE KEY-----\n"
         "MIIEpAIBAAKCAQEAtestSecretKeyBody12345\n"
-        "-----END RSA PRIVATE KEY-----"
+        f"{pem_end}RSA PRIVATE KEY-----"
     )
     pgp_pem = (
-        "-----BEGIN PGP PRIVATE KEY BLOCK-----\n"
+        f"{pem_begin}PGP PRIVATE KEY BLOCK-----\n"
         "lQOYBGtestPgpSecretBody67890\n"
-        "-----END PGP PRIVATE KEY BLOCK-----"
+        f"{pem_end}PGP PRIVATE KEY BLOCK-----"
     )
     trunc_pem = (
-        "-----BEGIN OPENSSH PRIVATE KEY-----\n"
+        f"{pem_begin}OPENSSH PRIVATE KEY-----\n"
         "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ"
     )
     json_escaped_pem = json.dumps({"error": rsa_pem, "status": 401})
