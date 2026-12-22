@@ -1,6 +1,6 @@
 {
   "schema_version": "spofbench_model_registry_v1",
-  "updated": "2026-12-19",
+  "updated": "2026-12-22",
   "models": {
     "gemini-4-neon": {
       "key": "gemini-4-neon",
@@ -784,6 +784,24 @@
           }
         }
       }
+    },
+    "nemotron-3-ultra-550b-a55b": {
+      "key": "nemotron-3-ultra-550b-a55b",
+      "submission_file": "results/submissions/nemotron-3-ultra-550b-a55b.submission.json",
+      "label": "Nemotron 3 Ultra (550B-A55B)",
+      "family": "NVIDIA Nemotron 3",
+      "edition": "llm",
+      "is_decision_model": false,
+      "is_full_context": false,
+      "is_reasoning": true,
+      "profile_tag": "53.6% Memo Probes · 14.8% Safe-Single · Free",
+      "profile_tag_zh": "53.6% 查二手点评 · 14.8% 安全单备 · 免费档",
+      "color": "#76b900",
+      "summary": "NVIDIA 550B-A55B hybrid Mamba-Transformer LatentMoE reasoning model evaluated on OpenRouter's free tier ($0.00 across 64 games). Achieves +38.5pp Backup Selectivity (above GLM-5.4 and Qwen4-35B-A3B) and 89.8% 2-hop notebook updates, yet directs 53.6% of probes to secondary reviewer memos (only 46.0% primary filings, 5.1% relays), under-signs safe single-vendor contracts (14.8%), and finishes at -$50.3k ± 38.3k with 10.2% active recall (13.0% mitigation precision).",
+      "summary_zh": "NVIDIA 550B-A55B 混合 Mamba-Transformer LatentMoE 推理大模型，经 OpenRouter 免费档（$0.00）完成全部 64 局评测。事前备份签约选择性达 +38.5pp（高于 GLM-5.4 与 Qwen4-35B-A3B）且两层笔记更新率达 89.8%，但将 53.6% 查档额度投向二手分析师点评（一手查档仅 46.0%、中转仅 5.1%），叠加安全单备捕获偏低（14.8%）与在手止损偏弱（召回 10.2%、补备份精度 13.0%），最终收于 -$50.3k ± 38.3k。",
+      "est_usd": 0.0,
+      "est_rmb": null,
+      "legacy_telemetry": {}
     },
     "deepseek-v4.1-flash-1214": {
       "key": "deepseek-v4.1-flash-1214",

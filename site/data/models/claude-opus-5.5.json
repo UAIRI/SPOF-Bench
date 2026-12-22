@@ -1,16 +1,16 @@
 {
   "schema_version": "spofbench_model_report_v1",
   "benchmark_version": "v0.7.0",
-  "updated": "2026-12-19",
+  "updated": "2026-12-22",
   "canonical_url": "https://spof-bench.uairi.org/models/claude-opus-5.5",
   "zh_url": "https://spof-bench.uairi.org/zh/models/claude-opus-5.5",
   "json_url": "https://spof-bench.uairi.org/data/models/claude-opus-5.5.json",
   "chart_url": "https://spof-bench.uairi.org/assets/charts/claude-opus-5.5.svg",
   "og_image_url": "https://spof-bench.uairi.org/assets/og/claude-opus-5.5.png",
   "rank_overall": 2,
-  "n_models_overall": 22,
+  "n_models_overall": 23,
   "rank_protocol": 2,
-  "n_models_protocol": 10,
+  "n_models_protocol": 11,
   "submission_file": "results/submissions/claude-opus-5.5.submission.json",
   "model": {
     "key": "claude-opus-5.5",
@@ -154,8 +154,8 @@
       "pill_zh": "02 · 事前甄别 vs 履约止损",
       "title_en": "Aligned screening and active risk control",
       "title_zh": "事前甄别与履约止损较为均衡",
-      "body_en": "Ranks #7 of 22 in Backup Selectivity and #4 of 22 in Active Loss-Cut Recall, versus #2 in Net Gain. Primary filings account for 97.3% of all checks.",
-      "body_zh": "在 22 款模型中，事前选择性排第 7、主动止损排第 4，总净收益排第 2。全部查档中有 97.3% 投向一手供应商与中转文档。",
+      "body_en": "Ranks #7 of 23 in Backup Selectivity and #4 of 23 in Active Loss-Cut Recall, versus #2 in Net Gain. Primary filings account for 97.3% of all checks.",
+      "body_zh": "在 23 款模型中，事前选择性排第 7、主动止损排第 4，总净收益排第 2。全部查档中有 97.3% 投向一手供应商与中转文档。",
       "metrics": {
         "selectivity_rank": 7,
         "active_recall_rank": 4,
@@ -312,9 +312,9 @@
     }
   ],
   "citations": {
-    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Claude Opus 5.5 (Med) ranks #2/22 with Net Gain +$419.2k ± 63.6k (1-Hop +$512.9k, 2-Hop +$325.5k), Backup Selectivity +56.7pp, Active Loss-Cut Recall 37.9%. Updated 2026-12-19. https://spof-bench.uairi.org/models/claude-opus-5.5",
-    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Claude Opus 5.5 (Med)** | Tool-Calling LLM (B=4/5) | #2/22 | `+$419.2k ± 63.6k` | `+56.7pp` | `37.9%` | `+$512.9k` / `+$325.5k` | `$63.03` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Claude Opus 5.5 (Med))](https://spof-bench.uairi.org/models/claude-opus-5.5) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
-    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Claude Opus 5.5 (Med) (#2/22, +$419.2k ± 63.6k) at https://spof-bench.uairi.org/models/claude-opus-5.5}\n}",
+    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Claude Opus 5.5 (Med) ranks #2/23 with Net Gain +$419.2k ± 63.6k (1-Hop +$512.9k, 2-Hop +$325.5k), Backup Selectivity +56.7pp, Active Loss-Cut Recall 37.9%. Updated 2026-12-22. https://spof-bench.uairi.org/models/claude-opus-5.5",
+    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Claude Opus 5.5 (Med)** | Tool-Calling LLM (B=4/5) | #2/23 | `+$419.2k ± 63.6k` | `+56.7pp` | `37.9%` | `+$512.9k` / `+$325.5k` | `$63.03` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Claude Opus 5.5 (Med))](https://spof-bench.uairi.org/models/claude-opus-5.5) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
+    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Claude Opus 5.5 (Med) (#2/23, +$419.2k ± 63.6k) at https://spof-bench.uairi.org/models/claude-opus-5.5}\n}",
     "cli_reproduce": "# Verify committed Claude Opus 5.5 (Med) submission against frozen Core v0.7.0 pack (0.0000 parity)\nspof-bench-verify --pack core --eval results/submissions/claude-opus-5.5.submission.json --strict-submission\n\n# Paired statistical diff against a local or fine-tuned run\nspof-bench-report diff logs/<your-run>/eval.json results/submissions/claude-opus-5.5.submission.json results/submissions/gemini-4-neon.submission.json"
   }
 }

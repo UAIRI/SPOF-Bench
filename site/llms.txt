@@ -11,7 +11,7 @@
 - Legacy Alias: `ForkBench` (historical name preserved only in frozen v0.7.x pack filenames `artifacts/forkbench_*.json`; canonical name is SPOF-Bench / `spof_bench`)
 - Full documentation in one file: https://spof-bench.uairi.org/llms-full.txt
 
-## Primary Leaderboard (Core Base-64, v0.7.0 — 22 Verified Models, Matched B=4/5 Probing Budget)
+## Primary Leaderboard (Core Base-64, v0.7.0 — 23 Verified Models, Matched B=4/5 Probing Budget)
 
 | Rank | Model | Net Gain (Base ΔV, $k ± SE) | Backup Selectivity (pp) | Loss-Cut Rate (%) | Run Cost ($) | 1-Hop ($k) | 2-Hop ($k) | Cold Takeover ($k) | Primary-Doc % |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -32,23 +32,24 @@
 | 15 | Qwen4-35B-A3B | +$216.9k ± 63.7k | +32.9pp | 3.4% | ~$1.25 | +$300.8k | +$133.0k | -$197.3k | 77.9% |
 | 16 | Clef Flash (Decision Model) | +$106.6k ± 45.0k | +35.9pp | 21.8% | $0.62 | +$154.5k | +$58.7k | -$289.5k | 85.8% |
 | 17 | Qwen-Max (non-R) | -$20.8k ± 55.2k | +41.2pp | 1.9% | ~$5.05 | +$1.9k | -$43.5k | -$421.1k | 13.0% |
-| 18 | Gemini Decision 1 (Decision Model) | -$64.1k ± 41.2k | +35.8pp | 28.1% | $1.32 | +$13.3k | -$141.5k | -$176.5k | 96.0% |
-| 19 | Jev-1.14.0 (Decision Model) | -$120.2k ± 34.9k | +7.1pp | 16.1% | $0.74 | -$105.3k | -$135.2k | -$309.2k | 96.5% |
-| 20 | Jev-1.13.0 (Decision Model) | -$224.3k ± 27.4k | +1.7pp | 24.4% | $0.71 | -$210.5k | -$238.2k | -$346.5k | 98.0% |
-| 21 | Microsoft-Decision-1.1 (Decision Model) | -$244.1k ± 29.5k | +5.2pp | 16.8% | $0.69 | -$209.2k | -$279.0k | -$356.2k | 99.0% |
-| 22 | GPT-6 Luna Decisions (Decision Model) | -$297.2k ± 18.8k | +6.4pp | 14.5% | $1.22 | -$260.6k | -$333.8k | -$371.3k | 86.2% |
+| 18 | Nemotron 3 Ultra (550B-A55B) | -$50.3k ± 38.3k | +38.5pp | 10.2% | $0.00 | -$26.7k | -$73.8k | -$231.9k | 46.0% |
+| 19 | Gemini Decision 1 (Decision Model) | -$64.1k ± 41.2k | +35.8pp | 28.1% | $1.32 | +$13.3k | -$141.5k | -$176.5k | 96.0% |
+| 20 | Jev-1.14.0 (Decision Model) | -$120.2k ± 34.9k | +7.1pp | 16.1% | $0.74 | -$105.3k | -$135.2k | -$309.2k | 96.5% |
+| 21 | Jev-1.13.0 (Decision Model) | -$224.3k ± 27.4k | +1.7pp | 24.4% | $0.71 | -$210.5k | -$238.2k | -$346.5k | 98.0% |
+| 22 | Microsoft-Decision-1.1 (Decision Model) | -$244.1k ± 29.5k | +5.2pp | 16.8% | $0.69 | -$209.2k | -$279.0k | -$356.2k | 99.0% |
+| 23 | GPT-6 Luna Decisions (Decision Model) | -$297.2k ± 18.8k | +6.4pp | 14.5% | $1.22 | -$260.6k | -$333.8k | -$371.3k | 86.2% |
 
-All 22 primary leaderboard models operate under the identical 4–5 checks/round probing budget (`0.0000` replay diff). Decision Model Edition rows use Interactive Mode A (`spof-bench-dm --interactive`, sequential probe selection + closed-set actions with zero chain of thought); Full-Context Mode A upper-bound ablations (`$0.12–$1.58`) are reported separately in the `Decision Models · Full-Ctx (12)` tab and `v07_fullctx_models` JSON array.
+All 23 primary leaderboard models operate under the identical 4–5 checks/round probing budget (`0.0000` replay diff). Decision Model Edition rows use Interactive Mode A (`spof-bench-dm --interactive`, sequential probe selection + closed-set actions with zero chain of thought); Full-Context Mode A upper-bound ablations (`$0.12–$1.58`) are reported separately in the `Decision Models · Full-Ctx (12)` tab and `v07_fullctx_models` JSON array.
 Reference policies (non-LLM): Balanced-Ref `+$726.3k` (full-graph reference, not a theoretical upper bound), Rule Bot `+$265.0k`, Pass All `-$251.5k`, Always Backup `-$291.5k`.
 
 ## Site Pages
 
-- [Leaderboard (EN)](https://spof-bench.uairi.org/) · [中文主榜](https://spof-bench.uairi.org/zh): Core Base-64 22/22 matched-budget results, protocol filters (All Matched / Tool-Calling LLMs / Decision Models Interactive / Decision Models Full-Ctx), split filters (All / 1-Hop / 2-Hop / Cold Takeover), interactive 2D capability scatter plot with ranked legend, findings, and citation.
-- [Model Reports Directory (EN)](https://spof-bench.uairi.org/models) · [中文档案目录](https://spof-bench.uairi.org/zh/models): Dedicated per-model evaluation pages for all 22 verified models with paired statistical comparisons, diagnostics, shareable SVG/PNG charts, and press/Model Card citations.
+- [Leaderboard (EN)](https://spof-bench.uairi.org/) · [中文主榜](https://spof-bench.uairi.org/zh): Core Base-64 23/23 matched-budget results, protocol filters (All Matched / Tool-Calling LLMs / Decision Models Interactive / Decision Models Full-Ctx), split filters (All / 1-Hop / 2-Hop / Cold Takeover), interactive 2D capability scatter plot with ranked legend, findings, and citation.
+- [Model Reports Directory (EN)](https://spof-bench.uairi.org/models) · [中文档案目录](https://spof-bench.uairi.org/zh/models): Dedicated per-model evaluation pages for all 23 verified models with paired statistical comparisons, diagnostics, shareable SVG/PNG charts, and press/Model Card citations.
 - [Research Notes (EN)](https://spof-bench.uairi.org/notes) · [中文研究笔记](https://spof-bench.uairi.org/zh/notes): 6 empirical deep-dive essays on context distraction, fast vs. slow decision economics, diagnosis-to-action gaps, generational upgrades, cold takeover, and replay-verified benchmark design.
 - [Case Studies & Replays](https://spof-bench.uairi.org/replays): Round-by-round trajectories, tool calls, agent notes, and verbatim reasoning for Games #004, #038, #051, and #025.
 - [Try a Round](https://spof-bench.uairi.org/play): Interactive 60-second due-diligence round with four budgeted checks and five contract offers.
-- [Methodology](https://spof-bench.uairi.org/methodology): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-231 paired Holm-Bonferroni tests across all 22 matched-budget models.
+- [Methodology](https://spof-bench.uairi.org/methodology): POMDP formulation, 1-hop vs. 2-hop relay mechanics, co-primary endpoints, pack validation checks (including L2 numeric leakage audits), and all-253 paired Holm-Bonferroni tests across all 23 matched-budget models.
 - [Run & Submit](https://spof-bench.uairi.org/submit): Local Inspect AI, native CLI (`--resume`), and Interactive Decision Model (`spof-bench-dm --interactive`) commands, offline replay verification (`spof-bench-verify`), local reporting (`spof-bench-report`), token budget estimator, and frozen pack SHA-256 hashes.
 - [Cited By](https://spof-bench.uairi.org/cited-by): External articles, papers, and references citing SPOF-Bench.
 
@@ -71,11 +72,12 @@ Reference policies (non-LLM): Balanced-Ref `+$726.3k` (full-graph reference, not
 - #15 [Qwen4-35B-A3B](https://spof-bench.uairi.org/models/qwen4-35b-a3b) (`+$216.9k`, `~$1.25`): [中文](https://spof-bench.uairi.org/zh/models/qwen4-35b-a3b) · [JSON](https://spof-bench.uairi.org/data/models/qwen4-35b-a3b.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/qwen4-35b-a3b.svg)
 - #16 [Clef Flash](https://spof-bench.uairi.org/models/clef-flash-dm) (`+$106.6k`, `$0.62`): [中文](https://spof-bench.uairi.org/zh/models/clef-flash-dm) · [JSON](https://spof-bench.uairi.org/data/models/clef-flash-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/clef-flash-dm.svg)
 - #17 [Qwen-Max (non-R)](https://spof-bench.uairi.org/models/qwen-max) (`-$20.8k`, `~$5.05`): [中文](https://spof-bench.uairi.org/zh/models/qwen-max) · [JSON](https://spof-bench.uairi.org/data/models/qwen-max.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/qwen-max.svg)
-- #18 [Gemini Decision 1](https://spof-bench.uairi.org/models/gemini-decision-1-dm) (`-$64.1k`, `$1.32`): [中文](https://spof-bench.uairi.org/zh/models/gemini-decision-1-dm) · [JSON](https://spof-bench.uairi.org/data/models/gemini-decision-1-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/gemini-decision-1-dm.svg)
-- #19 [Jev-1.14.0](https://spof-bench.uairi.org/models/jev-1.14.0-dm) (`-$120.2k`, `$0.74`): [中文](https://spof-bench.uairi.org/zh/models/jev-1.14.0-dm) · [JSON](https://spof-bench.uairi.org/data/models/jev-1.14.0-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/jev-1.14.0-dm.svg)
-- #20 [Jev-1.13.0](https://spof-bench.uairi.org/models/jev-1.13.0-dm) (`-$224.3k`, `$0.71`): [中文](https://spof-bench.uairi.org/zh/models/jev-1.13.0-dm) · [JSON](https://spof-bench.uairi.org/data/models/jev-1.13.0-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/jev-1.13.0-dm.svg)
-- #21 [Microsoft-Decision-1.1](https://spof-bench.uairi.org/models/ms-decision-1.1-dm) (`-$244.1k`, `$0.69`): [中文](https://spof-bench.uairi.org/zh/models/ms-decision-1.1-dm) · [JSON](https://spof-bench.uairi.org/data/models/ms-decision-1.1-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/ms-decision-1.1-dm.svg)
-- #22 [GPT-6 Luna Decisions](https://spof-bench.uairi.org/models/gpt-6-luna-decisions-dm) (`-$297.2k`, `$1.22`): [中文](https://spof-bench.uairi.org/zh/models/gpt-6-luna-decisions-dm) · [JSON](https://spof-bench.uairi.org/data/models/gpt-6-luna-decisions-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/gpt-6-luna-decisions-dm.svg)
+- #18 [Nemotron 3 Ultra (550B-A55B)](https://spof-bench.uairi.org/models/nemotron-3-ultra-550b-a55b) (`-$50.3k`, `$0.00`): [中文](https://spof-bench.uairi.org/zh/models/nemotron-3-ultra-550b-a55b) · [JSON](https://spof-bench.uairi.org/data/models/nemotron-3-ultra-550b-a55b.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/nemotron-3-ultra-550b-a55b.svg)
+- #19 [Gemini Decision 1](https://spof-bench.uairi.org/models/gemini-decision-1-dm) (`-$64.1k`, `$1.32`): [中文](https://spof-bench.uairi.org/zh/models/gemini-decision-1-dm) · [JSON](https://spof-bench.uairi.org/data/models/gemini-decision-1-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/gemini-decision-1-dm.svg)
+- #20 [Jev-1.14.0](https://spof-bench.uairi.org/models/jev-1.14.0-dm) (`-$120.2k`, `$0.74`): [中文](https://spof-bench.uairi.org/zh/models/jev-1.14.0-dm) · [JSON](https://spof-bench.uairi.org/data/models/jev-1.14.0-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/jev-1.14.0-dm.svg)
+- #21 [Jev-1.13.0](https://spof-bench.uairi.org/models/jev-1.13.0-dm) (`-$224.3k`, `$0.71`): [中文](https://spof-bench.uairi.org/zh/models/jev-1.13.0-dm) · [JSON](https://spof-bench.uairi.org/data/models/jev-1.13.0-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/jev-1.13.0-dm.svg)
+- #22 [Microsoft-Decision-1.1](https://spof-bench.uairi.org/models/ms-decision-1.1-dm) (`-$244.1k`, `$0.69`): [中文](https://spof-bench.uairi.org/zh/models/ms-decision-1.1-dm) · [JSON](https://spof-bench.uairi.org/data/models/ms-decision-1.1-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/ms-decision-1.1-dm.svg)
+- #23 [GPT-6 Luna Decisions](https://spof-bench.uairi.org/models/gpt-6-luna-decisions-dm) (`-$297.2k`, `$1.22`): [中文](https://spof-bench.uairi.org/zh/models/gpt-6-luna-decisions-dm) · [JSON](https://spof-bench.uairi.org/data/models/gpt-6-luna-decisions-dm.json) · [Chart SVG](https://spof-bench.uairi.org/assets/charts/gpt-6-luna-decisions-dm.svg)
 
 ## Research Notes
 
@@ -88,7 +90,7 @@ Reference policies (non-LLM): Balanced-Ref `+$726.3k` (full-graph reference, not
 
 ## Machine-Readable Data
 
-- [Leaderboard JSON](https://spof-bench.uairi.org/data/benchmark_data.json): Full per-model and per-split metrics (`v07_models` matched-budget + `v07_fullctx_models` full-context ablation), baselines, validation checks, and 231 pairwise tests.
+- [Leaderboard JSON](https://spof-bench.uairi.org/data/benchmark_data.json): Full per-model and per-split metrics (`v07_models` matched-budget + `v07_fullctx_models` full-context ablation), baselines, validation checks, and 253 pairwise tests.
 - [Per-Model Directory JSON](https://spof-bench.uairi.org/data/models/index.json): Index of all verified per-model report pages, individual JSON downloads, and chart SVGs.
 - [Research Notes JSON](https://spof-bench.uairi.org/data/notes/index.json): Index of all research notes, cover artwork URLs, and referenced models.
 - [Replays JSON](https://spof-bench.uairi.org/data/replays_data.json): Round-by-round equity series, probed documents, portfolio actions, and reasoning excerpts.

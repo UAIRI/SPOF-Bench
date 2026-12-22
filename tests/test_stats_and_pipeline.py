@@ -206,9 +206,9 @@ def test_submission_driven_rebuild_matches_committed_artifacts(tmp_path: Path) -
     assert rebuilt_llms_raw == LLMS_TXT.read_text(encoding="utf-8")
 
     rebuilt = json.loads(rebuilt_bench_raw)
-    assert len(rebuilt["v07_models"]) == 22
+    assert len(rebuilt["v07_models"]) == 23
     assert len(rebuilt["v07_fullctx_models"]) == 12
-    assert len(rebuilt["pairwise_choice_a"]) == 231
+    assert len(rebuilt["pairwise_choice_a"]) == 253
     assert "core_stress_v072" in rebuilt["packs"]
     assert set(rebuilt["packs"].keys()) == {
         "core_v07",
@@ -403,17 +403,17 @@ def test_reingest_interactive_dm_preserves_info_rent_and_registry_fullctx_meta(
     assert "price_in_per_m" in clef_reg
 
 
-def test_ingest_synthetic_23rd_model_recomputes_253_pairs_and_llms_txt(
+def test_ingest_synthetic_24th_model_recomputes_276_pairs_and_llms_txt(
     tmp_path: Path,
 ) -> None:
-    """Ingesting a synthetic 23rd model updates v07_models to 23, pairwise_choice_a to 253 pairs, registry, and llms.txt."""
+    """Ingesting a synthetic 24th model updates v07_models to 24, pairwise_choice_a to 276 pairs, registry, and llms.txt."""
     mod = _load_ingest_module()
     base_lb = json.loads(LEADERBOARD_JSON.read_text(encoding="utf-8"))
     base_n = len(base_lb["v07_models"])
-    assert base_n == 22
+    assert base_n == 23
     expected_n = base_n + 1
     expected_pairs = expected_n * (expected_n - 1) // 2
-    assert expected_pairs == 253
+    assert expected_pairs == 276
 
     tmp_lb = tmp_path / "leaderboard_v0.7.json"
     tmp_site = tmp_path / "benchmark_data.json"

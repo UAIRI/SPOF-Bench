@@ -1168,7 +1168,7 @@ def test_real_compact_submissions_verify_cleanly_and_reject_strict_transcripts(
     """Real compact CI submissions pass default + `--groups base --expected-runoff-samples 1500`
     at 0.0000 replay diff, and are cleanly rejected by `--strict-transcripts`."""
     all_subs = sorted(SUBMISSIONS_DIR.glob("*.submission.json"))
-    assert len(all_subs) == 22
+    assert len(all_subs) == 23
 
     # Verify representative LLMs + Decision Models (including ruined items in ms-decision-1.1 / gemini-decision-1)
     representative = [

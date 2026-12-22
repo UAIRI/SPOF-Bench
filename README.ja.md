@@ -26,21 +26,21 @@ SPOF-Bench は、[UAIRI](https://uairi.org/) が保守する運用意思決定�
 
 ## リーダーボード
 
-主要トラック `Core v0.7.0 Base-64` は、1-hop と 2-hop の依存グラフにわたる 64 問の凍結ペア問題で構成され、引き継ぎ情報なしで既存契約を引き継ぐ Cold Takeover も含みます。検証済み 22 モデル（ツール呼び出し型 LLM 10 機種、System-1 意思決定モデル 12 機種）はすべて同一の調査予算（1-hop 4 回、2-hop 5 回）で評価され、誤差 `0.0000` のオフライン・リプレイ検証を通過しています。
+主要トラック `Core v0.7.0 Base-64` は、1-hop と 2-hop の依存グラフにわたる 64 問の凍結ペア問題で構成され、引き継ぎ情報なしで既存契約を引き継ぐ Cold Takeover も含みます。検証済み 23 モデル（ツール呼び出し型 LLM 11 機種、System-1 意思決定モデル 12 機種）はすべて同一の調査予算（1-hop 4 回、2-hop 5 回）で評価され、誤差 `0.0000` のオフライン・リプレイ検証を通過しています。
 
 [![SPOF-Bench v0.7.0 Core Base-64 リーダーボード](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
-*1-hop、2-hop、Cold Takeover 各分割の純収益を比較しています。全 22 モデルの指標、統計検定、逐期リプレイは [spof-bench.uairi.org](https://spof-bench.uairi.org/) で確認できます。*
+*1-hop、2-hop、Cold Takeover 各分割の純収益を比較しています。全 23 モデルの指標、統計検定、逐期リプレイは [spof-bench.uairi.org](https://spof-bench.uairi.org/) で確認できます。*
 
 ---
 
 ## 主な発見
 
-同一の調査予算では、フロンティア推論 LLM が上位 3 位を占めます。Gemini 4 Neon が全 22 モデル首位に立つ理由は、契約後も既存契約の再調査を継続し、2-hop のサイレント移行を捉えて他モデルのようなスコア低下を防いでいるためです。Claude Opus 5.5 ははるかに少ない出力トークンで 2 位に入り、Cold Takeover でも首位を取る一方、2-hop 連鎖ではやや失速します。
+同一の調査予算では、フロンティア推論 LLM が上位 3 位を占めます。Gemini 4 Neon が全 23 モデル首位に立つ理由は、契約後も既存契約の再調査を継続し、2-hop のサイレント移行を捉えて他モデルのようなスコア低下を防いでいるためです。Claude Opus 5.5 ははるかに少ない出力トークンで 2 位に入り、Cold Takeover でも首位を取る一方、2-hop 連鎖ではやや失速します。
 
 単一パスの System-1 意思決定モデルは、思考の連鎖（CoT）なしで中堅推論 LLM に迫ります。同じ調査予算の対話モードでは、Perplexity Decider V1.2 が Gemini 4 Neon の 100 分の 1 以下のコストで 3 位 Qwen4-Max とほぼ並び、Clef 2 もツール呼び出し型 LLM の過半数を上回ります。全資料を一括提示すれば必ず良くなるわけではありません。2-hop 問題では 12 機種中 5 機種がフルコンテキスト対照より限次調査で高得点を記録しており、過剰な文脈が注意散漫と過度なヘッジを招くことが分かります。
 
-契約前の検出だけではポートフォリオ資産を守れません。候補ベンダーの選別が正確でも、既存契約の劣化時に損切りへ踏み切れないモデルが目立ちます。引き継ぎなしで始まる Cold Takeover でプラス収支を維持できたのは、22 モデル中 5 機種にとどまります。
+契約前の検出だけではポートフォリオ資産を守れません。候補ベンダーの選別が正確でも、既存契約の劣化時に損切りへ踏み切れないモデルが目立ちます。引き継ぎなしで始まる Cold Takeover でプラス収支を維持できたのは、23 モデル中 5 機種にとどまります。
 
 | モデル | 区分 | 純収益 | コスト / 消費量 | 主な特徴 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -52,7 +52,7 @@ SPOF-Bench は、[UAIRI](https://uairi.org/) が保守する運用意思決定�
 | Meta Muse Ember 1.1 | LLM（#7） | `+$343.4k` | 無料枠 | 能動損切り再現率首位（`47.7%`）；Cold Takeover 2 位 |
 | GPT-6.3-Astra (Med) | LLM（#9） | `+$306.5k` | LLM 最小トークン消費 | 損切り精度首位（`88.0%`）だが積極受注が収益を圧迫 |
 
-全 22 モデルの詳細表、フルコンテキストとの情報レント比較（ウェブサイトの `Decision Models · Full-Ctx (12)` タブ）、および感度検証はプレプリントと [spof-bench.uairi.org](https://spof-bench.uairi.org/) に掲載しています。
+全 23 モデルの詳細表、フルコンテキストとの情報レント比較（ウェブサイトの `Decision Models · Full-Ctx (12)` タブ）、および感度検証はプレプリントと [spof-bench.uairi.org](https://spof-bench.uairi.org/) に掲載しています。
 
 ---
 
@@ -223,7 +223,7 @@ SPOF-Bench/
 ├── .github/                      # CI ワークフロー、PR テンプレート、非公開評価申請テンプレート
 ├── artifacts/                    # 凍結 v0.7.0 公開パックと自動整合性監査レポート
 ├── docs/                         # 評価プロトコルおよび提出ガイド
-├── results/                      # 検証済み v0.7.0 22 モデル・リーダーボード集計 JSON + CI リプレイ用 submissions/
+├── results/                      # 検証済み v0.7.0 23 モデル・リーダーボード集計 JSON + CI リプレイ用 submissions/
 ├── scripts/                      # パック生成、CLI 互換ラッパー（eval_model/run_decision_model/verify_replay）、サイト生成
 ├── site/                         # 二言語対応静的ウェブサイト（Cloudflare: spof-bench.uairi.org）
 ├── src/spof_bench/               # 正規パッケージ：シミュレータ、ランオフ評価、レンダラー、Inspect AI・意思決定モデル層

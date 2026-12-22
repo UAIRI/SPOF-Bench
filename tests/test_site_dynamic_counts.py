@@ -560,35 +560,18 @@ const {{ doc, getFetchCount }} = createFakeEnv(root, fixtureData, initialHash);
     return _run_js_script(script, tmp_path)
 
 
-def test_leaderboard_dynamic_protocol_tabs_real_22_and_synthetic_23_models(
+def test_leaderboard_dynamic_protocol_tabs_real_23_and_synthetic_24_models(
     tmp_path: Path,
 ) -> None:
-    """leaderboard.js must dynamically compute all 4 protocol tab labels in EN and ZH for 22 and 23 models."""
+    """leaderboard.js must dynamically compute all 4 protocol tab labels in EN and ZH for 23 and 24 models."""
     real_data = _load_benchmark_data()
-    res_22 = _run_leaderboard_harness(real_data, tmp_path / "lb22")
-
-    for snap in (res_22["enInitial"], res_22["enAfterReturn"]):
-        assert snap["all"] == "All · Matched Budget (22)"
-        assert snap["llm"] == "Tool-Calling LLMs (10)"
-        assert snap["dm"] == "Decision Models · Interactive (12)"
-        assert snap["dm_fullctx"] == "Decision Models · Full-Ctx (12)"
-
-    zh_22 = res_22["zhAfterToggle"]
-    assert zh_22["all"] == "全部 · 同口径限额 (22)"
-    assert zh_22["llm"] == "工具调用大模型 (10)"
-    assert zh_22["dm"] == "决策型模型 · 交互查档 (12)"
-    assert zh_22["dm_fullctx"] == "决策型模型 · 全量对照 (12)"
-
-    # Synthetic 23-model dataset (+1 LLM -> 23 / 11 / 12 / 12)
-    synth_23 = _make_22_model_dataset(real_data)
-    res_23 = _run_leaderboard_harness(synth_23, tmp_path / "lb23")
+    res_23 = _run_leaderboard_harness(real_data, tmp_path / "lb23")
 
     for snap in (res_23["enInitial"], res_23["enAfterReturn"]):
         assert snap["all"] == "All · Matched Budget (23)"
         assert snap["llm"] == "Tool-Calling LLMs (11)"
         assert snap["dm"] == "Decision Models · Interactive (12)"
         assert snap["dm_fullctx"] == "Decision Models · Full-Ctx (12)"
-        assert "{n}" not in snap["all"]
 
     zh_23 = res_23["zhAfterToggle"]
     assert zh_23["all"] == "全部 · 同口径限额 (23)"
@@ -596,16 +579,33 @@ def test_leaderboard_dynamic_protocol_tabs_real_22_and_synthetic_23_models(
     assert zh_23["dm"] == "决策型模型 · 交互查档 (12)"
     assert zh_23["dm_fullctx"] == "决策型模型 · 全量对照 (12)"
 
+    # Synthetic 24-model dataset (+1 LLM -> 24 / 12 / 12 / 12)
+    synth_24 = _make_22_model_dataset(real_data)
+    res_24 = _run_leaderboard_harness(synth_24, tmp_path / "lb24")
 
-def test_methodology_dynamic_pair_tabs_heading_and_summary_22_and_23_models(
+    for snap in (res_24["enInitial"], res_24["enAfterReturn"]):
+        assert snap["all"] == "All · Matched Budget (24)"
+        assert snap["llm"] == "Tool-Calling LLMs (12)"
+        assert snap["dm"] == "Decision Models · Interactive (12)"
+        assert snap["dm_fullctx"] == "Decision Models · Full-Ctx (12)"
+        assert "{n}" not in snap["all"]
+
+    zh_24 = res_24["zhAfterToggle"]
+    assert zh_24["all"] == "全部 · 同口径限额 (24)"
+    assert zh_24["llm"] == "工具调用大模型 (12)"
+    assert zh_24["dm"] == "决策型模型 · 交互查档 (12)"
+    assert zh_24["dm_fullctx"] == "决策型模型 · 全量对照 (12)"
+
+
+def test_methodology_dynamic_pair_tabs_heading_and_summary_23_and_24_models(
     tmp_path: Path,
 ) -> None:
     """methodology.js must dynamically compute all 4 pair tabs, heading, and appendix summary in EN and ZH."""
     real_data = _load_benchmark_data()
-    res_22 = _run_methodology_harness(real_data, tmp_path / "meth22")
-    assert res_22["fetchCountBeforeOpen"] == 0
-    assert res_22["drawerOpenAfterInit"] is False
-    assert res_22["fetchCountAfterOpen"] == 1
+    res_23 = _run_methodology_harness(real_data, tmp_path / "meth23")
+    assert res_23["fetchCountBeforeOpen"] == 0
+    assert res_23["drawerOpenAfterInit"] is False
+    assert res_23["fetchCountAfterOpen"] == 1
 
     # Deep-linking to #stats auto-opens #tech-details and loads data immediately
     res_hash = _run_methodology_harness(
@@ -613,42 +613,7 @@ def test_methodology_dynamic_pair_tabs_heading_and_summary_22_and_23_models(
     )
     assert res_hash["drawerOpenAfterInit"] is True
     assert res_hash["fetchCountBeforeOpen"] == 1
-    assert res_hash["enInitial"]["all"] == "All Pairs (231)"
-
-    for snap in (res_22["enInitial"], res_22["enAfterReturn"]):
-        assert snap["llm"] == "Tool-Calling LLMs (45)"
-        assert snap["dm"] == "Decision Models (66)"
-        assert snap["cross"] == "Cross-Protocol (120)"
-        assert snap["all"] == "All Pairs (231)"
-        assert (
-            snap["heading"]
-            == "Paired Student-t and Holm-Bonferroni tests across all 22 models (n = 64)"
-        )
-        assert "all-231 Holm-Bonferroni tests" in snap["summary"]
-        assert "All 22 models are paired" in snap["desc"]
-        assert "all 231 pairs" in snap["desc"]
-        assert "all 22 verified models" in snap["intro"]
-        for field_val in snap.values():
-            assert "{models}" not in field_val
-            assert "{pairs}" not in field_val
-            assert "{n}" not in field_val
-
-    zh_22 = res_22["zhAfterToggle"]
-    assert zh_22["llm"] == "工具调用大模型 (45)"
-    assert zh_22["dm"] == "决策型模型 (66)"
-    assert zh_22["cross"] == "跨协议对比 (120)"
-    assert zh_22["all"] == "全部 231 对"
-    assert (
-        zh_22["heading"] == "全 22 模型配对 Student-t 与 Holm-Bonferroni 检验 (n = 64)"
-    )
-    assert "全 22 模型 231 对检验" in zh_22["summary"]
-    assert "全部 22 款模型" in zh_22["desc"]
-    assert "全部 231 对" in zh_22["desc"]
-    assert "全部 22 款模型的 231 对" in zh_22["intro"]
-
-    # Synthetic 23-model dataset (11 LLMs, 12 DMs -> 55 / 66 / 132 / 253)
-    synth_23 = _make_22_model_dataset(real_data)
-    res_23 = _run_methodology_harness(synth_23, tmp_path / "meth23")
+    assert res_hash["enInitial"]["all"] == "All Pairs (253)"
 
     for snap in (res_23["enInitial"], res_23["enAfterReturn"]):
         assert snap["llm"] == "Tool-Calling LLMs (55)"
@@ -680,6 +645,41 @@ def test_methodology_dynamic_pair_tabs_heading_and_summary_22_and_23_models(
     assert "全部 23 款模型" in zh_23["desc"]
     assert "全部 253 对" in zh_23["desc"]
     assert "全部 23 款模型的 253 对" in zh_23["intro"]
+
+    # Synthetic 24-model dataset (12 LLMs, 12 DMs -> 66 / 66 / 144 / 276)
+    synth_24 = _make_22_model_dataset(real_data)
+    res_24 = _run_methodology_harness(synth_24, tmp_path / "meth24")
+
+    for snap in (res_24["enInitial"], res_24["enAfterReturn"]):
+        assert snap["llm"] == "Tool-Calling LLMs (66)"
+        assert snap["dm"] == "Decision Models (66)"
+        assert snap["cross"] == "Cross-Protocol (144)"
+        assert snap["all"] == "All Pairs (276)"
+        assert (
+            snap["heading"]
+            == "Paired Student-t and Holm-Bonferroni tests across all 24 models (n = 64)"
+        )
+        assert "all-276 Holm-Bonferroni tests" in snap["summary"]
+        assert "All 24 models are paired" in snap["desc"]
+        assert "all 276 pairs" in snap["desc"]
+        assert "all 24 verified models" in snap["intro"]
+        for field_val in snap.values():
+            assert "{models}" not in field_val
+            assert "{pairs}" not in field_val
+            assert "{n}" not in field_val
+
+    zh_24 = res_24["zhAfterToggle"]
+    assert zh_24["llm"] == "工具调用大模型 (66)"
+    assert zh_24["dm"] == "决策型模型 (66)"
+    assert zh_24["cross"] == "跨协议对比 (144)"
+    assert zh_24["all"] == "全部 276 对"
+    assert (
+        zh_24["heading"] == "全 24 模型配对 Student-t 与 Holm-Bonferroni 检验 (n = 64)"
+    )
+    assert "全 24 模型 276 对检验" in zh_24["summary"]
+    assert "全部 24 款模型" in zh_24["desc"]
+    assert "全部 276 对" in zh_24["desc"]
+    assert "全部 24 款模型的 276 对" in zh_24["intro"]
 
 
 def test_submit_renders_four_packs_and_falls_back_cleanly_for_three_packs(

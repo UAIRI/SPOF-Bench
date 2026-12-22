@@ -13,7 +13,7 @@
   // Fixed FX conversion constant used to normalize RMB-denominated runs into USD
   const RMB_PER_USD = 7.25;
 
-  // All 22 verified primary model keys with multi-round replay traces in site/data/replays/
+  // All 23 verified primary model keys with multi-round replay traces in site/data/replays/
   const REPLAY_MODEL_KEYS = new Set([
     "gemini-4-neon",
     "claude-opus-5.5",
@@ -32,6 +32,7 @@
     "qwen4-35b-a3b",
     "clef-flash-dm",
     "qwen-max",
+    "nemotron-3-ultra-550b-a55b",
     "gemini-decision-1-dm",
     "jev-1.14.0-dm",
     "jev-1.13.0-dm",
@@ -119,6 +120,12 @@
       tone: "dark",
       svg: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true"><rect x="3.5" y="3.5" width="7.7" height="7.7" rx="0.8" fill="#F25022"/><rect x="12.8" y="3.5" width="7.7" height="7.7" rx="0.8" fill="#7FBA00"/><rect x="3.5" y="12.8" width="7.7" height="7.7" rx="0.8" fill="#00A4EF"/><rect x="12.8" y="12.8" width="7.7" height="7.7" rx="0.8" fill="#FFB900"/></svg>`,
     },
+    nvidia: {
+      id: "nvidia",
+      name: "NVIDIA",
+      tone: "dark",
+      svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M12 4.5C7.3 4.5 3.6 7.8 2.4 12C3.6 16.2 7.3 19.5 12 19.5C16.7 19.5 20.4 16.2 21.6 12C20.4 7.8 16.7 4.5 12 4.5Z" stroke="#76B900" stroke-width="1.8" fill="#76B900" fill-opacity="0.16"/><circle cx="12" cy="12" r="3.4" stroke="#76B900" stroke-width="1.8"/><circle cx="12" cy="12" r="1.3" fill="#A3E635"/></svg>`,
+    },
   };
 
   function getProviderBrand(m) {
@@ -136,6 +143,7 @@
     if (raw.includes("liquid")) return PROVIDER_BRANDS.liquid;
     if (raw.includes("typesafe") || raw.includes("jev")) return PROVIDER_BRANDS.typesafe;
     if (raw.includes("microsoft") || raw.includes("ms-decision")) return PROVIDER_BRANDS.microsoft;
+    if (raw.includes("nvidia") || raw.includes("nemotron")) return PROVIDER_BRANDS.nvidia;
     const ch = ((m && (m.family || m.label)) || "M").trim().charAt(0).toUpperCase() || "M";
     const col = safeColor(m && m.color);
     return {
