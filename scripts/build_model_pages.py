@@ -3064,9 +3064,15 @@ def render_zh_home_html(
     i18n_js_text: str,
     *,
     updated_date: str = "2026-12-19",
+    n_models: int | None = None,
 ) -> str:
     """Deterministically generate static site/zh/index.html from site/index.html + i18n.js ZH dictionary."""
     zh_dict = _extract_i18n_zh_dict(i18n_js_text)
+    if n_models is None:
+        proto_all_match = re.search(r"\((\d+)\)", zh_dict.get("home.proto.all", ""))
+        resolved_n_models = int(proto_all_match.group(1)) if proto_all_match else 23
+    else:
+        resolved_n_models = int(n_models)
     out = en_index_html
 
     # 1. Language & head metadata
@@ -3196,7 +3202,7 @@ def render_zh_home_html(
                             "name": "System-1 决策型模型与慢思考推理大模型表现如何？",
                             "acceptedAnswer": {
                                 "@type": "Answer",
-                                "text": "全部 22 款主榜模型共享每期 4–5 次查档预算。前沿推理大模型包揽净收益前三（Gemini 4 Neon、Claude Opus 5.5、Qwen4-Max），而零思维链决策型模型 Perplexity Decider V1.2（+$385.7k，成本 $0.37，选择性 +69.8pp 第一）与 Clef 2（+$355.0k）以极低成本超过半数大模型。",
+                                "text": f"全部 {resolved_n_models} 款主榜模型共享每期 4–5 次查档预算。前沿推理大模型包揽净收益前三（Gemini 4 Neon、Claude Opus 5.5、Qwen4-Max），而零思维链决策型模型 Perplexity Decider V1.2（+$385.7k，成本 $0.37，选择性 +69.8pp 第一）与 Clef 2（+$355.0k）以极低成本超过半数大模型。",
                             },
                         },
                         {
@@ -3851,6 +3857,7 @@ def build_all_model_pages(
                 resolved_en_index.read_text(encoding="utf-8"),
                 resolved_i18n_js.read_text(encoding="utf-8"),
                 updated_date=updated_date,
+                n_models=len(benchmark_data.get("v07_models") or []) or None,
             ),
             encoding="utf-8",
         )

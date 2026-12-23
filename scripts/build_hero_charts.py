@@ -354,6 +354,12 @@ def build_charts(
         "qwen4-35b-a3b": (20.0, 206.0, "Qwen4-35B-A3B", "+216.9k"),
         "clef-flash-dm": (45.0, 126.0, "Clef Flash (9B)", "+106.6k · $0.62"),
         "qwen-max": (52.0, -34.0, "Qwen-Max (non-R)", "-20.8k"),
+        "nemotron-3-ultra-550b-a55b": (
+            24.0,
+            -42.0,
+            "Nemotron 3 Ultra",
+            "-50.3k · +38.5pp · Free",
+        ),
         "gemini-decision-1-dm": (48.0, -86.0, "Gemini Decision 1", "-64.1k"),
         "jev-1.14.0-dm": (17.0, -125.0, "Jev-1.14.0", "-120.3k"),
         "gpt-6-luna-decisions-dm": (18.0, -296.0, "GPT-6 Luna Decisions", "-297.2k"),
