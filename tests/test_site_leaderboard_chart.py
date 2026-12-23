@@ -569,9 +569,9 @@ function parseSvgGeometry(svgHtml) {{
 """
     res = _run_js_script(driver, tmp_path)
 
-    # Default viewBox and legend synced with all 22 models (12 diamond Decision Models)
+    # Default viewBox and legend synced with all 23 models (12 diamond Decision Models)
     assert res["defaultViewBoxOk"] is True
-    assert res["defaultLegendCount"] == 22
+    assert res["defaultLegendCount"] == 23
     assert res["defaultDiamondCount"] == 12
 
     # CJK text width accounts for wide glyphs (>= 1.7x ASCII per CJK char: 5 wide chars add >= 25px)
@@ -622,11 +622,11 @@ function parseSvgGeometry(svgHtml) {{
     assert res["afterTrapselLegendItems"] == 12
     assert res["afterTrapselDiamonds"] == 12
 
-    # Clicking "Show All Matched Models" activates all and syncs all 22 matched models (12 diamond Interactive DMs + 10 LLMs) on probe
+    # Clicking "Show All Matched Models" activates all and syncs all 23 matched models (12 diamond Interactive DMs + 11 LLMs) on probe
     assert res["afterAllAxis"] == "probe"
     assert res["afterAllProto"] == "all"
     assert res["afterAllHasEmpty"] is False
-    assert res["afterAllLegendItems"] == 22
+    assert res["afterAllLegendItems"] == 23
     assert res["afterAllDiamonds"] == 12
 
     # Generic empty state on All Protocols when all models lack probe metrics

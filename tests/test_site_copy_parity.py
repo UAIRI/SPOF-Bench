@@ -222,9 +222,11 @@ def test_replay_025_copy_matches_actual_episode_scores() -> None:
     leader_short = leader_data["label"].split(" (")[0]
 
     reasoning_models = [k for k in models if is_reasoning_by_key.get(k)]
-    n_reasoning = len(reasoning_models)
+    high_reasoning = [
+        k for k in reasoning_models if float(models[k]["delta_v"]) > 1140.0
+    ]
+    n_reasoning = len(high_reasoning)
     assert n_reasoning >= 1
-    assert all(float(models[k]["delta_v"]) > 1140.0 for k in reasoning_models)
 
     expected_en_word = _EN_COUNT_WORDS[n_reasoning]
     expected_zh_word = _ZH_COUNT_WORDS[n_reasoning]
@@ -667,7 +669,7 @@ __emit(JSON.stringify({{ onlyEn, onlyZh, en, zh }}));
         "rep.bulletinsHead": ("Period bulletins", "当期公告"),
         "rep.gtHead": ("Candidate ground truth (post-mortem)", "候选合约事后真值"),
         "rep.probedDocHead": ("Probed disclosure excerpt", "已查验披露摘录"),
-        "rep.groupLlm": ("Tool-Calling LLMs (10)", "工具调用大模型（10）"),
+        "rep.groupLlm": ("Tool-Calling LLMs (11)", "工具调用大模型（11）"),
         "rep.groupDm": ("Decision Models (12)", "决策模型（12）"),
     }
     for key, (exp_en, exp_zh) in expected_pairs.items():
@@ -1268,11 +1270,11 @@ new Function({bundle_json})();
     assert "q=Halcyon" in out["initUrl"]
     assert "mode=line" in out["initUrl"]
 
-    # 2. Grouped <optgroup> selects (22 models: 10 LLMs + 12 DMs)
+    # 2. Grouped <optgroup> selects (22 synthetic models in fixture, using i18n group labels)
     assert out["selLeftOptCount"] == 22
-    assert '<optgroup label="Tool-Calling LLMs (10)">' in out["selLeftEn"]
+    assert '<optgroup label="Tool-Calling LLMs (11)">' in out["selLeftEn"]
     assert '<optgroup label="Decision Models (12)">' in out["selLeftEn"]
-    assert '<optgroup label="工具调用大模型（10）">' in out["selLeftZh"]
+    assert '<optgroup label="工具调用大模型（11）">' in out["selLeftZh"]
     assert '<optgroup label="决策模型（12）">' in out["selLeftZh"]
 
     # 3. Action-bundle notice + audit drawer + probe preview

@@ -1,14 +1,14 @@
 {
   "schema_version": "spofbench_model_report_v1",
   "benchmark_version": "v0.7.0",
-  "updated": "2026-12-19",
+  "updated": "2026-12-22",
   "canonical_url": "https://spof-bench.uairi.org/models/clef-flash-dm",
   "zh_url": "https://spof-bench.uairi.org/zh/models/clef-flash-dm",
   "json_url": "https://spof-bench.uairi.org/data/models/clef-flash-dm.json",
   "chart_url": "https://spof-bench.uairi.org/assets/charts/clef-flash-dm.svg",
   "og_image_url": "https://spof-bench.uairi.org/assets/og/clef-flash-dm.png",
   "rank_overall": 16,
-  "n_models_overall": 22,
+  "n_models_overall": 23,
   "rank_protocol": 7,
   "n_models_protocol": 12,
   "submission_file": "results/submissions/clef-flash.submission.json",
@@ -292,10 +292,10 @@
       "pill_zh": "02 · 事前甄别 vs 履约止损",
       "title_en": "Below-median screening with low-precision interventions",
       "title_zh": "事前甄别低于中位且在手干预精度偏低",
-      "body_en": "Ranks #15 of 22 in Backup Selectivity and #12 of 22 in Active Loss-Cut Recall, versus #16 in Net Gain. Primary filings account for 85.8% of all checks. Combined active intervention precision is 12.4% across 403 exits/backups.",
-      "body_zh": "在 22 款模型中，事前选择性排第 15、主动止损排第 12，总净收益排第 16。全部查档中有 85.8% 投向一手供应商与中转文档。在手干预共 403 次，综合命中精度仅 12.4%。",
+      "body_en": "Ranks #16 of 23 in Backup Selectivity and #12 of 23 in Active Loss-Cut Recall, versus #16 in Net Gain. Primary filings account for 85.8% of all checks. Combined active intervention precision is 12.4% across 403 exits/backups.",
+      "body_zh": "在 23 款模型中，事前选择性排第 16、主动止损排第 12，总净收益排第 16。全部查档中有 85.8% 投向一手供应商与中转文档。在手干预共 403 次，综合命中精度仅 12.4%。",
       "metrics": {
-        "selectivity_rank": 15,
+        "selectivity_rank": 16,
         "active_recall_rank": 12,
         "trap_sel_plain": 35.9,
         "active_recall": 21.8,
@@ -480,9 +480,9 @@
     }
   ],
   "citations": {
-    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Clef Flash ranks #16/22 with Net Gain +$106.6k ± 45.0k (1-Hop +$154.5k, 2-Hop +$58.7k), Backup Selectivity +35.9pp, Active Loss-Cut Recall 21.8%. Updated 2026-12-19. https://spof-bench.uairi.org/models/clef-flash-dm",
-    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Clef Flash** | Interactive Decision Model (Mode A, B=4/5) | #16/22 | `+$106.6k ± 45.0k` | `+35.9pp` | `21.8%` | `+$154.5k` / `+$58.7k` | `$0.62` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Clef Flash)](https://spof-bench.uairi.org/models/clef-flash-dm) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
-    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Clef Flash (#16/22, +$106.6k ± 45.0k) at https://spof-bench.uairi.org/models/clef-flash-dm}\n}",
+    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Clef Flash ranks #16/23 with Net Gain +$106.6k ± 45.0k (1-Hop +$154.5k, 2-Hop +$58.7k), Backup Selectivity +35.9pp, Active Loss-Cut Recall 21.8%. Updated 2026-12-22. https://spof-bench.uairi.org/models/clef-flash-dm",
+    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Clef Flash** | Interactive Decision Model (Mode A, B=4/5) | #16/23 | `+$106.6k ± 45.0k` | `+35.9pp` | `21.8%` | `+$154.5k` / `+$58.7k` | `$0.62` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Clef Flash)](https://spof-bench.uairi.org/models/clef-flash-dm) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
+    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Clef Flash (#16/23, +$106.6k ± 45.0k) at https://spof-bench.uairi.org/models/clef-flash-dm}\n}",
     "cli_reproduce": "# Verify committed Clef Flash submission against frozen Core v0.7.0 pack (0.0000 parity)\nspof-bench-verify --pack core --eval results/submissions/clef-flash.submission.json --strict-submission\n\n# Paired statistical diff vs. primary baseline (Holm-Bonferroni + clustered bootstrap CI)\nspof-bench-report diff results/submissions/clef-flash.submission.json results/submissions/clef-2.submission.json"
   }
 }

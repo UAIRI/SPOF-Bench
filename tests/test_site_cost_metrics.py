@@ -132,10 +132,10 @@ if (typeof globalThis.CustomEvent === "undefined") {
 
 
 def test_benchmark_data_preserves_cost_and_token_fields() -> None:
-    """All 22 v07_models retain expected cost, token, and cache fields without schema changes."""
+    """All 23 v07_models retain expected cost, token, and cache fields without schema changes."""
     data = json.loads(BENCHMARK_DATA.read_text(encoding="utf-8"))
     models = data["v07_models"]
-    assert len(models) == 22
+    assert len(models) == 23
 
     usd_priced = [m for m in models if m.get("est_usd") is not None]
     rmb_priced = [
@@ -145,7 +145,7 @@ def test_benchmark_data_preserves_cost_and_token_fields() -> None:
         m for m in models if m.get("est_usd") is None and m.get("est_rmb") is None
     ]
 
-    assert len(usd_priced) == 17
+    assert len(usd_priced) == 18
     assert len(rmb_priced) == 4
     assert [m["key"] for m in unpriced] == ["deepseek-v4.1-flash-isoquant"]
     meta_muse = next(m for m in models if m["key"] == "meta-muse-ember-1.1")
@@ -725,7 +725,8 @@ function plotNodeKeys(svgHtml) {{
     assert res["costDescOrder"][0] == "claude-opus-5.5"
     assert res["costDescOrder"][-1] == "deepseek-v4.1-flash-isoquant"
     assert res["costAscOrder"][0] == "meta-muse-ember-1.1"
-    assert res["costAscOrder"][1] == "pplx-decider-v1.2-dm"
+    assert res["costAscOrder"][1] == "nemotron-3-ultra-550b-a55b"
+    assert res["costAscOrder"][2] == "pplx-decider-v1.2-dm"
     assert res["costAscOrder"][-1] == "deepseek-v4.1-flash-isoquant"
 
     # Row drawers
@@ -741,10 +742,10 @@ function plotNodeKeys(svgHtml) {{
     assert res["costLegendCount"] == 20
     assert res["costHasInvalidNumber"] is False
 
-    assert res["tokensNodeCount"] == 22
+    assert res["tokensNodeCount"] == 23
     assert res["tokensIncludesDeepseek"] is True
     assert res["tokensIncludesMetaMuse"] is True
-    assert res["tokensLegendCount"] == 22
+    assert res["tokensLegendCount"] == 23
     assert res["tokensHasInvalidNumber"] is False
 
     # PR #43 empty-state overlay preserved for dm_fullctx+probe and all-unpriced cost; interactive dm+probe plots 12

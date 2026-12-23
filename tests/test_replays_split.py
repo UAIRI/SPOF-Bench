@@ -85,8 +85,8 @@ def test_split_replays_stay_in_sync_and_omit_duplicated_equity_fields() -> None:
 
     assert "\n" not in index_raw, "replays_index.json must be minified"
     assert index_data["version"] == full_data["version"]
-    assert index_data["model_count"] == 22
-    assert len(index_data["models"]) == 22
+    assert index_data["model_count"] == 23
+    assert len(index_data["models"]) == 23
 
     replays = full_data["replays"]
     index_cases = index_data["cases"]
@@ -115,9 +115,9 @@ def test_split_replays_stay_in_sync_and_omit_duplicated_equity_fields() -> None:
         assert "\n" not in case_raw, f"{case_path.name} must be minified"
         case_data = json.loads(case_raw)
 
-        # Verify all 22 primary models, audit context, and flagship annotations
+        # Verify all 23 primary models, audit context, and flagship annotations
         models_map = case_data["models"]
-        assert len(models_map) == 22
+        assert len(models_map) == 23
         assert (
             sum(
                 1
@@ -132,9 +132,9 @@ def test_split_replays_stay_in_sync_and_omit_duplicated_equity_fields() -> None:
                 for m in models_map.values()
                 if m["replay_source"] == "verified_action_bundle"
             )
-            == 14
+            == 15
         )
-        assert sum(1 for m in models_map.values() if m["model_type"] == "llm") == 10
+        assert sum(1 for m in models_map.values() if m["model_type"] == "llm") == 11
         assert sum(1 for m in models_map.values() if m["model_type"] == "dm") == 12
 
         assert len(case_data["period_bulletins"]) == int(case_data["horizon_k"])
@@ -247,9 +247,9 @@ def test_play_challenge_22_models_counterfactual_lookup_and_privacy() -> None:
     )
 
     benchmarks = play_data["model_benchmarks"]
-    assert len(benchmarks) == len(registry_models) == 22
+    assert len(benchmarks) == len(registry_models) == 23
     assert {m["key"] for m in benchmarks} == set(registry_models.keys())
-    assert sum(1 for m in benchmarks if m["model_type"] == "llm") == 10
+    assert sum(1 for m in benchmarks if m["model_type"] == "llm") == 11
     assert sum(1 for m in benchmarks if m["model_type"] == "dm") == 12
 
     for mb in benchmarks:
@@ -285,9 +285,9 @@ def test_replays_html_toolbar_and_grouped_select_ssr() -> None:
         assert f'data-i18n="{i18n_key}"' in html, (
             f"Missing {i18n_key} in site/replays.html"
         )
-    assert '<optgroup label="Tool-Calling LLMs (10)">' in html
+    assert '<optgroup label="Tool-Calling LLMs (11)">' in html
     assert '<optgroup label="Decision Models (12)">' in html
-    assert "All 22 models" in html
+    assert "All 23 models" in html
 
 
 def test_build_site_data_write_split_replays_is_non_mutating(tmp_path: Path) -> None:

@@ -474,7 +474,12 @@ def test_play_js_22_models_counterfactual_dv_badges_and_safe_links(
     _kind, binary = runtime
 
     base_challenge = json.loads(CHALLENGE_JSON.read_text(encoding="utf-8"))
-    assert len(base_challenge.get("model_benchmarks", [])) == 22
+    leaderboard = json.loads(
+        (REPO_ROOT / "results" / "leaderboard_v0.7.json").read_text(encoding="utf-8")
+    )
+    expected_n_models = len(leaderboard.get("v07_models", []))
+    assert expected_n_models >= 23
+    assert len(base_challenge.get("model_benchmarks", [])) == expected_n_models
     assert len(base_challenge.get("delta_v_lookup", {})) == 243
 
     legacy_challenge = json.loads(json.dumps(base_challenge))

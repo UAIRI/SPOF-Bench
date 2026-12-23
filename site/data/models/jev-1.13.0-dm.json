@@ -1,14 +1,14 @@
 {
   "schema_version": "spofbench_model_report_v1",
   "benchmark_version": "v0.7.0",
-  "updated": "2026-12-19",
+  "updated": "2026-12-22",
   "canonical_url": "https://spof-bench.uairi.org/models/jev-1.13.0-dm",
   "zh_url": "https://spof-bench.uairi.org/zh/models/jev-1.13.0-dm",
   "json_url": "https://spof-bench.uairi.org/data/models/jev-1.13.0-dm.json",
   "chart_url": "https://spof-bench.uairi.org/assets/charts/jev-1.13.0-dm.svg",
   "og_image_url": "https://spof-bench.uairi.org/assets/og/jev-1.13.0-dm.png",
-  "rank_overall": 20,
-  "n_models_overall": 22,
+  "rank_overall": 21,
+  "n_models_overall": 23,
   "rank_protocol": 10,
   "n_models_protocol": 12,
   "submission_file": "results/submissions/jev-1.13.0.submission.json",
@@ -292,10 +292,10 @@
       "pill_zh": "02 · 事前甄别 vs 履约止损",
       "title_en": "Near-zero backup selectivity despite active exits",
       "title_zh": "虽有在手止损，但事前几乎无法区分真假备份",
-      "body_en": "Ranks #22 of 22 in Backup Selectivity and #10 of 22 in Active Loss-Cut Recall, versus #20 in Net Gain. Primary filings account for 98.0% of all checks.",
-      "body_zh": "在 22 款模型中，事前选择性排第 22、主动止损排第 10，总净收益排第 20。全部查档中有 98.0% 投向一手供应商与中转文档。",
+      "body_en": "Ranks #23 of 23 in Backup Selectivity and #10 of 23 in Active Loss-Cut Recall, versus #21 in Net Gain. Primary filings account for 98.0% of all checks.",
+      "body_zh": "在 23 款模型中，事前选择性排第 23、主动止损排第 10，总净收益排第 21。全部查档中有 98.0% 投向一手供应商与中转文档。",
       "metrics": {
-        "selectivity_rank": 22,
+        "selectivity_rank": 23,
         "active_recall_rank": 10,
         "trap_sel_plain": 1.7,
         "active_recall": 24.4,
@@ -343,7 +343,7 @@
       "peer_label": "Jev-1.14.0",
       "peer_color": "#38bdf8",
       "peer_is_decision_model": true,
-      "peer_rank": 19,
+      "peer_rank": 20,
       "peer_base_delta_v": -120.25,
       "peer_base_se": 34.89,
       "peer_d2_delta_v": -105.35,
@@ -371,7 +371,7 @@
       "peer_label": "Microsoft-Decision-1.1",
       "peer_color": "#fb923c",
       "peer_is_decision_model": true,
-      "peer_rank": 21,
+      "peer_rank": 22,
       "peer_base_delta_v": -244.09,
       "peer_base_se": 29.53,
       "peer_d2_delta_v": -209.17,
@@ -452,9 +452,9 @@
     }
   ],
   "citations": {
-    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Jev-1.13.0 ranks #20/22 with Net Gain -$224.3k ± 27.4k (1-Hop -$210.5k, 2-Hop -$238.2k), Backup Selectivity +1.7pp, Active Loss-Cut Recall 24.4%. Updated 2026-12-19. https://spof-bench.uairi.org/models/jev-1.13.0-dm",
-    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Jev-1.13.0** | Interactive Decision Model (Mode A, B=4/5) | #20/22 | `-$224.3k ± 27.4k` | `+1.7pp` | `24.4%` | `-$210.5k` / `-$238.2k` | `$0.71` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Jev-1.13.0)](https://spof-bench.uairi.org/models/jev-1.13.0-dm) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
-    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Jev-1.13.0 (#20/22, -$224.3k ± 27.4k) at https://spof-bench.uairi.org/models/jev-1.13.0-dm}\n}",
+    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Jev-1.13.0 ranks #21/23 with Net Gain -$224.3k ± 27.4k (1-Hop -$210.5k, 2-Hop -$238.2k), Backup Selectivity +1.7pp, Active Loss-Cut Recall 24.4%. Updated 2026-12-22. https://spof-bench.uairi.org/models/jev-1.13.0-dm",
+    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Jev-1.13.0** | Interactive Decision Model (Mode A, B=4/5) | #21/23 | `-$224.3k ± 27.4k` | `+1.7pp` | `24.4%` | `-$210.5k` / `-$238.2k` | `$0.71` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Jev-1.13.0)](https://spof-bench.uairi.org/models/jev-1.13.0-dm) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
+    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Jev-1.13.0 (#21/23, -$224.3k ± 27.4k) at https://spof-bench.uairi.org/models/jev-1.13.0-dm}\n}",
     "cli_reproduce": "# Verify committed Jev-1.13.0 submission against frozen Core v0.7.0 pack (0.0000 parity)\nspof-bench-verify --pack core --eval results/submissions/jev-1.13.0.submission.json --strict-submission\n\n# Paired statistical diff vs. primary baseline (Holm-Bonferroni + clustered bootstrap CI)\nspof-bench-report diff results/submissions/jev-1.13.0.submission.json results/submissions/jev-1.14.0.submission.json"
   }
 }

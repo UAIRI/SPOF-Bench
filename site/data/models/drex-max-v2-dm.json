@@ -1,14 +1,14 @@
 {
   "schema_version": "spofbench_model_report_v1",
   "benchmark_version": "v0.7.0",
-  "updated": "2026-12-19",
+  "updated": "2026-12-22",
   "canonical_url": "https://spof-bench.uairi.org/models/drex-max-v2-dm",
   "zh_url": "https://spof-bench.uairi.org/zh/models/drex-max-v2-dm",
   "json_url": "https://spof-bench.uairi.org/data/models/drex-max-v2-dm.json",
   "chart_url": "https://spof-bench.uairi.org/assets/charts/drex-max-v2-dm.svg",
   "og_image_url": "https://spof-bench.uairi.org/assets/og/drex-max-v2-dm.png",
   "rank_overall": 10,
-  "n_models_overall": 22,
+  "n_models_overall": 23,
   "rank_protocol": 3,
   "n_models_protocol": 12,
   "submission_file": "results/submissions/drex-max-v2.submission.json",
@@ -292,8 +292,8 @@
       "pill_zh": "02 · 事前甄别 vs 履约止损",
       "title_en": "Strong pre-sign screening, conservative active defense",
       "title_zh": "事前甄别突出，在手止损偏保守",
-      "body_en": "Ranks #2 of 22 in Backup Selectivity and #13 of 22 in Active Loss-Cut Recall, versus #10 in Net Gain. Primary filings account for 100.0% of all checks.",
-      "body_zh": "在 22 款模型中，事前选择性排第 2、主动止损排第 13，总净收益排第 10。全部查档中有 100.0% 投向一手供应商与中转文档。",
+      "body_en": "Ranks #2 of 23 in Backup Selectivity and #13 of 23 in Active Loss-Cut Recall, versus #10 in Net Gain. Primary filings account for 100.0% of all checks.",
+      "body_zh": "在 23 款模型中，事前选择性排第 2、主动止损排第 13，总净收益排第 10。全部查档中有 100.0% 投向一手供应商与中转文档。",
       "metrics": {
         "selectivity_rank": 2,
         "active_recall_rank": 13,
@@ -480,9 +480,9 @@
     }
   ],
   "citations": {
-    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Drex Max V2 ranks #10/22 with Net Gain +$292.9k ± 62.9k (1-Hop +$312.5k, 2-Hop +$273.3k), Backup Selectivity +66.1pp, Active Loss-Cut Recall 18.9%. Updated 2026-12-19. https://spof-bench.uairi.org/models/drex-max-v2-dm",
-    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Drex Max V2** | Interactive Decision Model (Mode A, B=4/5) | #10/22 | `+$292.9k ± 62.9k` | `+66.1pp` | `18.9%` | `+$312.5k` / `+$273.3k` | `$1.07` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Drex Max V2)](https://spof-bench.uairi.org/models/drex-max-v2-dm) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
-    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Drex Max V2 (#10/22, +$292.9k ± 62.9k) at https://spof-bench.uairi.org/models/drex-max-v2-dm}\n}",
+    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Drex Max V2 ranks #10/23 with Net Gain +$292.9k ± 62.9k (1-Hop +$312.5k, 2-Hop +$273.3k), Backup Selectivity +66.1pp, Active Loss-Cut Recall 18.9%. Updated 2026-12-22. https://spof-bench.uairi.org/models/drex-max-v2-dm",
+    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Drex Max V2** | Interactive Decision Model (Mode A, B=4/5) | #10/23 | `+$292.9k ± 62.9k` | `+66.1pp` | `18.9%` | `+$312.5k` / `+$273.3k` | `$1.07` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Drex Max V2)](https://spof-bench.uairi.org/models/drex-max-v2-dm) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
+    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Drex Max V2 (#10/23, +$292.9k ± 62.9k) at https://spof-bench.uairi.org/models/drex-max-v2-dm}\n}",
     "cli_reproduce": "# Verify committed Drex Max V2 submission against frozen Core v0.7.0 pack (0.0000 parity)\nspof-bench-verify --pack core --eval results/submissions/drex-max-v2.submission.json --strict-submission\n\n# Paired statistical diff vs. primary baseline (Holm-Bonferroni + clustered bootstrap CI)\nspof-bench-report diff results/submissions/drex-max-v2.submission.json results/submissions/drex-max-finance.submission.json"
   }
 }

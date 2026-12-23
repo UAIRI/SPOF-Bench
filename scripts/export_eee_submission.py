@@ -253,6 +253,18 @@ CANONICAL_MODELS: dict[str, CanonicalModelSpec] = {
         ),
         inference_platform="openrouter",
     ),
+    "nemotron-3-ultra-550b-a55b": CanonicalModelSpec(
+        canonical_id="nvidia/nemotron-3-ultra-550b-a55b",
+        developer="NVIDIA",
+        deployment_type="externally_managed",
+        model_availability="open_weights",
+        registry_status="proposed_canonical_hf_repo",
+        availability_evidence=(
+            "NVIDIA open-weights hybrid Mamba-Transformer LatentMoE (550B total / 55B active); "
+            "evaluated via OpenRouter free tier (nvidia/nemotron-3-ultra-550b-a55b:free)"
+        ),
+        inference_platform="openrouter",
+    ),
     "pplx-decider-v1.2-dm": CanonicalModelSpec(
         canonical_id="perplexity-ai/pplx-decider-v1.2",
         developer="Perplexity AI",

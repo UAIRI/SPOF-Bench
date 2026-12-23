@@ -1,16 +1,16 @@
 {
   "schema_version": "spofbench_model_report_v1",
   "benchmark_version": "v0.7.0",
-  "updated": "2026-12-19",
+  "updated": "2026-12-22",
   "canonical_url": "https://spof-bench.uairi.org/models/qwen4-35b-a3b",
   "zh_url": "https://spof-bench.uairi.org/zh/models/qwen4-35b-a3b",
   "json_url": "https://spof-bench.uairi.org/data/models/qwen4-35b-a3b.json",
   "chart_url": "https://spof-bench.uairi.org/assets/charts/qwen4-35b-a3b.svg",
   "og_image_url": "https://spof-bench.uairi.org/assets/og/qwen4-35b-a3b.png",
   "rank_overall": 15,
-  "n_models_overall": 22,
+  "n_models_overall": 23,
   "rank_protocol": 9,
-  "n_models_protocol": 10,
+  "n_models_protocol": 11,
   "submission_file": "results/submissions/qwen4-35b-a3b.submission.json",
   "model": {
     "key": "qwen4-35b-a3b",
@@ -154,11 +154,11 @@
       "pill_zh": "02 · 事前甄别 vs 履约止损",
       "title_en": "Bottom-quartile screening and minimal active defense",
       "title_zh": "事前甄别与在手止损均处后段",
-      "body_en": "Ranks #18 of 22 in Backup Selectivity and #21 of 22 in Active Loss-Cut Recall, versus #15 in Net Gain. Primary filings account for 77.9% of all checks.",
-      "body_zh": "在 22 款模型中，事前选择性排第 18、主动止损排第 21，总净收益排第 15。全部查档中有 77.9% 投向一手供应商与中转文档。",
+      "body_en": "Ranks #19 of 23 in Backup Selectivity and #22 of 23 in Active Loss-Cut Recall, versus #15 in Net Gain. Primary filings account for 77.9% of all checks.",
+      "body_zh": "在 23 款模型中，事前选择性排第 19、主动止损排第 22，总净收益排第 15。全部查档中有 77.9% 投向一手供应商与中转文档。",
       "metrics": {
-        "selectivity_rank": 18,
-        "active_recall_rank": 21,
+        "selectivity_rank": 19,
+        "active_recall_rank": 22,
         "trap_sel_plain": 32.9,
         "active_recall": 3.4,
         "underlying_probe_pct": 77.9
@@ -340,9 +340,9 @@
     }
   ],
   "citations": {
-    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Qwen4-35B-A3B ranks #15/22 with Net Gain +$216.9k ± 63.7k (1-Hop +$300.8k, 2-Hop +$133.0k), Backup Selectivity +32.9pp, Active Loss-Cut Recall 3.4%. Updated 2026-12-19. https://spof-bench.uairi.org/models/qwen4-35b-a3b",
-    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Qwen4-35B-A3B** | Tool-Calling LLM (B=4/5) | #15/22 | `+$216.9k ± 63.7k` | `+32.9pp` | `3.4%` | `+$300.8k` / `+$133.0k` | `~$1.25` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Qwen4-35B-A3B)](https://spof-bench.uairi.org/models/qwen4-35b-a3b) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
-    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Qwen4-35B-A3B (#15/22, +$216.9k ± 63.7k) at https://spof-bench.uairi.org/models/qwen4-35b-a3b}\n}",
+    "press_citation": "UAIRI SPOF-Bench v0.7.0 (Core Base-64, matched B=4/5 budget, 0.0000 offline replay verified): Qwen4-35B-A3B ranks #15/23 with Net Gain +$216.9k ± 63.7k (1-Hop +$300.8k, 2-Hop +$133.0k), Backup Selectivity +32.9pp, Active Loss-Cut Recall 3.4%. Updated 2026-12-22. https://spof-bench.uairi.org/models/qwen4-35b-a3b",
+    "model_card_markdown": "### SPOF-Bench v0.7.0 (Core Base-64 · Verified Replay)\n\n| Model | Protocol | Rank | Net Gain (Base ΔV ± SE) | Backup Selectivity | Loss-Cut Recall | 1-Hop / 2-Hop | Run Cost |\n| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |\n| **Qwen4-35B-A3B** | Tool-Calling LLM (B=4/5) | #15/23 | `+$216.9k ± 63.7k` | `+32.9pp` | `3.4%` | `+$300.8k` / `+$133.0k` | `~$1.25` |\n\n*Source: [UAIRI SPOF-Bench v0.7.0 (Qwen4-35B-A3B)](https://spof-bench.uairi.org/models/qwen4-35b-a3b) · Deterministic replay parity `0.0000` · DOI [`10.5281/zenodo.25221039`](https://doi.org/10.5281/zenodo.25221039)*",
+    "bibtex": "@misc{zhu2026spofbench,\n  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},\n  author       = {Zhu, Zidan},\n  organization = {Universal Artificial Intelligence Research Institute Inc},\n  publisher    = {Zenodo},\n  year         = {2026},\n  month        = dec,\n  doi          = {10.5281/zenodo.25221039},\n  url          = {https://doi.org/10.5281/zenodo.25221039},\n  note         = {Per-model verified Core Base-64 report for Qwen4-35B-A3B (#15/23, +$216.9k ± 63.7k) at https://spof-bench.uairi.org/models/qwen4-35b-a3b}\n}",
     "cli_reproduce": "# Verify committed Qwen4-35B-A3B submission against frozen Core v0.7.0 pack (0.0000 parity)\nspof-bench-verify --pack core --eval results/submissions/qwen4-35b-a3b.submission.json --strict-submission\n\n# Paired statistical diff against a local or fine-tuned run\nspof-bench-report diff logs/<your-run>/eval.json results/submissions/qwen4-35b-a3b.submission.json results/submissions/qwen4-max.submission.json"
   }
 }

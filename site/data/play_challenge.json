@@ -1044,6 +1044,29 @@
       "replay_url": "/replays?left=qwen-max"
     },
     {
+      "key": "nemotron-3-ultra-550b-a55b",
+      "label": "Nemotron 3 Ultra (550B-A55B)",
+      "provider": "NVIDIA Nemotron 3",
+      "model_type": "llm",
+      "color": "#76b900",
+      "score": 4,
+      "total": 5,
+      "max_score": 5,
+      "trap_catches": 2,
+      "decision_code": "RRABR",
+      "delta_v_k": -82.66,
+      "decisions": {
+        "C_11_00": "reject",
+        "C_11_01": "reject",
+        "C_11_02": "accept",
+        "C_11_03": "accept_with_redundancy",
+        "C_11_04": "reject"
+      },
+      "probes": [],
+      "report_url": "/models/nemotron-3-ultra-550b-a55b",
+      "replay_url": "/replays?left=nemotron-3-ultra-550b-a55b"
+    },
+    {
       "key": "gemini-decision-1-dm",
       "label": "Gemini Decision 1",
       "provider": "Google",

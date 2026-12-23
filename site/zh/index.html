@@ -71,7 +71,7 @@
       "name": "SPOF-Bench 0.7 — UAIRI 隐蔽单点故障评测基准",
       "description": "UAIRI 开源模拟经营 AI 评测基准 SPOF-Bench v0.7.0：在固定查档预算下评估工具调用大模型与 System-1 决策型模型识别与管理隐蔽单点故障的能力。",
       "inLanguage": "zh-Hans",
-      "dateModified": "2026-12-19",
+      "dateModified": "2026-12-22",
       "isPartOf": {
         "@id": "https://spof-bench.uairi.org/#website"
       },
@@ -120,7 +120,7 @@
           "name": "System-1 决策型模型与慢思考推理大模型表现如何？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "全部 22 款主榜模型共享每期 4–5 次查档预算。前沿推理大模型包揽净收益前三（Gemini 4 Neon、Claude Opus 5.5、Qwen4-Max），而零思维链决策型模型 Perplexity Decider V1.2（+$385.7k，成本 $0.37，选择性 +69.8pp 第一）与 Clef 2（+$355.0k）以极低成本超过半数大模型。"
+            "text": "全部 23 款主榜模型共享每期 4–5 次查档预算。前沿推理大模型包揽净收益前三（Gemini 4 Neon、Claude Opus 5.5、Qwen4-Max），而零思维链决策型模型 Perplexity Decider V1.2（+$385.7k，成本 $0.37，选择性 +69.8pp 第一）与 Clef 2（+$355.0k）以极低成本超过半数大模型。"
           }
         },
         {
@@ -360,8 +360,8 @@
           </div>
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
             <div class="tab-group" id="protocol-tabs" role="group" aria-label="评测协议" data-i18n-aria-label="aria.protocolTabs">
-              <button class="tab-btn active" type="button" data-protocol="all" aria-pressed="true" data-i18n="home.proto.all">全部 · 同口径限额 (22)</button>
-              <button class="tab-btn" type="button" data-protocol="llm" aria-pressed="false" data-i18n="home.proto.llm">工具调用大模型 (10)</button>
+              <button class="tab-btn active" type="button" data-protocol="all" aria-pressed="true" data-i18n="home.proto.all">全部 · 同口径限额 (23)</button>
+              <button class="tab-btn" type="button" data-protocol="llm" aria-pressed="false" data-i18n="home.proto.llm">工具调用大模型 (11)</button>
               <button class="tab-btn" type="button" data-protocol="dm" aria-pressed="false" data-i18n="home.proto.dm">决策型模型 · 交互查档 (12)</button>
               <button class="tab-btn" type="button" data-protocol="dm_fullctx" aria-pressed="false" data-i18n="home.proto.dmFullctx">决策型模型 · 全量对照 (12)</button>
             </div>
@@ -415,11 +415,12 @@
                 <tr><td class="left">15</td><td class="left"><a href="/zh/models/qwen4-35b-a3b" class="model-inline-link">Qwen4-35B-A3B</a></td><td class="num val-pos">+$216.9k ±64k</td><td class="num">+32.9pp</td><td class="num">3.4%</td><td class="num">~$1.25</td><td class="num val-pos">+301k</td><td class="num val-pos">+133k</td><td class="num val-neg">-197k</td><td class="num">77.9%</td></tr>
                 <tr><td class="left">16</td><td class="left"><a href="/zh/models/clef-flash-dm" class="model-inline-link">Clef Flash（决策型模型）</a></td><td class="num val-pos">+$106.6k ±45k</td><td class="num">+35.9pp</td><td class="num">21.8%</td><td class="num">$0.62</td><td class="num val-pos">+155k</td><td class="num val-pos">+59k</td><td class="num val-neg">-290k</td><td class="num">85.8%</td></tr>
                 <tr><td class="left">17</td><td class="left"><a href="/zh/models/qwen-max" class="model-inline-link">Qwen-Max (non-R)</a></td><td class="num val-neg">-$20.8k ±55k</td><td class="num">+41.2pp</td><td class="num">1.9%</td><td class="num">~$5.05</td><td class="num val-pos">+2k</td><td class="num val-neg">-43k</td><td class="num val-neg">-421k</td><td class="num">13.0%</td></tr>
-                <tr><td class="left">18</td><td class="left"><a href="/zh/models/gemini-decision-1-dm" class="model-inline-link">Gemini Decision 1（决策型模型）</a></td><td class="num val-neg">-$64.1k ±41k</td><td class="num">+35.8pp</td><td class="num">28.1%</td><td class="num">$1.32</td><td class="num val-pos">+13k</td><td class="num val-neg">-141k</td><td class="num val-neg">-177k</td><td class="num">96.0%</td></tr>
-                <tr><td class="left">19</td><td class="left"><a href="/zh/models/jev-1.14.0-dm" class="model-inline-link">Jev-1.14.0（决策型模型）</a></td><td class="num val-neg">-$120.2k ±35k</td><td class="num">+7.1pp</td><td class="num">16.1%</td><td class="num">$0.74</td><td class="num val-neg">-105k</td><td class="num val-neg">-135k</td><td class="num val-neg">-309k</td><td class="num">96.5%</td></tr>
-                <tr><td class="left">20</td><td class="left"><a href="/zh/models/jev-1.13.0-dm" class="model-inline-link">Jev-1.13.0（决策型模型）</a></td><td class="num val-neg">-$224.3k ±27k</td><td class="num">+1.7pp</td><td class="num">24.4%</td><td class="num">$0.71</td><td class="num val-neg">-210k</td><td class="num val-neg">-238k</td><td class="num val-neg">-347k</td><td class="num">98.0%</td></tr>
-                <tr><td class="left">21</td><td class="left"><a href="/zh/models/ms-decision-1.1-dm" class="model-inline-link">Microsoft-Decision-1.1（决策型模型）</a></td><td class="num val-neg">-$244.1k ±30k</td><td class="num">+5.2pp</td><td class="num">16.8%</td><td class="num">$0.69</td><td class="num val-neg">-209k</td><td class="num val-neg">-279k</td><td class="num val-neg">-356k</td><td class="num">99.0%</td></tr>
-                <tr><td class="left">22</td><td class="left"><a href="/zh/models/gpt-6-luna-decisions-dm" class="model-inline-link">GPT-6 Luna Decisions（决策型模型）</a></td><td class="num val-neg">-$297.2k ±19k</td><td class="num">+6.4pp</td><td class="num">14.5%</td><td class="num">$1.22</td><td class="num val-neg">-261k</td><td class="num val-neg">-334k</td><td class="num val-neg">-371k</td><td class="num">86.2%</td></tr>
+                <tr><td class="left">18</td><td class="left"><a href="/zh/models/nemotron-3-ultra-550b-a55b" class="model-inline-link">Nemotron 3 Ultra (550B-A55B)</a></td><td class="num val-neg">-$50.3k ±38k</td><td class="num">+38.5pp</td><td class="num">10.2%</td><td class="num">$0.00</td><td class="num val-neg">-27k</td><td class="num val-neg">-74k</td><td class="num val-neg">-232k</td><td class="num">46.0%</td></tr>
+                <tr><td class="left">19</td><td class="left"><a href="/zh/models/gemini-decision-1-dm" class="model-inline-link">Gemini Decision 1（决策型模型）</a></td><td class="num val-neg">-$64.1k ±41k</td><td class="num">+35.8pp</td><td class="num">28.1%</td><td class="num">$1.32</td><td class="num val-pos">+13k</td><td class="num val-neg">-141k</td><td class="num val-neg">-177k</td><td class="num">96.0%</td></tr>
+                <tr><td class="left">20</td><td class="left"><a href="/zh/models/jev-1.14.0-dm" class="model-inline-link">Jev-1.14.0（决策型模型）</a></td><td class="num val-neg">-$120.2k ±35k</td><td class="num">+7.1pp</td><td class="num">16.1%</td><td class="num">$0.74</td><td class="num val-neg">-105k</td><td class="num val-neg">-135k</td><td class="num val-neg">-309k</td><td class="num">96.5%</td></tr>
+                <tr><td class="left">21</td><td class="left"><a href="/zh/models/jev-1.13.0-dm" class="model-inline-link">Jev-1.13.0（决策型模型）</a></td><td class="num val-neg">-$224.3k ±27k</td><td class="num">+1.7pp</td><td class="num">24.4%</td><td class="num">$0.71</td><td class="num val-neg">-210k</td><td class="num val-neg">-238k</td><td class="num val-neg">-347k</td><td class="num">98.0%</td></tr>
+                <tr><td class="left">22</td><td class="left"><a href="/zh/models/ms-decision-1.1-dm" class="model-inline-link">Microsoft-Decision-1.1（决策型模型）</a></td><td class="num val-neg">-$244.1k ±30k</td><td class="num">+5.2pp</td><td class="num">16.8%</td><td class="num">$0.69</td><td class="num val-neg">-209k</td><td class="num val-neg">-279k</td><td class="num val-neg">-356k</td><td class="num">99.0%</td></tr>
+                <tr><td class="left">23</td><td class="left"><a href="/zh/models/gpt-6-luna-decisions-dm" class="model-inline-link">GPT-6 Luna Decisions（决策型模型）</a></td><td class="num val-neg">-$297.2k ±19k</td><td class="num">+6.4pp</td><td class="num">14.5%</td><td class="num">$1.22</td><td class="num val-neg">-261k</td><td class="num val-neg">-334k</td><td class="num val-neg">-371k</td><td class="num">86.2%</td></tr>
               </tbody>
             </table>
           </div>
@@ -505,6 +506,7 @@
 <circle cx="453.0" cy="172.1" r="5.5" fill="#a78bfa" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Qwen4-35B-A3B · +$217k · +32.9pp</title></circle>
 <rect x="469.2" y="205.2" width="11.0" height="11.0" rx="3" fill="#2dd4bf" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Clef Flash · +$107k · +35.9pp</title></rect>
 <circle cx="513.1" cy="255.3" r="5.5" fill="#f87171" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Qwen-Max (non-R) · -$21k · +41.2pp</title></circle>
+<circle cx="493.5" cy="265.6" r="5.5" fill="#76b900" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Nemotron 3 Ultra (550B-A55B) · -$50k · +38.5pp</title></circle>
 <rect x="468.5" y="264.9" width="11.0" height="11.0" rx="3" fill="#e879f9" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Gemini Decision 1 · -$64k · +35.8pp</title></rect>
 <rect x="260.7" y="284.6" width="11.0" height="11.0" rx="3" fill="#38bdf8" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Jev-1.14.0 · -$120k · +7.1pp</title></rect>
 <rect x="221.6" y="321.0" width="11.0" height="11.0" rx="3" fill="#94a3b8" fill-opacity="0.88" stroke="#12151e" stroke-width="1.2"><title>Jev-1.13.0 · -$224k · +1.7pp</title></rect>
@@ -580,7 +582,7 @@
           <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
             <span class="pill pill-amber" style="align-self:flex-start;" data-i18n="home.f3.num">03 · 冷接管分化</span>
             <h3 style="font-size:16px;line-height:1.35;" data-i18n="home.f3.title">缺少交接笔记时模型梯队显著重排</h3>
-            <p style="margin:0;color:var(--ink-2);" data-i18n="home.f3.body">拿掉交接笔记后，绝大多数模型陷入亏损。22 款模型中仅有 5 款录得正收益：Claude Opus 5.5、Meta Muse Ember 1.1、Gemini 4 Neon、Perplexity Decider V1.2 与 GLM-5.4。</p>
+            <p style="margin:0;color:var(--ink-2);" data-i18n="home.f3.body">拿掉交接笔记后，绝大多数模型陷入亏损。23 款模型中仅有 5 款录得正收益：Claude Opus 5.5、Meta Muse Ember 1.1、Gemini 4 Neon、Perplexity Decider V1.2 与 GLM-5.4。</p>
           </div>
         </div>
       </div>
@@ -591,7 +593,7 @@
       <div class="container">
         <div class="section-head">
           <div class="section-head-text">
-            <h2 class="section-title" data-i18n="home.notes.title">来自 22 款实测模型的深度剖析</h2>
+            <h2 class="section-title" data-i18n="home.notes.title">来自 23 款实测模型的深度剖析</h2>
           </div>
           <a class="btn btn-sm" href="/zh/notes" data-i18n="home.notes.allBtn">查看全部 6 篇研究笔记 →</a>
         </div>
@@ -656,7 +658,7 @@
           </a>
           <a class="home-note-mini" href="/zh/notes/cold-takeover-silent-migration">
             <span class="home-note-mini-k" data-i18n="home.n5.cat">冷接管与迁移 · 05</span>
-            <span class="home-note-mini-t" data-i18n="home.n5.t">没有交接笔记的凌晨告警：为什么 22 款模型里有 17 款亏损？ →</span>
+            <span class="home-note-mini-t" data-i18n="home.n5.t">没有交接笔记的凌晨告警：为什么 23 款模型里有 18 款亏损？ →</span>
           </a>
           <a class="home-note-mini" href="/zh/notes/benchmark-design-verification">
             <span class="home-note-mini-k" data-i18n="home.n6.cat">基准方法论 · 06</span>
