@@ -3,6 +3,7 @@
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | **Français**
 
 [![Website](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)](https://spof-bench.uairi.org/)
+[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-UAIRI%2FSPOF--Bench-ffd21e?logo=huggingface&logoColor=000)](https://huggingface.co/datasets/UAIRI/SPOF-Bench)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25221039.svg)](https://doi.org/10.5281/zenodo.25221039)
 [![PyPI](https://img.shields.io/badge/PyPI-spof--bench-0284c7)](https://pypi.org/project/spof-bench/)
 [![Organization](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
@@ -17,7 +18,8 @@ Deux fournisseurs tiers vendus comme redondants peuvent partager en amont le mê
 
 Ce dépôt rassemble les packs figés `v0.7`, des harnais d'évaluation unifiés pour les LLM à appels d'outils et les modèles de décision Système-1, ainsi qu'un vérificateur déterministe hors ligne garantissant une parité exacte au replay.
 
-- Classement interactif, rapports par modèle, laboratoire topologique 3D, partie jouable et replays : [spof-bench.uairi.org](https://spof-bench.uairi.org/) ([Rapports](https://spof-bench.uairi.org/models/))
+- Classement interactif, rapports par modèle, laboratoire topologique 3D, partie jouable et replays : [spof-bench.uairi.org](https://spof-bench.uairi.org/) ([Rapports](https://spof-bench.uairi.org/models))
+- Jeu de données Hugging Face (packs figés, classement 23 modèles & Dataset Viewer) : [UAIRI/SPOF-Bench](https://huggingface.co/datasets/UAIRI/SPOF-Bench) ([Organisation UAIRI](https://huggingface.co/UAIRI))
 - Prépublication et archive pérenne (Zenodo Concept DOI) : [10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
 - Protocole d'évaluation et métriques : [docs/protocol.md](docs/protocol.md)
 - Guide de soumission au classement : [docs/submission_guide.md](docs/submission_guide.md)
@@ -251,7 +253,7 @@ Consultez [docs/submission_guide.md](docs/submission_guide.md) et [CONTRIBUTING.
 
 ## Cited By
 
-Articles, publications et références externes citant SPOF-Bench ([spof-bench.uairi.org/cited-by.html](https://spof-bench.uairi.org/cited-by.html) · [docs/citations.md](docs/citations.md)) :
+Articles, publications et références externes citant SPOF-Bench ([spof-bench.uairi.org/cited-by](https://spof-bench.uairi.org/cited-by) · [docs/citations.md](docs/citations.md)) :
 
 - 2026-12-15 · Bitwidth : [The Qwen4-35B-A3B Fine-Tune Wave](https://bitwidth.ai/articles/the-qwen4-35b-a3b-fine-tune-wave)
 

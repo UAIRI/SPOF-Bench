@@ -5,6 +5,7 @@
 - Canonical URL: https://spof-bench.uairi.org/ (Chinese static mirror: https://spof-bench.uairi.org/zh)
 - Parent Organization: https://uairi.org/ (Universal Artificial Intelligence Research Institute, Inc.)
 - Source Repository: https://github.com/UAIRI/SPOF-Bench
+- Hugging Face Dataset: https://huggingface.co/datasets/UAIRI/SPOF-Bench (Organization: https://huggingface.co/UAIRI)
 - Preprint & Archival Artifact (Zenodo Concept DOI): https://doi.org/10.5281/zenodo.25221039
 - PyPI Package: https://pypi.org/project/spof-bench/ (`pip install spof-bench`)
 - Version: v0.7.5 (frozen v0.7.0 packs + v0.7.2 stress companion pack with deterministic offline replay)

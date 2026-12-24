@@ -3,6 +3,7 @@
 [English](README.md) | **简体中文** | [日本語](README.ja.md) | [Français](README.fr.md)
 
 [![官网](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)](https://spof-bench.uairi.org/)
+[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-UAIRI%2FSPOF--Bench-ffd21e?logo=huggingface&logoColor=000)](https://huggingface.co/datasets/UAIRI/SPOF-Bench)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25221039.svg)](https://doi.org/10.5281/zenodo.25221039)
 [![PyPI](https://img.shields.io/badge/PyPI-spof--bench-0284c7)](https://pypi.org/project/spof-bench/)
 [![机构](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
@@ -17,7 +18,8 @@ SPOF-Bench 是由 [UAIRI](https://uairi.org/) 维护的运营决策评测基准�
 
 本仓库提供冻结的 `v0.7` 考题包、面向工具调用大模型与 System-1 决策型模型的统一评测框架，以及支持精确重放核验的离线校验器。
 
-- 交互式榜单、模型报告、3D 拓扑实验室、试玩与案例回放：[spof-bench.uairi.org](https://spof-bench.uairi.org/)（[模型报告](https://spof-bench.uairi.org/models/)）
+- 交互式榜单、模型报告、3D 拓扑实验室、试玩与案例回放：[spof-bench.uairi.org](https://spof-bench.uairi.org/)（[模型报告](https://spof-bench.uairi.org/models) · [中文官网](https://spof-bench.uairi.org/zh)）
+- Hugging Face 数据集（冻结题包、23 模型主榜与在线 Dataset Viewer）：[UAIRI/SPOF-Bench](https://huggingface.co/datasets/UAIRI/SPOF-Bench)（[UAIRI 组织主页](https://huggingface.co/UAIRI)）
 - 预印本与永久归档制品（Zenodo Concept DOI）：[10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
 - 评测协议与指标说明：[docs/protocol.md](docs/protocol.md)
 - 榜单提交流程指南：[docs/submission_guide.md](docs/submission_guide.md)
@@ -251,7 +253,7 @@ SPOF-Bench/
 
 ## Cited By（外部引用）
 
-引用 SPOF-Bench 的外部文章、论文与资料列表（[spof-bench.uairi.org/cited-by.html](https://spof-bench.uairi.org/cited-by.html) · [docs/citations.md](docs/citations.md)）：
+引用 SPOF-Bench 的外部文章、论文与资料列表（[spof-bench.uairi.org/cited-by](https://spof-bench.uairi.org/cited-by) · [docs/citations.md](docs/citations.md)）：
 
 - 2026-12-15 · Bitwidth：[The Qwen4-35B-A3B Fine-Tune Wave](https://bitwidth.ai/articles/the-qwen4-35b-a3b-fine-tune-wave)
 

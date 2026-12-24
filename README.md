@@ -3,6 +3,7 @@
 **English** | [简体中文](https://github.com/UAIRI/SPOF-Bench/blob/main/README.zh-CN.md) | [日本語](https://github.com/UAIRI/SPOF-Bench/blob/main/README.ja.md) | [Français](https://github.com/UAIRI/SPOF-Bench/blob/main/README.fr.md)
 
 [![Website](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)](https://spof-bench.uairi.org/)
+[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-UAIRI%2FSPOF--Bench-ffd21e?logo=huggingface&logoColor=000)](https://huggingface.co/datasets/UAIRI/SPOF-Bench)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25221039.svg)](https://doi.org/10.5281/zenodo.25221039)
 [![PyPI](https://img.shields.io/badge/PyPI-spof--bench-0284c7)](https://pypi.org/project/spof-bench/)
 [![Organization](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
@@ -17,7 +18,8 @@ Two third-party vendors sold as mutual backups can quietly share one upstream pr
 
 This repository provides the frozen v0.7 benchmark packs, unified evaluation harnesses for both tool-calling LLMs and System-1 decision models, and a deterministic offline verifier for exact replay parity.
 
-- Interactive leaderboard, model reports, 3D Topology Lab, playable round, and case replays: [spof-bench.uairi.org](https://spof-bench.uairi.org/) ([Model Reports](https://spof-bench.uairi.org/models/))
+- Interactive leaderboard, model reports, 3D Topology Lab, playable round, and case replays: [spof-bench.uairi.org](https://spof-bench.uairi.org/) ([Model Reports](https://spof-bench.uairi.org/models))
+- Hugging Face dataset (frozen packs, 23-model leaderboard & Dataset Viewer): [UAIRI/SPOF-Bench](https://huggingface.co/datasets/UAIRI/SPOF-Bench) ([UAIRI Org](https://huggingface.co/UAIRI))
 - Preprint and archival artifact (Zenodo Concept DOI): [10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
 - Evaluation protocol and metrics: [docs/protocol.md](https://github.com/UAIRI/SPOF-Bench/blob/main/docs/protocol.md)
 - Leaderboard submission guide: [docs/submission_guide.md](https://github.com/UAIRI/SPOF-Bench/blob/main/docs/submission_guide.md)
@@ -251,7 +253,7 @@ See [docs/submission_guide.md](https://github.com/UAIRI/SPOF-Bench/blob/main/doc
 
 ## Cited By
 
-External articles, papers, and references citing SPOF-Bench ([spof-bench.uairi.org/cited-by.html](https://spof-bench.uairi.org/cited-by.html) · [docs/citations.md](https://github.com/UAIRI/SPOF-Bench/blob/main/docs/citations.md)):
+External articles, papers, and references citing SPOF-Bench ([spof-bench.uairi.org/cited-by](https://spof-bench.uairi.org/cited-by) · [docs/citations.md](https://github.com/UAIRI/SPOF-Bench/blob/main/docs/citations.md)):
 
 - 2026-12-15 · Bitwidth: [The Qwen4-35B-A3B Fine-Tune Wave](https://bitwidth.ai/articles/the-qwen4-35b-a3b-fine-tune-wave)
 

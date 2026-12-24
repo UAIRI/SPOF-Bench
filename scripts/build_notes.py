@@ -39,6 +39,8 @@ ORG_JSONLD: dict[str, Any] = {
         f"{SITE_DOMAIN}/",
         "https://github.com/UAIRI",
         "https://github.com/UAIRI/SPOF-Bench",
+        "https://huggingface.co/UAIRI",
+        "https://huggingface.co/datasets/UAIRI/SPOF-Bench",
         "https://pypi.org/project/spof-bench/",
         "https://doi.org/10.5281/zenodo.25221039",
     ],
@@ -646,6 +648,7 @@ def _render_footer_html(*, lang: str = "en") -> str:
           <div class="footer-col-title" data-i18n="footer.col.project">{col_proj}</div>
           <div class="footer-links">
             <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            <a href="https://huggingface.co/datasets/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">Hugging Face ↗</a>
             <a href="{ZENODO_CONCEPT_URL}" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
             <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
             <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
