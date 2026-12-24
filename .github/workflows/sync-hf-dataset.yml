@@ -1,0 +1,125 @@
+name: Sync Hugging Face Dataset
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "artifacts/**"
+      - "results/**"
+      - "assets/spof_bench_v07_leaderboard.png"
+      - "site/data/notes/index.json"
+      - "site/data/citations.json"
+      - "CITATION.cff"
+      - "LICENSE"
+      - "scripts/build_hf_dataset.py"
+      - ".github/workflows/sync-hf-dataset.yml"
+  workflow_dispatch:
+    inputs:
+      sync_org_card:
+        description: "Also publish/update the UAIRI Organization Card Space (UAIRI/README)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-hf-dataset-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
+
+      - name: Install package and huggingface_hub
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . "huggingface_hub>=0.28,<2"
+
+      - name: Build and verify Hugging Face dataset bundle
+        run: |
+          python scripts/build_hf_dataset.py --out-dir dist/hf_spof_bench --org-card-out dist/hf_org_card.md
+          (cd dist/hf_spof_bench && sha256sum -c SHA256SUMS.txt)
+
+      - name: Sync dataset (and optional Org Card) to Hugging Face
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SYNC_ORG_CARD: ${{ github.event.inputs.sync_org_card || 'false' }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          if [ -z "${HF_TOKEN:-}" ]; then
+            echo "::notice::HF_TOKEN secret is not configured; built and verified dist/hf_spof_bench locally without uploading."
+            exit 0
+          fi
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import HfApi
+
+          token = os.environ["HF_TOKEN"]
+          sha = os.environ.get("GITHUB_SHA", "")[:7]
+          sync_org = os.environ.get("SYNC_ORG_CARD", "false").lower() == "true"
+
+          api = HfApi(token=token)
+          who = api.whoami()
+          org_names = {o.get("name") for o in who.get("orgs", []) if isinstance(o, dict)}
+          if "UAIRI" not in org_names:
+              raise SystemExit(
+                  f"Authenticated user '{who.get('name')}' does not have access to org 'UAIRI' (found: {sorted(org_names)})"
+              )
+
+          if sync_org:
+              api.create_repo(
+                  repo_id="UAIRI/README",
+                  repo_type="space",
+                  space_sdk="static",
+                  private=False,
+                  exist_ok=True,
+              )
+              api.upload_file(
+                  path_or_fileobj=str(Path("dist/hf_org_card.md")),
+                  path_in_repo="README.md",
+                  repo_id="UAIRI/README",
+                  repo_type="space",
+                  commit_message=f"Update UAIRI Organization Card (sync GitHub {sha})",
+              )
+              print("[OK] Synced Organization Card to https://huggingface.co/spaces/UAIRI/README")
+
+          api.create_repo(
+              repo_id="UAIRI/SPOF-Bench",
+              repo_type="dataset",
+              private=False,
+              exist_ok=True,
+          )
+          api.upload_folder(
+              folder_path=str(Path("dist/hf_spof_bench")),
+              repo_id="UAIRI/SPOF-Bench",
+              repo_type="dataset",
+              delete_patterns=[
+                  "data/*",
+                  "artifacts/*",
+                  "results/*",
+                  "assets/*",
+                  "README.md",
+                  "LICENSE",
+                  "CITATION.cff",
+                  "SHA256SUMS.txt",
+              ],
+              commit_message=f"Sync SPOF-Bench dataset with GitHub {sha}",
+          )
+          print("[OK] Synced dataset to https://huggingface.co/datasets/UAIRI/SPOF-Bench")
+          PY
