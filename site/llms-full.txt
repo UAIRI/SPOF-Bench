@@ -11,6 +11,7 @@
   - English (Canonical): `https://spof-bench.uairi.org/` · `/models` · `/models/<slug>` · `/notes` · `/notes/<slug>` · `/replays` · `/play` · `/methodology` · `/submit` · `/cited-by`
   - Simplified Chinese Static Mirror (`zh-Hans`): `https://spof-bench.uairi.org/zh` · `/zh/models` · `/zh/models/<slug>` · `/zh/notes` · `/zh/notes/<slug>`
 - **Source Repository**: `https://github.com/UAIRI/SPOF-Bench`
+- **Hugging Face Dataset**: `https://huggingface.co/datasets/UAIRI/SPOF-Bench` (Organization: `https://huggingface.co/UAIRI`)
 - **Preprint & Archival Artifact (Zenodo Concept DOI)**: `https://doi.org/10.5281/zenodo.25221039`
 - **Contact**: `contact@uairi.org`
 - **Copyright**: © 2026 Universal Artificial Intelligence Research Institute, Inc.

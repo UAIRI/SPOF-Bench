@@ -3,6 +3,7 @@
 [English](README.md) | [简体中文](README.zh-CN.md) | **日本語** | [Français](README.fr.md)
 
 [![Website](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)](https://spof-bench.uairi.org/)
+[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-UAIRI%2FSPOF--Bench-ffd21e?logo=huggingface&logoColor=000)](https://huggingface.co/datasets/UAIRI/SPOF-Bench)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25221039.svg)](https://doi.org/10.5281/zenodo.25221039)
 [![PyPI](https://img.shields.io/badge/PyPI-spof--bench-0284c7)](https://pypi.org/project/spof-bench/)
 [![Organization](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
@@ -17,7 +18,8 @@ SPOF-Bench は、[UAIRI](https://uairi.org/) が保守する運用意思決定�
 
 本リポジトリには、凍結された `v0.7` ベンチマーク・パック、ツール呼び出し型 LLM と System-1 意思決定モデルの統一評価ハーネス、および完全なリプレイ一致を確認するオフライン検証器が含まれます。
 
-- インタラクティブ・リーダーボード、モデル別レポート、3D トポロジーラボ、体験版、リプレイ解析：[spof-bench.uairi.org](https://spof-bench.uairi.org/)（[モデル別レポート](https://spof-bench.uairi.org/models/)）
+- インタラクティブ・リーダーボード、モデル別レポート、3D トポロジーラボ、体験版、リプレイ解析：[spof-bench.uairi.org](https://spof-bench.uairi.org/)（[モデル別レポート](https://spof-bench.uairi.org/models)）
+- Hugging Face データセット（凍結パック・23 モデル結果・Dataset Viewer）：[UAIRI/SPOF-Bench](https://huggingface.co/datasets/UAIRI/SPOF-Bench)（[UAIRI Org](https://huggingface.co/UAIRI)）
 - プレプリントおよび永久アーカイブ（Zenodo Concept DOI）：[10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
 - 評価プロトコルと指標定義：[docs/protocol.md](docs/protocol.md)
 - リーダーボード提出ガイド：[docs/submission_guide.md](docs/submission_guide.md)
@@ -251,7 +253,7 @@ SPOF-Bench/
 
 ## Cited By（外部引用）
 
-SPOF-Bench を引用している外部記事・論文・資料一覧（[spof-bench.uairi.org/cited-by.html](https://spof-bench.uairi.org/cited-by.html) · [docs/citations.md](docs/citations.md)）：
+SPOF-Bench を引用している外部記事・論文・資料一覧（[spof-bench.uairi.org/cited-by](https://spof-bench.uairi.org/cited-by) · [docs/citations.md](docs/citations.md)）：
 
 - 2026-12-15 · Bitwidth：[The Qwen4-35B-A3B Fine-Tune Wave](https://bitwidth.ai/articles/the-qwen4-35b-a3b-fine-tune-wave)
 
