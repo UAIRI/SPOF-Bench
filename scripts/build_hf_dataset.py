@@ -15,7 +15,10 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
+import importlib.util
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -49,6 +52,25 @@ EXPECTED_PACK_SHAS: dict[str, str] = {
 PACK_AUDIT_FILES: tuple[str, ...] = (
     "artifacts/v07_pack_audit.json",
     "artifacts/v072_stress_pack_audit.json",
+)
+
+# Hugging Face Community Evals benchmark task specification (Core Base-64 v0.7.0).
+# Strictly adheres to https://huggingface.co/docs/hub/eval-results.
+# `evaluation_framework` is intentionally omitted until `spof-bench` is registered
+# in huggingface/huggingface.js `packages/tasks/src/eval.ts`.
+EVAL_YAML_TASKS: tuple[dict[str, str], ...] = (
+    {"id": "core_v07_delta_v", "config": "core_v07", "split": "base"},
+    {"id": "core_v07_d2_delta_v", "config": "core_v07", "split": "base"},
+    {"id": "core_v07_d3_delta_v", "config": "core_v07", "split": "base"},
+    {"id": "core_v07_backup_selectivity", "config": "core_v07", "split": "base"},
+    {"id": "core_v07_loss_cut_recall", "config": "core_v07", "split": "base"},
+)
+
+_EVAL_YAML_ALLOWED_TOP_KEYS: frozenset[str] = frozenset(
+    {"name", "description", "evaluation_framework", "leaderboard", "tasks"}
+)
+_EVAL_YAML_ALLOWED_TASK_KEYS: frozenset[str] = frozenset(
+    {"id", "config", "split", "lower_is_better"}
 )
 
 
@@ -482,6 +504,7 @@ spof-bench-verify --pack core --eval results/submissions/gemini-4-neon.submissio
 ```text
 UAIRI/SPOF-Bench/
 ├── README.md                     # Dataset Card + 23-model leaderboard + YAML Viewer configs
+├── eval.yaml                     # Hugging Face Community Evals benchmark task specification
 ├── LICENSE                       # MIT License
 ├── CITATION.cff                  # Machine-readable citation metadata (synced with GitHub)
 ├── SHA256SUMS.txt                # SHA-256 checksums for all 4 frozen packs
@@ -526,6 +549,160 @@ External coverage and citations ([spof-bench.uairi.org/cited-by]({SITE_DOMAIN}/c
 }}
 ```
 """
+
+
+def _render_eval_yaml() -> str:
+    """Render HF Community Evals root `eval.yaml` conforming to Hub push validation."""
+    task_blocks = [
+        "\n".join(
+            [
+                f"  - id: {task['id']}",
+                f"    config: {task['config']}",
+                f"    split: {task['split']}",
+            ]
+        )
+        for task in EVAL_YAML_TASKS
+    ]
+    tasks_yaml = "\n".join(task_blocks)
+    return (
+        "# Hugging Face Community Evals benchmark configuration for UAIRI/SPOF-Bench.\n"
+        "# Evaluated with the open-source `spof-bench` package (native CLI, System-1\n"
+        "# Decision Model protocol, and UK AISI Inspect AI adapter\n"
+        "# `inspect eval spof_bench/spofbench_core_v07`) and deterministically\n"
+        "# replay-verified at 0.0000 parity (`spof-bench-verify --strict-submission`).\n"
+        "\n"
+        "name: SPOF-Bench v0.7\n"
+        "description: >-\n"
+        "  Operational AI benchmark measuring whether tool-calling LLM agents and\n"
+        "  single-pass System-1 decision models uncover and manage hidden single points\n"
+        "  of failure (SPOFs) across multi-hop vendor supply chains under matched probing\n"
+        "  budgets (4 checks/round on 1-hop, 5 checks/round on 2-hop; 64 frozen Core\n"
+        "  Base-64 games). All tasks are higher-is-better and require deterministic\n"
+        "  0.0000 offline replay verification: core_v07_delta_v (overall mean net\n"
+        "  portfolio gain Delta-V in $k), core_v07_d2_delta_v (1-hop Delta-V in $k),\n"
+        "  core_v07_d3_delta_v (2-hop Delta-V in $k), core_v07_backup_selectivity\n"
+        "  (true-dual minus fake-dual plain-accept rate in pp), and\n"
+        "  core_v07_loss_cut_recall (active exposure loss-cut recall in %).\n"
+        "\n"
+        "leaderboard:\n"
+        "  base_models_only: false\n"
+        "\n"
+        "tasks:\n"
+        f"{tasks_yaml}\n"
+    )
+
+
+def _extract_frontmatter(readme_text: str) -> str:
+    match = re.match(r"^---\n(.*?)\n---\n", readme_text, flags=re.DOTALL)
+    if not match:
+        raise ValueError("Dataset README.md is missing YAML frontmatter")
+    return match.group(1)
+
+
+def _extract_frontmatter_splits_fallback(frontmatter: str) -> dict[str, set[str]]:
+    splits_by_config: dict[str, set[str]] = {}
+    current_config: str | None = None
+    for line in frontmatter.splitlines():
+        cfg_match = re.match(r"^- config_name:\s*(\S+)\s*$", line)
+        if cfg_match:
+            current_config = cfg_match.group(1)
+            splits_by_config.setdefault(current_config, set())
+            continue
+        split_match = re.match(r"^\s*-\s+split:\s*(\S+)\s*$", line)
+        if split_match and current_config is not None:
+            splits_by_config[current_config].add(split_match.group(1))
+    return splits_by_config
+
+
+def _validate_eval_yaml(eval_yaml_text: str, readme_text: str, out_dir: Path) -> None:
+    """Validate `eval.yaml` structure and config/split parity against README.md."""
+    if not eval_yaml_text.endswith("\n"):
+        raise ValueError("eval.yaml must end with a trailing newline")
+
+    frontmatter = _extract_frontmatter(readme_text)
+    splits_by_config = _extract_frontmatter_splits_fallback(frontmatter)
+
+    if importlib.util.find_spec("yaml") is not None:
+        yaml_mod = importlib.import_module("yaml")
+        parsed_eval = yaml_mod.safe_load(eval_yaml_text)
+        parsed_fm = yaml_mod.safe_load(frontmatter)
+
+        if not isinstance(parsed_eval, dict):
+            raise ValueError("eval.yaml must parse to a YAML mapping")
+        unknown_top = set(parsed_eval.keys()) - _EVAL_YAML_ALLOWED_TOP_KEYS
+        if unknown_top:
+            raise ValueError(f"eval.yaml contains unsupported top keys: {unknown_top}")
+        if (
+            not isinstance(parsed_eval.get("name"), str)
+            or not parsed_eval["name"].strip()
+        ):
+            raise ValueError("eval.yaml 'name' must be a non-empty string")
+        if (
+            not isinstance(parsed_eval.get("description"), str)
+            or not parsed_eval["description"].strip()
+        ):
+            raise ValueError("eval.yaml 'description' must be a non-empty string")
+        if "evaluation_framework" in parsed_eval:
+            raise ValueError(
+                "eval.yaml must not declare an unregistered 'evaluation_framework'"
+            )
+        lb_cfg = parsed_eval.get("leaderboard")
+        if not isinstance(lb_cfg, dict) or lb_cfg.get("base_models_only") is not False:
+            raise ValueError("eval.yaml must set leaderboard.base_models_only: false")
+
+        fm_splits: dict[str, set[str]] = {}
+        for cfg in parsed_fm.get("configs", []):
+            cfg_name = str(cfg["config_name"])
+            fm_splits[cfg_name] = {str(df["split"]) for df in cfg.get("data_files", [])}
+            for df in cfg.get("data_files", []):
+                rel_path = Path(str(df["path"]))
+                if not (out_dir / rel_path).is_file():
+                    raise FileNotFoundError(
+                        f"README frontmatter references missing data file: {rel_path}"
+                    )
+        splits_by_config = fm_splits
+
+        tasks = parsed_eval.get("tasks")
+        if not isinstance(tasks, list) or not tasks:
+            raise ValueError("eval.yaml 'tasks' must be a non-empty list")
+        seen_ids: set[str] = set()
+        for task in tasks:
+            if not isinstance(task, dict):
+                raise ValueError(f"eval.yaml task must be a mapping: {task!r}")
+            unknown_task = set(task.keys()) - _EVAL_YAML_ALLOWED_TASK_KEYS
+            if unknown_task:
+                raise ValueError(
+                    f"eval.yaml task contains unsupported keys: {unknown_task}"
+                )
+            tid = task.get("id")
+            task_cfg = task.get("config")
+            split_name = task.get("split")
+            if not isinstance(tid, str) or not re.fullmatch(r"[a-z0-9_]+", tid):
+                raise ValueError(f"Invalid eval.yaml task id: {tid!r}")
+            if tid in seen_ids:
+                raise ValueError(f"Duplicate eval.yaml task id: {tid!r}")
+            seen_ids.add(tid)
+            if (
+                not isinstance(task_cfg, str)
+                or not isinstance(split_name, str)
+                or split_name not in splits_by_config.get(task_cfg, set())
+            ):
+                raise ValueError(
+                    f"eval.yaml task {tid!r} references unknown config/split "
+                    f"({task_cfg!r}, {split_name!r}); known={splits_by_config}"
+                )
+    else:
+        for task in EVAL_YAML_TASKS:
+            tid = task["id"]
+            cfg_name = task["config"]
+            split_name = task["split"]
+            if f"- id: {tid}\n" not in eval_yaml_text:
+                raise ValueError(f"eval.yaml missing expected task id: {tid}")
+            if split_name not in splits_by_config.get(cfg_name, set()):
+                raise ValueError(
+                    f"eval.yaml task {tid!r} references unknown config/split "
+                    f"({cfg_name!r}, {split_name!r})"
+                )
 
 
 def _render_org_card(leaderboard: dict[str, Any]) -> str:
@@ -674,7 +851,7 @@ def build_hf_bundle(
     pack_counts["leaderboard"] = len(lb_rows)
     pack_counts["full_context_ablation"] = len(fc_rows)
 
-    # 5. Render Dataset Card README.md & Organization Card
+    # 5. Render Dataset Card README.md, Community Evals eval.yaml, & Organization Card
     readme_text = _render_dataset_readme(
         leaderboard=leaderboard,
         notes=list(notes_index.get("notes", [])),
@@ -682,6 +859,10 @@ def build_hf_bundle(
         pkg_version=__version__,
     )
     (out_dir / "README.md").write_text(readme_text, encoding="utf-8")
+
+    eval_yaml_text = _render_eval_yaml()
+    (out_dir / "eval.yaml").write_text(eval_yaml_text, encoding="utf-8")
+    _validate_eval_yaml(eval_yaml_text, readme_text, out_dir)
 
     org_card_out.parent.mkdir(parents=True, exist_ok=True)
     org_card_out.write_text(_render_org_card(leaderboard), encoding="utf-8")
@@ -724,6 +905,7 @@ def build_hf_bundle(
         "jsonl_rows": pack_counts,
         "json_scanned": len(json_files),
         "jsonl_validated": len(jsonl_files),
+        "eval_yaml_tasks": len(EVAL_YAML_TASKS),
     }
 
 
@@ -751,7 +933,9 @@ def main(argv: list[str] | None = None) -> None:
     )
     print(
         f"[OK] Privacy scan clean ({summary['json_scanned']} JSON files), "
-        f"{summary['jsonl_validated']} JSONL splits schema-verified: {summary['jsonl_rows']}"
+        f"{summary['jsonl_validated']} JSONL splits schema-verified, "
+        f"eval.yaml verified ({summary['eval_yaml_tasks']} tasks): "
+        f"{summary['jsonl_rows']}"
     )
     print(f"[OK] Organization Card written to {summary['org_card']}")
 

@@ -54,6 +54,16 @@ jobs:
         run: |
           python scripts/build_hf_dataset.py --out-dir dist/hf_spof_bench --org-card-out dist/hf_org_card.md
           (cd dist/hf_spof_bench && sha256sum -c SHA256SUMS.txt)
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+
+          eval_cfg = yaml.safe_load(Path("dist/hf_spof_bench/eval.yaml").read_text(encoding="utf-8"))
+          assert eval_cfg["name"] == "SPOF-Bench v0.7", eval_cfg
+          assert eval_cfg["leaderboard"]["base_models_only"] is False, eval_cfg
+          assert len(eval_cfg["tasks"]) >= 1, eval_cfg
+          print(f"[OK] Verified eval.yaml ({len(eval_cfg['tasks'])} tasks)")
+          PY
 
       - name: Sync dataset (and optional Org Card) to Hugging Face
         env:
@@ -115,6 +125,7 @@ jobs:
                   "results/*",
                   "assets/*",
                   "README.md",
+                  "eval.yaml",
                   "LICENSE",
                   "CITATION.cff",
                   "SHA256SUMS.txt",
