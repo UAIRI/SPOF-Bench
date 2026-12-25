@@ -246,6 +246,7 @@ spof-bench-report diff eval_out.json results/submissions/gemini-4-neon.submissio
   - `https://spof-bench.uairi.org/notes/cold-takeover-silent-migration` — Cold Takeover and Mid-Episode Migrations: Why 18 of 23 Models Lose Money Without Handoff Notes
   - `https://spof-bench.uairi.org/notes/benchmark-design-verification` — Designing a Contamination-Resistant, Replay-Verified Agent Benchmark
 - **Cited By**: External references list at `https://spof-bench.uairi.org/cited-by` (`https://spof-bench.uairi.org/data/citations.json`, `docs/citations.md`):
+  - `2026-12-24` · Benchmark Almanac — [SPOF-Bench v0.7 leaderboard and scores](https://www.benchmarkalmanac.com/benchmarks/spof-bench-v0-7/)
   - `2026-12-15` · Bitwidth — [The Qwen4-35B-A3B Fine-Tune Wave](https://bitwidth.ai/articles/the-qwen4-35b-a3b-fine-tune-wave)
 
 ---

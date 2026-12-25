@@ -1,7 +1,13 @@
 {
   "schema_version": "spofbench_citations_v1",
-  "updated": "2026-12-17",
+  "updated": "2026-12-24",
   "citations": [
+    {
+      "date": "2026-12-24",
+      "source": "Benchmark Almanac",
+      "title": "SPOF-Bench v0.7 leaderboard and scores",
+      "url": "https://www.benchmarkalmanac.com/benchmarks/spof-bench-v0-7/"
+    },
     {
       "date": "2026-12-15",
       "source": "Bitwidth",

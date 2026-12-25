@@ -255,6 +255,7 @@ SPOF-Bench/
 
 引用 SPOF-Bench 的外部文章、论文与资料列表（[spof-bench.uairi.org/cited-by](https://spof-bench.uairi.org/cited-by) · [docs/citations.md](docs/citations.md)）：
 
+- 2026-12-24 · Benchmark Almanac：[SPOF-Bench v0.7 leaderboard and scores](https://www.benchmarkalmanac.com/benchmarks/spof-bench-v0-7/)
 - 2026-12-15 · Bitwidth：[The Qwen4-35B-A3B Fine-Tune Wave](https://bitwidth.ai/articles/the-qwen4-35b-a3b-fine-tune-wave)
 
 ---

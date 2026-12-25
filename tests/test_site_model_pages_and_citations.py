@@ -660,9 +660,17 @@ def test_cited_by_standalone_page_and_parity() -> None:
     assert scan_json_file(CITATIONS_JSON) == []
 
     citations = json.loads(CITATIONS_JSON.read_text(encoding="utf-8"))["citations"]
-    assert len(citations) >= 1
-    bitwidth = citations[0]
-    assert bitwidth["source"] == "Bitwidth"
+    assert len(citations) >= 2
+    by_source = {c["source"]: c for c in citations}
+
+    almanac = by_source["Benchmark Almanac"]
+    assert almanac["title"] == "SPOF-Bench v0.7 leaderboard and scores"
+    assert (
+        almanac["url"] == "https://www.benchmarkalmanac.com/benchmarks/spof-bench-v0-7/"
+    )
+    assert almanac["date"] == "2026-12-24"
+
+    bitwidth = by_source["Bitwidth"]
     assert bitwidth["title"] == "The Qwen4-35B-A3B Fine-Tune Wave"
     assert (
         bitwidth["url"]
@@ -670,28 +678,37 @@ def test_cited_by_standalone_page_and_parity() -> None:
     )
     assert bitwidth["date"] == "2026-12-15"
 
-    # Standalone cited-by.html is CSP-safe and lists title + URL cleanly
+    # Reverse-chronological order
+    dates = [c["date"] for c in citations]
+    assert dates == sorted(dates, reverse=True)
+
+    # Standalone cited-by.html is CSP-safe and lists every citation title + URL cleanly
     cited_html = CITED_BY_HTML.read_text(encoding="utf-8")
     parser = _ModelPageHTMLParser()
     parser.feed(cited_html)
     assert parser.inline_exec_scripts == 0
-    assert bitwidth["title"] in cited_html
-    assert bitwidth["url"] in cited_html
+    for c in citations:
+        assert c["title"] in cited_html
+        assert c["url"] in cited_html
 
     # Homepage links to /cited-by without embedding an inline #cited-by section
     index_html = (SITE_DIR / "index.html").read_text(encoding="utf-8")
     assert 'id="cited-by"' not in index_html
     assert 'href="/cited-by"' in index_html
 
-    # Docs & all four READMEs
+    # Docs, llms-full.txt, & all four READMEs stay in sync with every citation URL
     docs_md = (REPO_ROOT / "docs" / "citations.md").read_text(encoding="utf-8")
-    assert bitwidth["url"] in docs_md
+    llms_full = (SITE_DIR / "llms-full.txt").read_text(encoding="utf-8")
+    for c in citations:
+        assert c["url"] in docs_md
+        assert c["url"] in llms_full
     for readme_name in ("README.md", "README.zh-CN.md", "README.ja.md", "README.fr.md"):
         text = (REPO_ROOT / readme_name).read_text(encoding="utf-8")
         assert re.search(r"(?m)^## Cited By", text), (
             f"{readme_name} missing '## Cited By' section"
         )
-        assert bitwidth["url"] in text, f"{readme_name} missing Bitwidth citation URL"
+        for c in citations:
+            assert c["url"] in text, f"{readme_name} missing {c['source']} citation URL"
 
 
 def test_model_pages_have_zero_malformed_p_values_and_calibrated_card2_headlines(
