@@ -17,6 +17,14 @@ dist/
 *.key
 *.pem
 *secret*
+kaggle.json
+
+# Kaggle CLI & Benchmarks local artifacts
+*.run.json
+*.task.json
+kaggle_results/
+example_task.py
+kaggle_benchmarks_reference.md
 
 # Local evaluation outputs, checkpoints & scratch logs
 ckpt_*
