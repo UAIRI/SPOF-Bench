@@ -1,16 +1,14 @@
 # SPOF-Bench
 
-[English](README.md) | **简体中文** | [日本語](README.ja.md) | [Français](README.fr.md)
+[English](README.md) | [Français](README.fr.md) | **简体中文** | [日本語](README.ja.md)
 
 [![官网](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)](https://spof-bench.uairi.org/)
-[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-UAIRI%2FSPOF--Bench-ffd21e?logo=huggingface&logoColor=000)](https://huggingface.co/datasets/UAIRI/SPOF-Bench)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25221039.svg)](https://doi.org/10.5281/zenodo.25221039)
+[![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)<br>
+[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-UAIRI%2FSPOF--Bench-ffd21e?logo=huggingface&logoColor=000)](https://huggingface.co/datasets/UAIRI/SPOF-Bench)
+[![Every Eval Ever](https://img.shields.io/badge/Every%20Eval%20Ever-EEE__datastore-10b981?logo=huggingface&logoColor=fff)](https://huggingface.co/datasets/evaleval/EEE_datastore)
 [![PyPI](https://img.shields.io/badge/PyPI-spof--bench-0284c7)](https://pypi.org/project/spof-bench/)
-[![机构](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](pyproject.toml)
 [![Inspect AI](https://img.shields.io/badge/Inspect%20AI-Compatible-a78bfa.svg)](src/spof_bench/inspect_adapter.py)
-[![决策型模型](https://img.shields.io/badge/Protocol-LLM%20%2B%20决策型模型-14b8a6.svg)](src/spof_bench/decision_model.py)
 
 SPOF-Bench 是由 [UAIRI](https://uairi.org/) 维护的运营决策评测基准，用于检验工具调用大模型智能体和单次前向决策型模型能否识别并管理隐蔽的单点故障（SPOF）。
 
@@ -20,6 +18,7 @@ SPOF-Bench 是由 [UAIRI](https://uairi.org/) 维护的运营决策评测基准�
 
 - 交互式榜单、模型报告、3D 拓扑实验室、试玩与案例回放：[spof-bench.uairi.org](https://spof-bench.uairi.org/)（[模型报告](https://spof-bench.uairi.org/models) · [中文官网](https://spof-bench.uairi.org/zh)）
 - Hugging Face 数据集（冻结题包、23 模型主榜与在线 Dataset Viewer）：[UAIRI/SPOF-Bench](https://huggingface.co/datasets/UAIRI/SPOF-Bench)（[UAIRI 组织主页](https://huggingface.co/UAIRI)）
+- Every Eval Ever 标准化评测主库（`data/spof-bench`，EvalEval Coalition 官方收录）：[evaleval/EEE_datastore](https://huggingface.co/datasets/evaleval/EEE_datastore)（[PR #285](https://huggingface.co/datasets/evaleval/EEE_datastore/discussions/285)）
 - 预印本与永久归档制品（Zenodo Concept DOI）：[10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
 - 评测协议与指标说明：[docs/protocol.md](docs/protocol.md)
 - 榜单提交流程指南：[docs/submission_guide.md](docs/submission_guide.md)
@@ -201,6 +200,20 @@ spof-bench-report diff \
   results/submissions/gemini-4-neon.submission.json \
   results/submissions/claude-opus-5.5.submission.json \
   results/submissions/qwen4-max.submission.json
+```
+
+### 一行查询标准化结果（Every Eval Ever）
+
+SPOF-Bench v0.7.0 同预算评测结果已被 EvalEval Coalition 官方收录至 [Every Eval Ever 主库（`evaleval/EEE_datastore`）](https://huggingface.co/datasets/evaleval/EEE_datastore)。可通过 Hugging Face `datasets` 或 DuckDB 一行直查扁平化 Parquet 预览表（完整 21 模型 v0.7.0 规范 JSON 记录位于 `data/spof-bench/`，最新 23 模型完整榜单与冻结题包镜像于 [UAIRI/SPOF-Bench](https://huggingface.co/datasets/UAIRI/SPOF-Bench)）：
+
+```python
+# Hugging Face datasets（100 行 Parquet 预览表）
+from datasets import load_dataset
+ds = load_dataset("evaleval/EEE_datastore", "spof-bench", split="sample")
+
+# DuckDB（免下载直查 hf:// Parquet 预览表）
+import duckdb
+duckdb.sql("SELECT model_id, CAST(score AS DOUBLE) AS net_gain_k FROM 'hf://datasets/evaleval/EEE_datastore/viewer_parquets/spof-bench/dataset.parquet' WHERE evaluation_name='spof-bench.core_v07.base64' AND metric_id='spof-bench.net_gain_usd_k' ORDER BY net_gain_k DESC").show()
 ```
 
 ---

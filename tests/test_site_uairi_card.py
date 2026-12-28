@@ -40,6 +40,7 @@ def test_uairi_strip_uses_semantic_containment_and_wrapping_pill() -> None:
     assert 'class="featured-case-box"' not in html
     # Quick Start, BibTeX, Overview+X-Ray hero, and UAIRI footer attribution preserved
     assert 'id="home-quickstart"' in html
+    assert 'id="home-eee-query"' in html
     assert 'id="home-bibtex"' in html
     assert 'id="hero-xray-card"' in html
     assert "https://uairi.org/" in html
