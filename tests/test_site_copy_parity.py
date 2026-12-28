@@ -1330,3 +1330,89 @@ new Function({bundle_json})();
     assert "Claude Opus 5.5 (…" not in chart_svg
     assert "Gemini 4 Neon (Me…" not in chart_svg
     assert "GPT-6.3-Astra (Me…" not in chart_svg
+
+
+def test_every_eval_ever_badge_links_and_queries_parity() -> None:
+    """All 4 READMEs, homepage EN/ZH, llms.txt, llms-full.txt, and i18n must sync Every Eval Ever links & queries."""
+    eee_url = "https://huggingface.co/datasets/evaleval/EEE_datastore"
+    eee_badge = "https://img.shields.io/badge/Every%20Eval%20Ever-EEE__datastore-10b981"
+    eee_parquet = "hf://datasets/evaleval/EEE_datastore/viewer_parquets/spof-bench/dataset.parquet"
+    datasets_call = (
+        'load_dataset("evaleval/EEE_datastore", "spof-bench", split="sample")'
+    )
+
+    for readme_path in README_FILES:
+        text = readme_path.read_text(encoding="utf-8")
+        assert eee_badge in text, f"{readme_path.name} missing Every Eval Ever badge"
+        assert eee_url in text, f"{readme_path.name} missing Every Eval Ever link"
+        assert datasets_call in text, (
+            f"{readme_path.name} missing verified datasets query"
+        )
+        assert eee_parquet in text, f"{readme_path.name} missing verified DuckDB query"
+        lang_line = text.splitlines()[2]
+        idx_en = lang_line.index("English")
+        idx_fr = lang_line.index("Français")
+        idx_zh = lang_line.index("简体中文")
+        idx_ja = lang_line.index("日本語")
+        assert idx_en < idx_fr < idx_zh < idx_ja, (
+            f"{readme_path.name} language order must be EN | FR | ZH | JA: {lang_line}"
+        )
+        for removed_badge in (
+            "img.shields.io/badge/By-UAIRI-",
+            "img.shields.io/badge/Python-3.11",
+            "img.shields.io/badge/Protocol-LLM",
+        ):
+            assert removed_badge not in text, (
+                f"{readme_path.name} still contains removed badge {removed_badge}"
+            )
+        badge_lines = text.splitlines()[4:11]
+        assert badge_lines[2].endswith("<br>"), (
+            f"{readme_path.name} must split badges into 2 rows after License: {badge_lines[2]}"
+        )
+        row1 = "\n".join(badge_lines[:3])
+        row2 = "\n".join(badge_lines[3:])
+        for tok in ("spof--bench.uairi.org", "zenodo.25221039", "License-MIT"):
+            assert tok in row1, f"{readme_path.name} row 1 missing {tok}"
+        for tok in (
+            "UAIRI%2FSPOF--Bench",
+            "Every%20Eval%20Ever",
+            "PyPI-spof--bench",
+            "Inspect%20AI",
+        ):
+            assert tok in row2, f"{readme_path.name} row 2 missing {tok}"
+
+    for home_rel in ("index.html", "zh/index.html"):
+        home_html = (SITE_DIR / home_rel).read_text(encoding="utf-8")
+        assert eee_url in home_html, f"site/{home_rel} missing Every Eval Ever link"
+        assert 'id="home-eee-query"' in home_html, (
+            f"site/{home_rel} missing #home-eee-query block"
+        )
+        assert datasets_call in home_html, (
+            f"site/{home_rel} missing verified datasets query"
+        )
+        assert eee_parquet in home_html, (
+            f"site/{home_rel} missing verified DuckDB query"
+        )
+
+    zh_home = (SITE_DIR / "zh" / "index.html").read_text(encoding="utf-8")
+    assert "已官方收录于 Every Eval Ever 主库" in zh_home
+    assert "已收录 · evaleval/EEE_datastore ↗" in zh_home
+
+    for page_name in (
+        "index.html",
+        "replays.html",
+        "play.html",
+        "methodology.html",
+        "submit.html",
+        "cited-by.html",
+        "404.html",
+    ):
+        page_html = (SITE_DIR / page_name).read_text(encoding="utf-8")
+        assert eee_url in page_html, (
+            f"site/{page_name} footer missing Every Eval Ever link"
+        )
+
+    assert eee_url in (SITE_DIR / "llms.txt").read_text(encoding="utf-8")
+    llms_full = LLMS_FULL_PATH.read_text(encoding="utf-8")
+    assert eee_url in llms_full
+    assert eee_parquet in llms_full

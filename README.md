@@ -1,16 +1,14 @@
 # SPOF-Bench
 
-**English** | [简体中文](https://github.com/UAIRI/SPOF-Bench/blob/main/README.zh-CN.md) | [日本語](https://github.com/UAIRI/SPOF-Bench/blob/main/README.ja.md) | [Français](https://github.com/UAIRI/SPOF-Bench/blob/main/README.fr.md)
+**English** | [Français](https://github.com/UAIRI/SPOF-Bench/blob/main/README.fr.md) | [简体中文](https://github.com/UAIRI/SPOF-Bench/blob/main/README.zh-CN.md) | [日本語](https://github.com/UAIRI/SPOF-Bench/blob/main/README.ja.md)
 
 [![Website](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)](https://spof-bench.uairi.org/)
-[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-UAIRI%2FSPOF--Bench-ffd21e?logo=huggingface&logoColor=000)](https://huggingface.co/datasets/UAIRI/SPOF-Bench)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25221039.svg)](https://doi.org/10.5281/zenodo.25221039)
+[![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](https://github.com/UAIRI/SPOF-Bench/blob/main/LICENSE)<br>
+[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-UAIRI%2FSPOF--Bench-ffd21e?logo=huggingface&logoColor=000)](https://huggingface.co/datasets/UAIRI/SPOF-Bench)
+[![Every Eval Ever](https://img.shields.io/badge/Every%20Eval%20Ever-EEE__datastore-10b981?logo=huggingface&logoColor=fff)](https://huggingface.co/datasets/evaleval/EEE_datastore)
 [![PyPI](https://img.shields.io/badge/PyPI-spof--bench-0284c7)](https://pypi.org/project/spof-bench/)
-[![Organization](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](https://github.com/UAIRI/SPOF-Bench/blob/main/LICENSE)
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://github.com/UAIRI/SPOF-Bench/blob/main/pyproject.toml)
 [![Inspect AI](https://img.shields.io/badge/Inspect%20AI-Compatible-a78bfa.svg)](https://github.com/UAIRI/SPOF-Bench/blob/main/src/spof_bench/inspect_adapter.py)
-[![Decision Models](https://img.shields.io/badge/Protocol-LLMs%20%2B%20Decision%20Models-14b8a6.svg)](https://github.com/UAIRI/SPOF-Bench/blob/main/src/spof_bench/decision_model.py)
 
 SPOF-Bench is an operational benchmark from [UAIRI](https://uairi.org/) for testing whether tool-calling LLM agents and single-pass decision models can uncover and manage hidden single points of failure.
 
@@ -20,6 +18,7 @@ This repository provides the frozen v0.7 benchmark packs, unified evaluation har
 
 - Interactive leaderboard, model reports, 3D Topology Lab, playable round, and case replays: [spof-bench.uairi.org](https://spof-bench.uairi.org/) ([Model Reports](https://spof-bench.uairi.org/models))
 - Hugging Face dataset (frozen packs, 23-model leaderboard & Dataset Viewer): [UAIRI/SPOF-Bench](https://huggingface.co/datasets/UAIRI/SPOF-Bench) ([UAIRI Org](https://huggingface.co/UAIRI))
+- Every Eval Ever standardized datastore (`data/spof-bench`, EvalEval Coalition): [evaleval/EEE_datastore](https://huggingface.co/datasets/evaleval/EEE_datastore) ([PR #285](https://huggingface.co/datasets/evaleval/EEE_datastore/discussions/285))
 - Preprint and archival artifact (Zenodo Concept DOI): [10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
 - Evaluation protocol and metrics: [docs/protocol.md](https://github.com/UAIRI/SPOF-Bench/blob/main/docs/protocol.md)
 - Leaderboard submission guide: [docs/submission_guide.md](https://github.com/UAIRI/SPOF-Bench/blob/main/docs/submission_guide.md)
@@ -201,6 +200,20 @@ spof-bench-report diff \
   results/submissions/gemini-4-neon.submission.json \
   results/submissions/claude-opus-5.5.submission.json \
   results/submissions/qwen4-max.submission.json
+```
+
+### Query Standardized Results (Every Eval Ever)
+
+SPOF-Bench v0.7.0 matched-budget results are indexed in the EvalEval Coalition's [Every Eval Ever Datastore (`evaleval/EEE_datastore`)](https://huggingface.co/datasets/evaleval/EEE_datastore). Query the flattened Parquet preview in one line with Hugging Face `datasets` or DuckDB (the full canonical 21-model v0.7.0 JSON records live under `data/spof-bench/`, while the latest 23-model leaderboard and frozen packs are mirrored in [UAIRI/SPOF-Bench](https://huggingface.co/datasets/UAIRI/SPOF-Bench)):
+
+```python
+# Hugging Face datasets (100-row Parquet preview)
+from datasets import load_dataset
+ds = load_dataset("evaleval/EEE_datastore", "spof-bench", split="sample")
+
+# DuckDB (zero-download SQL query over hf://)
+import duckdb
+duckdb.sql("SELECT model_id, CAST(score AS DOUBLE) AS net_gain_k FROM 'hf://datasets/evaleval/EEE_datastore/viewer_parquets/spof-bench/dataset.parquet' WHERE evaluation_name='spof-bench.core_v07.base64' AND metric_id='spof-bench.net_gain_usd_k' ORDER BY net_gain_k DESC").show()
 ```
 
 ---

@@ -12,6 +12,7 @@
   - Simplified Chinese Static Mirror (`zh-Hans`): `https://spof-bench.uairi.org/zh` · `/zh/models` · `/zh/models/<slug>` · `/zh/notes` · `/zh/notes/<slug>`
 - **Source Repository**: `https://github.com/UAIRI/SPOF-Bench`
 - **Hugging Face Dataset**: `https://huggingface.co/datasets/UAIRI/SPOF-Bench` (Organization: `https://huggingface.co/UAIRI`)
+- **Every Eval Ever Datastore**: `https://huggingface.co/datasets/evaleval/EEE_datastore` (EvalEval Coalition, merged via PR #285)
 - **Preprint & Archival Artifact (Zenodo Concept DOI)**: `https://doi.org/10.5281/zenodo.25221039`
 - **Contact**: `contact@uairi.org`
 - **Copyright**: © 2026 Universal Artificial Intelligence Research Institute, Inc.
@@ -224,6 +225,10 @@ spof-bench-verify \
 # Local summary & paired statistical comparison across saved runs
 spof-bench-report summary results/submissions/gemini-4-neon.submission.json results/submissions/claude-opus-5.5.submission.json
 spof-bench-report diff eval_out.json results/submissions/gemini-4-neon.submission.json
+
+# Query standardized Every Eval Ever records (datasets / DuckDB, 100-row Parquet preview; full 21-model v0.7.0 JSONs under data/spof-bench/)
+python -c "from datasets import load_dataset; ds = load_dataset('evaleval/EEE_datastore', 'spof-bench', split='sample'); print(len(ds))"
+python -c "import duckdb; duckdb.sql(\"SELECT model_id, CAST(score AS DOUBLE) AS net_gain_k FROM 'hf://datasets/evaleval/EEE_datastore/viewer_parquets/spof-bench/dataset.parquet' WHERE evaluation_name='spof-bench.core_v07.base64' AND metric_id='spof-bench.net_gain_usd_k' ORDER BY net_gain_k DESC\").show()"
 ```
 
 ### Frozen Pack SHA-256 Checksums (v0.7.x)

@@ -219,6 +219,12 @@
             </a>
             <a class="btn" href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer" title="预印本 PDF 与归档数据包（Zenodo 概念 DOI：10.5281/zenodo.25221039）" data-i18n-title="home.preprintTitle" data-i18n="home.cta.paperDoi">预印本 &amp; DOI ↗</a>
           </div>
+          <div class="hero-badges">
+            <a class="pill pill-green hero-eee-badge" href="https://huggingface.co/datasets/evaleval/EEE_datastore" target="_blank" rel="noopener noreferrer" title="SPOF-Bench v0.7.0 官方收录记录（EvalEval Coalition · Every Eval Ever PR #285）" data-i18n-title="home.eee.title">
+              <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"/></svg>
+              <span data-i18n="home.eee.badge">已官方收录于 Every Eval Ever 主库 (EEE_datastore) ↗</span>
+            </a>
+          </div>
         </div>
       </div>
 
@@ -691,6 +697,28 @@ inspect eval spof_bench/spofbench_mini_v07 --model openai/gpt-4o-mini</pre>
           </div>
         </div>
 
+        <div class="kumo-layer-card" style="margin-bottom:16px;">
+          <div class="kumo-layer-head">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="mono" style="color:var(--text-color-kumo-default);">Every Eval Ever</span>
+              <a class="pill pill-green" style="text-decoration:none;" href="https://huggingface.co/datasets/evaleval/EEE_datastore" target="_blank" rel="noopener noreferrer" data-i18n="home.eee.pill">已收录 · evaleval/EEE_datastore ↗</a>
+            </div>
+            <button type="button" class="btn btn-sm" data-copy-target="home-eee-query" data-i18n="copy.btn">复制</button>
+          </div>
+          <div class="kumo-layer-primary flush">
+            <pre id="home-eee-query" class="code-block" style="box-shadow:none;border-radius:0;"># Hugging Face datasets (100-row Parquet preview)
+from datasets import load_dataset
+ds = load_dataset("evaleval/EEE_datastore", "spof-bench", split="sample")
+
+# DuckDB (zero-download SQL query over hf://)
+import duckdb
+duckdb.sql("SELECT model_id, CAST(score AS DOUBLE) AS net_gain_k FROM 'hf://datasets/evaleval/EEE_datastore/viewer_parquets/spof-bench/dataset.parquet' WHERE evaluation_name='spof-bench.core_v07.base64' AND metric_id='spof-bench.net_gain_usd_k' ORDER BY net_gain_k DESC").show()</pre>
+          </div>
+          <div class="kumo-layer-foot">
+            <span data-i18n="home.eee.note">上述命令直查 100 行 Parquet 预览表；完整 21 模型 v0.7.0 规范 JSON 记录位于主库 data/spof-bench/。</span>
+          </div>
+        </div>
+
         <div class="kumo-layer-card">
           <div class="kumo-layer-head">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -755,6 +783,7 @@ inspect eval spof_bench/spofbench_mini_v07 --model openai/gpt-4o-mini</pre>
           <div class="footer-links">
             <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
             <a href="https://huggingface.co/datasets/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">Hugging Face ↗</a>
+            <a href="https://huggingface.co/datasets/evaleval/EEE_datastore" target="_blank" rel="noopener noreferrer">Every Eval Ever ↗</a>
             <a href="https://doi.org/10.5281/zenodo.25221039" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
             <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
             <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
