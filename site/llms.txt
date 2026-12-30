@@ -8,7 +8,7 @@
 - Hugging Face Dataset: https://huggingface.co/datasets/UAIRI/SPOF-Bench (Organization: https://huggingface.co/UAIRI)
 - Every Eval Ever Datastore (EvalEval Coalition): https://huggingface.co/datasets/evaleval/EEE_datastore
 - Preprint (arXiv:2612.46406, cs.CL / cs.AI): https://arxiv.org/abs/2612.46406 (DOI: https://doi.org/10.48550/arXiv.2612.46406)
-- Preprint & Archival Artifact (Zenodo Concept DOI): https://doi.org/10.5281/zenodo.25221039
+- Archival Artifact (Zenodo Concept DOI): https://doi.org/10.5281/zenodo.25221039
 - PyPI Package: https://pypi.org/project/spof-bench/ (`pip install spof-bench`)
 - Version: v0.7.5 (frozen v0.7.0 packs + v0.7.2 stress companion pack with deterministic offline replay)
 - Legacy Alias: `ForkBench` (historical name preserved only in frozen v0.7.x pack filenames `artifacts/forkbench_*.json`; canonical name is SPOF-Bench / `spof_bench`)

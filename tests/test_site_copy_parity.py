@@ -538,11 +538,21 @@ def test_zenodo_concept_doi_and_citation_parity() -> None:
         )
 
     en_zh_cta = _extract_i18n_values("home.cta.paperDoi")
-    assert len(en_zh_cta) == 2, f"Expected EN + ZH home.cta.paperDoi, got {en_zh_cta}"
+    assert en_zh_cta == ["Zenodo DOI ↗", "Zenodo 归档 ↗"], (
+        f"Expected EN + ZH home.cta.paperDoi labels, got {en_zh_cta}"
+    )
+    assert 'data-i18n="home.cta.paperDoi">Zenodo DOI ↗</a>' in index_html
+    zh_index_html = (SITE_DIR / "zh" / "index.html").read_text(encoding="utf-8")
+    assert 'data-i18n="home.cta.paperDoi">Zenodo 归档 ↗</a>' in zh_index_html
 
-    assert concept_url in (SITE_DIR / "llms.txt").read_text(encoding="utf-8")
+    llms_txt = (SITE_DIR / "llms.txt").read_text(encoding="utf-8")
+    assert concept_url in llms_txt
+    assert "Archival Artifact (Zenodo Concept DOI)" in llms_txt
+    assert "Preprint & Archival Artifact (Zenodo Concept DOI)" not in llms_txt
     llms_full = LLMS_FULL_PATH.read_text(encoding="utf-8")
     assert concept_url in llms_full
+    assert "Archival Artifact (Zenodo Concept DOI)" in llms_full
+    assert "Preprint & Archival Artifact (Zenodo Concept DOI)" not in llms_full
     assert f"doi          = {{{concept_doi}}}" in llms_full
 
 
@@ -1341,10 +1351,29 @@ def test_every_eval_ever_badge_links_and_queries_parity() -> None:
         'load_dataset("evaleval/EEE_datastore", "spof-bench", split="sample")'
     )
 
+    ongoing_update_copy = {
+        "README.md": (
+            "We will continue updating this leaderboard to cover newly released frontier models."
+        ),
+        "README.zh-CN.md": "我们将持续更新本榜单，以覆盖新发布的前沿模型。",
+        "README.fr.md": (
+            "Nous continuerons de mettre à jour ce classement afin d'y intégrer les nouveaux modèles de pointe dès leur sortie."
+        ),
+        "README.ja.md": (
+            "本リーダーボードは、新たに公開されるフロンティアモデルをカバーするため継続的に更新していきます。"
+        ),
+    }
+
     for readme_path in README_FILES:
         text = readme_path.read_text(encoding="utf-8")
         assert eee_badge in text, f"{readme_path.name} missing Every Eval Ever badge"
         assert eee_url in text, f"{readme_path.name} missing Every Eval Ever link"
+        assert "PR #285" not in text and "discussions/285" not in text, (
+            f"{readme_path.name} still contains PR #285 reference"
+        )
+        assert ongoing_update_copy[readme_path.name] in text, (
+            f"{readme_path.name} missing ongoing leaderboard update sentence"
+        )
         assert datasets_call in text, (
             f"{readme_path.name} missing verified datasets query"
         )
@@ -1389,6 +1418,9 @@ def test_every_eval_ever_badge_links_and_queries_parity() -> None:
     for home_rel in ("index.html", "zh/index.html"):
         home_html = (SITE_DIR / home_rel).read_text(encoding="utf-8")
         assert eee_url in home_html, f"site/{home_rel} missing Every Eval Ever link"
+        assert "PR #285" not in home_html, (
+            f"site/{home_rel} still contains PR #285 reference"
+        )
         assert 'id="home-eee-query"' in home_html, (
             f"site/{home_rel} missing #home-eee-query block"
         )
@@ -1398,6 +1430,9 @@ def test_every_eval_ever_badge_links_and_queries_parity() -> None:
         assert eee_parquet in home_html, (
             f"site/{home_rel} missing verified DuckDB query"
         )
+
+    i18n_src = I18N_JS_PATH.read_text(encoding="utf-8")
+    assert "PR #285" not in i18n_src, "site/assets/i18n.js still contains PR #285"
 
     zh_home = (SITE_DIR / "zh" / "index.html").read_text(encoding="utf-8")
     assert "已官方收录于 Every Eval Ever 主库" in zh_home
@@ -1420,6 +1455,7 @@ def test_every_eval_ever_badge_links_and_queries_parity() -> None:
     assert eee_url in (SITE_DIR / "llms.txt").read_text(encoding="utf-8")
     llms_full = LLMS_FULL_PATH.read_text(encoding="utf-8")
     assert eee_url in llms_full
+    assert "PR #285" not in llms_full, "site/llms-full.txt still contains PR #285"
     assert eee_parquet in llms_full
 
 

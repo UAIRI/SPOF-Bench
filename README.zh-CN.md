@@ -19,7 +19,7 @@ SPOF-Bench 是由 [UAIRI](https://uairi.org/) 维护的运营决策评测基准�
 
 - 交互式榜单、模型报告、3D 拓扑实验室、试玩与案例回放：[spof-bench.uairi.org](https://spof-bench.uairi.org/)（[模型报告](https://spof-bench.uairi.org/models) · [中文官网](https://spof-bench.uairi.org/zh)）
 - Hugging Face 数据集（冻结题包、23 模型主榜与在线 Dataset Viewer）：[UAIRI/SPOF-Bench](https://huggingface.co/datasets/UAIRI/SPOF-Bench)（[UAIRI 组织主页](https://huggingface.co/UAIRI)）
-- Every Eval Ever 标准化评测主库（`data/spof-bench`，EvalEval Coalition 官方收录）：[evaleval/EEE_datastore](https://huggingface.co/datasets/evaleval/EEE_datastore)（[PR #285](https://huggingface.co/datasets/evaleval/EEE_datastore/discussions/285)）
+- Every Eval Ever 标准化评测主库（`data/spof-bench`，EvalEval Coalition 官方收录）：[evaleval/EEE_datastore](https://huggingface.co/datasets/evaleval/EEE_datastore)
 - 预印本论文（arXiv，`cs.CL` / `cs.AI`）：[arXiv:2612.46406](https://arxiv.org/abs/2612.46406)（DOI：[10.48550/arXiv.2612.46406](https://doi.org/10.48550/arXiv.2612.46406)）
 - 永久归档制品（Zenodo Concept DOI）：[10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
 - 评测协议与指标说明：[docs/protocol.md](docs/protocol.md)
@@ -29,7 +29,7 @@ SPOF-Bench 是由 [UAIRI](https://uairi.org/) 维护的运营决策评测基准�
 
 ## 主榜概览
 
-主评测集 `Core v0.7.0 Base-64` 包含 64 局冻结配对考题，覆盖一层与两层依赖图，并包含无交接记录的冷接管场景。全部 23 个已验证模型（11 款工具调用大模型与 12 款 System-1 决策型模型）在相同的每期查档预算下评测（一层 4 次，两层 5 次），并全部通过误差为 `0.0000` 的确定性离线重放核验。
+主评测集 `Core v0.7.0 Base-64` 包含 64 局冻结配对考题，覆盖一层与两层依赖图，并包含无交接记录的冷接管场景。全部 23 个已验证模型（11 款工具调用大模型与 12 款 System-1 决策型模型）在相同的每期查档预算下评测（一层 4 次，两层 5 次），并全部通过误差为 `0.0000` 的确定性离线重放核验。我们将持续更新本榜单，以覆盖新发布的前沿模型。
 
 [![SPOF-Bench v0.7.0 Core Base-64 主榜](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 

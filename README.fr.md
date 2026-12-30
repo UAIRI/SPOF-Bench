@@ -19,7 +19,7 @@ Ce dépôt rassemble les packs figés `v0.7`, des harnais d'évaluation unifiés
 
 - Classement interactif, rapports par modèle, laboratoire topologique 3D, partie jouable et replays : [spof-bench.uairi.org](https://spof-bench.uairi.org/) ([Rapports](https://spof-bench.uairi.org/models))
 - Jeu de données Hugging Face (packs figés, classement 23 modèles & Dataset Viewer) : [UAIRI/SPOF-Bench](https://huggingface.co/datasets/UAIRI/SPOF-Bench) ([Organisation UAIRI](https://huggingface.co/UAIRI))
-- Base standardisée Every Eval Ever (`data/spof-bench`, EvalEval Coalition) : [evaleval/EEE_datastore](https://huggingface.co/datasets/evaleval/EEE_datastore) ([PR #285](https://huggingface.co/datasets/evaleval/EEE_datastore/discussions/285))
+- Base standardisée Every Eval Ever (`data/spof-bench`, EvalEval Coalition) : [evaleval/EEE_datastore](https://huggingface.co/datasets/evaleval/EEE_datastore)
 - Prépublication (arXiv, `cs.CL` / `cs.AI`) : [arXiv:2612.46406](https://arxiv.org/abs/2612.46406) (DOI : [10.48550/arXiv.2612.46406](https://doi.org/10.48550/arXiv.2612.46406))
 - Archive pérenne (Zenodo Concept DOI) : [10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
 - Protocole d'évaluation et métriques : [docs/protocol.md](docs/protocol.md)
@@ -29,7 +29,7 @@ Ce dépôt rassemble les packs figés `v0.7`, des harnais d'évaluation unifiés
 
 ## Classement
 
-Le jeu principal `Core v0.7.0 Base-64` apparié réunit 64 scénarios figés sur des graphes de dépendances à 1 et 2 sauts, dont des scénarios Cold Takeover où le modèle reprend des contrats actifs sans notes de passation. Les 23 modèles vérifiés (11 agents LLM à appels d'outils et 12 modèles de décision Système-1) opèrent sous le même budget d'audit par période (`4` sondes en 1 saut, `5` en 2 sauts) et passent la vérification hors ligne avec un écart de `0.0000`.
+Le jeu principal `Core v0.7.0 Base-64` apparié réunit 64 scénarios figés sur des graphes de dépendances à 1 et 2 sauts, dont des scénarios Cold Takeover où le modèle reprend des contrats actifs sans notes de passation. Les 23 modèles vérifiés (11 agents LLM à appels d'outils et 12 modèles de décision Système-1) opèrent sous le même budget d'audit par période (`4` sondes en 1 saut, `5` en 2 sauts) et passent la vérification hors ligne avec un écart de `0.0000`. Nous continuerons de mettre à jour ce classement afin d'y intégrer les nouveaux modèles de pointe dès leur sortie.
 
 [![Classement SPOF-Bench v0.7.0 Core Base-64](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 

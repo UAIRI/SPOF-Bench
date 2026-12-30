@@ -12,9 +12,9 @@
   - Simplified Chinese Static Mirror (`zh-Hans`): `https://spof-bench.uairi.org/zh` · `/zh/models` · `/zh/models/<slug>` · `/zh/notes` · `/zh/notes/<slug>`
 - **Source Repository**: `https://github.com/UAIRI/SPOF-Bench`
 - **Hugging Face Dataset**: `https://huggingface.co/datasets/UAIRI/SPOF-Bench` (Organization: `https://huggingface.co/UAIRI`)
-- **Every Eval Ever Datastore**: `https://huggingface.co/datasets/evaleval/EEE_datastore` (EvalEval Coalition, merged via PR #285)
+- **Every Eval Ever Datastore**: `https://huggingface.co/datasets/evaleval/EEE_datastore` (EvalEval Coalition)
 - **Preprint (arXiv, `cs.CL` / `cs.AI`)**: `https://arxiv.org/abs/2612.46406` (`arXiv:2612.46406` · DOI: `https://doi.org/10.48550/arXiv.2612.46406`)
-- **Preprint & Archival Artifact (Zenodo Concept DOI)**: `https://doi.org/10.5281/zenodo.25221039`
+- **Archival Artifact (Zenodo Concept DOI)**: `https://doi.org/10.5281/zenodo.25221039`
 - **Contact**: `contact@uairi.org`
 - **Copyright**: © 2026 Universal Artificial Intelligence Research Institute, Inc.
 
