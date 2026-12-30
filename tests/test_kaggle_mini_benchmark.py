@@ -793,6 +793,10 @@ def test_kaggle_script_conventions_and_cross_provider_tool_schemas(
 
     for fn in mod.SPOF_KBENCH_TOOLS:
         sig = inspect.signature(fn)
+        assert len(sig.parameters) > 0, (
+            f"{fn.__name__} must declare at least one parameter so function_to_openai_tool "
+            f"never omits `parameters` (rejected by xAI with 422)"
+        )
         for pname, param in sig.parameters.items():
             ann = param.annotation
             assert not isinstance(ann, str), f"{fn.__name__}({pname}) stringified"
@@ -803,6 +807,16 @@ def test_kaggle_script_conventions_and_cross_provider_tool_schemas(
             assert type(None) not in get_args(ann), (
                 f"{fn.__name__}({pname}) must not use | None (emits anyOf+null)"
             )
+            if get_origin(ann) is Literal:
+                assert len(get_args(ann)) > 1, (
+                    f"{fn.__name__}({pname}) must not use single-value Literal "
+                    f"(Pydantic v2 emits JSON Schema `const`)"
+                )
+
+    ledger_sig = inspect.signature(mod.query_ledger)
+    assert list(ledger_sig.parameters) == ["detail"]
+    assert ledger_sig.parameters["detail"].annotation is str
+    assert ledger_sig.parameters["detail"].default == "summary"
 
     # Verify CandidateDecisionEntry & submit_actions enum parity
     sub_sig = inspect.signature(mod.submit_actions)
@@ -828,8 +842,11 @@ def test_kaggle_script_conventions_and_cross_provider_tool_schemas(
 
 def test_kaggle_mini_end_to_end_exact_parity_with_native_runner(
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Running benchmarks/kaggle/spof_bench_mini.py must match native BenchmarkRunner on ALL 12 items."""
+    monkeypatch.delenv("SPOF_KAGGLE_N_JOBS", raising=False)
+    monkeypatch.delenv("SPOF_KAGGLE_ITEM_TIMEOUT_S", raising=False)
     llm = _ScriptedKaggleLLM(_deterministic_policy_handler, support_temperature=False)
     env = _install_fake_kbench(monkeypatch, llm)
     mod = _load_kaggle_script()
@@ -843,21 +860,28 @@ def test_kaggle_mini_end_to_end_exact_parity_with_native_runner(
     assert len(env["assertions"]) == 3
     assert all(a["passed"] for a in env["assertions"])
 
-    # Default cache OFF; subrun files removed only after full validation
+    # Default cache OFF; subrun files removed only after full validation; default n_jobs=2 / timeout=1200
     assert env["cache_enter_count"] == []
     assert env["removed_runs_calls"] == [12]
-    assert (
-        env["tasks"]["spof-bench-mini-item"].evaluate_calls[0]["remove_run_files"]
-        is False
-    )
+    eval_call0 = env["tasks"]["spof-bench-mini-item"].evaluate_calls[0]
+    assert eval_call0["remove_run_files"] is False
+    assert eval_call0["n_jobs"] == 2
+    assert eval_call0["timeout"] == 1200
 
-    # Native `system=` prompt passed; temperature=None when support_temperature=False; period isolation
+    # Summary log must report rejected tool calls and reprompts explicitly (0/0 clean baseline)
+    stdout = capsys.readouterr().out
+    assert "0 rejected tool calls, 0 reprompts," in stdout
+
+    # Native `system=` prompt passed; omit `temperature` when support_temperature=False; period isolation
     assert len(llm.calls) > 0
     assert all(
         isinstance(c["system"], str) and "Commercial Risk" in c["system"]
         for c in llm.calls
     )
-    assert all(c["kwargs"]["temperature"] is None for c in llm.calls)
+    assert all("temperature" not in c["kwargs"] for c in llm.calls)
+    assert all("reasoning" not in c["kwargs"] for c in llm.calls)
+    assert all("max_completion_tokens" not in c["kwargs"] for c in llm.calls)
+    assert all("max_output_tokens" not in c["kwargs"] for c in llm.calls)
     assert all(c["kwargs"]["seed"] == 0 for c in llm.calls)
     # Round-0 calls of each period must receive ONLY the single period overview user message
     round0_calls = [
@@ -1593,7 +1617,8 @@ def test_kaggle_partial_failure_assertion_timeout_redaction_and_cache_preservati
         )
 
     # 5. Protobuf Struct cache reload coerces int counters to integral floats (e.g. 96.0, 0.0):
-    # must PASS validation, while fractional (1.5) or negative (-1.0) floats must FAIL!
+    # must PASS validation (including optional diagnostic counters and missing optional keys),
+    # while fractional (1.5), negative (-1.0), None, NaN, inf, or bool values must FAIL!
     def _protobuf_struct_float_eval(**kwargs: Any) -> _FakeRuns:
         res = orig_eval(**kwargs)
         for r in res:
@@ -1602,6 +1627,8 @@ def test_kaggle_partial_failure_assertion_timeout_redaction_and_cache_preservati
                 "default_action_periods",
                 "prompt_tokens",
                 "completion_tokens",
+                "rejected_tool_calls",
+                "format_reprompts",
             ):
                 r.result[k] = float(r.result[k])
         return res
@@ -1611,6 +1638,43 @@ def test_kaggle_partial_failure_assertion_timeout_redaction_and_cache_preservati
         _ScriptedKaggleLLM(_deterministic_policy_handler)
     )
     assert isinstance(pb_run.result, tuple) and len(pb_run.result) == 2
+
+    def _missing_optional_diag_eval(**kwargs: Any) -> _FakeRuns:
+        res = orig_eval(**kwargs)
+        for r in res:
+            r.result.pop("rejected_tool_calls", None)
+            r.result.pop("format_reprompts", None)
+        return res
+
+    monkeypatch.setattr(sub_task, "evaluate", _missing_optional_diag_eval)
+    legacy_run = env["tasks"]["SPOF-Bench Mini"].run(
+        _ScriptedKaggleLLM(_deterministic_policy_handler)
+    )
+    assert isinstance(legacy_run.result, tuple) and len(legacy_run.result) == 2
+
+    for bad_key, bad_val in (
+        ("rejected_tool_calls", None),
+        ("rejected_tool_calls", float("nan")),
+        ("rejected_tool_calls", float("inf")),
+        ("rejected_tool_calls", 1.5),
+        ("format_reprompts", -1),
+        ("format_reprompts", True),
+    ):
+
+        def _bad_opt_eval(
+            *, _k: str = bad_key, _v: Any = bad_val, **kwargs: Any
+        ) -> _FakeRuns:
+            res = orig_eval(**kwargs)
+            res[0].result[_k] = _v
+            return res
+
+        monkeypatch.setattr(sub_task, "evaluate", _bad_opt_eval)
+        with pytest.raises(
+            RuntimeError, match="malformed optional diagnostic counters"
+        ):
+            env["tasks"]["SPOF-Bench Mini"].run(
+                _ScriptedKaggleLLM(_deterministic_policy_handler)
+            )
 
     def _fractional_counter_eval(**kwargs: Any) -> _FakeRuns:
         res = orig_eval(**kwargs)
@@ -1624,6 +1688,152 @@ def test_kaggle_partial_failure_assertion_timeout_redaction_and_cache_preservati
         )
 
 
+def test_kaggle_v2_temperature_query_ledger_telemetry_and_error_tail(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify v2 temperature=0 branch, query_ledger arg neutrality, non-zero telemetry log, and error tail."""
+    # Capture real kaggle_benchmarks schema helpers before _install_fake_kbench replaces sys.modules
+    try:
+        from kaggle_benchmarks.tools import functions as kb_functions
+    except ImportError:
+        kb_functions = None
+
+    monkeypatch.delenv("SPOF_KAGGLE_N_JOBS", raising=False)
+    monkeypatch.delenv("SPOF_KAGGLE_ITEM_TIMEOUT_S", raising=False)
+    llm_temp = _ScriptedKaggleLLM(
+        _deterministic_policy_handler, support_temperature=True
+    )
+    env = _install_fake_kbench(monkeypatch, llm_temp)
+    mod = _load_kaggle_script()
+    _ = capsys.readouterr()
+
+    # 1. support_temperature=True must send temperature=0, seed=0, and no reasoning/max_* overrides
+    assert len(llm_temp.calls) > 0
+    assert all(c["kwargs"]["temperature"] == 0 for c in llm_temp.calls)
+    assert all(c["kwargs"]["seed"] == 0 for c in llm_temp.calls)
+    assert all("reasoning" not in c["kwargs"] for c in llm_temp.calls)
+    assert all("max_completion_tokens" not in c["kwargs"] for c in llm_temp.calls)
+    assert all("max_output_tokens" not in c["kwargs"] for c in llm_temp.calls)
+
+    # 2. query_ledger with {}, {"detail": "summary"}, {"detail": "full"}, JSON str, and {"detail": 123}
+    # must all return identical read-only ledger output with rejected_tool_calls == 0 & replay_diff == 0.0
+    item0 = mod.MINI_BASE_ITEMS[0]
+    ledger_outputs: list[str] = []
+
+    def _query_ledger_variants_handler(
+        msgs: list[_FakeMessage], _tools: list[Any], _kwargs: dict[str, Any]
+    ) -> _FakeMessage:
+        tool_msgs = [
+            m for m in msgs if isinstance(m.content, _FakeToolInvocationResult)
+        ]
+        asst = _FakeActor(name="assistant", role="assistant")
+        if not tool_msgs:
+            return _FakeMessage(
+                sender=asst,
+                content="",
+                tool_calls=[
+                    _FakeToolInvocation(
+                        name="query_ledger", arguments={}, call_id="ql_0"
+                    ),
+                    _FakeToolInvocation(
+                        name="query_ledger",
+                        arguments={"detail": "summary"},
+                        call_id="ql_1",
+                    ),
+                    _FakeToolInvocation(
+                        name="query_ledger",
+                        arguments={"detail": "full"},
+                        call_id="ql_2",
+                    ),
+                    _FakeToolInvocation(
+                        name="query_ledger",
+                        arguments='{"detail": "full"}',
+                        call_id="ql_3",
+                    ),
+                    _FakeToolInvocation(
+                        name="query_ledger",
+                        arguments={"detail": 123},
+                        call_id="ql_4",
+                    ),
+                ],
+            )
+        if not ledger_outputs:
+            ledger_outputs.extend(str(m.content.output) for m in tool_msgs)
+        overview = json.loads(msgs[0].content)
+        decisions = [
+            {"contract_id": c["contract_id"], "decision": "reject"}
+            for c in overview.get("candidate_briefs", [])
+        ]
+        return _FakeMessage(
+            sender=asst,
+            content="",
+            tool_calls=[
+                _FakeToolInvocation(
+                    name="submit_actions",
+                    arguments={
+                        "next_posture": "strict",
+                        "candidate_decisions": decisions,
+                    },
+                    call_id="sub_0",
+                )
+            ],
+        )
+
+    ql_res = mod.run_mini_item_with_kbench(
+        _ScriptedKaggleLLM(_query_ledger_variants_handler, validate_wire=True), item0
+    )
+    assert len(ledger_outputs) == 5
+    assert len(set(ledger_outputs)) == 1
+    assert ql_res["rejected_tool_calls"] == 0
+    assert ql_res["replay_diff"] == 0.0
+
+    # 3. Non-zero rejected_tool_calls & format_reprompts must appear in summary stdout
+    sub_task = env["tasks"]["spof-bench-mini-item"]
+    orig_eval = sub_task.evaluate
+
+    def _nonzero_diag_eval(**kwargs: Any) -> _FakeRuns:
+        res = orig_eval(**kwargs)
+        res[0].result["rejected_tool_calls"] = 2.0
+        res[1].result["format_reprompts"] = 3.0
+        return res
+
+    monkeypatch.setattr(sub_task, "evaluate", _nonzero_diag_eval)
+    env["tasks"]["SPOF-Bench Mini"].run(
+        _ScriptedKaggleLLM(_deterministic_policy_handler)
+    )
+    summary_out = capsys.readouterr().out
+    assert "2 rejected tool calls, 3 reprompts," in summary_out
+
+    # 4. _summarize_error_message keeps final exception line from long tracebacks & redacts trailing-hyphen KGAT tokens
+    long_tb = (
+        "Traceback (most recent call last):\n"
+        + '  File "/Users/alice/tasks.py", line 174, in run\n    return self.func()\n'
+        * 5
+        + "openai.BadRequestError: Error code: 422 - missing field parameters (tok=KGAT_abcdef1234567890-)\n"
+    )
+    summarized = mod._summarize_error_message(long_tb)
+    assert summarized.startswith("openai.BadRequestError: Error code: 422")
+    assert "Traceback" not in summarized
+    assert "KGAT_abcdef1234567890" not in summarized
+    assert "[REDACTED_KAGGLE_TOKEN]" in summarized
+
+    # 5. Conditional real kaggle_benchmarks SDK schema verification when installed
+    if kb_functions is not None:
+        for fn in mod.SPOF_KBENCH_TOOLS:
+            oa = kb_functions.function_to_openai_tool(fn)
+            oa_json = json.dumps(oa)
+            assert '"parameters"' in oa_json
+            assert oa["function"]["parameters"]["properties"]
+            assert '"const"' not in oa_json
+            assert '"anyOf"' not in oa_json
+            ga_decl = kb_functions.function_to_genai_tool(fn)
+            assert ga_decl.parameters is not None
+            ga_json = json.dumps(ga_decl.model_dump(exclude_none=True))
+            assert '"const"' not in ga_json
+            assert '"anyOf"' not in ga_json
+
+
 def test_kaggle_bootstrap_pip_uv_fallback_and_env_parsing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1634,8 +1844,8 @@ def test_kaggle_bootstrap_pip_uv_fallback_and_env_parsing(
     _install_fake_kbench(monkeypatch, llm_boot)
     mod = _load_kaggle_script()
 
-    assert mod.EVAL_N_JOBS == 4
-    assert mod.ITEM_TIMEOUT_S == 900
+    assert mod.EVAL_N_JOBS == 2
+    assert mod.ITEM_TIMEOUT_S == 1200
 
     # 1. Missing spof_bench + pip missing + uv present -> uses uv pip install + invalidate_caches
     called_cmds: list[list[str]] = []
