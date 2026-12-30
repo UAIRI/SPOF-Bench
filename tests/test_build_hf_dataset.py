@@ -56,6 +56,13 @@ def test_build_hf_bundle_emits_valid_eval_yaml(tmp_path: Path) -> None:
     assert "https://huggingface.co/datasets/evaleval/EEE_datastore" in readme_text
     assert "Archival Artifact (Zenodo Concept DOI)" in readme_text
     assert "Preprint & Archival Artifact (Zenodo Concept DOI)" not in readme_text
+    bib_match = re.search(r"```bibtex\n(.*?)\n```", readme_text, flags=re.S)
+    assert bib_match is not None
+    bib_text = bib_match.group(1)
+    assert "author        = {Zidan Zhu}," in bib_text
+    assert "eprint        = {2612.46406}," in bib_text
+    assert "doi           = {10.48550/arXiv.2612.46406}," in bib_text
+    assert "10.5281/zenodo.25221039" not in bib_text
 
     # Org Card badges & deduplicated links parity
     assert "img.shields.io/badge/arXiv-2612.46406-b31b1b.svg" in org_card_text

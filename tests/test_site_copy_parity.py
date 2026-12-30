@@ -513,16 +513,11 @@ def test_zenodo_concept_doi_and_citation_parity() -> None:
         text = readme_path.read_text(encoding="utf-8")
         assert badge_url in text, f"{readme_path.name} missing Zenodo DOI badge"
         assert concept_url in text, f"{readme_path.name} missing Zenodo Concept DOI URL"
-        assert f"doi          = {{{concept_doi}}}" in text, (
-            f"{readme_path.name} BibTeX missing Zenodo Concept DOI"
-        )
 
     index_html = INDEX_HTML_PATH.read_text(encoding="utf-8")
-    submit_html = (SITE_DIR / "submit.html").read_text(encoding="utf-8")
     assert concept_url in index_html
     assert 'data-i18n="home.cta.paperDoi"' not in index_html
     assert 'class="placeholder-pill"' not in index_html
-    assert f"doi          = {{{concept_doi}}}" in submit_html
 
     for page_name in (
         "index.html",
@@ -567,7 +562,6 @@ def test_zenodo_concept_doi_and_citation_parity() -> None:
     assert concept_url in llms_full
     assert "Archival Artifact (Zenodo Concept DOI)" in llms_full
     assert "Preprint & Archival Artifact (Zenodo Concept DOI)" not in llms_full
-    assert f"doi          = {{{concept_doi}}}" in llms_full
 
 
 def test_no_shell_expanded_currency_in_model_copy() -> None:
@@ -1484,12 +1478,27 @@ def test_arxiv_preprint_links_and_citation_parity() -> None:
     assert arxiv_doi in citation_cff
     assert arxiv_url in citation_cff
 
+    canonical_bibtex = "\n".join(
+        [
+            "@misc{zhu2026spofbench,",
+            "  title         = {SPOF-Bench: Matched-Budget Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and System-1 Decision Models},",
+            "  author        = {Zidan Zhu},",
+            "  year          = {2026},",
+            f"  eprint        = {{{arxiv_id}}},",
+            "  archivePrefix = {arXiv},",
+            "  primaryClass  = {cs.CL},",
+            f"  doi           = {{{arxiv_doi}}},",
+            f"  url           = {{{arxiv_url}}}",
+            "}",
+        ]
+    )
+
     for readme_path in README_FILES:
         text = readme_path.read_text(encoding="utf-8")
         assert arxiv_url in text, f"{readme_path.name} missing arXiv URL"
         assert arxiv_doi in text, f"{readme_path.name} missing arXiv DOI"
-        assert f"eprint       = {{{arxiv_id}}}" in text, (
-            f"{readme_path.name} BibTeX missing arXiv eprint"
+        assert canonical_bibtex in text, (
+            f"{readme_path.name} BibTeX does not match canonical arXiv entry"
         )
 
     for home_rel in ("index.html", "zh/index.html"):
@@ -1500,18 +1509,8 @@ def test_arxiv_preprint_links_and_citation_parity() -> None:
             r'<pre id="home-bibtex"[^>]*>(.*?)</pre>', home_html, flags=re.S
         )
         assert bib_match is not None, f"site/{home_rel} missing #home-bibtex"
-        bib_text = bib_match.group(1)
-        assert re.search(rf"eprint\s*=\s*\{{{re.escape(arxiv_id)}\}}", bib_text), (
-            f"site/{home_rel} #home-bibtex missing arXiv eprint"
-        )
-        assert re.search(rf"doi\s*=\s*\{{{re.escape(arxiv_doi)}\}}", bib_text), (
-            f"site/{home_rel} #home-bibtex must cite arXiv DOI {arxiv_doi}"
-        )
-        assert f"url           = {{{arxiv_url}}}" in bib_text, (
-            f"site/{home_rel} #home-bibtex missing arXiv URL"
-        )
-        assert "10.5281/zenodo.25221039" not in bib_text, (
-            f"site/{home_rel} #home-bibtex should cite arXiv directly without Zenodo DOI"
+        assert bib_match.group(1) == canonical_bibtex, (
+            f"site/{home_rel} #home-bibtex does not match canonical arXiv entry"
         )
         assert f"DOI: {arxiv_doi} ↗" in home_html, (
             f"site/{home_rel} BibTeX header missing arXiv DOI pill"
@@ -1545,7 +1544,33 @@ def test_arxiv_preprint_links_and_citation_parity() -> None:
         page_html = (SITE_DIR / page_name).read_text(encoding="utf-8")
         assert arxiv_url in page_html, f"site/{page_name} footer missing arXiv link"
 
+    submit_html = (SITE_DIR / "submit.html").read_text(encoding="utf-8")
+    submit_bib = re.search(
+        r'<pre id="bibtex-block"[^>]*>(.*?)</pre>', submit_html, flags=re.S
+    )
+    assert submit_bib is not None and submit_bib.group(1) == canonical_bibtex, (
+        "site/submit.html #bibtex-block does not match canonical arXiv entry"
+    )
+
+    sample_model_json = _load_json(SITE_DIR / "data" / "models" / "gemini-4-neon.json")
+    assert sample_model_json["citations"]["bibtex"] == canonical_bibtex, (
+        "Model JSON BibTeX does not match canonical arXiv entry"
+    )
+    for model_rel in (
+        "models/gemini-4-neon.html",
+        "zh/models/gemini-4-neon.html",
+    ):
+        model_html = (SITE_DIR / model_rel).read_text(encoding="utf-8")
+        model_bib = re.search(
+            r'<pre id="cite-bibtex"[^>]*>(.*?)</pre>', model_html, flags=re.S
+        )
+        assert model_bib is not None and model_bib.group(1) == canonical_bibtex, (
+            f"site/{model_rel} #cite-bibtex does not match canonical arXiv entry"
+        )
+
     assert arxiv_url in (SITE_DIR / "llms.txt").read_text(encoding="utf-8")
     llms_full = LLMS_FULL_PATH.read_text(encoding="utf-8")
     assert arxiv_url in llms_full
-    assert f"eprint       = {{{arxiv_id}}}" in llms_full
+    assert canonical_bibtex in llms_full, (
+        "site/llms-full.txt BibTeX does not match canonical arXiv entry"
+    )

@@ -1806,17 +1806,14 @@ def build_model_citations(
     bibtex = "\n".join(
         [
             "@misc{zhu2026spofbench,",
-            "  title        = {SPOF-Bench: Matched-Budget Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and System-1 Decision Models},",
-            "  author       = {Zhu, Zidan},",
-            "  organization = {Universal Artificial Intelligence Research Institute Inc},",
-            "  year         = {2026},",
-            "  month        = dec,",
-            f"  eprint       = {{{ARXIV_ID}}},",
-            "  archivePrefix= {arXiv},",
-            "  primaryClass = {cs.CL},",
-            f"  doi          = {{{ZENODO_CONCEPT_DOI}}},",
-            f"  url          = {{{ARXIV_URL}}},",
-            f"  note         = {{arXiv:{ARXIV_ID} and Zenodo Concept DOI {ZENODO_CONCEPT_URL}; per-model verified Core Base-64 report for {label} (#{rank_overall}/{n_models}, {dv_str}) at {canonical_url}}}",
+            "  title         = {SPOF-Bench: Matched-Budget Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and System-1 Decision Models},",
+            "  author        = {Zidan Zhu},",
+            "  year          = {2026},",
+            f"  eprint        = {{{ARXIV_ID}}},",
+            "  archivePrefix = {arXiv},",
+            "  primaryClass  = {cs.CL},",
+            f"  doi           = {{{ARXIV_DOI}}},",
+            f"  url           = {{{ARXIV_URL}}}",
             "}",
         ]
     )
