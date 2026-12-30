@@ -1447,7 +1447,22 @@ def test_arxiv_preprint_links_and_citation_parity() -> None:
         assert arxiv_url in home_html, f"site/{home_rel} missing arXiv URL"
         assert f'name="citation_arxiv_id" content="{arxiv_id}"' in home_html
         assert f"eprint       = {{{arxiv_id}}}" in home_html
-        assert 'data-i18n="home.cta.arxiv"' in home_html
+        cta_match = re.search(
+            rf'(<a\b[^>]*\bclass="btn"[^>]*\bhref="{re.escape(arxiv_url)}"[^>]*>)(.*?)</a>',
+            home_html,
+            flags=re.S,
+        )
+        assert cta_match is not None, f"site/{home_rel} missing Hero arXiv CTA anchor"
+        cta_open, cta_inner = cta_match.group(1), cta_match.group(2)
+        assert 'data-i18n="home.cta.arxiv"' not in cta_open, (
+            f"site/{home_rel} must place data-i18n on inner <span> so i18n.js preserves <svg>"
+        )
+        assert '<svg viewBox="0 0 24 24"' in cta_inner, (
+            f"site/{home_rel} Hero arXiv CTA missing monochrome SVG icon"
+        )
+        assert '<span data-i18n="home.cta.arxiv">' in cta_inner, (
+            f'site/{home_rel} Hero arXiv CTA missing inner <span data-i18n="home.cta.arxiv">'
+        )
 
     for page_name in (
         "index.html",
