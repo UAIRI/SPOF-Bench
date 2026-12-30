@@ -804,15 +804,12 @@ def test_home_zh_localization_and_submit_html_guards() -> None:
     zh_home = (SITE_DIR / "zh" / "index.html").read_text(encoding="utf-8")
     submit_html = (SITE_DIR / "submit.html").read_text(encoding="utf-8")
 
-    assert 'data-i18n-title="home.preprintTitle"' in en_home
+    assert 'data-i18n-title="home.arxivTitle"' in en_home
     assert 'data-i18n="home.quickStart"' in en_home
     assert "spof-bench-dm --interactive" in en_home
 
-    assert (
-        'title="预印本 PDF 与归档数据包（Zenodo 概念 DOI：10.5281/zenodo.25221039）"'
-        in zh_home
-    )
-    assert 'data-i18n-title="home.preprintTitle"' in zh_home
+    assert 'title="arXiv 预印本论文（arXiv:2612.46406，cs.CL / cs.AI）"' in zh_home
+    assert 'data-i18n-title="home.arxivTitle"' in zh_home
     assert "spof-bench-dm --interactive" in zh_home
     assert ">规则策略 " in zh_home
     assert ">全部拒签 " in zh_home
