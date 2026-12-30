@@ -3,6 +3,7 @@
 [English](README.md) | [Français](README.fr.md) | **简体中文** | [日本語](README.ja.md)
 
 [![官网](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)](https://spof-bench.uairi.org/)
+[![arXiv](https://img.shields.io/badge/arXiv-2612.46406-b31b1b.svg)](https://arxiv.org/abs/2612.46406)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25221039.svg)](https://doi.org/10.5281/zenodo.25221039)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](LICENSE)<br>
 [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-UAIRI%2FSPOF--Bench-ffd21e?logo=huggingface&logoColor=000)](https://huggingface.co/datasets/UAIRI/SPOF-Bench)
@@ -19,7 +20,8 @@ SPOF-Bench 是由 [UAIRI](https://uairi.org/) 维护的运营决策评测基准�
 - 交互式榜单、模型报告、3D 拓扑实验室、试玩与案例回放：[spof-bench.uairi.org](https://spof-bench.uairi.org/)（[模型报告](https://spof-bench.uairi.org/models) · [中文官网](https://spof-bench.uairi.org/zh)）
 - Hugging Face 数据集（冻结题包、23 模型主榜与在线 Dataset Viewer）：[UAIRI/SPOF-Bench](https://huggingface.co/datasets/UAIRI/SPOF-Bench)（[UAIRI 组织主页](https://huggingface.co/UAIRI)）
 - Every Eval Ever 标准化评测主库（`data/spof-bench`，EvalEval Coalition 官方收录）：[evaleval/EEE_datastore](https://huggingface.co/datasets/evaleval/EEE_datastore)（[PR #285](https://huggingface.co/datasets/evaleval/EEE_datastore/discussions/285)）
-- 预印本与永久归档制品（Zenodo Concept DOI）：[10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
+- 预印本论文（arXiv，`cs.CL` / `cs.AI`）：[arXiv:2612.46406](https://arxiv.org/abs/2612.46406)（DOI：[10.48550/arXiv.2612.46406](https://doi.org/10.48550/arXiv.2612.46406)）
+- 永久归档制品（Zenodo Concept DOI）：[10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
 - 评测协议与指标说明：[docs/protocol.md](docs/protocol.md)
 - 榜单提交流程指南：[docs/submission_guide.md](docs/submission_guide.md)
 
@@ -277,14 +279,16 @@ SPOF-Bench/
 
 ```bibtex
 @misc{zhu2026spofbench,
-  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},
+  title        = {SPOF-Bench: Matched-Budget Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and System-1 Decision Models},
   author       = {Zhu, Zidan},
   organization = {Universal Artificial Intelligence Research Institute Inc},
-  publisher    = {Zenodo},
   year         = {2026},
   month        = dec,
+  eprint       = {2612.46406},
+  archivePrefix= {arXiv},
+  primaryClass = {cs.CL},
   doi          = {10.5281/zenodo.25221039},
-  url          = {https://doi.org/10.5281/zenodo.25221039},
-  note         = {Concept DOI (all versions); v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, deterministic replay suite, and interactive leaderboard at https://spof-bench.uairi.org/}
+  url          = {https://arxiv.org/abs/2612.46406},
+  note         = {arXiv:2612.46406 (DOI: 10.48550/arXiv.2612.46406) and Zenodo Concept DOI https://doi.org/10.5281/zenodo.25221039; v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, deterministic replay suite, and interactive leaderboard at https://spof-bench.uairi.org/}
 }
 ```

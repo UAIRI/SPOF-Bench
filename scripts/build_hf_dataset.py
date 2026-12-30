@@ -30,6 +30,10 @@ from spof_bench.privacy import scan_json_file
 SITE_DOMAIN = "https://spof-bench.uairi.org"
 GITHUB_REPO = "https://github.com/UAIRI/SPOF-Bench"
 HF_DATASET_ID = "UAIRI/SPOF-Bench"
+ARXIV_ID = "2612.46406"
+ARXIV_URL = f"https://arxiv.org/abs/{ARXIV_ID}"
+ARXIV_DOI = f"10.48550/arXiv.{ARXIV_ID}"
+ARXIV_DOI_URL = f"https://doi.org/{ARXIV_DOI}"
 ZENODO_CONCEPT_DOI = "10.5281/zenodo.25221039"
 ZENODO_CONCEPT_URL = f"https://doi.org/{ZENODO_CONCEPT_DOI}"
 RMB_PER_USD = 7.25
@@ -418,6 +422,7 @@ This Hugging Face dataset mirrors [GitHub `UAIRI/SPOF-Bench`]({GITHUB_REPO}) (`s
 
 - **Interactive Leaderboard, Model Reports, Case Replays & 60s Playable Round**: [spof-bench.uairi.org]({SITE_DOMAIN}/) ([Model Reports]({SITE_DOMAIN}/models) · [中文官网]({SITE_DOMAIN}/zh))
 - **Source Code, Inspect AI Adapter & Verifier**: [github.com/UAIRI/SPOF-Bench]({GITHUB_REPO}) · `pip install spof-bench`
+- **Preprint (arXiv, `cs.CL` / `cs.AI`)**: [arXiv:{ARXIV_ID}]({ARXIV_URL}) (DOI: [{ARXIV_DOI}]({ARXIV_DOI_URL}))
 - **Preprint & Archival Artifact (Zenodo Concept DOI)**: [{ZENODO_CONCEPT_DOI}]({ZENODO_CONCEPT_URL})
 
 ---
@@ -540,12 +545,14 @@ External coverage and citations ([spof-bench.uairi.org/cited-by]({SITE_DOMAIN}/c
   title        = {{SPOF-Bench: Matched-Budget Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and System-1 Decision Models}},
   author       = {{Zhu, Zidan}},
   organization = {{Universal Artificial Intelligence Research Institute Inc.}},
-  publisher    = {{Zenodo}},
   year         = {{2026}},
   month        = dec,
+  eprint       = {{{ARXIV_ID}}},
+  archivePrefix= {{arXiv}},
+  primaryClass = {{cs.CL}},
   doi          = {{{ZENODO_CONCEPT_DOI}}},
-  url          = {{{ZENODO_CONCEPT_URL}}},
-  note         = {{Concept DOI (all versions); v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, deterministic replay suite, and interactive leaderboard at {SITE_DOMAIN}/}}
+  url          = {{{ARXIV_URL}}},
+  note         = {{arXiv:{ARXIV_ID} (DOI: {ARXIV_DOI}) and Zenodo Concept DOI {ZENODO_CONCEPT_URL}; v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, deterministic replay suite, and interactive leaderboard at {SITE_DOMAIN}/}}
 }}
 ```
 """
@@ -740,6 +747,7 @@ An operational AI benchmark for detecting and managing hidden single points of f
 - **Hugging Face Dataset**: [`{HF_DATASET_ID}`](https://huggingface.co/datasets/{HF_DATASET_ID}) (4 frozen v0.7.x packs + {n_models}-model leaderboard + 12-model full-context ablation)
 - **Interactive Leaderboard & Model Reports**: [spof-bench.uairi.org]({SITE_DOMAIN}/) ([Model Reports]({SITE_DOMAIN}/models) · [Research Notes]({SITE_DOMAIN}/notes) · [中文官网]({SITE_DOMAIN}/zh))
 - **Source Code, Inspect AI Adapter & Verifier**: [github.com/UAIRI/SPOF-Bench]({GITHUB_REPO}) · `pip install spof-bench`
+- **Preprint (arXiv, `cs.CL` / `cs.AI`)**: [arXiv:{ARXIV_ID}]({ARXIV_URL}) (DOI: [{ARXIV_DOI}]({ARXIV_DOI_URL}))
 - **Preprint & Archival Artifact (Zenodo Concept DOI)**: [{ZENODO_CONCEPT_DOI}]({ZENODO_CONCEPT_URL})
 """
 

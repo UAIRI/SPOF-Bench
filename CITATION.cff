@@ -10,11 +10,34 @@ url: "https://spof-bench.uairi.org/"
 repository-code: "https://github.com/UAIRI/SPOF-Bench"
 identifiers:
   - type: doi
+    value: "10.48550/arXiv.2612.46406"
+    description: "arXiv preprint (arXiv:2612.46406, cs.CL / cs.AI)"
+  - type: other
+    value: "arXiv:2612.46406"
+    description: "Permanent arXiv identifier (https://arxiv.org/abs/2612.46406)"
+  - type: doi
     value: "10.5281/zenodo.25221039"
     description: "Zenodo Concept DOI (resolves to the latest archived version of SPOF-Bench)"
   - type: doi
     value: "10.5281/zenodo.25221040"
     description: "Zenodo v1 archival snapshot (SPOF-Bench v0.7.3 artifact bundle and preprint)"
+preferred-citation:
+  type: article
+  title: "SPOF-Bench: Matched-Budget Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and System-1 Decision Models"
+  authors:
+    - family-names: "Zhu"
+      given-names: "Zidan"
+      orcid: "https://orcid.org/0009-0000-6891-574X"
+      affiliation: "Universal Artificial Intelligence Research Institute Inc."
+  year: 2026
+  month: 12
+  doi: "10.48550/arXiv.2612.46406"
+  url: "https://arxiv.org/abs/2612.46406"
+  identifiers:
+    - type: other
+      value: "arXiv:2612.46406"
+    - type: doi
+      value: "10.5281/zenodo.25221039"
 authors:
   - family-names: "Zhu"
     given-names: "Zidan"

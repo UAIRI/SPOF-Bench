@@ -45,9 +45,14 @@ ORG_JSONLD: dict[str, Any] = {
         "https://huggingface.co/UAIRI",
         "https://huggingface.co/datasets/UAIRI/SPOF-Bench",
         "https://pypi.org/project/spof-bench/",
+        "https://arxiv.org/abs/2612.46406",
         "https://doi.org/10.5281/zenodo.25221039",
     ],
 }
+ARXIV_ID = "2612.46406"
+ARXIV_URL = f"https://arxiv.org/abs/{ARXIV_ID}"
+ARXIV_DOI = f"10.48550/arXiv.{ARXIV_ID}"
+ARXIV_DOI_URL = f"https://doi.org/{ARXIV_DOI}"
 ZENODO_CONCEPT_DOI = "10.5281/zenodo.25221039"
 ZENODO_CONCEPT_URL = f"https://doi.org/{ZENODO_CONCEPT_DOI}"
 RMB_PER_USD = 7.25
@@ -88,6 +93,7 @@ _ZH_ARIA_FALLBACKS: dict[str, str] = {
     "aria.noteThumb2": "快思考系统一与慢思考系统二路由对比示意图",
     "aria.noteThumb3": "诊断到行动的网络断裂示意图",
     "home.preprintTitle": "预印本 PDF 与归档数据包（Zenodo 概念 DOI：10.5281/zenodo.25221039）",
+    "home.arxivTitle": "arXiv 预印本论文（arXiv:2612.46406，cs.CL / cs.AI）",
     "home.quickStart": "快速开始",
 }
 
@@ -1793,22 +1799,24 @@ def build_model_citations(
             "| :--- | :--- | :---: | ---: | ---: | ---: | ---: | ---: |",
             f"| **{label}** | {proto_short} | #{rank_overall}/{n_models} | `{dv_str}` | `{sel_str}` | `{rec_str}` | `{d2_str}` / `{d3_str}` | `{cost_str}` |",
             "",
-            f"*Source: [UAIRI SPOF-Bench v0.7.0 ({label})]({canonical_url}) · Deterministic replay parity `0.0000` · DOI [`{ZENODO_CONCEPT_DOI}`]({ZENODO_CONCEPT_URL})*",
+            f"*Source: [UAIRI SPOF-Bench v0.7.0 ({label})]({canonical_url}) · Deterministic replay parity `0.0000` · [arXiv:{ARXIV_ID}]({ARXIV_URL}) · DOI [`{ZENODO_CONCEPT_DOI}`]({ZENODO_CONCEPT_URL})*",
         ]
     )
 
     bibtex = "\n".join(
         [
             "@misc{zhu2026spofbench,",
-            "  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},",
+            "  title        = {SPOF-Bench: Matched-Budget Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and System-1 Decision Models},",
             "  author       = {Zhu, Zidan},",
             "  organization = {Universal Artificial Intelligence Research Institute Inc},",
-            "  publisher    = {Zenodo},",
             "  year         = {2026},",
             "  month        = dec,",
+            f"  eprint       = {{{ARXIV_ID}}},",
+            "  archivePrefix= {arXiv},",
+            "  primaryClass = {cs.CL},",
             f"  doi          = {{{ZENODO_CONCEPT_DOI}}},",
-            f"  url          = {{{ZENODO_CONCEPT_URL}}},",
-            f"  note         = {{Per-model verified Core Base-64 report for {label} (#{rank_overall}/{n_models}, {dv_str}) at {canonical_url}}}",
+            f"  url          = {{{ARXIV_URL}}},",
+            f"  note         = {{arXiv:{ARXIV_ID} and Zenodo Concept DOI {ZENODO_CONCEPT_URL}; per-model verified Core Base-64 report for {label} (#{rank_overall}/{n_models}, {dv_str}) at {canonical_url}}}",
             "}",
         ]
     )
@@ -1988,6 +1996,7 @@ def _render_footer_html(*, lang: str = "en") -> str:
             <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
             <a href="https://huggingface.co/datasets/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">Hugging Face ↗</a>
             <a href="https://huggingface.co/datasets/evaleval/EEE_datastore" target="_blank" rel="noopener noreferrer">Every Eval Ever ↗</a>
+            <a href="{ARXIV_URL}" target="_blank" rel="noopener noreferrer">arXiv ↗</a>
             <a href="{ZENODO_CONCEPT_URL}" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
             <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
             <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>
