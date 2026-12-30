@@ -1365,13 +1365,18 @@ def test_every_eval_ever_badge_links_and_queries_parity() -> None:
             assert removed_badge not in text, (
                 f"{readme_path.name} still contains removed badge {removed_badge}"
             )
-        badge_lines = text.splitlines()[4:11]
-        assert badge_lines[2].endswith("<br>"), (
-            f"{readme_path.name} must split badges into 2 rows after License: {badge_lines[2]}"
+        badge_lines = text.splitlines()[4:12]
+        assert badge_lines[3].endswith("<br>"), (
+            f"{readme_path.name} must split badges into 2 rows after License: {badge_lines[3]}"
         )
-        row1 = "\n".join(badge_lines[:3])
-        row2 = "\n".join(badge_lines[3:])
-        for tok in ("spof--bench.uairi.org", "zenodo.25221039", "License-MIT"):
+        row1 = "\n".join(badge_lines[:4])
+        row2 = "\n".join(badge_lines[4:])
+        for tok in (
+            "spof--bench.uairi.org",
+            "arXiv-2612.46406",
+            "zenodo.25221039",
+            "License-MIT",
+        ):
             assert tok in row1, f"{readme_path.name} row 1 missing {tok}"
         for tok in (
             "UAIRI%2FSPOF--Bench",
@@ -1416,3 +1421,47 @@ def test_every_eval_ever_badge_links_and_queries_parity() -> None:
     llms_full = LLMS_FULL_PATH.read_text(encoding="utf-8")
     assert eee_url in llms_full
     assert eee_parquet in llms_full
+
+
+def test_arxiv_preprint_links_and_citation_parity() -> None:
+    """CITATION.cff, all 4 READMEs, EN/ZH site pages, model/note footers, and LLM docs must publish arXiv:2612.46406."""
+    arxiv_id = "2612.46406"
+    arxiv_url = f"https://arxiv.org/abs/{arxiv_id}"
+    arxiv_doi = f"10.48550/arXiv.{arxiv_id}"
+
+    citation_cff = (REPO_ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    assert f"arXiv:{arxiv_id}" in citation_cff
+    assert arxiv_doi in citation_cff
+    assert arxiv_url in citation_cff
+
+    for readme_path in README_FILES:
+        text = readme_path.read_text(encoding="utf-8")
+        assert arxiv_url in text, f"{readme_path.name} missing arXiv URL"
+        assert arxiv_doi in text, f"{readme_path.name} missing arXiv DOI"
+        assert f"eprint       = {{{arxiv_id}}}" in text, (
+            f"{readme_path.name} BibTeX missing arXiv eprint"
+        )
+
+    for home_rel in ("index.html", "zh/index.html"):
+        home_html = (SITE_DIR / home_rel).read_text(encoding="utf-8")
+        assert arxiv_url in home_html, f"site/{home_rel} missing arXiv URL"
+        assert f'name="citation_arxiv_id" content="{arxiv_id}"' in home_html
+        assert f"eprint       = {{{arxiv_id}}}" in home_html
+        assert 'data-i18n="home.cta.arxiv"' in home_html
+
+    for page_name in (
+        "index.html",
+        "replays.html",
+        "play.html",
+        "methodology.html",
+        "submit.html",
+        "cited-by.html",
+        "404.html",
+    ):
+        page_html = (SITE_DIR / page_name).read_text(encoding="utf-8")
+        assert arxiv_url in page_html, f"site/{page_name} footer missing arXiv link"
+
+    assert arxiv_url in (SITE_DIR / "llms.txt").read_text(encoding="utf-8")
+    llms_full = LLMS_FULL_PATH.read_text(encoding="utf-8")
+    assert arxiv_url in llms_full
+    assert f"eprint       = {{{arxiv_id}}}" in llms_full
