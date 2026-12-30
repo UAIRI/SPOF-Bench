@@ -522,7 +522,6 @@ def test_zenodo_concept_doi_and_citation_parity() -> None:
     assert concept_url in index_html
     assert 'data-i18n="home.cta.paperDoi"' not in index_html
     assert 'class="placeholder-pill"' not in index_html
-    assert f"doi          = {{{concept_doi}}}" in index_html
     assert f"doi          = {{{concept_doi}}}" in submit_html
 
     for page_name in (
@@ -1497,7 +1496,26 @@ def test_arxiv_preprint_links_and_citation_parity() -> None:
         home_html = (SITE_DIR / home_rel).read_text(encoding="utf-8")
         assert arxiv_url in home_html, f"site/{home_rel} missing arXiv URL"
         assert f'name="citation_arxiv_id" content="{arxiv_id}"' in home_html
-        assert f"eprint       = {{{arxiv_id}}}" in home_html
+        bib_match = re.search(
+            r'<pre id="home-bibtex"[^>]*>(.*?)</pre>', home_html, flags=re.S
+        )
+        assert bib_match is not None, f"site/{home_rel} missing #home-bibtex"
+        bib_text = bib_match.group(1)
+        assert re.search(rf"eprint\s*=\s*\{{{re.escape(arxiv_id)}\}}", bib_text), (
+            f"site/{home_rel} #home-bibtex missing arXiv eprint"
+        )
+        assert re.search(rf"doi\s*=\s*\{{{re.escape(arxiv_doi)}\}}", bib_text), (
+            f"site/{home_rel} #home-bibtex must cite arXiv DOI {arxiv_doi}"
+        )
+        assert f"url           = {{{arxiv_url}}}" in bib_text, (
+            f"site/{home_rel} #home-bibtex missing arXiv URL"
+        )
+        assert "10.5281/zenodo.25221039" not in bib_text, (
+            f"site/{home_rel} #home-bibtex should cite arXiv directly without Zenodo DOI"
+        )
+        assert f"DOI: {arxiv_doi} ↗" in home_html, (
+            f"site/{home_rel} BibTeX header missing arXiv DOI pill"
+        )
         cta_match = re.search(
             rf'(<a\b[^>]*\bclass="btn"[^>]*\bhref="{re.escape(arxiv_url)}"[^>]*>)(.*?)</a>',
             home_html,
