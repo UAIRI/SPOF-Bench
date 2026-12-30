@@ -199,8 +199,8 @@ EXPECTED_MINI_PACK_HASH = (
 RUNOFF_SAMPLES = 1500
 MAX_TOOL_ROUNDS = 12
 REPLAY_TOLERANCE = 1e-4
-EVAL_N_JOBS = _parse_int_env("SPOF_KAGGLE_N_JOBS", 4, minimum=1)
-ITEM_TIMEOUT_S = _parse_int_env("SPOF_KAGGLE_ITEM_TIMEOUT_S", 900, minimum=60)
+EVAL_N_JOBS = _parse_int_env("SPOF_KAGGLE_N_JOBS", 2, minimum=1)
+ITEM_TIMEOUT_S = _parse_int_env("SPOF_KAGGLE_ITEM_TIMEOUT_S", 1200, minimum=60)
 ENABLE_ITEM_CACHE = _parse_bool_env("SPOF_KAGGLE_ENABLE_CACHE", default=False)
 
 # Model Proxy injects an infrastructure 'signature' field into tool arguments for some
@@ -243,6 +243,10 @@ ITEMS_DF = pd.DataFrame(
 #    enforce the 3-value decision enum without empty-properties OBJECT or `anyOf`+`null` errors.
 #    Entries translate 1:1 into canonical `ActionBundle.candidate_decisions` (dict fallback
 #    also accepted) and are verified at 0.0000 deterministic replay parity.
+# 3. `query_ledger` declares an optional `detail: str = "summary"` parameter (ignored by
+#    `PeriodTurnController`) so `function_to_openai_tool` emits a non-empty `parameters` object
+#    without triggering xAI's 422 missing-`parameters` error (omitted for zero-arg functions),
+#    GPT-5.5's empty-`properties` error, or Pydantic v2's `const` keyword from single-value `Literal`.
 
 
 class CandidateDecisionEntry(BaseModel):
@@ -261,8 +265,12 @@ def probe_document(doc_id: str) -> str:
     raise RuntimeError("Tool execution is handled by SPOF-Bench PeriodTurnController.")
 
 
-def query_ledger() -> str:
-    """Return exact read-only portfolio financial summary and vendor exposure counts."""
+def query_ledger(detail: str = "summary") -> str:
+    """Return exact read-only portfolio financial summary and vendor exposure counts.
+
+    Args:
+        detail: Optional view label; only the default 'summary' view exists.
+    """
     raise RuntimeError("Tool execution is handled by SPOF-Bench PeriodTurnController.")
 
 
@@ -602,10 +610,9 @@ def _run_period_turn_kbench(
 ) -> None:
     """Drive one SPOF-Bench period inside an isolated kbench chat with exact tool parity."""
     overview_json = str(turn.messages[1]["content"])
-    respond_kwargs: dict[str, Any] = {
-        "seed": 0,
-        "temperature": 0 if getattr(llm, "support_temperature", False) else None,
-    }
+    respond_kwargs: dict[str, Any] = {"seed": 0}
+    if getattr(llm, "support_temperature", False):
+        respond_kwargs["temperature"] = 0
     used_call_ids: set[str] = set()
 
     # Pass `system=sys_prompt` to `llm.respond(...)` rather than `chats.new(system_instructions=...)`
@@ -876,6 +883,13 @@ def _validate_completed_item_runs(
         ):
             problems.append(f"{item_id}: malformed integer telemetry counters")
             continue
+        if not all(
+            _is_non_neg_int(raw_result[k])
+            for k in ("rejected_tool_calls", "format_reprompts")
+            if k in raw_result
+        ):
+            problems.append(f"{item_id}: malformed optional diagnostic counters")
+            continue
 
         valid_by_id[item_id] = dict(raw_result)
 
@@ -894,13 +908,23 @@ def _cleanup_subrun_files(runs: Any) -> None:
         pass
 
 
-_KAGGLE_TOKEN_RE = re.compile(r"\bKGAT_[A-Za-z0-9_-]{8,}\b")
+_KAGGLE_TOKEN_RE = re.compile(
+    r"(?<![A-Za-z0-9_-])KGAT_[A-Za-z0-9_-]{8,}(?![A-Za-z0-9_-])"
+)
 
 
 def _sanitize_kaggle_log_text(text: str) -> str:
     """Redact Kaggle API tokens, generic secrets, and local filesystem paths."""
     redacted = _KAGGLE_TOKEN_RE.sub("[REDACTED_KAGGLE_TOKEN]", str(text))
     return sanitize_text(redacted)
+
+
+def _summarize_error_message(raw_err: Any, *, max_chars: int = 200) -> str:
+    """Sanitize an error/traceback and keep the final exception line instead of frame headers."""
+    sanitized = _sanitize_kaggle_log_text(str(raw_err))
+    lines = [line.strip() for line in sanitized.splitlines() if line.strip()]
+    summary = lines[-1] if lines else sanitized.strip()
+    return summary[:max_chars]
 
 
 def _safe_model_label(llm: Any) -> str:
@@ -956,15 +980,30 @@ def spof_bench_mini(llm) -> tuple[float, float]:
     with contextlib.ExitStack() as stack:
         if ENABLE_ITEM_CACHE:
             stack.enter_context(kbench.client.enable_cache())
-        runs = spof_bench_mini_item.evaluate(
-            llm=[llm],
-            evaluation_data=ITEMS_DF,
-            n_jobs=EVAL_N_JOBS,
-            timeout=ITEM_TIMEOUT_S,
-            max_attempts=1,
-            on_failure="continue",
-            remove_run_files=False,
-        )
+        try:
+            runs = spof_bench_mini_item.evaluate(
+                llm=[llm],
+                evaluation_data=ITEMS_DF,
+                n_jobs=EVAL_N_JOBS,
+                timeout=ITEM_TIMEOUT_S,
+                max_attempts=1,
+                on_failure="continue",
+                remove_run_files=False,
+            )
+        except BaseException:
+            if not ENABLE_ITEM_CACHE:
+                try:
+                    contexts_mod = getattr(kbench, "contexts", None)
+                    ctx = (
+                        contexts_mod.get_current() if contexts_mod is not None else None
+                    )
+                    parent_run = getattr(ctx, "run", None)
+                    subruns = getattr(parent_run, "subruns", None)
+                    if subruns:
+                        _cleanup_subrun_files(subruns)
+                except Exception:
+                    pass
+            raise
 
     completed = runs.completed_runs
     errored = runs.errored_runs
@@ -999,9 +1038,7 @@ def spof_bench_mini(llm) -> tuple[float, float]:
         for r in errored:
             params = getattr(r, "params", None)
             pid = params.get("item_id") if isinstance(params, dict) else "unknown_item"
-            safe_err = _sanitize_kaggle_log_text(str(getattr(r, "error_message", "")))[
-                :200
-            ]
+            safe_err = _summarize_error_message(getattr(r, "error_message", ""))
             err_lines.append(f"  - errored[{pid}]: {safe_err}")
         raise RuntimeError(
             f"SPOF-Bench v0.7.0 Mini Base incomplete ({len(item_results)}/{len(ITEMS_DF)} valid):\n"
@@ -1014,6 +1051,8 @@ def spof_bench_mini(llm) -> tuple[float, float]:
     max_replay_diff = max(float(r["replay_diff"]) for r in item_results)
     total_probes = sum(int(r["probes_used"]) for r in item_results)
     total_defaults = sum(int(r["default_action_periods"]) for r in item_results)
+    total_rejected = sum(int(r.get("rejected_tool_calls", 0)) for r in item_results)
+    total_reprompts = sum(int(r.get("format_reprompts", 0)) for r in item_results)
     total_tokens = sum(
         int(r["prompt_tokens"]) + int(r["completion_tokens"]) for r in item_results
     )
@@ -1059,6 +1098,7 @@ def spof_bench_mini(llm) -> tuple[float, float]:
                 f"({agg['deg_hand']}/{agg['deg_opp']})",
                 f"Safe-Single Capture:   {_fmt_opt_pct(agg['safe_single_capture_rate'])}",
                 f"Usage / Defaults:      {total_probes} probes, {total_defaults} default periods, "
+                f"{total_rejected} rejected tool calls, {total_reprompts} reprompts, "
                 f"{total_tokens / 1e6:.2f}M tokens",
                 f"Replay Verification:   PASS (max diff = {max_replay_diff:.6f} <= {REPLAY_TOLERANCE:g})",
                 "Mini Base-12 Refs:     FullRef (Full-Graph) +$509.7k | FairRef (Rule Bot) +$145.1k | Do-Nothing -$295.0k",

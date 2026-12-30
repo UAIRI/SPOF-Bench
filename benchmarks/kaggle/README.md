@@ -38,7 +38,7 @@ Because Mini Base-12 averages 12 games instead of 64, standard errors are wider 
 
 `forkbench_mini_v0.7.json` is a public frozen v0.7.0 pack bundled in `spof-bench` on PyPI and GitHub, with no private held-out split yet. Treat results here as public-split scores pinned to SHA-256 `b9cf9a011101c9d0a79c98b1d5e4423daadf5f4e89a42f465b12789d2109312f`.
 
-The `submit_actions` schema differs slightly from the standalone CLI. To avoid empty-object and nullable-union schema errors across OpenAI-compatible and Google GenAI endpoints behind Kaggle's Model Proxy, `candidate_decisions` takes a typed list of `{contract_id, decision}` entries (`CandidateDecisionEntry`) instead of a free-form string map, and optional list or string parameters default to `[]` or `""` instead of `null` (an empty `notebook_update` leaves the rolling notebook unchanged). Each call maps 1:1 into canonical `ActionBundle` decisions (plain dicts are also accepted as a fallback) and passes the same `0.0000` replay check.
+The tool schemas differ slightly from the standalone CLI for cross-provider Model Proxy compatibility. In `submit_actions`, `candidate_decisions` takes a typed list of `{contract_id, decision}` entries (`CandidateDecisionEntry`) instead of a free-form string map, and optional list or string parameters default to `[]` or `""` instead of `null` (an empty `notebook_update` leaves the rolling notebook unchanged). Similarly, `query_ledger` declares an optional `detail: str = "summary"` parameter (ignored at runtime; only the single read-only summary view exists) so `kaggle-benchmarks` emits a non-empty `parameters` object without triggering xAI's missing-`parameters` 422, GPT-5.5's empty-`properties` 400, or Pydantic v2's `const` keyword on Google OpenAPI. Each `submit_actions` call maps 1:1 into canonical `ActionBundle` decisions (plain dicts are also accepted as a fallback), and every scenario passes the same `0.0000` replay check.
 
 ## Running locally and pushing to Kaggle
 
@@ -75,7 +75,7 @@ kaggle b t run spof-bench-mini -m gemini-3.8-flash --wait
 kaggle b t status spof-bench-mini
 ```
 
-Repeat `-m` for multiple models (do not space-separate). To inspect logs, download run artifacts, or publish the task once verified:
+Run models one at a time with `--wait` rather than passing multiple `-m` flags concurrently so parallel Kaggle containers do not compete for the `$10/day` Model Proxy reservation pool. To inspect logs, download run artifacts, or publish the task once verified:
 
 ```bash
 kaggle b t log spof-bench-mini -m gemini-3.8-flash
@@ -85,8 +85,8 @@ kaggle b t publish spof-bench-mini
 
 ### Environment variables
 
-- `SPOF_KAGGLE_N_JOBS` (default `4`): parallel scenario workers passed to `evaluate()`.
-- `SPOF_KAGGLE_ITEM_TIMEOUT_S` (default `900`, min `60`): per-scenario timeout in seconds, sized for slower reasoning models over 8 sequential periods.
+- `SPOF_KAGGLE_N_JOBS` (default `2`): parallel scenario workers passed to `evaluate()` (keeps `joblib` thread timeouts active while halving simultaneous Model Proxy cost reservations compared to `4`).
+- `SPOF_KAGGLE_ITEM_TIMEOUT_S` (default `1200`, min `60`): per-scenario timeout in seconds, sized for slower reasoning models over 8 sequential periods.
 - `SPOF_KAGGLE_ENABLE_CACHE` (default `0`): set to `1` during local development to enable `kbench.client.enable_cache()` and keep completed subrun `.run.json` files after a partial failure so retries do not spend Model Proxy quota twice. Leave off (`0`) for fresh runs.
 
 ## Links
