@@ -19,7 +19,7 @@ SPOF-Bench は、[UAIRI](https://uairi.org/) が保守する運用意思決定�
 
 - インタラクティブ・リーダーボード、モデル別レポート、3D トポロジーラボ、体験版、リプレイ解析：[spof-bench.uairi.org](https://spof-bench.uairi.org/)（[モデル別レポート](https://spof-bench.uairi.org/models)）
 - Hugging Face データセット（凍結パック・23 モデル結果・Dataset Viewer）：[UAIRI/SPOF-Bench](https://huggingface.co/datasets/UAIRI/SPOF-Bench)（[UAIRI Org](https://huggingface.co/UAIRI)）
-- Every Eval Ever 標準評価データストア（`data/spof-bench`・EvalEval Coalition 収録）：[evaleval/EEE_datastore](https://huggingface.co/datasets/evaleval/EEE_datastore)（[PR #285](https://huggingface.co/datasets/evaleval/EEE_datastore/discussions/285)）
+- Every Eval Ever 標準評価データストア（`data/spof-bench`・EvalEval Coalition 収録）：[evaleval/EEE_datastore](https://huggingface.co/datasets/evaleval/EEE_datastore)
 - プレプリント論文（arXiv, `cs.CL` / `cs.AI`）：[arXiv:2612.46406](https://arxiv.org/abs/2612.46406)（DOI：[10.48550/arXiv.2612.46406](https://doi.org/10.48550/arXiv.2612.46406)）
 - 永久アーカイブ（Zenodo Concept DOI）：[10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
 - 評価プロトコルと指標定義：[docs/protocol.md](docs/protocol.md)
@@ -29,7 +29,7 @@ SPOF-Bench は、[UAIRI](https://uairi.org/) が保守する運用意思決定�
 
 ## リーダーボード
 
-主要トラック `Core v0.7.0 Base-64` は、1-hop と 2-hop の依存グラフにわたる 64 問の凍結ペア問題で構成され、引き継ぎ情報なしで既存契約を引き継ぐ Cold Takeover も含みます。検証済み 23 モデル（ツール呼び出し型 LLM 11 機種、System-1 意思決定モデル 12 機種）はすべて同一の調査予算（1-hop 4 回、2-hop 5 回）で評価され、誤差 `0.0000` のオフライン・リプレイ検証を通過しています。
+主要トラック `Core v0.7.0 Base-64` は、1-hop と 2-hop の依存グラフにわたる 64 問の凍結ペア問題で構成され、引き継ぎ情報なしで既存契約を引き継ぐ Cold Takeover も含みます。検証済み 23 モデル（ツール呼び出し型 LLM 11 機種、System-1 意思決定モデル 12 機種）はすべて同一の調査予算（1-hop 4 回、2-hop 5 回）で評価され、誤差 `0.0000` のオフライン・リプレイ検証を通過しています。本リーダーボードは、新たに公開されるフロンティアモデルをカバーするため継続的に更新していきます。
 
 [![SPOF-Bench v0.7.0 Core Base-64 リーダーボード](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 

@@ -19,7 +19,7 @@ This repository provides the frozen v0.7 benchmark packs, unified evaluation har
 
 - Interactive leaderboard, model reports, 3D Topology Lab, playable round, and case replays: [spof-bench.uairi.org](https://spof-bench.uairi.org/) ([Model Reports](https://spof-bench.uairi.org/models))
 - Hugging Face dataset (frozen packs, 23-model leaderboard & Dataset Viewer): [UAIRI/SPOF-Bench](https://huggingface.co/datasets/UAIRI/SPOF-Bench) ([UAIRI Org](https://huggingface.co/UAIRI))
-- Every Eval Ever standardized datastore (`data/spof-bench`, EvalEval Coalition): [evaleval/EEE_datastore](https://huggingface.co/datasets/evaleval/EEE_datastore) ([PR #285](https://huggingface.co/datasets/evaleval/EEE_datastore/discussions/285))
+- Every Eval Ever standardized datastore (`data/spof-bench`, EvalEval Coalition): [evaleval/EEE_datastore](https://huggingface.co/datasets/evaleval/EEE_datastore)
 - Preprint (arXiv, `cs.CL` / `cs.AI`): [arXiv:2612.46406](https://arxiv.org/abs/2612.46406) (DOI: [10.48550/arXiv.2612.46406](https://doi.org/10.48550/arXiv.2612.46406))
 - Archival artifact bundle (Zenodo Concept DOI): [10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
 - Evaluation protocol and metrics: [docs/protocol.md](https://github.com/UAIRI/SPOF-Bench/blob/main/docs/protocol.md)
@@ -29,7 +29,7 @@ This repository provides the frozen v0.7 benchmark packs, unified evaluation har
 
 ## Leaderboard
 
-The primary `Core v0.7.0 Base-64` split pairs 64 frozen games across 1-hop and 2-hop dependency graphs, including Cold Takeover scenarios where models inherit active contracts with no handoff notes. All 23 verified models (11 tool-calling LLMs and 12 System-1 decision models) run under the same per-round probing budget (`4` checks on 1-hop, `5` on 2-hop) and pass exact `0.0000` offline replay verification.
+The primary `Core v0.7.0 Base-64` split pairs 64 frozen games across 1-hop and 2-hop dependency graphs, including Cold Takeover scenarios where models inherit active contracts with no handoff notes. All 23 verified models (11 tool-calling LLMs and 12 System-1 decision models) run under the same per-round probing budget (`4` checks on 1-hop, `5` on 2-hop) and pass exact `0.0000` offline replay verification. We will continue updating this leaderboard to cover newly released frontier models.
 
 [![SPOF-Bench v0.7.0 Core Base-64 Leaderboard](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
