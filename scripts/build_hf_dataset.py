@@ -547,17 +547,14 @@ External coverage and citations ([spof-bench.uairi.org/cited-by]({SITE_DOMAIN}/c
 
 ```bibtex
 @misc{{zhu2026spofbench,
-  title        = {{SPOF-Bench: Matched-Budget Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and System-1 Decision Models}},
-  author       = {{Zhu, Zidan}},
-  organization = {{Universal Artificial Intelligence Research Institute Inc.}},
-  year         = {{2026}},
-  month        = dec,
-  eprint       = {{{ARXIV_ID}}},
-  archivePrefix= {{arXiv}},
-  primaryClass = {{cs.CL}},
-  doi          = {{{ZENODO_CONCEPT_DOI}}},
-  url          = {{{ARXIV_URL}}},
-  note         = {{arXiv:{ARXIV_ID} (DOI: {ARXIV_DOI}) and Zenodo Concept DOI {ZENODO_CONCEPT_URL}; v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, deterministic replay suite, and interactive leaderboard at {SITE_DOMAIN}/}}
+  title         = {{SPOF-Bench: Matched-Budget Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and System-1 Decision Models}},
+  author        = {{Zidan Zhu}},
+  year          = {{2026}},
+  eprint        = {{{ARXIV_ID}}},
+  archivePrefix = {{arXiv}},
+  primaryClass  = {{cs.CL}},
+  doi           = {{{ARXIV_DOI}}},
+  url           = {{{ARXIV_URL}}}
 }}
 ```
 """

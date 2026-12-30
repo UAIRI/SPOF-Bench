@@ -279,16 +279,13 @@ SPOF-Bench を引用している外部記事・論文・資料一覧（[spof-ben
 
 ```bibtex
 @misc{zhu2026spofbench,
-  title        = {SPOF-Bench: Matched-Budget Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and System-1 Decision Models},
-  author       = {Zhu, Zidan},
-  organization = {Universal Artificial Intelligence Research Institute Inc},
-  year         = {2026},
-  month        = dec,
-  eprint       = {2612.46406},
-  archivePrefix= {arXiv},
-  primaryClass = {cs.CL},
-  doi          = {10.5281/zenodo.25221039},
-  url          = {https://arxiv.org/abs/2612.46406},
-  note         = {arXiv:2612.46406 (DOI: 10.48550/arXiv.2612.46406) and Zenodo Concept DOI https://doi.org/10.5281/zenodo.25221039; v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, deterministic replay suite, and interactive leaderboard at https://spof-bench.uairi.org/}
+  title         = {SPOF-Bench: Matched-Budget Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and System-1 Decision Models},
+  author        = {Zidan Zhu},
+  year          = {2026},
+  eprint        = {2612.46406},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CL},
+  doi           = {10.48550/arXiv.2612.46406},
+  url           = {https://arxiv.org/abs/2612.46406}
 }
 ```
