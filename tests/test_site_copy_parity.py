@@ -520,7 +520,7 @@ def test_zenodo_concept_doi_and_citation_parity() -> None:
     index_html = INDEX_HTML_PATH.read_text(encoding="utf-8")
     submit_html = (SITE_DIR / "submit.html").read_text(encoding="utf-8")
     assert concept_url in index_html
-    assert 'data-i18n="home.cta.paperDoi"' in index_html
+    assert 'data-i18n="home.cta.paperDoi"' not in index_html
     assert 'class="placeholder-pill"' not in index_html
     assert f"doi          = {{{concept_doi}}}" in index_html
     assert f"doi          = {{{concept_doi}}}" in submit_html
@@ -537,13 +537,28 @@ def test_zenodo_concept_doi_and_citation_parity() -> None:
             f"site/{page_name} footer missing Zenodo Concept DOI link"
         )
 
-    en_zh_cta = _extract_i18n_values("home.cta.paperDoi")
-    assert en_zh_cta == ["Zenodo DOI ↗", "Zenodo 归档 ↗"], (
-        f"Expected EN + ZH home.cta.paperDoi labels, got {en_zh_cta}"
-    )
-    assert 'data-i18n="home.cta.paperDoi">Zenodo DOI ↗</a>' in index_html
     zh_index_html = (SITE_DIR / "zh" / "index.html").read_text(encoding="utf-8")
-    assert 'data-i18n="home.cta.paperDoi">Zenodo 归档 ↗</a>' in zh_index_html
+    for label, home_html in (
+        ("index.html", index_html),
+        ("zh/index.html", zh_index_html),
+    ):
+        hero_match = re.search(
+            r'<div class="hero-actions">(.*?)</div>', home_html, flags=re.DOTALL
+        )
+        assert hero_match is not None, f"site/{label} missing .hero-actions block"
+        hero_actions = hero_match.group(1)
+        assert 'data-i18n="home.cta.paperDoi"' not in hero_actions, (
+            f"site/{label} hero should omit Zenodo CTA (arXiv CTA is primary)"
+        )
+        assert concept_url not in hero_actions, (
+            f"site/{label} hero should omit Zenodo DOI button"
+        )
+        assert 'data-i18n="home.cta.arxiv">arXiv:2612.46406 ↗</span>' in hero_actions, (
+            f"site/{label} hero missing arXiv CTA"
+        )
+        assert len(re.findall(r"<a\b", hero_actions)) == 3, (
+            f"site/{label} hero should contain 3 CTAs (Leaderboard, GitHub, arXiv)"
+        )
 
     llms_txt = (SITE_DIR / "llms.txt").read_text(encoding="utf-8")
     assert concept_url in llms_txt
