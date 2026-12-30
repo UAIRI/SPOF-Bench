@@ -42,9 +42,11 @@ ORG_JSONLD: dict[str, Any] = {
         "https://huggingface.co/UAIRI",
         "https://huggingface.co/datasets/UAIRI/SPOF-Bench",
         "https://pypi.org/project/spof-bench/",
+        "https://arxiv.org/abs/2612.46406",
         "https://doi.org/10.5281/zenodo.25221039",
     ],
 }
+ARXIV_URL = "https://arxiv.org/abs/2612.46406"
 ZENODO_CONCEPT_DOI = "10.5281/zenodo.25221039"
 ZENODO_CONCEPT_URL = f"https://doi.org/{ZENODO_CONCEPT_DOI}"
 
@@ -650,6 +652,7 @@ def _render_footer_html(*, lang: str = "en") -> str:
             <a href="https://github.com/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
             <a href="https://huggingface.co/datasets/UAIRI/SPOF-Bench" target="_blank" rel="noopener noreferrer">Hugging Face ↗</a>
             <a href="https://huggingface.co/datasets/evaleval/EEE_datastore" target="_blank" rel="noopener noreferrer">Every Eval Ever ↗</a>
+            <a href="{ARXIV_URL}" target="_blank" rel="noopener noreferrer">arXiv ↗</a>
             <a href="{ZENODO_CONCEPT_URL}" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a>
             <a href="https://pypi.org/project/spof-bench/" target="_blank" rel="noopener noreferrer">PyPI ↗</a>
             <a href="https://uairi.org/" target="_blank" rel="noopener noreferrer">UAIRI ↗</a>

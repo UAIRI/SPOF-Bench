@@ -30,6 +30,11 @@ from spof_bench.privacy import scan_json_file
 SITE_DOMAIN = "https://spof-bench.uairi.org"
 GITHUB_REPO = "https://github.com/UAIRI/SPOF-Bench"
 HF_DATASET_ID = "UAIRI/SPOF-Bench"
+EEE_DATASTORE_URL = "https://huggingface.co/datasets/evaleval/EEE_datastore"
+ARXIV_ID = "2612.46406"
+ARXIV_URL = f"https://arxiv.org/abs/{ARXIV_ID}"
+ARXIV_DOI = f"10.48550/arXiv.{ARXIV_ID}"
+ARXIV_DOI_URL = f"https://doi.org/{ARXIV_DOI}"
 ZENODO_CONCEPT_DOI = "10.5281/zenodo.25221039"
 ZENODO_CONCEPT_URL = f"https://doi.org/{ZENODO_CONCEPT_DOI}"
 RMB_PER_USD = 7.25
@@ -369,6 +374,7 @@ tags:
 - counterfactual
 - inspect-ai
 - multi-hop-reasoning
+- arxiv:{ARXIV_ID}
 configs:
 - config_name: leaderboard
   default: true
@@ -404,11 +410,13 @@ configs:
 # SPOF-Bench v0.7
 
 [![Website](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)]({SITE_DOMAIN}/)
-[![GitHub](https://img.shields.io/badge/GitHub-UAIRI%2FSPOF--Bench-181717)]({GITHUB_REPO})
+[![arXiv](https://img.shields.io/badge/arXiv-{ARXIV_ID}-b31b1b.svg)]({ARXIV_URL})
 [![DOI](https://zenodo.org/badge/DOI/{ZENODO_CONCEPT_DOI}.svg)]({ZENODO_CONCEPT_URL})
+[![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)]({GITHUB_REPO}/blob/main/LICENSE)<br>
+[![GitHub](https://img.shields.io/badge/GitHub-UAIRI%2FSPOF--Bench-181717)]({GITHUB_REPO})
+[![Every Eval Ever](https://img.shields.io/badge/Every%20Eval%20Ever-EEE__datastore-10b981?logo=huggingface&logoColor=fff)]({EEE_DATASTORE_URL})
 [![PyPI](https://img.shields.io/badge/PyPI-spof--bench-0284c7)](https://pypi.org/project/spof-bench/)
-[![Organization](https://img.shields.io/badge/By-UAIRI-0ea5e9)](https://uairi.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)]({GITHUB_REPO}/blob/main/LICENSE)
+[![Inspect AI](https://img.shields.io/badge/Inspect%20AI-Compatible-a78bfa.svg)]({GITHUB_REPO}/blob/main/src/spof_bench/inspect_adapter.py)
 
 **SPOF-Bench** is an open operational AI benchmark by **Universal Artificial Intelligence Research Institute, Inc. (UAIRI)** for detecting and managing hidden single points of failure across tool-calling LLM agents and single-pass System-1 decision models.
 
@@ -418,7 +426,9 @@ This Hugging Face dataset mirrors [GitHub `UAIRI/SPOF-Bench`]({GITHUB_REPO}) (`s
 
 - **Interactive Leaderboard, Model Reports, Case Replays & 60s Playable Round**: [spof-bench.uairi.org]({SITE_DOMAIN}/) ([Model Reports]({SITE_DOMAIN}/models) · [中文官网]({SITE_DOMAIN}/zh))
 - **Source Code, Inspect AI Adapter & Verifier**: [github.com/UAIRI/SPOF-Bench]({GITHUB_REPO}) · `pip install spof-bench`
-- **Preprint & Archival Artifact (Zenodo Concept DOI)**: [{ZENODO_CONCEPT_DOI}]({ZENODO_CONCEPT_URL})
+- **Every Eval Ever Datastore (`data/spof-bench`, EvalEval Coalition)**: [evaleval/EEE_datastore]({EEE_DATASTORE_URL})
+- **Preprint (arXiv, `cs.CL` / `cs.AI`)**: [arXiv:{ARXIV_ID}]({ARXIV_URL}) (DOI: [{ARXIV_DOI}]({ARXIV_DOI_URL}))
+- **Archival Artifact (Zenodo Concept DOI)**: [{ZENODO_CONCEPT_DOI}]({ZENODO_CONCEPT_URL})
 
 ---
 
@@ -537,15 +547,14 @@ External coverage and citations ([spof-bench.uairi.org/cited-by]({SITE_DOMAIN}/c
 
 ```bibtex
 @misc{{zhu2026spofbench,
-  title        = {{SPOF-Bench: Matched-Budget Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and System-1 Decision Models}},
-  author       = {{Zhu, Zidan}},
-  organization = {{Universal Artificial Intelligence Research Institute Inc.}},
-  publisher    = {{Zenodo}},
-  year         = {{2026}},
-  month        = dec,
-  doi          = {{{ZENODO_CONCEPT_DOI}}},
-  url          = {{{ZENODO_CONCEPT_URL}}},
-  note         = {{Concept DOI (all versions); v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, deterministic replay suite, and interactive leaderboard at {SITE_DOMAIN}/}}
+  title         = {{SPOF-Bench: Matched-Budget Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and System-1 Decision Models}},
+  author        = {{Zidan Zhu}},
+  year          = {{2026}},
+  eprint        = {{{ARXIV_ID}}},
+  archivePrefix = {{arXiv}},
+  primaryClass  = {{cs.CL}},
+  doi           = {{{ARXIV_DOI}}},
+  url           = {{{ARXIV_URL}}}
 }}
 ```
 """
@@ -721,7 +730,9 @@ pinned: false
 [![Website](https://img.shields.io/badge/Website-uairi.org-0ea5e9)](https://uairi.org/)
 [![GitHub](https://img.shields.io/badge/GitHub-UAIRI-181717)](https://github.com/UAIRI)
 [![SPOF-Bench](https://img.shields.io/badge/Benchmark-SPOF--Bench%20v0.7-2563eb)]({SITE_DOMAIN}/)
+[![arXiv](https://img.shields.io/badge/arXiv-{ARXIV_ID}-b31b1b.svg)]({ARXIV_URL})
 [![DOI](https://zenodo.org/badge/DOI/{ZENODO_CONCEPT_DOI}.svg)]({ZENODO_CONCEPT_URL})
+[![Every Eval Ever](https://img.shields.io/badge/Every%20Eval%20Ever-EEE__datastore-10b981?logo=huggingface&logoColor=fff)]({EEE_DATASTORE_URL})
 [![PyPI](https://img.shields.io/badge/PyPI-spof--bench-0284c7)](https://pypi.org/project/spof-bench/)
 
 **Universal Artificial Intelligence Research Institute, Inc. (UAIRI)** is an independent non-profit research institute building open evaluation methods, counterfactual benchmarks, and verifiable diagnostics for reliable AI agents and decision systems.
@@ -738,9 +749,11 @@ pinned: false
 An operational AI benchmark for detecting and managing hidden single points of failure across tool-calling LLM agents and single-pass System-1 decision models — **{n_models} replay-verified models** at exact `0.0000` offline replay parity.
 
 - **Hugging Face Dataset**: [`{HF_DATASET_ID}`](https://huggingface.co/datasets/{HF_DATASET_ID}) (4 frozen v0.7.x packs + {n_models}-model leaderboard + 12-model full-context ablation)
+- **Every Eval Ever Datastore (`data/spof-bench`, EvalEval Coalition)**: [evaleval/EEE_datastore]({EEE_DATASTORE_URL})
 - **Interactive Leaderboard & Model Reports**: [spof-bench.uairi.org]({SITE_DOMAIN}/) ([Model Reports]({SITE_DOMAIN}/models) · [Research Notes]({SITE_DOMAIN}/notes) · [中文官网]({SITE_DOMAIN}/zh))
 - **Source Code, Inspect AI Adapter & Verifier**: [github.com/UAIRI/SPOF-Bench]({GITHUB_REPO}) · `pip install spof-bench`
-- **Preprint & Archival Artifact (Zenodo Concept DOI)**: [{ZENODO_CONCEPT_DOI}]({ZENODO_CONCEPT_URL})
+- **Preprint (arXiv, `cs.CL` / `cs.AI`)**: [arXiv:{ARXIV_ID}]({ARXIV_URL}) (DOI: [{ARXIV_DOI}]({ARXIV_DOI_URL}))
+- **Archival Artifact (Zenodo Concept DOI)**: [{ZENODO_CONCEPT_DOI}]({ZENODO_CONCEPT_URL})
 """
 
 

@@ -513,17 +513,11 @@ def test_zenodo_concept_doi_and_citation_parity() -> None:
         text = readme_path.read_text(encoding="utf-8")
         assert badge_url in text, f"{readme_path.name} missing Zenodo DOI badge"
         assert concept_url in text, f"{readme_path.name} missing Zenodo Concept DOI URL"
-        assert f"doi          = {{{concept_doi}}}" in text, (
-            f"{readme_path.name} BibTeX missing Zenodo Concept DOI"
-        )
 
     index_html = INDEX_HTML_PATH.read_text(encoding="utf-8")
-    submit_html = (SITE_DIR / "submit.html").read_text(encoding="utf-8")
     assert concept_url in index_html
-    assert 'data-i18n="home.cta.paperDoi"' in index_html
+    assert 'data-i18n="home.cta.paperDoi"' not in index_html
     assert 'class="placeholder-pill"' not in index_html
-    assert f"doi          = {{{concept_doi}}}" in index_html
-    assert f"doi          = {{{concept_doi}}}" in submit_html
 
     for page_name in (
         "index.html",
@@ -537,13 +531,37 @@ def test_zenodo_concept_doi_and_citation_parity() -> None:
             f"site/{page_name} footer missing Zenodo Concept DOI link"
         )
 
-    en_zh_cta = _extract_i18n_values("home.cta.paperDoi")
-    assert len(en_zh_cta) == 2, f"Expected EN + ZH home.cta.paperDoi, got {en_zh_cta}"
+    zh_index_html = (SITE_DIR / "zh" / "index.html").read_text(encoding="utf-8")
+    for label, home_html in (
+        ("index.html", index_html),
+        ("zh/index.html", zh_index_html),
+    ):
+        hero_match = re.search(
+            r'<div class="hero-actions">(.*?)</div>', home_html, flags=re.DOTALL
+        )
+        assert hero_match is not None, f"site/{label} missing .hero-actions block"
+        hero_actions = hero_match.group(1)
+        assert 'data-i18n="home.cta.paperDoi"' not in hero_actions, (
+            f"site/{label} hero should omit Zenodo CTA (arXiv CTA is primary)"
+        )
+        assert concept_url not in hero_actions, (
+            f"site/{label} hero should omit Zenodo DOI button"
+        )
+        assert 'data-i18n="home.cta.arxiv">arXiv:2612.46406 ↗</span>' in hero_actions, (
+            f"site/{label} hero missing arXiv CTA"
+        )
+        assert len(re.findall(r"<a\b", hero_actions)) == 3, (
+            f"site/{label} hero should contain 3 CTAs (Leaderboard, GitHub, arXiv)"
+        )
 
-    assert concept_url in (SITE_DIR / "llms.txt").read_text(encoding="utf-8")
+    llms_txt = (SITE_DIR / "llms.txt").read_text(encoding="utf-8")
+    assert concept_url in llms_txt
+    assert "Archival Artifact (Zenodo Concept DOI)" in llms_txt
+    assert "Preprint & Archival Artifact (Zenodo Concept DOI)" not in llms_txt
     llms_full = LLMS_FULL_PATH.read_text(encoding="utf-8")
     assert concept_url in llms_full
-    assert f"doi          = {{{concept_doi}}}" in llms_full
+    assert "Archival Artifact (Zenodo Concept DOI)" in llms_full
+    assert "Preprint & Archival Artifact (Zenodo Concept DOI)" not in llms_full
 
 
 def test_no_shell_expanded_currency_in_model_copy() -> None:
@@ -1341,10 +1359,29 @@ def test_every_eval_ever_badge_links_and_queries_parity() -> None:
         'load_dataset("evaleval/EEE_datastore", "spof-bench", split="sample")'
     )
 
+    ongoing_update_copy = {
+        "README.md": (
+            "We will continue updating this leaderboard to cover newly released frontier models."
+        ),
+        "README.zh-CN.md": "我们将持续更新本榜单，以覆盖新发布的前沿模型。",
+        "README.fr.md": (
+            "Nous continuerons de mettre à jour ce classement afin d'y intégrer les nouveaux modèles de pointe dès leur sortie."
+        ),
+        "README.ja.md": (
+            "本リーダーボードは、新たに公開されるフロンティアモデルをカバーするため継続的に更新していきます。"
+        ),
+    }
+
     for readme_path in README_FILES:
         text = readme_path.read_text(encoding="utf-8")
         assert eee_badge in text, f"{readme_path.name} missing Every Eval Ever badge"
         assert eee_url in text, f"{readme_path.name} missing Every Eval Ever link"
+        assert "PR #285" not in text and "discussions/285" not in text, (
+            f"{readme_path.name} still contains PR #285 reference"
+        )
+        assert ongoing_update_copy[readme_path.name] in text, (
+            f"{readme_path.name} missing ongoing leaderboard update sentence"
+        )
         assert datasets_call in text, (
             f"{readme_path.name} missing verified datasets query"
         )
@@ -1365,13 +1402,18 @@ def test_every_eval_ever_badge_links_and_queries_parity() -> None:
             assert removed_badge not in text, (
                 f"{readme_path.name} still contains removed badge {removed_badge}"
             )
-        badge_lines = text.splitlines()[4:11]
-        assert badge_lines[2].endswith("<br>"), (
-            f"{readme_path.name} must split badges into 2 rows after License: {badge_lines[2]}"
+        badge_lines = text.splitlines()[4:12]
+        assert badge_lines[3].endswith("<br>"), (
+            f"{readme_path.name} must split badges into 2 rows after License: {badge_lines[3]}"
         )
-        row1 = "\n".join(badge_lines[:3])
-        row2 = "\n".join(badge_lines[3:])
-        for tok in ("spof--bench.uairi.org", "zenodo.25221039", "License-MIT"):
+        row1 = "\n".join(badge_lines[:4])
+        row2 = "\n".join(badge_lines[4:])
+        for tok in (
+            "spof--bench.uairi.org",
+            "arXiv-2612.46406",
+            "zenodo.25221039",
+            "License-MIT",
+        ):
             assert tok in row1, f"{readme_path.name} row 1 missing {tok}"
         for tok in (
             "UAIRI%2FSPOF--Bench",
@@ -1384,6 +1426,9 @@ def test_every_eval_ever_badge_links_and_queries_parity() -> None:
     for home_rel in ("index.html", "zh/index.html"):
         home_html = (SITE_DIR / home_rel).read_text(encoding="utf-8")
         assert eee_url in home_html, f"site/{home_rel} missing Every Eval Ever link"
+        assert "PR #285" not in home_html, (
+            f"site/{home_rel} still contains PR #285 reference"
+        )
         assert 'id="home-eee-query"' in home_html, (
             f"site/{home_rel} missing #home-eee-query block"
         )
@@ -1393,6 +1438,9 @@ def test_every_eval_ever_badge_links_and_queries_parity() -> None:
         assert eee_parquet in home_html, (
             f"site/{home_rel} missing verified DuckDB query"
         )
+
+    i18n_src = I18N_JS_PATH.read_text(encoding="utf-8")
+    assert "PR #285" not in i18n_src, "site/assets/i18n.js still contains PR #285"
 
     zh_home = (SITE_DIR / "zh" / "index.html").read_text(encoding="utf-8")
     assert "已官方收录于 Every Eval Ever 主库" in zh_home
@@ -1415,4 +1463,114 @@ def test_every_eval_ever_badge_links_and_queries_parity() -> None:
     assert eee_url in (SITE_DIR / "llms.txt").read_text(encoding="utf-8")
     llms_full = LLMS_FULL_PATH.read_text(encoding="utf-8")
     assert eee_url in llms_full
+    assert "PR #285" not in llms_full, "site/llms-full.txt still contains PR #285"
     assert eee_parquet in llms_full
+
+
+def test_arxiv_preprint_links_and_citation_parity() -> None:
+    """CITATION.cff, all 4 READMEs, EN/ZH site pages, model/note footers, and LLM docs must publish arXiv:2612.46406."""
+    arxiv_id = "2612.46406"
+    arxiv_url = f"https://arxiv.org/abs/{arxiv_id}"
+    arxiv_doi = f"10.48550/arXiv.{arxiv_id}"
+
+    citation_cff = (REPO_ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    assert f"arXiv:{arxiv_id}" in citation_cff
+    assert arxiv_doi in citation_cff
+    assert arxiv_url in citation_cff
+
+    canonical_bibtex = "\n".join(
+        [
+            "@misc{zhu2026spofbench,",
+            "  title         = {SPOF-Bench: Matched-Budget Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and System-1 Decision Models},",
+            "  author        = {Zidan Zhu},",
+            "  year          = {2026},",
+            f"  eprint        = {{{arxiv_id}}},",
+            "  archivePrefix = {arXiv},",
+            "  primaryClass  = {cs.CL},",
+            f"  doi           = {{{arxiv_doi}}},",
+            f"  url           = {{{arxiv_url}}}",
+            "}",
+        ]
+    )
+
+    for readme_path in README_FILES:
+        text = readme_path.read_text(encoding="utf-8")
+        assert arxiv_url in text, f"{readme_path.name} missing arXiv URL"
+        assert arxiv_doi in text, f"{readme_path.name} missing arXiv DOI"
+        assert canonical_bibtex in text, (
+            f"{readme_path.name} BibTeX does not match canonical arXiv entry"
+        )
+
+    for home_rel in ("index.html", "zh/index.html"):
+        home_html = (SITE_DIR / home_rel).read_text(encoding="utf-8")
+        assert arxiv_url in home_html, f"site/{home_rel} missing arXiv URL"
+        assert f'name="citation_arxiv_id" content="{arxiv_id}"' in home_html
+        bib_match = re.search(
+            r'<pre id="home-bibtex"[^>]*>(.*?)</pre>', home_html, flags=re.S
+        )
+        assert bib_match is not None, f"site/{home_rel} missing #home-bibtex"
+        assert bib_match.group(1) == canonical_bibtex, (
+            f"site/{home_rel} #home-bibtex does not match canonical arXiv entry"
+        )
+        assert f"DOI: {arxiv_doi} ↗" in home_html, (
+            f"site/{home_rel} BibTeX header missing arXiv DOI pill"
+        )
+        cta_match = re.search(
+            rf'(<a\b[^>]*\bclass="btn"[^>]*\bhref="{re.escape(arxiv_url)}"[^>]*>)(.*?)</a>',
+            home_html,
+            flags=re.S,
+        )
+        assert cta_match is not None, f"site/{home_rel} missing Hero arXiv CTA anchor"
+        cta_open, cta_inner = cta_match.group(1), cta_match.group(2)
+        assert 'data-i18n="home.cta.arxiv"' not in cta_open, (
+            f"site/{home_rel} must place data-i18n on inner <span> so i18n.js preserves <svg>"
+        )
+        assert '<svg viewBox="0 0 24 24"' in cta_inner, (
+            f"site/{home_rel} Hero arXiv CTA missing monochrome SVG icon"
+        )
+        assert '<span data-i18n="home.cta.arxiv">' in cta_inner, (
+            f'site/{home_rel} Hero arXiv CTA missing inner <span data-i18n="home.cta.arxiv">'
+        )
+
+    for page_name in (
+        "index.html",
+        "replays.html",
+        "play.html",
+        "methodology.html",
+        "submit.html",
+        "cited-by.html",
+        "404.html",
+    ):
+        page_html = (SITE_DIR / page_name).read_text(encoding="utf-8")
+        assert arxiv_url in page_html, f"site/{page_name} footer missing arXiv link"
+
+    submit_html = (SITE_DIR / "submit.html").read_text(encoding="utf-8")
+    submit_bib = re.search(
+        r'<pre id="bibtex-block"[^>]*>(.*?)</pre>', submit_html, flags=re.S
+    )
+    assert submit_bib is not None and submit_bib.group(1) == canonical_bibtex, (
+        "site/submit.html #bibtex-block does not match canonical arXiv entry"
+    )
+
+    sample_model_json = _load_json(SITE_DIR / "data" / "models" / "gemini-4-neon.json")
+    assert sample_model_json["citations"]["bibtex"] == canonical_bibtex, (
+        "Model JSON BibTeX does not match canonical arXiv entry"
+    )
+    for model_rel in (
+        "models/gemini-4-neon.html",
+        "zh/models/gemini-4-neon.html",
+    ):
+        model_html = (SITE_DIR / model_rel).read_text(encoding="utf-8")
+        model_bib = re.search(
+            r'<pre id="cite-bibtex"[^>]*>(.*?)</pre>', model_html, flags=re.S
+        )
+        assert model_bib is not None and model_bib.group(1) == canonical_bibtex, (
+            f"site/{model_rel} #cite-bibtex does not match canonical arXiv entry"
+        )
+
+    assert arxiv_url in (SITE_DIR / "llms.txt").read_text(encoding="utf-8")
+    llms_full = LLMS_FULL_PATH.read_text(encoding="utf-8")
+    assert arxiv_url in llms_full
+    assert canonical_bibtex in llms_full, (
+        "site/llms-full.txt BibTeX does not match canonical arXiv entry"
+    )

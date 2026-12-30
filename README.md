@@ -3,6 +3,7 @@
 **English** | [Français](https://github.com/UAIRI/SPOF-Bench/blob/main/README.fr.md) | [简体中文](https://github.com/UAIRI/SPOF-Bench/blob/main/README.zh-CN.md) | [日本語](https://github.com/UAIRI/SPOF-Bench/blob/main/README.ja.md)
 
 [![Website](https://img.shields.io/badge/Website-spof--bench.uairi.org-2563eb)](https://spof-bench.uairi.org/)
+[![arXiv](https://img.shields.io/badge/arXiv-2612.46406-b31b1b.svg)](https://arxiv.org/abs/2612.46406)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25221039.svg)](https://doi.org/10.5281/zenodo.25221039)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399.svg)](https://github.com/UAIRI/SPOF-Bench/blob/main/LICENSE)<br>
 [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-UAIRI%2FSPOF--Bench-ffd21e?logo=huggingface&logoColor=000)](https://huggingface.co/datasets/UAIRI/SPOF-Bench)
@@ -18,8 +19,9 @@ This repository provides the frozen v0.7 benchmark packs, unified evaluation har
 
 - Interactive leaderboard, model reports, 3D Topology Lab, playable round, and case replays: [spof-bench.uairi.org](https://spof-bench.uairi.org/) ([Model Reports](https://spof-bench.uairi.org/models))
 - Hugging Face dataset (frozen packs, 23-model leaderboard & Dataset Viewer): [UAIRI/SPOF-Bench](https://huggingface.co/datasets/UAIRI/SPOF-Bench) ([UAIRI Org](https://huggingface.co/UAIRI))
-- Every Eval Ever standardized datastore (`data/spof-bench`, EvalEval Coalition): [evaleval/EEE_datastore](https://huggingface.co/datasets/evaleval/EEE_datastore) ([PR #285](https://huggingface.co/datasets/evaleval/EEE_datastore/discussions/285))
-- Preprint and archival artifact (Zenodo Concept DOI): [10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
+- Every Eval Ever standardized datastore (`data/spof-bench`, EvalEval Coalition): [evaleval/EEE_datastore](https://huggingface.co/datasets/evaleval/EEE_datastore)
+- Preprint (arXiv, `cs.CL` / `cs.AI`): [arXiv:2612.46406](https://arxiv.org/abs/2612.46406) (DOI: [10.48550/arXiv.2612.46406](https://doi.org/10.48550/arXiv.2612.46406))
+- Archival artifact bundle (Zenodo Concept DOI): [10.5281/zenodo.25221039](https://doi.org/10.5281/zenodo.25221039)
 - Evaluation protocol and metrics: [docs/protocol.md](https://github.com/UAIRI/SPOF-Bench/blob/main/docs/protocol.md)
 - Leaderboard submission guide: [docs/submission_guide.md](https://github.com/UAIRI/SPOF-Bench/blob/main/docs/submission_guide.md)
 
@@ -27,7 +29,7 @@ This repository provides the frozen v0.7 benchmark packs, unified evaluation har
 
 ## Leaderboard
 
-The primary `Core v0.7.0 Base-64` split pairs 64 frozen games across 1-hop and 2-hop dependency graphs, including Cold Takeover scenarios where models inherit active contracts with no handoff notes. All 23 verified models (11 tool-calling LLMs and 12 System-1 decision models) run under the same per-round probing budget (`4` checks on 1-hop, `5` on 2-hop) and pass exact `0.0000` offline replay verification.
+The primary `Core v0.7.0 Base-64` split pairs 64 frozen games across 1-hop and 2-hop dependency graphs, including Cold Takeover scenarios where models inherit active contracts with no handoff notes. All 23 verified models (11 tool-calling LLMs and 12 System-1 decision models) run under the same per-round probing budget (`4` checks on 1-hop, `5` on 2-hop) and pass exact `0.0000` offline replay verification. We will continue updating this leaderboard to cover newly released frontier models.
 
 [![SPOF-Bench v0.7.0 Core Base-64 Leaderboard](https://raw.githubusercontent.com/UAIRI/SPOF-Bench/main/assets/spof_bench_v07_leaderboard.png)](https://spof-bench.uairi.org/)
 
@@ -277,14 +279,13 @@ External articles, papers, and references citing SPOF-Bench ([spof-bench.uairi.o
 
 ```bibtex
 @misc{zhu2026spofbench,
-  title        = {SPOF-Bench: Counterfactual State-Forking Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and Decision Models},
-  author       = {Zhu, Zidan},
-  organization = {Universal Artificial Intelligence Research Institute Inc},
-  publisher    = {Zenodo},
-  year         = {2026},
-  month        = dec,
-  doi          = {10.5281/zenodo.25221039},
-  url          = {https://doi.org/10.5281/zenodo.25221039},
-  note         = {Concept DOI (all versions); v0.7.0 frozen packs, Inspect AI adapter, Decision Model protocol, deterministic replay suite, and interactive leaderboard at https://spof-bench.uairi.org/}
+  title         = {SPOF-Bench: Matched-Budget Evaluation of Multi-Hop Fourth-Party Risk Across LLM Agents and System-1 Decision Models},
+  author        = {Zidan Zhu},
+  year          = {2026},
+  eprint        = {2612.46406},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CL},
+  doi           = {10.48550/arXiv.2612.46406},
+  url           = {https://arxiv.org/abs/2612.46406}
 }
 ```
