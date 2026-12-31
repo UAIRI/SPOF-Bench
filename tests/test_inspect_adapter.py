@@ -50,6 +50,7 @@ def test_pyproject_v06_metadata_and_inspect_entrypoint():
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert data["project"]["name"] == "spof-bench"
     assert data["project"]["version"].startswith("0.7.")
+    assert any(dep.startswith("inspect-ai") for dep in data["project"]["dependencies"])
     assert "inspect-ai" in data["project"]["optional-dependencies"]["inspect"][0]
     assert data["project"]["scripts"]["spof-bench"] == "spof_bench.cli:main"
     assert (
@@ -1475,15 +1476,21 @@ def test_inspect_adapter_framework_independent_stress_helpers_and_registry_sourc
     assert md["n_active_healthy_handled"] == 1
     assert md["masked_actions_count"] == 0
 
-    # 5. Registry registers spofbench_core_clean4t0_v07 alongside core/core_stress/mini
+    # 5. Registry registers top-level @task-decorated tasks (including clean4t0)
     reg_src = (ROOT / "src" / "spof_bench" / "_registry.py").read_text(encoding="utf-8")
     tree = ast.parse(reg_src)
-    fn_names = {
-        node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
+    top_level_task_fns = {
+        node.name
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef)
+        and any(
+            isinstance(dec, ast.Name) and dec.id == "task"
+            for dec in node.decorator_list
+        )
     }
     assert {
         "spofbench_core_v07",
         "spofbench_core_stress_v07",
         "spofbench_core_clean4t0_v07",
         "spofbench_mini_v07",
-    }.issubset(fn_names)
+    }.issubset(top_level_task_fns)

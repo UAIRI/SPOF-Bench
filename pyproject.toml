@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "spof-bench"
 version = "0.7.5"
-description = "SPOF-Bench: Eight-Round Simulated-Operations AI Benchmark for Detecting and Managing Hidden Single Points of Failure Across LLM Agents and Decision Models"
+description = "SPOF-Bench: multi-round benchmark for hidden single-point-of-failure risk in LLM agents and decision models"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -37,6 +37,7 @@ dependencies = [
     "numpy>=2.0",
     "scipy>=1.13",
     "scikit-learn>=1.5",
+    "inspect-ai>=0.3.70",
 ]
 
 [project.urls]

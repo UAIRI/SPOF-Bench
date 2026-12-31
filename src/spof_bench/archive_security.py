@@ -437,6 +437,16 @@ def read_zip_entry_bytes_bounded(
             f"{remaining_total_bytes} bytes"
         )
 
+    if info.compress_type == ZIP_ZSTANDARD:
+        return read_zip_zstd_entry_bytes_bounded(
+            zf,
+            info,
+            archive_path=archive_path,
+            max_entry_bytes=max_entry_bytes,
+            remaining_total_bytes=remaining_total_bytes,
+            chunk_size=chunk_size,
+        )
+
     effective_limit = min(max_entry_bytes, remaining_total_bytes)
     chunks: list[bytes] = []
     entry_total = 0
@@ -444,15 +454,6 @@ def read_zip_entry_bytes_bounded(
     try:
         fh = zf.open(info, "r")
     except NotImplementedError as exc:
-        if info.compress_type == ZIP_ZSTANDARD:
-            return read_zip_zstd_entry_bytes_bounded(
-                zf,
-                info,
-                archive_path=archive_path,
-                max_entry_bytes=max_entry_bytes,
-                remaining_total_bytes=remaining_total_bytes,
-                chunk_size=chunk_size,
-            )
         raise ValueError(
             f"Unsupported zip compression method {info.compress_type} for "
             f"{info.filename!r} in {label}"
