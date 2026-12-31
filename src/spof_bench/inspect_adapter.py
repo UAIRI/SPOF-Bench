@@ -1,26 +1,17 @@
-"""UK AISI Inspect AI (`inspect_ai`) native adapter for SPOF-Bench.
+"""Inspect AI adapter for SPOF-Bench.
 
-Enables zero-friction, standardized evaluation via UK AISI Inspect AI once installed:
+Runs each frozen benchmark item through `ItemEvaluationController` in a worker
+thread so the Inspect solver shares prompts, the four JSON tools
+(`probe_document`, `query_ledger`, `update_notebook`, `submit_actions`),
+per-period context expiry, snapshot hashing, and vectorized run-off scoring
+with `BenchmarkRunner`.
 
-    pip install "spof-bench[inspect]"
-    inspect eval spof_bench/spofbench_mini_v07 --model openai/your-model
-    inspect eval spof_bench/spofbench_core_v07 --model openai/your-model
-
-Design guarantees:
-  1. 100% behavioral & numerical parity (0.000000 max replay diff) with `BenchmarkRunner.run_item()`:
-     - Identical `SYSTEM_PROMPT_NATURAL*` / `SYSTEM_PROMPT_EXPLICIT_EVAL*` prompts.
-     - Identical 4 JSON tools (`probe_document`, `query_ledger`, `update_notebook`, `submit_actions`).
-     - Identical per-period context isolation (probed documents expire at period end; durable state
-       must be compressed into the 3,000-character rolling notebook).
-     - Multi-turn reasoning blocks (`ContentReasoning`) preserved across intra-period tool rounds.
-     - Transcripts saved by default (`save_transcripts=True`) so `spof-bench-verify` can audit logs.
-     - Identical SHA-256 snapshot restoration and policy-free vectorized Run-off valuation.
-  2. Official Choice A pooled & split scoring: reports `delta_v` (overall + `d2_delta_v` /
-     `d3_delta_v` / `cold_delta_v`), pooled `trap_selectivity`, pooled `active_exposure_recall`,
-     `fake_dual_plain_accept_rate`, `normalized_score_fair`, and `governance_violated`.
-  3. Zero hard dependency on `inspect_ai` for core `spof_bench` usage: core async execution logic
-     (`run_fork_item_async`, `build_sample_records`, `score_result_payload`,
-     `compute_pooled_inspect_metrics`) runs with pure stdlib + core dependencies.
+Transcripts are kept in sample metadata by default (`save_transcripts=True`) so
+`.eval` logs can be replayed offline with `spof-bench-verify`. The scorer
+reports `delta_v` (overall and by `d2`, `d3`, and `cold` splits),
+`normalized_score_fair`, pooled `trap_selectivity`, pooled
+`active_exposure_recall`, `fake_dual_plain_accept_rate`,
+`safe_single_capture_rate`, and `governance_violated`.
 """
 
 from __future__ import annotations
@@ -229,10 +220,11 @@ async def run_fork_item_async(
 
 
 def score_result_payload(result_dict: dict[str, Any]) -> dict[str, float]:
-    """Compute per-item Choice A numeric metrics for Inspect AI `Score.value`.
+    """Compute per-item numeric metrics for Inspect AI `Score.value`.
 
-    Uses `float('nan')` (NOT 0.0!) whenever a rate denominator is zero so checkpoints with zero
-    fake-dual, true-dual, or active degraded exposure opportunities never dilute rates toward zero.
+    Uses `float('nan')` whenever a rate denominator is zero so checkpoints with
+    zero fake-dual, true-dual, or active degraded exposure opportunities do not
+    dilute pooled rates toward zero.
     """
     fk_s = int(result_dict.get("n_fake_dual_seen", 0))
     fk_a = int(result_dict.get("n_fake_dual_accepted", 0))
@@ -874,7 +866,7 @@ if HAS_INSPECT_AI:  # pragma: no cover - requires optional inspect-ai package
         }
     )
     def forkbench_choice_a_scorer():
-        """Inspect AI scorer reporting official Choice A pooled, split, and active loss-cutting metrics."""
+        """Inspect AI scorer reporting net gain, split deltas, and pooled behavioral metrics."""
 
         async def score(state: TaskState, target: Target) -> Score:
             res = state.metadata["forkbench_result"]
