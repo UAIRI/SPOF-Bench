@@ -600,14 +600,16 @@ def _from_inspect_output(model_output: Any) -> LLMResponse:
             )
         )
     u = getattr(model_output, "usage", None)
+    # Inspect AI's ModelUsage.input_tokens counts uncached input tokens only
+    # (excluding input_tokens_cache_read and input_tokens_cache_write), whereas
+    # SPOF-Bench TokenUsage.prompt_tokens tracks total input tokens.
+    in_uncached = int(getattr(u, "input_tokens", 0) or 0) if u else 0
+    c_read = int(getattr(u, "input_tokens_cache_read", 0) or 0) if u else 0
+    c_write = int(getattr(u, "input_tokens_cache_write", 0) or 0) if u else 0
     usage = TokenUsage(
-        prompt_tokens=int(getattr(u, "input_tokens", 0) or 0) if u else 0,
-        cached_prompt_tokens=int(getattr(u, "input_tokens_cache_read", 0) or 0)
-        if u
-        else 0,
-        cache_creation_tokens=int(getattr(u, "input_tokens_cache_write", 0) or 0)
-        if u
-        else 0,
+        prompt_tokens=in_uncached + c_read + c_write,
+        cached_prompt_tokens=c_read,
+        cache_creation_tokens=c_write,
         completion_tokens=int(getattr(u, "output_tokens", 0) or 0) if u else 0,
         reasoning_tokens=int(getattr(u, "reasoning_tokens", 0) or 0) if u else 0,
     )
