@@ -176,11 +176,29 @@ def test_from_inspect_output_conversion_and_usage_mapping():
     assert len(resp.tool_calls) == 1
     assert resp.tool_calls[0].name == "probe_document"
     assert resp.tool_calls[0].arguments == {"doc_id": "vendor_disclosure:V00"}
-    assert resp.usage.prompt_tokens == 1200
+    assert resp.usage.prompt_tokens == 1900
     assert resp.usage.cached_prompt_tokens == 600
     assert resp.usage.cache_creation_tokens == 100
     assert resp.usage.completion_tokens == 350
     assert resp.usage.reasoning_tokens == 200
+
+    # High cache-hit calls (cache_read > uncached input_tokens) must preserve
+    # total prompt_tokens >= cached_prompt_tokens + cache_creation_tokens.
+    high_cache_out = SimpleNamespace(
+        message=SimpleNamespace(tool_calls=[]),
+        completion="",
+        usage=SimpleNamespace(
+            input_tokens=200,
+            input_tokens_cache_read=800,
+            input_tokens_cache_write=50,
+            output_tokens=120,
+            reasoning_tokens=80,
+        ),
+    )
+    high_cache_resp = _from_inspect_output(high_cache_out)
+    assert high_cache_resp.usage.prompt_tokens == 1050
+    assert high_cache_resp.usage.cached_prompt_tokens == 800
+    assert high_cache_resp.usage.cache_creation_tokens == 50
 
 
 def test_spof_bench_namespace_and_registry_importable():
