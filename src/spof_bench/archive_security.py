@@ -20,8 +20,8 @@ import zlib
 from pathlib import Path
 from typing import Any
 
-DEFAULT_MAX_DECOMPRESSED_BYTES = 100 * 1024 * 1024  # 100 MiB cumulative
-DEFAULT_MAX_ZIP_ENTRY_BYTES = 64 * 1024 * 1024  # 64 MiB per zip entry
+DEFAULT_MAX_DECOMPRESSED_BYTES = 1024 * 1024 * 1024  # 1 GiB cumulative
+DEFAULT_MAX_ZIP_ENTRY_BYTES = 128 * 1024 * 1024  # 128 MiB per zip entry
 DEFAULT_MAX_ZIP_ENTRIES = 10_000
 DEFAULT_READ_CHUNK_BYTES = 64 * 1024  # 64 KiB read chunks
 ZIP_ZSTANDARD: int = int(getattr(zipfile, "ZIP_ZSTANDARD", 93))
